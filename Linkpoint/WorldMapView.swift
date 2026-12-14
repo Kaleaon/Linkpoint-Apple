@@ -22,6 +22,16 @@ enum MapTabMode: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    var titleKey: L10nKey {
+        switch self {
+        case .worldMap: return L10n.Shell.WorldMap.modeWorldMap
+        case .minimap: return L10n.Shell.WorldMap.modeMinimap
+        case .landmarks: return L10n.Shell.WorldMap.modeLandmarks
+        case .destinations: return L10n.Shell.WorldMap.modeDestinations
+        case .history: return L10n.Shell.WorldMap.modeHistory
+        }
+    }
+
     var systemImage: String {
         switch self {
         case .worldMap: return "map"
@@ -41,6 +51,7 @@ struct MapTabView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @EnvironmentObject private var navigation: NavigationCoordinator
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     @State private var mode: MapTabMode = .worldMap
     @State private var showingSearch = false
@@ -65,11 +76,11 @@ struct MapTabView: View {
                     Button {
                         showingSearch = true
                     } label: {
-                        Label("Search", systemImage: "magnifyingglass")
+                        Label(L10n.Shell.WorldMap.search.key, systemImage: "magnifyingglass")
                             .frame(minWidth: 44, minHeight: 44)
                     }
                     .buttonStyle(.bordered)
-                    .accessibilityLabel("Search places, people, events, and groups")
+                    .accessibilityLabel(L10n.Shell.WorldMap.searchA11y.key)
                 }
                 .padding(.horizontal)
                 .padding(.vertical, 8)
@@ -91,11 +102,11 @@ struct MapTabView: View {
             }
             .linkpointScreenSurface()
             .linkpointFont(.body)
-            .navigationTitle(mode.rawValue)
+            .navigationTitle(mode.titleKey.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button(L10n.Shell.Common.done.key) { dismiss() }
                         .frame(minWidth: 44, minHeight: 44)
                 }
             }
@@ -110,29 +121,33 @@ struct MapTabView: View {
     @ViewBuilder
     private func modeButton(for item: MapTabMode) -> some View {
         let isSelected = mode == item
+        let modeA11y = L10n.Shell.WorldMap.modeViewA11y.formatted(
+            in: locale,
+            values: ["mode": item.titleKey.localized(in: locale)]
+        )
         if isSelected {
             Button {
                 mode = item
             } label: {
-                Label(item.rawValue, systemImage: item.systemImage)
+                Label(item.titleKey.key, systemImage: item.systemImage)
                     .linkpointFont(.subheadline)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44)
             }
             .buttonStyle(.borderedProminent)
-            .accessibilityLabel("\(item.rawValue) view")
+            .accessibilityLabel(modeA11y)
             .accessibilityAddTraits(.isSelected)
         } else {
             Button {
                 mode = item
             } label: {
-                Label(item.rawValue, systemImage: item.systemImage)
+                Label(item.titleKey.key, systemImage: item.systemImage)
                     .linkpointFont(.subheadline)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44)
             }
             .buttonStyle(.bordered)
-            .accessibilityLabel("\(item.rawValue) view")
+            .accessibilityLabel(modeA11y)
         }
     }
 }
@@ -144,6 +159,7 @@ struct WorldMapView: View {
     @Environment(TeleportStore.self) private var teleportStore
     @EnvironmentObject private var navigation: NavigationCoordinator
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.locale) private var locale
 
     var onOpenSearch: () -> Void = {}
 
@@ -184,31 +200,31 @@ struct WorldMapView: View {
                 Button {
                     navigation.teleportBack()
                 } label: {
-                    Label("Back", systemImage: "chevron.backward")
+                    Label(L10n.Shell.Docked.back.key, systemImage: "chevron.backward")
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
                 .disabled(!navigation.canGoBack)
-                .accessibilityLabel("Teleport back to previous location")
+                .accessibilityLabel(L10n.Shell.WorldMap.teleportBackA11y.key)
 
                 Button {
                     navigation.teleportForward()
                 } label: {
-                    Label("Forward", systemImage: "chevron.forward")
+                    Label(L10n.Shell.Docked.forward.key, systemImage: "chevron.forward")
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
                 .disabled(!navigation.canGoForward)
-                .accessibilityLabel("Teleport forward to next location")
+                .accessibilityLabel(L10n.Shell.WorldMap.teleportForwardA11y.key)
 
                 Button {
                     navigation.centerWorldMapOnCurrentRegion()
                 } label: {
-                    Label("Center", systemImage: "location.fill")
+                    Label(L10n.Shell.WorldMap.center.key, systemImage: "location.fill")
                         .frame(minHeight: 44)
                 }
                 .buttonStyle(.bordered)
-                .accessibilityLabel("Center map on current region")
+                .accessibilityLabel(L10n.Shell.WorldMap.centerA11y.key)
 
                 Button {
                     navigation.worldMapViewport = navigation.worldMapViewport.zoomBy(factor: 0.8)
@@ -217,7 +233,7 @@ struct WorldMapView: View {
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
-                .accessibilityLabel("Zoom out world map")
+                .accessibilityLabel(L10n.Shell.WorldMap.zoomOutA11y.key)
 
                 Button {
                     navigation.worldMapViewport = navigation.worldMapViewport.zoomBy(factor: 1.25)
@@ -226,16 +242,16 @@ struct WorldMapView: View {
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
-                .accessibilityLabel("Zoom in world map")
+                .accessibilityLabel(L10n.Shell.WorldMap.zoomInA11y.key)
 
                 Button {
                     onOpenSearch()
                 } label: {
-                    Label("Directory", systemImage: "list.bullet.rectangle")
+                    Label(L10n.Shell.WorldMap.directory.key, systemImage: "list.bullet.rectangle")
                         .frame(minHeight: 44)
                 }
                 .buttonStyle(.bordered)
-                .accessibilityLabel("Open places, events, and groups search")
+                .accessibilityLabel(L10n.Shell.WorldMap.directoryA11y.key)
             }
             .padding(.horizontal)
             .padding(.vertical, 6)
@@ -413,16 +429,32 @@ struct WorldMapView: View {
     }
 
     private var worldMapAccessibilitySummary: String {
-        var parts = ["World map"]
+        var parts = [L10n.Shell.WorldMap.mapSummaryBase.localized(in: locale)]
         if let region = teleportStore.minimapSnapshot?.regionName {
-            parts.append("current region \(region)")
+            parts.append(
+                L10n.Shell.WorldMap.mapSummaryRegion.formatted(in: locale, values: ["region": region])
+            )
         }
         if let tap = navigation.selectedMapTap {
             switch tap {
             case .onlineRegion(_, _, let localX, let localY, let name, _, _):
-                parts.append("selected \(name) at \(Int(localX)), \(Int(localY))")
+                parts.append(
+                    L10n.Shell.WorldMap.mapSummaryOnline.formatted(
+                        in: locale,
+                        values: [
+                            "name": name,
+                            "x": "\(Int(localX))",
+                            "y": "\(Int(localY))",
+                        ]
+                    )
+                )
             case .offlineWater(let gx, let gy):
-                parts.append("selected offline water at grid \(gx), \(gy)")
+                parts.append(
+                    L10n.Shell.WorldMap.mapSummaryOffline.formatted(
+                        in: locale,
+                        values: ["x": "\(gx)", "y": "\(gy)"]
+                    )
+                )
             }
         }
         return parts.joined(separator: ". ")
@@ -443,14 +475,14 @@ struct WorldMapView: View {
             teleportTarget = name.isEmpty
                 ? TeleportTarget.regionHandle(
                     handle: handle, x: localX, y: localY, z: 25,
-                    label: "Grid (\(gx), \(gy))"
+                    label: L10n.Shell.WorldMap.gridCoords.formatted(in: locale, values: ["x": "\(gx)", "y": "\(gy)"])
                 )
                 : TeleportTarget.namedRegion(
                     regionName: name, x: localX, y: localY, z: 25, gridHost: nil
                 )
         case .offlineWater(let gx, let gy):
-            regionName = "Grid (\(gx), \(gy))"
-            coordsText = "Offline / water"
+            regionName = L10n.Shell.WorldMap.gridCoords.formatted(in: locale, values: ["x": "\(gx)", "y": "\(gy)"])
+            coordsText = L10n.Shell.WorldMap.offlineWater.localized(in: locale)
             rating = nil
             agents = nil
             teleportTarget = nil
@@ -473,14 +505,19 @@ struct WorldMapView: View {
                                 .background(.quaternary, in: Capsule())
                         }
                         if let agents, agents > 0 {
-                            Text("\(agents) online")
-                                .linkpointFont(.caption)
-                                .foregroundStyle(.secondary)
+                            Text(
+                                L10n.Shell.WorldMap.agentsOnline.formatted(
+                                    in: locale,
+                                    values: ["count": "\(agents)"]
+                                )
+                            )
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
                         }
                     }
                 }
                 Spacer()
-                Button("Teleport") {
+                Button(L10n.Shell.Docked.teleport.key) {
                     if let teleportTarget {
                         navigation.teleport(to: teleportTarget)
                     }
@@ -489,7 +526,9 @@ struct WorldMapView: View {
                 .controlSize(.regular)
                 .frame(minHeight: 44)
                 .disabled(teleportTarget == nil)
-                .accessibilityLabel("Teleport to \(regionName)")
+                .accessibilityLabel(
+                    L10n.Shell.Docked.teleportToNameA11y.formatted(in: locale, values: ["name": regionName])
+                )
             }
             if let notice = navigation.lastNavigationNotice, !notice.isEmpty {
                 Text(notice)
@@ -503,14 +542,14 @@ struct WorldMapView: View {
 
     private var quickSlurlBar: some View {
         HStack(spacing: 8) {
-            TextField("Region/128/128/25 or SLurl", text: $slurlInput)
+            TextField(L10n.Shell.WorldMap.slurlPlaceholder.key, text: $slurlInput)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
-                .accessibilityLabel("Destination region or SLurl")
-            Button("Go") {
+                .accessibilityLabel(L10n.Shell.WorldMap.slurlA11y.key)
+            Button(L10n.Shell.WorldMap.go.key) {
                 if let dest = parsedSlurl {
                     navigation.teleportToSlurl(dest)
                 }
@@ -518,7 +557,7 @@ struct WorldMapView: View {
             .buttonStyle(.borderedProminent)
             .frame(minHeight: 44)
             .disabled(parsedSlurl == nil)
-            .accessibilityLabel("Teleport to entered destination")
+            .accessibilityLabel(L10n.Shell.Docked.teleportToDestinationA11y.key)
         }
         .padding(.horizontal)
         .padding(.vertical, 8)
@@ -534,6 +573,7 @@ struct MapLandmarksSectionView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @EnvironmentObject private var navigation: NavigationCoordinator
+    @Environment(\.locale) private var locale
 
     @State private var landmarkName = ""
     @State private var landmarkDescription = ""
@@ -560,19 +600,25 @@ struct MapLandmarksSectionView: View {
            !regionName.isEmpty {
             return regionName
         }
-        return "Current Location"
+        return L10n.Shell.WorldMap.currentLocation.localized(in: locale)
     }
 
     var body: some View {
         List {
-            Section("Create Landmark Here") {
-                TextField("Landmark name (default: \(defaultLandmarkName))", text: $landmarkName)
-                    .frame(minHeight: 44)
-                    .accessibilityLabel("Landmark name")
+            Section(L10n.Shell.WorldMap.createLandmarkHere.key) {
+                TextField(
+                    L10n.Shell.WorldMap.landmarkNamePlaceholder.formatted(
+                        in: locale,
+                        values: ["name": defaultLandmarkName]
+                    ),
+                    text: $landmarkName
+                )
+                .frame(minHeight: 44)
+                .accessibilityLabel(L10n.Shell.WorldMap.landmarkNameA11y.key)
 
-                TextField("Description (optional)", text: $landmarkDescription)
+                TextField(L10n.Shell.WorldMap.descriptionOptional.key, text: $landmarkDescription)
                     .frame(minHeight: 44)
-                    .accessibilityLabel("Landmark description")
+                    .accessibilityLabel(L10n.Shell.WorldMap.landmarkDescriptionA11y.key)
 
                 Button {
                     let trimmedName = landmarkName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -583,18 +629,21 @@ struct MapLandmarksSectionView: View {
                         description: trimmedDesc
                     )
                     if created {
-                        statusMessage = "Created landmark \"\(targetName)\"."
+                        statusMessage = L10n.Shell.WorldMap.createdLandmark.formatted(
+                            in: locale,
+                            values: ["name": targetName]
+                        )
                         landmarkName = ""
                         landmarkDescription = ""
                     } else {
-                        statusMessage = "Unable to create landmark right now. Connect to a region first."
+                        statusMessage = L10n.Shell.WorldMap.createLandmarkFailed.localized(in: locale)
                     }
                 } label: {
-                    Label("Create Landmark Here", systemImage: "mappin.and.ellipse")
+                    Label(L10n.Shell.WorldMap.createLandmarkHere.key, systemImage: "mappin.and.ellipse")
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.borderedProminent)
-                .accessibilityLabel("Create landmark at current location")
+                .accessibilityLabel(L10n.Shell.WorldMap.createLandmarkA11y.key)
 
                 if let statusMessage {
                     Text(statusMessage)
@@ -603,12 +652,12 @@ struct MapLandmarksSectionView: View {
                 }
             }
 
-            Section("Saved Landmarks (\(landmarks.count))") {
+            Section(L10n.Shell.WorldMap.savedLandmarksCount.formatted(in: locale, values: ["count": "\(landmarks.count)"])) {
                 if landmarks.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("No landmarks saved yet.")
+                        Text(L10n.Shell.WorldMap.noLandmarksSaved.key)
                             .linkpointFont(.headline)
-                        Text("Create a landmark here or fetch your Landmarks folder in Inventory.")
+                        Text(L10n.Shell.WorldMap.noLandmarksHint.key)
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -622,12 +671,17 @@ struct MapLandmarksSectionView: View {
                             Text(landmark.name)
                                 .linkpointFont(.body)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                            Button("Teleport") {
+                            Button(L10n.Shell.Docked.teleport.key) {
                                 commerceInventoryStore.teleportToLandmark(id: landmark.id)
                             }
                             .buttonStyle(.borderedProminent)
                             .frame(minWidth: 44, minHeight: 44)
-                            .accessibilityLabel("Teleport to landmark \(landmark.name)")
+                            .accessibilityLabel(
+                                L10n.Shell.Docked.teleportToLandmarkA11y.formatted(
+                                    in: locale,
+                                    values: ["name": landmark.name]
+                                )
+                            )
                         }
                         .frame(minHeight: 44)
                     }
@@ -645,6 +699,7 @@ struct MapLandmarksSectionView: View {
 /// emit hardcoded Second Life URLs.
 struct MapDestinationGuideSectionView: View {
     @EnvironmentObject private var navigation: NavigationCoordinator
+    @Environment(\.locale) private var locale
 
     let gridKey: String
     var customCatalog: [DestinationGuideItem] = []
@@ -675,10 +730,10 @@ struct MapDestinationGuideSectionView: View {
                     .linkpointFont(.largeTitle)
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
-                Text("Destination Guide Unavailable")
+                Text(L10n.Shell.WorldMap.destinationGuideUnavailableTitle.key)
                     .linkpointFont(.headline)
                     .linkpointHeading(.h2)
-                Text("No destination guide catalog is configured for this grid. Use Search or enter a region SLurl on the World Map.")
+                Text(L10n.Shell.WorldMap.destinationGuideUnavailableDetail.key)
                     .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -727,7 +782,7 @@ struct MapDestinationGuideSectionView: View {
 
                         HStack {
                             Spacer()
-                            Button("Teleport") {
+                            Button(L10n.Shell.Docked.teleport.key) {
                                 if let parsed = destination.parsedDestination {
                                     navigation.teleportToSlurl(parsed)
                                 }
@@ -735,7 +790,12 @@ struct MapDestinationGuideSectionView: View {
                             .buttonStyle(.borderedProminent)
                             .frame(minWidth: 44, minHeight: 44)
                             .disabled(destination.parsedDestination == nil)
-                            .accessibilityLabel("Teleport to \(destination.name)")
+                            .accessibilityLabel(
+                                L10n.Shell.Docked.teleportToNameA11y.formatted(
+                                    in: locale,
+                                    values: ["name": destination.name]
+                                )
+                            )
                         }
                     }
                     .padding(.vertical, 4)
@@ -748,21 +808,28 @@ struct MapDestinationGuideSectionView: View {
 
     @ViewBuilder
     private func categoryChip(_ category: String) -> some View {
+        let displayTitle = category == "All"
+            ? L10n.Shell.WorldMap.categoryAll.localized(in: locale)
+            : category
+        let chipA11y = L10n.Shell.WorldMap.categoryA11y.formatted(
+            in: locale,
+            values: ["category": displayTitle]
+        )
         if selectedCategory == category {
-            Button(category) {
+            Button(displayTitle) {
                 selectedCategory = category
             }
             .buttonStyle(.borderedProminent)
             .frame(minHeight: 44)
-            .accessibilityLabel("\(category) category")
+            .accessibilityLabel(chipA11y)
             .accessibilityAddTraits(.isSelected)
         } else {
-            Button(category) {
+            Button(displayTitle) {
                 selectedCategory = category
             }
             .buttonStyle(.bordered)
             .frame(minHeight: 44)
-            .accessibilityLabel("\(category) category")
+            .accessibilityLabel(chipA11y)
         }
     }
 }
@@ -772,6 +839,7 @@ struct MapDestinationGuideSectionView: View {
 /// residents can revisit any recently visited location in one tap.
 struct MapTeleportHistorySectionView: View {
     @EnvironmentObject private var navigation: NavigationCoordinator
+    @Environment(\.locale) private var locale
 
     private var historyEntries: [TeleportHistoryEntry] {
         Array(navigation.teleportHistory.backStack.reversed())
@@ -780,32 +848,32 @@ struct MapTeleportHistorySectionView: View {
 
     var body: some View {
         List {
-            Section("Quick Navigation") {
+            Section(L10n.Shell.WorldMap.quickNavigation.key) {
                 HStack(spacing: 12) {
                     Button {
                         navigation.teleportBack()
                     } label: {
-                        Label("Back", systemImage: "chevron.backward")
+                        Label(L10n.Shell.Docked.back.key, systemImage: "chevron.backward")
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.bordered)
                     .disabled(!navigation.teleportHistory.canGoBack)
-                    .accessibilityLabel("Teleport back")
+                    .accessibilityLabel(L10n.Shell.WorldMap.teleportBackShortA11y.key)
 
                     Button {
                         navigation.teleportForward()
                     } label: {
-                        Label("Forward", systemImage: "chevron.forward")
+                        Label(L10n.Shell.Docked.forward.key, systemImage: "chevron.forward")
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.bordered)
                     .disabled(!navigation.teleportHistory.canGoForward)
-                    .accessibilityLabel("Teleport forward")
+                    .accessibilityLabel(L10n.Shell.WorldMap.teleportForwardShortA11y.key)
                 }
                 .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
             }
 
-            Section("Visited Locations") {
+            Section(L10n.Shell.WorldMap.visitedLocations.key) {
                 if !historyEntries.isEmpty {
                     ForEach(Array(historyEntries.enumerated()), id: \.offset) { _, entry in
                         Button {
@@ -843,14 +911,22 @@ struct MapTeleportHistorySectionView: View {
                             .frame(minHeight: 44)
                         }
                         .accessibilityLabel(
-                            "Teleport to \(entry.regionName) at \(Int(entry.x)), \(Int(entry.y)), \(Int(entry.z))"
+                            L10n.Shell.WorldMap.teleportToRegionCoordsA11y.formatted(
+                                in: locale,
+                                values: [
+                                    "region": entry.regionName,
+                                    "x": "\(Int(entry.x))",
+                                    "y": "\(Int(entry.y))",
+                                    "z": "\(Int(entry.z))",
+                                ]
+                            )
                         )
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("No teleport history yet.")
+                        Text(L10n.Shell.WorldMap.noTeleportHistory.key)
                             .linkpointFont(.headline)
-                        Text("Regions you visit during this session will appear here for one-tap return.")
+                        Text(L10n.Shell.WorldMap.noTeleportHistoryHint.key)
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }

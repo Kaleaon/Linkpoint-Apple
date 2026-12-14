@@ -21,6 +21,7 @@ private struct OutfitsContentView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @ObservedObject var controller: WearablesController
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     @State private var selectedOutfitFolder: InventoryFolderInfo?
     @State private var showingSaveOutfitAlert = false
@@ -79,7 +80,7 @@ private struct OutfitsContentView: View {
                             Text(notice)
                                 .linkpointFont(.footnote)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                            Button("Dismiss") {
+                            Button(L10n.Common.dismiss.key) {
                                 controller.clearNotice()
                             }
                             .buttonStyle(.bordered)
@@ -92,7 +93,7 @@ private struct OutfitsContentView: View {
 
                 Section {
                     if wornEntries.isEmpty {
-                        Text("No worn wearables synced yet.")
+                        Text(L10n.Shell.Outfits.noWornWearables.key)
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                             .frame(minHeight: 44)
@@ -114,12 +115,12 @@ private struct OutfitsContentView: View {
                         }
                     }
                 } header: {
-                    Text("Currently Worn (\(totalWorn))")
+                    Text(L10n.Shell.Outfits.currentlyWornCount.formatted(in: locale, values: ["count": "\(totalWorn)"]))
                 }
 
-                Section("Attachments (\(attachments.count))") {
+                Section(L10n.Shell.Outfits.attachmentsCount.formatted(in: locale, values: ["count": "\(attachments.count)"])) {
                     if attachments.isEmpty {
-                        Text("No additional attachments in Current Outfit.")
+                        Text(L10n.Shell.Outfits.noAdditionalAttachments.key)
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                             .frame(minHeight: 44)
@@ -139,9 +140,9 @@ private struct OutfitsContentView: View {
                     }
                 }
 
-                Section("My Outfits (\(outfits.count))") {
+                Section(L10n.Shell.Outfits.myOutfitsCount.formatted(in: locale, values: ["count": "\(outfits.count)"])) {
                     if outfits.isEmpty {
-                        Text("No saved outfits found in My Outfits.")
+                        Text(L10n.Shell.Outfits.noSavedOutfits.key)
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                             .frame(minHeight: 44)
@@ -165,13 +166,13 @@ private struct OutfitsContentView: View {
                                 Button(role: .destructive) {
                                     deletingOutfitFolder = folder
                                 } label: {
-                                    Label("Delete", systemImage: "trash")
+                                    Label(L10n.Shell.Common.delete.key, systemImage: "trash")
                                 }
                                 Button {
                                     renameOutfitText = folder.name
                                     renamingOutfitFolder = folder
                                 } label: {
-                                    Label("Rename", systemImage: "pencil")
+                                    Label(L10n.Shell.Outfits.rename.key, systemImage: "pencil")
                                 }
                                 .tint(.accentColor)
                             }
@@ -180,12 +181,12 @@ private struct OutfitsContentView: View {
                                     renameOutfitText = folder.name
                                     renamingOutfitFolder = folder
                                 } label: {
-                                    Label("Rename Outfit", systemImage: "pencil")
+                                    Label(L10n.Shell.Outfits.renameOutfit.key, systemImage: "pencil")
                                 }
                                 Button(role: .destructive) {
                                     deletingOutfitFolder = folder
                                 } label: {
-                                    Label("Delete Outfit", systemImage: "trash")
+                                    Label(L10n.Shell.Outfits.deleteOutfit.key, systemImage: "trash")
                                 }
                             }
                             .accessibilityIdentifier("outfits_folder_\(folder.id.uuidString)")
@@ -193,7 +194,7 @@ private struct OutfitsContentView: View {
                     }
                 }
 
-                Section("Body Shape") {
+                Section(L10n.Shell.Outfits.bodyShape.key) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(BodyShapeEditorPolicy.shapeCategories.joined(separator: " · "))
                             .linkpointFont(.caption)
@@ -210,11 +211,11 @@ private struct OutfitsContentView: View {
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
-            .navigationTitle("Outfits")
+            .navigationTitle(L10n.Shell.Outfits.title.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Done") {
+                    Button(L10n.Shell.Common.done.key) {
                         dismiss()
                     }
                     .frame(minWidth: 44, minHeight: 44)
@@ -222,7 +223,7 @@ private struct OutfitsContentView: View {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if controller.isBusy {
                         ProgressView()
-                            .accessibilityLabel("Updating outfit")
+                            .accessibilityLabel(L10n.Shell.Outfits.updatingOutfit.key)
                     }
                     Button {
                         Task { _ = await commerceInventoryStore.requestManualRebake() }
@@ -244,17 +245,17 @@ private struct OutfitsContentView: View {
                         Image(systemName: "arrow.clockwise")
                             .frame(minWidth: 44, minHeight: 44)
                     }
-                    .accessibilityLabel("Refresh Outfits")
+                    .accessibilityLabel(L10n.Shell.Outfits.refreshOutfits.key)
                     .accessibilityIdentifier("outfits_refresh_button")
 
                     Button {
                         newOutfitName = ""
                         showingSaveOutfitAlert = true
                     } label: {
-                        Label("Save", systemImage: "square.and.arrow.down")
+                        Label(L10n.Common.save.key, systemImage: "square.and.arrow.down")
                             .frame(minHeight: 44)
                     }
-                    .accessibilityLabel("Save Current Outfit")
+                    .accessibilityLabel(L10n.Shell.Outfits.saveCurrentOutfit.key)
                     .accessibilityIdentifier("outfits_save_button")
                 }
             }
@@ -299,48 +300,59 @@ private struct OutfitsContentView: View {
                 ShapeStudioSheet(initialOpenSaveAs: openShapeStudioInSaveAs)
                     .environment(commerceInventoryStore)
             }
-            .alert("Save Current Outfit", isPresented: $showingSaveOutfitAlert) {
-                TextField("Outfit name", text: $newOutfitName)
-                Button("Save") {
+            .alert(L10n.Shell.Outfits.saveCurrentOutfit.key, isPresented: $showingSaveOutfitAlert) {
+                TextField(L10n.Shell.Outfits.outfitName.key, text: $newOutfitName)
+                Button(L10n.Common.save.key) {
                     let name = newOutfitName
                     Task { _ = await controller.saveCurrentOutfit(named: name) }
                 }
                 .disabled(newOutfitName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                Button("Cancel", role: .cancel) {}
+                Button(L10n.Common.cancel.key, role: .cancel) {}
             } message: {
-                Text("Creates a new folder in My Outfits with links to your currently worn items.")
+                Text(L10n.Shell.Outfits.saveOutfitMessage.key)
             }
             .alert(
-                "Rename Outfit",
+                L10n.Shell.Outfits.renameOutfit.key,
                 isPresented: Binding(
                     get: { renamingOutfitFolder != nil },
                     set: { if !$0 { renamingOutfitFolder = nil } }
                 )
             ) {
-                TextField("Outfit name", text: $renameOutfitText)
-                Button("Rename") {
+                TextField(L10n.Shell.Outfits.outfitName.key, text: $renameOutfitText)
+                Button(L10n.Shell.Outfits.rename.key) {
                     guard let folder = renamingOutfitFolder else { return }
                     let trimmed = renameOutfitText.trimmingCharacters(in: .whitespacesAndNewlines)
                     renamingOutfitFolder = nil
                     guard !trimmed.isEmpty else { return }
+                    let currentLocale = locale
                     commerceInventoryStore.renameInventoryFolder(folderId: folder.id, newName: trimmed) { error in
                         if let error {
-                            controller.recordNotice("Could not rename outfit: \(error.localizedDescription)")
+                            controller.recordNotice(
+                                L10n.Shell.Outfits.renameFailed.formatted(
+                                    in: currentLocale,
+                                    values: ["error": error.localizedDescription]
+                                )
+                            )
                         } else {
-                            controller.recordNotice("Renamed outfit to \"\(trimmed)\".")
+                            controller.recordNotice(
+                                L10n.Shell.Outfits.renamedOutfit.formatted(
+                                    in: currentLocale,
+                                    values: ["name": trimmed]
+                                )
+                            )
                             Task { await controller.refreshOutfitsInventory() }
                         }
                     }
                 }
                 .disabled(renameOutfitText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                Button("Cancel", role: .cancel) { renamingOutfitFolder = nil }
+                Button(L10n.Common.cancel.key, role: .cancel) { renamingOutfitFolder = nil }
             } message: {
                 if let folder = renamingOutfitFolder {
-                    Text("Enter a new name for \"\(folder.name)\".")
+                    Text(L10n.Shell.Outfits.renamePrompt.formatted(in: locale, values: ["name": folder.name]))
                 }
             }
             .confirmationDialog(
-                "Delete Outfit",
+                L10n.Shell.Outfits.deleteOutfit.key,
                 isPresented: Binding(
                     get: { deletingOutfitFolder != nil },
                     set: { if !$0 { deletingOutfitFolder = nil } }
@@ -348,33 +360,55 @@ private struct OutfitsContentView: View {
                 titleVisibility: .visible
             ) {
                 if let folder = deletingOutfitFolder {
-                    Button("Move to Trash") {
+                    Button(L10n.Shell.Outfits.moveToTrash.key) {
                         deletingOutfitFolder = nil
+                        let currentLocale = locale
                         commerceInventoryStore.trashInventoryFolder(folderId: folder.id) { error in
                             if let error {
-                                controller.recordNotice("Could not move outfit to Trash: \(error.localizedDescription)")
+                                controller.recordNotice(
+                                    L10n.Shell.Outfits.moveToTrashFailed.formatted(
+                                        in: currentLocale,
+                                        values: ["error": error.localizedDescription]
+                                    )
+                                )
                             } else {
-                                controller.recordNotice("Moved \"\(folder.name)\" to Trash.")
+                                controller.recordNotice(
+                                    L10n.Shell.Outfits.movedToTrash.formatted(
+                                        in: currentLocale,
+                                        values: ["name": folder.name]
+                                    )
+                                )
                                 Task { await controller.refreshOutfitsInventory() }
                             }
                         }
                     }
-                    Button("Delete Permanently", role: .destructive) {
+                    Button(L10n.Shell.Outfits.deletePermanently.key, role: .destructive) {
                         deletingOutfitFolder = nil
+                        let currentLocale = locale
                         commerceInventoryStore.removeInventoryFolder(folderId: folder.id) { error in
                             if let error {
-                                controller.recordNotice("Could not delete outfit: \(error.localizedDescription)")
+                                controller.recordNotice(
+                                    L10n.Shell.Outfits.deleteFailed.formatted(
+                                        in: currentLocale,
+                                        values: ["error": error.localizedDescription]
+                                    )
+                                )
                             } else {
-                                controller.recordNotice("Deleted outfit \"\(folder.name)\".")
+                                controller.recordNotice(
+                                    L10n.Shell.Outfits.deletedOutfit.formatted(
+                                        in: currentLocale,
+                                        values: ["name": folder.name]
+                                    )
+                                )
                                 Task { await controller.refreshOutfitsInventory() }
                             }
                         }
                     }
                 }
-                Button("Cancel", role: .cancel) { deletingOutfitFolder = nil }
+                Button(L10n.Common.cancel.key, role: .cancel) { deletingOutfitFolder = nil }
             } message: {
                 if let folder = deletingOutfitFolder {
-                    Text("Choose whether to move \"\(folder.name)\" to Trash or delete it permanently.")
+                    Text(L10n.Shell.Outfits.deleteMessage.formatted(in: locale, values: ["name": folder.name]))
                 }
             }
         }
@@ -385,9 +419,9 @@ private struct OutfitsContentView: View {
         case .applied:
             return nil
         case .empty(let name):
-            return "\(name) has no wearable items loaded yet."
+            return L10n.Shell.Outfits.folderEmpty.formatted(in: locale, values: ["name": name])
         case .syncing:
-            return "Outfit sync is in progress."
+            return L10n.Shell.Outfits.syncInProgress.localized(in: locale)
         case .notConnected:
             return commerceInventoryStore.formatOutfitActionResult(.notConnected)
         case .blockedByRlva(let reason):
@@ -399,6 +433,7 @@ private struct OutfitsContentView: View {
 }
 
 private struct WornWearableRow: View {
+    @Environment(\.locale) private var locale
     let entry: WearableResolutionPolicy.Worn
     let livePacketsAvailable: Bool
     let onEditShape: () -> Void
@@ -430,7 +465,7 @@ private struct WornWearableRow: View {
                         .fontWeight(.semibold)
                         .foregroundStyle(Color.secondary)
                     if isMandatory {
-                        Text("Required")
+                        Text(L10n.Shell.Outfits.required.key)
                             .linkpointFont(.caption2)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
@@ -441,7 +476,7 @@ private struct WornWearableRow: View {
                                 )
                             )
                     } else if entry.slot.isBomLayer {
-                        Text("BoM")
+                        Text(L10n.Shell.Outfits.bom.key)
                             .linkpointFont(.caption2)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
@@ -453,8 +488,8 @@ private struct WornWearableRow: View {
                     .lineLimit(1)
                 Text(
                     isMandatory
-                        ? "Required body part cannot be removed without a replacement"
-                        : "Remove from \(entry.slot.label)"
+                        ? L10n.Shell.Outfits.requiredBodyPartNote.localized(in: locale)
+                        : L10n.Shell.Outfits.removeFromSlot.formatted(in: locale, values: ["slot": entry.slot.label])
                 )
                 .linkpointFont(.caption2)
                 .foregroundStyle(
@@ -469,19 +504,19 @@ private struct WornWearableRow: View {
                 Button {
                     onEditShape()
                 } label: {
-                    Text("Edit")
+                    Text(L10n.Shell.Outfits.edit.key)
                         .linkpointFont(.subheadline)
                         .frame(minWidth: 44, minHeight: 44)
                         .padding(.horizontal, 8)
                 }
                 .buttonStyle(.borderedProminent)
-                .accessibilityLabel("Edit Shape in Shape Studio")
+                .accessibilityLabel(L10n.Shell.Outfits.editShapeA11y.key)
                 .accessibilityIdentifier("outfits_edit_shape_slot_\(entry.slot.code)")
             } else {
                 Button {
                     onTakeOff()
                 } label: {
-                    Text("Take Off")
+                    Text(L10n.Shell.Outfits.takeOff.key)
                         .linkpointFont(.subheadline)
                         .frame(minWidth: 44, minHeight: 44)
                         .padding(.horizontal, 8)
@@ -493,7 +528,9 @@ private struct WornWearableRow: View {
                         ? AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
                         : 1.0
                 )
-                .accessibilityLabel("Take off \(entry.slot.label)")
+                .accessibilityLabel(
+                    L10n.Shell.Outfits.takeOffSlotA11y.formatted(in: locale, values: ["slot": entry.slot.label])
+                )
                 .accessibilityIdentifier("outfits_take_off_slot_\(entry.slot.code)")
             }
         }
@@ -513,7 +550,7 @@ private struct WornAttachmentRow: View {
                 Text(WearableResolutionPolicy.isBlank(resolvedName) ? item.name : resolvedName)
                     .linkpointFont(.body)
                     .lineLimit(1)
-                Text("Attachment")
+                Text(L10n.Shell.Outfits.attachment.key)
                     .linkpointFont(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -522,7 +559,7 @@ private struct WornAttachmentRow: View {
             Button {
                 onDetach()
             } label: {
-                Text("Detach")
+                Text(L10n.Shell.Outfits.detach.key)
                     .linkpointFont(.subheadline)
                     .frame(minWidth: 44, minHeight: 44)
                     .padding(.horizontal, 8)
@@ -568,7 +605,7 @@ private struct OutfitActionSheetView: View {
                         Label {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(OutfitActionPolicy.FolderWearMode.replace.rawValue)
-                                Text("Replaces clothing and attachments while preserving required body parts")
+                                Text(L10n.Shell.Outfits.replaceDescription.key)
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -590,7 +627,7 @@ private struct OutfitActionSheetView: View {
                         Label {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(OutfitActionPolicy.FolderWearMode.add.rawValue)
-                                Text("Wears and attaches items from this folder without removing current items")
+                                Text(L10n.Shell.Outfits.addDescription.key)
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -607,11 +644,11 @@ private struct OutfitActionSheetView: View {
                     .accessibilityIdentifier("outfits_sheet_add")
                 }
 
-                Section("Manage Folder") {
+                Section(L10n.Shell.Outfits.manageFolder.key) {
                     Button {
                         onRename()
                     } label: {
-                        Label("Rename Outfit", systemImage: "pencil")
+                        Label(L10n.Shell.Outfits.renameOutfit.key, systemImage: "pencil")
                             .frame(minHeight: 44)
                     }
                     .accessibilityIdentifier("outfits_sheet_rename")
@@ -619,7 +656,7 @@ private struct OutfitActionSheetView: View {
                     Button(role: .destructive) {
                         onDelete()
                     } label: {
-                        Label("Delete Outfit", systemImage: "trash")
+                        Label(L10n.Shell.Outfits.deleteOutfit.key, systemImage: "trash")
                             .frame(minHeight: 44)
                     }
                     .accessibilityIdentifier("outfits_sheet_delete")
@@ -631,7 +668,7 @@ private struct OutfitActionSheetView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button(L10n.Common.cancel.key) { dismiss() }
                         .frame(minWidth: 44, minHeight: 44)
                 }
             }

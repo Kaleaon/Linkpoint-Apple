@@ -39,6 +39,7 @@ struct InventoryView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @EnvironmentObject private var navigation: NavigationCoordinator
+    @Environment(\.locale) private var locale
     @State private var path: [UUID] = []
     @State private var filterQuery = ""
     // Mirror cycle 140: the active filter tab — in-memory view
@@ -390,7 +391,8 @@ struct InventoryView: View {
             Button(L10n.Common.cancel.key, role: .cancel) { createFolderParentId = nil }
         } message: {
             if let parentId = createFolderParentId {
-                Text("Inside: \(snapshot.folders[parentId]?.name ?? "Inventory")")
+                let folderName = snapshot.folders[parentId]?.name ?? L10n.Shell.InventoryExt.inventoryRootFallback.localized(in: locale)
+                Text(L10n.Shell.InventoryExt.insideFolder.formatted(in: locale, ["folder": folderName]))
             }
         }
         .alert(
@@ -417,7 +419,7 @@ struct InventoryView: View {
             .disabled(renameText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button(L10n.Common.cancel.key, role: .cancel) { renamingTarget = nil }
         }
-        .alert("Delete Permanently?", isPresented: Binding(
+        .alert(L10n.Shell.InventoryExt.deletePermanentlyTitle.key, isPresented: Binding(
             get: { confirmPermanentDelete != nil },
             set: { if !$0 { confirmPermanentDelete = nil } }
         )) {
@@ -436,28 +438,28 @@ struct InventoryView: View {
             Button(L10n.Common.cancel.key, role: .cancel) { confirmPermanentDelete = nil }
         } message: {
             if let target = confirmPermanentDelete {
-                Text("Permanently delete \"\(target.name)\"? This cannot be undone.")
+                Text(L10n.Shell.InventoryExt.deletePermanentlyMessage.formatted(in: locale, ["name": target.name]))
             }
         }
-        .alert("Empty Trash?", isPresented: Binding(
+        .alert(L10n.Shell.InventoryExt.emptyTrashTitle.key, isPresented: Binding(
             get: { confirmEmptyTrashFolder != nil },
             set: { if !$0 { confirmEmptyTrashFolder = nil } }
         )) {
-            Button("Empty Trash", role: .destructive) {
+            Button(L10n.Shell.InventoryExt.emptyTrashAction.key, role: .destructive) {
                 guard let folder = confirmEmptyTrashFolder else { return }
                 confirmEmptyTrashFolder = nil
                 runMutation("empty Trash") { done in
                     commerceInventoryStore.purgeInventoryFolder(folderId: folder.id, completion: done)
                 }
             }
-            Button("Cancel", role: .cancel) { confirmEmptyTrashFolder = nil }
+            Button(L10n.Common.cancel.key, role: .cancel) { confirmEmptyTrashFolder = nil }
         } message: {
             if let folder = confirmEmptyTrashFolder {
-                Text("Permanently delete all items and folders inside \"\(folder.name)\"? This cannot be undone.")
+                Text(L10n.Shell.InventoryExt.emptyTrashMessage.formatted(in: locale, ["name": folder.name]))
             }
         }
-        .alert("Delete Selected Permanently?", isPresented: $confirmBulkPermanentDelete) {
-            Button("Delete Permanently", role: .destructive) {
+        .alert(L10n.Shell.InventoryExt.deleteSelectedTitle.key, isPresented: $confirmBulkPermanentDelete) {
+            Button(L10n.Shell.Inventory.deletePermanently.key, role: .destructive) {
                 let targets = bulkSelection.resolvedTargets(in: snapshot)
                 runBulkMutation(targets: targets, actionLabel: "delete") { target, done in
                     switch target {
@@ -468,12 +470,16 @@ struct InventoryView: View {
                     }
                 }
             }
-            Button("Cancel", role: .cancel) { confirmBulkPermanentDelete = false }
+            Button(L10n.Common.cancel.key, role: .cancel) { confirmBulkPermanentDelete = false }
         } message: {
             let count = bulkSelection.resolvedTargets(in: snapshot).count
-            Text("Permanently delete \(count) selected \(count == 1 ? "entry" : "entries")? This cannot be undone.")
+            if count == 1 {
+                Text(L10n.Shell.InventoryExt.deleteSelectedOneMessage.key)
+            } else {
+                Text(L10n.Shell.InventoryExt.deleteSelectedManyMessage.formatted(in: locale, ["count": "\(count)"]))
+            }
         }
-        .alert("Teleport to Landmark?", isPresented: Binding(
+        .alert(L10n.Shell.InventoryExt.teleportToLandmarkTitle.key, isPresented: Binding(
             get: { confirmLandmarkTeleport != nil },
             set: { if !$0 { confirmLandmarkTeleport = nil } }
         )) {
@@ -618,13 +624,13 @@ struct InventoryView: View {
                 Button(role: .destructive) {
                     confirmEmptyTrashFolder = folder
                 } label: {
-                    Label("Empty Trash", systemImage: "trash.slash")
+                    Label(L10n.Shell.InventoryExt.emptyTrashAction.key, systemImage: "trash.slash")
                         .linkpointFont(.subheadline)
                         .frame(minHeight: 44)
                         .padding(.horizontal, 8)
                 }
                 .disabled(mutationBusy)
-                .accessibilityLabel("Empty Trash")
+                .accessibilityLabel(L10n.Shell.InventoryExt.emptyTrashAction.key)
                 .accessibilityIdentifier("inventory_empty_trash")
             }
             if !isSelecting && InventoryRefreshPolicy.showRefreshButton(isGlobalSearch: visible.isGlobalSearch) {
@@ -637,7 +643,7 @@ struct InventoryView: View {
                 .disabled(!InventoryRefreshPolicy.refreshEnabled(
                     loading: loading, mutationBusy: mutationBusy
                 ))
-                .accessibilityLabel("Refresh folder")
+                .accessibilityLabel(L10n.Shell.InventoryExt.refreshFolder.key)
                 .accessibilityIdentifier("inventory_refresh")
             }
             if !isTrash && !isSelecting {
@@ -657,13 +663,15 @@ struct InventoryView: View {
                     bulkSelection.clear()
                 }
             } label: {
-                Text(isSelecting ? "Done" : "Select")
+                Text(isSelecting ? L10n.Shell.Common.done.key : L10n.Shell.InventoryExt.selectAction.key)
                     .linkpointFont(.subheadline)
                     .fontWeight(.medium)
                     .frame(minWidth: 44, minHeight: 44)
                     .padding(.horizontal, 4)
             }
-            .accessibilityLabel(isSelecting ? "Done selecting" : "Select items")
+            .accessibilityLabel(
+                isSelecting ? L10n.Shell.InventoryExt.doneSelectingA11y.key : L10n.Shell.InventoryExt.selectItemsA11y.key
+            )
             .accessibilityIdentifier("inventory_select_toggle")
         }
         .padding(.horizontal, 8)
@@ -710,7 +718,15 @@ struct InventoryView: View {
             HStack(spacing: 10) {
                 ProgressView()
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Searching unloaded folders (\(deepSearchCompleted)/\(max(deepSearchTotal, deepSearchCompleted)))…")
+                    Text(
+                        L10n.Shell.InventoryExt.searchingUnloadedProgress.formatted(
+                            in: locale,
+                            [
+                                "completed": "\(deepSearchCompleted)",
+                                "total": "\(max(deepSearchTotal, deepSearchCompleted))",
+                            ]
+                        )
+                    )
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     if deepSearchTotal > 0 {
@@ -718,28 +734,31 @@ struct InventoryView: View {
                     }
                 }
                 Spacer()
-                Button("Cancel", role: .cancel) {
+                Button(L10n.Common.cancel.key, role: .cancel) {
                     cancelDeepSearch()
                 }
                 .linkpointFont(.subheadline)
                 .frame(minWidth: 44, minHeight: 44)
-                .accessibilityLabel("Cancel deep search")
+                .accessibilityLabel(L10n.Shell.InventoryExt.cancelDeepSearch.key)
                 .accessibilityIdentifier("inventory_deep_search_cancel")
             }
             .padding(.horizontal, 16)
         } else if unloadedCount > 0 {
+            let unloadedLabel = unloadedCount == 1
+                ? L10n.Shell.InventoryExt.searchUnloadedOne.localized(in: locale)
+                : L10n.Shell.InventoryExt.searchUnloadedMany.formatted(in: locale, ["count": "\(unloadedCount)"])
             HStack {
                 Button {
                     startDeepSearch()
                 } label: {
                     Label(
-                        "Search \(unloadedCount) unloaded \(unloadedCount == 1 ? "folder" : "folders")",
+                        unloadedLabel,
                         systemImage: "arrow.down.circle"
                     )
                     .linkpointFont(.subheadline)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
-                .accessibilityLabel("Search \(unloadedCount) unloaded folders")
+                .accessibilityLabel(unloadedLabel)
                 .accessibilityIdentifier("inventory_deep_search_start")
             }
             .padding(.horizontal, 16)
@@ -753,7 +772,7 @@ struct InventoryView: View {
         return VStack(spacing: 0) {
             Divider()
             HStack(spacing: 12) {
-                Text("\(bulkSelection.count) selected")
+                Text(L10n.Shell.InventoryExt.selectedCount.formatted(in: locale, ["count": "\(bulkSelection.count)"]))
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -762,12 +781,12 @@ struct InventoryView: View {
                     moveSearchQuery = ""
                     moveRequest = .bulk(bulkSelection)
                 } label: {
-                    Label("Move", systemImage: "folder")
+                    Label(L10n.Shell.InventoryExt.moveAction.key, systemImage: "folder")
                         .linkpointFont(.subheadline)
                         .frame(minHeight: 44)
                 }
                 .disabled(!hasSelection || mutationBusy)
-                .accessibilityLabel("Move selected to folder")
+                .accessibilityLabel(L10n.Shell.InventoryExt.moveSelectedA11y.key)
                 .accessibilityIdentifier("inventory_bulk_move")
 
                 Button {
@@ -788,23 +807,23 @@ struct InventoryView: View {
                         }
                     }
                 } label: {
-                    Label("Trash", systemImage: "trash")
+                    Label(L10n.Shell.InventoryExt.trashAction.key, systemImage: "trash")
                         .linkpointFont(.subheadline)
                         .frame(minHeight: 44)
                 }
                 .disabled(!canTrash || mutationBusy)
-                .accessibilityLabel("Move selected to Trash")
+                .accessibilityLabel(L10n.Shell.InventoryExt.trashSelectedA11y.key)
                 .accessibilityIdentifier("inventory_bulk_trash")
 
                 Button(role: .destructive) {
                     confirmBulkPermanentDelete = true
                 } label: {
-                    Label("Delete", systemImage: "trash.fill")
+                    Label(L10n.Shell.Common.delete.key, systemImage: "trash.fill")
                         .linkpointFont(.subheadline)
                         .frame(minHeight: 44)
                 }
                 .disabled(!canDelete || mutationBusy)
-                .accessibilityLabel("Delete selected permanently")
+                .accessibilityLabel(L10n.Shell.InventoryExt.deleteSelectedA11y.key)
                 .accessibilityIdentifier("inventory_bulk_delete")
             }
             .padding(.horizontal, 16)
@@ -821,9 +840,9 @@ struct InventoryView: View {
     private var recentAndSortBar: some View {
         let minTouch = CGFloat(InventoryRecentGivePolicy.minimumTouchTargetPoints)
         return HStack(spacing: 8) {
-            Picker("Inventory Mode", selection: $viewMode) {
-                Text("All").tag(InventoryRecentViewMode.all)
-                Text("Recent").tag(InventoryRecentViewMode.recent)
+            Picker(L10n.Shell.InventoryExt.inventoryMode.key, selection: $viewMode) {
+                Text(L10n.Shell.InventoryExt.modeAll.key).tag(InventoryRecentViewMode.all)
+                Text(L10n.Shell.InventoryExt.modeRecent.key).tag(InventoryRecentViewMode.recent)
             }
             .pickerStyle(.segmented)
             .frame(minHeight: minTouch)
@@ -833,7 +852,7 @@ struct InventoryView: View {
                 sortOrder = sortOrder == .nameAscending ? .newestFirst : .nameAscending
             } label: {
                 Label(
-                    sortOrder == .nameAscending ? "A–Z" : "Newest",
+                    sortOrder == .nameAscending ? L10n.Shell.InventoryExt.sortAZ.key : L10n.Shell.InventoryExt.sortNewest.key,
                     systemImage: sortOrder == .nameAscending ? "textformat.abc" : "clock"
                 )
                 .linkpointFont(.caption)
@@ -842,7 +861,9 @@ struct InventoryView: View {
                 .background(.secondary.opacity(0.12), in: Capsule())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(sortOrder == .nameAscending ? "Sort A to Z" : "Sort newest first")
+            .accessibilityLabel(
+                sortOrder == .nameAscending ? L10n.Shell.InventoryExt.sortAZA11y.key : L10n.Shell.InventoryExt.sortNewestA11y.key
+            )
             .accessibilityIdentifier("inventory_sort_toggle")
         }
         .padding(.horizontal, 16)
@@ -877,7 +898,10 @@ struct InventoryView: View {
                 .padding(.horizontal, 16)
             }
             if unloadedCount > 0 {
-                Text("\(unloadedCount) unloaded \(unloadedCount == 1 ? "folder" : "folders") not included in Recent.")
+                let unloadedHint = unloadedCount == 1
+                    ? L10n.Shell.InventoryExt.unloadedNotInRecentOne.localized(in: locale)
+                    : L10n.Shell.InventoryExt.unloadedNotInRecentMany.formatted(in: locale, ["count": "\(unloadedCount)"])
+                Text(unloadedHint)
                     .linkpointFont(.caption2)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 16)
@@ -921,10 +945,10 @@ struct InventoryView: View {
 
     private func recentWindowTitle(_ window: InventoryRecentTimeWindow) -> String {
         switch window {
-        case .sinceLogin: return "Since Login"
-        case .last24Hours: return "24 Hours"
-        case .last7Days: return "7 Days"
-        case .last30Days: return "30 Days"
+        case .sinceLogin: return L10n.Shell.InventoryExt.windowSinceLogin.localized(in: locale)
+        case .last24Hours: return L10n.Shell.InventoryExt.window24Hours.localized(in: locale)
+        case .last7Days: return L10n.Shell.InventoryExt.window7Days.localized(in: locale)
+        case .last30Days: return L10n.Shell.InventoryExt.window30Days.localized(in: locale)
         }
     }
 
@@ -939,15 +963,15 @@ struct InventoryView: View {
 
     private func assetChipLabel(for chip: InventoryAssetTypeChip) -> String {
         switch chip.assetType {
-        case 5: return "Clothing"
-        case 6: return "Object"
-        case 3: return "Landmark"
-        case 7: return "Notecard"
-        case 0: return "Texture"
-        case 20: return "Animation"
-        case 21: return "Gesture"
-        case 10: return "Script"
-        case 1: return "Sound"
+        case 5: return L10n.Shell.InventoryExt.chipClothing.localized(in: locale)
+        case 6: return L10n.Shell.InventoryExt.chipObject.localized(in: locale)
+        case 3: return L10n.Shell.InventoryExt.chipLandmark.localized(in: locale)
+        case 7: return L10n.Shell.InventoryExt.chipNotecard.localized(in: locale)
+        case 0: return L10n.Shell.InventoryExt.chipTexture.localized(in: locale)
+        case 20: return L10n.Shell.InventoryExt.chipAnimation.localized(in: locale)
+        case 21: return L10n.Shell.InventoryExt.chipGesture.localized(in: locale)
+        case 10: return L10n.Shell.InventoryExt.chipScript.localized(in: locale)
+        case 1: return L10n.Shell.InventoryExt.chipSound.localized(in: locale)
         default: return InventoryActionLogic.assetTypeLabel(chip.assetType)
         }
     }
@@ -974,7 +998,7 @@ struct InventoryView: View {
                             .foregroundStyle(filterTab == tab ? Color.white : Color.primary)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Filter: \(tab.label)")
+                    .accessibilityLabel(L10n.Shell.InventoryExt.filterA11y.formatted(in: locale, ["tab": tab.label]))
                     .accessibilityAddTraits(filterTab == tab ? [.isButton, .isSelected] : .isButton)
                 }
             }
@@ -1529,7 +1553,7 @@ private struct InventoryActionSheetView: View {
                             } label: {
                                 Label {
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text("Wear")
+                                        Text(L10n.Shell.InventoryExt.wearAction.key)
                                         if let subtitle = wearableSpec.wearSubtitle {
                                             Text(subtitle)
                                                 .linkpointFont(.caption)
@@ -1549,7 +1573,7 @@ private struct InventoryActionSheetView: View {
                             } label: {
                                 Label {
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text("Take Off")
+                                        Text(L10n.Shell.InventoryExt.takeOffAction.key)
                                         Text(wearableSpec.takeOffSubtitle)
                                             .linkpointFont(.caption)
                                             .foregroundStyle(
@@ -1577,7 +1601,7 @@ private struct InventoryActionSheetView: View {
                             Button {
                                 onAttach(item)
                             } label: {
-                                Label("Attach", systemImage: "paperclip")
+                                Label(L10n.Shell.InventoryExt.attachAction.key, systemImage: "paperclip")
                                     .frame(minHeight: 44)
                             }
                             .accessibilityIdentifier("inventory_sheet_attach")
@@ -1586,7 +1610,7 @@ private struct InventoryActionSheetView: View {
                             Button {
                                 onDetach(item)
                             } label: {
-                                Label("Detach", systemImage: "xmark.circle")
+                                Label(L10n.Shell.InventoryExt.detachAction.key, systemImage: "xmark.circle")
                                     .frame(minHeight: 44)
                             }
                             .accessibilityIdentifier("inventory_sheet_detach")
@@ -1622,7 +1646,9 @@ private struct InventoryActionSheetView: View {
                                     onToggleGestureActive(item, !isActive)
                                 } label: {
                                     Label(
-                                        isActive ? "Deactivate Gesture" : "Activate Gesture",
+                                        isActive
+                                            ? L10n.Shell.InventoryExt.deactivateGesture.key
+                                            : L10n.Shell.InventoryExt.activateGesture.key,
                                         systemImage: isActive ? "bolt.slash" : "bolt.fill"
                                     )
                                 }
@@ -1637,7 +1663,7 @@ private struct InventoryActionSheetView: View {
                             Button {
                                 onWearOrAttach(item, false)
                             } label: {
-                                Label("Add", systemImage: "plus.circle")
+                                Label(L10n.Shell.InventoryExt.addAction.key, systemImage: "plus.circle")
                             }
                             .accessibilityIdentifier("inventory_sheet_add_attachment")
                         }
@@ -1676,7 +1702,7 @@ private struct InventoryActionSheetView: View {
                         Button {
                             onGiveToResident(item)
                         } label: {
-                            Label("Give to Resident…", systemImage: "gift")
+                            Label(L10n.Shell.InventoryExt.giveToResidentEllipsis.key, systemImage: "gift")
                                 .frame(minHeight: CGFloat(InventoryRecentGivePolicy.minimumTouchTargetPoints))
                         }
                         .accessibilityIdentifier("inventory_sheet_give")
@@ -1687,7 +1713,7 @@ private struct InventoryActionSheetView: View {
                         Button(role: .destructive) {
                             onEmptyTrashRequest(folder)
                         } label: {
-                            Label("Empty Trash…", systemImage: "trash.slash")
+                            Label(L10n.Shell.InventoryExt.emptyTrashEllipsis.key, systemImage: "trash.slash")
                         }
                         .accessibilityIdentifier("inventory_sheet_empty_trash")
                     }
@@ -1729,10 +1755,10 @@ private struct InventoryActionSheetView: View {
                         Button(role: .destructive) {
                             onEmptyTrashRequest(folder)
                         } label: {
-                            Label("Empty Trash…", systemImage: "trash.slash")
+                            Label(L10n.Shell.InventoryExt.emptyTrashEllipsis.key, systemImage: "trash.slash")
                                 .frame(minHeight: 44)
                         }
-                        .accessibilityLabel("Empty Trash")
+                        .accessibilityLabel(L10n.Shell.InventoryExt.emptyTrashAction.key)
                         .accessibilityIdentifier("inventory_sheet_empty_trash")
                     }
                     if caps.canDeletePermanentlyWithConfirm {
@@ -1965,7 +1991,11 @@ private struct InventoryNotecardReaderView: View {
                             .buttonStyle(.bordered)
                             .controlSize(.large)
                     } else {
-                        Text((bodyText ?? "").isEmpty ? "This notecard is empty." : bodyText!)
+                        Text(
+                            (bodyText ?? "").isEmpty
+                                ? L10n.Shell.InventoryExt.notecardEmpty.localized(in: locale)
+                                : bodyText!
+                        )
                             .linkpointFont(.body)
                             .foregroundStyle((bodyText ?? "").isEmpty ? .secondary : .primary)
                             .textSelection(.enabled)
@@ -1976,7 +2006,13 @@ private struct InventoryNotecardReaderView: View {
                                 Button {
                                     onOpenSlurl(dest)
                                 } label: {
-                                    Label("TP: \(dest.toDisplayLabel())", systemImage: "mappin.and.ellipse")
+                                    Label(
+                                        L10n.Shell.InventoryExt.teleportDestinationLabel.formatted(
+                                            in: locale,
+                                            ["destination": dest.toDisplayLabel()]
+                                        ),
+                                        systemImage: "mappin.and.ellipse"
+                                    )
                                 }
                                 .buttonStyle(.bordered)
                                 .controlSize(.large)
@@ -2009,6 +2045,7 @@ private struct InventoryNotecardReaderView: View {
 // MARK: - Attachment point picker sheet
 
 private struct InventoryAttachmentPickerSheet: View {
+    @Environment(\.locale) private var locale
     let item: InventoryItemInfo
     @Binding var picker: OutfitActionPolicy.AttachmentPicker
     let onSelectPoint: (Int) -> Void
@@ -2018,9 +2055,9 @@ private struct InventoryAttachmentPickerSheet: View {
         NavigationStack {
             List {
                 Section {
-                    Picker("Attach Mode", selection: $picker.addMode) {
-                        Text("Add").tag(true)
-                        Text("Replace").tag(false)
+                    Picker(L10n.Shell.InventoryExt.attachModePicker.key, selection: $picker.addMode) {
+                        Text(L10n.Shell.InventoryExt.addAction.key).tag(true)
+                        Text(L10n.Shell.InventoryExt.replaceAction.key).tag(false)
                     }
                     .pickerStyle(.segmented)
                     .frame(minHeight: 44)
@@ -2031,10 +2068,10 @@ private struct InventoryAttachmentPickerSheet: View {
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("inventory_attach_mode_helper")
                 } header: {
-                    Text("Mode")
+                    Text(L10n.Shell.InventoryExt.modeHeader.key)
                 }
 
-                Section("Body Points") {
+                Section(L10n.Shell.InventoryExt.bodyPointsSection.key) {
                     ForEach(OutfitActionPolicy.bodyAttachmentPoints) { point in
                         Button {
                             onSelectPoint(point.id)
@@ -2045,7 +2082,11 @@ private struct InventoryAttachmentPickerSheet: View {
                                     .foregroundStyle(.primary)
                                 Spacer()
                                 if let encoded = picker.encoded(pointId: point.id) {
-                                    Text(picker.addMode ? "Add" : "Replace")
+                                    Text(
+                                        picker.addMode
+                                            ? L10n.Shell.InventoryExt.addAction.key
+                                            : L10n.Shell.InventoryExt.replaceAction.key
+                                    )
                                         .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
                                         .accessibilityHidden(true)
@@ -2060,7 +2101,7 @@ private struct InventoryAttachmentPickerSheet: View {
                     }
                 }
 
-                Section("HUD Points") {
+                Section(L10n.Shell.InventoryExt.hudPointsSection.key) {
                     ForEach(OutfitActionPolicy.hudAttachmentPoints) { point in
                         Button {
                             onSelectPoint(point.id)
@@ -2070,7 +2111,11 @@ private struct InventoryAttachmentPickerSheet: View {
                                     .linkpointFont(.body)
                                     .foregroundStyle(.primary)
                                 Spacer()
-                                Text(picker.addMode ? "Add" : "Replace")
+                                Text(
+                                    picker.addMode
+                                        ? L10n.Shell.InventoryExt.addAction.key
+                                        : L10n.Shell.InventoryExt.replaceAction.key
+                                )
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                                     .accessibilityHidden(true)
@@ -2085,11 +2130,11 @@ private struct InventoryAttachmentPickerSheet: View {
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
-            .navigationTitle("Attach \(picker.itemName)")
+            .navigationTitle(L10n.Shell.InventoryExt.attachItemTitle.formatted(in: locale, ["item": picker.itemName]))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { onCancel() }
+                    Button(L10n.Common.cancel.key) { onCancel() }
                         .frame(minWidth: 44, minHeight: 44)
                 }
             }
@@ -2109,7 +2154,7 @@ private struct InventoryWearablesNoticeBanner: View {
                     .linkpointFont(.caption)
                     .foregroundStyle(.primary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Button("Dismiss") {
+                Button(L10n.Common.dismiss.key) {
                     controller.clearNotice()
                 }
                 .buttonStyle(.bordered)
@@ -2128,6 +2173,7 @@ private struct InventoryWearablesNoticeBanner: View {
 
 private struct InventoryGiveSheetView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(\.locale) private var locale
     let item: InventoryItemInfo
     let friends: [FriendRow]
     let nearbyResidents: [NearbyResidentRow]
@@ -2144,10 +2190,16 @@ private struct InventoryGiveSheetView: View {
         var seen = Set<UUID>()
         var list: [(id: UUID, name: String, subtitle: String)] = []
         for friend in friends where seen.insert(friend.id).inserted {
-            list.append((friend.id, friend.name, friend.online ? "Friend · Online" : "Friend"))
+            list.append((
+                friend.id,
+                friend.name,
+                friend.online
+                    ? L10n.Shell.InventoryExt.friendOnlineSubtitle.localized(in: locale)
+                    : L10n.Shell.InventoryExt.friendSubtitle.localized(in: locale)
+            ))
         }
         for resident in nearbyResidents where seen.insert(resident.id).inserted {
-            list.append((resident.id, resident.name, "Nearby"))
+            list.append((resident.id, resident.name, L10n.Shell.InventoryExt.nearbySubtitle.localized(in: locale)))
         }
         return list
     }
@@ -2160,7 +2212,7 @@ private struct InventoryGiveSheetView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Item") {
+                Section(L10n.Shell.InventoryExt.itemSection.key) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.name)
                             .linkpointFont(.headline)
@@ -2187,9 +2239,9 @@ private struct InventoryGiveSheetView: View {
                     }
                 }
 
-                Section("Select Recipient") {
+                Section(L10n.Shell.InventoryExt.selectRecipientSection.key) {
                     if recipients.isEmpty {
-                        Text("No friends or nearby residents available.")
+                        Text(L10n.Shell.InventoryExt.noRecipientsAvailable.key)
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                             .frame(minHeight: minTouch)
@@ -2222,7 +2274,7 @@ private struct InventoryGiveSheetView: View {
                 }
 
                 if let decision {
-                    Section("Delivery Check") {
+                    Section(L10n.Shell.InventoryExt.deliveryCheckSection.key) {
                         Text(decisionSummary(decision))
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
@@ -2234,7 +2286,14 @@ private struct InventoryGiveSheetView: View {
                     Button {
                         // Intentionally disabled until linkpoint-base exports giveInventoryItem.
                     } label: {
-                        Text(selectedRecipientName.isEmpty ? "Give Item" : "Give to \(selectedRecipientName)")
+                        Text(
+                            selectedRecipientName.isEmpty
+                                ? L10n.Shell.InventoryExt.giveItemAction.localized(in: locale)
+                                : L10n.Shell.InventoryExt.giveToRecipientAction.formatted(
+                                    in: locale,
+                                    ["name": selectedRecipientName]
+                                )
+                        )
                             .frame(maxWidth: .infinity, minHeight: minTouch)
                     }
                     .buttonStyle(.borderedProminent)
@@ -2244,11 +2303,11 @@ private struct InventoryGiveSheetView: View {
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
-            .navigationTitle("Give to Resident")
+            .navigationTitle(L10n.Shell.InventoryExt.giveToResidentTitle.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", action: onDismiss)
+                    Button(L10n.Common.close.key, action: onDismiss)
                         .frame(minWidth: minTouch, minHeight: minTouch)
                 }
             }
@@ -2267,21 +2326,21 @@ private struct InventoryGiveSheetView: View {
         switch decision {
         case .allowed(let requiresNoCopyConfirm, _):
             if requiresNoCopyConfirm {
-                return "No-copy item: confirming delivery will remove your local copy after send completes."
+                return L10n.Shell.InventoryExt.giveNoCopyConfirm.localized(in: locale)
             }
-            return "Ready to offer \(item.name)."
+            return L10n.Shell.InventoryExt.giveReadyToOffer.formatted(in: locale, ["item": item.name])
         case .denied(.notConnected):
-            return "Connect to Second Life before giving inventory items."
+            return L10n.Shell.InventoryExt.giveDeniedNotConnected.localized(in: locale)
         case .denied(.invalidRecipient):
-            return "Select a valid resident recipient."
+            return L10n.Shell.InventoryExt.giveDeniedInvalidRecipient.localized(in: locale)
         case .denied(.selfRecipient):
-            return "You cannot give an item to yourself."
+            return L10n.Shell.InventoryExt.giveDeniedSelf.localized(in: locale)
         case .denied(.isLink):
-            return "Inventory links cannot be given to another resident."
+            return L10n.Shell.InventoryExt.giveDeniedIsLink.localized(in: locale)
         case .denied(.noTransferPermission):
-            return "This item does not have transfer permission."
+            return L10n.Shell.InventoryExt.giveDeniedNoTransfer.localized(in: locale)
         case .denied(.inTrash):
-            return "Restore this item from Trash before giving it."
+            return L10n.Shell.InventoryExt.giveDeniedInTrash.localized(in: locale)
         }
     }
 }

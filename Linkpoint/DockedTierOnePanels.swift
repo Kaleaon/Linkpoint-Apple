@@ -31,6 +31,7 @@ struct DockedProfilePanelView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     let session: ConnectedSession
 
@@ -54,21 +55,22 @@ struct DockedProfilePanelView: View {
         } else {
             NavigationStack {
                 List {
-                    Section("Profile") {
+                    Section(L10n.Shell.Docked.profileTitle.key) {
                         UnavailableCapabilityRow(
-                            title: "Resident profile unavailable",
-                            detail: "Sign in to a live session or select a resident from chat, friends, or groups to inspect a profile.",
-                            systemImage: "person.crop.circle"
+                            title: L10n.Shell.Docked.profileUnavailableTitle.localized(in: locale),
+                            detail: L10n.Shell.Docked.profileUnavailableDetail.localized(in: locale),
+                            systemImage: "person.crop.circle",
+                            statusLabel: L10n.Shell.Docked.unavailable.localized(in: locale)
                         )
                     }
                 }
                 .linkpointFormSurface()
                 .linkpointFont(.body)
-                .navigationTitle("Profile")
+                .navigationTitle(L10n.Shell.Docked.profileTitle.key)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Done") { dismiss() }
+                        Button(L10n.Shell.Common.done.key) { dismiss() }
                             .frame(minHeight: 44)
                     }
                 }
@@ -83,12 +85,13 @@ struct DockedProfilePanelView: View {
 struct NoticesPanelView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(\.locale) private var locale
 
     var body: some View {
         List {
             Section {
                 if lifecycleStore.viewerNotices.isEmpty {
-                    Text("No active viewer notices.")
+                    Text(L10n.Shell.Docked.noViewerNotices.key)
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                         .padding(.vertical, 4)
@@ -133,13 +136,18 @@ struct NoticesPanelView: View {
                     }
                 }
             } header: {
-                Text("Viewer Notices (\(lifecycleStore.viewerNotices.count))")
-                    .accessibilityAddTraits(.isHeader)
+                Text(
+                    L10n.Shell.Docked.viewerNoticesCount.formatted(
+                        in: locale,
+                        values: ["count": "\(lifecycleStore.viewerNotices.count)"]
+                    )
+                )
+                .accessibilityAddTraits(.isHeader)
             }
 
             Section {
                 if socialChatStore.groupNotices.isEmpty {
-                    Text("No group notices received during this session.")
+                    Text(L10n.Shell.Docked.noGroupNotices.key)
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                         .padding(.vertical, 4)
@@ -151,8 +159,13 @@ struct NoticesPanelView: View {
                     }
                 }
             } header: {
-                Text("Group Notices (\(socialChatStore.groupNotices.count))")
-                    .accessibilityAddTraits(.isHeader)
+                Text(
+                    L10n.Shell.Docked.groupNoticesCount.formatted(
+                        in: locale,
+                        values: ["count": "\(socialChatStore.groupNotices.count)"]
+                    )
+                )
+                .accessibilityAddTraits(.isHeader)
             }
         }
         .linkpointFormSurface()
@@ -168,6 +181,7 @@ struct TeleportPanelView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @EnvironmentObject private var navigationCoordinator: NavigationCoordinator
+    @Environment(\.locale) private var locale
 
     let session: ConnectedSession
 
@@ -188,12 +202,12 @@ struct TeleportPanelView: View {
         if let name = session.regionName, !name.isEmpty {
             return name
         }
-        return "Unknown region"
+        return L10n.Shell.Docked.unknownRegion.localized(in: locale)
     }
 
     private var currentPositionLabel: String {
         guard let pos = teleportStore.minimapSnapshot?.selfPosition else {
-            return "Unavailable"
+            return L10n.Shell.Docked.unavailable.localized(in: locale)
         }
         return "\(Int(pos.x.rounded())), \(Int(pos.y.rounded())), \(Int(pos.z.rounded()))"
     }
@@ -222,7 +236,7 @@ struct TeleportPanelView: View {
                             .foregroundStyle(activeTeleport.phase == .failed ? .red : .secondary)
                         HStack(spacing: 8) {
                             if activeTeleport.phase == .failed {
-                                Button("Retry") {
+                                Button(L10n.Common.retry.key) {
                                     if navigationCoordinator.teleportSession != nil {
                                         navigationCoordinator.retryTeleport()
                                     } else {
@@ -232,7 +246,7 @@ struct TeleportPanelView: View {
                                 .buttonStyle(.borderedProminent)
                                 .frame(minHeight: 44)
                             }
-                            Button("Cancel") {
+                            Button(L10n.Common.cancel.key) {
                                 navigationCoordinator.cancelTeleport()
                                 teleportStore.cancelTeleportSession()
                             }
@@ -242,94 +256,109 @@ struct TeleportPanelView: View {
                     }
                     .padding(.vertical, 4)
                 } header: {
-                    Text("Teleport Progress")
+                    Text(L10n.Shell.Docked.teleportProgress.key)
                         .accessibilityAddTraits(.isHeader)
                 }
             }
 
             Section {
-                LabeledContent("Region", value: currentRegionLabel)
-                LabeledContent("Coordinates", value: currentPositionLabel)
+                LabeledContent(L10n.Shell.Docked.region.key, value: currentRegionLabel)
+                LabeledContent(L10n.Shell.Docked.coordinates.key, value: currentPositionLabel)
                 HStack(spacing: 8) {
                     Button {
                         if teleportStore.isSessionConnected {
                             navigationCoordinator.teleportHome()
-                            statusMessage = "Teleporting Home…"
+                            statusMessage = L10n.Shell.Docked.teleportingHome.localized(in: locale)
                         } else {
-                            statusMessage = "Not connected to Second Life."
+                            statusMessage = L10n.Shell.Docked.notConnected.localized(in: locale)
                         }
                     } label: {
-                        Label("Home", systemImage: "house.fill")
+                        Label(L10n.Shell.Docked.home.key, systemImage: "house.fill")
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(!teleportStore.isSessionConnected)
-                    .accessibilityLabel("Teleport Home")
+                    .accessibilityLabel(L10n.Shell.Docked.teleportHomeA11y.key)
 
                     Button {
                         navigationCoordinator.teleportBack()
                     } label: {
-                        Label("Back", systemImage: "chevron.backward")
+                        Label(L10n.Shell.Docked.back.key, systemImage: "chevron.backward")
                             .frame(minHeight: 44)
                     }
                     .buttonStyle(.bordered)
                     .disabled(!navigationCoordinator.canGoBack)
-                    .accessibilityLabel("Teleport back in history")
+                    .accessibilityLabel(L10n.Shell.Docked.teleportBackHistoryA11y.key)
 
                     Button {
                         navigationCoordinator.teleportForward()
                     } label: {
-                        Label("Forward", systemImage: "chevron.forward")
+                        Label(L10n.Shell.Docked.forward.key, systemImage: "chevron.forward")
                             .frame(minHeight: 44)
                     }
                     .buttonStyle(.bordered)
                     .disabled(!navigationCoordinator.canGoForward)
-                    .accessibilityLabel("Teleport forward in history")
+                    .accessibilityLabel(L10n.Shell.Docked.teleportForwardHistoryA11y.key)
                 }
             } header: {
-                Text("Current Location & Quick Actions")
+                Text(L10n.Shell.Docked.currentLocationHeader.key)
                     .accessibilityAddTraits(.isHeader)
             }
 
             Section {
-                TextField("Region name or SLurl", text: $destinationInput)
+                TextField(L10n.Shell.Docked.regionOrSlurl.key, text: $destinationInput)
                     .frame(minHeight: 44)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                    .accessibilityLabel("Destination region name or SLurl")
+                    .accessibilityLabel(L10n.Shell.Docked.destinationSlurlA11y.key)
                     .onSubmit { submitDestination() }
 
-                Stepper("X: \(coordX)", value: $coordX, in: 0 ... 255)
-                    .frame(minHeight: 44)
-                Stepper("Y: \(coordY)", value: $coordY, in: 0 ... 255)
-                    .frame(minHeight: 44)
-                Stepper("Z: \(coordZ)", value: $coordZ, in: 0 ... 4096)
-                    .frame(minHeight: 44)
+                Stepper(
+                    L10n.Shell.Docked.coordX.formatted(in: locale, values: ["value": "\(coordX)"]),
+                    value: $coordX,
+                    in: 0 ... 255
+                )
+                .frame(minHeight: 44)
+                Stepper(
+                    L10n.Shell.Docked.coordY.formatted(in: locale, values: ["value": "\(coordY)"]),
+                    value: $coordY,
+                    in: 0 ... 255
+                )
+                .frame(minHeight: 44)
+                Stepper(
+                    L10n.Shell.Docked.coordZ.formatted(in: locale, values: ["value": "\(coordZ)"]),
+                    value: $coordZ,
+                    in: 0 ... 4096
+                )
+                .frame(minHeight: 44)
 
                 Button {
                     submitDestination()
                 } label: {
-                    Label("Teleport", systemImage: "location.fill")
+                    Label(L10n.Shell.Docked.teleport.key, systemImage: "location.fill")
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(!canSubmitDestination)
-                .accessibilityLabel("Teleport to entered destination")
+                .accessibilityLabel(L10n.Shell.Docked.teleportToDestinationA11y.key)
             } header: {
-                Text("Teleport to Region or SLurl")
+                Text(L10n.Shell.Docked.teleportToRegionHeader.key)
                     .accessibilityAddTraits(.isHeader)
             }
 
             Section {
                 if landmarks.isEmpty {
-                    Text("No landmarks loaded from inventory yet.")
+                    Text(L10n.Shell.Docked.noLandmarksLoaded.key)
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(landmarks) { landmark in
                         Button {
                             navigationCoordinator.teleportToLandmark(id: landmark.id, name: landmark.name)
-                            statusMessage = "Teleporting to \(landmark.name)…"
+                            statusMessage = L10n.Shell.Docked.teleportingTo.formatted(
+                                in: locale,
+                                values: ["name": landmark.name]
+                            )
                         } label: {
                             HStack {
                                 Image(systemName: "mappin.and.ellipse")
@@ -341,18 +370,23 @@ struct TeleportPanelView: View {
                             .frame(minHeight: 44)
                         }
                         .disabled(!teleportStore.isSessionConnected)
-                        .accessibilityLabel("Teleport to landmark \(landmark.name)")
+                        .accessibilityLabel(
+                            L10n.Shell.Docked.teleportToLandmarkA11y.formatted(
+                                in: locale,
+                                values: ["name": landmark.name]
+                            )
+                        )
                     }
                 }
                 Button {
                     refreshLandmarks()
                 } label: {
-                    Label("Refresh Landmarks", systemImage: "arrow.clockwise")
+                    Label(L10n.Shell.Docked.refreshLandmarks.key, systemImage: "arrow.clockwise")
                         .frame(minHeight: 44)
                 }
-                .accessibilityLabel("Refresh inventory landmarks")
+                .accessibilityLabel(L10n.Shell.Docked.refreshLandmarksA11y.key)
             } header: {
-                Text("Landmarks (\(landmarks.count))")
+                Text(L10n.Shell.Docked.landmarksCount.formatted(in: locale, values: ["count": "\(landmarks.count)"]))
                     .accessibilityAddTraits(.isHeader)
             }
 
@@ -378,7 +412,10 @@ struct TeleportPanelView: View {
                                     label: record.displayLabel
                                 ))
                             }
-                            statusMessage = "Teleporting to \(record.displayLabel)…"
+                            statusMessage = L10n.Shell.Docked.teleportingTo.formatted(
+                                in: locale,
+                                values: ["name": record.displayLabel]
+                            )
                         } label: {
                             HStack {
                                 Text(record.displayLabel)
@@ -388,11 +425,21 @@ struct TeleportPanelView: View {
                             .frame(minHeight: 44)
                         }
                         .disabled(!teleportStore.isSessionConnected)
-                        .accessibilityLabel("Teleport to \(record.displayLabel)")
+                        .accessibilityLabel(
+                            L10n.Shell.Docked.teleportToNameA11y.formatted(
+                                in: locale,
+                                values: ["name": record.displayLabel]
+                            )
+                        )
                     }
                 } header: {
-                    Text("Recent History (\(historyEntries.count))")
-                        .accessibilityAddTraits(.isHeader)
+                    Text(
+                        L10n.Shell.Docked.recentHistoryCount.formatted(
+                            in: locale,
+                            values: ["count": "\(historyEntries.count)"]
+                        )
+                    )
+                    .accessibilityAddTraits(.isHeader)
                 }
             }
 
@@ -420,7 +467,15 @@ struct TeleportPanelView: View {
         guard !trimmed.isEmpty else { return }
         if let parsedSlurl = SlurlParser.parse(trimmed) {
             navigationCoordinator.teleportToSlurl(parsedSlurl)
-            statusMessage = "Teleporting to \(parsedSlurl.region) (\(parsedSlurl.x), \(parsedSlurl.y), \(parsedSlurl.z))…"
+            statusMessage = L10n.Shell.Docked.teleportingToCoords.formatted(
+                in: locale,
+                values: [
+                    "region": parsedSlurl.region,
+                    "x": "\(parsedSlurl.x)",
+                    "y": "\(parsedSlurl.y)",
+                    "z": "\(parsedSlurl.z)",
+                ]
+            )
         } else {
             navigationCoordinator.teleport(to: .namedRegion(
                 regionName: trimmed,
@@ -429,7 +484,15 @@ struct TeleportPanelView: View {
                 z: Float(coordZ),
                 gridHost: nil
             ))
-            statusMessage = "Teleporting to \(trimmed) (\(coordX), \(coordY), \(coordZ))…"
+            statusMessage = L10n.Shell.Docked.teleportingToCoords.formatted(
+                in: locale,
+                values: [
+                    "region": trimmed,
+                    "x": "\(coordX)",
+                    "y": "\(coordY)",
+                    "z": "\(coordZ)",
+                ]
+            )
         }
     }
 }
@@ -437,16 +500,26 @@ struct TeleportPanelView: View {
 // MARK: - Objects Panel
 
 private enum ObjectsPanelFilter: String, CaseIterable, Identifiable {
-    case all = "All"
-    case objects = "Objects"
-    case avatars = "Avatars"
-    case animesh = "Animesh"
+    case all
+    case objects
+    case avatars
+    case animesh
 
     var id: String { rawValue }
+
+    var titleKey: L10nKey {
+        switch self {
+        case .all: return L10n.Shell.Docked.filterAll
+        case .objects: return L10n.Shell.Docked.filterObjects
+        case .avatars: return L10n.Shell.Docked.filterAvatars
+        case .animesh: return L10n.Shell.Docked.filterAnimesh
+        }
+    }
 }
 
 struct ObjectsPanelView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(\.locale) private var locale
 
     @State private var objects: [TextModeObject] = []
     @State private var filter: ObjectsPanelFilter = .all
@@ -468,48 +541,58 @@ struct ObjectsPanelView: View {
     var body: some View {
         List {
             Section {
-                Picker("Filter", selection: $filter) {
+                Picker(L10n.Shell.Docked.filter.key, selection: $filter) {
                     ForEach(ObjectsPanelFilter.allCases) { choice in
-                        Text(choice.rawValue).tag(choice)
+                        Text(choice.titleKey.key).tag(choice)
                     }
                 }
                 .pickerStyle(.segmented)
                 .frame(minHeight: 44)
-                .accessibilityLabel("Filter nearby objects")
+                .accessibilityLabel(L10n.Shell.Docked.filterNearbyObjectsA11y.key)
 
                 Button {
                     refreshObjects()
                 } label: {
-                    Label("Refresh Nearby Objects", systemImage: "arrow.clockwise")
+                    Label(L10n.Shell.Docked.refreshNearbyObjects.key, systemImage: "arrow.clockwise")
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
-                .accessibilityLabel("Refresh nearby objects list")
+                .accessibilityLabel(L10n.Shell.Docked.refreshNearbyObjectsA11y.key)
             }
 
             Section {
                 if filteredObjects.isEmpty {
-                    Text(objects.isEmpty
-                        ? "No nearby objects reported yet. Objects appear as ObjectUpdate traffic arrives from the region."
-                        : "No objects match the \(filter.rawValue.lowercased()) filter.")
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .padding(.vertical, 4)
+                    Text(
+                        objects.isEmpty
+                            ? L10n.Shell.Docked.noNearbyObjects.localized(in: locale)
+                            : L10n.Shell.Docked.noObjectsMatchFilter.formatted(
+                                in: locale,
+                                values: ["filter": filter.titleKey.localized(in: locale).lowercased()]
+                            )
+                    )
+                    .linkpointFont(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 4)
                 } else {
                     ForEach(filteredObjects) { object in
                         VStack(alignment: .leading, spacing: 8) {
                             HStack(spacing: 8) {
-                                Text("Object \(object.localId)")
-                                    .linkpointFont(.body)
-                                    .fontWeight(.medium)
+                                Text(
+                                    L10n.Shell.Docked.objectWithId.formatted(
+                                        in: locale,
+                                        values: ["id": "\(object.localId)"]
+                                    )
+                                )
+                                .linkpointFont(.body)
+                                .fontWeight(.medium)
                                 Spacer()
                                 if object.isAvatar {
-                                    Text("Avatar")
+                                    Text(L10n.Shell.Docked.avatar.key)
                                         .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
                                 }
                                 if object.isAnimeshRoot {
-                                    Text("Animesh")
+                                    Text(L10n.Shell.Docked.filterAnimesh.key)
                                         .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -522,29 +605,53 @@ struct ObjectsPanelView: View {
                                     .truncationMode(.middle)
                             }
                             HStack(spacing: 8) {
-                                Button("Touch") {
+                                Button(L10n.Shell.Docked.touch.key) {
                                     commerceInventoryStore.touchObject(localId: object.localId)
-                                    statusMessage = "Touched object \(object.localId)."
+                                    statusMessage = L10n.Shell.Docked.touchedObject.formatted(
+                                        in: locale,
+                                        values: ["id": "\(object.localId)"]
+                                    )
                                 }
                                 .buttonStyle(.bordered)
                                 .frame(minHeight: 44)
-                                .accessibilityLabel("Touch object \(object.localId)")
+                                .accessibilityLabel(
+                                    L10n.Shell.Docked.touchObjectA11y.formatted(
+                                        in: locale,
+                                        values: ["id": "\(object.localId)"]
+                                    )
+                                )
 
-                                Button("Grab") {
+                                Button(L10n.Shell.Docked.grab.key) {
                                     commerceInventoryStore.grabObject(localId: object.localId)
-                                    statusMessage = "Grabbed object \(object.localId)."
+                                    statusMessage = L10n.Shell.Docked.grabbedObject.formatted(
+                                        in: locale,
+                                        values: ["id": "\(object.localId)"]
+                                    )
                                 }
                                 .buttonStyle(.bordered)
                                 .frame(minHeight: 44)
-                                .accessibilityLabel("Grab object \(object.localId)")
+                                .accessibilityLabel(
+                                    L10n.Shell.Docked.grabObjectA11y.formatted(
+                                        in: locale,
+                                        values: ["id": "\(object.localId)"]
+                                    )
+                                )
 
-                                Button("Release") {
+                                Button(L10n.Shell.Docked.release.key) {
                                     commerceInventoryStore.releaseGrab(localId: object.localId)
-                                    statusMessage = "Released object \(object.localId)."
+                                    statusMessage = L10n.Shell.Docked.releasedObject.formatted(
+                                        in: locale,
+                                        values: ["id": "\(object.localId)"]
+                                    )
                                 }
                                 .buttonStyle(.bordered)
                                 .frame(minHeight: 44)
-                                .accessibilityLabel("Release object \(object.localId)")
+                                .accessibilityLabel(
+                                    L10n.Shell.Docked.releaseObjectA11y.formatted(
+                                        in: locale,
+                                        values: ["id": "\(object.localId)"]
+                                    )
+                                )
                             }
                             .controlSize(.small)
                         }
@@ -552,10 +659,15 @@ struct ObjectsPanelView: View {
                     }
                 }
             } header: {
-                Text("Nearby Objects (\(filteredObjects.count))")
-                    .accessibilityAddTraits(.isHeader)
+                Text(
+                    L10n.Shell.Docked.nearbyObjectsCount.formatted(
+                        in: locale,
+                        values: ["count": "\(filteredObjects.count)"]
+                    )
+                )
+                .accessibilityAddTraits(.isHeader)
             } footer: {
-                Text("Objects are listed by local ID because ObjectUpdate traffic does not include object names.")
+                Text(L10n.Shell.Docked.nearbyObjectsFooter.key)
                     .linkpointFont(.footnote)
             }
 
@@ -576,7 +688,10 @@ struct ObjectsPanelView: View {
 
     private func refreshObjects() {
         objects = commerceInventoryStore.nearbyObjects()
-        statusMessage = "Loaded \(objects.count) nearby object(s)."
+        statusMessage = L10n.Shell.Docked.loadedNearbyObjects.formatted(
+            in: locale,
+            values: ["count": "\(objects.count)"]
+        )
     }
 }
 
@@ -585,6 +700,7 @@ struct ObjectsPanelView: View {
 struct ParcelPanelView: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(\.locale) private var locale
     @StateObject private var localRegionRuntime = LocalRegionRuntime()
 
     let session: ConnectedSession
@@ -599,12 +715,12 @@ struct ParcelPanelView: View {
         if let name = session.regionName, !name.isEmpty {
             return name
         }
-        return "Unknown region"
+        return L10n.Shell.Docked.unknownRegion.localized(in: locale)
     }
 
     private var positionText: String {
         guard let pos = teleportStore.minimapSnapshot?.selfPosition else {
-            return "Unavailable"
+            return L10n.Shell.Docked.unavailable.localized(in: locale)
         }
         return "(\(Int(pos.x.rounded())), \(Int(pos.y.rounded())), \(Int(pos.z.rounded())))"
     }
@@ -612,60 +728,67 @@ struct ParcelPanelView: View {
     private var localRegionStatusText: String {
         switch localRegionRuntime.status {
         case .stopped:
-            return "Stopped"
+            return L10n.Shell.Docked.localRegionStopped.localized(in: locale)
         case .starting:
-            return "Starting"
+            return L10n.Shell.Docked.localRegionStarting.localized(in: locale)
         case .hosting(_, let shareable, _):
-            return shareable ? "Hosting (Wi-Fi/LAN)" : "Hosting (Device only)"
+            return shareable
+                ? L10n.Shell.Docked.localRegionHostingLan.localized(in: locale)
+                : L10n.Shell.Docked.localRegionHostingDevice.localized(in: locale)
         case .failed(let message):
-            return "Failed: \(message)"
+            return L10n.Shell.Docked.localRegionFailed.formatted(in: locale, values: ["message": message])
         }
     }
 
     var body: some View {
         List {
             Section {
-                LabeledContent("Region", value: regionName)
+                LabeledContent(L10n.Shell.Docked.region.key, value: regionName)
                 if let snapshot = teleportStore.minimapSnapshot {
                     if snapshot.regionHandle != 0 {
-                        LabeledContent("Region Handle", value: "\(snapshot.regionHandle)")
+                        LabeledContent(L10n.Shell.Docked.regionHandle.key, value: "\(snapshot.regionHandle)")
                     }
-                    LabeledContent("Avatar Position", value: positionText)
-                    LabeledContent("Nearby Avatars", value: "\(snapshot.markers.count)")
+                    LabeledContent(L10n.Shell.Docked.avatarPosition.key, value: positionText)
+                    LabeledContent(L10n.Shell.Docked.nearbyAvatars.key, value: "\(snapshot.markers.count)")
                     LabeledContent(
-                        "Map Mode",
-                        value: snapshot.isVectorGrid ? "Vector grid" : "Tile-capable grid"
+                        L10n.Shell.Docked.mapMode.key,
+                        value: snapshot.isVectorGrid
+                            ? L10n.Shell.Docked.vectorGrid.localized(in: locale)
+                            : L10n.Shell.Docked.tileCapableGrid.localized(in: locale)
                     )
                 } else {
-                    LabeledContent("Avatar Position", value: positionText)
+                    LabeledContent(L10n.Shell.Docked.avatarPosition.key, value: positionText)
                 }
             } header: {
-                Text("Current Region")
+                Text(L10n.Shell.Docked.currentRegion.key)
                     .accessibilityAddTraits(.isHeader)
             }
 
             Section {
                 UnavailableCapabilityRow(
-                    title: "Parcel Properties",
-                    detail: "Detailed parcel metadata (parcel name, owner, land flags, media URL, and access lists) is not yet exported by linkpoint_base on iOS.",
-                    systemImage: "map"
+                    title: L10n.Shell.Docked.parcelProperties.localized(in: locale),
+                    detail: L10n.Shell.Docked.parcelPropertiesDetail.localized(in: locale),
+                    systemImage: "map",
+                    statusLabel: L10n.Shell.Docked.unavailable.localized(in: locale)
                 )
             } header: {
-                Text("Parcel Details")
+                Text(L10n.Shell.Docked.parcelDetails.key)
                     .accessibilityAddTraits(.isHeader)
             }
 
             Section {
-                LabeledContent("Local Region", value: localRegionStatusText)
+                LabeledContent(L10n.Shell.Docked.localRegion.key, value: localRegionStatusText)
                 LabeledContent(
-                    "Access Mode",
-                    value: localRegionRuntime.settings.shareable ? "Share on Wi-Fi/LAN" : "Device only"
+                    L10n.Shell.Docked.accessMode.key,
+                    value: localRegionRuntime.settings.shareable
+                        ? L10n.Shell.Docked.shareOnLan.localized(in: locale)
+                        : L10n.Shell.Docked.deviceOnly.localized(in: locale)
                 )
             } header: {
-                Text("On-Device Local Region")
+                Text(L10n.Shell.Docked.onDeviceLocalRegion.key)
                     .accessibilityAddTraits(.isHeader)
             } footer: {
-                Text("Open Offline Grid to manage on-device local region settings and LAN invite codes.")
+                Text(L10n.Shell.Docked.onDeviceLocalRegionFooter.key)
                     .linkpointFont(.footnote)
             }
         }

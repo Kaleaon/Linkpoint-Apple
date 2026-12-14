@@ -6,6 +6,7 @@ import SwiftUI
 
 struct CalendarEventComposerView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
 
@@ -28,39 +29,43 @@ struct CalendarEventComposerView: View {
     }
 
     private func durationLabel(_ minutes: Int) -> String {
-        if minutes < 60 { return "\(minutes) minutes" }
+        if minutes < 60 {
+            return L10n.Shell.Calendar.minutesCount.formatted(in: locale, values: ["count": "\(minutes)"])
+        }
         if minutes % 60 == 0 {
             let hours = minutes / 60
-            return hours == 1 ? "1 hour" : "\(hours) hours"
+            return hours == 1
+                ? L10n.Shell.Calendar.oneHour.localized(in: locale)
+                : L10n.Shell.Calendar.hoursCount.formatted(in: locale, values: ["count": "\(hours)"])
         }
         let hours = minutes / 60
         let rem = minutes % 60
-        return "\(hours)h \(rem)m"
+        return L10n.Shell.Calendar.hoursMinutes.formatted(in: locale, values: ["hours": "\(hours)", "minutes": "\(rem)"])
     }
 
     private func reminderLabel(_ minutes: Int?) -> String {
-        guard let minutes else { return "None" }
-        return "\(minutes) minutes before"
+        guard let minutes else { return L10n.Shell.Calendar.reminderNone.localized(in: locale) }
+        return L10n.Shell.Calendar.reminderMinutesBefore.formatted(in: locale, values: ["count": "\(minutes)"])
     }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Event title", text: $draft.title)
+                    TextField(L10n.Shell.Calendar.eventTitle.key, text: $draft.title)
                         .frame(minHeight: 44)
-                        .accessibilityLabel("Event title")
+                        .accessibilityLabel(L10n.Shell.Calendar.eventTitle.key)
                         .accessibilityIdentifier("calendar_composer_title_field")
 
                     DatePicker(
-                        "Starts",
+                        L10n.Shell.Calendar.starts.key,
                         selection: $draft.startDate,
                         displayedComponents: [.date, .hourAndMinute]
                     )
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("calendar_composer_start_picker")
 
-                    Picker("Duration", selection: $draft.durationMinutes) {
+                    Picker(L10n.Shell.Calendar.duration.key, selection: $draft.durationMinutes) {
                         ForEach(CalendarEventDraft.durationOptionsMinutes, id: \.self) { minutes in
                             Text(durationLabel(minutes)).tag(minutes)
                         }
@@ -69,16 +74,16 @@ struct CalendarEventComposerView: View {
                     .accessibilityIdentifier("calendar_composer_duration_picker")
 
                     AccessibleSwitchRow(
-                        title: "Use Second Life Time (SLT)",
+                        title: L10n.Shell.Calendar.useSltTimeZone.localized(in: locale),
                         isOn: $draft.useSltTimeZone,
                         summary: draft.useSltTimeZone
-                            ? "America/Los_Angeles (SLT)"
-                            : "Device local time zone"
+                            ? L10n.Shell.Calendar.sltTimeZoneName.localized(in: locale)
+                            : L10n.Shell.Calendar.deviceLocalTimeZone.localized(in: locale)
                     )
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("calendar_composer_slt_toggle")
 
-                    Picker("Reminder", selection: $draft.reminderMinutes) {
+                    Picker(L10n.Shell.Calendar.reminder.key, selection: $draft.reminderMinutes) {
                         ForEach(CalendarEventDraft.reminderOptionsMinutes, id: \.self) { minutes in
                             Text(reminderLabel(minutes)).tag(minutes)
                         }
@@ -86,35 +91,35 @@ struct CalendarEventComposerView: View {
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("calendar_composer_reminder_picker")
                 } header: {
-                    Text("Event Details")
+                    Text(L10n.Shell.Calendar.eventDetails.key)
                         .accessibilityAddTraits(.isHeader)
                 }
 
                 Section {
-                    TextField("Location or secondlife:// SLurl", text: $draft.location)
+                    TextField(L10n.Shell.Calendar.locationPlaceholder.key, text: $draft.location)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .frame(minHeight: 44)
-                        .accessibilityLabel("Event location or SLurl")
+                        .accessibilityLabel(L10n.Shell.Calendar.locationA11y.key)
                         .accessibilityIdentifier("calendar_composer_location_field")
 
                     if let slurl = currentRegionSlurl {
                         Button {
                             draft.location = slurl
                         } label: {
-                            Label("Use Current Region SLurl", systemImage: "mappin.and.ellipse")
+                            Label(L10n.Shell.Calendar.useCurrentRegionSlurl.key, systemImage: "mappin.and.ellipse")
                                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         }
                         .accessibilityIdentifier("calendar_composer_use_region_button")
                     }
 
-                    TextField("Description & notes (optional)", text: $draft.notes, axis: .vertical)
+                    TextField(L10n.Shell.Calendar.descriptionOptional.key, text: $draft.notes, axis: .vertical)
                         .lineLimit(3 ... 6)
                         .frame(minHeight: 44)
-                        .accessibilityLabel("Event description and notes")
+                        .accessibilityLabel(L10n.Shell.Calendar.descriptionA11y.key)
                         .accessibilityIdentifier("calendar_composer_notes_field")
                 } header: {
-                    Text("Location & Notes")
+                    Text(L10n.Shell.Calendar.locationAndNotes.key)
                         .accessibilityAddTraits(.isHeader)
                 }
 
@@ -128,7 +133,7 @@ struct CalendarEventComposerView: View {
                                 image: Image(systemName: "calendar")
                             )
                         ) {
-                            Label("Export & Share .ics Invite", systemImage: "square.and.arrow.up")
+                            Label(L10n.Shell.Calendar.exportAndShare.key, systemImage: "square.and.arrow.up")
                                 .frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .buttonStyle(.borderedProminent)
@@ -136,7 +141,7 @@ struct CalendarEventComposerView: View {
                         .accessibilityIdentifier("calendar_composer_share_button")
                     } else {
                         Button {} label: {
-                            Label("Enter an Event Title to Export", systemImage: "calendar.badge.exclamationmark")
+                            Label(L10n.Shell.Calendar.enterTitleToExport.key, systemImage: "calendar.badge.exclamationmark")
                                 .frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .buttonStyle(.bordered)
@@ -145,7 +150,7 @@ struct CalendarEventComposerView: View {
                     }
 
                     HStack {
-                        Text("Filename")
+                        Text(L10n.Shell.Calendar.filename.key)
                         Spacer()
                         Text(draft.suggestedFileName)
                             .linkpointFont(.caption)
@@ -154,10 +159,10 @@ struct CalendarEventComposerView: View {
                     }
                     .frame(minHeight: 44)
                 } header: {
-                    Text("Export")
+                    Text(L10n.Shell.Calendar.exportSection.key)
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text("Exports a standard RFC 5545 .ics calendar invite in UTC so recipients can import it into Apple Calendar, Google Calendar, or Outlook.")
+                    Text(L10n.Shell.Calendar.exportFooter.key)
                         .linkpointFont(.footnote)
                 }
             }
@@ -167,7 +172,7 @@ struct CalendarEventComposerView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button(L10n.Shell.Common.done.key) { dismiss() }
                         .frame(minHeight: 44)
                 }
             }

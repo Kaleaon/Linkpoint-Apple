@@ -45,7 +45,7 @@ struct SsaAppearanceSyncBannerView: View {
         switch state {
         case .uploading, .baking:
             ProgressView()
-                .accessibilityLabel("Syncing appearance")
+                .accessibilityLabel(L10n.Shell.ShapeStudio.syncingAppearanceA11y.key)
         case .succeeded:
             Image(systemName: "checkmark.circle.fill")
                 .foregroundStyle(Color.green)
@@ -74,37 +74,37 @@ struct SsaAppearanceSyncBannerView: View {
     private var actionRow: some View {
         HStack(spacing: 10) {
             if action == .retry || action == .retryAndSaveAsNew {
-                Button("Retry") {
+                Button(L10n.Common.retry.key) {
                     onRetry()
                 }
                 .buttonStyle(.borderedProminent)
                 .frame(minWidth: CGFloat(SsaShapeSaveBakePolicy.minTouchTargetPt),
                        minHeight: CGFloat(SsaShapeSaveBakePolicy.minTouchTargetPt))
-                .accessibilityLabel("Retry appearance sync")
+                .accessibilityLabel(L10n.Shell.ShapeStudio.retryAppearanceSyncA11y.key)
                 .accessibilityIdentifier("ssa_sync_retry_button")
             }
 
             if action == .saveAsNew || action == .retryAndSaveAsNew {
-                Button("Save as New") {
+                Button(L10n.Shell.ShapeStudio.saveAsNew.key) {
                     onSaveAsNew()
                 }
                 .buttonStyle(.borderedProminent)
                 .frame(minWidth: CGFloat(SsaShapeSaveBakePolicy.minTouchTargetPt),
                        minHeight: CGFloat(SsaShapeSaveBakePolicy.minTouchTargetPt))
-                .accessibilityLabel("Save as New Shape")
+                .accessibilityLabel(L10n.Shell.ShapeStudio.saveAsNewShapeA11y.key)
                 .accessibilityIdentifier("ssa_sync_save_as_new_button")
             }
 
             Spacer(minLength: 0)
 
             if !state.isActive {
-                Button("Dismiss") {
+                Button(L10n.Common.dismiss.key) {
                     onDismiss()
                 }
                 .buttonStyle(.bordered)
                 .frame(minWidth: CGFloat(SsaShapeSaveBakePolicy.minTouchTargetPt),
                        minHeight: CGFloat(SsaShapeSaveBakePolicy.minTouchTargetPt))
-                .accessibilityLabel("Dismiss appearance status")
+                .accessibilityLabel(L10n.Shell.ShapeStudio.dismissAppearanceStatusA11y.key)
                 .accessibilityIdentifier("ssa_sync_dismiss_button")
             }
         }
@@ -116,6 +116,7 @@ struct SsaAppearanceSyncBannerView: View {
 struct ShapeStudioSheet: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scenePhase
 
     let initialOpenSaveAs: Bool
@@ -207,26 +208,26 @@ struct ShapeStudioSheet: View {
                 bottomActionBar
             }
             .linkpointScreenSurface()
-            .navigationTitle(wornShapeName ?? "Shape Studio")
+            .navigationTitle(wornShapeName ?? L10n.Shell.ShapeStudio.title.localized(in: locale))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Done") {
+                    Button(L10n.Shell.Common.done.key) {
                         requestClose()
                     }
                     .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
                            minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
-                    .accessibilityLabel("Close Shape Studio")
+                    .accessibilityLabel(L10n.Shell.ShapeStudio.closeShapeStudioA11y.key)
                     .accessibilityIdentifier("shape_studio_done_button")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Reset") {
+                    Button(L10n.Shell.ShapeStudio.reset.key) {
                         requestResetToNeutral()
                     }
                     .disabled(syncState.isActive)
                     .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
                            minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
-                    .accessibilityLabel("Reset shape sliders to neutral")
+                    .accessibilityLabel(L10n.Shell.ShapeStudio.resetSlidersA11y.key)
                     .accessibilityIdentifier("shape_studio_reset_button")
                 }
             }
@@ -246,36 +247,36 @@ struct ShapeStudioSheet: View {
                 }
             }
             .confirmationDialog(
-                "Unsaved Shape Changes",
+                L10n.Shell.ShapeStudio.unsavedChangesTitle.key,
                 isPresented: $showingUnsavedPrompt,
                 titleVisibility: .visible
             ) {
                 if canSaveInPlace {
-                    Button("Save & Continue") {
+                    Button(L10n.Shell.ShapeStudio.saveAndContinue.key) {
                         Task { await saveInPlaceAndResolvePendingLeave() }
                     }
                 }
-                Button("Discard Changes", role: .destructive) {
+                Button(L10n.Shell.ShapeStudio.discardChanges.key, role: .destructive) {
                     applyPendingLeaveAction()
                 }
-                Button("Cancel", role: .cancel) {
+                Button(L10n.Common.cancel.key, role: .cancel) {
                     pendingLeaveAction = nil
                 }
             } message: {
-                Text("You have unsaved body shape edits. Save them to the grid or discard your changes?")
+                Text(L10n.Shell.ShapeStudio.unsavedChangesMessage.key)
             }
-            .alert("Save Shape As", isPresented: $showingSaveAsAlert) {
-                TextField("Shape name", text: $saveAsNameDraft)
-                TextField("Description (optional)", text: $saveAsDescriptionDraft)
-                Button("Save Copy") {
+            .alert(L10n.Shell.ShapeStudio.saveShapeAsTitle.key, isPresented: $showingSaveAsAlert) {
+                TextField(L10n.Shell.ShapeStudio.shapeNamePlaceholder.key, text: $saveAsNameDraft)
+                TextField(L10n.Shell.ShapeStudio.descriptionOptionalPlaceholder.key, text: $saveAsDescriptionDraft)
+                Button(L10n.Shell.ShapeStudio.saveCopy.key) {
                     let rawName = saveAsNameDraft
                     let rawDesc = saveAsDescriptionDraft
                     Task { await performSaveAs(rawName: rawName, rawDescription: rawDesc) }
                 }
                 .disabled(BodyShapeEditorPolicy.sanitizeSaveAsName(saveAsNameDraft) == nil)
-                Button("Cancel", role: .cancel) {}
+                Button(L10n.Common.cancel.key, role: .cancel) {}
             } message: {
-                Text("Creates a new Body Part wearable in your Body Parts folder, links it to your Current Outfit, and requests an SSA bake.")
+                Text(L10n.Shell.ShapeStudio.saveAsMessage.key)
             }
             .interactiveDismissDisabled(hasUnsavedChanges)
             .accessibilityIdentifier("shape_studio_sheet")
@@ -307,7 +308,7 @@ struct ShapeStudioSheet: View {
             .buttonStyle(.borderedProminent)
             .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
                    minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
-            .accessibilityLabel("\(category) sliders")
+            .accessibilityLabel(L10n.Shell.ShapeStudio.categorySlidersA11y.formatted(in: locale, values: ["category": category]))
             .accessibilityAddTraits(.isSelected)
             .accessibilityIdentifier("shape_studio_cat_\(category.lowercased())")
         } else {
@@ -317,7 +318,7 @@ struct ShapeStudioSheet: View {
             .buttonStyle(.bordered)
             .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
                    minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
-            .accessibilityLabel("\(category) sliders")
+            .accessibilityLabel(L10n.Shell.ShapeStudio.categorySlidersA11y.formatted(in: locale, values: ["category": category]))
             .accessibilityIdentifier("shape_studio_cat_\(category.lowercased())")
         }
     }
@@ -344,7 +345,7 @@ struct ShapeStudioSheet: View {
             if !canModifyWornShape {
                 Section {
                     Label {
-                        Text("This worn shape is no-modify or permissions are unloaded. Use Save As to create an editable copy.")
+                        Text(L10n.Shell.ShapeStudio.noModifyBanner.key)
                             .linkpointFont(.caption)
                             .foregroundStyle(Color.secondary)
                     } icon: {
@@ -360,7 +361,7 @@ struct ShapeStudioSheet: View {
                 Section {
                     HStack(spacing: 10) {
                         ProgressView()
-                        Text("Loading worn Shape asset\u{2026}")
+                        Text(L10n.Shell.ShapeStudio.loadingWornShape.key)
                             .linkpointFont(.subheadline)
                             .foregroundStyle(Color.secondary)
                     }
@@ -386,12 +387,12 @@ struct ShapeStudioSheet: View {
             Button {
                 Task { await performSaveInPlace() }
             } label: {
-                Text("Save")
+                Text(L10n.Common.save.key)
                     .frame(maxWidth: .infinity, minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
             }
             .buttonStyle(.borderedProminent)
             .disabled(!canSaveInPlace)
-            .accessibilityLabel("Save changes to worn shape")
+            .accessibilityLabel(L10n.Shell.ShapeStudio.saveChangesA11y.key)
             .accessibilityIdentifier("shape_studio_save_button")
 
             saveAsButton
@@ -406,23 +407,23 @@ struct ShapeStudioSheet: View {
             Button {
                 openSaveAsPrompt()
             } label: {
-                Text("Save As\u{2026}")
+                Text(L10n.Shell.ShapeStudio.saveAsEllipsis.key)
                     .frame(maxWidth: .infinity, minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
             }
             .buttonStyle(.borderedProminent)
             .disabled(!controlsEnabled)
-            .accessibilityLabel("Save shape as a new copy")
+            .accessibilityLabel(L10n.Shell.ShapeStudio.saveAsCopyA11y.key)
             .accessibilityIdentifier("shape_studio_save_as_button")
         } else {
             Button {
                 openSaveAsPrompt()
             } label: {
-                Text("Save As\u{2026}")
+                Text(L10n.Shell.ShapeStudio.saveAsEllipsis.key)
                     .frame(maxWidth: .infinity, minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
             }
             .buttonStyle(.bordered)
             .disabled(!controlsEnabled)
-            .accessibilityLabel("Save shape as a new copy")
+            .accessibilityLabel(L10n.Shell.ShapeStudio.saveAsCopyA11y.key)
             .accessibilityIdentifier("shape_studio_save_as_button")
         }
     }

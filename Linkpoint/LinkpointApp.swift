@@ -157,8 +157,8 @@ struct LinkpointApp: App {
         #if os(macOS)
         .defaultSize(width: 1280, height: 800)
         .commands {
-            CommandMenu("World") {
-                Button("Teleport Home") {
+            CommandMenu(L10n.Shell.AppShell.menuWorld.key) {
+                Button(L10n.Shell.AppShell.teleportHome.key) {
                     bridge.teleportStore.teleportHome()
                 }
                 .keyboardShortcut("h", modifiers: [.command, .shift])
@@ -365,7 +365,7 @@ private struct ReconnectRecoveryBannerView: View {
             }
 
             if disconnected.needsPassword {
-                SecureField("Password", text: $password)
+                SecureField(L10n.Shell.AppShell.passwordPlaceholder.key, text: $password)
                     .textContentType(.password)
                     .textFieldStyle(.roundedBorder)
                     .frame(minHeight: minTouchTarget)
@@ -374,7 +374,7 @@ private struct ReconnectRecoveryBannerView: View {
             }
 
             if disconnected.needsMfa {
-                TextField("Authenticator code", text: $mfaCode)
+                TextField(L10n.Shell.AppShell.authenticatorCodePlaceholder.key, text: $mfaCode)
                     .keyboardType(.numberPad)
                     .textContentType(.oneTimeCode)
                     .textFieldStyle(.roundedBorder)
@@ -493,6 +493,7 @@ struct SessionShellContainer<Content: View>: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @EnvironmentObject private var navigationCoordinator: NavigationCoordinator
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
     let onOpenGroupTarget: () -> Void
     @ViewBuilder let content: () -> Content
 
@@ -575,18 +576,18 @@ struct SessionShellContainer<Content: View>: View {
                 LindenPaymentView(target: target, onDismiss: { commerceInventoryStore.dismissPaymentModal() })
             }
             .alert(
-                "Teleport to SLurl?",
+                L10n.Shell.AppShell.teleportToSlurlTitle.key,
                 isPresented: Binding(
                     get: { teleportStore.pendingTeleportPrompt != nil },
                     set: { showing in if !showing { teleportStore.dismissPendingTeleport() } }
                 ),
                 presenting: teleportStore.pendingTeleportPrompt
             ) { _ in
-                Button("Cancel", role: .cancel) {
+                Button(L10n.Common.cancel.key, role: .cancel) {
                     teleportStore.dismissPendingTeleport()
                 }
                 .accessibilityIdentifier("external_teleport_cancel")
-                Button("Teleport") {
+                Button(L10n.Shell.AppShell.teleportAction.key) {
                     if let confirmed = teleportStore.consumePendingTeleportPrompt() {
                         navigationCoordinator.teleportToSlurl(confirmed)
                     }
@@ -603,9 +604,9 @@ struct SessionShellContainer<Content: View>: View {
     private func externalTeleportMessage(for dest: SlurlDestination) -> String {
         var parts = [dest.toDisplayLabel()]
         if let host = dest.gridHost, !host.isEmpty {
-            parts.append("Grid host: \(host)")
+            parts.append(L10n.Shell.AppShell.externalTeleportGridHost.formatted(in: locale, ["host": host]))
         }
-        parts.append("An external link requested an in-world teleport to this region and coordinates. Confirm to teleport now.")
+        parts.append(L10n.Shell.AppShell.externalTeleportConfirmBody.localized(in: locale))
         return parts.joined(separator: "\n")
     }
 }
@@ -641,6 +642,7 @@ struct DockedSettingsHubView: View {
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @EnvironmentObject private var clientAoStore: ClientAoStore
     @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
+    @Environment(\.locale) private var locale
     @State private var activeSheet: DockedSettingsSheet?
 
     private enum DockedSettingsSheet: String, Identifiable {
@@ -675,21 +677,21 @@ struct DockedSettingsHubView: View {
 
     private var lindenBalanceLabel: String {
         if let balance = commerceInventoryStore.lindenBalance {
-            return "L$ Balance — L$ \(balance)"
+            return L10n.Shell.AppShell.lindenBalanceValue.formatted(in: locale, ["balance": "\(balance)"])
         }
-        return "L$ Balance — L$ —"
+        return L10n.Shell.AppShell.lindenBalanceUnknown.localized(in: locale)
     }
 
     var body: some View {
         Form {
-            Section("Layout & Session") {
-                NavigationLink("Docked layout") {
+            Section(L10n.Shell.AppShell.sectionLayoutSession.key) {
+                NavigationLink(L10n.Shell.AppShell.dockedLayout.key) {
                     DockedLayoutSettingsView()
                 }
-                Button("Appearance") { activeSheet = .appearance }
-                Button("Language") { activeSheet = .language }
-                Button("Accessibility") { activeSheet = .accessibility }
-                Button("Saved accounts") { activeSheet = .savedAccounts }
+                Button(L10n.Shell.AppShell.appearance.key) { activeSheet = .appearance }
+                Button(L10n.Shell.AppShell.language.key) { activeSheet = .language }
+                Button(L10n.Shell.AppShell.accessibility.key) { activeSheet = .accessibility }
+                Button(L10n.Shell.AppShell.savedAccounts.key) { activeSheet = .savedAccounts }
                 Button(lindenBalanceLabel) {
                     commerceInventoryStore.refreshLindenBalance()
                     activeSheet = .balance
@@ -697,28 +699,28 @@ struct DockedSettingsHubView: View {
                 .accessibilityIdentifier("docked_settings_balance_button")
             }
 
-            Section("Graphics & Rendering") {
-                Button("Graphics") { activeSheet = .graphics }
-                Button("Shadow detail") { activeSheet = .shadowDetail }
-                Button("Glow / bloom") { activeSheet = .glow }
-                Button("LOD") { activeSheet = .lod }
-                Button("Motion smoothing") { activeSheet = .motionSmoothing }
-                Button("Asset streaming") { activeSheet = .assetStreaming }
+            Section(L10n.Shell.AppShell.sectionGraphicsRendering.key) {
+                Button(L10n.Shell.AppShell.graphics.key) { activeSheet = .graphics }
+                Button(L10n.Shell.AppShell.shadowDetail.key) { activeSheet = .shadowDetail }
+                Button(L10n.Shell.AppShell.glowBloom.key) { activeSheet = .glow }
+                Button(L10n.Shell.AppShell.lod.key) { activeSheet = .lod }
+                Button(L10n.Shell.AppShell.motionSmoothing.key) { activeSheet = .motionSmoothing }
+                Button(L10n.Shell.AppShell.assetStreaming.key) { activeSheet = .assetStreaming }
             }
 
-            Section("Controls & World") {
-                Button("Quick-Prefs") { activeSheet = .quickPrefs }
-                Button("Controls") { activeSheet = .controls }
-                Button("Animation overrider") { activeSheet = .clientAo }
-                Button("Gestures") { activeSheet = .gestures }
-                Button("Director") { activeSheet = .director }
-                Button("Local Region") { activeSheet = .localRegion }
+            Section(L10n.Shell.AppShell.sectionControlsWorld.key) {
+                Button(L10n.Shell.AppShell.quickPrefs.key) { activeSheet = .quickPrefs }
+                Button(L10n.Shell.AppShell.controls.key) { activeSheet = .controls }
+                Button(L10n.Shell.AppShell.animationOverrider.key) { activeSheet = .clientAo }
+                Button(L10n.Shell.AppShell.gestures.key) { activeSheet = .gestures }
+                Button(L10n.Shell.AppShell.director.key) { activeSheet = .director }
+                Button(L10n.Shell.AppShell.localRegion.key) { activeSheet = .localRegion }
             }
 
-            Section("Chat & Privacy") {
-                Button("Privacy") { activeSheet = .privacy }
-                Button("Message rules") { activeSheet = .omnifilter }
-                Button("Chat logs") { activeSheet = .chatLogs }
+            Section(L10n.Shell.AppShell.sectionChatPrivacy.key) {
+                Button(L10n.Shell.AppShell.privacy.key) { activeSheet = .privacy }
+                Button(L10n.Shell.AppShell.messageRules.key) { activeSheet = .omnifilter }
+                Button(L10n.Shell.AppShell.chatLogs.key) { activeSheet = .chatLogs }
                 Button {
                     activeSheet = .notifications
                 } label: {
@@ -734,11 +736,11 @@ struct DockedSettingsHubView: View {
                 }
             }
 
-            Section("System & Diagnostics") {
-                Button("Cache") { activeSheet = .cache }
-                Button("Diagnostics") { activeSheet = .diagnostics }
-                Button("Bug reports") { activeSheet = .bugReports }
-                Button("Updates") { activeSheet = .updates }
+            Section(L10n.Shell.AppShell.sectionSystemDiagnostics.key) {
+                Button(L10n.Shell.AppShell.cache.key) { activeSheet = .cache }
+                Button(L10n.Shell.AppShell.diagnostics.key) { activeSheet = .diagnostics }
+                Button(L10n.Shell.AppShell.bugReports.key) { activeSheet = .bugReports }
+                Button(L10n.Shell.AppShell.updates.key) { activeSheet = .updates }
             }
         }
         .sheet(item: $activeSheet) { sheet in
@@ -1590,7 +1592,7 @@ private struct SessionToolHubSheetView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
+                    Button(L10n.Shell.Common.done.key) { dismiss() }
                 }
             }
             .sheet(item: $activeTool) { tool in
@@ -1664,27 +1666,28 @@ struct SettingsHubView: View {
     @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
     @Environment(\.dismiss) private var dismiss
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
 
     @State private var activeSheet: SettingsHubSheet?
 
     private var lindenBalanceRowTitle: String {
         if let balance = commerceInventoryStore.lindenBalance {
-            return "L$ Balance — L$ \(balance)"
+            return L10n.Shell.AppShell.lindenBalanceValue.formatted(in: locale, ["balance": "\(balance)"])
         }
-        return "L$ Balance — L$ —"
+        return L10n.Shell.AppShell.lindenBalanceUnknown.localized(in: locale)
     }
 
     var body: some View {
         NavigationStack {
             List {
-                Section("Appearance & Interface") {
+                Section(L10n.Shell.AppShell.sectionAppearanceInterface.key) {
                     row("Appearance", systemImage: "paintpalette.fill") { activeSheet = .appearance }
                     row("Language", systemImage: "globe") { activeSheet = .language }
                     row("Accessibility", systemImage: "figure.roll") { activeSheet = .accessibility }
                     row("Docked layout", systemImage: "rectangle.split.2x2") { activeSheet = .dockedLayout }
                 }
 
-                Section("Graphics & Rendering") {
+                Section(L10n.Shell.AppShell.sectionGraphicsRendering.key) {
                     row("Graphics", systemImage: "sparkles.tv") { activeSheet = .graphics }
                     row("Shadow detail", systemImage: "shadow") { activeSheet = .shadowDetail }
                     row("Glow / bloom", systemImage: "sun.max.fill") { activeSheet = .glow }
@@ -1693,7 +1696,7 @@ struct SettingsHubView: View {
                     row("Asset streaming", systemImage: "arrow.down.circle") { activeSheet = .assetStreaming }
                 }
 
-                Section("World & Avatar") {
+                Section(L10n.Shell.AppShell.sectionWorldAvatar.key) {
                     row("Quick-Prefs", systemImage: "dial.medium", identifier: "world_quick_prefs_chip") {
                         activeSheet = .quickPrefs
                     }
@@ -1706,7 +1709,7 @@ struct SettingsHubView: View {
                     row("Minimap", systemImage: "map.fill") { activeSheet = .minimap }
                 }
 
-                Section("Communication & Privacy") {
+                Section(L10n.Shell.AppShell.sectionCommunicationPrivacy.key) {
                     row("Groups", systemImage: "person.3.fill") { activeSheet = .groups }
                     row("Chat logs", systemImage: "text.alignleft") { activeSheet = .chatLogs }
                     row("Message rules", systemImage: "line.3.horizontal.decrease.circle") {
@@ -1721,14 +1724,14 @@ struct SettingsHubView: View {
                     row("Privacy", systemImage: "hand.raised.fill") { activeSheet = .privacy }
                 }
 
-                Section("Tools & Automation") {
+                Section(L10n.Shell.AppShell.sectionToolsAutomation.key) {
                     row("Automation (/lua)", systemImage: "terminal.fill") { activeSheet = .macroConsole }
                     row("Text mode", systemImage: "doc.plaintext") { activeSheet = .textMode }
                     row("Director", systemImage: "film.fill") { activeSheet = .director }
                     row("Upload", systemImage: "square.and.arrow.up") { activeSheet = .assetUpload }
                 }
 
-                Section("Account & Commerce") {
+                Section(L10n.Shell.AppShell.sectionAccountCommerce.key) {
                     row(lindenBalanceRowTitle, systemImage: "creditcard.fill") {
                         commerceInventoryStore.refreshLindenBalance()
                         activeSheet = .balance
@@ -1744,12 +1747,12 @@ struct SettingsHubView: View {
                         dismiss()
                         lifecycleStore.logout()
                     } label: {
-                        Label("Log out", systemImage: "rectangle.portrait.and.arrow.right")
+                        Label(L10n.Shell.AppShell.logOut.key, systemImage: "rectangle.portrait.and.arrow.right")
                             .frame(minHeight: 44)
                     }
                 }
 
-                Section("System & Diagnostics") {
+                Section(L10n.Shell.AppShell.sectionSystemDiagnostics.key) {
                     row("Diagnostics", systemImage: "waveform.path.ecg", identifier: "session_diagnostics_button") {
                         activeSheet = .diagnostics
                     }
@@ -1759,10 +1762,10 @@ struct SettingsHubView: View {
                     row("Updates", systemImage: "arrow.triangle.2.circlepath.circle") { activeSheet = .updates }
                 }
             }
-            .navigationTitle(theme.header("Settings & Tools"))
+            .navigationTitle(theme.header(L10n.Shell.AppShell.settingsAndToolsTitle.localized(in: locale)))
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button(L10n.Shell.Common.done.key) { dismiss() }
                         .accessibilityIdentifier("settings_hub_done_button")
                 }
             }
@@ -1906,7 +1909,7 @@ private struct NotificationCenterSheetView: View {
                 if !socialChatStore.supportsLiveNotificationProtocols {
                     Section {
                         Label(
-                            "Live grid LoadURL and script-debit notification packets are not yet enabled in linkpoint-base. Local caution alerts and history are active.",
+                            L10n.Shell.AppShell.notificationsLiveProtocolsNotice.key,
                             systemImage: "info.circle"
                         )
                         .linkpointFont(.footnote)
@@ -1915,7 +1918,7 @@ private struct NotificationCenterSheetView: View {
                 }
 
                 Section {
-                    Picker("Filter", selection: $selectedTab) {
+                    Picker(L10n.Shell.AppShell.notificationsFilter.key, selection: $selectedTab) {
                         Text(NotificationCenterPolicy.FilterTab.all.rawValue)
                             .tag(NotificationCenterPolicy.FilterTab.all)
                         Text(NotificationCenterPolicy.FilterTab.actionable.rawValue)
@@ -1928,7 +1931,7 @@ private struct NotificationCenterSheetView: View {
                     .pickerStyle(.segmented)
 
                     AccessibleSwitchRow(
-                        title: "Do Not Disturb",
+                        title: L10n.Shell.AppShell.doNotDisturb.localized(in: locale),
                         isOn: Binding(
                             get: { socialChatStore.notificationsDoNotDisturb },
                             set: { socialChatStore.setNotificationsDoNotDisturb($0) }
@@ -1936,7 +1939,7 @@ private struct NotificationCenterSheetView: View {
                     )
                 }
 
-                Section("Notifications (\(filteredItems.count))") {
+                Section(L10n.Shell.AppShell.notificationsCountHeader.formatted(in: locale, ["count": "\(filteredItems.count)"])) {
                     if filteredItems.isEmpty {
                         Text(emptyCategoryMessage)
                             .linkpointFont(.subheadline)
@@ -1969,14 +1972,14 @@ private struct NotificationCenterSheetView: View {
                                 }
                                 HStack(spacing: 12) {
                                     if item.status == .unread {
-                                        Button("Mark Read") {
+                                        Button(L10n.Shell.AppShell.markRead.key) {
                                             socialChatStore.markNotificationRead(id: item.id)
                                         }
                                         .buttonStyle(.bordered)
                                         .frame(minHeight: 44)
                                     }
                                     if item.isActive {
-                                        Button("Dismiss") {
+                                        Button(L10n.Common.dismiss.key) {
                                             socialChatStore.dismissNotification(id: item.id)
                                         }
                                         .buttonStyle(.bordered)
@@ -1989,17 +1992,17 @@ private struct NotificationCenterSheetView: View {
                     }
                 }
             }
-            .navigationTitle("Notifications")
+            .navigationTitle(L10n.Shell.AppShell.notificationsTitle.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Mark All Read") {
+                    Button(L10n.Shell.AppShell.markAllRead.key) {
                         socialChatStore.markAllNotificationsRead()
                     }
                     .disabled(socialChatStore.unreadNotificationCount == 0)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button(L10n.Shell.Common.done.key) { dismiss() }
                 }
             }
         }
@@ -2040,7 +2043,7 @@ struct UnavailableFeatureSheetView: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
                 Spacer()
-                Button("Done") { dismiss() }
+                Button(L10n.Shell.Common.done.key) { dismiss() }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .frame(maxWidth: .infinity, minHeight: 44)
@@ -2049,10 +2052,10 @@ struct UnavailableFeatureSheetView: View {
             }
             .padding(.vertical, 24)
             .linkpointScreenSurface()
-            .navigationTitle("Not Available Yet")
+            .navigationTitle(L10n.Shell.AppShell.notAvailableYetTitle.key)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button(L10n.Shell.Common.done.key) { dismiss() }
                 }
             }
         }

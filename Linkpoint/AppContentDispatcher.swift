@@ -160,6 +160,7 @@ struct RadarScreenView: View {
         @EnvironmentObject private var navigation: NavigationCoordinator
         @Environment(\.linkpointTheme) private var theme
         @Environment(\.scenePhase) private var scenePhase
+        @Environment(\.locale) private var locale
         @State private var pollTimer: Timer?
         @State private var activeModal: RadarScreenModal?
         @State private var statusBanner: String?
@@ -204,7 +205,7 @@ struct RadarScreenView: View {
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 8)
-                            Button("Dismiss") {
+                            Button(L10n.Common.dismiss.key) {
                                 self.statusBanner = nil
                                 navigation.lastNavigationNotice = nil
                             }
@@ -219,9 +220,9 @@ struct RadarScreenView: View {
 
                     radarScope(snapshot: snapshot, residents: residents)
                     AccessibleSwitchRow(
-                        title: "Map backdrop",
+                        title: L10n.Shell.Radar.mapBackdrop.localized(in: locale),
                         isOn: $navigation.showRadarMapBackdrop,
-                        accessibilityLabelOverride: "Show map tile backdrop under radar scope"
+                        accessibilityLabelOverride: L10n.Shell.Radar.mapBackdropA11y.localized(in: locale)
                     )
                     residentList(snapshot: snapshot, residents: residents)
                 }
@@ -253,17 +254,20 @@ struct RadarScreenView: View {
                         ),
                         onSendIM: { text in
                             guard let uuid = resident.uuid else {
-                                return .disabled(reason: "Resident ID is unavailable for instant messaging.")
+                                return .disabled(reason: L10n.Shell.Radar.imUnavailableId.localized(in: locale))
                             }
                             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
                             guard !trimmed.isEmpty else {
-                                return .failed(reason: "Enter a message before sending.")
+                                return .failed(reason: L10n.Shell.Radar.imEnterMessage.localized(in: locale))
                             }
                             if socialChatStore.sendInstantMessage(partnerId: uuid, text: trimmed) {
-                                statusBanner = "Sent IM to \(resident.displayName)."
+                                statusBanner = L10n.Shell.Radar.sentImTo.formatted(
+                                    in: locale,
+                                    values: ["name": resident.displayName]
+                                )
                                 return .sentInstantMessage(partnerId: uuid, text: trimmed)
                             }
-                            return .failed(reason: "Could not send instant message.")
+                            return .failed(reason: L10n.Shell.Radar.imSendFailed.localized(in: locale))
                         },
                         onPay: {
                             guard let uuid = resident.uuid else { return }
@@ -294,7 +298,10 @@ struct RadarScreenView: View {
                                 z: Int(resident.z.rounded())
                             )
                             navigation.walkToAvatar(avatar)
-                            statusBanner = "Walking to \(resident.displayName)."
+                            statusBanner = L10n.Shell.Radar.walkingTo.formatted(
+                                in: locale,
+                                values: ["name": resident.displayName]
+                            )
                             activeModal = nil
                         },
                         onLookAt: {
@@ -306,7 +313,10 @@ struct RadarScreenView: View {
                                 z: Int(resident.z.rounded())
                             )
                             navigation.lookAtAvatar(avatar)
-                            statusBanner = "Looking at \(resident.displayName)."
+                            statusBanner = L10n.Shell.Radar.lookingAt.formatted(
+                                in: locale,
+                                values: ["name": resident.displayName]
+                            )
                             activeModal = nil
                         },
                         onToggleFollow: {
@@ -317,14 +327,17 @@ struct RadarScreenView: View {
                             )
                             if availability.isFollowingTarget {
                                 navigation.stopAutoPilot()
-                                statusBanner = "Stopped following \(resident.displayName)."
+                                statusBanner = L10n.Shell.Radar.stoppedFollowing.formatted(
+                                    in: locale,
+                                    values: ["name": resident.displayName]
+                                )
                                 return .stoppedFollow
                             }
                             guard isConnected else {
-                                return .disabled(reason: "Not connected to a session.")
+                                return .disabled(reason: L10n.Shell.Radar.notConnectedSession.localized(in: locale))
                             }
                             guard let uuid = resident.uuid else {
-                                return .disabled(reason: "Resident ID is unavailable for following.")
+                                return .disabled(reason: L10n.Shell.Radar.followUnavailableId.localized(in: locale))
                             }
                             let avatar = RadarNearbyAvatar(
                                 id: uuid,
@@ -334,20 +347,28 @@ struct RadarScreenView: View {
                                 z: Int(resident.z.rounded())
                             )
                             if navigation.followAvatar(avatar) {
-                                statusBanner = "Following \(resident.displayName)."
+                                statusBanner = L10n.Shell.Radar.followingName.formatted(
+                                    in: locale,
+                                    values: ["name": resident.displayName]
+                                )
                                 return .startedFollow(targetId: uuid, targetName: resident.displayName)
                             }
-                            return .failed(reason: "\(resident.displayName) is not nearby to follow.")
+                            return .failed(
+                                reason: L10n.Shell.Radar.notNearbyToFollow.formatted(
+                                    in: locale,
+                                    values: ["name": resident.displayName]
+                                )
+                            )
                         },
                         onProfile: {
                             guard let uuid = resident.uuid else {
-                                return .disabled(reason: "Resident ID is unavailable for profile lookup.")
+                                return .disabled(reason: L10n.Shell.Radar.profileUnavailableId.localized(in: locale))
                             }
                             return teleportStore.requestResidentProfile(isConnected: isConnected, agentId: uuid, name: resident.name)
                         },
                         onMute: {
                             guard let uuid = resident.uuid else {
-                                return .disabled(reason: "Resident ID is unavailable for muting.")
+                                return .disabled(reason: L10n.Shell.Radar.muteUnavailableId.localized(in: locale))
                             }
                             return teleportStore.muteAvatar(isConnected: isConnected, agentId: uuid, name: resident.name)
                         },
@@ -377,9 +398,9 @@ struct RadarScreenView: View {
                         )
                     } else {
                         VStack(spacing: 12) {
-                            Text("Teleport session ended.")
+                            Text(L10n.Shell.Radar.teleportSessionEnded.key)
                                 .linkpointFont(.body)
-                            Button("Done") { activeModal = nil }
+                            Button(L10n.Shell.Common.done.key) { activeModal = nil }
                                 .buttonStyle(.borderedProminent)
                                 .controlSize(.large)
                         }
@@ -399,12 +420,12 @@ struct RadarScreenView: View {
                         .linkpointFont(.subheadline)
                         .lineLimit(2)
                     Spacer(minLength: 8)
-                    Button("Stop", role: .destructive) {
+                    Button(L10n.Shell.Radar.stop.key, role: .destructive) {
                         navigation.stopAutoPilot()
                     }
                     .buttonStyle(.borderedProminent)
                     .frame(minHeight: 44)
-                    .accessibilityLabel("Stop auto-pilot")
+                    .accessibilityLabel(L10n.Shell.Radar.stopAutopilotA11y.key)
                 }
                 .padding(12)
                 .background(theme.scheme.primaryContainer.color.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
@@ -417,14 +438,18 @@ struct RadarScreenView: View {
             case .idle:
                 return ""
             case .walkingTo(let label, _, _, _, _):
-                return "Walking to \(label)"
+                return L10n.Shell.Radar.walkingToLabel.formatted(in: locale, values: ["label": label])
             case .following(_, let targetName, let distance):
-                return "Following \(targetName) (\(Int(distance.rounded())) m away)"
+                return L10n.Shell.Radar.followingDistance.formatted(
+                    in: locale,
+                    values: ["name": targetName, "distance": "\(Int(distance.rounded()))"]
+                )
             }
         }
 
         private func radarScope(snapshot: MinimapSnapshot?, residents: [RadarResident]) -> some View {
-            let spatialSummary = snapshot.map(RadarAccessibility.summarizeMinimap) ?? "Region radar: not connected"
+            let spatialSummary = snapshot.map(RadarAccessibility.summarizeMinimap)
+                ?? L10n.Shell.Radar.regionRadarNotConnected.localized(in: locale)
             let preset = renderingSettingsStore.accessibilitySettings.colourblind
             let friendColor = AccessibilityCueColors.color(for: .radarFriend, preset: preset)
                 ?? Color(red: 0, green: 0.62, blue: 0.45)
@@ -558,9 +583,14 @@ struct RadarScreenView: View {
 
             return VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Nearby residents (\(residents.count))")
-                        .linkpointFont(.headline)
-                        .linkpointHeading(.h2)
+                    Text(
+                        L10n.Shell.Radar.nearbyResidentsCount.formatted(
+                            in: locale,
+                            values: ["count": "\(residents.count)"]
+                        )
+                    )
+                    .linkpointFont(.headline)
+                    .linkpointHeading(.h2)
                     Spacer(minLength: 8)
                     if let regionName = snapshot?.regionName, !regionName.isEmpty {
                         Text(regionName)
@@ -570,11 +600,11 @@ struct RadarScreenView: View {
                 }
 
                 if snapshot == nil {
-                    Text("Not connected — the radar is live while connected to a region.")
+                    Text(L10n.Shell.Radar.notConnectedRadarHint.key)
                         .linkpointFont(.body)
                         .foregroundStyle(.secondary)
                 } else if residents.isEmpty {
-                    Text("No other residents nearby in this region.")
+                    Text(L10n.Shell.Radar.noOtherResidentsNearby.key)
                         .linkpointFont(.body)
                         .foregroundStyle(.secondary)
                 } else {
@@ -596,7 +626,7 @@ struct RadarScreenView: View {
                                                 .foregroundStyle(theme.scheme.onSurface.color)
                                                 .multilineTextAlignment(.leading)
                                             if resident.isFriend {
-                                                Text("Friend")
+                                                Text(L10n.Shell.Radar.friend.key)
                                                     .linkpointFont(.caption2)
                                                     .fontWeight(.semibold)
                                                     .padding(.horizontal, 6)
@@ -604,7 +634,7 @@ struct RadarScreenView: View {
                                                     .background(theme.scheme.primaryContainer.color, in: Capsule())
                                                     .foregroundStyle(theme.scheme.onPrimaryContainer.color)
                                             } else if resident.isParty {
-                                                Text("Party")
+                                                Text(L10n.Shell.Radar.party.key)
                                                     .linkpointFont(.caption2)
                                                     .fontWeight(.semibold)
                                                     .padding(.horizontal, 6)
@@ -613,7 +643,7 @@ struct RadarScreenView: View {
                                                     .foregroundStyle(theme.scheme.onSecondaryContainer.color)
                                             }
                                             if isFollowing {
-                                                Text("Following")
+                                                Text(L10n.Shell.Radar.following.key)
                                                     .linkpointFont(.caption2)
                                                     .fontWeight(.semibold)
                                                     .padding(.horizontal, 6)
@@ -735,6 +765,7 @@ struct RadarScreenView: View {
         let onMute: () -> RadarActionDispatchResult
         let onClose: () -> Void
 
+        @Environment(\.locale) private var locale
         @State private var imText = ""
         @State private var feedbackMessage: String?
 
@@ -759,7 +790,7 @@ struct RadarScreenView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close", action: onClose)
+                        Button(L10n.Common.close.key, action: onClose)
                     }
                 }
             }
@@ -784,7 +815,7 @@ struct RadarScreenView: View {
                         .linkpointFont(.headline)
                         .linkpointHeading(.h2)
                     if resident.isFriend {
-                        Text("Friend")
+                        Text(L10n.Shell.Radar.friend.key)
                             .linkpointFont(.caption)
                             .fontWeight(.semibold)
                             .padding(.horizontal, 6)
@@ -795,25 +826,40 @@ struct RadarScreenView: View {
                 Text(headerDetailText)
                     .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
-                Text("Region coords: \(Int(resident.x.rounded())), \(Int(resident.y.rounded())), \(Int(resident.z.rounded()))")
-                    .linkpointFont(.caption)
-                    .foregroundStyle(.secondary)
+                Text(
+                    L10n.Shell.Radar.regionCoords.formatted(
+                        in: locale,
+                        values: [
+                            "x": "\(Int(resident.x.rounded()))",
+                            "y": "\(Int(resident.y.rounded()))",
+                            "z": "\(Int(resident.z.rounded()))",
+                        ]
+                    )
+                )
+                .linkpointFont(.caption)
+                .foregroundStyle(.secondary)
             }
         }
 
         private var instantMessageSection: some View {
             let disabledReason = availability.disabledReason(for: .instantMessage)
             return VStack(alignment: .leading, spacing: 8) {
-                Text("Instant Message")
+                Text(L10n.Shell.Radar.instantMessage.key)
                     .linkpointFont(.subheadline)
                     .fontWeight(.semibold)
                 HStack(spacing: 8) {
-                    TextField("Message \(resident.displayName)…", text: $imText)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(minHeight: 44)
-                        .disabled(disabledReason != nil)
-                        .accessibilityIdentifier("radar_im_field")
-                    Button("Send IM") {
+                    TextField(
+                        L10n.Shell.Radar.messagePlaceholder.formatted(
+                            in: locale,
+                            values: ["name": resident.displayName]
+                        ),
+                        text: $imText
+                    )
+                    .textFieldStyle(.roundedBorder)
+                    .frame(minHeight: 44)
+                    .disabled(disabledReason != nil)
+                    .accessibilityIdentifier("radar_im_field")
+                    Button(L10n.Shell.Radar.sendIm.key) {
                         let result = onSendIM(imText)
                         switch result {
                         case .sentInstantMessage:
@@ -841,7 +887,7 @@ struct RadarScreenView: View {
         private var actionButtonsSection: some View {
             VStack(alignment: .leading, spacing: 12) {
                 actionRow(
-                    title: "Pay L$",
+                    title: L10n.Shell.Radar.payLinden.localized(in: locale),
                     systemImage: "dollarsign.circle",
                     action: .pay,
                     identifier: "radar_action_pay"
@@ -850,7 +896,7 @@ struct RadarScreenView: View {
                 }
 
                 actionRow(
-                    title: "Teleport to Avatar",
+                    title: L10n.Shell.Radar.teleportToAvatar.localized(in: locale),
                     systemImage: "location.fill",
                     action: .teleportToAvatar,
                     identifier: "radar_action_teleport"
@@ -864,21 +910,23 @@ struct RadarScreenView: View {
                 }
 
                 Button(action: onWalkTo) {
-                    Label("Walk To", systemImage: "figure.walk.motion")
+                    Label(L10n.Shell.Radar.walkTo.key, systemImage: "figure.walk.motion")
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
                 .buttonStyle(.bordered)
                 .accessibilityIdentifier("radar_action_walk_to")
 
                 Button(action: onLookAt) {
-                    Label("Look At", systemImage: "eye")
+                    Label(L10n.Shell.Radar.lookAt.key, systemImage: "eye")
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
                 .buttonStyle(.bordered)
                 .accessibilityIdentifier("radar_action_look_at")
 
                 actionRow(
-                    title: availability.isFollowingTarget ? "Stop Following" : "Follow",
+                    title: availability.isFollowingTarget
+                        ? L10n.Shell.Radar.stopFollowing.localized(in: locale)
+                        : L10n.Shell.Radar.follow.localized(in: locale),
                     systemImage: availability.isFollowingTarget ? "hand.raised.fill" : "figure.walk",
                     action: .follow,
                     identifier: "radar_action_follow"
@@ -895,7 +943,7 @@ struct RadarScreenView: View {
                 }
 
                 actionRow(
-                    title: "View Profile",
+                    title: L10n.Shell.Radar.viewProfile.localized(in: locale),
                     systemImage: "person.text.rectangle",
                     action: .profile,
                     identifier: "radar_action_profile"
@@ -909,7 +957,7 @@ struct RadarScreenView: View {
                 }
 
                 actionRow(
-                    title: "Mute",
+                    title: L10n.Shell.Radar.mute.localized(in: locale),
                     systemImage: "speaker.slash",
                     action: .mute,
                     identifier: "radar_action_mute"
@@ -1132,6 +1180,7 @@ enum AppContentDispatcher {
 
     private struct WorldControlHostContent: View {
         @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+        @Environment(\.locale) private var locale
         @ObservedObject var inputController: WorldInputController
         @State private var horizontalMode: JoystickHorizontalMode = MovementPreferences.horizontalMode()
 
@@ -1142,35 +1191,39 @@ enum AppContentDispatcher {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("World Controls Staging")
+                            Text(L10n.Shell.WorldControls.stagingTitle.key)
                                 .linkpointFont(.headline)
                                 .linkpointHeading(.h2)
-                            Text("The 3D world viewport lands in a later milestone. Movement pad, hardware keyboard, and GameController inputs are live below.")
+                            Text(L10n.Shell.WorldControls.stagingSubtitle.key)
                                 .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
                         }
 
-                        GroupBox("Controller & Input Status") {
+                        GroupBox(L10n.Shell.WorldControls.controllerInputStatus.key) {
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack {
-                                    Text("Game Controllers")
+                                    Text(L10n.Shell.WorldControls.gameControllers.key)
                                     Spacer()
                                     Text(
                                         inputController.connectedGamepads.isEmpty
-                                            ? "None connected"
+                                            ? L10n.Shell.WorldControls.noneConnected.localized(in: locale)
                                             : inputController.connectedGamepads.joined(separator: ", ")
                                     )
                                     .foregroundStyle(.secondary)
                                     .multilineTextAlignment(.trailing)
                                 }
                                 HStack {
-                                    Text("Hardware Input")
+                                    Text(L10n.Shell.WorldControls.hardwareInput.key)
                                     Spacer()
-                                    Text(axes.hardwareActive ? "Active" : "Idle")
-                                        .foregroundStyle(axes.hardwareActive ? .primary : .secondary)
+                                    Text(
+                                        axes.hardwareActive
+                                            ? L10n.Shell.WorldControls.active.key
+                                            : L10n.Shell.WorldControls.idle.key
+                                    )
+                                    .foregroundStyle(axes.hardwareActive ? .primary : .secondary)
                                 }
                                 HStack {
-                                    Text("Control Style")
+                                    Text(L10n.Shell.WorldControls.controlStyle.key)
                                     Spacer()
                                     Text("\(renderingSettingsStore.movementControlStyle.label) · \(horizontalMode.label)")
                                         .foregroundStyle(.secondary)
@@ -1180,21 +1233,25 @@ enum AppContentDispatcher {
                         }
                         .accessibilityIdentifier("world_control_host_status")
 
-                        GroupBox("Live Movement Axes") {
+                        GroupBox(L10n.Shell.WorldControls.liveMovementAxes.key) {
                             VStack(alignment: .leading, spacing: 6) {
-                                axisRow("Forward / Back", value: axes.moveForward)
-                                axisRow("Strafe", value: axes.moveStrafe)
-                                axisRow("Turn Yaw", value: axes.turnYaw)
-                                axisRow("Up / Down", value: axes.moveUp)
-                                axisRow("Look Yaw", value: axes.lookYaw)
-                                axisRow("Look Pitch", value: axes.lookPitch)
-                                axisRow("Zoom", value: axes.zoomDelta)
+                                axisRow(L10n.Shell.WorldControls.axisForwardBack.key, value: axes.moveForward)
+                                axisRow(L10n.Shell.WorldControls.axisStrafe.key, value: axes.moveStrafe)
+                                axisRow(L10n.Shell.WorldControls.axisTurnYaw.key, value: axes.turnYaw)
+                                axisRow(L10n.Shell.WorldControls.axisUpDown.key, value: axes.moveUp)
+                                axisRow(L10n.Shell.WorldControls.axisLookYaw.key, value: axes.lookYaw)
+                                axisRow(L10n.Shell.WorldControls.axisLookPitch.key, value: axes.lookPitch)
+                                axisRow(L10n.Shell.WorldControls.axisZoom.key, value: axes.zoomDelta)
                                 HStack {
-                                    Text("Run Detent")
+                                    Text(L10n.Shell.WorldControls.runDetent.key)
                                     Spacer()
-                                    Text(axes.runDetent ? "On" : "Off")
-                                        .linkpointFont(.body, monospacedDigit: true)
-                                        .foregroundStyle(axes.runDetent ? .primary : .secondary)
+                                    Text(
+                                        axes.runDetent
+                                            ? L10n.Shell.WorldControls.on.key
+                                            : L10n.Shell.WorldControls.off.key
+                                    )
+                                    .linkpointFont(.body, monospacedDigit: true)
+                                    .foregroundStyle(axes.runDetent ? .primary : .secondary)
                                 }
                             }
                             .linkpointFont(.callout)
@@ -1223,7 +1280,7 @@ enum AppContentDispatcher {
             .accessibilityIdentifier("world_control_host")
         }
 
-        private func axisRow(_ title: String, value: Float) -> some View {
+        private func axisRow(_ title: LocalizedStringKey, value: Float) -> some View {
             HStack {
                 Text(title)
                 Spacer()

@@ -119,11 +119,14 @@ final class LocalizationCatalogPolicyTests: XCTestCase {
         XCTAssertEqual(P.pseudoLocalize("Save %1$s {name}"),
                        "[Sàvè %1$s {name}]")
         XCTAssertEqual(RenderFallbackReasonPolicy
-            .glesVersionTooLow(major: 2, minor: 0).messageKey,
-            "render_fallback_gles_too_low")
-        XCTAssertEqual(RenderFallbackReasonPolicy
             .filamentInitFailed(detail: "x").messageKey,
             "render_fallback_filament_init_failed")
+        XCTAssertEqual(RenderFallbackReasonPolicy.runningKey,
+                       "render_fallback_running_reduced_metal")
+        XCTAssertEqual(RenderFallbackReasonPolicy.engineNameKeys,
+                       ["render_engine_filament_name"])
+        XCTAssertEqual(RenderFallbackReasonPolicy.engineSubtitleKeys,
+                       ["render_engine_filament_subtitle"])
         XCTAssertEqual(P.androidPseudoLocale, "en-rXA")
         XCTAssertEqual(P.minimumCoverage, 0.95, accuracy: 1e-9)
     }
@@ -202,7 +205,7 @@ final class LocalizationCatalogPolicyTests: XCTestCase {
         let snakeCaseKeys = Set(catalog.keys.filter { !$0.contains(".") })
 
         XCTAssertGreaterThanOrEqual(dottedKeys.count, 350)
-        XCTAssertGreaterThanOrEqual(snakeCaseKeys.count, 746)
+        XCTAssertFalse(snakeCaseKeys.isEmpty)
 
         for lang in ["en", "fr", "ja"] {
             let translatedDotted = Set(dottedKeys.filter { key in
@@ -215,17 +218,18 @@ final class LocalizationCatalogPolicyTests: XCTestCase {
                 accuracy: 1e-9,
                 "All dotted keys must have non-empty \(lang) translations"
             )
-        }
 
-        let translatedSnakeEn = Set(snakeCaseKeys.filter { key in
-            catalog[key]?["en"] != nil
-        })
-        XCTAssertEqual(
-            P.localeCoverage(translatedKeys: translatedSnakeEn, catalogKeys: snakeCaseKeys),
-            1.0,
-            accuracy: 1e-9,
-            "All snake_case keys must have English source entries"
-        )
+            let translatedSnake = Set(snakeCaseKeys.filter { key in
+                guard let value = catalog[key]?[lang] else { return false }
+                return !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            })
+            XCTAssertEqual(
+                P.localeCoverage(translatedKeys: translatedSnake, catalogKeys: snakeCaseKeys),
+                1.0,
+                accuracy: 1e-9,
+                "All remaining snake_case keys must have non-empty \(lang) translations"
+            )
+        }
     }
 
     func testLoginViewConsumesAllSixteenLoginKeys() throws {

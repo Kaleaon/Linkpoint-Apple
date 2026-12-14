@@ -6,6 +6,7 @@ import SwiftUI
 
 struct ContactsView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     @Environment(\.openURL) private var openURL
 
     @State private var store = LocalContactsStore()
@@ -40,19 +41,19 @@ struct ContactsView: View {
             .linkpointFont(.body)
             .navigationTitle(MoreScreen.contacts.label)
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $searchQuery, prompt: "Search residents, notes, or SLurls")
+            .searchable(text: $searchQuery, prompt: L10n.Shell.Contacts.searchPrompt.key)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
                         showingAddSheet = true
                     } label: {
-                        Label("Add Contact", systemImage: "plus")
+                        Label(L10n.Shell.Contacts.addContact.key, systemImage: "plus")
                     }
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("contacts_add_button")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button(L10n.Shell.Common.done.key) { dismiss() }
                         .frame(minHeight: 44)
                 }
             }
@@ -82,10 +83,10 @@ struct ContactsView: View {
                 .linkpointFont(44)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            Text("No Saved Contacts")
+            Text(L10n.Shell.Contacts.noSavedContacts.key)
                 .linkpointFont(.title3)
                 .fontWeight(.semibold)
-            Text("Save resident names, optional UUIDs, notes, and favourite SLurls on this device.")
+            Text(L10n.Shell.Contacts.emptySubtitle.key)
                 .linkpointFont(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -93,7 +94,7 @@ struct ContactsView: View {
             Button {
                 showingAddSheet = true
             } label: {
-                Label("Add Contact", systemImage: "person.badge.plus")
+                Label(L10n.Shell.Contacts.addContact.key, systemImage: "person.badge.plus")
                     .frame(minHeight: 44)
             }
             .buttonStyle(.borderedProminent)
@@ -138,7 +139,7 @@ struct ContactsView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Edit \(contact.name)")
+            .accessibilityLabel(L10n.Shell.Contacts.editNameA11y.formatted(in: locale, values: ["name": contact.name]))
             .accessibilityIdentifier("contact_row_\(contact.id.uuidString)")
 
             if let url = contact.validSlurlURL {
@@ -152,7 +153,7 @@ struct ContactsView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .accessibilityLabel("Open SLurl for \(contact.name)")
+                .accessibilityLabel(L10n.Shell.Contacts.openSlurlForNameA11y.formatted(in: locale, values: ["name": contact.name]))
                 .accessibilityIdentifier("contact_slurl_\(contact.id.uuidString)")
             } else if !contact.slurl.isEmpty {
                 Text(contact.slurl)
@@ -195,55 +196,55 @@ private struct ContactEditorSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Resident name", text: $name)
+                    TextField(L10n.Shell.Contacts.residentName.key, text: $name)
                         .frame(minHeight: 44)
-                        .accessibilityLabel("Resident name")
+                        .accessibilityLabel(L10n.Shell.Contacts.residentName.key)
                         .accessibilityIdentifier("contact_editor_name_field")
 
-                    TextField("Resident UUID (optional)", text: $residentUUID)
+                    TextField(L10n.Shell.Contacts.residentUuidOptional.key, text: $residentUUID)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .frame(minHeight: 44)
-                        .accessibilityLabel("Resident UUID, optional")
+                        .accessibilityLabel(L10n.Shell.Contacts.residentUuidOptionalA11y.key)
                         .accessibilityIdentifier("contact_editor_uuid_field")
                 } header: {
-                    Text("Resident")
+                    Text(L10n.Shell.Contacts.residentSection.key)
                         .accessibilityAddTraits(.isHeader)
                 }
 
                 Section {
-                    TextField("SLurl link (optional)", text: $slurl)
+                    TextField(L10n.Shell.Contacts.slurlLinkOptional.key, text: $slurl)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
                         .frame(minHeight: 44)
-                        .accessibilityLabel("SLurl link, optional")
+                        .accessibilityLabel(L10n.Shell.Contacts.slurlLinkOptionalA11y.key)
                         .accessibilityIdentifier("contact_editor_slurl_field")
 
-                    TextField("Notes (optional)", text: $notes, axis: .vertical)
+                    TextField(L10n.Shell.Contacts.notesOptional.key, text: $notes, axis: .vertical)
                         .lineLimit(3 ... 8)
                         .frame(minHeight: 44)
-                        .accessibilityLabel("Notes, optional")
+                        .accessibilityLabel(L10n.Shell.Contacts.notesOptionalA11y.key)
                         .accessibilityIdentifier("contact_editor_notes_field")
                 } header: {
-                    Text("Details")
+                    Text(L10n.Shell.Contacts.detailsSection.key)
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text("Contacts are stored locally on this device and are not synced to the grid.")
+                    Text(L10n.Shell.Contacts.localStorageFooter.key)
                         .linkpointFont(.footnote)
                 }
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
-            .navigationTitle(contact == nil ? "New Contact" : "Edit Contact")
+            .navigationTitle(contact == nil ? L10n.Shell.Contacts.newContact.key : L10n.Shell.Contacts.editContact.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button(L10n.Common.cancel.key) { dismiss() }
                         .frame(minHeight: 44)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
+                    Button(L10n.Common.save.key) {
                         onSave(name, residentUUID, notes, slurl)
                         dismiss()
                     }

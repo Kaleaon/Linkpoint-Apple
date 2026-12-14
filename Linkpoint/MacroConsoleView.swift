@@ -64,7 +64,7 @@ struct MacroConsoleView: View {
                         .frame(minHeight: 180)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .accessibilityLabel("Automation script editor")
+                        .accessibilityLabel(L10n.Shell.Macro.automationScriptEditorA11y.key)
                     HStack {
                         Button(L10n.Shell.Macro.saveScript.key) {
                             saveScript()
@@ -83,7 +83,7 @@ struct MacroConsoleView: View {
                     Button {
                         runScript()
                     } label: {
-                        Text(isRunning ? "Running…" : "Run script")
+                        Text(isRunning ? L10n.Shell.Macro.runningEllipsis.key : L10n.Shell.Macro.runScript.key)
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
@@ -91,37 +91,37 @@ struct MacroConsoleView: View {
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .disabled(isRunning || scriptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     if isRunning {
-                        AccessibleLoadingRow("Running script…", font: .caption)
+                        AccessibleLoadingRow(L10n.Shell.Macro.runningScriptEllipsis.localized(in: locale), font: .caption)
                     }
                     Text(L10n.Shell.Macro.runsOnceAsTheAutomation.key)
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 } header: {
-                    Text("Automation script")
+                    Text(L10n.Shell.Macro.automationScriptHeader.key)
                         .accessibilityAddTraits(.isHeader)
                 }
 
                 Section {
                     HStack {
-                        TextField("/lua say \"Hello\"", text: $commandLine)
+                        TextField(L10n.Shell.Macro.commandPlaceholder.key, text: $commandLine)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                            .accessibilityLabel("Single macro command")
+                            .accessibilityLabel(L10n.Shell.Macro.singleMacroCommandA11y.key)
                         Button(L10n.Shell.Macro.run.key) {
                             runCommandLine()
                         }
                         .buttonStyle(.bordered)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .accessibilityLabel("Run single command")
+                        .accessibilityLabel(L10n.Shell.Macro.runSingleCommandA11y.key)
                         .disabled(isRunning || commandLine.trimmingCharacters(in: .whitespaces).isEmpty)
-                        .accessibilityHint("Runs the entered macro command")
+                        .accessibilityHint(L10n.Shell.Macro.runSingleCommandHint.key)
                     }
-                    Text("One `/lua …` line — the core strips the \(settings.commandPrefix) prefix when present. One command, or one `on` registration.")
+                    Text(L10n.Shell.Macro.oneCommandDescription.formatted(in: locale, values: ["prefix": settings.commandPrefix]))
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 } header: {
-                    Text("One command")
+                    Text(L10n.Shell.Macro.oneCommandHeader.key)
                         .accessibilityAddTraits(.isHeader)
                 }
 
@@ -146,7 +146,7 @@ struct MacroConsoleView: View {
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     }
                 } header: {
-                    Text("Output")
+                    Text(L10n.Shell.Macro.outputHeader.key)
                         .accessibilityAddTraits(.isHeader)
                 }
                 .linkpointPoliteStatus(lastRunStatus)
@@ -160,9 +160,13 @@ struct MacroConsoleView: View {
                     } else {
                         ForEach(callbacks) { callback in
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("on \(callback.kind) \(callback.fromText) → \(callback.commandWord)")
+                                Text(L10n.Shell.Macro.callbackRuleLine.formatted(in: locale, values: [
+                                    "kind": callback.kind,
+                                    "from": callback.fromText,
+                                    "command": callback.commandWord,
+                                ]))
                                     .linkpointFont(.body)
-                                Text("Registered by \(callback.sourceText)")
+                                Text(L10n.Shell.Macro.registeredBy.formatted(in: locale, values: ["source": callback.sourceText]))
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -174,10 +178,10 @@ struct MacroConsoleView: View {
                     }
                     .buttonStyle(.bordered)
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    .accessibilityLabel("Refresh callbacks")
-                    .accessibilityHint("Refreshes the list of registered callbacks")
+                    .accessibilityLabel(L10n.Shell.Macro.refreshCallbacksA11y.key)
+                    .accessibilityHint(L10n.Shell.Macro.refreshCallbacksHint.key)
                 } header: {
-                    Text("Callbacks")
+                    Text(L10n.Shell.Macro.callbacksHeader.key)
                         .accessibilityAddTraits(.isHeader)
                 }
 
@@ -191,21 +195,25 @@ struct MacroConsoleView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .accessibilityLabel("Script file name")
-                    Stepper("Max steps per run: \(settings.maxStepsPerRun)", value: $settings.maxStepsPerRun, in: MacroPreferences.maxStepsRange)
-                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .accessibilityLabel(L10n.Shell.Macro.scriptFileNameA11y.key)
+                    Stepper(
+                        L10n.Shell.Macro.maxStepsPerRun.formatted(in: locale, values: ["count": "\(settings.maxStepsPerRun)"]),
+                        value: $settings.maxStepsPerRun,
+                        in: MacroPreferences.maxStepsRange
+                    )
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     AccessibleSwitchRow(
-                        title: "Allow in-world objects to run \(settings.lslCommandPrefix) commands (LSL)",
+                        title: L10n.Shell.Macro.allowLslCommandsTitle.formatted(in: locale, values: ["prefix": settings.lslCommandPrefix]),
                         isOn: $settings.acceptLslCommands,
                         summary: settings.acceptLslCommands
-                            ? "ON: an object that says \(settings.lslCommandPrefix) … to you can drive this viewer. Keep the LSL prefix private — it is the password. Turn this off when you do not need it."
+                            ? L10n.Shell.Macro.allowLslCommandsOnSummary.formatted(in: locale, values: ["prefix": settings.lslCommandPrefix])
                             : L10n.Shell.Macro.offIsTheSafeDefault.localized(in: locale)
                     )
                     TextField(L10n.Shell.Macro.lslPrefix.key, text: $settings.lslCommandPrefix)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .accessibilityLabel("LSL command prefix")
+                        .accessibilityLabel(L10n.Shell.Macro.lslCommandPrefixA11y.key)
                     Button(L10n.Shell.Macro.saveSettings.key) {
                         socialChatStore.updateMacroPreferences(settings.clamped())
                         settings = socialChatStore.macroPreferences
@@ -215,18 +223,18 @@ struct MacroConsoleView: View {
                     Text(L10n.Shell.Macro.enforcementNoRlvaGateExists.key)
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
-                    Text("Settings file (core format): \(settings.coreFormatText)")
+                    Text(L10n.Shell.Macro.settingsFileCoreFormat.formatted(in: locale, values: ["text": settings.coreFormatText]))
                         .linkpointFont(.caption, design: .monospaced)
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                 } header: {
-                    Text("Settings")
+                    Text(L10n.Shell.Macro.settingsHeader.key)
                         .accessibilityAddTraits(.isHeader)
                 }
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
-            .navigationTitle("/lua console")
+            .navigationTitle(L10n.Shell.Macro.consoleTitle.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -246,7 +254,7 @@ struct MacroConsoleView: View {
             // bridge; show it once, then it is consumed (a second
             // opening never shows the same run twice).
             if let loginRun = socialChatStore.consumeAutomationScriptResult() {
-                outputLines.append("— automation script ran at login —")
+                outputLines.append(L10n.Shell.Macro.ranAtLoginBanner.localized(in: locale))
                 appendSummary(loginRun)
             }
         }
@@ -262,17 +270,17 @@ struct MacroConsoleView: View {
         } else {
             scriptText = MacroScriptStore.starterScript
             saveFailed = false
-            saveNote = "No saved script yet — showing the starter."
+            saveNote = L10n.Shell.Macro.noSavedScriptNote.localized(in: locale)
         }
     }
 
     private func saveScript() {
         if socialChatStore.saveAutomationScriptText(scriptText) {
             saveFailed = false
-            saveNote = "Saved."
+            saveNote = L10n.Shell.Macro.savedNote.localized(in: locale)
         } else {
             saveFailed = true
-            saveNote = "Save failed — not logged in, or storage unavailable."
+            saveNote = L10n.Shell.Macro.saveFailedNote.localized(in: locale)
         }
     }
 
@@ -281,7 +289,7 @@ struct MacroConsoleView: View {
     private func runScript() {
         guard !isRunning else { return }
         isRunning = true
-        outputLines.append("— running automation script (\(settings.automationScriptName)) —")
+        outputLines.append(L10n.Shell.Macro.runningScriptBanner.formatted(in: locale, values: ["name": settings.automationScriptName]))
         socialChatStore.runAutomationScriptText(scriptText) { summary in
             appendSummary(summary)
             refreshCallbacks()
@@ -310,13 +318,20 @@ struct MacroConsoleView: View {
         for line in summary.logLines {
             outputLines.append(line)
         }
-        outputLines.append("— \(summary.outcomeText) (\(summary.stepsUsed) steps) —")
+        outputLines.append(L10n.Shell.Macro.summaryBanner.formatted(in: locale, values: [
+            "outcome": summary.outcomeText,
+            "steps": "\(summary.stepsUsed)",
+        ]))
         if let error = summary.errorText {
-            outputLines.append("Error: \(error)")
-            lastRunError = "Error: \(error)"
+            let formattedError = L10n.Shell.Macro.errorFormat.formatted(in: locale, values: ["error": error])
+            outputLines.append(formattedError)
+            lastRunError = formattedError
             lastRunStatus = nil
         } else {
-            lastRunStatus = "\(summary.outcomeText) (\(summary.stepsUsed) steps)"
+            lastRunStatus = L10n.Shell.Macro.summaryStatus.formatted(in: locale, values: [
+                "outcome": summary.outcomeText,
+                "steps": "\(summary.stepsUsed)",
+            ])
             lastRunError = nil
         }
     }
