@@ -312,6 +312,7 @@ enum ThemedSurfaceCatalogue {
 }
 
 // MARK: - Cycle 555: design D625 total-release + polite status
+
 //
 // Design follow-up D625 (linkpoint-design 95bfa0a3,
 // DESIGN_LANGUAGE Appendix C.7) improves the planet hold pads over

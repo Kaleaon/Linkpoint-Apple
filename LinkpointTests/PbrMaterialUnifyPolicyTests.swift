@@ -4,13 +4,12 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class PbrMaterialUnifyPolicyTests: XCTestCase {
-
     private typealias Policy = PbrMaterialUnifyPolicy
 
     func testCanonicalAndRetiredMaterials() {
@@ -43,13 +42,17 @@ final class PbrMaterialUnifyPolicyTests: XCTestCase {
 
     func testMatSourceKeepsSkinningVariants() {
         XCTAssertTrue(Policy.matSourceKeepsSkinningVariants(
-            "material { name : prim_lit, vertexDomain : object }"))
+            "material { name : prim_lit, vertexDomain : object }"
+        ))
         XCTAssertTrue(Policy.matSourceKeepsSkinningVariants(
-            "material { name : prim_lit }"))
+            "material { name : prim_lit }"
+        ))
         XCTAssertFalse(Policy.matSourceKeepsSkinningVariants(
-            "material { variantFilter : [skinning] }"))
+            "material { variantFilter : [skinning] }"
+        ))
         XCTAssertFalse(Policy.matSourceKeepsSkinningVariants(
-            "material { vertexDomain : device }"))
+            "material { vertexDomain : device }"
+        ))
     }
 
     private func input(
@@ -61,7 +64,8 @@ final class PbrMaterialUnifyPolicyTests: XCTestCase {
     ) -> Policy.FaceRoutingInput {
         Policy.FaceRoutingInput(
             fullbright: fullbright, alphaMode: mode,
-            blendedPool: blendedPool, faceAlpha: alpha, glow: glow)
+            blendedPool: blendedPool, faceAlpha: alpha, glow: glow
+        )
     }
 
     func testLitVariantRouting() {
@@ -141,12 +145,13 @@ final class PbrMaterialUnifyPolicyTests: XCTestCase {
                    blend: Bool = true, unlit: Bool = true) -> Bool {
             Policy.riggedFaceRequiresCpuSkinning(
                 shader: shader, canonicalMaskedAvailable: masked,
-                canonicalBlendAvailable: blend, canonicalUnlitAvailable: unlit)
+                canonicalBlendAvailable: blend, canonicalUnlitAvailable: unlit
+            )
         }
         XCTAssertFalse(needs(.opaqueLit, masked: false, blend: false, unlit: false))
         XCTAssertTrue(needs(.maskedLit, masked: false))
         XCTAssertFalse(needs(.maskedLit))
-        XCTAssertFalse(needs(.blendLit, blend: false))            // unlit fallback
+        XCTAssertFalse(needs(.blendLit, blend: false)) // unlit fallback
         XCTAssertTrue(needs(.blendLit, blend: false, unlit: false))
         XCTAssertTrue(needs(.unlitBlend, unlit: false))
         XCTAssertTrue(needs(.hidden, masked: false))
@@ -214,7 +219,8 @@ final class PbrMaterialUnifyPolicyTests: XCTestCase {
         ]
         let result = Policy.expandIncludes(
             source: "top\n//!include \"a.glsl\"\nbottom",
-            resolveInclude: { files[$0] })
+            resolveInclude: { files[$0] }
+        )
         XCTAssertEqual(result, .success("top\nA1\nB1\n\nA2\n\nbottom"))
     }
 
@@ -222,26 +228,31 @@ final class PbrMaterialUnifyPolicyTests: XCTestCase {
         XCTAssertEqual(
             Policy.expandIncludes(source: "//!include \"nope.glsl\"",
                                   resolveInclude: { _ in nil }),
-            .failure(.missingInclude("nope.glsl")))
+            .failure(.missingInclude("nope.glsl"))
+        )
         let cyclic = ["a.glsl": "//!include \"b.glsl\"",
                       "b.glsl": "//!include \"a.glsl\""]
         XCTAssertEqual(
             Policy.expandIncludes(source: "//!include \"a.glsl\"",
                                   resolveInclude: { cyclic[$0] }),
-            .failure(.includeCycle(["a.glsl", "b.glsl", "a.glsl"])))
+            .failure(.includeCycle(["a.glsl", "b.glsl", "a.glsl"]))
+        )
         XCTAssertEqual(
             Policy.expandIncludes(source: "//!include \"../secret.glsl\"",
                                   resolveInclude: { _ in "x" }),
-            .failure(.unsafeIncludePath("../secret.glsl")))
+            .failure(.unsafeIncludePath("../secret.glsl"))
+        )
         XCTAssertEqual(
             Policy.expandIncludes(source: "//!include \"/etc/passwd\"",
                                   resolveInclude: { _ in "x" }),
-            .failure(.unsafeIncludePath("/etc/passwd")))
+            .failure(.unsafeIncludePath("/etc/passwd"))
+        )
         // Inline mention is not a directive.
         XCTAssertEqual(
             Policy.expandIncludes(source: "code //!include \"a.glsl\"",
                                   resolveInclude: { _ in nil }),
-            .success("code //!include \"a.glsl\""))
+            .success("code //!include \"a.glsl\"")
+        )
         XCTAssertNil(Policy.includeDirectiveName("//!include a.glsl"))
         XCTAssertEqual(Policy.includeDirectiveName("  //!include \"a.glsl\"  "),
                        "a.glsl")
@@ -249,13 +260,14 @@ final class PbrMaterialUnifyPolicyTests: XCTestCase {
 
     func testExpandIncludesDepthCap() {
         var files: [String: String] = [:]
-        for i in 0..<12 {
+        for i in 0 ..< 12 {
             files["f\(i).glsl"] = "//!include \"f\(i + 1).glsl\""
         }
         files["f12.glsl"] = "leaf"
         let result = Policy.expandIncludes(
             source: "//!include \"f0.glsl\"",
-            resolveInclude: { files[$0] })
+            resolveInclude: { files[$0] }
+        )
         if case .failure(.includeTooDeep) = result {
             // expected
         } else {
