@@ -128,7 +128,8 @@ struct DockedViewportGeometry: Equatable {
         let top = max(0, DockedViewportPolicy.sanitised(topSafeInset))
         let bottom = max(
             max(0, DockedViewportPolicy.sanitised(bottomSafeInset)),
-            max(0, DockedViewportPolicy.sanitised(keyboardHeight)))
+            max(0, DockedViewportPolicy.sanitised(keyboardHeight))
+        )
         return max(0, window - top - bottom)
     }
 }
@@ -178,10 +179,12 @@ enum DockedViewportPolicy {
         }
         let expanded = min(
             available,
-            max(minimumExpandedHeight, available * expandedFraction))
+            max(minimumExpandedHeight, available * expandedFraction)
+        )
         let compact = min(
             expanded,
-            max(minimumCompactHeight, available * compactFraction))
+            max(minimumCompactHeight, available * compactFraction)
+        )
         switch detent {
         case .peek: return min(safePeek, compact)
         case .compact: return compact
@@ -274,18 +277,21 @@ struct DockedViewportHostPlan: Equatable {
             tool: tool,
             detent: detent,
             height: DockedViewportPolicy.height(
-                for: detent, geometry: geometry, peekHeight: peekHeight),
+                for: detent, geometry: geometry, peekHeight: peekHeight
+            ),
             handleTouchHeight: DockedViewportPolicy.minimumTouchTarget,
             indicatorDotCount: DockedViewportPolicy.indicatorDotCount,
             presentsScrim: tool.presentsScrim,
             viewportRemainsInteractive: docked,
             chevronPointsUp: DockedViewportPolicy.chevronPointsUp(detent: detent),
             accessibilityLabel: "Docked panel",
-            accessibilityValue: "\(detent)")
+            accessibilityValue: "\(detent)"
+        )
     }
 }
 
 // MARK: - Cycle 573: AO docked-viewport convergence
+
 // Verify pass over cycle 572 (AO .dockedViewport, no scrim,
 // detents, velocity snap, safe-area/keyboard geometry, 44pt
 // touch target, VoiceOver label/value) found three gaps in
@@ -393,13 +399,15 @@ extension DockedViewportPolicy {
                     outcome: .dismissTool, resultingDetent: nil,
                     focusReturn: dismissFocus,
                     voiceOverAnnouncement: nil,
-                    previewRemainsLive: false, toolRemainsOpen: false)
+                    previewRemainsLive: false, toolRemainsOpen: false
+                )
             case .swipeDown, .chevronTap:
                 return DockedCollapsePlan(
                     outcome: .noChange, resultingDetent: detent,
                     focusReturn: .dockHandle,
                     voiceOverAnnouncement: nil,
-                    previewRemainsLive: false, toolRemainsOpen: true)
+                    previewRemainsLive: false, toolRemainsOpen: true
+                )
             }
         }
         if trigger == .closeButton || detent == .peek {
@@ -407,12 +415,14 @@ extension DockedViewportPolicy {
                 outcome: .dismissTool, resultingDetent: nil,
                 focusReturn: dismissFocus,
                 voiceOverAnnouncement: "Panel closed",
-                previewRemainsLive: false, toolRemainsOpen: false)
+                previewRemainsLive: false, toolRemainsOpen: false
+            )
         }
         return DockedCollapsePlan(
             outcome: .collapseToPeek, resultingDetent: .peek,
             focusReturn: .dockHandle,
             voiceOverAnnouncement: "Docked panel, peek",
-            previewRemainsLive: true, toolRemainsOpen: true)
+            previewRemainsLive: true, toolRemainsOpen: true
+        )
     }
 }
