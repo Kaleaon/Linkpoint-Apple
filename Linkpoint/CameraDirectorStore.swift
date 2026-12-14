@@ -27,6 +27,15 @@ final class CameraDirectorStore {
     private(set) var cameraState: CameraStateValue?
     private(set) var leapCameraReply: LeapCameraReply?
 
+    // MARK: - Wave 3: Camera Bookmarks, Cinematic Look & Animation Slerp
+
+    /// Live avatar poser packet emission is not yet exposed in linkpoint-base.
+    let supportsLiveAvatarPoser: Bool = false
+
+    private(set) var cameraBookmarks: [CameraBookmark] = []
+    private(set) var cinematicLookState = CinematicLookState()
+    private(set) var resolvedCinematicLook: ResolvedCinematicLook = CinematicLookState().resolve()
+
     // MARK: - Director Track & Playback State (U-66)
 
     private(set) var directorTrack: DirectorTrackValue?
@@ -528,6 +537,31 @@ final class CameraDirectorStore {
         }
     }
 
+    // MARK: - Wave 3: Camera Bookmarks, Cinematic Look & Animation Blending
+
+    func loadCameraBookmarks(from defaults: UserDefaults = .standard) {
+        cameraBookmarks = CameraBookmarkPolicy.load(from: defaults)
+    }
+
+    func saveCameraBookmarks(_ bookmarks: [CameraBookmark], to defaults: UserDefaults = .standard) {
+        let sanitized = CameraBookmarkPolicy.sanitize(bookmarks)
+        CameraBookmarkPolicy.save(sanitized, to: defaults)
+        cameraBookmarks = sanitized
+    }
+
+    func updateCinematicLook(_ state: CinematicLookState) {
+        cinematicLookState = state
+        resolvedCinematicLook = state.resolve()
+    }
+
+    func sampleAnimationRotation(keys: [AnimRotKey], at t: Float) -> CameraQuat? {
+        AnimSlerp.sampleRotation(keys: keys, t: t)
+    }
+
+    func blendAnimationRotations(_ contributions: [AnimBlendContribution]) -> CameraQuat {
+        AnimSlerp.blendRotations(contributions)
+    }
+
     // MARK: - Logout Reset
 
     func resetForLogout() {
@@ -535,6 +569,8 @@ final class CameraDirectorStore {
         cameraAccount = nil
         cameraState = nil
         leapCameraReply = nil
+        cinematicLookState = CinematicLookState()
+        resolvedCinematicLook = cinematicLookState.resolve()
 
         directorAccount = nil
         directorPlayer.reset()

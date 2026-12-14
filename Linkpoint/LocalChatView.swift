@@ -40,7 +40,9 @@ struct LocalChatView: View {
                             ForEach(entries) { line in
                                 LocalChatRowView(
                                     line: line,
-                                    onOpenProfile: { openProfile(for: line) }
+                                    links: socialChatStore.parseInlineChatLinks(in: line.text),
+                                    onOpenProfile: { openProfile(for: line) },
+                                    onTapLink: { span in handleInlineLink(span, for: line) }
                                 )
                                 .id(line.id)
                                 .padding(.horizontal, 12)
@@ -51,11 +53,13 @@ struct LocalChatView: View {
                 }
                 .accessibilityIdentifier("local_chat_transcript")
                 .onAppear {
+                    socialChatStore.markLocalChatRead()
                     if let last = entries.last {
                         proxy.scrollTo(last.id, anchor: .bottom)
                     }
                 }
                 .onChange(of: entries.count) { _, _ in
+                    socialChatStore.markLocalChatRead()
                     guard let last = entries.last else { return }
                     if systemReduceMotion {
                         proxy.scrollTo(last.id, anchor: .bottom)
@@ -73,6 +77,7 @@ struct LocalChatView: View {
         }
         .accessibilityIdentifier("local_chat_view")
         .onAppear {
+            socialChatStore.markLocalChatRead()
             socialChatStore.refreshGroupChat()
             // Establish high-water mark so existing scrollback is never
             // re-announced on mount.
@@ -94,6 +99,20 @@ struct LocalChatView: View {
                 guard !Task.isCancelled else { break }
                 socialChatStore.refreshGroupChat()
             }
+        }
+    }
+
+    private func handleInlineLink(_ span: InlineChatLinkSpan, for line: LocalChatEntry) {
+        guard let route = socialChatStore.tapRouteForInlineLink(span) else { return }
+        switch route {
+        case .slurlConfirmation(let url):
+            _ = lifecycleStore.handleExternalSlurl(url)
+        case .webCaution:
+            _ = socialChatStore.openWebLinkCaution(
+                span: span,
+                senderName: line.fromName.isEmpty ? nil : line.fromName,
+                body: line.text
+            )
         }
     }
 
@@ -136,7 +155,9 @@ struct LocalChatView: View {
 
 private struct LocalChatRowView: View {
     let line: LocalChatEntry
+    let links: [InlineChatLinkSpan]
     let onOpenProfile: () -> Void
+    let onTapLink: (InlineChatLinkSpan) -> Void
 
     private var timestamp: Date {
         Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000)
@@ -196,6 +217,25 @@ private struct LocalChatRowView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(line.fromName) mentioned you. Tap to open profile.")
+                }
+                if !links.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(links, id: \.utf16Start) { span in
+                            Button {
+                                onTapLink(span)
+                            } label: {
+                                Label(
+                                    span.rawText,
+                                    systemImage: span.kind == .slurl ? "location.fill" : "safari"
+                                )
+                                .linkpointFont(.footnote)
+                                .underline()
+                                .frame(minHeight: CGFloat(InlineChatLinkParser.minimumTapTargetPoints), alignment: .leading)
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(Color.accentColor)
+                        }
+                    }
                 }
             }
         }

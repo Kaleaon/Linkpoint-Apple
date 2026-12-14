@@ -37,6 +37,7 @@ import SwiftUI
 struct InventoryView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(SocialChatStore.self) private var socialChatStore
     @EnvironmentObject private var navigation: NavigationCoordinator
     @State private var path: [UUID] = []
     @State private var filterQuery = ""
@@ -46,6 +47,14 @@ struct InventoryView: View {
     // exactly as the pc composes filterInventoryTreeByTab(
     // filterInventoryTree(tree, query), tab, favourites).
     @State private var filterTab: InventoryFilterTab = .all
+    // Wave 1 (InventoryRecentGivePolicy): inline All/Recent mode,
+    // Recent time window, multi-select asset-type chips, A-Z / Newest
+    // sort, and Give-to-resident sheet state.
+    @State private var viewMode: InventoryRecentViewMode = .all
+    @State private var recentWindow: InventoryRecentTimeWindow = .last24Hours
+    @State private var selectedAssetTypes: Set<Int> = []
+    @State private var sortOrder: InventoryItemSortOrder = .nameAscending
+    @State private var giveTargetItem: InventoryItemInfo?
     @State private var error: String?
     @State private var loading = false
     @State private var mutationBusy = false
@@ -112,15 +121,34 @@ struct InventoryView: View {
     }
 
     private var visible: InventoryVisibleEntries {
+        if viewMode == .recent {
+            let recent = commerceInventoryStore.recentInventoryItems(
+                window: recentWindow,
+                selectedAssetTypes: selectedAssetTypes,
+                query: filterQuery,
+                sortOrder: sortOrder
+            )
+            return InventoryVisibleEntries(isGlobalSearch: false, folders: [], items: recent)
+        }
         guard let current else {
             return InventoryVisibleEntries(isGlobalSearch: false, folders: [], items: [])
         }
-        return filterVisibleEntries(
+        let base = filterVisibleEntries(
             InventoryActionLogic.resolveVisibleEntries(
                 state: snapshot, currentFolderId: current, query: filterQuery
             ),
             state: snapshot, tab: filterTab,
             favouriteIds: commerceInventoryStore.inventoryFavouriteIds
+        )
+        let sortedItems = commerceInventoryStore.filterAndSortInventoryItems(
+            base.items,
+            selectedAssetTypes: selectedAssetTypes,
+            sortOrder: sortOrder
+        )
+        return InventoryVisibleEntries(
+            isGlobalSearch: base.isGlobalSearch,
+            folders: base.folders,
+            items: sortedItems
         )
     }
 
@@ -274,8 +302,22 @@ struct InventoryView: View {
                 onDetach: { item in
                     activeSheetTarget = nil
                     Task { _ = await commerceInventoryStore.wearablesController.takeOffOrDetachItem(item) }
+                },
+                onGiveToResident: { item in
+                    activeSheetTarget = nil
+                    giveTargetItem = item
                 }
             )
+        }
+        .sheet(item: $giveTargetItem) { item in
+            InventoryGiveSheetView(
+                item: item,
+                friends: socialChatStore.friendsList,
+                nearbyResidents: socialChatStore.nearbyResidents,
+                onDismiss: { giveTargetItem = nil }
+            )
+            .linkpointScreenSurface()
+            .presentationDetents([.medium, .large])
         }
         .sheet(item: $attachmentPickerItem) { item in
             InventoryAttachmentPickerSheet(
@@ -508,7 +550,13 @@ struct InventoryView: View {
             }
             InventoryWearablesNoticeBanner(controller: commerceInventoryStore.wearablesController)
             searchField(isGlobalSearch: visible.isGlobalSearch)
-            filterTabRow
+            recentAndSortBar
+            if viewMode == .recent {
+                recentWindowBar
+            } else {
+                filterTabRow
+            }
+            assetTypeChipsRow
             if let error {
                 ActionErrorBanner(
                     message: error,
@@ -768,6 +816,142 @@ struct InventoryView: View {
     /// The filter-tab row — the iOS form of the pc's
     /// JToggleButton tab row: a horizontally scrolling pill row
     /// (the 8 tabs never fit a phone width side by side), one
+    /// Segmented All/Recent control + A-Z / Newest sort toggle driven by
+    /// `InventoryRecentGivePolicy` (44pt minimum touch target).
+    private var recentAndSortBar: some View {
+        let minTouch = CGFloat(InventoryRecentGivePolicy.minimumTouchTargetPoints)
+        return HStack(spacing: 8) {
+            Picker("Inventory Mode", selection: $viewMode) {
+                Text("All").tag(InventoryRecentViewMode.all)
+                Text("Recent").tag(InventoryRecentViewMode.recent)
+            }
+            .pickerStyle(.segmented)
+            .frame(minHeight: minTouch)
+            .accessibilityIdentifier("inventory_view_mode_picker")
+
+            Button {
+                sortOrder = sortOrder == .nameAscending ? .newestFirst : .nameAscending
+            } label: {
+                Label(
+                    sortOrder == .nameAscending ? "A–Z" : "Newest",
+                    systemImage: sortOrder == .nameAscending ? "textformat.abc" : "clock"
+                )
+                .linkpointFont(.caption)
+                .padding(.horizontal, 10)
+                .frame(minHeight: minTouch)
+                .background(.secondary.opacity(0.12), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(sortOrder == .nameAscending ? "Sort A to Z" : "Sort newest first")
+            .accessibilityIdentifier("inventory_sort_toggle")
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 4)
+    }
+
+    private var recentWindowBar: some View {
+        let minTouch = CGFloat(InventoryRecentGivePolicy.minimumTouchTargetPoints)
+        let unloadedCount = commerceInventoryStore.unloadedInventoryFolderCount()
+        return VStack(alignment: .leading, spacing: 4) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(InventoryRecentTimeWindow.allCases, id: \.self) { window in
+                        let selected = recentWindow == window
+                        Button {
+                            recentWindow = window
+                        } label: {
+                            Text(recentWindowTitle(window))
+                                .linkpointFont(.caption)
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: minTouch)
+                                .background(
+                                    selected ? Color.accentColor : Color.secondary.opacity(0.12),
+                                    in: Capsule()
+                                )
+                                .foregroundStyle(selected ? Color.white : Color.primary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("inventory_recent_window_\(recentWindowIdentifier(window))")
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            if unloadedCount > 0 {
+                Text("\(unloadedCount) unloaded \(unloadedCount == 1 ? "folder" : "folders") not included in Recent.")
+                    .linkpointFont(.caption2)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 16)
+                    .accessibilityIdentifier("inventory_recent_unloaded_hint")
+            }
+        }
+        .padding(.bottom, 4)
+    }
+
+    private var assetTypeChipsRow: some View {
+        let minTouch = CGFloat(InventoryRecentGivePolicy.minimumTouchTargetPoints)
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(InventoryRecentGivePolicy.assetTypeChips, id: \.assetType) { chip in
+                    let isSelected = selectedAssetTypes.contains(chip.assetType)
+                    Button {
+                        selectedAssetTypes = InventoryRecentGivePolicy.togglingChip(
+                            chip,
+                            in: selectedAssetTypes
+                        )
+                    } label: {
+                        Text(assetChipLabel(for: chip))
+                            .linkpointFont(.caption)
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: minTouch)
+                            .background(
+                                isSelected ? Color.accentColor : Color.secondary.opacity(0.12),
+                                in: Capsule()
+                            )
+                            .foregroundStyle(isSelected ? Color.white : Color.primary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+                    .accessibilityIdentifier("inventory_chip_\(chip.assetType)")
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+        .padding(.bottom, 4)
+    }
+
+    private func recentWindowTitle(_ window: InventoryRecentTimeWindow) -> String {
+        switch window {
+        case .sinceLogin: return "Since Login"
+        case .last24Hours: return "24 Hours"
+        case .last7Days: return "7 Days"
+        case .last30Days: return "30 Days"
+        }
+    }
+
+    private func recentWindowIdentifier(_ window: InventoryRecentTimeWindow) -> String {
+        switch window {
+        case .sinceLogin: return "since_login"
+        case .last24Hours: return "24h"
+        case .last7Days: return "7d"
+        case .last30Days: return "30d"
+        }
+    }
+
+    private func assetChipLabel(for chip: InventoryAssetTypeChip) -> String {
+        switch chip.assetType {
+        case 5: return "Clothing"
+        case 6: return "Object"
+        case 3: return "Landmark"
+        case 7: return "Notecard"
+        case 0: return "Texture"
+        case 20: return "Animation"
+        case 21: return "Gesture"
+        case 10: return "Script"
+        case 1: return "Sound"
+        default: return InventoryActionLogic.assetTypeLabel(chip.assetType)
+        }
+    }
+
     /// tap switches the tab and re-renders the list. The
     /// selected tab is a filled accent pill; the rest are
     /// bordered. 44 pt touch floor throughout.
@@ -968,7 +1152,9 @@ struct InventoryView: View {
         deepSearchCompleted = 0
         let initialQueue = InventoryDeepSearchLogic.unloadedFolderIds(in: snapshot)
         guard !initialQueue.isEmpty else { return }
-        deepSearchTotal = initialQueue.count
+        _ = commerceInventoryStore.planBatchFolderFetch(folderIds: initialQueue)
+        let plannedBatchCount = commerceInventoryStore.batchFolderChunks(for: initialQueue).count
+        deepSearchTotal = max(initialQueue.count, plannedBatchCount)
 
         deepSearchTask = Task { @MainActor in
             var attempted = Set<UUID>()
@@ -1282,6 +1468,7 @@ private struct InventoryActionSheetView: View {
     let onTakeOff: (InventoryItemInfo) -> Void
     let onAttach: (InventoryItemInfo) -> Void
     let onDetach: (InventoryItemInfo) -> Void
+    let onGiveToResident: (InventoryItemInfo) -> Void
 
     @Environment(\.dismiss) private var dismiss
 
@@ -1486,6 +1673,13 @@ private struct InventoryActionSheetView: View {
                             }
                             .accessibilityIdentifier("inventory_sheet_unpack_box")
                         }
+                        Button {
+                            onGiveToResident(item)
+                        } label: {
+                            Label("Give to Resident…", systemImage: "gift")
+                                .frame(minHeight: CGFloat(InventoryRecentGivePolicy.minimumTouchTargetPoints))
+                        }
+                        .accessibilityIdentifier("inventory_sheet_give")
                     }
                     if case .folder(let folder) = target,
                        caps.canEmptyTrashWithConfirm,
@@ -1926,6 +2120,168 @@ private struct InventoryWearablesNoticeBanner: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 4)
             .accessibilityIdentifier("inventory_wearables_notice_banner")
+        }
+    }
+}
+
+// MARK: - Give to Resident sheet (InventoryRecentGivePolicy)
+
+private struct InventoryGiveSheetView: View {
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    let item: InventoryItemInfo
+    let friends: [FriendRow]
+    let nearbyResidents: [NearbyResidentRow]
+    let onDismiss: () -> Void
+
+    @State private var selectedRecipientId: UUID?
+    @State private var selectedRecipientName: String = ""
+
+    private var minTouch: CGFloat {
+        CGFloat(InventoryRecentGivePolicy.minimumTouchTargetPoints)
+    }
+
+    private var recipients: [(id: UUID, name: String, subtitle: String)] {
+        var seen = Set<UUID>()
+        var list: [(id: UUID, name: String, subtitle: String)] = []
+        for friend in friends where seen.insert(friend.id).inserted {
+            list.append((friend.id, friend.name, friend.isOnline ? "Friend · Online" : "Friend"))
+        }
+        for resident in nearbyResidents where seen.insert(resident.id).inserted {
+            list.append((resident.id, resident.name, "Nearby"))
+        }
+        return list
+    }
+
+    private var decision: InventoryGiveDecision? {
+        guard let recipientId = selectedRecipientId else { return nil }
+        return commerceInventoryStore.evaluateGiveDecision(item: item, recipientId: recipientId)
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Item") {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.name)
+                            .linkpointFont(.headline)
+                            .linkpointHeading(.h2)
+                        Text(InventoryActionLogic.assetTypeLabel(item.assetType))
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(minHeight: minTouch)
+                }
+
+                if !commerceInventoryStore.supportsGiveInventoryItem {
+                    Section {
+                        Label {
+                            Text(CommerceInventoryStore.giveInventoryCapabilityNotice)
+                                .linkpointFont(.footnote)
+                                .foregroundStyle(.secondary)
+                        } icon: {
+                            Image(systemName: "info.circle")
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(minHeight: minTouch)
+                        .accessibilityIdentifier("inventory_give_capability_notice")
+                    }
+                }
+
+                Section("Select Recipient") {
+                    if recipients.isEmpty {
+                        Text("No friends or nearby residents available.")
+                            .linkpointFont(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .frame(minHeight: minTouch)
+                    } else {
+                        ForEach(recipients, id: \.id) { recipient in
+                            Button {
+                                selectedRecipientId = recipient.id
+                                selectedRecipientName = recipient.name
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(recipient.name)
+                                            .linkpointFont(.body)
+                                        Text(recipient.subtitle)
+                                            .linkpointFont(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    if selectedRecipientId == recipient.id {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundStyle(Color.accentColor)
+                                    }
+                                }
+                                .frame(minHeight: minTouch)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                if let decision {
+                    Section("Delivery Check") {
+                        Text(decisionSummary(decision))
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("inventory_give_decision_summary")
+                    }
+                }
+
+                Section {
+                    Button {
+                        // Intentionally disabled until linkpoint-base exports giveInventoryItem.
+                    } label: {
+                        Text(selectedRecipientName.isEmpty ? "Give Item" : "Give to \(selectedRecipientName)")
+                            .frame(maxWidth: .infinity, minHeight: minTouch)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!canLiveSend)
+                    .accessibilityIdentifier("inventory_give_send_button")
+                }
+            }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
+            .navigationTitle("Give to Resident")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close", action: onDismiss)
+                        .frame(minWidth: minTouch, minHeight: minTouch)
+                }
+            }
+        }
+    }
+
+    private var canLiveSend: Bool {
+        guard commerceInventoryStore.supportsGiveInventoryItem,
+              let decision,
+              case .allowed = decision
+        else { return false }
+        return true
+    }
+
+    private func decisionSummary(_ decision: InventoryGiveDecision) -> String {
+        switch decision {
+        case .allowed(let requiresNoCopyConfirm, _):
+            if requiresNoCopyConfirm {
+                return "No-copy item: confirming delivery will remove your local copy after send completes."
+            }
+            return "Ready to offer \(item.name)."
+        case .denied(.notConnected):
+            return "Connect to Second Life before giving inventory items."
+        case .denied(.invalidRecipient):
+            return "Select a valid resident recipient."
+        case .denied(.selfRecipient):
+            return "You cannot give an item to yourself."
+        case .denied(.isLink):
+            return "Inventory links cannot be given to another resident."
+        case .denied(.noTransferPermission):
+            return "This item does not have transfer permission."
+        case .denied(.inTrash):
+            return "Restore this item from Trash before giving it."
         }
     }
 }

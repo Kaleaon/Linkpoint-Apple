@@ -34,6 +34,19 @@ final class SocialChatStore {
     private(set) var detachedImPartners: Set<UUID> = []
     private(set) var mentionCandidateNames: [String] = []
 
+    // MARK: - Wave 2: Capability Gates & Chat Link/Unread State
+
+    /// `linkpoint-base` does not yet export live `LoadURL` / `ScriptQuestion`
+    /// notification wire codecs (U-67). Local persistence and drawer state
+    /// remain live while wire replies stay explicitly capability-gated.
+    let supportsLiveNotificationProtocols = false
+    /// `linkpoint-base` does not yet export `teleportToParcel` / `ParcelInfoRequest`
+    /// directory search verbs (U-67).
+    let supportsDirectoryParcelTeleport = false
+
+    private(set) var chatUnreadCounts: ChatUnreadCounts485 = ChatUnreadCounts485()
+    @ObservationIgnored private var chatReadCursors = ChatReadCursorState()
+
     // MARK: - Layer A Social Suite & Notification Center
 
     private(set) var friendEntries: [FriendEntry] = []
@@ -47,6 +60,8 @@ final class SocialChatStore {
     var pendingWebLinkModal: NotificationRecord?
     private(set) var pendingScriptPermissions: [ScriptPermissionPrompt] = []
     private(set) var groupUnreadCounts: [UUID: Int] = [:]
+
+    var notificationsDoNotDisturb: Bool { notificationDoNotDisturb }
 
     @ObservationIgnored private let presenceAutoReplyPolicy = PresenceAutoReplyPolicy()
     @ObservationIgnored private var lastAutoReplyChatId: Int64 = Int64.min
@@ -136,6 +151,8 @@ final class SocialChatStore {
         hasActiveSession = true
         signedInAgentId = agentId.flatMap { UUID(uuidString: $0) }
         signedInDisplayName = displayName ?? name
+        chatReadCursors.reset()
+        chatUnreadCounts = ChatUnreadCounts485()
         groupSnoozeAccount = (gridKey: gridKey, name: name)
         #if canImport(UIKit)
             groupSnoozes = GroupSnooze.pruneExpired(
@@ -189,6 +206,7 @@ final class SocialChatStore {
 
     func applyLocalChatEntries(_ rows: [LocalChatEntry]) {
         localChatEntries = rows
+        recomputeChatUnreadCounts()
         rebuildMentionCandidates()
     }
 
@@ -210,6 +228,7 @@ final class SocialChatStore {
         if !logRecords.isEmpty {
             recordChatLogEntries(logRecords)
         }
+        recomputeChatUnreadCounts()
         rebuildMentionCandidates()
     }
 
@@ -305,6 +324,7 @@ final class SocialChatStore {
                 detachedImPartners,
                 livePartners: livePartners
             )
+            recomputeChatUnreadCounts()
         }
 
         func applyFilterLog(_ rows: [FilterLogEntryRow]) {
@@ -837,6 +857,8 @@ final class SocialChatStore {
 
     func markGroupRead(groupId: UUID) {
         groupUnreadCounts[groupId] = 0
+        chatReadCursors.markGroupRead(groupId: groupId, entries: allChatUnreadEntries())
+        recomputeChatUnreadCounts()
     }
 
     func visibleGroupUnreadCount(groupId: UUID) -> Int {
@@ -875,6 +897,10 @@ final class SocialChatStore {
 
     var unreadNotificationCount: Int {
         NotificationCenterPolicy.unreadCount(notifications)
+    }
+
+    var notificationBadgeLabel: String? {
+        NotificationCenterPolicy.badgeLabel(unread: unreadNotificationCount)
     }
 
     var hasCautionNotification: Bool {
@@ -923,6 +949,11 @@ final class SocialChatStore {
         let id = notificationNextId
         notificationNextId += 1
         return id
+    }
+
+    func recordNotification(_ record: NotificationRecord) {
+        notifications = NotificationCenterPolicy.add(record, to: notifications)
+        persistNotifications()
     }
 
     func recordBusyAutoDeclinedLure(
@@ -1114,6 +1145,18 @@ final class SocialChatStore {
         persistNotifications()
     }
 
+    func setNotificationsDoNotDisturb(_ enabled: Bool) {
+        setNotificationDoNotDisturb(enabled)
+    }
+
+    func filteredNotifications(tab: NotificationCenterPolicy.FilterTab) -> [NotificationRecord] {
+        NotificationCenterPolicy.filtered(notifications, tab: tab)
+    }
+
+    func validateNotificationUrl(_ raw: String?) -> NotificationCenterPolicy.LoadURLValidation {
+        NotificationCenterPolicy.validateLoadURL(raw)
+    }
+
     func markWebLinkOpened(id: String) {
         notifications = NotificationCenterPolicy.markWebLinkOpened(id: id, in: notifications)
         persistNotifications()
@@ -1129,6 +1172,125 @@ final class SocialChatStore {
         persistNotifications()
     }
 
+    // MARK: - Wave 2: Inline Chat Links & Read-Cursor Unread Badges (ChatLinkUnreadPolicy)
+
+    func parseInlineChatLinks(in text: String) -> [InlineChatLinkSpan] {
+        InlineChatLinkParser.parse(text)
+    }
+
+    func tapRouteForInlineLink(_ span: InlineChatLinkSpan) -> InlineChatLinkParser.TapRoute? {
+        InlineChatLinkParser.tapRoute(for: span)
+    }
+
+    @discardableResult
+    func openWebLinkCaution(
+        span: InlineChatLinkSpan,
+        senderName: String?,
+        body: String,
+        nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+    ) -> NotificationRecord? {
+        guard let record = InlineChatLinkParser.webCautionRecord(
+            span: span,
+            senderName: senderName,
+            body: body,
+            nextId: nextNotificationId(),
+            nowMs: nowMs
+        ) else {
+            return nil
+        }
+        recordNotification(record)
+        return record
+    }
+
+    func markLocalChatRead() {
+        chatReadCursors.markLocalRead(entries: allChatUnreadEntries())
+        recomputeChatUnreadCounts()
+    }
+
+    func markImRead(sessionId: UUID) {
+        chatReadCursors.markImRead(sessionId: sessionId, entries: allChatUnreadEntries())
+        recomputeChatUnreadCounts()
+    }
+
+    private func allChatUnreadEntries() -> [ChatUnreadEntry] {
+        var entries: [ChatUnreadEntry] = []
+        entries.reserveCapacity(localChatEntries.count + groupChatEntries.count)
+        for line in localChatEntries {
+            entries.append(ChatUnreadEntry(
+                id: line.id,
+                channel: .local,
+                outgoing: line.outgoing,
+                senderId: line.fromId,
+                countsTowardUnread: line.kind != .system
+            ))
+        }
+        for line in groupChatEntries {
+            entries.append(ChatUnreadEntry(
+                id: line.id,
+                channel: .group(groupId: line.groupId),
+                outgoing: line.outgoing,
+                senderId: line.fromId,
+                countsTowardUnread: true
+            ))
+        }
+        #if canImport(UIKit)
+            for line in imChatEntries {
+                entries.append(ChatUnreadEntry(
+                    id: line.id,
+                    channel: .im(sessionId: line.partnerId),
+                    outgoing: line.outgoing,
+                    senderId: line.fromId ?? line.partnerId,
+                    countsTowardUnread: true
+                ))
+            }
+        #endif
+        return entries
+    }
+
+    private func recomputeChatUnreadCounts(selfId: UUID? = nil, mutedIds: Set<UUID> = []) {
+        chatUnreadCounts = chatReadCursors.counts(
+            entries: allChatUnreadEntries(),
+            selfId: selfId,
+            mutedIds: mutedIds
+        )
+    }
+
+    // MARK: - Wave 2: Directory Search Actions (SearchActionsPolicy)
+
+    func evaluateParcelTeleport(
+        canTeleportLocation: Bool,
+        info: SearchActionsPolicy.ParcelTeleportInfo?
+    ) -> SearchActionsPolicy.ParcelTeleportDecision {
+        SearchActionsPolicy.teleportToParcelDecision(
+            canTeleportLocation: canTeleportLocation,
+            info: info
+        )
+    }
+
+    func makeGroupModalProfile(
+        name: String,
+        memberCount: Int,
+        roleCount: Int = 0,
+        openEnrollment: Bool,
+        membershipFee: Int,
+        charter: String,
+        memberTitle: String = "",
+        insigniaId: UUID? = nil,
+        founderId: UUID? = nil
+    ) -> SearchActionsPolicy.GroupModalProfile {
+        SearchActionsPolicy.GroupModalProfile(
+            name: name,
+            memberCount: memberCount,
+            roleCount: roleCount,
+            openEnrollment: openEnrollment,
+            membershipFee: membershipFee,
+            charter: charter,
+            memberTitle: memberTitle,
+            insigniaId: insigniaId,
+            founderId: founderId
+        )
+    }
+
     // MARK: - Logout Reset
 
     func resetForLogout() {
@@ -1136,6 +1298,8 @@ final class SocialChatStore {
         signedInAgentId = nil
         signedInDisplayName = nil
         expireAndResetNotificationsOnLogout()
+        chatReadCursors.reset()
+        chatUnreadCounts = ChatUnreadCounts485()
         clearGroupChat()
         groupSnoozeAccount = nil
         groupSnoozes = [:]

@@ -90,6 +90,9 @@ final class SessionBridge {
     /// Coordinator for `scenePhaseChanged(_:)` background/foreground
     /// reconciliation.
     private var bridgeLifecycleCoordinator = BridgeLifecycleCoordinator()
+    /// Wave 3: seed-capability gone supervisor and monotonic circuit ping tracker.
+    private var seedGoneSupervisor = SeedGoneSupervisor()
+    private var circuitPingTracker = MonotonicCircuitPingPolicy.PingScheduler(now: 0)
     /// Tracks the finite iOS background task grace window and
     /// foreground health checks (no UIBackgroundModes required).
     private var backgroundTaskTracker = BackgroundGraceReconnectPolicy.BackgroundTaskTracker()
@@ -314,6 +317,27 @@ final class SessionBridge {
 
     func directorTick() {
         cameraDirectorStore.directorTick()
+    }
+
+    // MARK: - Wave 3: Caps Gone & Monotonic Circuit Ping
+
+    func classifySeedCapabilityStatus(_ status: Int) -> CapsGonePolicy.FetchOutcome {
+        let outcome = CapsGonePolicy.classifySeedFetch(status: status)
+        if case .ok = outcome {
+            seedGoneSupervisor.seedFetchSucceeded()
+        }
+        return outcome
+    }
+
+    func recordCircuitPacketReceived(nowMs: Int64) {
+        circuitPingTracker.onPacketReceived(now: nowMs)
+    }
+
+    func checkCircuitPing(
+        nowMs: Int64,
+        oldestUnacked: Int
+    ) -> MonotonicCircuitPingPolicy.PingAction {
+        circuitPingTracker.check(now: nowMs, oldestUnacked: oldestUnacked)
     }
 
     // MARK: - Init & Store Wiring

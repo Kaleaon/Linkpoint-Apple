@@ -546,6 +546,10 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
     var title: String
     var subtitle: String?
     var accentSlot: LinkpointTheme.LinkpointAccent = .primary
+    var overflowActions: [ReflowOverflowAction] = []
+    var onOverflowAction: ((String) -> Void)?
+    var scrollableBody: Bool = false
+    var hasNestedVerticalScroller: Bool = false
     var onClose: (() -> Void)?
     var closeTestTag: String?
     var showBody: Bool = true
@@ -556,6 +560,10 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
         title: String,
         subtitle: String? = nil,
         accentSlot: LinkpointTheme.LinkpointAccent = .primary,
+        overflowActions: [ReflowOverflowAction] = [],
+        onOverflowAction: ((String) -> Void)? = nil,
+        scrollableBody: Bool = false,
+        hasNestedVerticalScroller: Bool = false,
         onClose: (() -> Void)? = nil,
         closeTestTag: String? = nil,
         showBody: Bool = true,
@@ -565,6 +573,10 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
         self.title = title
         self.subtitle = subtitle
         self.accentSlot = accentSlot
+        self.overflowActions = overflowActions
+        self.onOverflowAction = onOverflowAction
+        self.scrollableBody = scrollableBody
+        self.hasNestedVerticalScroller = hasNestedVerticalScroller
         self.onClose = onClose
         self.closeTestTag = closeTestTag
         self.showBody = showBody
@@ -573,6 +585,8 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
     }
 
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointTextScale) private var textScale
+    @State private var measuredWidth: CGFloat = 0
 
     private var pack: LayoutPack { theme.layout }
     private var scheme: LinkpointScheme { theme.scheme }
@@ -618,6 +632,15 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
                 // queued Android LookResolver migration.
             }
         }
+        .background(
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear { measuredWidth = proxy.size.width }
+                    .onChange(of: proxy.size.width) { _, width in
+                        measuredWidth = width
+                    }
+            }
+        )
         .background(shape.fill(fill.color))
         .overlay {
             if let border {
@@ -634,11 +657,64 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
 
     // MARK: Header pieces
 
+    /// Header action strip driven by `ReflowOverflowPolicy`: keeps primary
+    /// actions inline and collapses secondary actions into an overflow Menu
+    /// on compact widths or large Dynamic Type scales (44pt touch floor).
+    @ViewBuilder
+    private func headerActionControls(tint: Color) -> some View {
+        if !overflowActions.isEmpty {
+            let collapsed = ReflowOverflowPolicy.shouldCollapseHeaderActions(
+                availableWidth: Double(measuredWidth),
+                textScale: Double(textScale)
+            )
+            let partition = ReflowOverflowPolicy.partition(overflowActions, collapsed: collapsed)
+            HStack(spacing: 4) {
+                ForEach(partition.inline, id: \.identifier) { action in
+                    Button(role: action.isDestructive ? .destructive : nil) {
+                        onOverflowAction?(action.identifier)
+                    } label: {
+                        Text(LocalizedStringKey(action.titleKey))
+                            .linkpointFont(.caption)
+                            .foregroundStyle(action.isDestructive ? .red : tint)
+                            .padding(.horizontal, 8)
+                            .frame(minWidth: ReflowOverflowPolicy.minTouchTarget,
+                                   minHeight: ReflowOverflowPolicy.minTouchTarget)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!action.isEnabled)
+                    .accessibilityIdentifier(action.identifier)
+                }
+                if partition.showsOverflowTrigger {
+                    Menu {
+                        ForEach(partition.overflow, id: \.identifier) { action in
+                            Button(role: action.isDestructive ? .destructive : nil) {
+                                onOverflowAction?(action.identifier)
+                            } label: {
+                                Text(LocalizedStringKey(action.titleKey))
+                            }
+                            .disabled(!action.isEnabled)
+                            .accessibilityIdentifier(action.identifier)
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .linkpointFont(18)
+                            .foregroundStyle(tint)
+                            .frame(minWidth: ReflowOverflowPolicy.minTouchTarget,
+                                   minHeight: ReflowOverflowPolicy.minTouchTarget)
+                    }
+                    .accessibilityLabel("More actions")
+                    .accessibilityIdentifier("tool_panel_overflow_menu")
+                }
+            }
+        }
+    }
+
     /// The 48 pt close button, testTag `tool_panel_close`
     /// (Android: `tool_panel_close`, 48 dp min). `tint` is the
     /// per-branch close colour from the Kotlin.
     private func closeButton(tint: Color) -> some View {
-        Group {
+        HStack(spacing: 4) {
+            headerActionControls(tint: tint)
             if let onClose {
                 Button(action: onClose) {
                     Image(systemName: "xmark")
@@ -658,7 +734,7 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
             .fontWeight(weight)
             .tracking(tracking)
             .foregroundStyle(header.foreground.color)
-            .lineLimit(1)
+            .lineLimit(ReflowOverflowPolicy.titleLineLimit)
             .accessibilityAddTraits(.isHeader)
     }
 
@@ -666,17 +742,32 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
         Text(uppercase ? text.uppercased() : text)
             .linkpointFont(style)
             .foregroundStyle(color ?? scheme.onSurfaceVariant.color)
+            .lineLimit(ReflowOverflowPolicy.summaryLineLimit)
     }
 
     /// The content column every branch ends in (padding /
     /// spacing are the branch's own, from the Kotlin).
+    @ViewBuilder
     private func contentColumn(horizontal: CGFloat, vertical: CGFloat, spacing: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: spacing) {
+        let scrollPlan = ReflowOverflowPolicy.panelScrollPlan(
+            scrollableBody: scrollableBody,
+            hasNestedVerticalScroller: hasNestedVerticalScroller,
+            hasHorizontalStrip: false
+        )
+        let column = VStack(alignment: .leading, spacing: spacing) {
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, horizontal)
         .padding(.vertical, vertical)
+
+        if scrollPlan == .singleVertical || scrollPlan == .flattenNested {
+            ScrollView(.vertical) {
+                column
+            }
+        } else {
+            column
+        }
     }
 
     // MARK: Branches (one per Android `when` arm)
@@ -1011,6 +1102,10 @@ extension ThemedToolPanel where HeaderActions == EmptyView {
         title: String,
         subtitle: String? = nil,
         accentSlot: LinkpointTheme.LinkpointAccent = .primary,
+        overflowActions: [ReflowOverflowAction] = [],
+        onOverflowAction: ((String) -> Void)? = nil,
+        scrollableBody: Bool = false,
+        hasNestedVerticalScroller: Bool = false,
         onClose: (() -> Void)? = nil,
         closeTestTag: String? = nil,
         showBody: Bool = true,
@@ -1019,6 +1114,10 @@ extension ThemedToolPanel where HeaderActions == EmptyView {
         self.title = title
         self.subtitle = subtitle
         self.accentSlot = accentSlot
+        self.overflowActions = overflowActions
+        self.onOverflowAction = onOverflowAction
+        self.scrollableBody = scrollableBody
+        self.hasNestedVerticalScroller = hasNestedVerticalScroller
         self.onClose = onClose
         self.closeTestTag = closeTestTag
         self.showBody = showBody

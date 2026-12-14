@@ -39,6 +39,17 @@ final class VoiceStore {
     private(set) var selfModeratorMutedNotice: String?
     private(set) var voiceModerationStatus: String?
 
+    // MARK: - Wave 2: Incoming Voice Call Lifecycle (IncomingVoiceCallPolicy)
+
+    /// `linkpoint-base` does not yet export live incoming voice-call signaling
+    /// (U-67). The lifecycle state machine and persistence plan run locally
+    /// while wire invite accept/reject signaling stays capability-gated.
+    let supportsIncomingVoiceCallSignaling = false
+    @ObservationIgnored private var incomingCallLifecycle = IncomingVoiceCallLifecycle482()
+    private(set) var ringingIncomingCall: IncomingVoiceCall482?
+    private(set) var activeVoiceCallLabel: String?
+    private(set) var activeCallPersistencePlan: ActiveVoiceCallPersistencePlan482?
+
     // MARK: - Recording Consent (U-67) via Typed Capability Gateway
 
     @ObservationIgnored let recordingConsentGateway: any RecordingConsentGateway
@@ -498,10 +509,70 @@ final class VoiceStore {
         nearbyRecordingConsent = recordingConsentGateway.nearbyRecordingConsent(hasSession: hasActiveSession)
     }
 
+    // MARK: - Incoming Voice Call Lifecycle (Wave 2)
+
+    @discardableResult
+    func receiveIncomingVoiceCall(_ call: IncomingVoiceCall482) -> [IncomingVoiceCallEvent482] {
+        let events = incomingCallLifecycle.onInvite(call)
+        ringingIncomingCall = incomingCallLifecycle.ringing
+        return events
+    }
+
+    @discardableResult
+    func tickIncomingVoiceCall(nowMonotonic: Double) -> [IncomingVoiceCallEvent482] {
+        let events = incomingCallLifecycle.tick(nowMonotonic: nowMonotonic)
+        ringingIncomingCall = incomingCallLifecycle.ringing
+        return events
+    }
+
+    @discardableResult
+    func acceptIncomingVoiceCall(callId: String? = nil) -> [IncomingVoiceCallEvent482] {
+        guard supportsIncomingVoiceCallSignaling else {
+            voiceStatusMessage = "Incoming voice call signaling is not yet available in linkpoint-base."
+            return []
+        }
+        let events = incomingCallLifecycle.accept(callId: callId)
+        ringingIncomingCall = incomingCallLifecycle.ringing
+        for event in events {
+            if case .accepted(_, _, _, let label) = event {
+                incomingCallLifecycle.onJoinSucceeded(label: label, isSpatial: false)
+                activeVoiceCallLabel = incomingCallLifecycle.activeCallLabel
+                refreshActiveCallPersistencePlan()
+            }
+        }
+        return events
+    }
+
+    @discardableResult
+    func rejectIncomingVoiceCall(callId: String? = nil) -> [IncomingVoiceCallEvent482] {
+        let events = incomingCallLifecycle.reject(callId: callId)
+        ringingIncomingCall = incomingCallLifecycle.ringing
+        return events
+    }
+
+    func refreshActiveCallPersistencePlan() {
+        guard voiceConnecting || voiceConnected else {
+            activeCallPersistencePlan = nil
+            return
+        }
+        let label = activeVoiceCallLabel ?? (voiceChannelLabel.isEmpty ? "Spatial Voice" : voiceChannelLabel)
+        activeCallPersistencePlan = ActiveVoiceCallPersistencePlan482(
+            label: label,
+            connecting: voiceConnecting,
+            microphoneMuted: microphoneMuted,
+            listenOnlyRequested: voiceListenOnly,
+            microphonePermissionGranted: !voiceMicrophonePermissionDenied
+        )
+    }
+
     // MARK: - Logout Reset
 
     func resetForLogout() {
         hasActiveSession = false
+        _ = incomingCallLifecycle.clear()
+        ringingIncomingCall = nil
+        activeVoiceCallLabel = nil
+        activeCallPersistencePlan = nil
         voiceAvailability = .unknown
         updateVoiceSessionState(.idle)
         microphoneMuted = VoiceParityPolicy.initialMicrophoneMuted
