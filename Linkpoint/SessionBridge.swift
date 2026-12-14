@@ -235,7 +235,10 @@ final class SessionBridge {
             if let matched = CustomGridStore.record(forLoginURL: normalizedUrl) {
                 return linkpoint_base.Grid(key: matched.key, label: matched.label, loginUrl: matched.loginUrl)
             }
-            let label = CustomGridRecord.derivedLabel(fromLoginURL: normalizedUrl)
+            let trimmedLabel = profile.customGridLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+            let label = trimmedLabel.isEmpty
+                ? CustomGridRecord.derivedLabel(fromLoginURL: normalizedUrl)
+                : trimmedLabel
             return linkpoint_base.Grid(key: profile.gridKey, label: label, loginUrl: normalizedUrl)
         }
         return builtInGrids[0]
@@ -1843,12 +1846,13 @@ final class SessionBridge {
             return
         }
         let resolvedRememberName = rememberName ?? lifecycleStore.rememberName
-        let resolvedMfaToken = MfaHardeningPolicy.sanitizeMfaToken(
-            effectiveLoginMfaToken(phase: phase, mfaToken: mfaToken)
-        )
+        let resolvedMfaToken = effectiveLoginMfaToken(phase: phase, mfaToken: mfaToken)
         let resolvedMfaHash: String
         if resolvedRememberName {
-            resolvedMfaHash = mfaHash(gridKey: grid.key, name: name)
+            resolvedMfaHash = MfaHardeningPolicy.wireMfaHash(
+                sanitizedToken: resolvedMfaToken,
+                storedHash: mfaHash(gridKey: grid.key, name: name)
+            )
         } else {
             deleteMfaHash(gridKey: grid.key, name: name)
             resolvedMfaHash = ""
@@ -1885,6 +1889,9 @@ final class SessionBridge {
                 } else if let failure = error as? LoginFailure {
                     if failure.code == "critical_message" {
                         self.lifecycleStore.noteCriticalMessageSeen(forGridKey: grid.key)
+                    }
+                    if failure.mfaRequired {
+                        self.deleteMfaHash(gridKey: grid.key, name: name)
                     }
                     self.lifecycleStore.updateState(
                         failure.mfaRequired
@@ -2007,7 +2014,10 @@ final class SessionBridge {
         let resolvedMfaToken = MfaHardeningPolicy.sanitizeMfaToken(mfaToken)
         let resolvedMfaHash: String
         if lifecycleStore.rememberName {
-            resolvedMfaHash = mfaHash(gridKey: grid.key, name: context.avatarName)
+            resolvedMfaHash = MfaHardeningPolicy.wireMfaHash(
+                sanitizedToken: resolvedMfaToken,
+                storedHash: mfaHash(gridKey: grid.key, name: context.avatarName)
+            )
         } else {
             deleteMfaHash(gridKey: grid.key, name: context.avatarName)
             resolvedMfaHash = ""
@@ -2058,6 +2068,9 @@ final class SessionBridge {
                 } else if let failure = error as? LoginFailure {
                     if failure.code == "critical_message" {
                         self.lifecycleStore.noteCriticalMessageSeen(forGridKey: grid.key)
+                    }
+                    if failure.mfaRequired {
+                        self.deleteMfaHash(gridKey: grid.key, name: context.avatarName)
                     }
                     let outcome = BackgroundGraceReconnectPolicy.handleReconnectFailure(
                         code: failure.code,
@@ -2143,8 +2156,14 @@ final class SessionBridge {
             deleteMfaHash(gridKey: grid.key, name: name)
         }
         let origin = Self.gridOrigin(for: grid)
-        let customUrl = (origin == .custom || CustomGridRecord.isCustomGridKey(grid.key)) ? grid.loginUrl : ""
-        lifecycleStore.persistLoginSuccessPrefs(gridKey: grid.key, name: name, start: start, customUrl: customUrl)
+        let isCustomGrid = origin == .custom || CustomGridRecord.isCustomGridKey(grid.key)
+        lifecycleStore.persistLoginSuccessPrefs(
+            gridKey: grid.key,
+            name: name,
+            start: start,
+            customUrl: isCustomGrid ? grid.loginUrl : "",
+            customGridLabel: isCustomGrid ? grid.label : ""
+        )
 
         let sessionHttp = makeSessionHttpClient(grid: grid, name: name)
         let session = ViewerSession(
@@ -2997,10 +3016,9 @@ final class SessionBridge {
         )
 
         iceDisconnectGraceTask?.cancel()
-        let graceNs = UInt64(IceRestartReconnectPolicy.iceDisconnectGraceMs) * 1_000_000
         iceDisconnectGraceTask = Task { @MainActor [weak self] in
             do {
-                try await Task.sleep(nanoseconds: graceNs)
+                try await Task.sleep(for: .milliseconds(IceRestartReconnectPolicy.iceDisconnectGraceMs))
             } catch {
                 return
             }
@@ -3246,7 +3264,6 @@ final class SessionBridge {
 
     private func startVoiceSpatialTick() {
         stopVoiceSpatialTick()
-        let tickNs = UInt64(VoiceParityPolicy.spatialTickMs) * 1_000_000
         voiceSpatialTickTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 guard let self, let session = self.session, self.voiceStore.voiceSessionState.isConnected else {
@@ -3254,7 +3271,7 @@ final class SessionBridge {
                 }
                 self.sendSpatialPoseTick(session: session)
                 do {
-                    try await Task.sleep(nanoseconds: tickNs)
+                    try await Task.sleep(for: .milliseconds(VoiceParityPolicy.spatialTickMs))
                 } catch {
                     break
                 }
@@ -3743,9 +3760,8 @@ final class SessionBridge {
     }
 
     private func scheduleForegroundWatchdogRecheck(connectedSession: ConnectedSession) {
-        let delayNs = UInt64(BackgroundGraceReconnectPolicy.watchdogRecheckDelaySeconds * 1_000_000_000)
         foregroundWatchdogTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: delayNs)
+            try? await Task.sleep(for: .seconds(BackgroundGraceReconnectPolicy.watchdogRecheckDelaySeconds))
             guard let self, !Task.isCancelled else { return }
             guard case .connected(let current) = self.lifecycleStore.state, current == connectedSession else { return }
             if !self.isCoreSessionConnected {

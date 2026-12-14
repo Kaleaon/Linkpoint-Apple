@@ -67,7 +67,7 @@ struct AnimeshControlAvatar: Identifiable {
 }
 
 /// One scene object as the text-mode view sees it (U-60).
-struct TextModeObject: Identifiable {
+struct TextModeObject: Identifiable, Equatable {
     let localId: Int64
     let fullId: String?
     let isAvatar: Bool
@@ -223,6 +223,7 @@ final class SessionLifecycleStore {
     enum Prefs {
         static let gridKey = "linkpoint.gridKey"
         static let customGridUrl = "linkpoint.customGridUrl"
+        static let customGridLabel = "linkpoint.customGridLabel"
         static let rememberedName = "linkpoint.rememberedName"
         static let rememberName = "linkpoint.rememberName"
         static let startLocation = "linkpoint.startLocation"
@@ -297,6 +298,8 @@ final class SessionLifecycleStore {
     private(set) var reconnectingStatusText: String = BackgroundSessionPolicy.statusReconnecting
     private(set) var reconnectingAttempt: Int = 0
     private(set) var lastGridKey: String
+    private(set) var lastCustomGridUrl: String
+    private(set) var lastCustomGridLabel: String
     private(set) var rememberedName: String
     private(set) var rememberName: Bool
     private(set) var startLocation: String
@@ -415,6 +418,8 @@ final class SessionLifecycleStore {
         if migrated != storedGridKey {
             defaults.set(migrated, forKey: Prefs.gridKey)
         }
+        self.lastCustomGridUrl = defaults.string(forKey: Prefs.customGridUrl) ?? ""
+        self.lastCustomGridLabel = defaults.string(forKey: Prefs.customGridLabel) ?? ""
         self.rememberedName = defaults.string(forKey: Prefs.rememberedName) ?? ""
         self.rememberName = defaults.bool(forKey: Prefs.rememberName)
         self.startLocation = defaults.string(forKey: Prefs.startLocation) ?? "last"
@@ -461,21 +466,42 @@ final class SessionLifecycleStore {
         criticalMessageSeenGridKey == gridKey
     }
 
-    func persistLoginSuccessPrefs(gridKey: String, name: String, start: String, customUrl: String = "") {
+    func persistLoginSuccessPrefs(
+        gridKey: String,
+        name: String,
+        start: String,
+        customUrl: String = "",
+        customGridLabel: String = ""
+    ) {
+        let isCustomGrid = CustomGridStore.isCustomKey(gridKey)
+        let storedCustomGrid = CustomGridStore.record(forKey: gridKey, in: defaults)
         let trimmedCustomUrl = customUrl.trimmingCharacters(in: .whitespacesAndNewlines)
-        let resolvedCustomUrl = trimmedCustomUrl.isEmpty
-            ? (CustomGridStore.record(forKey: gridKey, in: defaults)?.loginUrl ?? "")
-            : trimmedCustomUrl
+        let persistedCustomUrl = isCustomGrid
+            ? (trimmedCustomUrl.isEmpty ? (storedCustomGrid?.loginUrl ?? "") : trimmedCustomUrl)
+            : ""
+        let trimmedCustomLabel = customGridLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+        let persistedCustomLabel = isCustomGrid
+            ? (trimmedCustomLabel.isEmpty ? (storedCustomGrid?.label ?? "") : trimmedCustomLabel)
+            : ""
         defaults.set(gridKey, forKey: Prefs.gridKey)
-        defaults.set(resolvedCustomUrl, forKey: Prefs.customGridUrl)
+        defaults.set(persistedCustomUrl, forKey: Prefs.customGridUrl)
+        defaults.set(persistedCustomLabel, forKey: Prefs.customGridLabel)
         defaults.set(rememberName, forKey: Prefs.rememberName)
         defaults.set(start, forKey: Prefs.startLocation)
         defaults.set(rememberName ? name : "", forKey: Prefs.rememberedName)
         lastGridKey = gridKey
+        lastCustomGridUrl = persistedCustomUrl
+        lastCustomGridLabel = persistedCustomLabel
         rememberedName = rememberName ? name : ""
         startLocation = start
         if rememberName, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            recordSavedAccount(gridKey: gridKey, name: name, start: start, customUrl: resolvedCustomUrl)
+            recordSavedAccount(
+                gridKey: gridKey,
+                name: name,
+                start: start,
+                customUrl: persistedCustomUrl,
+                customGridLabel: persistedCustomLabel
+            )
         }
     }
 
@@ -516,13 +542,29 @@ final class SessionLifecycleStore {
         defaults.set(value, forKey: Prefs.rememberName)
     }
 
-    func recordSavedAccount(gridKey: String, name: String, start: String, customUrl: String = "") {
+    func recordSavedAccount(
+        gridKey: String,
+        name: String,
+        start: String,
+        customUrl: String = "",
+        customGridLabel: String = ""
+    ) {
+        let isCustomGrid = CustomGridStore.isCustomKey(gridKey)
+        let storedCustomGrid = CustomGridStore.record(forKey: gridKey, in: defaults)
         let trimmedCustomUrl = customUrl.trimmingCharacters(in: .whitespacesAndNewlines)
-        let resolvedCustomUrl = trimmedCustomUrl.isEmpty
-            ? (CustomGridStore.record(forKey: gridKey, in: defaults)?.loginUrl ?? "")
-            : trimmedCustomUrl
+        let resolvedCustomUrl = isCustomGrid
+            ? (trimmedCustomUrl.isEmpty ? (storedCustomGrid?.loginUrl ?? "") : trimmedCustomUrl)
+            : ""
+        let trimmedCustomLabel = customGridLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedCustomLabel = isCustomGrid
+            ? (trimmedCustomLabel.isEmpty ? (storedCustomGrid?.label ?? "") : trimmedCustomLabel)
+            : ""
         let sanitized = LoginProfile.sanitized(
-            name: name, gridKey: gridKey, customUrl: resolvedCustomUrl, start: start,
+            name: name,
+            gridKey: gridKey,
+            customUrl: resolvedCustomUrl,
+            customGridLabel: resolvedCustomLabel,
+            start: start,
             lastLoginMs: Int64(Date().timeIntervalSince1970 * 1000)
         )
         let profile = CustomGridStore.migrateLegacyCustomProfile(sanitized, in: defaults)
@@ -544,28 +586,47 @@ final class SessionLifecycleStore {
         resetNotificationPresentation()
         onSwitchSavedAccount?()
         let migratedProfile = CustomGridStore.migrateLegacyCustomProfile(profile, in: defaults)
+        let isCustomGrid = CustomGridStore.isCustomKey(migratedProfile.gridKey)
         let resolvedCustomUrl: String
-        if !migratedProfile.customUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            resolvedCustomUrl = migratedProfile.customUrl.trimmingCharacters(in: .whitespacesAndNewlines)
-            if CustomGridStore.isPersistedCustomKey(migratedProfile.gridKey),
-               CustomGridStore.grid(forKey: migratedProfile.gridKey, in: defaults) == nil {
-                CustomGridStore.add(
-                    label: CustomGridStore.fallbackLabel(forLoginUrl: resolvedCustomUrl),
-                    loginUrl: resolvedCustomUrl,
-                    key: migratedProfile.gridKey,
-                    to: defaults
-                )
+        let resolvedCustomLabel: String
+        if isCustomGrid {
+            let trimmedUrl = migratedProfile.customUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmedLabel = migratedProfile.customGridLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmedUrl.isEmpty {
+                resolvedCustomUrl = trimmedUrl
+                if CustomGridStore.isPersistedCustomKey(migratedProfile.gridKey),
+                   CustomGridStore.grid(forKey: migratedProfile.gridKey, in: defaults) == nil {
+                    CustomGridStore.add(
+                        label: trimmedLabel.isEmpty
+                            ? CustomGridStore.fallbackLabel(forLoginUrl: resolvedCustomUrl)
+                            : trimmedLabel,
+                        loginUrl: resolvedCustomUrl,
+                        key: migratedProfile.gridKey,
+                        to: defaults
+                    )
+                }
+            } else {
+                resolvedCustomUrl = CustomGridStore.grid(forKey: migratedProfile.gridKey, in: defaults)?.loginUrl ?? ""
+            }
+            if !trimmedLabel.isEmpty {
+                resolvedCustomLabel = trimmedLabel
+            } else {
+                resolvedCustomLabel = CustomGridStore.grid(forKey: migratedProfile.gridKey, in: defaults)?.label ?? ""
             }
         } else {
-            resolvedCustomUrl = CustomGridStore.grid(forKey: migratedProfile.gridKey, in: defaults)?.loginUrl ?? ""
+            resolvedCustomUrl = ""
+            resolvedCustomLabel = ""
         }
         defaults.set(migratedProfile.gridKey, forKey: Prefs.gridKey)
         defaults.set(resolvedCustomUrl, forKey: Prefs.customGridUrl)
+        defaults.set(resolvedCustomLabel, forKey: Prefs.customGridLabel)
         defaults.set(migratedProfile.name, forKey: Prefs.rememberedName)
         defaults.set(true, forKey: Prefs.rememberName)
         defaults.set(migratedProfile.start, forKey: Prefs.startLocation)
         rememberName = true
         lastGridKey = migratedProfile.gridKey
+        lastCustomGridUrl = resolvedCustomUrl
+        lastCustomGridLabel = resolvedCustomLabel
         rememberedName = migratedProfile.name
         startLocation = migratedProfile.start
         if hasLiveSession {

@@ -22482,6 +22482,29 @@
         }
       }
     },
+    "shell.login.verify_and_log_in": {
+      "comment": "Shell-owned iOS chrome",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verify & Log in"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifier et se connecter"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認してログイン"
+          }
+        }
+      }
+    },
     "shell.login.viewer_version": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
