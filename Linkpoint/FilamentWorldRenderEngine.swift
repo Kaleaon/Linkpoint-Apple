@@ -58,15 +58,39 @@
         private func configureLayer() {
             backgroundColor = .black
             isOpaque = true
-            contentScaleFactor = UIScreen.main.scale
+            let scale = resolvedDisplayScale()
+            contentScaleFactor = scale
             metalLayer.pixelFormat = .bgra8Unorm
             metalLayer.framebufferOnly = true
-            metalLayer.contentsScale = contentScaleFactor
+            metalLayer.contentsScale = scale
+            _ = registerForTraitChanges([UITraitDisplayScale.self]) { (view: Self, _) in
+                view.setNeedsLayout()
+            }
+        }
+
+        func resolvedDisplayScale() -> CGFloat {
+            if let windowScale = window?.windowScene?.screen.scale, windowScale > 0 {
+                return windowScale
+            }
+            if traitCollection.displayScale > 0 {
+                return traitCollection.displayScale
+            }
+            return 2.0
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window != nil {
+                setNeedsLayout()
+            }
         }
 
         override func layoutSubviews() {
             super.layoutSubviews()
-            let scale = window?.screen.scale ?? UIScreen.main.scale
+            let scale = resolvedDisplayScale()
+            if contentScaleFactor != scale {
+                contentScaleFactor = scale
+            }
             if metalLayer.contentsScale != scale {
                 metalLayer.contentsScale = scale
             }
@@ -382,7 +406,7 @@
             layerView.onBoundsChanged = { [weak self] size, scale in
                 self?.handleDrawableResize(boundsSize: size, scale: scale)
             }
-            let scale = layerView.window?.screen.scale ?? UIScreen.main.scale
+            let scale = layerView.resolvedDisplayScale()
             handleDrawableResize(boundsSize: layerView.bounds.size, scale: scale)
             _ = swapChainPolicy.onSurfaceCreated { [bridge, metalLayer = layerView.metalLayer] in
                 bridge.createSwapChain(with: metalLayer)
