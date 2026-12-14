@@ -688,4 +688,380 @@ final class NavigationCoordinatorTests: XCTestCase {
         XCTAssertLessThan(autoPilotCrossDomainInvalidations.value, baselineAutoPilotTickBroadcasts)
         XCTAssertEqual(coordinator.autoPilotState, .idle)
     }
+
+    // MARK: - World Map Tile Debouncing, Cancellation, Concurrency Cap & Cache Separation
+
+    private func waitUntilIdle(_ loader: MapTileLoader, timeoutNanoseconds: UInt64 = 5_000_000_000) async {
+        let step: UInt64 = 5_000_000
+        var elapsed: UInt64 = 0
+        while (loader.inFlightCount > 0 || loader.pendingCount > 0) && elapsed < timeoutNanoseconds {
+            try? await Task.sleep(nanoseconds: step)
+            elapsed += step
+        }
+    }
+
+    func testDebouncedThirtyFramePanReducesRequestsAndCapsConcurrency() async {
+        // Baseline: unthrottled per-frame dispatch across 30 consecutive pan frames.
+        let baselineTracker = TileFetchMetricsRecorder(delayNanoseconds: 0)
+        let baselineDriver = MockNavigationDriver()
+        let baselineLoader = MapTileLoader { url in
+            try await baselineTracker.fetch(url)
+        }
+        let baselineCoordinator = NavigationCoordinator(
+            driver: baselineDriver,
+            tileLoader: baselineLoader
+        )
+        baselineCoordinator.setMapOrRadarVisible(true)
+        baselineCoordinator.worldMapViewport = WorldMapViewport(
+            centerGridX: 1000.5, centerGridY: 1000.5, tileSize: WorldMapViewport.defaultTileSize
+        )
+
+        for frame in 1 ... 30 {
+            baselineCoordinator.worldMapViewport = WorldMapViewport(
+                centerGridX: 1000.5 + Float(frame),
+                centerGridY: 1000.5,
+                tileSize: WorldMapViewport.defaultTileSize
+            )
+            baselineCoordinator.requestVisibleWorldMapTiles(width: 390, height: 600)
+            await waitUntilIdle(baselineLoader)
+        }
+        let baselineRequests = await baselineTracker.totalRequests
+
+        // Debounced path: 30 rapid gesture frames call scheduleVisibleWorldMapTiles,
+        // then flush once on gesture end with requestVisibleWorldMapTiles.
+        let debouncedTracker = TileFetchMetricsRecorder(delayNanoseconds: 2_000_000)
+        let debouncedDriver = MockNavigationDriver()
+        let debouncedLoader = MapTileLoader(maxConcurrentFetches: 6) { url in
+            try await debouncedTracker.fetch(url)
+        }
+        let debouncedCoordinator = NavigationCoordinator(
+            driver: debouncedDriver,
+            tileLoader: debouncedLoader
+        )
+        debouncedCoordinator.setMapOrRadarVisible(true)
+        debouncedCoordinator.worldMapViewport = WorldMapViewport(
+            centerGridX: 1000.5, centerGridY: 1000.5, tileSize: WorldMapViewport.defaultTileSize
+        )
+
+        for frame in 1 ... 30 {
+            debouncedCoordinator.worldMapViewport = WorldMapViewport(
+                centerGridX: 1000.5 + Float(frame),
+                centerGridY: 1000.5,
+                tileSize: WorldMapViewport.defaultTileSize
+            )
+            debouncedCoordinator.scheduleVisibleWorldMapTiles(width: 390, height: 600)
+        }
+
+        // No per-frame fetch storm before the 200ms debounce window elapses.
+        let midGestureRequests = await debouncedTracker.totalRequests
+        XCTAssertEqual(midGestureRequests, 0)
+
+        // Gesture end flushes immediately for the final viewport.
+        debouncedCoordinator.requestVisibleWorldMapTiles(width: 390, height: 600)
+        await waitUntilIdle(debouncedLoader)
+
+        let debouncedRequests = await debouncedTracker.totalRequests
+        let peakConcurrent = await debouncedTracker.peakConcurrent
+
+        XCTAssertGreaterThan(baselineRequests, 0)
+        XCTAssertGreaterThan(debouncedRequests, 0)
+        XCTAssertLessThanOrEqual(peakConcurrent, 6)
+        XCTAssertLessThanOrEqual(Double(debouncedRequests), Double(baselineRequests) * 0.25)
+    }
+
+    func testViewportPanCancelsOffscreenTilesAndPreservesOverlap() async throws {
+        let gate = GatedTileFetcher()
+        let loader = MapTileLoader(maxConcurrentFetches: 2) { url in
+            try await gate.fetch(url)
+        }
+        let server = "https://tiles.mygrid.example/maps"
+
+        // Region A: 4 tiles; first 2 are in-flight, remaining 2 are queued.
+        let regionA: [(x: Int, y: Int)] = [
+            (x: 1000, y: 1000),
+            (x: 1001, y: 1000),
+            (x: 1002, y: 1000),
+            (x: 1003, y: 1000),
+        ]
+        loader.syncVisibleTiles(
+            coordinates: regionA,
+            center: (x: 1000.5, y: 1000.5),
+            mapServerURL: server
+        )
+
+        await gate.waitForActiveCount(2)
+        XCTAssertEqual(loader.inFlightCount, 2)
+        XCTAssertEqual(loader.pendingCount, 2)
+
+        let revisionBeforeCancel = loader.revision
+
+        // Pan to overlapping Region B keeping (1000, 1000) visible while dropping (1001..1003, 1000).
+        let regionB: [(x: Int, y: Int)] = [
+            (x: 1000, y: 1000),
+            (x: 1100, y: 1100),
+        ]
+        loader.syncVisibleTiles(
+            coordinates: regionB,
+            center: (x: 1000.5, y: 1000.5),
+            mapServerURL: server
+        )
+
+        // Wait briefly for cancellation handler to record cancelled off-screen tile.
+        try? await Task.sleep(nanoseconds: 25_000_000)
+
+        let overlapKey = try XCTUnwrap(MapTileLoader.cacheKey(x: 1000, y: 1000, mapServerURL: server))
+        let droppedKey = try XCTUnwrap(MapTileLoader.cacheKey(x: 1001, y: 1000, mapServerURL: server))
+        let cancelledKeys = await gate.cancelledKeys
+        XCTAssertTrue(cancelledKeys.contains(droppedKey))
+        XCTAssertFalse(cancelledKeys.contains(overlapKey))
+
+        // Cancellation must not increment revision or negative-cache cancelled tiles.
+        XCTAssertEqual(loader.revision, revisionBeforeCancel)
+        XCTAssertEqual(loader.failedCachedCount, 0)
+
+        // Release remaining active fetches and confirm overlap + new tile load cleanly.
+        await gate.releaseAll()
+        await waitUntilIdle(loader)
+        XCTAssertNotNil(loader.cachedData(x: 1000, y: 1000, mapServerURL: server))
+        XCTAssertNotNil(loader.cachedData(x: 1100, y: 1100, mapServerURL: server))
+        XCTAssertNil(loader.cachedData(x: 1001, y: 1000, mapServerURL: server))
+
+        // Disjoint pan cancels all active and queued fetches for the previous region.
+        let gate2 = GatedTileFetcher()
+        let loader2 = MapTileLoader(maxConcurrentFetches: 2) { url in
+            try await gate2.fetch(url)
+        }
+        loader2.syncVisibleTiles(
+            coordinates: [(x: 2000, y: 2000), (x: 2001, y: 2000), (x: 2002, y: 2000)],
+            center: (x: 2000.5, y: 2000.5),
+            mapServerURL: server
+        )
+        await gate2.waitForActiveCount(2)
+        loader2.syncVisibleTiles(
+            coordinates: [(x: 2500, y: 2500)],
+            center: (x: 2500.5, y: 2500.5),
+            mapServerURL: server
+        )
+        try? await Task.sleep(nanoseconds: 25_000_000)
+        let disjointKey0 = try XCTUnwrap(MapTileLoader.cacheKey(x: 2000, y: 2000, mapServerURL: server))
+        let disjointKey1 = try XCTUnwrap(MapTileLoader.cacheKey(x: 2001, y: 2000, mapServerURL: server))
+        let disjointCancelled = await gate2.cancelledKeys
+        XCTAssertTrue(disjointCancelled.contains(disjointKey0))
+        XCTAssertTrue(disjointCancelled.contains(disjointKey1))
+        await gate2.releaseAll()
+        await waitUntilIdle(loader2)
+        XCTAssertNotNil(loader2.cachedData(x: 2500, y: 2500, mapServerURL: server))
+        XCTAssertNil(loader2.cachedData(x: 2002, y: 2000, mapServerURL: server))
+    }
+
+    func testSyncVisibleTilesPrioritizesCenterFirstWithinConcurrencyLimit() async throws {
+        let recorder = TileFetchMetricsRecorder(delayNanoseconds: 5_000_000)
+        let loader = MapTileLoader(maxConcurrentFetches: 2) { url in
+            try await recorder.fetch(url)
+        }
+        let server = "https://tiles.mygrid.example/maps"
+
+        var coords: [(x: Int, y: Int)] = []
+        for gx in 998 ... 1002 {
+            for gy in 998 ... 1002 {
+                coords.append((x: gx, y: gy))
+            }
+        }
+
+        loader.syncVisibleTiles(
+            coordinates: coords,
+            center: (x: 1000.5, y: 1000.5),
+            mapServerURL: server
+        )
+        await waitUntilIdle(loader)
+
+        let peak = await recorder.peakConcurrent
+        let urls = await recorder.requestedURLs
+        let centerKey = try XCTUnwrap(MapTileLoader.cacheKey(x: 1000, y: 1000, mapServerURL: server))
+        let cornerKey = try XCTUnwrap(MapTileLoader.cacheKey(x: 998, y: 998, mapServerURL: server))
+
+        XCTAssertLessThanOrEqual(peak, 2)
+        XCTAssertEqual(urls.count, 25)
+        XCTAssertEqual(urls.first?.absoluteString, centerKey)
+        if let centerIndex = urls.firstIndex(where: { $0.absoluteString == centerKey }),
+           let cornerIndex = urls.firstIndex(where: { $0.absoluteString == cornerKey }) {
+            XCTAssertLessThan(centerIndex, cornerIndex)
+        } else {
+            XCTFail("Expected both center and corner tile URLs to be requested")
+        }
+    }
+
+    func testZoomedOut225TileViewportAvoidsSelfEvictionWithMixedFailures() async {
+        let recorder = TileFetchMetricsRecorder(delayNanoseconds: 0) { url in
+            // Fail roughly half of the tiles (odd sum of grid coords) to simulate water 404s.
+            let parts = url.lastPathComponent.split(separator: "-")
+            guard parts.count >= 4,
+                  let gx = Int(parts[2]),
+                  let gy = Int(parts[3]) else {
+                return false
+            }
+            return (gx + gy) % 2 != 0
+        }
+        let loader = MapTileLoader { url in
+            try await recorder.fetch(url)
+        }
+        let driver = MockNavigationDriver()
+        let coordinator = NavigationCoordinator(driver: driver, tileLoader: loader)
+        coordinator.setMapOrRadarVisible(true)
+        // centerGridX/Y = 1007.0 with tileSize 48 and 576x576 yields 1000...1014 x 1000...1014 (15x15 = 225 tiles).
+        coordinator.worldMapViewport = WorldMapViewport(
+            centerGridX: 1007.0,
+            centerGridY: 1007.0,
+            tileSize: WorldMapViewport.minTileSize
+        )
+
+        coordinator.requestVisibleWorldMapTiles(width: 576, height: 576)
+        await waitUntilIdle(loader)
+
+        let firstPassRequests = await recorder.totalRequests
+        let peakConcurrent = await recorder.peakConcurrent
+        XCTAssertEqual(firstPassRequests, 225)
+        XCTAssertEqual(loader.cachedCount, 113)
+        XCTAssertEqual(loader.failedCachedCount, 112)
+        XCTAssertLessThanOrEqual(peakConcurrent, MapTileLoader.defaultMaxConcurrentFetches)
+
+        // Subsequent sync for the exact same zoomed-out viewport must trigger zero refetches.
+        coordinator.requestVisibleWorldMapTiles(width: 576, height: 576)
+        await waitUntilIdle(loader)
+
+        let secondPassRequests = await recorder.totalRequests
+        XCTAssertEqual(secondPassRequests, firstPassRequests)
+    }
+
+    func testPauseClearAndBackgroundDrainInFlightPendingAndDebounce() async {
+        let gate = GatedTileFetcher()
+        let loader = MapTileLoader(maxConcurrentFetches: 2) { url in
+            try await gate.fetch(url)
+        }
+        let server = "https://tiles.mygrid.example/maps"
+        let coords = (0 ..< 6).map { (x: 1000 + $0, y: 1000) }
+
+        loader.syncVisibleTiles(coordinates: coords, center: (x: 1000.5, y: 1000.5), mapServerURL: server)
+        await gate.waitForActiveCount(2)
+        XCTAssertEqual(loader.inFlightCount, 2)
+        XCTAssertEqual(loader.pendingCount, 4)
+
+        loader.pauseAndCancelInFlight()
+        XCTAssertTrue(loader.isPaused)
+        XCTAssertEqual(loader.inFlightCount, 0)
+        XCTAssertEqual(loader.pendingCount, 0)
+
+        loader.resume()
+        loader.syncVisibleTiles(coordinates: coords, center: (x: 1000.5, y: 1000.5), mapServerURL: server)
+        await gate.waitForActiveCount(2)
+        XCTAssertEqual(loader.inFlightCount, 2)
+        XCTAssertEqual(loader.pendingCount, 4)
+
+        loader.clear()
+        XCTAssertEqual(loader.inFlightCount, 0)
+        XCTAssertEqual(loader.pendingCount, 0)
+        XCTAssertEqual(loader.cachedCount, 0)
+        XCTAssertEqual(loader.failedCachedCount, 0)
+
+        // Backgrounding cancels any pending debounced tile sync.
+        let recorder = TileFetchMetricsRecorder(delayNanoseconds: 0)
+        let bgLoader = MapTileLoader { url in
+            try await recorder.fetch(url)
+        }
+        let driver = MockNavigationDriver()
+        let coordinator = NavigationCoordinator(
+            driver: driver,
+            tileLoader: bgLoader,
+            worldMapTileDebounceNanoseconds: 30_000_000
+        )
+        coordinator.setMapOrRadarVisible(true)
+        coordinator.scheduleVisibleWorldMapTiles(width: 390, height: 600)
+        coordinator.setForegroundActive(false)
+        try? await Task.sleep(nanoseconds: 80_000_000)
+        let bgRequests = await recorder.totalRequests
+        XCTAssertEqual(bgRequests, 0)
+    }
+}
+
+private actor TileFetchMetricsRecorder {
+    private let delayNanoseconds: UInt64
+    private let shouldFail: (@Sendable (URL) -> Bool)?
+    private(set) var requestedURLs: [URL] = []
+    private(set) var activeCount: Int = 0
+    private(set) var peakConcurrent: Int = 0
+
+    var totalRequests: Int { requestedURLs.count }
+
+    init(delayNanoseconds: UInt64, shouldFail: (@Sendable (URL) -> Bool)? = nil) {
+        self.delayNanoseconds = delayNanoseconds
+        self.shouldFail = shouldFail
+    }
+
+    func fetch(_ url: URL) async throws -> Data {
+        requestedURLs.append(url)
+        activeCount += 1
+        if activeCount > peakConcurrent {
+            peakConcurrent = activeCount
+        }
+        defer { activeCount -= 1 }
+        if delayNanoseconds > 0 {
+            try await Task.sleep(nanoseconds: delayNanoseconds)
+        }
+        try Task.checkCancellation()
+        if shouldFail?(url) == true {
+            throw URLError(.badServerResponse)
+        }
+        return Data([0x89, 0x50, 0x4E, 0x47])
+    }
+}
+
+private actor GatedTileFetcher {
+    private var continuations: [String: CheckedContinuation<Data, Error>] = [:]
+    private(set) var cancelledKeys: Set<String> = []
+
+    func fetch(_ url: URL) async throws -> Data {
+        let key = url.absoluteString
+        return try await withTaskCancellationHandler {
+            try await self.suspend(key: key)
+        } onCancel: {
+            Task {
+                await self.cancel(key: key)
+            }
+        }
+    }
+
+    private func suspend(key: String) async throws -> Data {
+        try await withCheckedThrowingContinuation { continuation in
+            if Task.isCancelled || cancelledKeys.contains(key) {
+                cancelledKeys.insert(key)
+                continuation.resume(throwing: CancellationError())
+            } else {
+                continuations[key] = continuation
+            }
+        }
+    }
+
+    private func cancel(key: String) {
+        cancelledKeys.insert(key)
+        if let continuation = continuations.removeValue(forKey: key) {
+            continuation.resume(throwing: CancellationError())
+        }
+    }
+
+    func waitForActiveCount(_ target: Int, timeoutNanoseconds: UInt64 = 2_000_000_000) async {
+        let step: UInt64 = 5_000_000
+        var elapsed: UInt64 = 0
+        while continuations.count < target && elapsed < timeoutNanoseconds {
+            try? await Task.sleep(nanoseconds: step)
+            elapsed += step
+        }
+    }
+
+    func releaseAll() {
+        let pending = continuations
+        continuations.removeAll()
+        for continuation in pending.values {
+            continuation.resume(returning: Data([0x89, 0x50, 0x4E, 0x47]))
+        }
+    }
 }

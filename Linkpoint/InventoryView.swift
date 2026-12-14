@@ -2135,6 +2135,9 @@ private struct InventoryGiveSheetView: View {
 
     @State private var selectedRecipientId: UUID?
     @State private var selectedRecipientName: String = ""
+    @State private var isSending = false
+    @State private var showNoCopyConfirm = false
+    @State private var sendError: String?
 
     private var minTouch: CGFloat {
         CGFloat(InventoryRecentGivePolicy.minimumTouchTargetPoints)
@@ -2230,15 +2233,24 @@ private struct InventoryGiveSheetView: View {
                     }
                 }
 
+                if let sendError {
+                    Section {
+                        Text(sendError)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.red)
+                            .accessibilityIdentifier("inventory_give_error_text")
+                    }
+                }
+
                 Section {
                     Button {
-                        // Intentionally disabled until linkpoint-base exports giveInventoryItem.
+                        handleSendTap()
                     } label: {
                         Text(selectedRecipientName.isEmpty ? "Give Item" : "Give to \(selectedRecipientName)")
                             .frame(maxWidth: .infinity, minHeight: minTouch)
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(!canLiveSend)
+                    .disabled(!canLiveSend || isSending)
                     .accessibilityIdentifier("inventory_give_send_button")
                 }
             }
@@ -2249,8 +2261,19 @@ private struct InventoryGiveSheetView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", action: onDismiss)
+                        .disabled(isSending)
                         .frame(minWidth: minTouch, minHeight: minTouch)
                 }
+            }
+            .alert("Give No-Copy Item?", isPresented: $showNoCopyConfirm) {
+                Button("Give Item", role: .destructive) {
+                    if let recipientId = selectedRecipientId {
+                        performGive(recipientId: recipientId)
+                    }
+                }
+                Button(L10n.Common.cancel.key, role: .cancel) {}
+            } message: {
+                Text("Giving \"\(item.name)\" to \(selectedRecipientName.isEmpty ? "this resident" : selectedRecipientName) will remove your local copy after the simulator confirms delivery.")
             }
         }
     }
@@ -2261,6 +2284,35 @@ private struct InventoryGiveSheetView: View {
               case .allowed = decision
         else { return false }
         return true
+    }
+
+    private func handleSendTap() {
+        guard !isSending,
+              let recipientId = selectedRecipientId,
+              let decision,
+              case .allowed(let requiresNoCopyConfirm, _) = decision
+        else { return }
+        sendError = nil
+        if requiresNoCopyConfirm {
+            showNoCopyConfirm = true
+        } else {
+            performGive(recipientId: recipientId)
+        }
+    }
+
+    private func performGive(recipientId: UUID) {
+        isSending = true
+        sendError = nil
+        Task {
+            do {
+                try await commerceInventoryStore.giveInventoryItem(item: item, recipientId: recipientId)
+                isSending = false
+                onDismiss()
+            } catch {
+                isSending = false
+                sendError = error.localizedDescription
+            }
+        }
     }
 
     private func decisionSummary(_ decision: InventoryGiveDecision) -> String {
