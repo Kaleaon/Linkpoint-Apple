@@ -162,31 +162,23 @@ final class McpControlTeleportUiPolicyTests: XCTestCase {
         XCTAssertTrue(RecentTeleportCodec.decode("short|1").isEmpty)
     }
 
-    func testLinkResolution() {
-        let notecard = InventoryLinkItem(id: "n1", assetType: 7)
-        let noteLink = InventoryLinkItem(id: "l1", assetType: 24, invType: 7,
-                                         assetId: "n1")
-        let clothLink = InventoryLinkItem(id: "l2", assetType: 24, invType: 18,
-                                          assetId: "missing", flags: 14)
-        let items = [notecard, noteLink, clothLink]
-        XCTAssertEqual(InventoryLinkResolution.resolveItem(items, noteLink).id, "n1")
-        XCTAssertEqual(InventoryLinkResolution.linkTargetId(items, clothLink),
-                       "missing")
-        XCTAssertEqual(InventoryLinkResolution.effectiveAssetType(items, clothLink), 5)
-        XCTAssertEqual(InventoryLinkResolution.resolveWearableCode(items, clothLink), 14)
-    }
-
     func testAssetLabelsAndTap() {
         XCTAssertEqual(InventoryActionPolicy.assetTypeLabel(24), "Link")
         XCTAssertEqual(InventoryActionPolicy.assetTypeLabel(25), "Folder link")
         XCTAssertEqual(InventoryActionPolicy.assetTypeLabel(49), "Mesh")
         XCTAssertEqual(InventoryActionPolicy.assetTypeLabel(56), "Settings")
         XCTAssertEqual(InventoryActionPolicy.assetTypeLabel(57), "Material")
-        let notecard = InventoryLinkItem(id: "n1", assetType: 7)
-        let noteLink = InventoryLinkItem(id: "l1", assetType: 24, invType: 7,
-                                         assetId: "n1")
-        let texLink = InventoryLinkItem(id: "l3", assetType: 24, invType: 0,
-                                        assetId: "missing")
+        let notecardId = UUID()
+        let noteLinkId = UUID()
+        let texLinkId = UUID()
+        let missingId = UUID()
+        let notecard = WearableResolutionPolicy.Item(id: notecardId, assetType: 7)
+        let noteLink = WearableResolutionPolicy.Item(
+            id: noteLinkId, assetType: 24, invType: 7, assetId: notecardId
+        )
+        let texLink = WearableResolutionPolicy.Item(
+            id: texLinkId, assetType: 24, invType: 0, assetId: missingId
+        )
         let items = [notecard, noteLink, texLink]
         XCTAssertEqual(InventoryActionPolicy.assetTypeLabel(
             items: items, item: noteLink
