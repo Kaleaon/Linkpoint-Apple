@@ -1,5 +1,9 @@
-@testable import Linkpoint
 import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 /// Mirror cycle 586: Android PR #649 locale catalog,
 /// BCP-47 alignment and parity gate, iOS parameters.

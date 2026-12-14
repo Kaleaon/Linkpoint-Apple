@@ -4,7 +4,11 @@
 // dialog-26 TeleportRequestOffer handling, and TeleportStore radar wiring.
 
 import Foundation
-@testable import LinkpointCore
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 import XCTest
 
 private final class MockSocialActionsGateway: SocialActionsGateway {
