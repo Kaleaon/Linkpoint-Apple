@@ -86,6 +86,7 @@ final class WorldViewportHostController: ObservableObject {
                 renderingStore: renderingStore,
                 teleportStore: teleportStore,
                 lifecycleStore: lifecycleStore,
+                commerceStore: commerceStore,
                 aoStore: aoStore,
                 aoAdapter: aoAdapter
             )
@@ -206,6 +207,7 @@ final class WorldViewportHostController: ObservableObject {
             renderingStore: renderingStore,
             teleportStore: teleportStore,
             lifecycleStore: lifecycleStore,
+            commerceStore: commerceStore,
             aoStore: aoStore,
             aoAdapter: aoAdapter
         )
@@ -252,6 +254,7 @@ final class WorldViewportHostController: ObservableObject {
         renderingStore: RenderingSettingsStore,
         teleportStore: TeleportStore,
         lifecycleStore: SessionLifecycleStore,
+        commerceStore: CommerceInventoryStore,
         aoStore: ClientAoStore,
         aoAdapter: ClientAoSessionAdapter
     ) {
@@ -273,6 +276,10 @@ final class WorldViewportHostController: ObservableObject {
         cockpit.aoEnabled = aoStore.profile.enabled
         cockpit.aoSlotShortLabel = aoAdapter.runtime.detectedSlot.shortLabel
         cockpit.buildStudioAvailable = (selectedPick?.localId ?? 0) > 0
+        cockpit.poserAvailable = true
+        cockpit.rlvaEnabled = commerceStore.rlvaRestrictions.enabled
+        cockpit.rlvaRestrictionCount = commerceStore.rlvaRestrictions.byObject.values.reduce(0) { $0 + $1.count }
+        cockpit.rlvaCanSetEnvironment = commerceStore.rlvaRestrictions.canSetEnvironment()
         focusController?.overlayOpen = isBlockingOverlayOpen
     }
 
@@ -391,7 +398,11 @@ struct WorldViewportHostView: View {
     @State private var showingDiagnosticsSheet = false
     @State private var showingGraphicsSettingsSheet = false
     @State private var showingAreaSearchSheet = false
+    @State private var showingRlvaAuditSheet = false
+    @State private var showingPoserSheet = false
     @State private var buildStudioTarget: BuildStudioTarget?
+    @State private var inspectedPickObject: TextModeObject?
+    @State private var pickPaymentTarget: PaymentTarget?
     @State private var suppressHudForSnapshotCapture = false
     #if canImport(UIKit)
         @State private var showingSnapshotPreviewSheet = false
@@ -404,7 +415,21 @@ struct WorldViewportHostView: View {
     var onOpenVoiceControls: (() -> Void)?
     var onOpenAreaSearch: (() -> Void)?
     var onZenModeChanged: ((Bool) -> Void)?
-    var bottomClearance: CGFloat = WorldDrawerGeometry.bottomClearanceWithoutChatBar
+    var showChatBar: Bool = true
+    var bottomClearance: CGFloat?
+
+    private var isChatBarVisible: Bool {
+        showChatBar && !controller.cockpit.zenMode && !suppressHudForSnapshotCapture
+    }
+
+    private var effectiveBottomClearance: CGFloat {
+        if let bottomClearance {
+            return bottomClearance
+        }
+        return isChatBarVisible
+            ? WorldDrawerGeometry.bottomClearanceWithChatBar
+            : WorldDrawerGeometry.bottomClearanceWithoutChatBar
+    }
 
     var body: some View {
         ZStack {
@@ -481,6 +506,10 @@ struct WorldViewportHostView: View {
         .onChange(of: clientAoAdapter.runtime.detectedSlot) { _, _ in
             syncHostFromStores()
         }
+        .onChange(of: commerceInventoryStore.rlvaRestrictions) { _, _ in
+            syncHostFromStores()
+            syncEepConnectionState()
+        }
         .onChange(of: controller.cockpit.activeTool) { _, nextTool in
             if nextTool != .none {
                 controller.selectedPick = nil
@@ -506,11 +535,24 @@ struct WorldViewportHostView: View {
             GraphicsSettingsView()
         }
         .sheet(isPresented: $showingAreaSearchSheet) {
-            DockedAreaSearchPanelHost()
+            DockedAreaSearchPanelHost(onClose: { showingAreaSearchSheet = false })
+                .linkpointScreenSurface()
+        }
+        .sheet(isPresented: $showingRlvaAuditSheet) {
+            RlvaAuditSheetView()
+        }
+        .sheet(isPresented: $showingPoserSheet) {
+            DockedPoserPanelHost(onClose: { showingPoserSheet = false })
                 .linkpointScreenSurface()
         }
         .sheet(item: $buildStudioTarget) { target in
             BuildStudioSheetView(target: target)
+        }
+        .sheet(item: $inspectedPickObject) { object in
+            ObjectInteractionSheetView(object: object)
+        }
+        .sheet(item: $pickPaymentTarget) { target in
+            LindenPaymentView(target: target, onDismiss: { pickPaymentTarget = nil })
         }
         #if canImport(UIKit)
         .onChange(of: showingSnapshotPreviewSheet) { _, isPresented in
@@ -553,6 +595,7 @@ struct WorldViewportHostView: View {
             renderingStore: renderingSettingsStore,
             teleportStore: teleportStore,
             lifecycleStore: lifecycleStore,
+            commerceStore: commerceInventoryStore,
             aoStore: clientAoStore,
             aoAdapter: clientAoAdapter
         )
@@ -712,6 +755,7 @@ struct WorldViewportHostView: View {
                             if controller.cockpit.zenMode {
                                 controller.cockpit.closeTool()
                                 controller.dismissPick()
+                                controller.focusController?.textInputFocused = false
                             }
                         }
                     )
@@ -736,7 +780,7 @@ struct WorldViewportHostView: View {
                             aoStore: clientAoStore,
                             aoAdapter: clientAoAdapter,
                             isPickOpen: controller.selectedPick != nil,
-                            bottomClearance: bottomClearance,
+                            bottomClearance: effectiveBottomClearance,
                             supportedItems: WorldToolsMenu.hostSupportedItems,
                             onSelectToolItem: handleToolsMenuItem,
                             onCycleCameraMode: {
@@ -763,7 +807,7 @@ struct WorldViewportHostView: View {
                             eepSession: $controller.eepSession,
                             worldInput: renderingSettingsStore.worldInputController,
                             isPickOpen: controller.selectedPick != nil,
-                            bottomClearance: bottomClearance,
+                            bottomClearance: effectiveBottomClearance,
                             onPreviewLocal: { payload in
                                 renderingSettingsStore.applyEepLocalPreview(payload)
                             },
@@ -821,7 +865,7 @@ struct WorldViewportHostView: View {
                     Spacer(minLength: 0)
                     pickActionCard(for: pick)
                         .padding(.horizontal, 16)
-                        .padding(.bottom, bottomClearance + 64)
+                        .padding(.bottom, effectiveBottomClearance + 64)
                 }
             }
 
@@ -831,7 +875,7 @@ struct WorldViewportHostView: View {
                     Spacer(minLength: 0)
                     HStack(alignment: .bottom, spacing: 8) {
                         WorldMovementPad(
-                            bottomClearance: bottomClearance,
+                            bottomClearance: effectiveBottomClearance,
                             hardwareInputActive: renderingSettingsStore.worldInputController.axes.hardwareActive,
                             joystickHorizontalMode: MovementPreferences.horizontalMode()
                         )
@@ -840,8 +884,25 @@ struct WorldViewportHostView: View {
                             state: $controller.bottomEnd,
                             actions: bottomEndActions
                         )
-                        .padding(.bottom, max(bottomClearance - 12, 0))
+                        .padding(.bottom, max(effectiveBottomClearance - 12, 0))
                     }
+                }
+            }
+
+            // Bottom-center local chat bar (hidden in Zen or snapshot capture)
+            if isChatBarVisible {
+                VStack {
+                    Spacer(minLength: 0)
+                    WorldChatBar(
+                        onTextInputFocusChanged: { focused in
+                            controller.focusController?.textInputFocused = focused
+                        },
+                        onMessageSent: {
+                            controller.focusController?.requestViewportFocus(clearTextInput: true)
+                        }
+                    )
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 8)
                 }
             }
         }
@@ -931,8 +992,12 @@ struct WorldViewportHostView: View {
             } else {
                 showingAreaSearchSheet = true
             }
-        case .quickTouch, .rlva:
-            break
+        case .quickTouch:
+            controller.cockpit.quickTouchEnabled.toggle()
+        case .rlva:
+            showingRlvaAuditSheet = true
+        case .poser:
+            showingPoserSheet = true
         }
     }
 
@@ -1048,50 +1113,90 @@ struct WorldViewportHostView: View {
     }
 
     private func pickActionCard(for pick: WorldPickResult) -> some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(pick.label)
-                    .linkpointFont(.headline)
-                    .linkpointHeading(.h2)
-                    .lineLimit(1)
-                Text(String(format: "%.1f m away", pick.distanceMeters))
+        let resolved = WorldPickActionResolver.resolve(
+            pick: pick,
+            nearbyObjects: commerceInventoryStore.nearbyObjects()
+        )
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(pick.label)
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h2)
+                        .lineLimit(1)
+                    Text(
+                        resolved.isAvatar
+                            ? String(format: "Avatar · %.1f m away", pick.distanceMeters)
+                            : String(format: "%.1f m away", pick.distanceMeters)
+                    )
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Button(action: { controller.dismissPick() }, label: {
+                    Image(systemName: "xmark")
+                })
+                .buttonStyle(.bordered)
+                .frame(minWidth: 48, minHeight: 48)
+                .accessibilityLabel("Close object selection")
+                .accessibilityIdentifier("world_pick_close_button")
             }
-            Spacer(minLength: 0)
-            Button("Touch") {
-                commerceInventoryStore.touchObject(
-                    localId: pick.localId,
-                    face: pick.face,
-                    uv: (pick.uv.x, pick.uv.y),
-                    st: (pick.st.x, pick.st.y)
-                )
-            }
-            .buttonStyle(.borderedProminent)
-            .frame(minHeight: 48)
-            .accessibilityIdentifier("world_pick_touch_button")
 
-            Button {
-                buildStudioTarget = BuildStudioTarget(
-                    localId: pick.localId,
-                    label: pick.label,
-                    initialFaceIndex: pick.face
-                )
-            } label: {
-                Label("Build", systemImage: "hammer.fill")
-                    .frame(minHeight: 48)
-            }
-            .buttonStyle(.bordered)
-            .accessibilityLabel("Inspect in Build Studio")
-            .accessibilityIdentifier("world_pick_build_button")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    if resolved.showTouch {
+                        Button("Touch") {
+                            commerceInventoryStore.touchObject(
+                                localId: pick.localId,
+                                face: pick.face,
+                                uv: (pick.uv.x, pick.uv.y),
+                                st: (pick.st.x, pick.st.y)
+                            )
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .frame(minHeight: 48)
+                        .accessibilityIdentifier("world_pick_touch_button")
+                    }
 
-            Button(action: { controller.dismissPick() }, label: {
-                Image(systemName: "xmark")
-            })
-            .buttonStyle(.bordered)
-            .frame(minWidth: 48, minHeight: 48)
-            .accessibilityLabel("Close object selection")
-            .accessibilityIdentifier("world_pick_close_button")
+                    Button {
+                        inspectedPickObject = resolved.object
+                    } label: {
+                        Label("Inspect", systemImage: "info.circle")
+                            .frame(minHeight: 48)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel(resolved.isAvatar ? "Inspect avatar" : "Inspect object")
+                    .accessibilityIdentifier("world_pick_inspect_button")
+
+                    if let target = resolved.paymentTarget {
+                        Button {
+                            pickPaymentTarget = target
+                        } label: {
+                            Label("Pay L$", systemImage: "dollarsign.circle")
+                                .frame(minHeight: 48)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel(resolved.isAvatar ? "Pay resident in Linden dollars" : "Pay object in Linden dollars")
+                        .accessibilityIdentifier("world_pick_pay_button")
+                    }
+
+                    if resolved.showBuild {
+                        Button {
+                            buildStudioTarget = BuildStudioTarget(
+                                localId: pick.localId,
+                                label: pick.label,
+                                initialFaceIndex: pick.face
+                            )
+                        } label: {
+                            Label("Build", systemImage: "hammer.fill")
+                                .frame(minHeight: 48)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel("Inspect in Build Studio")
+                        .accessibilityIdentifier("world_pick_build_button")
+                    }
+                }
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
