@@ -94,31 +94,14 @@ enum PlanetHoldPad: CaseIterable, Hashable {
     }
 
     /// Localisation key for the VoiceOver label; the en default is
-    /// Android's contentDescription verbatim.
+    /// Android's contentDescription verbatim. Both resolve through
+    /// the ONE label table (cycle 555, D625) — never blank.
     var accessibilityLabelKey: String {
-        switch self {
-        case .turnLeft: return "planet.turn_left"
-        case .turnRight: return "planet.turn_right"
-        case .lookUp: return "planet.look_up"
-        case .lookDown: return "planet.look_down"
-        case .strafeLeft: return "planet.strafe_left"
-        case .strafeRight: return "planet.strafe_right"
-        case .forward: return "planet.move_forward"
-        case .back: return "planet.move_backward"
-        }
+        PlanetPadLabelTable.label(for: self).key
     }
 
     var accessibilityLabelDefault: String {
-        switch self {
-        case .turnLeft: return "Turn left"
-        case .turnRight: return "Turn right"
-        case .lookUp: return "Look up"
-        case .lookDown: return "Look down"
-        case .strafeLeft: return "Strafe left"
-        case .strafeRight: return "Strafe right"
-        case .forward: return "Move forward"
-        case .back: return "Move backward"
-        }
+        PlanetPadLabelTable.label(for: self).enDefault
     }
 
     /// Android testTag, kept as the accessibility identifier.
@@ -325,5 +308,329 @@ enum ThemedSurfaceCatalogue {
             .filter { rawUsageBySurface[$0.surfaceID] == $0.forbiddenRawComponent }
             .map(\.surfaceID)
             .sorted()
+    }
+}
+
+// MARK: - Cycle 555: design D625 total-release + polite status
+//
+// Design follow-up D625 (linkpoint-design 95bfa0a3,
+// DESIGN_LANGUAGE Appendix C.7) improves the planet hold pads over
+// Android PR #574; this section lands that contract in iOS
+// parameters, extending the cycle-552 policy above rather than
+// duplicating it:
+// (1) TOTAL release — touch up / drag-exit (leave) / cancel, key
+//     up (key repeat ignored), focus loss (blur), scene
+//     backgrounding (minimise), panel close, view dispose, and
+//     LEAVE/FLY/JUMP activation all release; no pad sticks held.
+//     iOS has no window minimise: scenePhase .background /
+//     .inactive and view disappearance are the equivalents, and
+//     strict lifecycle limits mean release must happen on the
+//     transition, not on return.
+// (2) Polite atomic live-region status "Held: <pad>" /
+//     "Released: <pad>": posted as a UIAccessibility announcement
+//     at polite priority — routine hold state is never assertive
+//     (the priority type has no assertive case to emit). The
+//     status region exists before its first change, so the first
+//     announcement is not swallowed by region creation.
+// (3) Every pad is named (accessibilityLabel from the one label
+//     table) and shows a visible HELD sublabel while held; the
+//     pressed state mirrors aria-pressed via the selected trait.
+// (4) All labels live in ONE table (PlanetPadLabelTable): pad
+//     names, Held/Released, the HELD sublabel, status formats and
+//     Leave/Fly/Jump — no scattered hardcoded English, no blank
+//     name (a missing entry falls back to the pad identifier,
+//     never to an empty label).
+// Values unchanged from cycle 552: yaw ±0.03, pitch ±0.02,
+// strafe/forward ±1, 180 ms assistive pulse, Leave/Fly outlined,
+// Jump filled. Defects not copied: the finally-cancel race
+// (generation tokens, above), no-dispose-release (viewDisposed
+// is a total-release trigger), scattered hardcoded English (one
+// table), blank-name/focus-loss (named pads, focusLost releases
+// everything). Announcements fire only on an actual held-set
+// change, in catalogue order — key repeat and duplicate
+// touch-down/up events announce nothing.
+
+/// One localisable label: catalogue key + en default.
+struct PlanetPadLabelEntry: Equatable {
+    let key: String
+    let enDefault: String
+}
+
+/// The action pads beside the hold pads. Leave/Fly outlined, Jump
+/// filled (theme tokens at the call site; variant pinned here and
+/// in ThemedSurfaceCatalogue).
+enum PlanetActionPad: CaseIterable, Hashable {
+    case leave
+    case fly
+    case jump
+
+    var variant: ThemedButtonVariant {
+        switch self {
+        case .leave, .fly: return .outlined
+        case .jump: return .filled
+        }
+    }
+
+    var identifier: String {
+        switch self {
+        case .leave: return "planet_leave"
+        case .fly: return "planet_fly"
+        case .jump: return "planet_jump"
+        }
+    }
+}
+
+/// THE one label table for the planet pads (D625 rule 4). Every
+/// spoken/visible string resolves through here.
+enum PlanetPadLabelTable {
+    static let padLabels: [PlanetHoldPad: PlanetPadLabelEntry] = [
+        .turnLeft: .init(key: "planet.turn_left", enDefault: "Turn left"),
+        .turnRight: .init(key: "planet.turn_right", enDefault: "Turn right"),
+        .lookUp: .init(key: "planet.look_up", enDefault: "Look up"),
+        .lookDown: .init(key: "planet.look_down", enDefault: "Look down"),
+        .strafeLeft: .init(key: "planet.strafe_left", enDefault: "Strafe left"),
+        .strafeRight: .init(key: "planet.strafe_right", enDefault: "Strafe right"),
+        .forward: .init(key: "planet.move_forward", enDefault: "Move forward"),
+        .back: .init(key: "planet.move_backward", enDefault: "Move backward"),
+    ]
+
+    static let actionLabels: [PlanetActionPad: PlanetPadLabelEntry] = [
+        .leave: .init(key: "planet.leave", enDefault: "Leave"),
+        .fly: .init(key: "planet.fly", enDefault: "Fly"),
+        .jump: .init(key: "planet.jump", enDefault: "Jump"),
+    ]
+
+    static let held = PlanetPadLabelEntry(key: "planet.held", enDefault: "Held")
+    static let released = PlanetPadLabelEntry(
+        key: "planet.released", enDefault: "Released"
+    )
+    /// Visible sublabel shown on a pad while it is held.
+    static let heldSublabel = PlanetPadLabelEntry(
+        key: "planet.held_sublabel", enDefault: "HELD"
+    )
+    static let heldStatusFormat = PlanetPadLabelEntry(
+        key: "planet.status.held", enDefault: "Held: %@"
+    )
+    static let releasedStatusFormat = PlanetPadLabelEntry(
+        key: "planet.status.released", enDefault: "Released: %@"
+    )
+
+    /// Never blank: a missing/blank entry falls back to the pad's
+    /// identifier so VoiceOver always has a name to speak.
+    static func label(for pad: PlanetHoldPad) -> PlanetPadLabelEntry {
+        if let entry = padLabels[pad], !entry.enDefault.isEmpty {
+            return entry
+        }
+        return PlanetPadLabelEntry(key: pad.identifier, enDefault: pad.identifier)
+    }
+
+    static func label(for action: PlanetActionPad) -> PlanetPadLabelEntry {
+        if let entry = actionLabels[action], !entry.enDefault.isEmpty {
+            return entry
+        }
+        return PlanetPadLabelEntry(
+            key: action.identifier, enDefault: action.identifier
+        )
+    }
+
+    static var allEntries: [PlanetPadLabelEntry] {
+        PlanetHoldPad.allCases.map { label(for: $0) }
+            + PlanetActionPad.allCases.map { label(for: $0) }
+            + [held, released, heldSublabel, heldStatusFormat, releasedStatusFormat]
+    }
+
+    static var allEntriesNonBlank: Bool {
+        allEntries.allSatisfy { !$0.key.isEmpty && !$0.enDefault.isEmpty }
+            && padLabels.count == PlanetHoldPad.allCases.count
+            && actionLabels.count == PlanetActionPad.allCases.count
+    }
+
+    static func statusMessage(held: Bool, pad: PlanetHoldPad) -> PlanetPadLabelEntry {
+        let format = held ? heldStatusFormat : releasedStatusFormat
+        return PlanetPadLabelEntry(
+            key: format.key,
+            enDefault: format.enDefault.replacingOccurrences(
+                of: "%@", with: label(for: pad).enDefault
+            )
+        )
+    }
+}
+
+/// Announcement priority for routine hold state. Deliberately no
+/// assertive case: Held/Released must never interrupt (D625).
+enum PlanetPadAnnouncementPriority: Equatable {
+    case polite
+}
+
+/// One polite atomic status announcement for the pre-existing
+/// live region. The caller posts it via
+/// UIAccessibility.post(notification: .announcement, argument:)
+/// and mirrors it into the visible status line.
+struct PlanetPadStatusAnnouncement: Equatable {
+    let message: PlanetPadLabelEntry
+    let priority: PlanetPadAnnouncementPriority = .polite
+    let isAtomic: Bool = true
+    /// The region is in the hierarchy before this change.
+    let regionPreexists: Bool = true
+    let notificationName: String = "UIAccessibility.Notification.announcement"
+}
+
+/// The status region contract: present from panel creation
+/// (before any hold), atomic, polite.
+enum PlanetPadStatusRegion {
+    static let existsBeforeFirstChange = true
+    static let isAtomic = true
+    static let priority = PlanetPadAnnouncementPriority.polite
+}
+
+/// Every way a hold can end (D625 rule 1). Per-pad triggers
+/// release that pad; total triggers release every pad.
+enum PlanetPadReleaseTrigger: Equatable {
+    case touchUp
+    case touchDragExit
+    case touchCancel
+    case keyUp
+    case focusLoss
+    case sceneBackground
+    case panelClose
+    case viewDispose
+    case actionPad
+
+    var releasesAllPads: Bool {
+        switch self {
+        case .touchUp, .touchDragExit, .touchCancel, .keyUp:
+            return false
+        case .focusLoss, .sceneBackground, .panelClose, .viewDispose,
+             .actionPad:
+            return true
+        }
+    }
+}
+
+/// Input/lifecycle events the planet panel feeds the state.
+enum PlanetPadEvent: Equatable {
+    case touchDown(PlanetHoldPad)
+    case touchUp(PlanetHoldPad)
+    case touchDragExit(PlanetHoldPad)
+    case touchCancel(PlanetHoldPad)
+    /// Hardware-keyboard hold; repeats are ignored entirely.
+    case keyDown(PlanetHoldPad, isRepeat: Bool)
+    case keyUp(PlanetHoldPad)
+    case focusLost
+    case sceneBackgrounded
+    case panelClosed
+    case viewDisposed
+    case actionActivated(PlanetActionPad)
+    case assistiveActivate(PlanetHoldPad)
+    case pulseFinished(generation: Int)
+}
+
+enum PlanetPadEventEffect: Equatable {
+    case startPulse(pad: PlanetHoldPad, generation: Int, durationMs: Int64)
+    case announce(PlanetPadStatusAnnouncement)
+}
+
+extension PlanetHoldPadState {
+    /// VoiceOver name — always non-blank (one label table).
+    func accessibilityLabel(for pad: PlanetHoldPad) -> PlanetPadLabelEntry {
+        PlanetPadLabelTable.label(for: pad)
+    }
+
+    /// aria-pressed equivalent: the selected accessibility trait
+    /// is present exactly while the pad is held.
+    func hasPressedTrait(_ pad: PlanetHoldPad) -> Bool { isHeld(pad) }
+
+    /// Visible HELD sublabel entry while held, nil when released.
+    func visibleHeldSublabel(for pad: PlanetHoldPad) -> PlanetPadLabelEntry? {
+        isHeld(pad) ? PlanetPadLabelTable.heldSublabel : nil
+    }
+
+    private func announcement(
+        held: Bool, pad: PlanetHoldPad
+    ) -> PlanetPadEventEffect {
+        .announce(PlanetPadStatusAnnouncement(
+            message: PlanetPadLabelTable.statusMessage(held: held, pad: pad)
+        ))
+    }
+
+    /// Superseding a pulse on a different pad releases that pad
+    /// first — otherwise it would stay held with no timer and no
+    /// finger on it (a stuck hold).
+    private mutating func releaseSupersededPulse(
+        keeping pad: PlanetHoldPad
+    ) -> [PlanetPadEventEffect] {
+        guard let pulsing = pulsingPad, pulsing != pad, isHeld(pulsing) else {
+            return []
+        }
+        _ = holdEnd(pulsing)
+        return [announcement(held: false, pad: pulsing)]
+    }
+
+    private mutating func beginHold(
+        _ pad: PlanetHoldPad
+    ) -> [PlanetPadEventEffect] {
+        var effects = releaseSupersededPulse(keeping: pad)
+        guard !isHeld(pad) else { return effects }
+        _ = holdStart(pad)
+        effects.append(announcement(held: true, pad: pad))
+        return effects
+    }
+
+    private mutating func endHold(
+        _ pad: PlanetHoldPad
+    ) -> [PlanetPadEventEffect] {
+        guard isHeld(pad) else { return [] }
+        _ = holdEnd(pad)
+        return [announcement(held: false, pad: pad)]
+    }
+
+    /// Total release: every held pad, announced in catalogue
+    /// order (never Set order), pulse generation superseded so a
+    /// late timer cannot re-release or resurrect anything.
+    mutating func totalRelease() -> [PlanetPadEventEffect] {
+        let released = PlanetHoldPad.allCases.filter { isHeld($0) }
+        _ = forceReleaseAll()
+        return released.map { announcement(held: false, pad: $0) }
+    }
+
+    /// D625 event entry point. Announcements fire only on actual
+    /// held-set changes; duplicates and key repeats are silent.
+    mutating func handle(_ event: PlanetPadEvent) -> [PlanetPadEventEffect] {
+        switch event {
+        case .touchDown(let pad):
+            return beginHold(pad)
+        case .touchUp(let pad), .touchDragExit(let pad),
+             .touchCancel(let pad), .keyUp(let pad):
+            return endHold(pad)
+        case .keyDown(let pad, let isRepeat):
+            return isRepeat ? [] : beginHold(pad)
+        case .focusLost, .sceneBackgrounded, .panelClosed, .viewDisposed:
+            return totalRelease()
+        case .actionActivated(let action):
+            var effects = totalRelease()
+            effects.append(.announce(PlanetPadStatusAnnouncement(
+                message: PlanetPadLabelTable.label(for: action)
+            )))
+            return effects
+        case .assistiveActivate(let pad):
+            var effects = releaseSupersededPulse(keeping: pad)
+            let wasHeld = isHeld(pad)
+            if case .startPulse(let p, let generation, let durationMs) =
+                accessibleActivate(pad) {
+                effects.append(.startPulse(
+                    pad: p, generation: generation, durationMs: durationMs
+                ))
+            }
+            if !wasHeld {
+                effects.append(announcement(held: true, pad: pad))
+            }
+            return effects
+        case .pulseFinished(let generation):
+            guard generation == pulseGeneration, let pad = pulsingPad else {
+                return []
+            }
+            _ = pulseFinished(generation: generation)
+            return [announcement(held: false, pad: pad)]
+        }
     }
 }
