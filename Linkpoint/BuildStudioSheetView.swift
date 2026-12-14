@@ -348,30 +348,28 @@ struct BuildStudioSheetView: View {
                 }
             )
 
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Repeat U")
-                        .linkpointFont(.caption)
-                        .foregroundStyle(.secondary)
-                    TextField("1.00", text: $repeatU)
-                        .textFieldStyle(.roundedBorder)
-                    #if os(iOS)
-                        .keyboardType(.decimalPad)
-                    #endif
-                        .accessibilityIdentifier("build_legacy_repeat_u")
-                }
+            HStack(alignment: .bottom, spacing: 8) {
+                AccessibleLabeledTextField(
+                    "Repeat U",
+                    text: $repeatU,
+                    prompt: "1.00",
+                    accessibilityIdentifier: "build_legacy_repeat_u"
+                )
+                .textFieldStyle(.roundedBorder)
+                #if os(iOS)
+                    .keyboardType(.decimalPad)
+                #endif
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Repeat V")
-                        .linkpointFont(.caption)
-                        .foregroundStyle(.secondary)
-                    TextField("1.00", text: $repeatV)
-                        .textFieldStyle(.roundedBorder)
-                    #if os(iOS)
-                        .keyboardType(.decimalPad)
-                    #endif
-                        .accessibilityIdentifier("build_legacy_repeat_v")
-                }
+                AccessibleLabeledTextField(
+                    "Repeat V",
+                    text: $repeatV,
+                    prompt: "1.00",
+                    accessibilityIdentifier: "build_legacy_repeat_v"
+                )
+                .textFieldStyle(.roundedBorder)
+                #if os(iOS)
+                    .keyboardType(.decimalPad)
+                #endif
 
                 Button("Blank") {
                     legacyTextureUuidText = TextureEntry.blankId.uuidString.lowercased()
@@ -716,21 +714,24 @@ struct BuildStudioSheetView: View {
                     systemImage: isExpanded ? "chevron.up" : "chevron.down"
                 )
                 .linkpointFont(.caption)
-                .frame(minHeight: 36)
+                .linkpointTouchTarget()
             }
             .buttonStyle(.plain)
             .foregroundStyle(Color.accentColor)
             .accessibilityIdentifier("\(slot.accessibilityIdentifier)_manual_toggle")
 
             if isExpanded || pbrSlotErrors[slot] != nil {
-                HStack(spacing: 8) {
-                    TextField("\(slot.label) Texture UUID", text: draftBinding)
-                        .textFieldStyle(.roundedBorder)
-                        .autocorrectionDisabled(true)
+                HStack(alignment: .bottom, spacing: 8) {
+                    AccessibleLabeledTextField(
+                        "\(slot.label) Texture UUID",
+                        text: draftBinding,
+                        accessibilityIdentifier: "\(slot.accessibilityIdentifier)_uuid"
+                    )
+                    .textFieldStyle(.roundedBorder)
+                    .autocorrectionDisabled(true)
                     #if os(iOS)
                         .textInputAutocapitalization(.never)
                     #endif
-                        .accessibilityIdentifier("\(slot.accessibilityIdentifier)_uuid")
 
                     Button("Set") {
                         let raw = draftBinding.wrappedValue
@@ -846,7 +847,7 @@ struct BuildStudioSheetView: View {
                             systemImage: manualExpanded.wrappedValue ? "chevron.up" : "chevron.down"
                         )
                         .linkpointFont(.caption)
-                        .frame(minHeight: 36)
+                        .linkpointTouchTarget()
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(Color.accentColor)
@@ -862,20 +863,22 @@ struct BuildStudioSheetView: View {
             }
 
             if manualExpanded.wrappedValue || errorText != nil {
-                TextField(fieldLabel, text: Binding(
-                    get: { uuidText.wrappedValue },
-                    set: {
-                        uuidText.wrappedValue = $0.trimmingCharacters(in: .whitespacesAndNewlines)
-                        onUuidEdited()
-                    }
-                ))
+                AccessibleLabeledTextField(
+                    fieldLabel,
+                    text: Binding(
+                        get: { uuidText.wrappedValue },
+                        set: {
+                            uuidText.wrappedValue = $0.trimmingCharacters(in: .whitespacesAndNewlines)
+                            onUuidEdited()
+                        }
+                    ),
+                    accessibilityIdentifier: fieldIdentifier
+                )
                 .textFieldStyle(.roundedBorder)
                 .autocorrectionDisabled(true)
                 #if os(iOS)
                     .textInputAutocapitalization(.never)
                 #endif
-                    .accessibilityLabel(fieldLabel)
-                    .accessibilityIdentifier(fieldIdentifier)
 
                 if let errorText {
                     Text(errorText)

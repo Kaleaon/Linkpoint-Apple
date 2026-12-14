@@ -158,6 +158,7 @@ struct InventoryTexturePreviewView: View {
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
+                            .linkpointTouchTarget()
                             .tint(abs(displayZoom - preset) < 0.25 ? .accentColor : .secondary)
                             .accessibilityIdentifier("texture_preview_zoom_\(Int(preset))x")
                         }
@@ -169,6 +170,7 @@ struct InventoryTexturePreviewView: View {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
+                        .linkpointTouchTarget()
                         .tint(showCheckerboard ? .accentColor : .secondary)
                         .accessibilityIdentifier("texture_preview_checkerboard_toggle")
                     }
@@ -196,6 +198,7 @@ struct InventoryTexturePreviewView: View {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
+                        .linkpointTouchTarget()
                         .accessibilityIdentifier("texture_preview_copy_uuid")
                     }
                 }
@@ -295,10 +298,13 @@ struct NotecardEditorView: View {
         NavigationStack {
             VStack(spacing: 8) {
                 if mode.isCreate {
-                    TextField(L10n.Shell.Inventory.notecardTitle.key, text: $title)
-                        .textFieldStyle(.roundedBorder)
-                        .disabled(saving)
-                        .accessibilityIdentifier("notecard_editor_title_input")
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Inventory.notecardTitle.key,
+                        text: $title,
+                        accessibilityIdentifier: "notecard_editor_title_input"
+                    )
+                    .textFieldStyle(.roundedBorder)
+                    .disabled(saving)
                 }
                 TextEditor(text: $bodyText)
                     .frame(minHeight: 180)

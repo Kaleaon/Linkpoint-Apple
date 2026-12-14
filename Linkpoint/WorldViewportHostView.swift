@@ -338,11 +338,14 @@
         @EnvironmentObject private var clientAoStore: ClientAoStore
         @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
         @Environment(\.scenePhase) private var scenePhase
+        @Environment(\.openWorldAreaSearch) private var openWorldAreaSearch
+        @Environment(\.onWorldZenModeChanged) private var onWorldZenModeChanged
 
         @StateObject private var controller = WorldViewportHostController()
         @State private var showingGesturesSheet = false
         @State private var showingCameraSheet = false
         @State private var showingDiagnosticsSheet = false
+        @State private var showingAreaSearchSheet = false
         @State private var buildStudioTarget: BuildStudioTarget?
         @State private var showingSnapshotPreviewSheet = false
         @State private var capturedSnapshotImage: UIImage?
@@ -352,6 +355,7 @@
 
         var onOpenGraphicsSettings: () -> Void = {}
         var onOpenVoiceControls: (() -> Void)?
+        var onOpenAreaSearch: (() -> Void)?
         var onZenModeChanged: ((Bool) -> Void)?
         var bottomClearance: CGFloat = WorldDrawerGeometry.bottomClearanceWithoutChatBar
 
@@ -377,13 +381,16 @@
                 )
                 syncEepConnectionState()
                 onZenModeChanged?(controller.cockpit.zenMode)
+                onWorldZenModeChanged?(controller.cockpit.zenMode)
             }
             .onDisappear {
                 onZenModeChanged?(false)
+                onWorldZenModeChanged?(false)
                 controller.detach()
             }
             .onChange(of: controller.cockpit.zenMode) { _, isZen in
                 onZenModeChanged?(isZen)
+                onWorldZenModeChanged?(isZen)
             }
             .onChange(of: lifecycleStore.state) { _, _ in
                 syncEepConnectionState()
@@ -453,6 +460,10 @@
             }
             .sheet(isPresented: $showingDiagnosticsSheet) {
                 DiagnosticsSummaryView(regionName: activeRegionName)
+            }
+            .sheet(isPresented: $showingAreaSearchSheet) {
+                DockedAreaSearchPanelHost()
+                    .linkpointScreenSurface()
             }
             .sheet(item: $buildStudioTarget) { target in
                 BuildStudioSheetView(target: target)
@@ -758,7 +769,15 @@
                         initialFaceIndex: -1
                     )
                 }
-            case .search, .quickTouch, .rlva:
+            case .search:
+                if let onOpenAreaSearch {
+                    onOpenAreaSearch()
+                } else if let openWorldAreaSearch {
+                    openWorldAreaSearch()
+                } else {
+                    showingAreaSearchSheet = true
+                }
+            case .quickTouch, .rlva:
                 break
             }
         }
