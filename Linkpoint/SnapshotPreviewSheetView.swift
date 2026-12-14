@@ -464,10 +464,10 @@
                 }
                 .aspectRatio(16.0 / 9.0, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(
+                .overlay {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
-                )
+                }
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("snapshot_preview_frame")
 

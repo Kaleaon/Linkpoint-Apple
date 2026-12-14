@@ -451,7 +451,8 @@ struct EepEditorDrawerView: View {
                         sessionState.draft.saveTarget = target
                     }
                 )
-                .frame(maxWidth: .infinity, minHeight: 40)
+                .frame(maxWidth: .infinity)
+                .linkpointTouchTarget()
             }
         }
 

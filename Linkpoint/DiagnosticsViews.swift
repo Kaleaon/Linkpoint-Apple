@@ -22,6 +22,7 @@ struct BugReportsView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.openURL) private var openURL
+    @Environment(\.locale) private var locale
     @State private var manualTitle = ""
     @State private var manualDetail = ""
     @State private var manualSentMessage: String?
@@ -102,6 +103,11 @@ struct BugReportsView: View {
                                     lifecycleStore.reopenCrashPrompt(reportId: report.id)
                                 }
                                 .frame(minHeight: 44)
+                                .linkpointEntityActionLabel(
+                                    action: L10n.Shell.Common.details.localized(in: locale),
+                                    entity: report.title,
+                                    fallbackEntity: "crash report"
+                                )
                                 .accessibilityIdentifier("login_review_crash_button")
                             }
                         }

@@ -270,6 +270,7 @@ struct GraphicsSettingsView: View {
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
+                            .linkpointTouchTarget()
                             .tint(exactPreset == preset ? .accentColor : nil)
                             .accessibilityAddTraits(exactPreset == preset ? .isSelected : [])
                             .accessibilityIdentifier("settings_graphics_preset_\(preset.key)")

@@ -1036,10 +1036,12 @@ struct MoreHubView: View {
         }
         .buttonStyle(.plain)
         .background(
-            RoundedRectangle(cornerRadius: radius)
-                .fill(MoreHubStyle.profileSurface(chrome).color(theme.scheme))
+            MoreHubStyle.profileSurface(chrome).color(theme.scheme),
+            in: RoundedRectangle(cornerRadius: radius)
         )
-        .overlay(borderOverlay(layout: layout, radius: radius))
+        .overlay {
+            borderOverlay(layout: layout, radius: radius)
+        }
         .clipShape(RoundedRectangle(cornerRadius: radius))
         .accessibilityIdentifier("more_item_my_profile")
     }
@@ -1124,10 +1126,12 @@ struct MoreHubView: View {
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity)
         .background(
-            RoundedRectangle(cornerRadius: radius)
-                .fill(MoreHubStyle.tileSurface(chrome).color(theme.scheme))
+            MoreHubStyle.tileSurface(chrome).color(theme.scheme),
+            in: RoundedRectangle(cornerRadius: radius)
         )
-        .overlay(borderOverlay(layout: layout, radius: radius))
+        .overlay {
+            borderOverlay(layout: layout, radius: radius)
+        }
         .clipShape(RoundedRectangle(cornerRadius: radius))
         .accessibilityIdentifier(tile.testTag)
     }
@@ -1156,10 +1160,12 @@ struct MoreHubView: View {
                 }
             }
             .background(
-                RoundedRectangle(cornerRadius: radius)
-                    .fill(MoreHubStyle.sectionSurface(chrome).color(theme.scheme))
+                MoreHubStyle.sectionSurface(chrome).color(theme.scheme),
+                in: RoundedRectangle(cornerRadius: radius)
             )
-            .overlay(borderOverlay(layout: layout, radius: radius))
+            .overlay {
+                borderOverlay(layout: layout, radius: radius)
+            }
             .clipShape(RoundedRectangle(cornerRadius: radius))
         }
         .accessibilityIdentifier(
