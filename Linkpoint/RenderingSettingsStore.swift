@@ -594,7 +594,35 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     // MARK: - Streaming Cache
 
+    func ensureDownloadsCache(gridKey: String, name: String) -> DiskByteCache {
+        if let manager = cacheManager,
+           let account = cacheAccount,
+           account.gridKey == gridKey,
+           account.name == name {
+            return manager.downloads
+        }
+        loadCachePreferences(gridKey: gridKey, name: name)
+        if let manager = cacheManager {
+            return manager.downloads
+        }
+        let key = CacheDirectory.accountKey(gridKey: gridKey, name: name)
+        let root = CacheDirectory.rootURL(accountKey: key)
+        return DiskByteCache(
+            directory: root.appendingPathComponent(CacheBucket.downloads.dirName),
+            maxBytes: 0,
+            enabled: false
+        )
+    }
+
     func loadCachePreferences(gridKey: String, name: String) {
+        if let existing = cacheManager,
+           let account = cacheAccount,
+           account.gridKey == gridKey,
+           account.name == name {
+            _ = existing
+            refreshCacheOverview()
+            return
+        }
         let prefs = CachePreferences.load(gridKey: gridKey, name: name)
         cacheAccount = (gridKey: gridKey, name: name)
         cachePreferences = prefs
