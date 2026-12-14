@@ -30,10 +30,13 @@
 //   refresh (SessionBridge.refreshGroupChat), never on a timer;
 //   entries arriving between refreshes are recorded at the next one
 //   (the id watermark means none are lost, only delayed).
-// - The store is synchronous file I/O under one lock (Android's
-//   `lock` + Dispatchers.IO, in iOS form): the bridge calls it from
-//   the @MainActor refresh, the sheet loads it in .task. Files are
-//   capped at 4 MiB / 8,000 lines, so a load is a bounded read.
+// - The store runs all file I/O on a dedicated serial `.utility`
+//   `DispatchQueue` (`linkpoint.chatlog.io`, Android's `lock` +
+//   `Dispatchers.IO` in iOS form): the bridge enqueues appends
+//   asynchronously from `@MainActor` without blocking, the sheet
+//   awaits loads/clears off the main thread, and synchronous entry
+//   points route through `ioQueue.sync` for unit tests. Files are
+//   capped at 4 MiB / 8,000 lines, so reads remain bounded.
 //
 // Decisions (D340.x — see the cycle-340 LANDING-NOTE):
 // - D340.1 Codec, sanitizeKey, retention, channels/filter/export
@@ -82,7 +85,7 @@ struct ChatLogRecord: Equatable, Identifiable, Sendable {
 /// calls, no session needed, so the history sheet can load a past
 /// account's log after logout (the file keeps it; the bridge only
 /// appends while a session is live).
-struct ChatLogStore {
+struct ChatLogStore: Sendable {
     /// The "all channels" key, verbatim from Android.
     static let channelAll = "all"
     /// The local-chat channel key, verbatim from Android.
@@ -99,13 +102,22 @@ struct ChatLogStore {
     /// directory per account lives under it.
     let rootDir: URL
 
-    /// One lock per store instance for every file op (Android's
-    /// `synchronized(lock)`): the bridge appends from the @MainActor
-    /// refresh while the sheet may load from .task.
-    private let ioLock = NSLock()
+    /// Dedicated serial utility queue for every file operation
+    /// (Android's `lock` + `Dispatchers.IO` in iOS form): guarantees
+    /// strict FIFO ordering across appends, trims, reads, and clears
+    /// without blocking `@MainActor` or the cooperative thread pool.
+    private let ioQueue = DispatchQueue(label: "linkpoint.chatlog.io", qos: .utility)
 
-    init(rootDir: URL) {
+    /// Optional test hook invoked on `ioQueue` before each file op
+    /// with `(operationName, Thread.isMainThread)`.
+    private let onQueueOperation: (@Sendable (String, Bool) -> Void)?
+
+    init(
+        rootDir: URL,
+        onQueueOperation: (@Sendable (String, Bool) -> Void)? = nil
+    ) {
         self.rootDir = rootDir
+        self.onQueueOperation = onQueueOperation
     }
 
     /// The app's store: Application Support/linkpoint/chat_logs.
@@ -151,6 +163,77 @@ struct ChatLogStore {
     /// Per-record semantics are `append`'s; the oversize trim runs
     /// once at the end, not once per line.
     func appendBatch(accountKey: String, records: [ChatLogRecord]) {
+        guard !records.isEmpty else { return }
+        ioQueue.sync {
+            performAppendBatch(accountKey: accountKey, records: records)
+        }
+    }
+
+    /// Enqueue a batch append onto the serial utility queue without
+    /// blocking the caller. Preserves strict FIFO ordering with
+    /// subsequent `appendBatchAsync`, `loadAllAsync`, and `clearAsync`
+    /// calls.
+    func enqueueAppendBatch(accountKey: String, records: [ChatLogRecord]) {
+        guard !records.isEmpty else { return }
+        ioQueue.async {
+            performAppendBatch(accountKey: accountKey, records: records)
+        }
+    }
+
+    /// Append a batch asynchronously on the serial utility queue.
+    func appendBatchAsync(accountKey: String, records: [ChatLogRecord]) async {
+        guard !records.isEmpty else { return }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            ioQueue.async {
+                performAppendBatch(accountKey: accountKey, records: records)
+                continuation.resume()
+            }
+        }
+    }
+
+    /// Load every stored record for the account, in file order
+    /// (oldest first). A missing file is an empty log, never an
+    /// error; an unreadable file reads as empty (Android's
+    /// `getOrDefault(emptyList())`).
+    func loadAll(accountKey: String) -> [ChatLogRecord] {
+        ioQueue.sync {
+            performLoadAll(accountKey: accountKey)
+        }
+    }
+
+    /// Load every stored record asynchronously on the serial utility
+    /// queue.
+    func loadAllAsync(accountKey: String) async -> [ChatLogRecord] {
+        await withCheckedContinuation { (continuation: CheckedContinuation<[ChatLogRecord], Never>) in
+            ioQueue.async {
+                let records = performLoadAll(accountKey: accountKey)
+                continuation.resume(returning: records)
+            }
+        }
+    }
+
+    /// Delete the account's transcript file. A missing file is a
+    /// no-op (Android `clear`).
+    func clear(accountKey: String) {
+        ioQueue.sync {
+            performClear(accountKey: accountKey)
+        }
+    }
+
+    /// Delete the account's transcript file asynchronously on the
+    /// serial utility queue.
+    func clearAsync(accountKey: String) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            ioQueue.async {
+                performClear(accountKey: accountKey)
+                continuation.resume()
+            }
+        }
+    }
+
+    /// Queue-bound append implementation. Must execute on `ioQueue`.
+    private func performAppendBatch(accountKey: String, records: [ChatLogRecord]) {
+        onQueueOperation?("append", Thread.isMainThread)
         let lines = records.compactMap { record -> String? in
             let clean = record.message.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !clean.isEmpty else { return nil }
@@ -166,8 +249,6 @@ struct ChatLogStore {
         guard !lines.isEmpty else { return }
         let url = transcriptURL(accountKey: accountKey)
         let directory = transcriptDirectory(accountKey: accountKey)
-        ioLock.lock()
-        defer { ioLock.unlock() }
         do {
             try FileManager.default.createDirectory(
                 at: directory, withIntermediateDirectories: true
@@ -181,7 +262,7 @@ struct ChatLogStore {
             } else {
                 try text.write(to: url, atomically: true, encoding: .utf8)
             }
-            trimIfOversizedLocked(fileURL: url)
+            trimIfOversized(fileURL: url)
         } catch {
             // A failed append is silent by design (Android's
             // appendText throws the same way into the IO scope):
@@ -192,25 +273,19 @@ struct ChatLogStore {
         }
     }
 
-    /// Load every stored record for the account, in file order
-    /// (oldest first). A missing file is an empty log, never an
-    /// error; an unreadable file reads as empty (Android's
-    /// `getOrDefault(emptyList())`).
-    func loadAll(accountKey: String) -> [ChatLogRecord] {
+    /// Queue-bound full-file load implementation. Must execute on `ioQueue`.
+    private func performLoadAll(accountKey: String) -> [ChatLogRecord] {
+        onQueueOperation?("load", Thread.isMainThread)
         let url = transcriptURL(accountKey: accountKey)
         guard FileManager.default.fileExists(atPath: url.path) else { return [] }
-        ioLock.lock()
-        defer { ioLock.unlock() }
         guard let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
         return Self.linesOf(text).compactMap { Self.decodeRecord($0) }
     }
 
-    /// Delete the account's transcript file. A missing file is a
-    /// no-op (Android `clear`).
-    func clear(accountKey: String) {
+    /// Queue-bound delete implementation. Must execute on `ioQueue`.
+    private func performClear(accountKey: String) {
+        onQueueOperation?("clear", Thread.isMainThread)
         let url = transcriptURL(accountKey: accountKey)
-        ioLock.lock()
-        defer { ioLock.unlock() }
         if FileManager.default.fileExists(atPath: url.path) {
             try? FileManager.default.removeItem(at: url)
         }
@@ -226,8 +301,8 @@ struct ChatLogStore {
     }
 
     /// When the file passes 4 MiB, keep only the last 8,000 lines
-    /// (Android `trimIfOversized`). Caller holds `ioLock`.
-    private func trimIfOversizedLocked(fileURL: URL) {
+    /// (Android `trimIfOversized`). Must execute on `ioQueue`.
+    private func trimIfOversized(fileURL: URL) {
         guard let attrs = try? FileManager.default.attributesOfItem(atPath: fileURL.path),
               let size = attrs[.size] as? NSNumber,
               size.int64Value > Self.maxLogBytes,
