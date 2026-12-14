@@ -254,7 +254,7 @@ enum ConfirmDestructiveUndoPolicy {
         case .removeSavedAccount:
             return ConfirmDestructiveSpec(
                 title: "Remove Saved Account?",
-                message: "Removes \"\(name)\" (\(secondary)) and any Keystore-encrypted password stored on this device.",
+                message: "Removes the saved profile for \"\(name)\" (\(secondary)) from this device.",
                 confirmLabel: "Remove Account",
                 confirmAccessibilityId: "alt_remove_confirm"
             )

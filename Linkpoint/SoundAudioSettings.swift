@@ -33,13 +33,31 @@ struct SoundAudioSettings: Equatable {
     var voiceVolume: Float
     var parcelStreamVolume: Float
     var earsAtCamera: Bool
+    var parcelStreamEnabled: Bool
+
+    init(
+        mainMuted: Bool,
+        mainVolume: Float,
+        voiceVolume: Float,
+        parcelStreamVolume: Float,
+        earsAtCamera: Bool,
+        parcelStreamEnabled: Bool = true
+    ) {
+        self.mainMuted = mainMuted
+        self.mainVolume = mainVolume
+        self.voiceVolume = voiceVolume
+        self.parcelStreamVolume = parcelStreamVolume
+        self.earsAtCamera = earsAtCamera
+        self.parcelStreamEnabled = parcelStreamEnabled
+    }
 
     static let `default` = SoundAudioSettings(
         mainMuted: false,
         mainVolume: 1.0,
         voiceVolume: 1.0,
         parcelStreamVolume: 0.7,
-        earsAtCamera: true
+        earsAtCamera: true,
+        parcelStreamEnabled: true
     )
 
     func clamped() -> SoundAudioSettings {
@@ -48,7 +66,8 @@ struct SoundAudioSettings: Equatable {
             mainVolume: Self.clampUnit(mainVolume, fallback: Self.default.mainVolume),
             voiceVolume: Self.clampUnit(voiceVolume, fallback: Self.default.voiceVolume),
             parcelStreamVolume: Self.clampUnit(parcelStreamVolume, fallback: Self.default.parcelStreamVolume),
-            earsAtCamera: earsAtCamera
+            earsAtCamera: earsAtCamera,
+            parcelStreamEnabled: parcelStreamEnabled
         )
     }
 
@@ -89,6 +108,7 @@ enum SoundAudioSettingsStore {
         static let voiceVolume = "linkpoint.sound.voiceVolume"
         static let parcelStreamVolume = "linkpoint.sound.parcelStreamVolume"
         static let earsAtCamera = "linkpoint.sound.earsAtCamera"
+        static let parcelStreamEnabled = "linkpoint.sound.parcelStreamEnabled"
     }
 
     static func load(defaults: UserDefaults = .standard) -> SoundAudioSettings {
@@ -98,12 +118,14 @@ enum SoundAudioSettingsStore {
         let voiceVolume = defaults.object(forKey: Keys.voiceVolume) as? Float ?? def.voiceVolume
         let parcelStreamVolume = defaults.object(forKey: Keys.parcelStreamVolume) as? Float ?? def.parcelStreamVolume
         let earsAtCamera = defaults.object(forKey: Keys.earsAtCamera) as? Bool ?? def.earsAtCamera
+        let parcelStreamEnabled = defaults.object(forKey: Keys.parcelStreamEnabled) as? Bool ?? def.parcelStreamEnabled
         return SoundAudioSettings(
             mainMuted: mainMuted,
             mainVolume: mainVolume,
             voiceVolume: voiceVolume,
             parcelStreamVolume: parcelStreamVolume,
-            earsAtCamera: earsAtCamera
+            earsAtCamera: earsAtCamera,
+            parcelStreamEnabled: parcelStreamEnabled
         ).clamped()
     }
 
@@ -114,5 +136,6 @@ enum SoundAudioSettingsStore {
         defaults.set(clamped.voiceVolume, forKey: Keys.voiceVolume)
         defaults.set(clamped.parcelStreamVolume, forKey: Keys.parcelStreamVolume)
         defaults.set(clamped.earsAtCamera, forKey: Keys.earsAtCamera)
+        defaults.set(clamped.parcelStreamEnabled, forKey: Keys.parcelStreamEnabled)
     }
 }
