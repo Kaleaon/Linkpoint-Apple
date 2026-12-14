@@ -2,7 +2,7 @@
 # Run strict local CI parity checks mirroring .github/workflows/appetize.yml.
 #
 # Default checks (Linux and macOS):
-#   1. POSIX shell syntax validation (`sh -n`) for scripts/*.sh and .githooks/*
+#   1. Shebang-aware shell syntax validation (`bash -n` / `sh -n`) for scripts/*.sh and .githooks/*
 #   2. Whitespace and merge-conflict marker verification
 #   3. SwiftUI theme and typography guardrail (`python3 scripts/check-theme-typography.py`)
 #   4. Xcode project manifest parity (`python3 scripts/check-pbxproj-manifest.py`)
@@ -66,11 +66,28 @@ done
 
 cd "$REPO_ROOT"
 
-echo "== [1/6] Validating POSIX shell syntax (sh -n)"
+echo "== [1/6] Validating shell syntax (shebang-aware: bash -n / sh -n)"
 SCRIPT_COUNT=0
+BASH_COUNT=0
+SH_COUNT=0
 for script in scripts/*.sh .githooks/*; do
   if [ -f "$script" ]; then
-    sh -n "$script"
+    shebang=""
+    IFS= read -r shebang < "$script" || true
+    case "$shebang" in
+      '#!'*bash*)
+        if ! command -v bash >/dev/null 2>&1; then
+          echo "FAIL: 'bash' command not found in PATH (required to validate $script)." >&2
+          exit 1
+        fi
+        bash -n "$script"
+        BASH_COUNT=$((BASH_COUNT + 1))
+        ;;
+      *)
+        sh -n "$script"
+        SH_COUNT=$((SH_COUNT + 1))
+        ;;
+    esac
     SCRIPT_COUNT=$((SCRIPT_COUNT + 1))
   fi
 done
@@ -78,7 +95,7 @@ if [ "$SCRIPT_COUNT" -eq 0 ]; then
   echo "FAIL: no shell scripts or hooks found to validate." >&2
   exit 1
 fi
-echo "OK: $SCRIPT_COUNT shell script(s) and hook(s) passed sh -n."
+echo "OK: $SCRIPT_COUNT shell script(s) and hook(s) passed syntax checks ($SH_COUNT sh -n, $BASH_COUNT bash -n)."
 
 echo "== [2/6] Checking whitespace and merge-conflict markers"
 git diff --check

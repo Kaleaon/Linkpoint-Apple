@@ -1,6 +1,6 @@
 #!/bin/sh
-# Pre-push hook: run full local CI parity checks (`sh -n`, conflict-marker
-# checks, `python3 scripts/check-theme-typography.py`,
+# Pre-push hook: run full local CI parity checks (shebang-aware `bash -n` / `sh -n`,
+# conflict-marker checks, `python3 scripts/check-theme-typography.py`,
 # `python3 scripts/check-pbxproj-manifest.py`, `swift build`, and `swift test`)
 # matching .github/workflows/appetize.yml.
 set -eu

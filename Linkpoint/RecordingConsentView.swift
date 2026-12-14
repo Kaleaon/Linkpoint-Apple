@@ -84,7 +84,7 @@ struct RecordingConsentView: View {
         case .pushed:
             return "Saved for this account and sent to the session."
         case .pendingBase:
-            return "Saved for this account. The session flag is pushed at login once the core's recording-consent call lands (B8.17) — until then the stored value is what the next login will send."
+            return "Saved for this account. Your preference will be sent automatically at login once session sync is supported — until then, this stored choice is preserved."
         case .noSession:
             return "Saved for this account. There is no session right now — the stored value is pushed at the next login."
         }
