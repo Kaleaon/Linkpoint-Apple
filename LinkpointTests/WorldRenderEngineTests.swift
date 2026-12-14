@@ -707,4 +707,57 @@ final class WorldRenderEngineTests: XCTestCase {
         XCTAssertNotNil(offsetHit)
         XCTAssertNotEqual(offsetHit?.uv.x ?? 0.5, centerHit?.uv.x ?? 0.5)
     }
+
+    // MARK: - Live Session Server-Echo-Only Position Guard
+
+    func testLiveSceneSuppressesClientPositionSteppingWhilePreservingYawTurn() {
+        let engine = BaseWorldRenderEngine(backend: .metal)
+        let serverPos = SIMD3<Float>(140.0, 112.0, 28.5)
+        engine.syncLiveScene(WorldLiveSceneSnapshot(
+            isConnected: true,
+            prims: [],
+            wornHuds: [],
+            terrainHeights: [],
+            waterState: .default,
+            selfAvatarPosition: serverPos
+        ))
+        XCTAssertTrue(engine.hasLiveSceneSnapshot)
+        XCTAssertEqual(engine.avatarPosition, serverPos)
+
+        var coupledYaws: [Float] = []
+        engine.onCoupledAvatarYawChanged = { coupledYaws.append($0) }
+        let startYaw = engine.avatarYaw
+
+        let locomotion = MovementLocomotionState(
+            forward: 1,
+            strafe: 1,
+            up: 1,
+            turn: 1,
+            isFlying: true,
+            isRunning: true
+        )
+        engine.updateMovementStep(locomotion: locomotion, dt: 0.1)
+
+        // Position stays anchored to simulator echoes (no client-side prediction).
+        XCTAssertEqual(engine.avatarPosition, serverPos)
+        // Body yaw still turns client-side immediately.
+        XCTAssertEqual(engine.avatarYaw, CameraRigCouplingPolicy.wrapAngle(startYaw + 0.19), accuracy: 1e-4)
+        XCTAssertEqual(coupledYaws.count, 1)
+
+        // Disconnecting clears hasLiveSceneSnapshot and restores offline preview stepping.
+        engine.syncLiveScene(WorldLiveSceneSnapshot(
+            isConnected: false,
+            prims: [],
+            wornHuds: [],
+            terrainHeights: [],
+            waterState: .default
+        ))
+        XCTAssertFalse(engine.hasLiveSceneSnapshot)
+        let posBeforeOfflineStep = engine.avatarPosition
+        engine.updateMovementStep(
+            locomotion: MovementLocomotionState(forward: 1, strafe: 0, up: 0, turn: 0, isFlying: false, isRunning: false),
+            dt: 0.1
+        )
+        XCTAssertNotEqual(engine.avatarPosition, posBeforeOfflineStep)
+    }
 }
