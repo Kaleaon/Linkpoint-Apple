@@ -25,6 +25,14 @@ final class CommerceInventoryStore {
     /// (BF-83-1: AIS3 DELETE `category/{id}/children`, else UDP
     /// `PurgeInventoryDescendents`). Enables Empty Trash in `InventoryView`.
     let supportsPurgeInventoryFolder = true
+    /// `linkpoint-base` does not yet export notecard save/create upload verbs.
+    /// Gates notecard editing UI in `InventoryView` so unavailable edit flows
+    /// stay hidden.
+    let supportsNotecardEditing = false
+    /// `linkpoint-base` does not yet export task-inventory box unpacking verbs.
+    /// Gates Unpack Box UI in `InventoryView` so unavailable unpack flows stay
+    /// hidden.
+    let supportsBoxUnpacking = false
     /// `linkpoint-base` does not yet export `giveInventoryItem` (U-67).
     /// Gates live Give send in `InventoryView` so UI surfaces an honest
     /// capability notice instead of faking success.
