@@ -269,6 +269,7 @@ final class SessionLifecycleStore {
 
     private var criticalMessageSeenGridKey: String?
     private let defaults: UserDefaults
+    private let keychain: KeychainStore
 
     // Coordinator hooks (wired by SessionBridge)
     @ObservationIgnored var onLogoutRequested: (() -> Void)?
@@ -340,8 +341,9 @@ final class SessionLifecycleStore {
     let updates = AppUpdateController()
     let launchModals = LaunchModalCoordinator()
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, keychain: KeychainStore = .shared) {
         self.defaults = defaults
+        self.keychain = keychain
         let storedGridKey = defaults.string(forKey: Prefs.gridKey) ?? "agni"
         let migrated = Self.migratedGridKey(storedGridKey)
         self.lastGridKey = migrated
@@ -455,6 +457,11 @@ final class SessionLifecycleStore {
     func removeSavedAccount(_ profile: LoginProfile) {
         savedProfiles = removeLoginProfile(savedProfiles, name: profile.name, gridKey: profile.gridKey)
         LoginProfileStore.save(savedProfiles)
+        MfaHardeningPolicy.deleteMfaHash(
+            gridKey: profile.gridKey,
+            name: profile.name,
+            keychain: keychain
+        )
     }
 
     func switchToSavedAccount(_ profile: LoginProfile) {
