@@ -116,10 +116,16 @@ final class NativeAssetUploaderTests: XCTestCase {
     private func makeConnectedStore(
         capURL: String? = nil,
         folderTypeDefault: Int? = nil,
-        folderId: UUID? = nil
+        folderId: UUID? = nil,
+        endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly
     ) -> CommerceInventoryStore {
         let store = CommerceInventoryStore()
-        store.bindSession(gridKey: "agni", name: "Creator Resident", agentId: UUID())
+        store.bindSession(
+            gridKey: "agni",
+            name: "Creator Resident",
+            agentId: UUID(),
+            endpointSecurityPolicy: endpointSecurityPolicy
+        )
         if let capURL {
             store.applyCapabilities(["NewFileAgentInventory": capURL])
         }
@@ -460,7 +466,7 @@ final class NativeAssetUploaderTests: XCTestCase {
         let localUploader = "http://127.0.0.1:9000/cap/upload-1"
         let assetId = UUID()
         let itemId = UUID()
-        let store = makeConnectedStore(capURL: localCap)
+        let store = makeConnectedStore(capURL: localCap, endpointSecurityPolicy: .allowLocal)
         let session = makeMockSession()
 
         var step = 0
@@ -529,8 +535,9 @@ final class NativeAssetUploaderTests: XCTestCase {
             XCTFail("Unexpected error: \(error)")
         }
 
-        // 3. Invalid capability URL scheme
+        // 3. Invalid capability URL scheme (filtered out at capability ingestion)
         let badCapStore = makeConnectedStore(capURL: "ftp://bad.example.com/cap")
+        XCTAssertNil(badCapStore.uploadCapabilityUrl)
         do {
             _ = try await badCapStore.uploadAsset(
                 kind: .text,
@@ -539,9 +546,9 @@ final class NativeAssetUploaderTests: XCTestCase {
                 bytes: Data("Hi".utf8),
                 urlSession: session
             )
-            XCTFail("Expected invalidCapabilityURL")
+            XCTFail("Expected noUploadCapability")
         } catch let error as AssetUploadBridgeError {
-            XCTAssertEqual(error, .invalidCapabilityURL)
+            XCTAssertEqual(error, .noUploadCapability)
         } catch {
             XCTFail("Unexpected error: \(error)")
         }

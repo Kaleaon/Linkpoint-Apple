@@ -146,16 +146,22 @@ final class CommerceInventoryStore {
         self.aisLinkTransportOverride = aisLinkTransport
     }
 
-    /// Dedicated ephemeral URLSession for notecard fetches so bearer
+    /// Active grid `EndpointSecurityPolicy` enforced on capability URLs and
+    /// redirect-guarded ephemeral HTTP sessions.
+    private(set) var endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly
+
+    /// Dedicated ephemeral URLSession holder for notecard fetches so bearer
     /// `ViewerAsset` capability URLs and private notecard payloads stay
     /// out of `URLCache.shared` and persistent cookie storage. Reused
-    /// across fetches and invalidated on `deinit`.
-    @ObservationIgnored private let notecardSession: URLSession = NotecardFetchSession.makeSession()
+    /// across fetches and invalidated on grid switch, logout, and `deinit`.
+    @ObservationIgnored private let notecardSessionHolder = EndpointPolicySessionHolder(policy: .publicOnly)
 
-    /// Dedicated ephemeral URLSession for two-step `NewFileAgentInventory`
-    /// uploads so bearer capability URLs and asset bytes never enter
-    /// `URLCache.shared` or persistent cookie storage.
-    @ObservationIgnored private let assetUploadSession: URLSession = NotecardFetchSession.makeSession()
+    /// Dedicated ephemeral URLSession holder for `InventoryAPIv3` and
+    /// `NewFileAgentInventory` capability requests.
+    @ObservationIgnored private let capabilityHttpSessionHolder = EndpointPolicySessionHolder(policy: .publicOnly)
+
+    /// Optional test hook overriding the HTTP transport for `createInventoryLink`.
+    @ObservationIgnored var onPerformInventoryLinkRequest: ((URLRequest) async throws -> (Data, URLResponse))?
 
     /// Callback consulted before touching the network for texture preview
     /// fetches (wired by `SessionBridge` to `!socialChatStore.textModePreferences.noAssetFetch`).
@@ -169,22 +175,47 @@ final class CommerceInventoryStore {
         },
         isAssetFetchAllowed: { [weak self] in
             self?.isAssetFetchAllowedProvider?() ?? true
+        },
+        policyProvider: { [weak self] in
+            self?.endpointSecurityPolicy ?? .publicOnly
         }
     )
 
     /// Exposes the active notecard URLSession configuration for unit tests.
     var notecardSessionConfiguration: URLSessionConfiguration {
-        notecardSession.configuration
+        notecardSessionHolder.currentConfiguration
+    }
+
+    /// Exposes the active notecard URLSession delegate for unit tests.
+    var notecardSessionDelegate: URLSessionDelegate? {
+        notecardSessionHolder.currentSession.delegate
+    }
+
+    /// Exposes the active capability HTTP URLSession configuration for unit tests.
+    var capabilitySessionConfiguration: URLSessionConfiguration {
+        capabilityHttpSessionHolder.currentConfiguration
+    }
+
+    /// Exposes the active capability HTTP URLSession delegate for unit tests.
+    var capabilitySessionDelegate: URLSessionDelegate? {
+        capabilityHttpSessionHolder.currentSession.delegate
     }
 
     /// Exposes the active ephemeral asset-upload URLSession configuration for unit tests.
     var assetUploadSessionConfiguration: URLSessionConfiguration {
-        assetUploadSession.configuration
+        capabilityHttpSessionHolder.currentConfiguration
     }
 
-    deinit {
-        notecardSession.invalidateAndCancel()
-        assetUploadSession.invalidateAndCancel()
+    /// Updates the active grid `EndpointSecurityPolicy` and invalidates prior
+    /// sessions if the policy changed.
+    func updateEndpointSecurityPolicy(_ policy: EndpointSecurityPolicy) {
+        endpointSecurityPolicy = policy
+        notecardSessionHolder.updatePolicy(policy)
+        capabilityHttpSessionHolder.updatePolicy(policy)
+        textureFetchSource.updateEndpointSecurityPolicy(policy)
+        if !capabilities.isEmpty {
+            capabilities = policy.filterCapabilityUrls(capabilities)
+        }
     }
 
     // MARK: - Capabilities (Fed Reactively from session.capabilities StateFlow)
@@ -305,10 +336,19 @@ final class CommerceInventoryStore {
 
     // MARK: - Session Binding
 
-    func bindSession(gridKey: String, name: String, agentId: UUID?) {
+    func bindSession(
+        gridKey: String,
+        name: String,
+        agentId: UUID?,
+        endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly
+    ) {
         hasActiveSession = true
         selfId = agentId
         sessionLoginEpochSec = Int64(Date().timeIntervalSince1970)
+        self.endpointSecurityPolicy = endpointSecurityPolicy
+        notecardSessionHolder.resetAndInvalidate(policy: endpointSecurityPolicy)
+        capabilityHttpSessionHolder.resetAndInvalidate(policy: endpointSecurityPolicy)
+        textureFetchSource.invalidateSession(resettingPolicyTo: endpointSecurityPolicy)
         inventoryFavouritesAccount = (gridKey: gridKey, name: name)
         inventoryFavouriteIds = InventoryFavouritesStore.load(gridKey: gridKey, name: name)
         rlvaRestrictions.clearAll()
@@ -355,7 +395,7 @@ final class CommerceInventoryStore {
     }
 
     func applyCapabilities(_ caps: [String: String]) {
-        capabilities = caps
+        capabilities = endpointSecurityPolicy.filterCapabilityUrls(caps)
     }
 
     // MARK: - L$ Payments
@@ -1130,11 +1170,15 @@ final class CommerceInventoryStore {
             completion(nil, InventoryBridgeError.noViewerAssetCap)
             return
         }
+        guard (try? endpointSecurityPolicy.validateUrl(capUrl)) != nil else {
+            completion(nil, InventoryBridgeError.badCapUrl)
+            return
+        }
         guard let handler = onFetchNotecardText else {
             completion(nil, InventoryBridgeError.noSession)
             return
         }
-        handler(assetId, capUrl, notecardSession, completion)
+        handler(assetId, capUrl, notecardSessionHolder.currentSession, completion)
     }
 
     // MARK: - Asset Upload (Two-Step NewFileAgentInventory HTTP LLSD)
@@ -1166,10 +1210,10 @@ final class CommerceInventoryStore {
         guard let capUrlString = uploadCapabilityUrl, !capUrlString.isEmpty else {
             throw AssetUploadBridgeError.noUploadCapability
         }
-        guard let capURL = URL(string: capUrlString),
+        guard let capURL = try? endpointSecurityPolicy.validateUrl(capUrlString),
               SnapshotLlsdCodec.isAllowedUploadURL(
                   capURL,
-                  allowInsecureLocalHttp: capURL.scheme?.lowercased() == "http"
+                  allowInsecureLocalHttp: endpointSecurityPolicy.allowsLocal && capURL.scheme?.lowercased() == "http"
               ) else {
             throw AssetUploadBridgeError.invalidCapabilityURL
         }
@@ -1193,14 +1237,18 @@ final class CommerceInventoryStore {
         httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Accept")
         httpRequest.httpBody = body
 
-        let session = urlSession ?? assetUploadSession
-        let (data, response) = try await session.data(for: httpRequest)
+        let (data, response): (Data, URLResponse)
+        if let urlSession {
+            (data, response) = try await urlSession.data(for: httpRequest)
+        } else {
+            (data, response) = try await capabilityHttpSessionHolder.data(for: httpRequest)
+        }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200 ... 299).contains(status) else {
             throw AssetUploadBridgeError.httpStatus(status)
         }
 
-        let allowLocalHttp = capURL.scheme?.lowercased() == "http"
+        let allowLocalHttp = endpointSecurityPolicy.allowsLocal && capURL.scheme?.lowercased() == "http"
         let parsed = try mapSnapshotUploadError {
             try SnapshotLlsdCodec.parseQuoteResponse(
                 data,
@@ -1232,25 +1280,31 @@ final class CommerceInventoryStore {
         guard !payload.isEmpty else {
             throw AssetUploadBridgeError.emptyPayload
         }
-        let allowLocalHttp = uploadCapabilityUrl
+        let allowLocalHttp = endpointSecurityPolicy.allowsLocal
+            && uploadCapabilityUrl
             .flatMap(URL.init(string:))?
             .scheme?
             .lowercased() == "http"
-        guard SnapshotLlsdCodec.isAllowedUploadURL(
-            quote.uploaderURL,
-            allowInsecureLocalHttp: allowLocalHttp
-        ) else {
+        guard let validatedUploaderURL = try? endpointSecurityPolicy.validateUrl(quote.uploaderURL.absoluteString),
+              SnapshotLlsdCodec.isAllowedUploadURL(
+                  validatedUploaderURL,
+                  allowInsecureLocalHttp: allowLocalHttp
+              ) else {
             throw AssetUploadBridgeError.invalidUploaderURL
         }
 
-        var httpRequest = NotecardFetchSession.makeRequest(url: quote.uploaderURL)
+        var httpRequest = NotecardFetchSession.makeRequest(url: validatedUploaderURL)
         httpRequest.httpMethod = "POST"
         httpRequest.setValue(SnapshotLlsdCodec.octetStreamContentType, forHTTPHeaderField: "Content-Type")
         httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Accept")
         httpRequest.httpBody = payload
 
-        let session = urlSession ?? assetUploadSession
-        let (data, response) = try await session.data(for: httpRequest)
+        let (data, response): (Data, URLResponse)
+        if let urlSession {
+            (data, response) = try await urlSession.data(for: httpRequest)
+        } else {
+            (data, response) = try await capabilityHttpSessionHolder.data(for: httpRequest)
+        }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200 ... 299).contains(status) else {
             throw AssetUploadBridgeError.httpStatus(status)
@@ -1320,7 +1374,7 @@ final class CommerceInventoryStore {
         guard let capUrlString = uploadCapabilityUrl, !capUrlString.isEmpty else {
             throw SnapshotUploadError.missingUploadCapability
         }
-        guard let capURL = URL(string: capUrlString) else {
+        guard let capURL = try? endpointSecurityPolicy.validateUrl(capUrlString) else {
             throw SnapshotUploadError.invalidCapabilityURL
         }
         let photoAlbumFolderId = uploadFolderId(forTypeDefault: quoteRequest.typeDefaultFolder)
@@ -1335,13 +1389,17 @@ final class CommerceInventoryStore {
         httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Accept")
         httpRequest.httpBody = body
 
-        let session = urlSession ?? assetUploadSession
-        let (data, response) = try await session.data(for: httpRequest)
+        let (data, response): (Data, URLResponse)
+        if let urlSession {
+            (data, response) = try await urlSession.data(for: httpRequest)
+        } else {
+            (data, response) = try await capabilityHttpSessionHolder.data(for: httpRequest)
+        }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200 ... 299).contains(status) else {
             throw SnapshotUploadError.httpStatus(status)
         }
-        let allowLocalHttp = capURL.scheme?.lowercased() == "http"
+        let allowLocalHttp = endpointSecurityPolicy.allowsLocal && capURL.scheme?.lowercased() == "http"
         return try SnapshotLlsdCodec.parseQuoteResponse(
             data,
             allowInsecureLocalHttp: allowLocalHttp
@@ -1360,17 +1418,24 @@ final class CommerceInventoryStore {
         guard hasActiveSession else {
             throw SnapshotUploadError.notConnected
         }
+        guard let validatedURL = try? endpointSecurityPolicy.validateUrl(uploaderURL.absoluteString) else {
+            throw SnapshotUploadError.invalidCapabilityURL
+        }
         guard SnapshotCaptureLogic.isValidJ2kPayload(bytes: j2kBytes, width: width, height: height) else {
             throw SnapshotUploadError.invalidJ2kPayload
         }
-        var httpRequest = NotecardFetchSession.makeRequest(url: uploaderURL)
+        var httpRequest = NotecardFetchSession.makeRequest(url: validatedURL)
         httpRequest.httpMethod = "POST"
         httpRequest.setValue(SnapshotLlsdCodec.octetStreamContentType, forHTTPHeaderField: "Content-Type")
         httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Accept")
         httpRequest.httpBody = j2kBytes
 
-        let session = urlSession ?? assetUploadSession
-        let (data, response) = try await session.data(for: httpRequest)
+        let (data, response): (Data, URLResponse)
+        if let urlSession {
+            (data, response) = try await urlSession.data(for: httpRequest)
+        } else {
+            (data, response) = try await capabilityHttpSessionHolder.data(for: httpRequest)
+        }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200 ... 299).contains(status) else {
             throw SnapshotUploadError.httpStatus(status)
@@ -1924,6 +1989,10 @@ final class CommerceInventoryStore {
         inventoryFavouriteIds = []
         unpackProgress = .idle
         textureFetchSource.clearAll()
+        endpointSecurityPolicy = .publicOnly
+        notecardSessionHolder.resetAndInvalidate(policy: .publicOnly)
+        capabilityHttpSessionHolder.resetAndInvalidate(policy: .publicOnly)
+        textureFetchSource.invalidateSession(resettingPolicyTo: .publicOnly)
     }
 }
 
@@ -2075,7 +2144,8 @@ extension CommerceInventoryStore: WearablesTransport {
         description: String
     ) async -> UUID {
         guard hasActiveSession,
-              let cap = inventoryApiV3CapUrl else {
+              let cap = inventoryApiV3CapUrl,
+              (try? endpointSecurityPolicy.validateUrl(cap)) != nil else {
             let outcome = AgentWearablesCofSyncPolicy.createLinkOutcome(
                 aisSucceeded: false, aisIdExtracted: false,
                 udpSent: false, returnedIdParses: false
@@ -2084,7 +2154,8 @@ extension CommerceInventoryStore: WearablesTransport {
         }
 
         let trimmedCap = cap.hasSuffix("/") ? String(cap.dropLast()) : cap
-        guard let url = URL(string: "\(trimmedCap)/category/\(folderId.uuidString.lowercased())") else {
+        let targetUrlString = "\(trimmedCap)/category/\(folderId.uuidString.lowercased())"
+        guard let url = try? endpointSecurityPolicy.validateUrl(targetUrlString) else {
             return UUID()
         }
 
@@ -2101,7 +2172,7 @@ extension CommerceInventoryStore: WearablesTransport {
             return UUID()
         }
 
-        var request = URLRequest(url: url)
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         request.httpMethod = "POST"
         request.setValue("application/llsd+json", forHTTPHeaderField: "Content-Type")
         request.httpBody = body
@@ -2151,7 +2222,7 @@ extension CommerceInventoryStore: WearablesTransport {
 
         let trimmedCap = cap.hasSuffix("/") ? String(cap.dropLast()) : cap
         let urlString = trimmedCap + AisBatchCofSyncPolicy.categoryPath(folderId: folderIdStr)
-        guard let url = URL(string: urlString) else {
+        guard let url = try? endpointSecurityPolicy.validateUrl(urlString) else {
             return Array(repeating: nil, count: requests.count)
         }
 
@@ -2180,7 +2251,7 @@ extension CommerceInventoryStore: WearablesTransport {
                 continue
             }
 
-            var request = URLRequest(url: url)
+            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
             request.httpMethod = "POST"
             request.setValue("application/llsd+json", forHTTPHeaderField: "Content-Type")
             request.httpBody = body
@@ -2266,7 +2337,12 @@ extension CommerceInventoryStore: WearablesTransport {
             let (data, response) = try await override.send(request)
             return (data, response.statusCode)
         }
-        let (data, response) = try await URLSession.shared.data(for: request)
+        if let transport = onPerformInventoryLinkRequest {
+            let (data, response) = try await transport(request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            return (data, status)
+        }
+        let (data, response) = try await capabilityHttpSessionHolder.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         return (data, status)
     }

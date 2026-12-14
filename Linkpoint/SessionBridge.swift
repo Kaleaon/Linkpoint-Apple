@@ -253,6 +253,17 @@ final class SessionBridge {
         )
     }
 
+    static func endpointSecurityPolicy(for grid: linkpoint_base.Grid) -> EndpointSecurityPolicy {
+        let builtInPublicKeys: Set<String> = ["agni", "aditi", "osgrid", "kitely"]
+        let isCustom = !builtInPublicKeys.contains(grid.key) && grid.key != LocalRegion.gridKey
+        return EndpointSecurityPolicy.policyForGrid(
+            key: grid.key,
+            localKey: LocalRegion.gridKey,
+            isCustom: isCustom,
+            loginUrl: grid.loginUrl
+        )
+    }
+
     static var viewerVersion: String { SessionLifecycleStore.viewerVersion }
 
     // MARK: - Thin Forwarding Accessors (baseline app-host test compatibility)
@@ -1098,15 +1109,18 @@ final class SessionBridge {
                 Task { @MainActor in completion(createdUUID, error) }
             }
         }
-        commerceInventoryStore.onFetchNotecardText = { assetId, capUrl, notecardSession, completion in
-            guard var components = URLComponents(string: capUrl) else {
+        commerceInventoryStore.onFetchNotecardText = { [weak self] assetId, capUrl, notecardSession, completion in
+            let policy = self?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly
+            guard (try? policy.validateUrl(capUrl)) != nil,
+                  var components = URLComponents(string: capUrl) else {
                 completion(nil, InventoryBridgeError.badCapUrl)
                 return
             }
             var items = components.queryItems ?? []
             items.append(URLQueryItem(name: "notecard_id", value: assetId.uuidString.lowercased()))
             components.queryItems = items
-            guard let url = components.url else {
+            guard let url = components.url,
+                  (try? policy.validateUrl(url.absoluteString)) != nil else {
                 completion(nil, InventoryBridgeError.badCapUrl)
                 return
             }
@@ -1952,6 +1966,13 @@ final class SessionBridge {
         flowSubscriptions.cancelAll()
         clearCoreCaches()
 
+        // Compute and propagate the active grid's EndpointSecurityPolicy BEFORE
+        // subscribing to StateFlows so early capability emissions are filtered.
+        let gridPolicy = Self.endpointSecurityPolicy(for: grid)
+        lifecycleStore.updateEndpointSecurityPolicy(allowsLocal: gridPolicy.allowsLocal)
+        teleportStore.updateEndpointSecurityPolicy(gridPolicy)
+        commerceInventoryStore.updateEndpointSecurityPolicy(gridPolicy)
+
         // CRITICAL (Requirement 4): subscribe ALL Kotlin StateFlow & SharedFlow
         // collectors — especially `session.voice.events` (replay = 0) — BEFORE
         // `session.connect(result:)` so zero early emissions can be lost.
@@ -2011,14 +2032,23 @@ final class SessionBridge {
                     self.renderingSettingsStore.bindSession(gridKey: grid.key, name: name)
                     self.cameraDirectorStore.bindSession(gridKey: grid.key, name: name)
                     self.voiceStore.bindSession(gridKey: grid.key, name: name)
-                    self.teleportStore.bindSession(gridKey: grid.key, name: name)
+                    self.teleportStore.bindSession(
+                        gridKey: grid.key,
+                        name: name,
+                        endpointSecurityPolicy: gridPolicy
+                    )
                     self.socialChatStore.bindSession(
                         gridKey: grid.key,
                         name: name,
                         agentId: result.agentId,
                         displayName: result.fullName
                     )
-                    self.commerceInventoryStore.bindSession(gridKey: grid.key, name: name, agentId: agentUuid)
+                    self.commerceInventoryStore.bindSession(
+                        gridKey: grid.key,
+                        name: name,
+                        agentId: agentUuid,
+                        endpointSecurityPolicy: gridPolicy
+                    )
 
                     self.lifecycleStore.restoreNotificationsForAgent(agentId: result.agentId)
                     self.lifecycleStore.updateState(.connected(ConnectedSession(
