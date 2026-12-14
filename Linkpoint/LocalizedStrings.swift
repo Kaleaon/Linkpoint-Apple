@@ -237,11 +237,16 @@ public enum LocalizedStrings {
 
     public enum Login {
         public static let addCustomGrid = L10nKey(rawValue: "login.add_custom_grid")
+        public static let allowInsecureHttp = L10nKey(rawValue: "login.allow_insecure_http")
         public static let avatarName = L10nKey(rawValue: "login.avatar_name")
         public static let avatarNameExample = L10nKey(rawValue: "login.avatar_name_example")
         public static let cancelAddingGrid = L10nKey(rawValue: "login.cancel_adding_grid")
+        public static let deleteCustomGrid = L10nKey(rawValue: "login.delete_custom_grid")
         public static let gridName = L10nKey(rawValue: "login.grid_name")
         public static let gridNamePlaceholder = L10nKey(rawValue: "login.grid_name_placeholder")
+        public static let insecureHttpConfirm = L10nKey(rawValue: "login.insecure_http.confirm")
+        public static let insecureHttpMessage = L10nKey(rawValue: "login.insecure_http.message")
+        public static let insecureHttpTitle = L10nKey(rawValue: "login.insecure_http.title")
         public static let loginUri = L10nKey(rawValue: "login.login_uri")
         public static let loginUriPlaceholder = L10nKey(rawValue: "login.login_uri_placeholder")
         public static let openSettings = L10nKey(rawValue: "login.open_settings")
@@ -252,7 +257,7 @@ public enum LocalizedStrings {
         public static let savedProfile = L10nKey(rawValue: "login.saved_profile")
         public static let selectSavedProfile = L10nKey(rawValue: "login.select_saved_profile")
         public static let toggleLogoAnimation = L10nKey(rawValue: "login.toggle_logo_animation")
-        public static let allKeys: [L10nKey] = [addCustomGrid, avatarName, avatarNameExample, cancelAddingGrid, gridName, gridNamePlaceholder, loginUri, loginUriPlaceholder, openSettings, password, removeProfile, saveCustomGrid, saveProfile, savedProfile, selectSavedProfile, toggleLogoAnimation]
+        public static let allKeys: [L10nKey] = [addCustomGrid, allowInsecureHttp, avatarName, avatarNameExample, cancelAddingGrid, deleteCustomGrid, gridName, gridNamePlaceholder, insecureHttpConfirm, insecureHttpMessage, insecureHttpTitle, loginUri, loginUriPlaceholder, openSettings, password, removeProfile, saveCustomGrid, saveProfile, savedProfile, selectSavedProfile, toggleLogoAnimation]
     }
 
     public enum Map {
