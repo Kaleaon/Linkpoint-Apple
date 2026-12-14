@@ -507,6 +507,7 @@ struct InventoryView: View {
                 bodyText: notecardBody,
                 loading: notecardLoading,
                 error: notecardError,
+                canEdit: commerceInventoryStore.hasUpdateNotecardCapability,
                 onRetry: { notecardReloadNonce += 1 },
                 onEdit: {
                     let currentBody = notecardBody ?? ""
@@ -717,6 +718,7 @@ struct InventoryView: View {
         if isDeepSearching {
             HStack(spacing: 10) {
                 ProgressView()
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(
                         L10n.Shell.InventoryExt.searchingUnloadedProgress.formatted(
@@ -730,7 +732,19 @@ struct InventoryView: View {
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     if deepSearchTotal > 0 {
-                        ProgressView(value: Double(deepSearchCompleted), total: Double(max(deepSearchTotal, 1)))
+                        AccessibleDeterminateProgressView(
+                            label: L10n.Shell.InventoryExt.searchingUnloadedFolders.localized(in: locale),
+                            value: Double(deepSearchCompleted),
+                            total: Double(max(deepSearchTotal, 1)),
+                            valueText: L10n.Shell.InventoryExt.searchingUnloadedFoldersValue.formatted(
+                                in: locale,
+                                [
+                                    "completed": "\(deepSearchCompleted)",
+                                    "total": "\(max(deepSearchTotal, deepSearchCompleted))",
+                                ]
+                            ),
+                            announce: true
+                        )
                     }
                 }
                 Spacer()
@@ -743,6 +757,11 @@ struct InventoryView: View {
                 .accessibilityIdentifier("inventory_deep_search_cancel")
             }
             .padding(.horizontal, 16)
+            .linkpointPoliteStatus(
+                deepSearchTotal == 0
+                    ? L10n.Shell.InventoryExt.searchingUnloadedFolders.localized(in: locale)
+                    : nil
+            )
         } else if unloadedCount > 0 {
             let unloadedLabel = unloadedCount == 1
                 ? L10n.Shell.InventoryExt.searchUnloadedOne.localized(in: locale)
@@ -1635,6 +1654,7 @@ private struct InventoryActionSheetView: View {
                             } label: {
                                 Label(L10n.Shell.Inventory.editNotecard.key, systemImage: "square.and.pencil")
                             }
+                            .disabled(!commerceInventoryStore.hasUpdateNotecardCapability)
                             .accessibilityIdentifier("inventory_sheet_edit_notecard")
                         case InventoryActionLogic.assetGesture:
                             Button {
@@ -1685,7 +1705,8 @@ private struct InventoryActionSheetView: View {
                             }
                             .accessibilityIdentifier("inventory_sheet_rez_in_world")
                         }
-                        if item.assetType == InventoryActionLogic.assetObject {
+                        if item.assetType == InventoryActionLogic.assetObject,
+                           commerceInventoryStore.supportsQuickUnpack {
                             Button {
                                 onUnpackBox(item)
                             } label: {
@@ -1971,6 +1992,7 @@ private struct InventoryNotecardReaderView: View {
     let bodyText: String?
     let loading: Bool
     let error: String?
+    let canEdit: Bool
     let onRetry: () -> Void
     let onEdit: () -> Void
     let onOpenSlurl: (SlurlDestination) -> Void
@@ -2036,6 +2058,7 @@ private struct InventoryNotecardReaderView: View {
                 if !loading {
                     ToolbarItem(placement: .primaryAction) {
                         Button(L10n.Shell.Common.edit.key) { onEdit() }
+                            .disabled(!canEdit)
                             .accessibilityIdentifier("inventory_notecard_edit_button")
                     }
                 }

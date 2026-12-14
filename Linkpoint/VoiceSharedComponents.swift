@@ -237,8 +237,14 @@ struct VoiceParticipantRowView: View {
             }
 
             // Speaking level meter
-            ProgressView(value: Double(min(max(row.level, 0), 1)))
-                .tint(row.speaking ? Color.green : Color.secondary)
+            AccessibleDeterminateProgressView(
+                label: "Speaking level for \(row.displayName)",
+                value: Double(min(max(row.level, 0), 1)),
+                total: 1.0,
+                valueText: "\(row.levelPercent)%",
+                announce: false
+            )
+            .tint(row.speaking ? Color.green : Color.secondary)
 
             // Per-speaker volume slider (server-side gain map, 0%–200%)
             AccessibleLabeledSlider(

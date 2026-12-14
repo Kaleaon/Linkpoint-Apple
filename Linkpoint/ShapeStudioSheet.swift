@@ -38,6 +38,7 @@ struct SsaAppearanceSyncBannerView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("ssa_sync_status_banner")
+        .linkpointPoliteStatus(statusMessage)
     }
 
     @ViewBuilder
@@ -45,7 +46,7 @@ struct SsaAppearanceSyncBannerView: View {
         switch state {
         case .uploading, .baking:
             ProgressView()
-                .accessibilityLabel(L10n.Shell.ShapeStudio.syncingAppearanceA11y.key)
+                .accessibilityHidden(true)
         case .succeeded:
             Image(systemName: "checkmark.circle.fill")
                 .foregroundStyle(Color.green)
@@ -391,12 +392,10 @@ struct ShapeStudioSheet: View {
 
             if isLoadingAsset {
                 Section {
-                    HStack(spacing: 10) {
-                        ProgressView()
-                        Text(L10n.Shell.ShapeStudio.loadingWornShape.key)
-                            .linkpointFont(.subheadline)
-                            .foregroundStyle(Color.secondary)
-                    }
+                    AccessibleLoadingRow(
+                        L10n.Shell.ShapeStudio.loadingWornShape.localized(in: locale),
+                        font: .subheadline
+                    )
                     .frame(minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
                 }
             }
