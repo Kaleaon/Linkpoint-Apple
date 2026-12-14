@@ -235,7 +235,10 @@ final class SessionBridge {
             if let matched = CustomGridStore.record(forLoginURL: normalizedUrl) {
                 return linkpoint_base.Grid(key: matched.key, label: matched.label, loginUrl: matched.loginUrl)
             }
-            let label = CustomGridRecord.derivedLabel(fromLoginURL: normalizedUrl)
+            let trimmedLabel = profile.customGridLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+            let label = trimmedLabel.isEmpty
+                ? CustomGridRecord.derivedLabel(fromLoginURL: normalizedUrl)
+                : trimmedLabel
             return linkpoint_base.Grid(key: profile.gridKey, label: label, loginUrl: normalizedUrl)
         }
         return builtInGrids[0]
@@ -1901,8 +1904,14 @@ final class SessionBridge {
             deleteMfaHash(gridKey: grid.key, name: name)
         }
         let origin = Self.gridOrigin(for: grid)
-        let customUrl = (origin == .custom || CustomGridRecord.isCustomGridKey(grid.key)) ? grid.loginUrl : ""
-        lifecycleStore.persistLoginSuccessPrefs(gridKey: grid.key, name: name, start: start, customUrl: customUrl)
+        let isCustomGrid = origin == .custom || CustomGridRecord.isCustomGridKey(grid.key)
+        lifecycleStore.persistLoginSuccessPrefs(
+            gridKey: grid.key,
+            name: name,
+            start: start,
+            customUrl: isCustomGrid ? grid.loginUrl : "",
+            customGridLabel: isCustomGrid ? grid.label : ""
+        )
 
         let sessionHttp = makeSessionHttpClient(grid: grid, name: name)
         let session = ViewerSession(

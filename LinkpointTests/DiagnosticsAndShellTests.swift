@@ -1724,6 +1724,34 @@ final class DiagnosticsAndShellTests: XCTestCase {
         // VoiceOver polite announcements for ToS toggle changes.
         XCTAssertTrue(LoginGatingPolicy.tosAnnouncement(accepted: true, gridLabel: "Second Life").contains("accepted"))
         XCTAssertTrue(LoginGatingPolicy.tosAnnouncement(accepted: false, gridLabel: "Second Life").contains("disabled"))
+
+        // Invalid custom start URL disables login and returns plain-language guidance.
+        let invalidCustomStartInput = LoginFormValidator.Input(
+            isWorking: false,
+            avatarName: "Ada Resident",
+            password: "secret",
+            tosAccepted: true,
+            customStartMode: true,
+            customStartInput: "not://valid/slurl",
+            selectedDestination: nil
+        )
+        XCTAssertFalse(LoginGatingPolicy.canSubmit(invalidCustomStartInput))
+        let customStartReason = LoginGatingPolicy.disabledReason(for: invalidCustomStartInput)
+        XCTAssertNotNil(customStartReason)
+        XCTAssertTrue(customStartReason?.localizedCaseInsensitiveContains("custom start") == true)
+
+        let validDest = SlurlParser.parse("Ahern/128/128/30")
+        let validCustomStartInput = LoginFormValidator.Input(
+            isWorking: false,
+            avatarName: "Ada Resident",
+            password: "secret",
+            tosAccepted: true,
+            customStartMode: true,
+            customStartInput: "Ahern/128/128/30",
+            selectedDestination: validDest
+        )
+        XCTAssertTrue(LoginGatingPolicy.canSubmit(validCustomStartInput))
+        XCTAssertNil(LoginGatingPolicy.disabledReason(for: validCustomStartInput))
     }
 
     func testManagedWebSheetStateTransitionsAndErrorClearing() {
