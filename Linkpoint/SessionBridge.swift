@@ -1259,7 +1259,10 @@ final class SessionBridge {
             let request = NotecardFetchSession.makeRequest(url: url)
             Task {
                 do {
-                    let (data, response) = try await notecardSession.data(for: request)
+                    let (data, response) = try await notecardSession.boundedData(
+                        for: request,
+                        maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+                    )
                     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                     guard (200 ..< 300).contains(status) else {
                         await MainActor.run { completion(nil, InventoryBridgeError.notecardFetchFailed(status)) }

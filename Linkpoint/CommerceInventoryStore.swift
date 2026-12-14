@@ -1373,9 +1373,15 @@ final class CommerceInventoryStore {
 
         let (data, response): (Data, URLResponse)
         if let urlSession {
-            (data, response) = try await urlSession.data(for: httpRequest)
+            (data, response) = try await urlSession.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
         } else {
-            (data, response) = try await capabilityHttpSessionHolder.data(for: httpRequest)
+            (data, response) = try await capabilityHttpSessionHolder.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200 ... 299).contains(status) else {
@@ -1435,9 +1441,15 @@ final class CommerceInventoryStore {
 
         let (data, response): (Data, URLResponse)
         if let urlSession {
-            (data, response) = try await urlSession.data(for: httpRequest)
+            (data, response) = try await urlSession.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
         } else {
-            (data, response) = try await capabilityHttpSessionHolder.data(for: httpRequest)
+            (data, response) = try await capabilityHttpSessionHolder.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200 ... 299).contains(status) else {
@@ -1577,9 +1589,15 @@ final class CommerceInventoryStore {
 
         let (data, response): (Data, URLResponse)
         if let urlSession {
-            (data, response) = try await urlSession.data(for: httpRequest)
+            (data, response) = try await urlSession.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
         } else {
-            (data, response) = try await capabilityHttpSessionHolder.data(for: httpRequest)
+            (data, response) = try await capabilityHttpSessionHolder.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200 ... 299).contains(status) else {
@@ -1618,9 +1636,15 @@ final class CommerceInventoryStore {
 
         let (data, response): (Data, URLResponse)
         if let urlSession {
-            (data, response) = try await urlSession.data(for: httpRequest)
+            (data, response) = try await urlSession.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
         } else {
-            (data, response) = try await capabilityHttpSessionHolder.data(for: httpRequest)
+            (data, response) = try await capabilityHttpSessionHolder.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200 ... 299).contains(status) else {
@@ -2552,7 +2576,10 @@ extension CommerceInventoryStore: WearablesTransport {
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             return (data, status)
         }
-        let (data, response) = try await capabilityHttpSessionHolder.data(for: request)
+        let (data, response) = try await capabilityHttpSessionHolder.boundedData(
+            for: request,
+            maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+        )
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         return (data, status)
     }
