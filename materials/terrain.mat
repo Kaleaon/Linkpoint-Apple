@@ -26,7 +26,11 @@ material {
         { type : float3, name : uLightPos },
         { type : float3, name : uLightColor },
         { type : float3, name : uAmbientColor },
-        { type : float,  name : uTileScale }
+        { type : float,  name : uTileScale },
+        { type : float,  name : uProjShadow },
+        { type : float,  name : uUseProjShadowMap },
+        { type : mat4,   name : uProjLightSpaceMatrix },
+        { type : sampler2d, name : uProjShadowMap }
     ],
     requires : [ uv0, tangents ]
 }
@@ -57,7 +61,34 @@ fragment {
         vec3 normal = normalize(variable_worldNrm.xyz);
         vec3 lightDir = normalize(materialParams.uLightPos - variable_worldPos.xyz);
         float diff = max(dot(normal, lightDir), 0.0);
-        vec3 light = pow(min(materialParams.uAmbientColor + diff * materialParams.uLightColor, vec3(1.0)), vec3(1.0 / 2.2));
+        // Projector shadow-map factor (mirror cycle 576, Android PR #582):
+        // dedicated 512x512 reversed-Z depth map, 2x2 PCF; uProjShadow is
+        // the fallback when the shadow map is disabled, and an unbound
+        // (zero/negative) fallback means unshadowed, never black terrain.
+        float projShadow = materialParams.uProjShadow > 0.0
+            ? clamp(materialParams.uProjShadow, 0.0, 1.0) : 1.0;
+        if (materialParams.uUseProjShadowMap > 0.5) {
+            vec4 projClip = materialParams.uProjLightSpaceMatrix * vec4(variable_worldPos.xyz, 1.0);
+            if (projClip.w > 0.0) {
+                vec3 projNdc = projClip.xyz / projClip.w;
+                vec2 projShadowUv = uvToRenderTargetUV(projNdc.xy * 0.5 + vec2(0.5));
+                if (all(greaterThanEqual(projShadowUv, vec2(0.0)))
+                        && all(lessThanEqual(projShadowUv, vec2(1.0)))
+                        && projNdc.z >= 0.0 && projNdc.z <= 1.0) {
+                    float projBias = max(0.005 * (1.0 - diff), 0.001)
+                        * clamp(projNdc.z, 0.0, 1.0);
+                    float projRefDepth = projNdc.z + projBias;
+                    vec2 projTexel = vec2(1.0 / 512.0);
+                    float projPcf = 0.0;
+                    projPcf += step(texture(materialParams_uProjShadowMap, projShadowUv + vec2(-0.5, -0.5) * projTexel).r, projRefDepth);
+                    projPcf += step(texture(materialParams_uProjShadowMap, projShadowUv + vec2( 0.5, -0.5) * projTexel).r, projRefDepth);
+                    projPcf += step(texture(materialParams_uProjShadowMap, projShadowUv + vec2(-0.5,  0.5) * projTexel).r, projRefDepth);
+                    projPcf += step(texture(materialParams_uProjShadowMap, projShadowUv + vec2( 0.5,  0.5) * projTexel).r, projRefDepth);
+                    projShadow = projPcf * 0.25;
+                }
+            }
+        }
+        vec3 light = pow(min(materialParams.uAmbientColor + diff * projShadow * materialParams.uLightColor, vec3(1.0)), vec3(1.0 / 2.2));
         material.baseColor = vec4(albedo * light, 1.0);
     }
 }

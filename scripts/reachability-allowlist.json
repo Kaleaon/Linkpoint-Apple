@@ -333,6 +333,10 @@
       "owner_wave": "wave-3-rendering",
       "dependency": "Sub-chunk E rendering verification contract"
     },
+    "Linkpoint/TerrainProjectorShadowPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "dependency": "Terrain registration/per-frame guarded projector shadow-map bind, Metal terrain.filamat rebuild and base shadow texture/matrix feed consume terrain projector shadow policy (cycle 576)"
+    },
     "Linkpoint/TextureCompressionPolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "dependency": "Filament Metal ASTC/ETC2 hardware texture compression pipeline"
