@@ -241,6 +241,7 @@ struct ChatLogHistoryView: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
+            .linkpointTouchTarget()
             .disabled(cachedFilteredChronological.isEmpty)
             .accessibilityIdentifier("chat_logs_save_button")
             .accessibilityLabel("Save logs as text file")
@@ -252,12 +253,14 @@ struct ChatLogHistoryView: View {
             )
             .buttonStyle(.bordered)
             .controlSize(.small)
+            .linkpointTouchTarget()
             .disabled(cachedFilteredChronological.isEmpty)
             .accessibilityIdentifier("chat_logs_share_button")
             .accessibilityLabel("Share chat logs")
             Button(L10n.Common.clear.key, role: .destructive) { confirmClear = true }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
+                .linkpointTouchTarget()
                 .disabled(allRecords.isEmpty)
                 .accessibilityIdentifier("chat_logs_clear_button")
                 .accessibilityLabel("Clear chat logs")
@@ -293,6 +296,7 @@ struct ChatLogHistoryView: View {
                     Button(label) { selectedChannel = channel.key }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
+                        .linkpointTouchTarget()
                         .tint(selectedChannel == channel.key ? .accentColor : .secondary)
                         .accessibilityIdentifier("chat_logs_filter_\(channel.key)")
                 }
@@ -303,12 +307,8 @@ struct ChatLogHistoryView: View {
     @ViewBuilder
     private var transcriptList: some View {
         if loading {
-            HStack {
-                Spacer()
-                ProgressView("Loading chat logs…")
-                Spacer()
-            }
-            .frame(maxHeight: .infinity)
+            AccessibleLoadingStateView("Loading chat logs…")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if cachedFilteredNewestFirst.isEmpty {
             Text(allRecords.isEmpty
                 ? "No saved chat transcripts yet for this account."

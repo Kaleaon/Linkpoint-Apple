@@ -228,4 +228,402 @@ final class InventoryActionsAndBulkTests: XCTestCase {
         XCTAssertEqual(Set(remaining), [childFolderId, trashedFolderId, unloadedFolderId])
         XCTAssertGreaterThan(InventoryDeepSearchLogic.maxConcurrentFetches, 0)
     }
+
+    // MARK: - Current Outfit / Trash guards (Android PR #609, cycle 579)
+
+    private func makeCofSnapshot() -> InventorySnapshot {
+        let cofId = UUID(uuidString: "10000000-0000-4000-8000-000000000046")!
+        let cofSubId = UUID(uuidString: "10000000-0000-4000-8000-000000000146")!
+        var folders = makeSnapshot().folders
+        folders[cofId] = InventoryFolderInfo(
+            id: cofId, parentId: rootId, name: "Current Outfit",
+            typeDefault: 46, version: 1
+        )
+        folders[cofSubId] = InventoryFolderInfo(
+            id: cofSubId, parentId: cofId, name: "Nested COF",
+            typeDefault: -1, version: 1
+        )
+        var items = makeSnapshot().items
+        items[cofId] = [InventoryItemInfo(
+            id: UUID(uuidString: "20000000-0000-4000-8000-000000000091")!,
+            parentId: cofId, name: "Red Shirt", assetType: 24,
+            description: "", assetId: shirtId
+        )]
+        items[cofSubId] = [InventoryItemInfo(
+            id: UUID(uuidString: "20000000-0000-4000-8000-000000000092")!,
+            parentId: cofSubId, name: "Nested Jacket",
+            assetType: InventoryActionLogic.assetClothing,
+            description: "", assetId: UUID()
+        )]
+        items[userFolderId] = (items[userFolderId] ?? []) + [
+            InventoryItemInfo(
+                id: UUID(uuidString: "20000000-0000-4000-8000-000000000093")!,
+                parentId: userFolderId, name: "Discarded Link",
+                assetType: 24, description: "", assetId: trashedItemId
+            ),
+        ]
+        return InventorySnapshot(
+            rootId: rootId, folders: folders, items: items,
+            loaded: [rootId, userFolderId, trashId, cofId, cofSubId]
+        )
+    }
+
+    func testCurrentOutfitSubtreeHelpersAndMoveTargets() {
+        let snap = makeCofSnapshot()
+        let cofId = snap.currentOutfitFolderId()!
+        let cofSubId = snap.children(of: cofId).first!.id
+        XCTAssertTrue(snap.isCurrentOutfitFolder(cofId))
+        XCTAssertTrue(snap.isCurrentOutfitFolder(cofSubId))
+        XCTAssertFalse(snap.isCurrentOutfitFolder(userFolderId))
+        XCTAssertTrue(snap.isItemInCurrentOutfit(snap.items[cofId]!.first!))
+        XCTAssertTrue(snap.isItemInCurrentOutfit(snap.items[cofSubId]!.first!))
+        XCTAssertFalse(snap.isItemInCurrentOutfit(
+            snap.items[userFolderId]!.first { $0.id == shirtId }!
+        ))
+        let targets = Set(snap.eligibleMoveTargets().map(\.id))
+        XCTAssertFalse(targets.contains(cofId))
+        XCTAssertFalse(targets.contains(cofSubId))
+        XCTAssertFalse(targets.contains(trashId))
+        XCTAssertTrue(targets.contains(userFolderId))
+    }
+
+    func testCurrentOutfitCapabilitiesBlockRawMutationsKeepUse() {
+        let snap = makeCofSnapshot()
+        let cofId = snap.currentOutfitFolderId()!
+        let cofSub = snap.children(of: cofId).first!
+        for folder in [snap.folders[cofId]!, cofSub] {
+            let caps = InventoryActionLogic.capabilitiesFor(
+                state: snap, target: .folder(folder)
+            )
+            XCTAssertFalse(caps.canCreateSubfolder)
+            XCTAssertFalse(caps.canRename)
+            XCTAssertFalse(caps.canMove)
+            XCTAssertFalse(caps.canMoveToTrash)
+            XCTAssertFalse(caps.canDeletePermanentlyWithConfirm)
+            XCTAssertTrue(InventoryActionLogic.isProtectedForBulkDelete(
+                state: snap, folder: folder
+            ))
+        }
+        let cofItem = snap.items[cofSub.id]!.first!
+        let caps = InventoryActionLogic.capabilitiesFor(
+            state: snap, target: .item(cofItem)
+        )
+        XCTAssertFalse(caps.canCreateSubfolder)
+        XCTAssertFalse(caps.canRename)
+        XCTAssertFalse(caps.canMove)
+        XCTAssertFalse(caps.canMoveToTrash)
+        XCTAssertFalse(caps.canDeletePermanentlyWithConfirm)
+        // Take-off/detach use stays available for worn items.
+        XCTAssertTrue(caps.canWearOrAttach)
+        let share = InventorySharingPolicy.capabilities(
+            state: snap, target: .item(cofItem)
+        )
+        XCTAssertFalse(share.canShare)
+        XCTAssertTrue(share.canViewProperties)
+    }
+
+    func testTrashedAndResolvedTrashItemsLoseUseActions() {
+        let snap = makeCofSnapshot()
+        let trashed = snap.items[trashId]!.first!
+        let caps = InventoryActionLogic.capabilitiesFor(
+            state: snap, target: .item(trashed)
+        )
+        XCTAssertFalse(caps.canWearOrAttach)
+        XCTAssertFalse(caps.canRezInWorld)
+        XCTAssertFalse(caps.canMoveToTrash)
+        // A link outside Trash whose target is trashed also
+        // loses use actions (PR #609 resolvedInTrash).
+        let link = snap.items[userFolderId]!.first {
+            $0.name == "Discarded Link"
+        }!
+        let linkCaps = InventoryActionLogic.capabilitiesFor(
+            state: snap, target: .item(link)
+        )
+        XCTAssertFalse(linkCaps.canWearOrAttach)
+        XCTAssertFalse(linkCaps.canRezInWorld)
+        // Normal item keeps use actions.
+        let shirt = snap.items[userFolderId]!.first { $0.id == shirtId }!
+        XCTAssertTrue(InventoryActionLogic.capabilitiesFor(
+            state: snap, target: .item(shirt)
+        ).canWearOrAttach)
+    }
+
+    func testGuardVerdictsWearSyncAndChromeGates() {
+        let snap = makeCofSnapshot()
+        let cofId = snap.currentOutfitFolderId()!
+        let cofSubId = snap.children(of: cofId).first!.id
+        XCTAssertNotNil(InventoryActionLogic.currentOutfitFolderGuardReason(
+            state: snap, folderId: cofSubId
+        ))
+        XCTAssertNil(InventoryActionLogic.currentOutfitFolderGuardReason(
+            state: snap, folderId: userFolderId
+        ))
+        XCTAssertNotNil(InventoryActionLogic.currentOutfitFolderGuardReason(
+            state: snap, folderId: UUID()
+        ))
+        XCTAssertNotNil(InventoryActionLogic.createFolderGuardReason(
+            state: snap, parentId: cofId
+        ))
+        XCTAssertEqual(
+            InventoryActionLogic.wearOutfitFolderRejection(
+                state: snap, folderId: cofId
+            ),
+            "Current Outfit cannot be worn as an outfit folder."
+        )
+        XCTAssertEqual(
+            InventoryActionLogic.wearOutfitFolderRejection(
+                state: snap, folderId: trashedFolderId
+            ),
+            "Restore this folder from Trash before wearing it as an outfit."
+        )
+        XCTAssertNil(InventoryActionLogic.wearOutfitFolderRejection(
+            state: snap, folderId: userFolderId
+        ))
+        XCTAssertNil(InventoryActionLogic.effectiveBaseOutfitFolderId(
+            state: snap, baseOutfitFolderId: cofId, cofId: cofId
+        ))
+        XCTAssertNil(InventoryActionLogic.effectiveBaseOutfitFolderId(
+            state: snap, baseOutfitFolderId: cofSubId, cofId: cofId
+        ))
+        XCTAssertEqual(
+            InventoryActionLogic.effectiveBaseOutfitFolderId(
+                state: snap, baseOutfitFolderId: userFolderId, cofId: cofId
+            ),
+            userFolderId
+        )
+        XCTAssertFalse(InventoryActionLogic.canShowCreationControls(
+            state: snap, currentFolderId: cofId,
+            isGlobalSearch: false, isRecentView: false
+        ))
+        XCTAssertFalse(InventoryActionLogic.canShowCreationControls(
+            state: snap, currentFolderId: trashId,
+            isGlobalSearch: false, isRecentView: false
+        ))
+        XCTAssertTrue(InventoryActionLogic.canShowCreationControls(
+            state: snap, currentFolderId: userFolderId,
+            isGlobalSearch: false, isRecentView: false
+        ))
+        XCTAssertFalse(InventoryActionLogic.canShowOutfitBanner(
+            state: snap, currentFolderId: cofSubId, wearableCount: 2
+        ))
+        XCTAssertTrue(InventoryActionLogic.canShowOutfitBanner(
+            state: snap, currentFolderId: userFolderId, wearableCount: 2
+        ))
+        XCTAssertFalse(InventoryActionLogic.canShowOutfitBanner(
+            state: snap, currentFolderId: userFolderId, wearableCount: 0
+        ))
+    }
+
+    func testBulkSelectionExcludesCurrentOutfit() {
+        let snap = makeCofSnapshot()
+        let cofId = snap.currentOutfitFolderId()!
+        let cofSubId = snap.children(of: cofId).first!.id
+        let cofItemId = snap.items[cofSubId]!.first!.id
+        var sel = InventoryBulkSelection()
+        XCTAssertFalse(sel.canSelectFolder(cofSubId, in: snap))
+        XCTAssertFalse(sel.toggleFolder(cofSubId, in: snap))
+        sel.selectedFolderIds = [cofSubId, userFolderId]
+        sel.selectedItemIds = [cofItemId, shirtId]
+        sel.prune(against: snap)
+        XCTAssertEqual(sel.selectedFolderIds, [userFolderId])
+        XCTAssertEqual(sel.selectedItemIds, [shirtId])
+        let only = InventoryBulkSelection(
+            selectedFolderIds: [cofSubId], selectedItemIds: [cofItemId]
+        )
+        XCTAssertTrue(only.resolvedTargets(in: snap).isEmpty)
+        XCTAssertFalse(only.canMoveToTrash(in: snap))
+        XCTAssertFalse(only.canDeletePermanently(in: snap))
+    }
+
+    // MARK: - Bounded concurrent bulk mutations
+
+    private struct MockMutationError: LocalizedError, Sendable {
+        let message: String
+        var errorDescription: String? { message }
+    }
+
+    private actor ConcurrencyTracker {
+        private(set) var current = 0
+        private(set) var peak = 0
+        private(set) var completedIds: [UUID] = []
+
+        func begin() {
+            current += 1
+            if current > peak {
+                peak = current
+            }
+        }
+
+        func end(id: UUID) {
+            current -= 1
+            completedIds.append(id)
+        }
+    }
+
+    private func makeMockTargets(count: Int) -> [InventoryTarget] {
+        (0 ..< count).map { idx in
+            let item = InventoryItemInfo(
+                id: UUID(),
+                parentId: userFolderId,
+                name: String(format: "Item %02d", idx),
+                assetType: InventoryActionLogic.assetObject,
+                description: "",
+                assetId: UUID()
+            )
+            return .item(item)
+        }
+    }
+
+    func testBulkMutationEmptyTargetsReturnsImmediately() async {
+        let tracker = ConcurrencyTracker()
+        let failures = await InventoryBulkMutationLogic.run(targets: []) { target in
+            await tracker.begin()
+            await tracker.end(id: target.id)
+            return nil
+        }
+
+        XCTAssertTrue(failures.isEmpty)
+        let completed = await tracker.completedIds
+        XCTAssertTrue(completed.isEmpty)
+        XCTAssertNil(
+            InventoryBulkMutationLogic.formatErrorSummary(
+                actionLabel: "delete",
+                totalCount: 0,
+                failures: failures
+            )
+        )
+    }
+
+    func testBulkMutationBoundsPeakConcurrency() async {
+        let targets = makeMockTargets(count: 16)
+        let tracker = ConcurrencyTracker()
+
+        let failures = await InventoryBulkMutationLogic.run(targets: targets) { target in
+            await tracker.begin()
+            try? await Task.sleep(nanoseconds: 25_000_000)
+            await tracker.end(id: target.id)
+            return nil
+        }
+
+        let peak = await tracker.peak
+        let completed = await tracker.completedIds
+        XCTAssertTrue(failures.isEmpty)
+        XCTAssertEqual(completed.count, targets.count)
+        XCTAssertEqual(Set(completed), Set(targets.map(\.id)))
+        XCTAssertGreaterThanOrEqual(peak, 2)
+        XCTAssertLessThanOrEqual(peak, InventoryBulkMutationLogic.maxConcurrentMutations)
+    }
+
+    func testBulkMutationClampsNonPositiveMaxConcurrentToOne() async {
+        let targets = makeMockTargets(count: 4)
+        let tracker = ConcurrencyTracker()
+
+        let failures = await InventoryBulkMutationLogic.run(
+            targets: targets,
+            maxConcurrent: 0
+        ) { target in
+            await tracker.begin()
+            try? await Task.sleep(nanoseconds: 10_000_000)
+            await tracker.end(id: target.id)
+            return nil
+        }
+
+        let peak = await tracker.peak
+        let completed = await tracker.completedIds
+        XCTAssertTrue(failures.isEmpty)
+        XCTAssertEqual(completed.count, targets.count)
+        XCTAssertEqual(peak, 1)
+    }
+
+    func testBulkMutationPartialFailuresDoNotShortCircuitAndPreserveOrder() async {
+        let targets = makeMockTargets(count: 8)
+        let failingIndices: [Int: UInt64] = [
+            1: 60_000_000, // slower than later failures so completion order is reversed
+            3: 40_000_000,
+            5: 20_000_000,
+            7: 5_000_000,
+        ]
+        let indexById = Dictionary(uniqueKeysWithValues: targets.enumerated().map { ($1.id, $0) })
+        let tracker = ConcurrencyTracker()
+
+        let failures = await InventoryBulkMutationLogic.run(targets: targets) { target in
+            await tracker.begin()
+            let idx = indexById[target.id] ?? -1
+            if let delay = failingIndices[idx] {
+                try? await Task.sleep(nanoseconds: delay)
+                await tracker.end(id: target.id)
+                return MockMutationError(message: "err-\(idx)")
+            }
+            try? await Task.sleep(nanoseconds: 10_000_000)
+            await tracker.end(id: target.id)
+            return nil
+        }
+
+        let completed = await tracker.completedIds
+        XCTAssertEqual(completed.count, targets.count)
+        XCTAssertEqual(failures.map(\.index), [1, 3, 5, 7])
+        XCTAssertEqual(
+            failures.map(\.targetName),
+            ["Item 01", "Item 03", "Item 05", "Item 07"]
+        )
+
+        let summary = InventoryBulkMutationLogic.formatErrorSummary(
+            actionLabel: "delete",
+            totalCount: targets.count,
+            failures: failures
+        )
+        XCTAssertEqual(
+            summary,
+            "Failed to delete 4/8: Item 01: err-1; Item 03: err-3; Item 05: err-5 (+1 more)"
+        )
+
+        // Formatting <= 3 failures omits the (+N more) suffix and sorts unsorted inputs.
+        let smallSummary = InventoryBulkMutationLogic.formatErrorSummary(
+            actionLabel: "move",
+            totalCount: 5,
+            failures: [failures[1], failures[0]]
+        )
+        XCTAssertEqual(
+            smallSummary,
+            "Failed to move 2/5: Item 01: err-1; Item 03: err-3"
+        )
+    }
+
+    func testBulkMutationSynchronousCallbackResumesContinuationOnce() async {
+        let targets = makeMockTargets(count: 6)
+        let failures = await InventoryBulkMutationLogic.run(targets: targets) { _ in
+            await withCheckedContinuation { continuation in
+                Task { @MainActor in
+                    let completion: (Error?) -> Void = { err in
+                        continuation.resume(returning: err)
+                    }
+                    completion(MockMutationError(message: "no active session"))
+                }
+            }
+        }
+
+        XCTAssertEqual(failures.count, targets.count)
+        XCTAssertEqual(failures.map(\.index), Array(0 ..< targets.count))
+    }
+
+    func testBulkMutation24TargetsConcurrentBeatsSequentialLatency() async {
+        let targetCount = 24
+        let perTargetDelayNs: UInt64 = 35_000_000 // 35 ms -> 840 ms sequential, ~210 ms at 4x concurrency
+        let targets = makeMockTargets(count: targetCount)
+
+        let start = Date()
+        let failures = await InventoryBulkMutationLogic.run(targets: targets) { _ in
+            try? await Task.sleep(nanoseconds: perTargetDelayNs)
+            return nil
+        }
+        let elapsed = Date().timeIntervalSince(start)
+
+        let sequentialDuration = Double(targetCount) * (Double(perTargetDelayNs) / 1_000_000_000.0)
+        XCTAssertTrue(failures.isEmpty)
+        XCTAssertLessThan(
+            elapsed,
+            sequentialDuration * 0.7,
+            "Expected concurrent bulk mutation (\(elapsed)s) to finish well under sequential latency (\(sequentialDuration)s)"
+        )
+    }
 }
