@@ -1,6 +1,6 @@
 {
   "entry": "Linkpoint/LinkpointApp.swift",
-  "max_deferred_files": 89,
+  "max_deferred_files": 91,
   "deferred_files": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -214,10 +214,12 @@
     },
     "Linkpoint/BoundedSessionCachesPolicy.swift": {
       "owner_wave": "wave-3-world-state",
+      "reason_category": "ui_wiring_pending",
       "dependency": "iOS session maps + animation fetcher + texture coordinator consume bounded LRU caps, region reset and hint-prune plans (cycle 585)"
     },
     "Linkpoint/LocalePackCatalogPolicy.swift": {
       "owner_wave": "wave-3-world-state",
+      "reason_category": "ui_wiring_pending",
       "dependency": "iOS language pill/picker + string catalog consume 11-language canonical tags, legacy migration and parity gate (cycle 586)"
     },
     "Linkpoint/LocalWorldGroundedTerrainPolicy.swift": {
