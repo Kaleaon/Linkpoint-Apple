@@ -37,6 +37,8 @@ struct AssetUploadView: View {
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.locale) private var locale
 
+    let initialFolderId: UUID?
+
     @State private var kind: UploadAssetKind = .mesh
     @State private var fileName: String?
     @State private var rawBytes: Data?
@@ -49,7 +51,6 @@ struct AssetUploadView: View {
     @State private var permCopy: Bool = true
     @State private var permTransfer: Bool = true
     @State private var useCurrentFolder: Bool = true
-    @State private var initialFolderId: UUID?
     @State private var uploading: Bool = false
     @State private var statusNotice: String?
     @State private var errorText: String?
@@ -80,6 +81,31 @@ struct AssetUploadView: View {
             bytes: rawBytes,
             inspection: inspection
         )
+    }
+
+    init(initialFolderId: UUID? = nil) {
+        self.initialFolderId = initialFolderId
+    }
+
+    private var currentMeshInspection: AssetInspection.Mesh? {
+        if case let .mesh(mesh) = inspection {
+            return mesh
+        }
+        return nil
+    }
+
+    private var resolvedCurrentFolderId: UUID? {
+        AssetUploadLogic.resolveUploadFolderId(
+            useCurrentFolder: useCurrentFolder,
+            initialFolderId: initialFolderId,
+            currentInventoryFolderId: commerceInventoryStore.currentInventoryFolderId,
+            rootFolderId: commerceInventoryStore.inventorySnapshot.rootId
+        )
+    }
+
+    private var resolvedCurrentFolderName: String? {
+        guard let folderId = resolvedCurrentFolderId else { return nil }
+        return commerceInventoryStore.inventorySnapshot.folders[folderId]?.name
     }
 
     private var payloadReady: Bool {
@@ -236,9 +262,9 @@ struct AssetUploadView: View {
 
     private var leftPane: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if case let .mesh(mesh) = inspection {
+            if AssetUploadLogic.shouldShowMeshPipelineCard(kind: kind, meshStage: meshStage) {
                 ColladaToGltfPipelineCard(
-                    mesh: mesh,
+                    mesh: currentMeshInspection,
                     stage: meshStage,
                     convertToYUp: $convertToYUp,
                     applyUnitScale: $applyUnitScale,
@@ -376,12 +402,26 @@ struct AssetUploadView: View {
                 isOn: $useCurrentFolder,
                 accessibilityIdentifier: "upload_folder_current"
             )
-            if !useCurrentFolder {
-                Text(AppLocalization.string("upload.default_folder_info", locale: locale, placeholders: ["folder": kind.defaultFolderLabel, "type": "\(kind.defaultFolderType)"]))
-                    .linkpointFont(.callout)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("upload_folder_default")
-            }
+            Text(
+                useCurrentFolder
+                    ? AssetUploadLogic.uploadFolderDescription(
+                        useCurrentFolder: useCurrentFolder,
+                        resolvedFolderId: resolvedCurrentFolderId,
+                        resolvedFolderName: resolvedCurrentFolderName,
+                        kind: kind
+                    )
+                    : AppLocalization.string(
+                        "upload.default_folder_info",
+                        locale: locale,
+                        placeholders: [
+                            "folder": kind.defaultFolderLabel,
+                            "type": "\(kind.defaultFolderType)",
+                        ]
+                    )
+            )
+            .linkpointFont(.callout)
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier(useCurrentFolder ? "upload_folder_resolved" : "upload_folder_default")
         }
     }
 
@@ -409,6 +449,7 @@ struct AssetUploadView: View {
         errorText = nil
         statusNotice = nil
         imagePreview = nil
+        showGltfJson = false
         serverUploadFee = nil
         nameText = ""
         pendingUploadConfirmation = nil
@@ -417,20 +458,24 @@ struct AssetUploadView: View {
     private func loadFile(data: Data, fileName: String) {
         self.fileName = fileName
         self.rawBytes = data
+        self.inspection = nil
+        self.meshStage = .noFile
         self.parseError = nil
         self.errorText = nil
         self.statusNotice = nil
         self.imagePreview = nil
+        self.showGltfJson = false
         self.serverUploadFee = nil
         self.pendingUploadConfirmation = nil
         self.nameText = String(fileName.split(separator: ".").dropLast().joined(separator: ".").prefix(63))
         let detected = AssetUploadLogic.detectKind(fileName: fileName, bytes: data, fallback: kind)
         kind = detected
+        let initialState = AssetUploadLogic.initialLoadState(for: detected, fileName: fileName, bytes: data)
+        inspection = initialState.inspection
+        meshStage = initialState.meshStage
         switch detected {
         case .mesh:
-            if AssetUploadLogic.isColladaSource(fileName: fileName, bytes: data) {
-                meshStage = .colladaLoadedPendingConversion
-            } else {
+            if meshStage != .colladaLoadedPendingConversion {
                 Task { await prepareDirectMesh() }
             }
         case .image:
@@ -482,7 +527,11 @@ struct AssetUploadView: View {
 
     private func runConversion() async {
         guard let data = rawBytes, let name = fileName else { return }
-        await MainActor.run { meshStage = .convertingColladaToGltf }
+        await MainActor.run {
+            meshStage = .convertingColladaToGltf
+            parseError = nil
+            statusNotice = nil
+        }
         let options = ColladaToGltfOptions(convertToYUp: convertToYUp, applyUnitScale: applyUnitScale)
         // SessionBridge is @MainActor and this View method runs on the main
         // actor, so the capture is synchronous — no 'await' (Appetize run 135
@@ -522,7 +571,7 @@ struct AssetUploadView: View {
             let nextOwnerMask = AssetUploadLogic.nextOwnerPermissionsMask(
                 modify: permModify, copy: permCopy, transfer: permTransfer
             )
-            let targetFolderId: UUID? = useCurrentFolder ? initialFolderId : nil
+            let targetFolderId = resolvedCurrentFolderId
             serverUploadFee = nil
             let clampedName = String(nameText.prefix(63))
             let clampedDescription = String(descriptionText.prefix(127))
@@ -644,7 +693,7 @@ struct AssetUploadView: View {
 
 struct ColladaToGltfPipelineCard: View {
     @Environment(\.linkpointTheme) private var theme
-    let mesh: AssetInspection.Mesh
+    let mesh: AssetInspection.Mesh?
     let stage: MeshConversionStage
     @Binding var convertToYUp: Bool
     @Binding var applyUnitScale: Bool
@@ -663,20 +712,22 @@ struct ColladaToGltfPipelineCard: View {
             HStack {
                 AccessibleSectionHeader(stage.badgeLabel)
                 Spacer()
-                if let result = mesh.conversionResult {
+                if let result = mesh?.conversionResult {
                     Text(AppLocalization.string("upload.mesh.geometry_counts", locale: locale, placeholders: ["tris": "\(result.totalTriangles)", "verts": "\(result.totalVertices)"]))
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
-            if !mesh.diagnostics.isHealthy {
-                Text(AppLocalization.string("upload.mesh.preflight_warning", locale: locale, placeholders: ["anomalies": mesh.diagnostics.anomalies.map { $0.label }.joined(separator: " · ")]))
-                    .linkpointFont(.callout)
-                    .foregroundStyle(.orange)
-            } else {
-                Text(AppLocalization.string("upload.mesh.preflight_summary", locale: locale, placeholders: ["summary": mesh.diagnostics.summaryMessage]))
-                    .linkpointFont(.callout)
-                    .foregroundStyle(.secondary)
+            if let diagnostics = mesh?.diagnostics {
+                if !diagnostics.isHealthy {
+                    Text(AppLocalization.string("upload.mesh.preflight_warning", locale: locale, placeholders: ["anomalies": diagnostics.anomalies.map { $0.label }.joined(separator: " · ")]))
+                        .linkpointFont(.callout)
+                        .foregroundStyle(.orange)
+                } else {
+                    Text(AppLocalization.string("upload.mesh.preflight_summary", locale: locale, placeholders: ["summary": diagnostics.summaryMessage]))
+                        .linkpointFont(.callout)
+                        .foregroundStyle(.secondary)
+                }
             }
             AccessibleSwitchRow(title: L10n.Shell.Upload.convertToYUp.localized(in: locale), isOn: $convertToYUp)
             AccessibleSwitchRow(title: L10n.Shell.Upload.applyUnitScale.localized(in: locale), isOn: $applyUnitScale)
@@ -684,27 +735,27 @@ struct ColladaToGltfPipelineCard: View {
                 Button(stage == .gltfReady ? "Re-convert" : "Convert .dae → glTF 2.0", action: onConvert)
                     .buttonStyle(.bordered)
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    .disabled(mesh.conversionResult == nil && stage != .colladaLoadedPendingConversion && stage != .conversionFailed)
-                if mesh.glbBytes != nil {
+                    .disabled(!AssetUploadLogic.canTriggerColladaConversion(stage: stage))
+                if mesh?.glbBytes != nil {
                     Button(L10n.Shell.Upload.saveGlb.key, action: onSaveGlb)
                         .buttonStyle(.bordered)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 }
             }
-            if let result = mesh.conversionResult {
+            if let result = mesh?.conversionResult {
                 telemetryRows(result)
-            }
-            if showGltfJson, let result = mesh.conversionResult {
-                ScrollView([.horizontal, .vertical]) {
-                    Text(result.gltfJson)
-                        .linkpointFont(.caption2, design: .monospaced)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                if showGltfJson {
+                    ScrollView([.horizontal, .vertical]) {
+                        Text(result.gltfJson)
+                            .linkpointFont(.caption2, design: .monospaced)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxHeight: 180)
                 }
-                .frame(maxHeight: 180)
+                Button(showGltfJson ? "Hide glTF JSON" : "Show glTF JSON") { showGltfJson.toggle() }
+                    .linkpointFont(.caption)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
             }
-            Button(showGltfJson ? "Hide glTF JSON" : "Show glTF JSON") { showGltfJson.toggle() }
-                .linkpointFont(.caption)
-                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
         }
         .padding(12)
         .linkpointCardSurface()

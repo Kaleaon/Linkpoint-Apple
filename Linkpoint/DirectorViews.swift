@@ -78,7 +78,7 @@ struct DirectorView: View {
         .task(id: isPlaybackActive) {
             guard isPlaybackActive else { return }
             while !Task.isCancelled && cameraDirectorStore.directorPlaybackState != .idle {
-                try? await Task.sleep(nanoseconds: 33_333_333)
+                try? await Task.sleep(for: .nanoseconds(33_333_333))
                 guard !Task.isCancelled, cameraDirectorStore.directorPlaybackState != .idle else { break }
                 cameraDirectorStore.directorTick()
             }

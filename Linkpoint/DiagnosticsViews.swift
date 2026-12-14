@@ -60,15 +60,17 @@ struct BugReportsView: View {
                 Text(LocalizedStringKey("diagnostics.reports.auto_send_note"))
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
-                AccessibleLabeledTextField(
-                    L10n.Shell.Diagnostics.endpointOverrideEmptyDefault.key,
-                    text: Binding(
-                        get: { lifecycleStore.diagnosticsEndpointOverride },
-                        set: { lifecycleStore.setDiagnosticsEndpointOverride($0) }
+                #if DEBUG
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Diagnostics.endpointOverrideEmptyDefault.key,
+                        text: Binding(
+                            get: { lifecycleStore.diagnosticsEndpointOverride },
+                            set: { lifecycleStore.setDiagnosticsEndpointOverride($0) }
+                        )
                     )
-                )
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                #endif
             }
             Section(L10n.Shell.Diagnostics.queuedReports.key) {
                 if lifecycleStore.diagnosticsPendingReports.isEmpty {
@@ -216,8 +218,12 @@ struct BugReportsView: View {
     }
 
     private var collectorStatusText: String {
-        let override = lifecycleStore.diagnosticsEndpointOverride.trimmingCharacters(in: .whitespacesAndNewlines)
-        let endpoint = override.isEmpty ? DiagnosticsSettings.defaultEndpoint : override
+        #if DEBUG
+            let override = lifecycleStore.diagnosticsEndpointOverride.trimmingCharacters(in: .whitespacesAndNewlines)
+            let endpoint = override.isEmpty ? DiagnosticsSettings.defaultEndpoint : override
+        #else
+            let endpoint = DiagnosticsSettings.defaultEndpoint
+        #endif
         let hasEndpoint = DiagnosticsSettings.isValidEndpoint(endpoint)
         let hasKey = !DiagnosticsSettings.authKey.isEmpty
         if hasEndpoint && hasKey {

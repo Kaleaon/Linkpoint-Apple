@@ -205,7 +205,7 @@ final class XrSessionController {
                         let pose = XrCameraRig.headPoseFromYUpTransform(cols)
                         self?.updateHeadPose(position: pose.position, orientation: pose.orientation)
                     }
-                    try? await Task.sleep(nanoseconds: 11_111_111) // ~90 Hz head-pose poll
+                    try? await Task.sleep(for: .nanoseconds(11_111_111)) // ~90 Hz head-pose poll
                 }
             }
         }

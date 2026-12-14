@@ -270,6 +270,7 @@ struct NotecardEditorView: View {
     @State private var bodyText: String
     @State private var saving = false
     @State private var error: String?
+    @State private var confirmDiscardChanges = false
 
     init(
         mode: NotecardEditMode,
@@ -340,8 +341,19 @@ struct NotecardEditorView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.cancel.key) { if !saving { onDismiss() } }
-                        .disabled(saving)
+                    Button(L10n.Common.cancel.key) {
+                        guard !saving else { return }
+                        if NotecardEditorRules.shouldConfirmDiscard(
+                            isCreate: mode.isCreate,
+                            body: bodyText,
+                            initialBody: mode.initialBody
+                        ) {
+                            confirmDiscardChanges = true
+                        } else {
+                            onDismiss()
+                        }
+                    }
+                    .disabled(saving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(mode.isCreate ? "Create" : "Save") {
@@ -363,6 +375,26 @@ struct NotecardEditorView: View {
                 }
             }
             .accessibilityIdentifier("notecard_editor_dialog")
+            .interactiveDismissDisabled(
+                NotecardEditorRules.shouldPreventInteractiveDismiss(
+                    isCreate: mode.isCreate,
+                    body: bodyText,
+                    initialBody: mode.initialBody,
+                    saving: saving
+                )
+            )
+            .confirmationDialog(
+                "Discard unsaved changes?",
+                isPresented: $confirmDiscardChanges,
+                titleVisibility: .visible
+            ) {
+                Button("Discard Changes", role: .destructive) {
+                    onDismiss()
+                }
+                Button("Keep Editing", role: .cancel) {}
+            } message: {
+                Text(LocalizedStringKey("inventory.notecard.discard_message"))
+            }
         }
     }
 }

@@ -1,5 +1,8 @@
 import Foundation
 import XCTest
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
 #if canImport(Observation)
     import Observation
 #endif
@@ -673,6 +676,151 @@ final class DiagnosticsAndShellTests: XCTestCase {
             isTestHarness: true, autoUploadEnabled: true,
             endpoint: validEndpoint, authKey: validKey
         ))
+    }
+
+    func testValidatedEndpointURLRejectsPrivateHttpsLiteralsAndReleaseLoopback() {
+        let privateHttpsEndpoints = [
+            "https://192.168.1.1/ingest",
+            "https://169.254.169.254/ingest",
+            "https://10.0.0.1/ingest",
+            "https://172.16.0.1/ingest",
+            "https://100.64.0.1/ingest",
+            "https://[fd00::1]/ingest",
+            "https://[fe80::1]/ingest",
+            "https://[::ffff:192.168.1.1]/ingest",
+            "https://127.0.0.2/ingest",
+        ]
+        for endpoint in privateHttpsEndpoints {
+            XCTAssertNil(
+                DiagnosticsSettings.validatedEndpointURL(from: endpoint),
+                "Expected validatedEndpointURL to reject non-public HTTPS literal: \(endpoint)"
+            )
+            XCTAssertFalse(
+                AutoBugReporter.isValidEndpoint(endpoint),
+                "Expected isValidEndpoint to reject non-public HTTPS literal: \(endpoint)"
+            )
+        }
+
+        // Loopback targets are allowed only when allowLoopback is enabled (DEBUG builds).
+        let loopbackEndpoints = [
+            "http://127.0.0.1:8787/report",
+            "http://localhost:8787/report",
+            "http://[::1]:8787/report",
+            "https://127.0.0.1:8787/report",
+        ]
+        for endpoint in loopbackEndpoints {
+            XCTAssertNotNil(
+                DiagnosticsSettings.validatedEndpointURL(from: endpoint, allowLoopback: true),
+                "Expected loopback endpoint to be accepted when allowLoopback is true: \(endpoint)"
+            )
+            XCTAssertNil(
+                DiagnosticsSettings.validatedEndpointURL(from: endpoint, allowLoopback: false),
+                "Expected loopback endpoint to be rejected when allowLoopback is false: \(endpoint)"
+            )
+        }
+
+        // Public HTTPS collector remains accepted under release-strict validation.
+        XCTAssertNotNil(
+            DiagnosticsSettings.validatedEndpointURL(
+                from: "https://linkpoint-reports.vercel.app/report",
+                allowLoopback: false
+            )
+        )
+    }
+
+    func testUploadRequestScopesBearerAuthToDefaultCollectorOrigin() throws {
+        let defaultEndpoint = "https://collector.example.com/ingest"
+        let authKey = "lp_secret_collector_key"
+        let body = Data("{\"id\":\"r-1\"}".utf8)
+
+        // Exact origin match (including case normalization and explicit default HTTPS port 443) attaches Bearer auth.
+        let matchingURL = try XCTUnwrap(URL(string: "https://COLLECTOR.EXAMPLE.COM:443/v2/ingest"))
+        XCTAssertTrue(
+            DiagnosticsSettings.matchesDefaultCollectorOrigin(matchingURL, defaultEndpoint: defaultEndpoint)
+        )
+        let matchingRequest = DiagnosticsReporter.makeUploadRequest(
+            url: matchingURL,
+            body: body,
+            defaultEndpoint: defaultEndpoint,
+            authKey: authKey
+        )
+        XCTAssertEqual(matchingRequest.value(forHTTPHeaderField: "Authorization"), "Bearer \(authKey)")
+        XCTAssertEqual(matchingRequest.value(forHTTPHeaderField: "Content-Type"), "application/json")
+        XCTAssertEqual(matchingRequest.httpMethod, "POST")
+
+        // Different host, different port, loopback override, or empty defaultEndpoint must omit Authorization.
+        let mismatchedTargets = [
+            "https://attacker.example.com/ingest",
+            "https://collector.example.com:8443/ingest",
+            "http://127.0.0.1:8787/ingest",
+            "http://localhost:8787/ingest",
+        ]
+        for rawTarget in mismatchedTargets {
+            let targetURL = try XCTUnwrap(URL(string: rawTarget))
+            XCTAssertFalse(
+                DiagnosticsSettings.matchesDefaultCollectorOrigin(targetURL, defaultEndpoint: defaultEndpoint),
+                "Expected origin mismatch for \(rawTarget)"
+            )
+            let request = DiagnosticsReporter.makeUploadRequest(
+                url: targetURL,
+                body: body,
+                defaultEndpoint: defaultEndpoint,
+                authKey: authKey
+            )
+            XCTAssertNil(
+                request.value(forHTTPHeaderField: "Authorization"),
+                "Expected Authorization header to be omitted for non-default origin: \(rawTarget)"
+            )
+        }
+
+        // Empty defaultEndpoint must never attach Authorization.
+        XCTAssertFalse(
+            DiagnosticsSettings.matchesDefaultCollectorOrigin(matchingURL, defaultEndpoint: "")
+        )
+        let emptyDefaultRequest = DiagnosticsReporter.makeUploadRequest(
+            url: matchingURL,
+            body: body,
+            defaultEndpoint: "",
+            authKey: authKey
+        )
+        XCTAssertNil(emptyDefaultRequest.value(forHTTPHeaderField: "Authorization"))
+    }
+
+    func testDiagnosticsRedirectBlockingDelegateBlocksRedirects() throws {
+        let delegate = DiagnosticsRedirectBlockingDelegate()
+        let session = URLSession(configuration: .ephemeral, delegate: delegate, delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+
+        let originURL = try XCTUnwrap(URL(string: "https://collector.example.com/ingest"))
+        let redirectURL = try XCTUnwrap(URL(string: "https://attacker.example.com/steal"))
+        var redirectedRequest = URLRequest(url: redirectURL)
+        redirectedRequest.httpMethod = "POST"
+        redirectedRequest.setValue("Bearer lp_secret_collector_key", forHTTPHeaderField: "Authorization")
+
+        let task = session.dataTask(with: originURL)
+        defer { task.cancel() }
+
+        for statusCode in [301, 302, 303, 307, 308] {
+            let response = try XCTUnwrap(HTTPURLResponse(
+                url: originURL,
+                statusCode: statusCode,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Location": redirectURL.absoluteString]
+            ))
+            var resolvedRequest: URLRequest? = redirectedRequest
+            var callbackInvoked = false
+            delegate.urlSession(
+                session,
+                task: task,
+                willPerformHTTPRedirection: response,
+                newRequest: redirectedRequest
+            ) { nextRequest in
+                callbackInvoked = true
+                resolvedRequest = nextRequest
+            }
+            XCTAssertTrue(callbackInvoked, "Expected redirect callback to be invoked for HTTP \(statusCode)")
+            XCTAssertNil(resolvedRequest, "Expected HTTP \(statusCode) redirect to be blocked")
+        }
     }
 
     // MARK: - TeleportSession & AccessibilityRemap
@@ -1576,6 +1724,34 @@ final class DiagnosticsAndShellTests: XCTestCase {
         // VoiceOver polite announcements for ToS toggle changes.
         XCTAssertTrue(LoginGatingPolicy.tosAnnouncement(accepted: true, gridLabel: "Second Life").contains("accepted"))
         XCTAssertTrue(LoginGatingPolicy.tosAnnouncement(accepted: false, gridLabel: "Second Life").contains("disabled"))
+
+        // Invalid custom start URL disables login and returns plain-language guidance.
+        let invalidCustomStartInput = LoginFormValidator.Input(
+            isWorking: false,
+            avatarName: "Ada Resident",
+            password: "secret",
+            tosAccepted: true,
+            customStartMode: true,
+            customStartInput: "not://valid/slurl",
+            selectedDestination: nil
+        )
+        XCTAssertFalse(LoginGatingPolicy.canSubmit(invalidCustomStartInput))
+        let customStartReason = LoginGatingPolicy.disabledReason(for: invalidCustomStartInput)
+        XCTAssertNotNil(customStartReason)
+        XCTAssertTrue(customStartReason?.localizedCaseInsensitiveContains("custom start") == true)
+
+        let validDest = SlurlParser.parse("Ahern/128/128/30")
+        let validCustomStartInput = LoginFormValidator.Input(
+            isWorking: false,
+            avatarName: "Ada Resident",
+            password: "secret",
+            tosAccepted: true,
+            customStartMode: true,
+            customStartInput: "Ahern/128/128/30",
+            selectedDestination: validDest
+        )
+        XCTAssertTrue(LoginGatingPolicy.canSubmit(validCustomStartInput))
+        XCTAssertNil(LoginGatingPolicy.disabledReason(for: validCustomStartInput))
     }
 
     func testManagedWebSheetStateTransitionsAndErrorClearing() {

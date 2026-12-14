@@ -1205,6 +1205,29 @@
         }
       }
     },
+    "chat.nearby.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nearby Chat"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat à proximité"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "近くのチャット"
+          }
+        }
+      }
+    },
     "chat.participant_roster" : {
       "localizations" : {
         "en" : {
@@ -6876,6 +6899,29 @@
         }
       }
     },
+    "inventory.give.no_copy_confirm_message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giving \"{item}\" to {recipient} will remove your local copy after the simulator confirms delivery."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Donner « {item} » à {recipient} supprimera votre copie locale une fois la livraison confirmée par le simulateur."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「{item}」を{recipient}に渡すと、シミュレータが配送を確認した後にローカルコピーが削除されます。"
+          }
+        }
+      }
+    },
     "inventory.give.no_recipients" : {
       "localizations" : {
         "en" : {
@@ -6894,6 +6940,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "フレンドまたは周辺の住民が見つかりません。"
+          }
+        }
+      }
+    },
+    "inventory.give.this_resident" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "this resident"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ce résident"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この住人"
           }
         }
       }
@@ -6939,6 +7008,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ランドマークフォルダはまだ不明です。まずインベントリを取得してください。"
+          }
+        }
+      }
+    },
+    "inventory.notecard.discard_message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your edits to this notecard will be lost."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vos modifications apportées à cette note seront perdues."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このノートカードへの編集内容は失われます。"
           }
         }
       }
@@ -12798,6 +12890,98 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "· {distance} m 先"
+          }
+        }
+      }
+    },
+    "rlva.audit.active_restrictions_by_object" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Active Restrictions by Object"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restrictions actives par objet"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オブジェクト別の有効な制限"
+          }
+        }
+      }
+    },
+    "rlva.audit.capability_gates" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capability Gates"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contrôles de capacité"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "機能ゲート"
+          }
+        }
+      }
+    },
+    "rlva.audit.no_active_restrictions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No active RLVa restrictions."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune restriction RLVa active."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有効なRLVa制限はありません。"
+          }
+        }
+      }
+    },
+    "rlva.audit.overview" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Overview"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aperçu"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "概要"
           }
         }
       }
@@ -46538,6 +46722,75 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "L${amount}を支払う"
+          }
+        }
+      }
+    },
+    "world.pick.avatar_footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avatar picks support inspection and L$ payment; build tools and object actions are hidden."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La sélection d'avatar prend en charge l'inspection et le paiement en L$ ; les outils de construction et les actions d'objet sont masqués."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アバター選択では詳細確認とL$の支払いに対応しています。ビルドツールとオブジェクト操作は非表示です。"
+          }
+        }
+      }
+    },
+    "world.pick.object_footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Object Sit, Take to Inventory, and live Buy execution are not yet supported in this build."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S'asseoir sur un objet, prendre dans l'inventaire et l'achat en direct ne sont pas encore pris en charge dans cette version."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このビルドではオブジェクトへの着席、インベントリへの取得、直接購入はまだサポートされていません。"
+          }
+        }
+      }
+    },
+    "world.pick.pay_available_after_uuid" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pay L$ becomes available once the resident UUID resolves from region updates."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le paiement en L$ sera disponible dès que l'identifiant du résident sera résolu par la région."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リージョン更新で住人UUIDが解決されるとL$の支払いが利用可能になります。"
           }
         }
       }
