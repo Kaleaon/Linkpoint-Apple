@@ -27,7 +27,7 @@
 //     `SIMD3<Float>` in region space (Z-up).
 //   - `SceneCullIndex`: the protocol the culler queries (version,
 //     lookup, world transform, avatar / attachment buckets, octree
-//     world query). `SceneCullOctreeIndex` is the concrete adapter
+//     world query). `SceneStore` is the concrete implementation
 //     over `SpatialOctree`.
 //   - `SceneCullFilter`: the debug-filter seam (`isolatedLocalId`
 //     + a `shouldDraw` closure defaulting to allow-all). There is
@@ -82,9 +82,8 @@ enum SceneSculptKind {
     case sculpt
 }
 
-/// The fields the culler reads from a scene object. The future iOS
-/// `SceneStore` maps its objects onto this shape; until then the
-/// `SceneCullOctreeIndex` adapter is built from it directly.
+/// The fields the culler reads from a scene object. `SceneStore`
+/// stores and indexes objects in this shape directly.
 struct SceneCullObject {
     let localId: Int64
     let fullId: UUID
@@ -147,9 +146,8 @@ struct SceneCullFilter {
     static var allowAll: SceneCullFilter { SceneCullFilter() }
 }
 
-/// The indexed scene surface the culler queries. The future iOS
-/// `SceneStore` conforms to this; `SceneCullOctreeIndex` is the
-/// adapter over `SpatialOctree` until then.
+/// The indexed scene surface the culler queries. `SceneStore`
+/// conforms to this over `SpatialOctree`.
 protocol SceneCullIndex: AnyObject {
     var version: Int64 { get }
     func object(localId: Int64) -> SceneCullObject?
@@ -171,182 +169,6 @@ protocol SceneCullIndex: AnyObject {
         outObjects: inout [SceneCullObject],
         onCulled: (Int) -> Void
     )
-}
-
-/// Concrete `SceneCullIndex` over a `SpatialOctree`, built from
-/// `SceneCullObject` values. Positions are stored as world
-/// positions; linked-set parent-chain composition is a SceneStore
-/// follow-up (see the file header).
-final class SceneCullOctreeIndex: SceneCullIndex {
-    private let lock = NSLock()
-    private var objects: [Int64: SceneCullObject] = [:]
-    private var avatarIds: Set<Int64> = []
-    private var childrenByParent: [Int64: Set<Int64>] = [:]
-    private let octree = SpatialOctree()
-    private var _version: Int64 = 0
-
-    var version: Int64 {
-        lock.lock(); defer { lock.unlock() }
-        return _version
-    }
-
-    var size: Int {
-        lock.lock(); defer { lock.unlock() }
-        return objects.count
-    }
-
-    func put(_ object: SceneCullObject) {
-        lock.lock(); defer { lock.unlock() }
-        if let previous = objects[object.localId] {
-            removeFromSecondaryIndexesLocked(previous)
-        }
-        objects[object.localId] = object
-        insertIntoSecondaryIndexesLocked(object)
-        _version += 1
-        let radius = max(0.5 * simd_length(object.scale), 1)
-        octree.upsert(
-            id: object.localId, center: object.position, radius: radius
-        )
-    }
-
-    func remove(localId: Int64) {
-        lock.lock(); defer { lock.unlock() }
-        guard let removed = objects.removeValue(forKey: localId) else { return }
-        removeFromSecondaryIndexesLocked(removed)
-        _version += 1
-        octree.remove(id: localId)
-    }
-
-    func clear() {
-        lock.lock(); defer { lock.unlock() }
-        objects.removeAll()
-        avatarIds.removeAll()
-        childrenByParent.removeAll()
-        _version += 1
-        octree.clear()
-    }
-
-    func object(localId: Int64) -> SceneCullObject? {
-        lock.lock(); defer { lock.unlock() }
-        return objects[localId]
-    }
-
-    func worldTransform(localId: Int64)
-        -> (position: SIMD3<Float>, rotation: simd_quatf)? {
-        lock.lock(); defer { lock.unlock() }
-        guard let o = objects[localId] else { return nil }
-        return (o.position, o.rotation)
-    }
-
-    func avatars() -> [SceneCullObject] {
-        lock.lock(); defer { lock.unlock() }
-        var result: [SceneCullObject] = []
-        result.reserveCapacity(avatarIds.count)
-        for id in avatarIds {
-            if let avatar = objects[id] {
-                result.append(avatar)
-            }
-        }
-        return result
-    }
-
-    func bodyAttachments(of avatarLocalId: Int64) -> [SceneCullObject] {
-        lock.lock(); defer { lock.unlock() }
-        // Attachment roots parented to the avatar, plus their linked
-        // children (children of an attachment root).
-        guard let rootIds = childrenByParent[avatarLocalId], !rootIds.isEmpty
-        else { return [] }
-        var result: [SceneCullObject] = []
-        result.reserveCapacity(rootIds.count)
-        for rootId in rootIds {
-            guard let root = objects[rootId] else { continue }
-            result.append(root)
-            if let childIds = childrenByParent[rootId] {
-                for childId in childIds {
-                    if let child = objects[childId] {
-                        result.append(child)
-                    }
-                }
-            }
-        }
-        return result
-    }
-
-    /// Update secondary indexes on removal (called with `lock` held).
-    private func removeFromSecondaryIndexesLocked(_ object: SceneCullObject) {
-        if object.isAvatar {
-            avatarIds.remove(object.localId)
-        } else if !object.isHud, let parentId = object.parentId {
-            childrenByParent[parentId]?.remove(object.localId)
-            if childrenByParent[parentId]?.isEmpty == true {
-                childrenByParent.removeValue(forKey: parentId)
-            }
-        }
-    }
-
-    /// Update secondary indexes on insertion (called with `lock` held).
-    private func insertIntoSecondaryIndexesLocked(_ object: SceneCullObject) {
-        if object.isAvatar {
-            avatarIds.insert(object.localId)
-        } else if !object.isHud, let parentId = object.parentId {
-            childrenByParent[parentId, default: []].insert(object.localId)
-        }
-    }
-
-    func attachmentRoot(of object: SceneCullObject) -> SceneCullObject? {
-        lock.lock(); defer { lock.unlock() }
-        // The object itself is the root when it carries the
-        // attachment point (Android `SceneStore.attachmentRoot`).
-        if object.attachmentPoint != nil { return object }
-        var current: SceneCullObject? = object
-        while let parentId = current?.parentId,
-              let parent = objects[parentId] {
-            if parent.attachmentPoint != nil { return parent }
-            current = parent
-        }
-        return nil
-    }
-
-    func queryVisibleWorldObjects(
-        camera: SIMD3<Float>,
-        maxDistanceMeters: Float,
-        culler: FrustumCuller?,
-        outObjects: inout [SceneCullObject],
-        onCulled: (Int) -> Void
-    ) {
-        var ids: [Int64] = []
-        // The AABB test is passed in from exactly one place — here, the
-        // culler adapter — never also from the prep worker (cycle 185).
-        let aabbTest: ((_ min: SIMD3<Float>, _ max: SIMD3<Float>) -> Bool)? = culler.map { c in
-            { min, max in c.intersectsAabb(min: min, max: max) }
-        }
-        octree.query(
-            camera: camera, maxDistanceMeters: maxDistanceMeters,
-            culler: culler, outIds: &ids,
-            intersectsAabb: aabbTest, onCulled: onCulled
-        )
-        lock.lock(); defer { lock.unlock() }
-        for id in ids {
-            guard let o = objects[id] else { continue }
-            if o.isAvatar { continue }
-            if attachmentRootLocked(o) != nil { continue }
-            outObjects.append(o)
-        }
-    }
-
-    /// `attachmentRoot` without re-locking (called with the lock held).
-    private func attachmentRootLocked(
-        _ object: SceneCullObject
-    ) -> SceneCullObject? {
-        if object.attachmentPoint != nil { return object }
-        var current: SceneCullObject? = object
-        while let parentId = current?.parentId,
-              let parent = objects[parentId] {
-            if parent.attachmentPoint != nil { return parent }
-            current = parent
-        }
-        return nil
-    }
 }
 
 // MARK: - Culler output

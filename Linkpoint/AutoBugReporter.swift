@@ -150,7 +150,11 @@ final class AutoBugReporter {
     /// Android `pendingCrashPrompt` (D73.3: there is no exit-
     /// reason API to find it any other way). The sheet shows it
     /// and `markReviewed` clears it.
-    private(set) var pendingCrashPrompt: BugReport?
+    var pendingCrashPrompt: BugReport? {
+        lock.lock()
+        defer { lock.unlock() }
+        return _pendingCrashPrompt
+    }
 
     /// The reviewed / sent id lists — the iOS form of Android's
     /// per-report `reviewed` flag and `status` field (D84.2):
@@ -165,8 +169,21 @@ final class AutoBugReporter {
     static let sentReportIdsKey = "linkpoint.diagnostics.sentReportIds"
     static let persistedIdListCap = 50
 
-    private(set) var reviewedReportIds: [String]
-    private(set) var sentReportIds: [String]
+    var reviewedReportIds: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return _reviewedReportIds
+    }
+
+    var sentReportIds: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return _sentReportIds
+    }
+
+    private var _pendingCrashPrompt: BugReport?
+    private var _reviewedReportIds: [String]
+    private var _sentReportIds: [String]
 
     private static func loadIdList(key: String) -> [String] {
         UserDefaults.standard.stringArray(forKey: key) ?? []
@@ -174,14 +191,6 @@ final class AutoBugReporter {
 
     private func persistIdList(_ ids: [String], key: String) {
         UserDefaults.standard.set(Array(ids.suffix(Self.persistedIdListCap)), forKey: key)
-    }
-
-    private func persistReviewedIds() {
-        persistIdList(reviewedReportIds, key: Self.reviewedReportIdsKey)
-    }
-
-    private func persistSentIds() {
-        persistIdList(sentReportIds, key: Self.sentReportIdsKey)
     }
 
     /// Record one id in an ordered list (newest last, capped).
@@ -196,6 +205,11 @@ final class AutoBugReporter {
 
     private let reporter: DiagnosticsReporter
     private let lock = NSLock()
+    /// Serial background queue for all non-crash diagnostics disk reads
+    /// and writes (`bug-reports/*.json` note updates, `unacknowledged-crash-id.txt`
+    /// dismiss/reopen writes, and background state refreshes) so rapid UI
+    /// interactions never block `@MainActor` or reorder on disk.
+    private let ioQueue = DispatchQueue(label: "app.linkpoint.diagnostics.io", qos: .utility)
     /// Breadcrumb ring, oldest first — mirrored into
     /// `DiagnosticsLog` as well, so breadcrumbs land in the
     /// report's `logTail` (schema v1 has no breadcrumbs field).
@@ -209,12 +223,32 @@ final class AutoBugReporter {
 
     init(reporter: DiagnosticsReporter = .shared) {
         self.reporter = reporter
-        self.reviewedReportIds = Self.loadIdList(key: Self.reviewedReportIdsKey)
-        self.sentReportIds = Self.loadIdList(key: Self.sentReportIdsKey)
-        refreshPendingCrashPrompt()
+        _reviewedReportIds = Self.loadIdList(key: Self.reviewedReportIdsKey)
+        _sentReportIds = Self.loadIdList(key: Self.sentReportIdsKey)
         recordBreadcrumb(category: "lifecycle", message: "AutoBugReporter initialized")
         if Self.shouldAutoUpload() {
             uploadPendingReports()
+        }
+    }
+
+    /// Execute non-crash diagnostics I/O on the serial background queue so
+    /// refreshes observe all previously enqueued dismiss/reopen/note writes
+    /// in FIFO order without blocking `@MainActor`.
+    func performBackgroundIO<T>(_ work: @escaping () -> T) async -> T {
+        await withCheckedContinuation { continuation in
+            ioQueue.async {
+                continuation.resume(returning: work())
+            }
+        }
+    }
+
+    /// Wait for all previously enqueued non-crash diagnostics disk writes
+    /// on the serial background queue to finish.
+    func flushBackgroundIO() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            ioQueue.async {
+                continuation.resume()
+            }
         }
     }
 
@@ -534,9 +568,22 @@ final class AutoBugReporter {
     /// neither reviewed nor sent. The prompt logic and the
     /// login-screen gate both read this, never the raw kind.
     func isUnacknowledgedCrash(_ report: BugReport) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return isUnacknowledgedCrashLocked(report)
+    }
+
+    /// Whether a report ID has already been marked reviewed or sent.
+    func isReportReviewed(_ reportId: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return _reviewedReportIds.contains(reportId) || _sentReportIds.contains(reportId)
+    }
+
+    private func isUnacknowledgedCrashLocked(_ report: BugReport) -> Bool {
         report.kind == .crash
-            && !reviewedReportIds.contains(report.id)
-            && !sentReportIds.contains(report.id)
+            && !_reviewedReportIds.contains(report.id)
+            && !_sentReportIds.contains(report.id)
     }
 
     /// The pending crash, preferring the synchronously stored
@@ -544,12 +591,26 @@ final class AutoBugReporter {
     /// unacknowledged crash, else the first unacknowledged
     /// crash in the queue, oldest first — the iOS form of
     /// Android's `selectPendingCrash` (PR #20).
-    private func selectPendingCrash(_ reports: [BugReport], preferredId: String?) -> BugReport? {
+    private func selectPendingCrashLocked(_ reports: [BugReport], preferredId: String?) -> BugReport? {
         if let preferredId, !preferredId.isEmpty,
-           let preferred = reports.first(where: { $0.id == preferredId && isUnacknowledgedCrash($0) }) {
+           let preferred = reports.first(where: { $0.id == preferredId && isUnacknowledgedCrashLocked($0) }) {
             return preferred
         }
-        return reports.first { isUnacknowledgedCrash($0) }
+        return reports.first { isUnacknowledgedCrashLocked($0) }
+    }
+
+    /// Recompute the pending-crash prompt from preloaded reports without
+    /// performing any disk I/O.
+    @discardableResult
+    func refreshPendingCrashPrompt(
+        from reports: [BugReport],
+        preferredId: String? = nil
+    ) -> BugReport? {
+        lock.lock()
+        let selected = selectPendingCrashLocked(reports, preferredId: preferredId)
+        _pendingCrashPrompt = selected
+        lock.unlock()
+        return selected
     }
 
     /// Recompute the pending-crash prompt from the queue: the
@@ -561,9 +622,8 @@ final class AutoBugReporter {
     /// (D84.2).
     func refreshPendingCrashPrompt() {
         let queued = reporter.pendingReports()
-        pendingCrashPrompt = selectPendingCrash(
-            queued, preferredId: DiagnosticsStore.loadUnacknowledgedCrashId()
-        )
+        let preferredId = DiagnosticsStore.loadUnacknowledgedCrashId()
+        refreshPendingCrashPrompt(from: queued, preferredId: preferredId)
     }
 
     /// Mark a report reviewed. With `dismiss: true` the report
@@ -574,50 +634,97 @@ final class AutoBugReporter {
     /// not re-prompt on the next launch (the cycle-73 gap: the
     /// old in-memory-only review re-prompted after relaunch).
     func markReviewed(reportId: String, dismiss: Bool = false) {
-        rememberId(reportId, in: &reviewedReportIds)
-        persistReviewedIds()
+        lock.lock()
+        rememberId(reportId, in: &_reviewedReportIds)
+        let reviewedSnapshot = _reviewedReportIds
+        let shouldRefreshPrompt = _pendingCrashPrompt?.id == reportId
+        if dismiss {
+            fingerprintIndex = fingerprintIndex.filter { $0.value != reportId }
+        }
+        lock.unlock()
+        persistIdList(reviewedSnapshot, key: Self.reviewedReportIdsKey)
         if dismiss {
             _ = DiagnosticsStore.delete(id: reportId)
-            lock.lock()
-            fingerprintIndex = fingerprintIndex.filter { $0.value != reportId }
-            lock.unlock()
         }
-        if pendingCrashPrompt?.id == reportId {
+        if shouldRefreshPrompt {
             refreshPendingCrashPrompt()
         }
     }
 
-    /// Dismisses the post-crash popup on LoginView and
-    /// synchronously marks every unacknowledged crash reviewed
-    /// so the dialog does not reappear on subsequent launches —
-    /// the iOS form of Android's `dismissCrashPrompt` (PR #20).
-    /// The reports stay queued (reviewed, not deleted); the
-    /// stored unacknowledged id is cleared.
-    func dismissCrashPrompt(_ reportId: String? = nil) {
-        let targetId = reportId ?? pendingCrashPrompt?.id
-        for report in reporter.pendingReports() where isUnacknowledgedCrash(report) {
-            rememberId(report.id, in: &reviewedReportIds)
+    /// Dismisses the post-crash popup on LoginView and marks every
+    /// unacknowledged crash reviewed so the dialog does not reappear
+    /// on subsequent launches — the iOS form of Android's
+    /// `dismissCrashPrompt` (PR #20). In-memory state updates
+    /// immediately; file I/O runs on the serial background queue so
+    /// `@MainActor` never blocks on directory scans or disk writes.
+    func dismissCrashPrompt(_ reportId: String? = nil, knownCrashIds: [String]? = nil) {
+        lock.lock()
+        let targetId = reportId ?? _pendingCrashPrompt?.id
+        if let knownCrashIds {
+            for id in knownCrashIds {
+                rememberId(id, in: &_reviewedReportIds)
+            }
         }
         if let targetId {
-            rememberId(targetId, in: &reviewedReportIds)
+            rememberId(targetId, in: &_reviewedReportIds)
         }
-        persistReviewedIds()
-        pendingCrashPrompt = nil
-        _ = DiagnosticsStore.saveUnacknowledgedCrashId(nil)
+        _pendingCrashPrompt = nil
+        let reviewedSnapshot = _reviewedReportIds
+        lock.unlock()
+        persistIdList(reviewedSnapshot, key: Self.reviewedReportIdsKey)
+
+        ioQueue.async { [weak self] in
+            guard let self else { return }
+            if knownCrashIds == nil {
+                let queued = self.reporter.pendingReports()
+                self.lock.lock()
+                var updated = false
+                for report in queued where self.isUnacknowledgedCrashLocked(report) {
+                    self.rememberId(report.id, in: &self._reviewedReportIds)
+                    updated = true
+                }
+                let updatedSnapshot = self._reviewedReportIds
+                self.lock.unlock()
+                if updated {
+                    self.persistIdList(updatedSnapshot, key: Self.reviewedReportIdsKey)
+                }
+            }
+            _ = DiagnosticsStore.saveUnacknowledgedCrashId(nil)
+        }
     }
 
     /// Reopens a dismissed crash prompt — the iOS form of
     /// Android's `reopenCrashPrompt` (PR #20). The id leaves the
     /// reviewed list (a SENT id stays sent, as on Android:
-    /// DISMISSED reopens to PENDING, SENT stays SENT), the
-    /// prompt is set, and the unacknowledged id is stored
-    /// synchronously.
-    func reopenCrashPrompt(_ reportId: String) {
-        reviewedReportIds.removeAll { $0 == reportId }
-        persistReviewedIds()
-        if let target = reporter.pendingReport(id: reportId) {
-            pendingCrashPrompt = target
-            _ = DiagnosticsStore.saveUnacknowledgedCrashId(reportId)
+    /// DISMISSED reopens to PENDING, SENT stays SENT), in-memory
+    /// prompt state updates immediately when `report` is provided,
+    /// and the unacknowledged id is persisted on the serial
+    /// background queue.
+    func reopenCrashPrompt(_ reportId: String, report: BugReport? = nil) {
+        lock.lock()
+        _reviewedReportIds.removeAll { $0 == reportId }
+        let reviewedSnapshot = _reviewedReportIds
+        if let report {
+            _pendingCrashPrompt = report
+        }
+        lock.unlock()
+        persistIdList(reviewedSnapshot, key: Self.reviewedReportIdsKey)
+
+        ioQueue.async { [weak self] in
+            guard let self else { return }
+            if report != nil {
+                _ = DiagnosticsStore.saveUnacknowledgedCrashId(reportId)
+            } else if let target = self.reporter.pendingReport(id: reportId) {
+                self.lock.lock()
+                let stillUnreviewed = !self._reviewedReportIds.contains(reportId)
+                if stillUnreviewed {
+                    self._pendingCrashPrompt = target
+                }
+                self.lock.unlock()
+                if stillUnreviewed {
+                    _ = DiagnosticsStore.saveUnacknowledgedCrashId(reportId)
+                }
+            }
         }
     }
 
@@ -627,12 +734,15 @@ final class AutoBugReporter {
         _ = DiagnosticsStore.delete(id: reportId)
         lock.lock()
         fingerprintIndex = fingerprintIndex.filter { $0.value != reportId }
+        _reviewedReportIds.removeAll { $0 == reportId }
+        _sentReportIds.removeAll { $0 == reportId }
+        let reviewedSnapshot = _reviewedReportIds
+        let sentSnapshot = _sentReportIds
+        let shouldRefreshPrompt = _pendingCrashPrompt?.id == reportId
         lock.unlock()
-        reviewedReportIds.removeAll { $0 == reportId }
-        sentReportIds.removeAll { $0 == reportId }
-        persistReviewedIds()
-        persistSentIds()
-        if pendingCrashPrompt?.id == reportId {
+        persistIdList(reviewedSnapshot, key: Self.reviewedReportIdsKey)
+        persistIdList(sentSnapshot, key: Self.sentReportIdsKey)
+        if shouldRefreshPrompt {
             refreshPendingCrashPrompt()
         }
     }
@@ -648,12 +758,14 @@ final class AutoBugReporter {
         lock.lock()
         fingerprintIndex.removeAll()
         occurrenceCounts.removeAll()
+        _reviewedReportIds.removeAll()
+        _sentReportIds.removeAll()
+        _pendingCrashPrompt = nil
+        let reviewedSnapshot = _reviewedReportIds
+        let sentSnapshot = _sentReportIds
         lock.unlock()
-        reviewedReportIds.removeAll()
-        sentReportIds.removeAll()
-        persistReviewedIds()
-        persistSentIds()
-        pendingCrashPrompt = nil
+        persistIdList(reviewedSnapshot, key: Self.reviewedReportIdsKey)
+        persistIdList(sentSnapshot, key: Self.sentReportIdsKey)
         _ = DiagnosticsStore.saveUnacknowledgedCrashId(nil)
     }
 
@@ -695,21 +807,33 @@ final class AutoBugReporter {
         deviceDescription: String? = nil
     ) -> GitHubIssuePayload {
         let latest = reporter.pendingReport(id: report.id) ?? report
+        return buildGitHubPayload(
+            for: latest,
+            additionalNotes: additionalNotes,
+            deviceDescription: deviceDescription
+        )
+    }
+
+    private func buildGitHubPayload(
+        for report: BugReport,
+        additionalNotes: String,
+        deviceDescription: String?
+    ) -> GitHubIssuePayload {
         let (fingerprint, occurrences): (String?, Int) = {
             lock.lock()
             defer { lock.unlock() }
-            guard let fp = fingerprintIndex.first(where: { $0.value == latest.id })?.key else {
+            guard let fp = fingerprintIndex.first(where: { $0.value == report.id })?.key else {
                 return (nil, 1)
             }
             return (fp, occurrenceCounts[fp] ?? 1)
         }()
         return GitHubBugReportBuilder.build(
-            report: latest,
+            report: report,
             fingerprint: fingerprint,
             occurrenceCount: occurrences,
             breadcrumbs: breadcrumbs,
             additionalNotes: additionalNotes,
-            fullMarkdown: markdown(for: latest),
+            fullMarkdown: markdown(for: report),
             deviceDescription: deviceDescription
         )
     }
@@ -719,8 +843,8 @@ final class AutoBugReporter {
     /// at 2000 chars, stored in the report's context under
     /// `"userNotes"` — schema v1 has no userNotes field (D73.1),
     /// and the context map is the shell-curated place for it —
-    /// and the file is rewritten with fsync. Returns false when
-    /// the report is not queued.
+    /// and saved atomically without blocking on `fsync`. Returns
+    /// false when the report is not queued.
     @discardableResult
     func updateUserNotes(reportId: String, notes: String) -> Bool {
         guard var report = reporter.pendingReport(id: reportId) else { return false }
@@ -730,7 +854,7 @@ final class AutoBugReporter {
               let updated = String(data: encoded, encoding: .utf8) else {
             return false
         }
-        return DiagnosticsStore.save(id: reportId, json: updated, forceSync: true)
+        return DiagnosticsStore.save(id: reportId, json: updated, forceSync: false)
     }
 
     /// Builds a sanitized, URL-encoded GitHub new-issue URL for
@@ -746,16 +870,24 @@ final class AutoBugReporter {
     /// caller offers the share sheet instead. The report is
     /// marked SENT either way, as on Android — the full report
     /// is on the pasteboard, so nothing is lost when the
-    /// browser cannot open.
+    /// browser cannot open. Disk writes run on the serial
+    /// background queue so `@MainActor` stays responsive.
     func sendBugReportToGitHub(
         report: BugReport,
         additionalNotes: String = "",
+        knownCrashIds: [String]? = nil,
         urlOpener: ((URL) -> Void)? = nil
     ) -> (payload: GitHubIssuePayload, launched: Bool) {
+        var effectiveReport = report
         if !additionalNotes.isEmpty {
-            _ = updateUserNotes(reportId: report.id, notes: additionalNotes)
+            let clean = String(ReportRedactor.redact(additionalNotes).prefix(Self.userNotesMaxLength))
+            effectiveReport.context["userNotes"] = clean
         }
-        let payload = githubPayload(for: report, additionalNotes: additionalNotes)
+        let payload = buildGitHubPayload(
+            for: effectiveReport,
+            additionalNotes: additionalNotes,
+            deviceDescription: nil
+        )
         #if canImport(UIKit)
             UIPasteboard.general.string = payload.fullMarkdown
         #endif
@@ -764,18 +896,44 @@ final class AutoBugReporter {
             urlOpener(url)
             launched = true
         }
-        // Mark SENT + reviewed (persisted lists, D84.2), and
-        // every other still-unacknowledged crash reviewed too
-        // (Android marks them reviewed on send as well).
-        rememberId(report.id, in: &sentReportIds)
-        rememberId(report.id, in: &reviewedReportIds)
-        for other in reporter.pendingReports() where other.id != report.id && isUnacknowledgedCrash(other) {
-            rememberId(other.id, in: &reviewedReportIds)
+        // Mark SENT + reviewed immediately in memory (persisted lists, D84.2),
+        // and any already-known crashes reviewed too.
+        lock.lock()
+        rememberId(report.id, in: &_sentReportIds)
+        rememberId(report.id, in: &_reviewedReportIds)
+        if let knownCrashIds {
+            for otherId in knownCrashIds where otherId != report.id {
+                rememberId(otherId, in: &_reviewedReportIds)
+            }
         }
-        persistSentIds()
-        persistReviewedIds()
-        pendingCrashPrompt = nil
-        _ = DiagnosticsStore.saveUnacknowledgedCrashId(nil)
+        _pendingCrashPrompt = nil
+        let sentSnapshot = _sentReportIds
+        let reviewedSnapshot = _reviewedReportIds
+        lock.unlock()
+        persistIdList(sentSnapshot, key: Self.sentReportIdsKey)
+        persistIdList(reviewedSnapshot, key: Self.reviewedReportIdsKey)
+
+        ioQueue.async { [weak self] in
+            guard let self else { return }
+            if !additionalNotes.isEmpty {
+                _ = self.updateUserNotes(reportId: report.id, notes: additionalNotes)
+            }
+            if knownCrashIds == nil {
+                let queued = self.reporter.pendingReports()
+                self.lock.lock()
+                var updated = false
+                for other in queued where other.id != report.id && self.isUnacknowledgedCrashLocked(other) {
+                    self.rememberId(other.id, in: &self._reviewedReportIds)
+                    updated = true
+                }
+                let updatedSnapshot = self._reviewedReportIds
+                self.lock.unlock()
+                if updated {
+                    self.persistIdList(updatedSnapshot, key: Self.reviewedReportIdsKey)
+                }
+            }
+            _ = DiagnosticsStore.saveUnacknowledgedCrashId(nil)
+        }
         return (payload, launched)
     }
 

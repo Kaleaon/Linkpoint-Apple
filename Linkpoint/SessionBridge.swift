@@ -156,7 +156,7 @@ final class SessionBridge {
 
     typealias Prefs = SessionLifecycleStore.Prefs
 
-    static var grids: [linkpoint_base.Grid] {
+    static var builtInGrids: [linkpoint_base.Grid] {
         var all = [
             linkpoint_base.Grid(key: "agni", label: "Second Life (Main Grid - Agni)", loginUrl: "https://login.agni.lindenlab.com/cgi-bin/login.cgi"),
             linkpoint_base.Grid(key: "aditi", label: "Second Life Beta (Aditi)", loginUrl: "https://login.aditi.lindenlab.com/cgi-bin/login.cgi"),
@@ -170,12 +170,55 @@ final class SessionBridge {
         return all
     }
 
+    static var grids: [linkpoint_base.Grid] {
+        builtInGrids + CustomGridStore.load().map {
+            linkpoint_base.Grid(key: $0.key, label: $0.label, loginUrl: $0.loginUrl)
+        }
+    }
+
     static func migratedGridKey(_ key: String) -> String {
         SessionLifecycleStore.migratedGridKey(key)
     }
 
+    /// Strict session lookup: returns `nil` for unknown or deleted grid keys
+    /// instead of falling back to Agni.
+    static func strictGrid(forKey key: String) -> linkpoint_base.Grid? {
+        let migrated = migratedGridKey(key)
+        return grids.first { $0.key == migrated }
+    }
+
+    /// Safe UI launch lookup: falls back to Agni only when no stored grid exists.
     static func grid(forKey key: String) -> linkpoint_base.Grid {
-        grids.first { $0.key == migratedGridKey(key) } ?? grids[0]
+        strictGrid(forKey: key) ?? builtInGrids[0]
+    }
+
+    /// Resolves a saved profile's grid without silently reverting custom grids
+    /// to Agni when `profile.customUrl` is present.
+    static func grid(forProfile profile: LoginProfile) -> linkpoint_base.Grid {
+        if let resolved = strictGrid(forKey: profile.gridKey) {
+            return resolved
+        }
+        let normalizedUrl = CustomGridRecord.normalizeLoginURL(profile.customUrl)
+        if !normalizedUrl.isEmpty {
+            if let matched = CustomGridStore.record(forLoginURL: normalizedUrl) {
+                return linkpoint_base.Grid(key: matched.key, label: matched.label, loginUrl: matched.loginUrl)
+            }
+            let label = CustomGridRecord.derivedLabel(fromLoginURL: normalizedUrl)
+            return linkpoint_base.Grid(key: profile.gridKey, label: label, loginUrl: normalizedUrl)
+        }
+        return builtInGrids[0]
+    }
+
+    /// Resolves the user-facing grid label for a saved profile from
+    /// `CustomGridStore`, built-in grids, or `profile.customUrl`.
+    static func displayLabel(forProfile profile: LoginProfile) -> String {
+        CustomGridStore.displayLabel(
+            forProfile: profile,
+            builtInLabel: { key in
+                let migrated = migratedGridKey(key)
+                return builtInGrids.first { $0.key == migrated }?.label
+            }
+        )
     }
 
     static var viewerVersion: String { SessionLifecycleStore.viewerVersion }
@@ -1145,6 +1188,36 @@ final class SessionBridge {
             session.sendInstantMessage(toId: id, text: text)
             return true
         }
+        socialChatStore.socialActionsGateway = LiveSocialActionsGateway(sessionProvider: { [weak self] in
+            self?.session
+        })
+        socialChatStore.onSetVoicePeerMuted = { [weak self] agentId, muted in
+            guard let session = self?.session, let id = Uuid.companion.parse(text: agentId.uuidString) else { return }
+            session.voice.setPeerMuted(agentId: id, muted: muted)
+        }
+        teleportStore.onRequestResidentProfile = { [weak self] agentId, name in
+            guard let self else {
+                return .disabled(reason: "Not connected to a session.")
+            }
+            let fallback = (name?.isEmpty == false ? name : nil) ?? agentId.uuidString
+            self.socialChatStore.openResidentProfile(id: agentId, fallbackName: fallback)
+            return .requestedProfile(agentId: agentId)
+        }
+        teleportStore.onMuteAvatar = { [weak self] agentId, name in
+            guard let self else {
+                return .disabled(reason: "Not connected to a session.")
+            }
+            let targetName = (name?.isEmpty == false ? name : nil) ?? agentId.uuidString
+            let outcome = self.socialChatStore.muteResident(agentId: agentId, name: targetName)
+            switch outcome {
+            case .succeeded:
+                return .mutedAvatar(agentId: agentId)
+            case .disconnected(let reason), .unsupported(let reason):
+                return .disabled(reason: reason)
+            case .rejected(let reason), .failed(let reason):
+                return .failed(reason: reason)
+            }
+        }
         socialChatStore.onApplyOmnifilterSettings = { [weak self] prefs in
             self?.session?.updateOmnifilterSettings(settings: prefs.toBase())
         }
@@ -1381,6 +1454,7 @@ final class SessionBridge {
                         start: start,
                         rememberName: resolvedRememberName,
                         password: password,
+                        allowInsecureHTTP: allowInsecureHTTP,
                         result: result
                     )
                 } else if let failure = error as? LoginFailure {
@@ -1432,7 +1506,27 @@ final class SessionBridge {
             )))
             return
         }
-        let grid = Self.grid(forKey: context.gridKey)
+        guard let target = CustomGridStore.resolveReconnectTarget(
+            gridKey: context.gridKey,
+            retainedLabel: context.gridLabel,
+            retainedLoginUrl: context.loginUrl,
+            retainedAllowInsecureHTTP: context.allowInsecureHTTP,
+            builtInLookup: { key in
+                let migrated = Self.migratedGridKey(key)
+                return Self.builtInGrids.first { $0.key == migrated }.map { ($0.label, $0.loginUrl) }
+            }
+        ) else {
+            lifecycleStore.updateState(.disconnected(DisconnectedSession(
+                session: disconnected.session,
+                reasonKey: disconnected.reasonKey,
+                isReconnecting: false,
+                needsPassword: true,
+                needsMfa: false,
+                errorMessage: "The grid for this session is no longer available. Please log out and sign in again."
+            )))
+            return
+        }
+        let grid = linkpoint_base.Grid(key: target.key, label: target.label, loginUrl: target.loginUrl)
         guard TosAcceptance.isAccepted(gridKey: grid.key) else {
             lifecycleStore.updateState(.disconnected(DisconnectedSession(
                 session: disconnected.session,
@@ -1441,6 +1535,21 @@ final class SessionBridge {
                 needsPassword: !context.hasPassword,
                 needsMfa: false,
                 errorMessage: "Please accept \(grid.label)'s Terms of Service before reconnecting."
+            )))
+            return
+        }
+        if let failureMessage = LoginTransportSecurity.validateLoginURL(
+            grid.loginUrl,
+            gridKey: grid.key,
+            allowInsecureHTTP: target.allowInsecureHTTP
+        ).failureMessage {
+            lifecycleStore.updateState(.disconnected(DisconnectedSession(
+                session: disconnected.session,
+                reasonKey: disconnected.reasonKey,
+                isReconnecting: false,
+                needsPassword: !context.hasPassword,
+                needsMfa: false,
+                errorMessage: failureMessage
             )))
             return
         }
@@ -1479,6 +1588,7 @@ final class SessionBridge {
                         start: context.startLocation,
                         rememberName: self.lifecycleStore.rememberName,
                         password: effectivePassword,
+                        allowInsecureHTTP: target.allowInsecureHTTP,
                         result: result,
                         reconnectingFrom: disconnected
                     )
@@ -1541,6 +1651,7 @@ final class SessionBridge {
         start: String,
         rememberName: Bool,
         password: String,
+        allowInsecureHTTP: Bool = false,
         result: LoginResult,
         reconnectingFrom: DisconnectedSession? = nil
     ) {
@@ -1548,7 +1659,8 @@ final class SessionBridge {
         if let hash = result.mfaHash, rememberName {
             saveMfaHash(hash, gridKey: grid.key, name: name)
         }
-        lifecycleStore.persistLoginSuccessPrefs(gridKey: grid.key, name: name, start: start)
+        let customUrl = CustomGridRecord.isCustomGridKey(grid.key) ? grid.loginUrl : ""
+        lifecycleStore.persistLoginSuccessPrefs(gridKey: grid.key, name: name, start: start, customUrl: customUrl)
 
         let session = ViewerSession(
             http: http,
@@ -1651,6 +1763,9 @@ final class SessionBridge {
                 } else {
                     self.reconnectContext = BackgroundGraceReconnectPolicy.InMemoryReconnectContext(
                         gridKey: grid.key,
+                        gridLabel: grid.label,
+                        loginUrl: grid.loginUrl,
+                        allowInsecureHTTP: allowInsecureHTTP,
                         avatarName: name,
                         startLocation: start,
                         password: password
@@ -1678,7 +1793,10 @@ final class SessionBridge {
                     self.backgroundController.recordConnectedLogin(
                         gridKey: grid.key,
                         name: name,
-                        secret: password
+                        secret: password,
+                        gridLabel: grid.label,
+                        loginUrl: grid.loginUrl,
+                        allowInsecureHTTP: allowInsecureHTTP
                     )
                     self.commerceInventoryStore.refreshLindenBalance()
 
@@ -2831,6 +2949,33 @@ final class SessionBridge {
             },
             performRelogin: { [weak self] gridKey, name, secret, request in
                 guard let self else { return }
+                let retained = self.backgroundController.retainedLogin
+                guard let target = CustomGridStore.resolveReconnectTarget(
+                    gridKey: gridKey,
+                    retainedLabel: retained.gridLabel,
+                    retainedLoginUrl: retained.loginUrl,
+                    retainedAllowInsecureHTTP: retained.allowInsecureHTTP,
+                    builtInLookup: { key in
+                        let migrated = Self.migratedGridKey(key)
+                        return Self.builtInGrids.first { $0.key == migrated }.map { ($0.label, $0.loginUrl) }
+                    }
+                ) else {
+                    self.applyVoiceIntentTeardown(.logout)
+                    self.cancelIceRestartTasks()
+                    self.backgroundController.clearForLogoutOrAltSwitch()
+                    self.flowSubscriptions.cancelAll()
+                    self.voiceCallKitCoordinator.clearForLogoutOrDisconnect()
+                    self.clearCoreCaches()
+                    self.session?.voice.engine = nil
+                    self.voiceEngine?.releaseFactory()
+                    self.voiceEngine = nil
+                    self.session = nil
+                    self.lifecycleStore.setSessionDisconnectNotice(
+                        "The grid for this session is no longer available. Please sign in again."
+                    )
+                    self.lifecycleStore.updateState(.idle)
+                    return
+                }
                 self.applyVoiceIntentTeardown(.sameGridReconnect)
                 self.cancelIceRestartTasks()
                 self.flowSubscriptions.cancelAll()
@@ -2842,12 +2987,13 @@ final class SessionBridge {
                 self.session = nil
                 self.lifecycleStore.updateState(.idle)
                 self.login(
-                    grid: Self.grid(forKey: gridKey),
+                    grid: linkpoint_base.Grid(key: target.key, label: target.label, loginUrl: target.loginUrl),
                     name: name,
                     password: secret,
                     start: request.start,
                     mfaToken: request.mfaToken,
-                    rememberName: self.lifecycleStore.rememberName
+                    rememberName: self.lifecycleStore.rememberName,
+                    allowInsecureHTTP: target.allowInsecureHTTP
                 )
             },
             onReloginStateChanged: { [weak self] active, statusText, attempt in
@@ -3135,6 +3281,126 @@ final class SessionBridge {
         commerceInventoryStore.refreshLindenBalance()
     }
 
+    // MARK: - Social Packet Bridge Helpers
+
+    /// Forward a raw Low-321 `ChangeUserRights` packet body into
+    /// `SocialChatStore` for `RadarFriendList.applyingChangeUserRights`
+    /// reconciliation.
+    @discardableResult
+    func handleIncomingChangeUserRightsPacket(_ body: Data) -> Bool {
+        socialChatStore.applyChangeUserRightsPacket(body, selfAgentId: lifecycleStore.selfId)
+    }
+
+    /// Forward a raw Low-300 `TerminateFriendship` packet body into
+    /// `SocialChatStore` for `RadarWire.decodeTerminateFriendship`
+    /// reconciliation.
+    @discardableResult
+    func handleIncomingTerminateFriendshipPacket(_ body: Data) -> Bool {
+        socialChatStore.applyTerminateFriendshipPacket(body, selfAgentId: lifecycleStore.selfId)
+    }
+
+    /// Surface an incoming IM dialog-26 `TeleportRequestOffer` in the
+    /// pending offers flow.
+    func handleIncomingTeleportRequest(_ offer: TeleportRequestOffer) {
+        socialChatStore.receiveTeleportRequest(offer)
+    }
+
+    // MARK: - Private Live Social Actions Gateway
+
+    private struct LiveSocialActionsGateway: SocialActionsGateway {
+        let sessionProvider: () -> ViewerSession?
+
+        var capabilityStatus: CapabilityAvailability { .available }
+        var supportsTeleportRequest: Bool { false }
+
+        func offerTeleport(toId: UUID, message: String, hasSession: Bool) -> SocialActionResult {
+            guard hasSession, let session = sessionProvider() else {
+                return .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason)
+            }
+            guard let id = Uuid.companion.parse(text: toId.uuidString) else {
+                return .failed(reason: "Invalid resident UUID.")
+            }
+            session.offerTeleport(toId: id, message: message)
+            return .succeeded(message: "Teleport offer sent.")
+        }
+
+        func requestTeleport(toId: UUID, message: String, hasSession: Bool) -> SocialActionResult {
+            _ = (toId, message)
+            guard hasSession, sessionProvider() != nil else {
+                return .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason)
+            }
+            return .unsupported(
+                reason: "Teleport requests (IM dialog 26) require a newer linkpoint-base runtime."
+            )
+        }
+
+        func offerFriendship(toId: UUID, message: String, hasSession: Bool) -> SocialActionResult {
+            guard hasSession, let session = sessionProvider() else {
+                return .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason)
+            }
+            guard let id = Uuid.companion.parse(text: toId.uuidString) else {
+                return .failed(reason: "Invalid resident UUID.")
+            }
+            session.sendFriendRequest(toId: id, message: message)
+            return .succeeded(message: "Friend request sent.")
+        }
+
+        func terminateFriendship(friendId: UUID, hasSession: Bool) -> SocialActionResult {
+            guard hasSession, let session = sessionProvider() else {
+                return .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason)
+            }
+            guard let id = Uuid.companion.parse(text: friendId.uuidString) else {
+                return .failed(reason: "Invalid resident UUID.")
+            }
+            session.removeFriend(friendId: id)
+            return .succeeded(message: "Friend removed.")
+        }
+
+        func grantUserRights(friendId: UUID, rightsMask: Int, hasSession: Bool) -> SocialActionResult {
+            guard hasSession, let session = sessionProvider() else {
+                return .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason)
+            }
+            guard let id = Uuid.companion.parse(text: friendId.uuidString) else {
+                return .failed(reason: "Invalid resident UUID.")
+            }
+            let clamped = RadarFriendRights.clamped(rightsMask)
+            session.setFriendRights(friendId: id, rights: Int32(clamped))
+            return .succeeded(message: "Friend permissions updated.")
+        }
+
+        func muteAvatar(agentId: UUID, name: String, hasSession: Bool) -> SocialActionResult {
+            guard hasSession, let session = sessionProvider() else {
+                return .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason)
+            }
+            guard let id = Uuid.companion.parse(text: agentId.uuidString) else {
+                return .failed(reason: "Invalid resident UUID.")
+            }
+            session.addMute(
+                type: linkpoint_base.MuteType.resident,
+                id: id,
+                name: name,
+                flags: linkpoint_base.MuteFlags.shared.ALL
+            )
+            return .succeeded(message: "Muted \(name).")
+        }
+
+        func unmuteAvatar(agentId: UUID, name: String, hasSession: Bool) -> SocialActionResult {
+            guard hasSession, let session = sessionProvider() else {
+                return .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason)
+            }
+            guard let id = Uuid.companion.parse(text: agentId.uuidString) else {
+                return .failed(reason: "Invalid resident UUID.")
+            }
+            session.removeMute(id: id, name: name)
+            return .succeeded(message: "Unmuted \(name).")
+        }
+
+        func requestMuteList(hasSession: Bool) {
+            guard hasSession, let session = sessionProvider() else { return }
+            session.requestMuteList()
+        }
+    }
+
     // MARK: - Reactive Kotlin StateFlow / SharedFlow Collectors (Zero `.value_` Polls)
 
     private func startFlowCollectors(for session: ViewerSession) {
@@ -3414,6 +3680,23 @@ final class SessionBridge {
                 )
             }
             socialChatStore?.applyFriends(friendRows)
+        }
+
+        FlowBridge.collectStateFlow(
+            session.muteStore.entries,
+            as: [linkpoint_base.MuteEntry].self,
+            in: flowSubscriptions
+        ) { [weak socialChatStore] entries in
+            let list = entries ?? []
+            let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+            let residentMutes: [MutedResidentRecord] = list.compactMap { entry in
+                guard entry.type == linkpoint_base.MuteType.resident,
+                      let id = UUID(uuidString: "\(entry.id)") else {
+                    return nil
+                }
+                return MutedResidentRecord(id: id, name: entry.name, mutedAtMs: nowMs)
+            }
+            socialChatStore?.applyGridMuteEntries(residentMutes)
         }
 
         // 5. Chat, Groups, GroupStore (chats / notices / invites), Offers, FilterLog, Omnifilter

@@ -31,8 +31,8 @@ struct VoicePushToTalkControl: View {
                 minHeight: 44
             )
             .background(
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(voiceStore.isPushToTalkActive ? Color.accentColor : Color.secondary.opacity(0.18))
+                voiceStore.isPushToTalkActive ? Color.accentColor : Color.secondary.opacity(0.18),
+                in: RoundedRectangle(cornerRadius: 10)
             )
             .foregroundStyle(voiceStore.isPushToTalkActive ? Color.white : Color.primary)
             .opacity(isDisabled ? 0.5 : 1.0)
@@ -101,13 +101,13 @@ struct VoiceCallControlsView: View {
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(Color.accentColor.opacity(0.12))
+                    Color.accentColor.opacity(0.12),
+                    in: RoundedRectangle(cornerRadius: 12)
                 )
-                .overlay(
+                .overlay {
                     RoundedRectangle(cornerRadius: 12)
                         .stroke(Color.accentColor.opacity(0.35), lineWidth: 1)
-                )
+                }
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("voice_incoming_call_banner")
             }
