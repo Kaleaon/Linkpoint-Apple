@@ -110,7 +110,7 @@ import Foundation
 /// Foundation UUIDs. The base type stays behind the bridge; the
 /// snapshot is a plain value type so the pure helpers below (and
 /// the Python vector mirrors) need no Kotlin bridge.
-struct InventoryFolderInfo: Identifiable, Equatable, Hashable {
+struct InventoryFolderInfo: Identifiable, Equatable, Hashable, Sendable {
     let id: UUID
     let parentId: UUID?
     let name: String
@@ -138,7 +138,7 @@ struct InventoryFolderInfo: Identifiable, Equatable, Hashable {
 /// them; the shell snapshot dropped them). All defaulted, so every
 /// existing construction site is unchanged. CRC / streaming /
 /// buy logic lives in InventoryStreamingPolicy.swift.
-struct InventoryItemInfo: Identifiable, Equatable, Hashable {
+struct InventoryItemInfo: Identifiable, Equatable, Hashable, Sendable {
     let id: UUID
     let parentId: UUID
     let name: String
@@ -603,7 +603,7 @@ extension InventoryItemInfo: InventoryNamed {
 // MARK: - Inventory action logic (trunk InventoryActionLogic.kt, verbatim)
 
 /// One organisation target: a folder or an item.
-enum InventoryTarget: Identifiable, Equatable {
+enum InventoryTarget: Identifiable, Equatable, Sendable {
     case folder(InventoryFolderInfo)
     case item(InventoryItemInfo)
 
@@ -899,6 +899,96 @@ struct InventoryBulkSelection: Equatable {
     /// True when at least one non-protected folder or item is selected.
     func canDeletePermanently(in snapshot: InventorySnapshot) -> Bool {
         !resolvedTargets(in: snapshot).isEmpty
+    }
+}
+
+/// Pure helpers for running bulk inventory mutations with bounded
+/// concurrency while preserving deterministic failure summaries.
+enum InventoryBulkMutationLogic {
+    /// Maximum number of concurrent bulk inventory mutation RPCs in flight
+    /// at once so multi-item deletions finish quickly without saturating
+    /// the session bridge.
+    static let maxConcurrentMutations = 4
+
+    /// One failed target mutation, carrying its original index in the input
+    /// batch so failure summaries stay deterministic regardless of task
+    /// completion order.
+    struct Failure: Equatable, Sendable {
+        let index: Int
+        let targetName: String
+        let errorDescription: String
+    }
+
+    /// Runs `operation` across `targets` in a `withTaskGroup` sliding window
+    /// bounded by `maxConcurrent` (clamped to at least 1). Never
+    /// short-circuits on error; returns failures sorted by original target
+    /// index.
+    static func run(
+        targets: [InventoryTarget],
+        maxConcurrent: Int = maxConcurrentMutations,
+        operation: @escaping @Sendable (InventoryTarget) async -> Error?
+    ) async -> [Failure] {
+        guard !targets.isEmpty else { return [] }
+        let limit = max(1, min(maxConcurrent, targets.count))
+        var failures: [Failure] = []
+        var nextIndex = 0
+
+        await withTaskGroup(of: Failure?.self) { group in
+            while nextIndex < limit {
+                let index = nextIndex
+                let target = targets[index]
+                nextIndex += 1
+                group.addTask {
+                    if let error = await operation(target) {
+                        return Failure(
+                            index: index,
+                            targetName: target.name,
+                            errorDescription: error.localizedDescription
+                        )
+                    }
+                    return nil
+                }
+            }
+
+            for await result in group {
+                if let failure = result {
+                    failures.append(failure)
+                }
+                if nextIndex < targets.count {
+                    let index = nextIndex
+                    let target = targets[index]
+                    nextIndex += 1
+                    group.addTask {
+                        if let error = await operation(target) {
+                            return Failure(
+                                index: index,
+                                targetName: target.name,
+                                errorDescription: error.localizedDescription
+                            )
+                        }
+                        return nil
+                    }
+                }
+            }
+        }
+
+        return failures.sorted { $0.index < $1.index }
+    }
+
+    /// Formats a user-facing batch failure message matching
+    /// `InventoryView.runBulkMutation`, or `nil` when `failures` is empty.
+    static func formatErrorSummary(
+        actionLabel: String,
+        totalCount: Int,
+        failures: [Failure]
+    ) -> String? {
+        guard !failures.isEmpty else { return nil }
+        let sorted = failures.sorted { $0.index < $1.index }
+        let head = sorted.prefix(3)
+            .map { "\($0.targetName): \($0.errorDescription)" }
+            .joined(separator: "; ")
+        let suffix = sorted.count > 3 ? " (+\(sorted.count - 3) more)" : ""
+        return "Failed to \(actionLabel) \(sorted.count)/\(totalCount): \(head)\(suffix)"
     }
 }
 

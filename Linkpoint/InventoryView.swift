@@ -1106,28 +1106,28 @@ struct InventoryView: View {
         }
     }
 
-    /// Runs a bulk mutation across [targets], collecting per-target
-    /// failures without short-circuiting so the user sees an accurate
-    /// batch summary, then refreshes the snapshot once from the base.
+    /// Runs a bulk mutation across [targets] with bounded concurrency
+    /// (`InventoryBulkMutationLogic.maxConcurrentMutations`), collecting
+    /// per-target failures without short-circuiting so the user sees an
+    /// accurate deterministic batch summary, then refreshes the snapshot
+    /// once from the base.
     private func runBulkMutation(
         targets: [InventoryTarget],
         actionLabel: String,
-        _ work: @escaping (InventoryTarget, @escaping (Error?) -> Void) -> Void
+        _ work: @escaping @MainActor (InventoryTarget, @escaping (Error?) -> Void) -> Void
     ) {
         guard !targets.isEmpty else { return }
         mutationBusy = true
         error = nil
         canRetryInventoryLoad = false
         Task { @MainActor in
-            var failures: [String] = []
-            for target in targets {
-                let err: Error? = await withCheckedContinuation { continuation in
-                    work(target) { err in
-                        continuation.resume(returning: err)
+            let failures = await InventoryBulkMutationLogic.run(targets: targets) { target in
+                await withCheckedContinuation { continuation in
+                    Task { @MainActor in
+                        work(target) { err in
+                            continuation.resume(returning: err)
+                        }
                     }
-                }
-                if let err {
-                    failures.append("\(target.name): \(err.localizedDescription)")
                 }
             }
             mutationBusy = false
@@ -1135,10 +1135,12 @@ struct InventoryView: View {
             refreshSnapshot()
             bulkSelection.clear()
             isSelecting = false
-            if !failures.isEmpty {
-                let head = failures.prefix(3).joined(separator: "; ")
-                let suffix = failures.count > 3 ? " (+\(failures.count - 3) more)" : ""
-                error = "Failed to \(actionLabel) \(failures.count)/\(targets.count): \(head)\(suffix)"
+            if let summary = InventoryBulkMutationLogic.formatErrorSummary(
+                actionLabel: actionLabel,
+                totalCount: targets.count,
+                failures: failures
+            ) {
+                error = summary
             }
         }
     }
