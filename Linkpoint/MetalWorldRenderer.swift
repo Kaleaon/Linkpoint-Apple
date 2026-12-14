@@ -1914,9 +1914,13 @@
                     let prim = engine.scenePrims.first { $0.localId == node.localId }
                     let synth = WorldPickResult(
                         localId: node.localId,
+                        fullId: prim?.fullId,
                         label: prim?.name ?? node.label,
                         isHudPrim: false,
                         isAvatar: prim?.isAvatar ?? false,
+                        isScripted: prim?.isScripted ?? false,
+                        isAnimesh: prim?.isAnimesh ?? false,
+                        hoverText: prim?.hoverText,
                         face: 0,
                         uv: SIMD2<Float>(0.5, 0.5),
                         st: SIMD2<Float>(0.5, 0.5),
@@ -2042,9 +2046,13 @@
                     let prim = engine.scenePrims.first { $0.localId == node.localId }
                     let synth = WorldPickResult(
                         localId: node.localId,
+                        fullId: prim?.fullId,
                         label: prim?.name ?? node.label,
                         isHudPrim: false,
                         isAvatar: prim?.isAvatar ?? false,
+                        isScripted: prim?.isScripted ?? false,
+                        isAnimesh: prim?.isAnimesh ?? false,
+                        hoverText: prim?.hoverText,
                         face: 0,
                         uv: SIMD2<Float>(0.5, 0.5),
                         st: SIMD2<Float>(0.5, 0.5),

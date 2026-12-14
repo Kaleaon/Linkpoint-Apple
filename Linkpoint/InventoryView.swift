@@ -79,18 +79,16 @@ struct InventoryView: View {
     @State private var moveSearchQuery = ""
     @State private var confirmPermanentDelete: InventoryTarget?
     @State private var confirmEmptyTrashFolder: InventoryFolderInfo?
-    // Multi-select bulk edit mode state (cycle 547, InventoryMultiSelectBulkPolicy).
+    // Multi-select bulk edit mode state (InventoryMultiSelectBulkPolicy).
     @State private var multiSelectState = InventoryMultiSelectState()
+    @State private var bulkTask: Task<Void, Never>?
     @State private var bulkProgressText: String?
     @State private var bulkSummaryMessage: String?
-    @State private var confirmBulkTrash = false
-    @State private var confirmBulkPermanentDelete = false
-
-    private var isSelecting: Bool { multiSelectState.isMultiSelectMode }
-
-    private var bulkSelection: InventoryBulkSelection {
-        multiSelectState.bulkSelection(in: snapshot)
-    }
+    @State private var confirmBulkDeleteToTrash = false
+    @State private var confirmBulkNoCopyShare = false
+    @State private var showBulkSharePicker = false
+    @State private var pendingBulkShareRecipientId: UUID?
+    @State private var pendingBulkShareRecipientName = ""
     // Deep-search unloaded-folder fetch state (throttled + cancellable).
     @State private var deepSearchTask: Task<Void, Never>?
     @State private var deepSearchTotal = 0
@@ -112,6 +110,8 @@ struct InventoryView: View {
     @State private var attachmentPickerModel = OutfitActionPolicy.AttachmentPicker(itemName: "")
 
     private var isDeepSearching: Bool { deepSearchTask != nil }
+
+    private var isBulkRunning: Bool { bulkTask != nil }
 
     private var snapshot: InventorySnapshot { commerceInventoryStore.inventorySnapshot }
 
@@ -182,7 +182,10 @@ struct InventoryView: View {
         .onChange(of: current) { _, newFolderId in
             commerceInventoryStore.currentInventoryFolderId = newFolderId
         }
-        .onDisappear { cancelDeepSearch() }
+        .onDisappear {
+            cancelDeepSearch()
+            cancelBulkTask()
+        }
         .onChange(of: filterQuery) { _, newValue in
             if newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 cancelDeepSearch()
@@ -201,9 +204,7 @@ struct InventoryView: View {
             }
             var validIds = Set(snap.folders.keys)
             for list in snap.items.values {
-                for item in list {
-                    validIds.insert(item.id)
-                }
+                for item in list { validIds.insert(item.id) }
             }
             multiSelectState = multiSelectState.retainingValid(validIds)
         }
@@ -386,37 +387,7 @@ struct InventoryView: View {
                             }
                         }
                     case .bulk:
-                        let targets = InventoryMultiSelectBulkPolicy.resolveSelectedTargets(
-                            snapshot: snapshot,
-                            selectedIds: multiSelectState.selectedIds
-                        )
-                        guard InventoryMultiSelectBulkPolicy.isValidBulkMoveDestination(
-                            snapshot: snapshot,
-                            targets: targets,
-                            destinationId: dest.id
-                        ) else {
-                            error = "Cannot move into Trash or a selected folder's subtree."
-                            return
-                        }
-                        runPolicyBulkAction(.move) { step in
-                            await withCheckedContinuation { continuation in
-                                if step.isFolder {
-                                    commerceInventoryStore.moveInventoryFolder(
-                                        folderId: step.id,
-                                        newParentId: dest.id
-                                    ) { err in
-                                        continuation.resume(returning: err?.localizedDescription)
-                                    }
-                                } else {
-                                    commerceInventoryStore.moveInventoryItem(
-                                        itemId: step.id,
-                                        newFolderId: dest.id
-                                    ) { err in
-                                        continuation.resume(returning: err?.localizedDescription)
-                                    }
-                                }
-                            }
-                        }
+                        runBulkAction(.move, destinationId: dest.id)
                     }
                 },
                 onCancel: { moveRequest = nil }
@@ -505,43 +476,61 @@ struct InventoryView: View {
                 Text("Permanently delete all items and folders inside \"\(folder.name)\"? This cannot be undone.")
             }
         }
-        .alert("Move to Trash?", isPresented: $confirmBulkTrash) {
+        .alert("Move to Trash?", isPresented: $confirmBulkDeleteToTrash) {
             Button("Move to Trash", role: .destructive) {
-                runPolicyBulkAction(.deleteToTrash) { step in
-                    await withCheckedContinuation { continuation in
-                        if step.isFolder {
-                            commerceInventoryStore.trashInventoryFolder(folderId: step.id) { err in
-                                continuation.resume(returning: err?.localizedDescription)
-                            }
-                        } else {
-                            commerceInventoryStore.trashInventoryItem(itemId: step.id) { err in
-                                continuation.resume(returning: err?.localizedDescription)
-                            }
-                        }
-                    }
-                }
+                confirmBulkDeleteToTrash = false
+                runBulkAction(.deleteToTrash)
             }
-            Button("Cancel", role: .cancel) { confirmBulkTrash = false }
+            Button("Cancel", role: .cancel) { confirmBulkDeleteToTrash = false }
         } message: {
-            let count = multiSelectState.selectedCount
+            let count = multiSelectState.bulkSelection(in: snapshot).resolvedTargets(in: snapshot).count
             Text("Move \(count) selected \(count == 1 ? "item" : "items") to Trash?")
         }
-        .alert("Delete Selected Permanently?", isPresented: $confirmBulkPermanentDelete) {
-            Button("Delete Permanently", role: .destructive) {
-                let targets = bulkSelection.resolvedTargets(in: snapshot)
-                runBulkMutation(targets: targets, actionLabel: "delete") { target, done in
-                    switch target {
-                    case .folder(let folder):
-                        commerceInventoryStore.removeInventoryFolder(folderId: folder.id, completion: done)
-                    case .item(let item):
-                        commerceInventoryStore.removeInventoryItem(itemId: item.id, completion: done)
-                    }
+        .alert("Share No-Copy Items?", isPresented: $confirmBulkNoCopyShare) {
+            Button("Share", role: .destructive) {
+                let recipientId = pendingBulkShareRecipientId
+                pendingBulkShareRecipientId = nil
+                pendingBulkShareRecipientName = ""
+                confirmBulkNoCopyShare = false
+                if let recipientId {
+                    runBulkAction(.share, recipientId: recipientId)
                 }
             }
-            Button("Cancel", role: .cancel) { confirmBulkPermanentDelete = false }
+            Button("Cancel", role: .cancel) {
+                pendingBulkShareRecipientId = nil
+                pendingBulkShareRecipientName = ""
+                confirmBulkNoCopyShare = false
+            }
         } message: {
-            let count = bulkSelection.resolvedTargets(in: snapshot).count
-            Text("Permanently delete \(count) selected \(count == 1 ? "entry" : "entries")? This cannot be undone.")
+            Text("One or more selected items are no-copy and will be removed from your inventory when shared with \(pendingBulkShareRecipientName.isEmpty ? "this resident" : pendingBulkShareRecipientName).")
+        }
+        .sheet(isPresented: $showBulkSharePicker) {
+            let count = multiSelectState.bulkSelection(in: snapshot).resolvedTargets(in: snapshot).count
+            InventoryBulkSharePickerSheet(
+                selectedCount: count,
+                friends: socialChatStore.friendsList,
+                nearbyResidents: socialChatStore.nearbyResidents,
+                onPickRecipient: { recipientId, recipientName in
+                    showBulkSharePicker = false
+                    let selectedTargets = InventoryMultiSelectBulkPolicy.resolveSelectedTargets(
+                        snapshot: snapshot,
+                        selectedIds: multiSelectState.selectedIds
+                    )
+                    let caps = InventoryMultiSelectBulkPolicy.bulkCapabilities(
+                        facts: commerceInventoryStore.bulkTargetFacts(for: selectedTargets)
+                    )
+                    if caps.requiresNoCopyTransferConfirm {
+                        pendingBulkShareRecipientId = recipientId
+                        pendingBulkShareRecipientName = recipientName
+                        confirmBulkNoCopyShare = true
+                    } else {
+                        runBulkAction(.share, recipientId: recipientId)
+                    }
+                },
+                onCancel: { showBulkSharePicker = false }
+            )
+            .linkpointScreenSurface()
+            .presentationDetents([.medium, .large])
         }
         .alert("Teleport to Landmark?", isPresented: Binding(
             get: { confirmLandmarkTeleport != nil },
@@ -628,6 +617,9 @@ struct InventoryView: View {
                 )
             }
             InventoryWearablesNoticeBanner(controller: commerceInventoryStore.wearablesController)
+            if let summary = bulkSummaryMessage {
+                bulkSummaryBanner(message: summary)
+            }
             searchField(isGlobalSearch: visible.isGlobalSearch)
             recentAndSortBar
             if viewMode == .recent {
@@ -664,22 +656,8 @@ struct InventoryView: View {
             } else {
                 entryList(visible: visible)
             }
-            if isSelecting {
+            if multiSelectState.isMultiSelectMode {
                 bulkActionToolbar(visible: visible)
-            }
-            if let summary = bulkSummaryMessage, !isSelecting {
-                HStack {
-                    Text(summary)
-                        .linkpointFont(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Dismiss") { bulkSummaryMessage = nil }
-                        .linkpointFont(.caption)
-                        .frame(minHeight: CGFloat(InventoryMultiSelectBulkPolicy.touchTargetPt))
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 4)
-                .background(.bar)
             }
         }
         .linkpointFormSurface()
@@ -698,15 +676,15 @@ struct InventoryView: View {
                     case .exitMultiSelect:
                         multiSelectState = multiSelectState.exited()
                     case .navigateBack:
-                        path.removeLast()
+                        if !path.isEmpty {
+                            path.removeLast()
+                        }
                     }
                 } label: {
                     Image(systemName: "chevron.backward")
-                        .frame(
-                            minWidth: CGFloat(InventoryMultiSelectBulkPolicy.touchTargetPt),
-                            minHeight: CGFloat(InventoryMultiSelectBulkPolicy.touchTargetPt)
-                        )
+                        .frame(minWidth: 44, minHeight: 44)
                 }
+                .disabled(isBulkRunning)
                 .accessibilityLabel(L10n.Shell.Common.up.key)
             }
             if loading || mutationBusy {
@@ -728,7 +706,7 @@ struct InventoryView: View {
                 .accessibilityLabel("Empty Trash")
                 .accessibilityIdentifier("inventory_empty_trash")
             }
-            if !isSelecting && InventoryRefreshPolicy.showRefreshButton(isGlobalSearch: visible.isGlobalSearch) {
+            if !multiSelectState.isMultiSelectMode && InventoryRefreshPolicy.showRefreshButton(isGlobalSearch: visible.isGlobalSearch) {
                 Button {
                     forceRefreshNonce += 1
                 } label: {
@@ -741,7 +719,7 @@ struct InventoryView: View {
                 .accessibilityLabel("Refresh folder")
                 .accessibilityIdentifier("inventory_refresh")
             }
-            if !isTrash && !isSelecting {
+            if !isTrash && !multiSelectState.isMultiSelectMode {
                 Button {
                     newFolderName = ""
                     createFolderParentId = current
@@ -753,14 +731,13 @@ struct InventoryView: View {
                 .accessibilityIdentifier("inventory_new_folder")
             }
             Button {
-                if isSelecting {
+                if multiSelectState.isMultiSelectMode {
                     multiSelectState = multiSelectState.exited()
                 } else {
-                    bulkSummaryMessage = nil
                     multiSelectState = multiSelectState.entered()
                 }
             } label: {
-                Text(isSelecting ? "Done" : "Select")
+                Text(multiSelectState.isMultiSelectMode ? "Done" : "Select")
                     .linkpointFont(.subheadline)
                     .fontWeight(.medium)
                     .frame(
@@ -769,7 +746,8 @@ struct InventoryView: View {
                     )
                     .padding(.horizontal, 4)
             }
-            .accessibilityLabel(isSelecting ? "Done selecting" : "Select items")
+            .disabled(isBulkRunning)
+            .accessibilityLabel(multiSelectState.isMultiSelectMode ? "Done selecting" : "Select items")
             .accessibilityIdentifier(InventoryMultiSelectBulkPolicy.multiSelectToggleIdentifier)
         }
         .padding(.horizontal, 8)
@@ -860,185 +838,156 @@ struct InventoryView: View {
         }
     }
 
-    private func selectedBulkFacts() -> [InventoryBulkTargetFacts] {
-        let targets = InventoryMultiSelectBulkPolicy.resolveSelectedTargets(
-            snapshot: snapshot,
-            selectedIds: multiSelectState.selectedIds
-        )
-        let worn = commerceInventoryStore.wearablesController.wornSorted
-        let wornIds = Set(worn.map(\.itemId))
-        let mandatoryIds = Set(worn.filter(\.isMandatoryBodyPart).map(\.itemId))
-        return targets.map { target in
-            InventoryMultiSelectBulkPolicy.facts(
-                snapshot: snapshot,
-                target: target,
-                wornWearableIds: wornIds,
-                attachedIds: wornIds,
-                mandatoryBodyPartIds: mandatoryIds,
-                transferableItemIds: [],
-                noCopyItemIds: []
-            )
+    private func bulkSummaryBanner(message: String) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            Text(message)
+                .linkpointFont(.caption)
+                .foregroundStyle(.primary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Dismiss") {
+                bulkSummaryMessage = nil
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .frame(minHeight: 44)
+            .accessibilityIdentifier("inventory_bulk_summary_dismiss")
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 4)
+        .accessibilityIdentifier("inventory_bulk_summary_banner")
     }
 
     private func bulkActionToolbar(visible: InventoryVisibleEntries) -> some View {
         let visibleIds = visible.folders.map(\.id) + visible.items.map(\.id)
-        let facts = selectedBulkFacts()
-        let rawCapabilities = InventoryMultiSelectBulkPolicy.bulkCapabilities(facts: facts)
-        var capabilities = rawCapabilities
-        if !commerceInventoryStore.supportsGiveInventoryItem {
+        let selectedTargets = InventoryMultiSelectBulkPolicy.resolveSelectedTargets(
+            snapshot: snapshot,
+            selectedIds: multiSelectState.selectedIds
+        )
+        let selectedFacts = commerceInventoryStore.bulkTargetFacts(for: selectedTargets)
+        var capabilities = InventoryMultiSelectBulkPolicy.bulkCapabilities(facts: selectedFacts)
+        if !commerceInventoryStore.supportsInventoryShare {
             capabilities.canShare = false
             capabilities.requiresNoCopyTransferConfirm = false
         }
-        let barPlan = InventoryMultiSelectBulkPolicy.bulkBarPlan(
+        let plan = InventoryMultiSelectBulkPolicy.bulkBarPlan(
             state: multiSelectState,
             capabilities: capabilities,
             visibleIds: visibleIds,
-            isRunning: mutationBusy
+            isRunning: isBulkRunning
         )
-        let minTouch = CGFloat(barPlan.touchTargetPt)
-        let canDeletePermanently = bulkSelection.canDeletePermanently(in: snapshot)
-        return VStack(spacing: 4) {
+        let minTouch = CGFloat(plan.touchTargetPt)
+
+        return VStack(spacing: 0) {
             Divider()
-            if barPlan.showsProtectedHint {
-                Text(InventoryMultiSelectBulkPolicy.protectedHintText)
-                    .linkpointFont(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 16)
-            }
-            if let bulkProgressText, barPlan.isRunning {
-                HStack(spacing: 8) {
-                    ProgressView()
+            if plan.showsProtectedHint {
+                HStack(spacing: 6) {
+                    Image(systemName: "lock.fill")
+                        .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
-                    Text(bulkProgressText)
+                    Text(InventoryMultiSelectBulkPolicy.protectedHintText)
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
-                    Spacer()
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.horizontal, 16)
-                .linkpointPoliteStatus(bulkProgressText)
+                .padding(.top, 8)
+                .accessibilityIdentifier("inventory_bulk_protected_hint")
             }
-            HStack(spacing: 10) {
-                Text(barPlan.countText)
-                    .linkpointFont(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+            HStack(spacing: 8) {
+                if plan.isRunning, let progress = bulkProgressText {
+                    ProgressView()
+                        .accessibilityHidden(true)
+                        .padding(.trailing, 4)
+                    Text(progress)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .accessibilityIdentifier("inventory_bulk_progress")
+                } else {
+                    Text(plan.countText)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .accessibilityIdentifier("inventory_bulk_count")
+                }
+                Spacer()
                 Button("Select All") {
                     multiSelectState = multiSelectState.selectedAll(visibleIds: visibleIds)
                 }
-                .linkpointFont(.caption)
-                .frame(minHeight: minTouch)
-                .disabled(!barPlan.selectAllEnabled)
+                .linkpointFont(.subheadline)
+                .frame(minWidth: minTouch, minHeight: minTouch)
+                .disabled(!plan.selectAllEnabled)
                 .accessibilityIdentifier("inventory_bulk_select_all")
 
                 Button("Clear") {
                     multiSelectState = multiSelectState.cleared()
                 }
-                .linkpointFont(.caption)
-                .frame(minHeight: minTouch)
-                .disabled(!barPlan.clearEnabled)
+                .linkpointFont(.subheadline)
+                .frame(minWidth: minTouch, minHeight: minTouch)
+                .disabled(!plan.clearEnabled)
                 .accessibilityIdentifier("inventory_bulk_clear")
-
-                Spacer()
             }
             .padding(.horizontal, 16)
+            .linkpointPoliteStatus(plan.isRunning ? bulkProgressText : nil)
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    Button {
-                        moveSearchQuery = ""
-                        moveRequest = .bulk(bulkSelection)
-                    } label: {
-                        Label(InventoryBulkAction.move.label, systemImage: "folder")
-                            .linkpointFont(.subheadline)
-                            .frame(minHeight: minTouch)
-                    }
-                    .disabled(!barPlan.enabledActions.contains(.move))
-                    .accessibilityLabel("Move selected to folder")
-                    .accessibilityIdentifier("inventory_bulk_move")
-
-                    Button {
-                        if InventoryBulkAction.deleteToTrash.requiresDestructiveConfirmation {
-                            confirmBulkTrash = true
-                        }
-                    } label: {
-                        Label(InventoryBulkAction.deleteToTrash.label, systemImage: "trash")
-                            .linkpointFont(.subheadline)
-                            .frame(minHeight: minTouch)
-                    }
-                    .disabled(!barPlan.enabledActions.contains(.deleteToTrash))
-                    .accessibilityLabel("Move selected to Trash")
-                    .accessibilityIdentifier("inventory_bulk_trash")
-
-                    Button {
-                        runPolicyBulkAction(.wearOrAdd) { step in
-                            guard let item = findItem(id: step.id) else {
-                                return "Item not found."
+            if !plan.enabledActions.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(plan.enabledActions, id: \.self) { action in
+                            Button(role: action == .deleteToTrash ? .destructive : nil) {
+                                handleBulkActionTap(action)
+                            } label: {
+                                Label(action.label, systemImage: bulkActionIcon(action))
+                                    .linkpointFont(.subheadline)
+                                    .padding(.horizontal, 12)
+                                    .frame(minWidth: minTouch, minHeight: minTouch)
+                                    .background(
+                                        action == .deleteToTrash
+                                            ? Color.red.opacity(0.12)
+                                            : Color.secondary.opacity(0.12),
+                                        in: Capsule()
+                                    )
                             }
-                            let isAttachable = item.assetType == InventoryMultiSelectBulkPolicy.assetObject
-                                || item.assetType == InventoryMultiSelectBulkPolicy.assetMesh
-                            let ok: Bool
-                            if isAttachable {
-                                ok = await commerceInventoryStore.wearablesController.attachItem(item)
-                            } else {
-                                ok = await commerceInventoryStore.wearablesController.wearItem(item)
-                            }
-                            return ok ? nil : (commerceInventoryStore.wearablesController.lastNotice ?? "Could not wear \(item.name).")
+                            .buttonStyle(.plain)
+                            .foregroundStyle(action == .deleteToTrash ? Color.red : Color.accentColor)
+                            .disabled(plan.isRunning)
+                            .accessibilityLabel(action.label)
+                            .accessibilityIdentifier("inventory_bulk_\(action.rawValue)")
                         }
-                    } label: {
-                        Label(InventoryBulkAction.wearOrAdd.label, systemImage: "tshirt")
-                            .linkpointFont(.subheadline)
-                            .frame(minHeight: minTouch)
                     }
-                    .disabled(!barPlan.enabledActions.contains(.wearOrAdd))
-                    .accessibilityLabel("Wear or add selected items")
-                    .accessibilityIdentifier("inventory_bulk_wear")
-
-                    Button {
-                        runPolicyBulkAction(.detach) { step in
-                            guard let item = findItem(id: step.id) else {
-                                return "Item not found."
-                            }
-                            let ok = await commerceInventoryStore.wearablesController.takeOffOrDetachItem(item)
-                            return ok ? nil : (commerceInventoryStore.wearablesController.lastNotice ?? "Could not detach \(item.name).")
-                        }
-                    } label: {
-                        Label(InventoryBulkAction.detach.label, systemImage: "minus.circle")
-                            .linkpointFont(.subheadline)
-                            .frame(minHeight: minTouch)
-                    }
-                    .disabled(!barPlan.enabledActions.contains(.detach))
-                    .accessibilityLabel("Detach selected items")
-                    .accessibilityIdentifier("inventory_bulk_detach")
-
-                    if canDeletePermanently {
-                        Button(role: .destructive) {
-                            confirmBulkPermanentDelete = true
-                        } label: {
-                            Label("Purge", systemImage: "trash.fill")
-                                .linkpointFont(.subheadline)
-                                .frame(minHeight: minTouch)
-                        }
-                        .disabled(barPlan.isRunning)
-                        .accessibilityLabel("Delete selected permanently")
-                        .accessibilityIdentifier("inventory_bulk_delete")
-                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
                 }
-                .padding(.horizontal, 16)
             }
-            .padding(.bottom, 6)
         }
         .background(.bar)
     }
 
-    private func findItem(id: UUID) -> InventoryItemInfo? {
-        for list in snapshot.items.values {
-            if let hit = list.first(where: { $0.id == id }) {
-                return hit
-            }
+    private func bulkActionIcon(_ action: InventoryBulkAction) -> String {
+        switch action {
+        case .move: return "folder"
+        case .deleteToTrash: return "trash"
+        case .wearOrAdd: return "tshirt"
+        case .detach: return "xmark.circle"
+        case .share: return "gift"
         }
-        return nil
+    }
+
+    private func handleBulkActionTap(_ action: InventoryBulkAction) {
+        switch action {
+        case .move:
+            moveSearchQuery = ""
+            moveRequest = .bulk(multiSelectState.bulkSelection(in: snapshot))
+        case .deleteToTrash:
+            confirmBulkDeleteToTrash = true
+        case .wearOrAdd:
+            runBulkAction(.wearOrAdd)
+        case .detach:
+            runBulkAction(.detach)
+        case .share:
+            guard commerceInventoryStore.supportsInventoryShare else { return }
+            showBulkSharePicker = true
+        }
     }
 
     /// The filter-tab row — the iOS form of the pc's
@@ -1234,21 +1183,20 @@ struct InventoryView: View {
 
     private func entryList(visible: InventoryVisibleEntries) -> some View {
         let isGlobalSearch = visible.isGlobalSearch
+        let inMultiSelect = multiSelectState.isMultiSelectMode
         return List {
             ForEach(visible.folders) { folder in
-                let selectable = !InventoryMultiSelectBulkPolicy.isProtectedForBulk(
-                    snapshot: snapshot,
-                    folder: folder
+                let isProtected = InventoryMultiSelectBulkPolicy.isProtectedForBulk(
+                    snapshot: snapshot, folder: folder
                 )
-                let selected = multiSelectState.contains(folder.id)
                 InventoryFolderRow(
                     folder: folder,
                     snapshot: snapshot,
                     showLocation: isGlobalSearch,
-                    isSelecting: isSelecting,
-                    isSelected: selected,
-                    isSelectable: selectable,
-                    onOpen: {
+                    isSelecting: inMultiSelect,
+                    isSelected: multiSelectState.contains(folder.id),
+                    isProtected: isProtected,
+                    onTap: {
                         switch InventoryMultiSelectBulkPolicy.rowTapDecision(state: multiSelectState) {
                         case .toggleSelection:
                             multiSelectState = multiSelectState.toggled(folder.id)
@@ -1261,38 +1209,26 @@ struct InventoryView: View {
                             }
                         }
                     },
-                    onOpenActions: {
-                        switch InventoryMultiSelectBulkPolicy.rowTapDecision(state: multiSelectState) {
-                        case .toggleSelection:
+                    onLongPress: {
+                        if multiSelectState.isMultiSelectMode {
                             multiSelectState = multiSelectState.toggled(folder.id)
-                        case .inspect:
-                            activeSheetTarget = .folder(folder)
+                        } else {
+                            multiSelectState = multiSelectState.entered(initialId: folder.id)
                         }
+                    },
+                    onOpenActions: {
+                        activeSheetTarget = .folder(folder)
                     }
                 )
-                .accessibilityLabel(
-                    InventoryMultiSelectBulkPolicy.rowAccessibilityLabel(
-                        name: folder.name,
-                        isSelected: selected,
-                        inMultiSelectMode: isSelecting
-                    )
-                )
-                .onLongPressGesture {
-                    if !isSelecting {
-                        bulkSummaryMessage = nil
-                        multiSelectState = multiSelectState.entered(initialId: folder.id)
-                    }
-                }
             }
             ForEach(visible.items) { item in
-                let selected = multiSelectState.contains(item.id)
                 InventoryItemRow(
                     item: item,
                     snapshot: snapshot,
                     showLocation: isGlobalSearch,
                     isFavourite: commerceInventoryStore.isInventoryFavourite(itemId: item.id),
-                    isSelecting: isSelecting,
-                    isSelected: selected,
+                    isSelecting: inMultiSelect,
+                    isSelected: multiSelectState.contains(item.id),
                     onPrimaryTap: {
                         switch InventoryMultiSelectBulkPolicy.rowTapDecision(state: multiSelectState) {
                         case .toggleSelection:
@@ -1301,28 +1237,17 @@ struct InventoryView: View {
                             handlePrimaryItemTap(item)
                         }
                     },
-                    onOpenActions: {
-                        switch InventoryMultiSelectBulkPolicy.rowTapDecision(state: multiSelectState) {
-                        case .toggleSelection:
+                    onLongPress: {
+                        if multiSelectState.isMultiSelectMode {
                             multiSelectState = multiSelectState.toggled(item.id)
-                        case .inspect:
-                            activeSheetTarget = .item(item)
+                        } else {
+                            multiSelectState = multiSelectState.entered(initialId: item.id)
                         }
+                    },
+                    onOpenActions: {
+                        activeSheetTarget = .item(item)
                     }
                 )
-                .accessibilityLabel(
-                    InventoryMultiSelectBulkPolicy.rowAccessibilityLabel(
-                        name: item.name,
-                        isSelected: selected,
-                        inMultiSelectMode: isSelecting
-                    )
-                )
-                .onLongPressGesture {
-                    if !isSelecting {
-                        bulkSummaryMessage = nil
-                        multiSelectState = multiSelectState.entered(initialId: item.id)
-                    }
-                }
             }
         }
         .listStyle(.plain)
@@ -1371,92 +1296,187 @@ struct InventoryView: View {
         }
     }
 
-    /// Executes a sequential bulk action using `InventoryMultiSelectBulkPolicy`
-    /// (folders then items, UDP 50 ms throttle when AIS InventoryAPIv3 is absent,
-    /// inline progress, partial failure selection retention, and concise summary).
-    private func runPolicyBulkAction(
+    /// Executes a throttled, sequential bulk action driven by
+    /// `InventoryMultiSelectBulkPolicy.executionPlan(action:facts:transport:)`,
+    /// preserving ancestor deduplication, inline progress, clean cancellation on
+    /// disappear, and partial-failure selection retention.
+    private func runBulkAction(
         _ action: InventoryBulkAction,
-        executeStep: @escaping (InventoryMultiSelectBulkPolicy.Step) async -> String?
+        destinationId: UUID? = nil,
+        recipientId: UUID? = nil
     ) {
-        let transport: InventoryMultiSelectBulkPolicy.Transport =
-            commerceInventoryStore.inventoryApiV3CapUrl != nil ? .ais : .udpFallback
+        guard !isBulkRunning else { return }
+        let targets = multiSelectState.bulkSelection(in: snapshot).resolvedTargets(in: snapshot)
+        guard !targets.isEmpty else { return }
+
+        if action == .move {
+            guard let destinationId,
+                  InventoryMultiSelectBulkPolicy.isValidBulkMoveDestination(
+                      snapshot: snapshot,
+                      targets: targets,
+                      destinationId: destinationId
+                  ) else {
+                error = "Selected folder cannot be moved into that destination."
+                return
+            }
+        }
+
+        let facts = commerceInventoryStore.bulkTargetFacts(for: targets)
+        let transport = commerceInventoryStore.bulkInventoryTransport
         let plan = InventoryMultiSelectBulkPolicy.executionPlan(
             action: action,
-            facts: selectedBulkFacts(),
+            facts: facts,
             transport: transport
         )
         guard plan.total > 0 else { return }
+
+        let targetsById = Dictionary(uniqueKeysWithValues: targets.map { ($0.id, $0) })
         mutationBusy = true
         error = nil
         bulkSummaryMessage = nil
         canRetryInventoryLoad = false
         bulkProgressText = plan.progressText(done: 0)
-        Task { @MainActor in
-            var outcomesById: [UUID: String] = [:]
-            var completed = 0
+
+        bulkTask = Task { @MainActor in
+            var result = InventoryBulkResult()
+            var done = 0
+
             for step in plan.steps {
+                if Task.isCancelled { break }
                 if step.delayBeforeMs > 0 {
-                    try? await Task.sleep(nanoseconds: UInt64(step.delayBeforeMs) * 1_000_000)
-                }
-                if !step.blockedProtected {
-                    if let failure = await executeStep(step) {
-                        outcomesById[step.id] = failure
+                    do {
+                        try await Task.sleep(for: .milliseconds(step.delayBeforeMs))
+                    } catch {
+                        break
                     }
                 }
-                completed += 1
-                bulkProgressText = plan.progressText(done: completed)
+                if Task.isCancelled { break }
+
+                if step.blockedProtected {
+                    result.failed += 1
+                    result.failedIds.append(step.id)
+                    result.errors.append(InventoryMultiSelectBulkPolicy.protectedHintText)
+                    done += 1
+                    bulkProgressText = plan.progressText(done: done)
+                    continue
+                }
+
+                guard let target = targetsById[step.id] else {
+                    result.failed += 1
+                    result.failedIds.append(step.id)
+                    result.errors.append("Item is no longer available.")
+                    done += 1
+                    bulkProgressText = plan.progressText(done: done)
+                    continue
+                }
+
+                let stepError = await executeBulkStep(
+                    action: action,
+                    target: target,
+                    destinationId: destinationId,
+                    recipientId: recipientId
+                )
+                if Task.isCancelled { break }
+
+                if let stepError {
+                    result.failed += 1
+                    result.failedIds.append(step.id)
+                    result.errors.append(stepError)
+                } else {
+                    result.succeeded += 1
+                }
+                done += 1
+                bulkProgressText = plan.progressText(done: done)
             }
-            let result = InventoryMultiSelectBulkPolicy.foldOutcomes(plan: plan) { step in
-                outcomesById[step.id]
-            }
-            mutationBusy = false
+
+            let wasCancelled = Task.isCancelled
+            bulkTask = nil
             bulkProgressText = nil
-            commerceInventoryStore.refreshInventorySnapshot()
-            multiSelectState = multiSelectState.afterBulkResult(result)
-            let summary = result.summary(action: action)
-            bulkSummaryMessage = summary
-            if result.hasFailures {
-                error = summary
+            mutationBusy = false
+
+            if wasCancelled {
+                return
             }
+
+            multiSelectState = multiSelectState.afterBulkResult(result)
+            let refreshSnapshot: () -> Void = commerceInventoryStore.refreshInventorySnapshot
+            refreshSnapshot()
+            bulkSummaryMessage = result.summary(action: action)
         }
     }
 
-    /// Runs a bulk mutation across [targets] with bounded concurrency
-    /// (`InventoryBulkMutationLogic.maxConcurrentMutations`), collecting
-    /// per-target failures without short-circuiting so the user sees an
-    /// accurate deterministic batch summary, then refreshes the snapshot
-    /// once from the base.
-    private func runBulkMutation(
-        targets: [InventoryTarget],
-        actionLabel: String,
-        _ work: @escaping @MainActor (InventoryTarget, @escaping (Error?) -> Void) -> Void
-    ) {
-        guard !targets.isEmpty else { return }
-        mutationBusy = true
-        error = nil
-        canRetryInventoryLoad = false
-        Task { @MainActor in
-            let failures = await InventoryBulkMutationLogic.run(targets: targets) { target in
-                await withCheckedContinuation { continuation in
-                    Task { @MainActor in
-                        work(target) { err in
-                            continuation.resume(returning: err)
-                        }
+    private func executeBulkStep(
+        action: InventoryBulkAction,
+        target: InventoryTarget,
+        destinationId: UUID?,
+        recipientId: UUID?
+    ) async -> String? {
+        switch action {
+        case .move:
+            guard let destinationId else { return "Missing destination folder." }
+            let err: Error? = await withCheckedContinuation { continuation in
+                switch target {
+                case .folder(let folder):
+                    commerceInventoryStore.moveInventoryFolder(folderId: folder.id, newParentId: destinationId) { err in
+                        continuation.resume(returning: err)
+                    }
+                case .item(let item):
+                    commerceInventoryStore.moveInventoryItem(itemId: item.id, newFolderId: destinationId) { err in
+                        continuation.resume(returning: err)
                     }
                 }
             }
-            mutationBusy = false
-            let refreshSnapshot: () -> Void = commerceInventoryStore.refreshInventorySnapshot
-            refreshSnapshot()
-            multiSelectState = multiSelectState.exited()
-            if let summary = InventoryBulkMutationLogic.formatErrorSummary(
-                actionLabel: actionLabel,
-                totalCount: targets.count,
-                failures: failures
-            ) {
-                error = summary
+            return err?.localizedDescription
+
+        case .deleteToTrash:
+            let err: Error? = await withCheckedContinuation { continuation in
+                switch target {
+                case .folder(let folder):
+                    commerceInventoryStore.trashInventoryFolder(folderId: folder.id) { err in
+                        continuation.resume(returning: err)
+                    }
+                case .item(let item):
+                    commerceInventoryStore.trashInventoryItem(itemId: item.id) { err in
+                        continuation.resume(returning: err)
+                    }
+                }
             }
+            return err?.localizedDescription
+
+        case .wearOrAdd:
+            guard case .item(let item) = target else { return "Folders cannot be worn." }
+            let ok: Bool
+            if OutfitActionPolicy.isAttachableObject(snapshot: snapshot, item: item) {
+                ok = await commerceInventoryStore.wearablesController.attachItem(item, pointId: 0, add: true)
+            } else {
+                ok = await commerceInventoryStore.wearablesController.wearItem(item)
+            }
+            return ok ? nil : (commerceInventoryStore.wearablesController.lastNotice ?? "Could not wear \(item.name).")
+
+        case .detach:
+            guard case .item(let item) = target else { return "Folders cannot be detached." }
+            let ok = await commerceInventoryStore.wearablesController.takeOffOrDetachItem(item)
+            return ok ? nil : (commerceInventoryStore.wearablesController.lastNotice ?? "Could not detach \(item.name).")
+
+        case .share:
+            guard let recipientId else { return "Missing share recipient." }
+            guard commerceInventoryStore.supportsInventoryShare else {
+                return "Inventory sharing is not available."
+            }
+            let err: Error? = await withCheckedContinuation { continuation in
+                commerceInventoryStore.shareInventoryTarget(target, recipientId: recipientId) { err in
+                    continuation.resume(returning: err)
+                }
+            }
+            return err?.localizedDescription
         }
+    }
+
+    private func cancelBulkTask() {
+        bulkTask?.cancel()
+        bulkTask = nil
+        bulkProgressText = nil
+        mutationBusy = false
     }
 
     /// Fetches unloaded folders incrementally with bounded concurrency
@@ -1671,48 +1691,46 @@ private struct InventoryFolderRow: View {
     let showLocation: Bool
     let isSelecting: Bool
     let isSelected: Bool
-    let isSelectable: Bool
-    let onOpen: () -> Void
+    let isProtected: Bool
+    let onTap: () -> Void
+    let onLongPress: () -> Void
     let onOpenActions: () -> Void
 
     var body: some View {
         AccessibleActionRow(
-            accessibilityLabel: isSelecting && !isSelectable
-                ? "Protected system folder, \(folder.name), cannot be selected"
-                : "Folder, \(folder.name)",
-            action: {
-                if isSelecting && !isSelectable { return }
-                onOpen()
-            },
-            enabled: !(isSelecting && !isSelectable),
+            accessibilityLabel: InventoryMultiSelectBulkPolicy.rowAccessibilityLabel(
+                name: "Folder, \(folder.name)",
+                isSelected: isSelected,
+                inMultiSelectMode: isSelecting
+            ),
+            action: onTap,
             isSelected: isSelecting && isSelected,
+            minHeight: isSelecting ? CGFloat(InventoryMultiSelectBulkPolicy.touchTargetPt) : 44,
             secondaryActionName: isSelecting ? nil : "Folder actions",
             secondaryAction: isSelecting ? nil : onOpenActions,
-            onLongPress: {
-                if isSelecting && !isSelectable { return }
-                onOpenActions()
-            },
+            onLongPress: onLongPress,
             content: {
                 HStack(spacing: 12) {
                     if isSelecting {
-                        if isSelectable {
-                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
-                                .accessibilityHidden(true)
-                        } else {
-                            Image(systemName: "lock.fill")
-                                .foregroundStyle(.tertiary)
-                                .accessibilityHidden(true)
-                        }
+                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                            .accessibilityHidden(true)
                     }
                     Image(systemName: "folder.fill")
-                        .foregroundStyle(isSelecting && !isSelectable ? .tertiary : .secondary)
+                        .foregroundStyle(isSelecting && isProtected ? .tertiary : .secondary)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(folder.name)
-                            .linkpointFont(.body)
-                            .lineLimit(2)
-                            .foregroundStyle(isSelecting && !isSelectable ? .secondary : .primary)
+                        HStack(spacing: 4) {
+                            Text(folder.name)
+                                .linkpointFont(.body)
+                                .lineLimit(2)
+                                .foregroundStyle(isSelecting && isProtected ? .secondary : .primary)
+                            if isSelecting && isProtected {
+                                Image(systemName: "lock.fill")
+                                    .foregroundStyle(.tertiary)
+                                    .accessibilityHidden(true)
+                            }
+                        }
                         if showLocation, let parentId = folder.parentId {
                             Text(snapshot.folderBreadcrumb(parentId))
                                 .linkpointFont(.caption)
@@ -1740,6 +1758,7 @@ private struct InventoryItemRow: View {
     let isSelecting: Bool
     let isSelected: Bool
     let onPrimaryTap: () -> Void
+    let onLongPress: () -> Void
     let onOpenActions: () -> Void
 
     private var subtitle: String {
@@ -1763,12 +1782,17 @@ private struct InventoryItemRow: View {
 
     var body: some View {
         AccessibleActionRow(
-            accessibilityLabel: "\(InventoryActionLogic.assetTypeLabel(item.assetType)), \(item.name)",
+            accessibilityLabel: InventoryMultiSelectBulkPolicy.rowAccessibilityLabel(
+                name: "\(InventoryActionLogic.assetTypeLabel(item.assetType)), \(item.name)",
+                isSelected: isSelected,
+                inMultiSelectMode: isSelecting
+            ),
             action: onPrimaryTap,
             isSelected: isSelecting && isSelected,
+            minHeight: isSelecting ? CGFloat(InventoryMultiSelectBulkPolicy.touchTargetPt) : 44,
             secondaryActionName: isSelecting ? nil : "Item actions",
             secondaryAction: isSelecting ? nil : onOpenActions,
-            onLongPress: onOpenActions
+            onLongPress: onLongPress
         ) {
             HStack(spacing: 12) {
                 if isSelecting {
@@ -2205,7 +2229,10 @@ private struct InventoryMovePickerView: View {
         case .single(.item):
             eligible = snapshot.eligibleMoveTargets(movingFolderId: nil)
         case .bulk(let selection):
-            eligible = selection.eligibleMoveTargets(in: snapshot)
+            eligible = InventoryMultiSelectBulkPolicy.eligibleBulkMoveTargets(
+                snapshot: snapshot,
+                targets: selection.resolvedTargets(in: snapshot)
+            )
         }
         return eligible.compactMap { dest in
             let breadcrumb = snapshot.folderBreadcrumb(dest.id)
@@ -2703,6 +2730,81 @@ private struct InventoryGiveSheetView: View {
             return "This item does not have transfer permission."
         case .denied(.inTrash):
             return "Restore this item from Trash before giving it."
+        }
+    }
+}
+
+// MARK: - Bulk Share Resident Picker sheet
+
+private struct InventoryBulkSharePickerSheet: View {
+    let selectedCount: Int
+    let friends: [FriendRow]
+    let nearbyResidents: [NearbyResidentRow]
+    let onPickRecipient: (UUID, String) -> Void
+    let onCancel: () -> Void
+
+    private var minTouch: CGFloat {
+        CGFloat(InventoryMultiSelectBulkPolicy.touchTargetPt)
+    }
+
+    private var recipients: [(id: UUID, name: String, subtitle: String)] {
+        var seen = Set<UUID>()
+        var list: [(id: UUID, name: String, subtitle: String)] = []
+        for friend in friends where seen.insert(friend.id).inserted {
+            list.append((friend.id, friend.name, friend.online ? "Friend · Online" : "Friend"))
+        }
+        for resident in nearbyResidents where seen.insert(resident.id).inserted {
+            list.append((resident.id, resident.name, "Nearby"))
+        }
+        return list
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Select Recipient") {
+                    if recipients.isEmpty {
+                        Text("No friends or nearby residents available.")
+                            .linkpointFont(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .frame(minHeight: minTouch)
+                    } else {
+                        ForEach(recipients, id: \.id) { recipient in
+                            Button {
+                                onPickRecipient(recipient.id, recipient.name)
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(recipient.name)
+                                            .linkpointFont(.body)
+                                        Text(recipient.subtitle)
+                                            .linkpointFont(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .foregroundStyle(.secondary)
+                                        .accessibilityHidden(true)
+                                }
+                                .frame(minHeight: minTouch)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("inventory_bulk_share_recipient_\(recipient.id.uuidString)")
+                        }
+                    }
+                }
+            }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
+            .navigationTitle("Share \(selectedCount) \(selectedCount == 1 ? "Item" : "Items")")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", action: onCancel)
+                        .frame(minWidth: minTouch, minHeight: minTouch)
+                }
+            }
         }
     }
 }

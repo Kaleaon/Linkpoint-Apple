@@ -105,7 +105,10 @@ final class MapTileLoader: ObservableObject {
 
     static func makeDefaultFetcher(sessionHolder: EndpointPolicySessionHolder) -> TileFetcher {
         { url in
-            let (data, response) = try await sessionHolder.data(from: url)
+            let (data, response) = try await sessionHolder.boundedData(
+                from: url,
+                maxResponseBytes: HttpResponseCapPolicy.maxTextureResponseBytes
+            )
             if let http = response as? HTTPURLResponse, !(200 ... 299).contains(http.statusCode) {
                 throw URLError(.badServerResponse)
             }

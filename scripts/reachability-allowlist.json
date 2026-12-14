@@ -1,6 +1,6 @@
 {
   "entry": "Linkpoint/LinkpointApp.swift",
-  "max_deferred_files": 97,
+  "max_deferred_files": 88,
   "deferred_files": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -17,11 +17,6 @@
       "reason_category": "ffi_blocked",
       "dependency": "linkpoint-base U-67 AgentWearablesRequest and legacy appearance bake coordinator (cycle 536)"
     },
-    "Linkpoint/AppearanceWire148Policy.swift": {
-      "owner_wave": "wave-3-inventory-appearance",
-      "reason_category": "ffi_blocked",
-      "dependency": "linkpoint-base U-67 AgentSetAppearance / COF wire packets"
-    },
     "Linkpoint/AsyncStateFeedbackPolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "reason_category": "ffi_blocked",
@@ -37,6 +32,11 @@
       "reason_category": "ffi_blocked",
       "dependency": "AVAudioSourceNode render wiring plus bundled/base Ogg Vorbis decoder and PCM cache (cycle 559)"
     },
+    "Linkpoint/BoundedSessionCachesPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "reason_category": "ui_wiring_pending",
+      "dependency": "iOS session maps + animation fetcher + texture coordinator consume bounded LRU caps, region reset and hint-prune plans (cycle 585)"
+    },
     "Linkpoint/BuildManifestIntegrityPolicy.swift": {
       "owner_wave": "wave-3-security-release",
       "reason_category": "ui_wiring_pending",
@@ -46,6 +46,11 @@
       "owner_wave": "wave-3-commerce-land",
       "reason_category": "ffi_blocked",
       "dependency": "linkpoint-base U-67 parcel covenant fetch and Buy Land flow"
+    },
+    "Linkpoint/BuyLindenShortfallPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "reason_category": "ui_wiring_pending",
+      "dependency": "iOS object-buy sheet + L$ payment sheet consume grid buy-currency URL validation, shortfall offer placements and browser-return plan (cycle 587)"
     },
     "Linkpoint/ConsumedSeedHandoverPolicy.swift": {
       "owner_wave": "wave-3-networking",
@@ -92,35 +97,35 @@
       "reason_category": "ui_wiring_pending",
       "dependency": "Filament Metal handle lifecycle ownership wiring in the live render engine (cycle 557)"
     },
-    "Linkpoint/FilamentUploadGradingPolicy.swift": {
-      "owner_wave": "wave-3-rendering",
-      "reason_category": "ffi_blocked",
-      "dependency": "Filament Metal texture upload color grading pass"
-    },
-    "Linkpoint/FocusRingPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "SwiftUI focus ring modifier adoption across interactive controls"
-    },
     "Linkpoint/FilamentMetalView.swift": {
       "owner_wave": "wave-3-rendering",
       "reason_category": "ui_wiring_pending",
       "dependency": "Direct FilamentMetalViewportRepresentable host superseded in docked world_3d by KeyedWorldViewportHost"
+    },
+    "Linkpoint/FilamentUploadGradingPolicy.swift": {
+      "owner_wave": "wave-3-rendering",
+      "reason_category": "ffi_blocked",
+      "dependency": "Filament Metal texture upload color grading pass"
     },
     "Linkpoint/FilamentWorldPipeline.swift": {
       "owner_wave": "wave-3-rendering",
       "reason_category": "ui_wiring_pending",
       "dependency": "Direct FilamentMetalView pipeline helper used by FilamentMetalView"
     },
+    "Linkpoint/FocusRingPolicy.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "reason_category": "ui_wiring_pending",
+      "dependency": "SwiftUI focus ring modifier adoption across interactive controls"
+    },
+    "Linkpoint/GlobalCacheQuotaPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "reason_category": "ui_wiring_pending",
+      "dependency": "iOS cache manager + streaming/downloads reclaimers consume global multi-grid quota tiered purge plans (cycle 584)"
+    },
     "Linkpoint/GltfPbrShadowPolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "reason_category": "ui_wiring_pending",
       "dependency": "Filament Metal glTF PBR shadow caster pass"
-    },
-    "Linkpoint/GpuSkinningPolicy.swift": {
-      "owner_wave": "wave-3-animation-rendering",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "Filament Metal GPU vertex skinning palette upload"
     },
     "Linkpoint/GyroCameraController.swift": {
       "owner_wave": "wave-3-world-state",
@@ -137,15 +142,10 @@
       "reason_category": "ui_wiring_pending",
       "dependency": "World viewport hold-action and keyboard joystick accessibility controls"
     },
-    "Linkpoint/HudMeasuredSlotPolicy.swift": {
-      "owner_wave": "wave-3-world-hud",
+    "Linkpoint/HudOverlayLayoutPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
       "reason_category": "ui_wiring_pending",
-      "dependency": "Measured GeometryReader HUD layout slots and compact phone controls (cycle 528)"
-    },
-    "Linkpoint/HudSlotCoordinatorPolicy.swift": {
-      "owner_wave": "wave-3-world-hud",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "In-world HUD attachment rendering surface"
+      "dependency": "iOS settings/Quick Prefs controls + cockpit insets + Metal fit/pick consume HUD overlay layout settings (cycle 583)"
     },
     "Linkpoint/InventoryFetchFallbackPolicy.swift": {
       "owner_wave": "wave-3-inventory-appearance",
@@ -192,80 +192,15 @@
       "reason_category": "ffi_blocked",
       "dependency": "VoiceOver live-region focus announcer across docked panels"
     },
-    "Linkpoint/ProgressTrackTokensPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "iOS resolver + track/state/banner/destination views consume progress track tokens and ThemedCard kit plans (cycle 581)"
-    },
-    "Linkpoint/HudOverlayLayoutPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "iOS settings/Quick Prefs controls + cockpit insets + Metal fit/pick consume HUD overlay layout settings (cycle 583)"
-    },
-    "Linkpoint/GlobalCacheQuotaPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "iOS cache manager + streaming/downloads reclaimers consume global multi-grid quota tiered purge plans (cycle 584)"
-    },
-    "Linkpoint/BoundedSessionCachesPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "iOS session maps + animation fetcher + texture coordinator consume bounded LRU caps, region reset and hint-prune plans (cycle 585)"
-    },
-    "Linkpoint/LocalePackCatalogPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "iOS language pill/picker + string catalog consume 11-language canonical tags, legacy migration and parity gate (cycle 586)"
-    },
-    "Linkpoint/BuyLindenShortfallPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "iOS object-buy sheet + L$ payment sheet consume grid buy-currency URL validation, shortfall offer placements and browser-return plan (cycle 587)"
-    },
-    "Linkpoint/ProductionTransportBoundaryPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "app-target transport manifest audit + AIS bridge consume production/test transport boundary and shared AIS status mapping (cycle 588)"
-    },
-    "Linkpoint/StaticInstancingBatchPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "world pipeline consumes static-instancing eligibility, bound radius, union AABB, refresh/eviction and lifecycle decisions for Filament instanced batches (cycle 589)"
-    },
-    "Linkpoint/ScriptWireIdPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ffi_blocked",
-      "dependency": "base session bridge consumes pinned ScriptAnswerYes Low 132 / ScriptControlChange Low 189 wire IDs, body layouts and prompt/touch routing for script permissions and control capture (cycle 590)"
-    },
-    "Linkpoint/RlvaRunSitLockPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "base session bridge feeds RLVa restriction keys into run/sit lock gates (@alwaysrun/@temprun/@sitground/@sittp), movement masking, sit distance decisions and touch UI lock states (cycle 591)"
-    },
-    "Linkpoint/SurfaceInfoTouchPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ffi_blocked",
-      "dependency": "base session bridge builds GrabSurfaceInfo from pinned SurfaceInfo wire order (UV/ST/FaceIndex/Position/Normal/Binormal), TE UV transform and pick surface frame for ObjectGrab/Update/DeGrab touch (cycle 592)"
-    },
-    "Linkpoint/NotecardEmbeddedItemsPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ffi_blocked",
-      "dependency": "session bridge/commerce store fetch parsed notecard block, editor carries item-bound EditContext + preserved notice, save resolves supplied/load-existing fail-closed before UpdateNotecardAgentInventory upload (cycle 593)"
-    },
-    "Linkpoint/LoginDraftRestorePolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "session host holds in-memory login draft + LoginView seed/sync/clear, restored start destination, language pill accessibility label (cycle 619)"
-    },
     "Linkpoint/LocalWorldGroundedTerrainPolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "reason_category": "ffi_blocked",
       "dependency": "iOS LocalWorldSession tangent move + base heightAt sampler run grounded terrain snap per scene tick (cycle 580)"
     },
-    "Linkpoint/LocalizationCatalogPolicy.swift": {
-      "owner_wave": "wave-3-localization",
+    "Linkpoint/LocalePackCatalogPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
       "reason_category": "ui_wiring_pending",
-      "dependency": "Build-time Localizable.xcstrings completeness contract"
+      "dependency": "iOS language pill/picker + string catalog consume 11-language canonical tags, legacy migration and parity gate (cycle 586)"
     },
     "Linkpoint/LocalizationRestoration486Policy.swift": {
       "owner_wave": "wave-3-localization",
@@ -276,6 +211,11 @@
       "owner_wave": "wave-3-localization",
       "reason_category": "ui_wiring_pending",
       "dependency": "AppleLanguages/UserDefaults persistence, environment locale/layout-direction injection, notification-category/WidgetKit/Live Activity/App Shortcuts refresh, string catalog values (cycle 572)"
+    },
+    "Linkpoint/LoginDraftRestorePolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "reason_category": "ui_wiring_pending",
+      "dependency": "session host holds in-memory login draft + LoginView seed/sync/clear, restored start destination, language pill accessibility label (cycle 619)"
     },
     "Linkpoint/MapReplyArbitrationPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -297,15 +237,15 @@
       "reason_category": "ui_wiring_pending",
       "dependency": "Compact-width row migration audit contract"
     },
+    "Linkpoint/NotecardEmbeddedItemsPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "reason_category": "ffi_blocked",
+      "dependency": "session bridge/commerce store fetch parsed notecard block, editor carries item-bound EditContext + preserved notice, save resolves supplied/load-existing fail-closed before UpdateNotecardAgentInventory upload (cycle 593)"
+    },
     "Linkpoint/NotificationsConnectionSettingsPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "reason_category": "ui_wiring_pending",
       "dependency": "Split Notifications and Connection settings panels with drawer shortcut (cycle 545)"
-    },
-    "Linkpoint/OverlayAlertAccessibilityPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "reason_category": "ffi_blocked",
-      "dependency": "Overlay pane VoiceOver semantics and alert toast live regions (cycle 539)"
     },
     "Linkpoint/ParentFramePolicy.swift": {
       "owner_wave": "wave-3-rendering",
@@ -331,6 +271,16 @@
       "owner_wave": "wave-3-shell-chrome",
       "reason_category": "ui_wiring_pending",
       "dependency": "iOS WidgetKit presence widget and Control Center extension"
+    },
+    "Linkpoint/ProductionTransportBoundaryPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "reason_category": "ui_wiring_pending",
+      "dependency": "app-target transport manifest audit + AIS bridge consume production/test transport boundary and shared AIS status mapping (cycle 588)"
+    },
+    "Linkpoint/ProgressTrackTokensPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "reason_category": "ui_wiring_pending",
+      "dependency": "iOS resolver + track/state/banner/destination views consume progress track tokens and ThemedCard kit plans (cycle 581)"
     },
     "Linkpoint/RebindDialogInputForwardingPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
@@ -362,6 +312,11 @@
       "reason_category": "ui_wiring_pending",
       "dependency": "Native Filament Metal scene teardown residual check"
     },
+    "Linkpoint/RlvaRunSitLockPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "reason_category": "ui_wiring_pending",
+      "dependency": "base session bridge feeds RLVa restriction keys into run/sit lock gates (@alwaysrun/@temprun/@sitground/@sittp), movement masking, sit distance decisions and touch UI lock states (cycle 591)"
+    },
     "Linkpoint/SafeListRowPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "reason_category": "ui_wiring_pending",
@@ -371,6 +326,11 @@
       "owner_wave": "wave-3-rendering",
       "reason_category": "ffi_blocked",
       "dependency": "Native Filament Metal dirty-object transform sync loop"
+    },
+    "Linkpoint/ScriptWireIdPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "reason_category": "ffi_blocked",
+      "dependency": "base session bridge consumes pinned ScriptAnswerYes Low 132 / ScriptControlChange Low 189 wire IDs, body layouts and prompt/touch routing for script permissions and control capture (cycle 590)"
     },
     "Linkpoint/Sculpt.swift": {
       "owner_wave": "wave-3-rendering",
@@ -417,10 +377,20 @@
       "reason_category": "ffi_blocked",
       "dependency": "Filament Metal staged material preloader at startup"
     },
+    "Linkpoint/StaticInstancingBatchPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "reason_category": "ui_wiring_pending",
+      "dependency": "world pipeline consumes static-instancing eligibility, bound radius, union AABB, refresh/eviction and lifecycle decisions for Filament instanced batches (cycle 589)"
+    },
     "Linkpoint/SubChunkETestPolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "reason_category": "test_contract",
       "dependency": "Sub-chunk E rendering verification contract"
+    },
+    "Linkpoint/SurfaceInfoTouchPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "reason_category": "ffi_blocked",
+      "dependency": "base session bridge builds GrabSurfaceInfo from pinned SurfaceInfo wire order (UV/ST/FaceIndex/Position/Normal/Binormal), TE UV transform and pick surface frame for ObjectGrab/Update/DeGrab touch (cycle 592)"
     },
     "Linkpoint/TerrainProjectorShadowPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -452,20 +422,10 @@
       "reason_category": "ui_wiring_pending",
       "dependency": "Release Info.plist version metadata check"
     },
-    "Linkpoint/VoiceControllerMirrorPolicy.swift": {
-      "owner_wave": "wave-3-voice-audio",
-      "reason_category": "ffi_blocked",
-      "dependency": "VoiceController mirror-collector race guard (cycle 527)"
-    },
     "Linkpoint/VoiceDetachPolicy.swift": {
       "owner_wave": "wave-3-voice-audio",
       "reason_category": "ffi_blocked",
       "dependency": "VoiceController synchronous detachActiveSession lifecycle guard (cycle 537)"
-    },
-    "Linkpoint/WearableCodecPolicy.swift": {
-      "owner_wave": "wave-3-inventory-appearance",
-      "reason_category": "ffi_blocked",
-      "dependency": "Canonical LLWearable v22 codec and avatar_lad.xml slider bounds (cycle 530)"
     },
     "Linkpoint/WearableLinkFetchPolicy.swift": {
       "owner_wave": "wave-3-inventory-appearance",
@@ -476,11 +436,6 @@
       "owner_wave": "wave-3-world-state",
       "reason_category": "ffi_blocked",
       "dependency": "base/session wearable save dispatch, SwiftUI save sheet, sandbox cache and COF sync consume wearable UDP persistence policy (cycle 566)"
-    },
-    "Linkpoint/WorldToolHostPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "Dockable viewport and flat modal sheet split for world tools (cycle 534)"
     },
     "Linkpoint/XmlSupportPolicy.swift": {
       "owner_wave": "wave-3-networking",

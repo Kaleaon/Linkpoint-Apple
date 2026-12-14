@@ -126,7 +126,8 @@ enum LocalePackCatalogPolicy {
         LocalePackEntry(
             tag: tag, shortCode: code, nativeName: name,
             bundleLocalization: bundle, isRightToLeft: rtl,
-            pluralQuantities: plurals, searchKeywords: keywords)
+            pluralQuantities: plurals, searchKeywords: keywords
+        )
     }
 
     static var canonicalTags: [String] { all.map(\.tag) }
@@ -155,10 +156,11 @@ enum LocalePackCatalogPolicy {
             .trimmingCharacters(in: .whitespaces)
         if trimmed.isEmpty { return .systemDefault }
         let hyphenated = trimmed.replacingOccurrences(
-            of: "_", with: "-")
+            of: "_", with: "-"
+        )
         let parts = hyphenated.split(separator: "-").map(String.init)
         guard let first = parts.first,
-              (2...3).contains(first.count),
+              (2 ... 3).contains(first.count),
               first.allSatisfy({ $0.isLetter && $0.isASCII })
         else { return .unsupported(trimmed) }
         let language = first.lowercased()
@@ -272,11 +274,13 @@ enum LocalePackCatalogPolicy {
                 if placeholderSignature(value)
                     != placeholderSignature(source[key] ?? "") {
                     violations.append(
-                        "\(tag): placeholder mismatch \(key)")
+                        "\(tag): placeholder mismatch \(key)"
+                    )
                 }
                 if value == source[key], !allowed.contains(key) {
                     violations.append(
-                        "\(tag): english passthrough \(key)")
+                        "\(tag): english passthrough \(key)"
+                    )
                 }
             }
             for key in pack.keys.sorted() where source[key] == nil {
@@ -288,16 +292,18 @@ enum LocalePackCatalogPolicy {
                 let present = Set(forms.keys)
                 for quantity in required.subtracting(present).sorted() {
                     violations.append(
-                        "\(tag): plural \(key) missing \(quantity)")
+                        "\(tag): plural \(key) missing \(quantity)"
+                    )
                 }
                 for quantity in present.subtracting(required).sorted() {
                     violations.append(
-                        "\(tag): plural \(key) extra \(quantity)")
+                        "\(tag): plural \(key) extra \(quantity)"
+                    )
                 }
             }
         }
         for tag in packs.keys.sorted()
-        where !canonicalTags.contains(tag) {
+            where !canonicalTags.contains(tag) {
             violations.append("\(tag): unknown pack")
         }
         return violations.sorted()

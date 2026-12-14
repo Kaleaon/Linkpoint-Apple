@@ -106,7 +106,8 @@ enum RlvaRunSitLockPolicy {
         var canUnsit: Bool { !enabled || !unsitLocked }
         var maxSitDistanceMeters: Double? {
             RlvaRunSitLockPolicy.maxSitDistanceMeters(
-                enabled: enabled, keysByObject: sitTpKeysByObject)
+                enabled: enabled, keysByObject: sitTpKeysByObject
+            )
         }
     }
 
@@ -196,7 +197,8 @@ enum RlvaRunSitLockPolicy {
         let effective = effectiveRun(
             alwaysRunPreference: next.alwaysRunPreference,
             transientFast: next.transientRunActive,
-            restrictions: restrictions)
+            restrictions: restrictions
+        )
         var fastStripped = false
         if !effective {
             if !next.fastControls.isEmpty {
@@ -212,8 +214,8 @@ enum RlvaRunSitLockPolicy {
             state: next,
             setAlwaysRunToSync: connected ? sync : nil,
             sendAgentUpdate: agentUpdate,
-            deferredUntilSceneActive:
-                !sceneActive && (sync != nil || agentUpdate))
+            deferredUntilSceneActive: !sceneActive && (sync != nil || agentUpdate)
+        )
     }
 
     struct MovementDecision: Equatable, Sendable {
@@ -233,7 +235,8 @@ enum RlvaRunSitLockPolicy {
         return MovementDecision(
             transientRunActive: allowedTransient && movingHorizontally,
             fastRequested: fastRequested,
-            runActive: fastRequested && movingHorizontally)
+            runActive: fastRequested && movingHorizontally
+        )
     }
 
     static func autopilotFast(
@@ -322,7 +325,8 @@ enum RlvaRunSitLockPolicy {
         sitOnDecision(
             restrictions: restrictions,
             avatarDistanceMeters: avatarDistanceMeters,
-            isSeated: false) == .allow
+            isSeated: false
+        ) == .allow
     }
 
     static func auditLabels(restrictions: Restrictions) -> [String] {

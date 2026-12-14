@@ -295,14 +295,48 @@ struct WorldRenderPrim: Equatable, Identifiable {
 /// Result of picking a 3D scene object or worn HUD prim.
 struct WorldPickResult: Equatable {
     var localId: Int64
+    var fullId: UUID?
     var label: String
     var isHudPrim: Bool
     var isAvatar: Bool
+    var isScripted: Bool
+    var isAnimesh: Bool
+    var hoverText: String?
     var face: Int
     var uv: SIMD2<Float>
     var st: SIMD2<Float>
     var worldPosition: SIMD3<Float>
     var distanceMeters: Float
+
+    init(
+        localId: Int64,
+        fullId: UUID? = nil,
+        label: String,
+        isHudPrim: Bool,
+        isAvatar: Bool,
+        isScripted: Bool = false,
+        isAnimesh: Bool = false,
+        hoverText: String? = nil,
+        face: Int,
+        uv: SIMD2<Float>,
+        st: SIMD2<Float>,
+        worldPosition: SIMD3<Float>,
+        distanceMeters: Float
+    ) {
+        self.localId = localId
+        self.fullId = fullId
+        self.label = label
+        self.isHudPrim = isHudPrim
+        self.isAvatar = isAvatar
+        self.isScripted = isScripted
+        self.isAnimesh = isAnimesh
+        self.hoverText = hoverText
+        self.face = face
+        self.uv = uv
+        self.st = st
+        self.worldPosition = worldPosition
+        self.distanceMeters = distanceMeters
+    }
 }
 
 /// Pure-Swift worn HUD layout state matching `WorldHudLayoutLimits`
@@ -435,6 +469,8 @@ protocol WorldRenderEngine: AnyObject {
     func orbitByYaw(_ radians: Float)
     /// Cycle camera mode (`follow` -> `freeOrbit` -> `cameraPan` -> `mouselook` -> `follow`).
     func cycleCameraMode()
+    /// Switch camera directly to a specific `CameraRigMode`.
+    func setCameraMode(_ mode: CameraRigMode)
     /// Snap camera to a deterministic preset relative to avatar yaw.
     func snapCamera(preset: CameraSnapPreset)
     /// Reset camera to default follow framing behind the avatar.
@@ -1311,9 +1347,13 @@ enum WorldSceneRayPicker {
         guard let best = bestHit else { return nil }
         return WorldPickResult(
             localId: best.prim.localId,
+            fullId: best.prim.fullId,
             label: best.prim.name,
             isHudPrim: false,
             isAvatar: best.prim.isAvatar,
+            isScripted: best.prim.isScripted,
+            isAnimesh: best.prim.isAnimesh,
+            hoverText: best.prim.hoverText,
             face: best.hit.face,
             uv: best.hit.uv,
             st: best.hit.uv,
@@ -1864,6 +1904,21 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         }
     }
 
+    func setCameraMode(_ mode: CameraRigMode) {
+        switch mode {
+        case .follow:
+            cameraState.enterMovementFollow(avatarYaw: avatarYaw)
+        case .mouselook:
+            if cameraState.mode != .mouselook {
+                cameraState.toggleMouselook()
+            }
+        case .freeOrbit:
+            cameraState.enterCameraOnlyOrbit()
+        case .cameraPan:
+            cameraState.enterCameraOnlyPan()
+        }
+    }
+
     func snapCamera(preset: CameraSnapPreset) {
         cameraState.snapToPreset(preset, avatarYaw: avatarYaw)
         if let announcement = cameraState.lastSitCameraAnnouncement {
@@ -2188,13 +2243,19 @@ struct WorldRenderQualityConfig: Equatable {
     var postProcessingEnabled: Bool
     var fxaaEnabled: Bool
     var maxLocalLights: Int
+    var ssaoQuality: SsaoQuality = .default
+    var antiAliasingMode: AntiAliasingMode = .default
+    var ssrEnabled: Bool = false
 
     static func resolve(
         backend: RenderBackend,
         drawDistanceMeters: Float,
         shadowDetail: Int,
         glowOn: Bool,
-        maxLocalLights: Int = 256
+        maxLocalLights: Int = 256,
+        ssaoQuality: SsaoQuality = .default,
+        antiAliasingMode: AntiAliasingMode = .default,
+        ssrEnabled: Bool = false
     ) -> WorldRenderQualityConfig {
         let clampedDraw = min(max(drawDistanceMeters, 32.0), 512.0)
         switch backend {
@@ -2215,8 +2276,11 @@ struct WorldRenderQualityConfig: Equatable {
                 sunShadowCascades: cascades,
                 glowEnabled: glowOn,
                 postProcessingEnabled: true,
-                fxaaEnabled: true,
-                maxLocalLights: min(max(maxLocalLights, 1), 256)
+                fxaaEnabled: antiAliasingMode == .fxaa,
+                maxLocalLights: min(max(maxLocalLights, 1), 256),
+                ssaoQuality: ssaoQuality,
+                antiAliasingMode: antiAliasingMode,
+                ssrEnabled: ssrEnabled
             )
         case .metalReduced:
             return WorldRenderQualityConfig(
@@ -2230,7 +2294,10 @@ struct WorldRenderQualityConfig: Equatable {
                 glowEnabled: false,
                 postProcessingEnabled: false,
                 fxaaEnabled: false,
-                maxLocalLights: min(max(maxLocalLights, 1), 32)
+                maxLocalLights: min(max(maxLocalLights, 1), 32),
+                ssaoQuality: .off,
+                antiAliasingMode: .none,
+                ssrEnabled: false
             )
         }
     }

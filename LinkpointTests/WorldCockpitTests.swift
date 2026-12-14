@@ -291,6 +291,76 @@ final class WorldCockpitTests: XCTestCase {
         XCTAssertEqual(WorldCameraConstants.hoverStepMeters, 0.01)
     }
 
+    // MARK: - Canonical HUD SF Symbols
+
+    func testWorldHudSymbolsCanonicalAssignmentsAndUniqueness() {
+        XCTAssertEqual(WorldHudSymbols.zoomOut, "minus.magnifyingglass")
+        XCTAssertEqual(WorldHudSymbols.zoomIn, "plus.magnifyingglass")
+        XCTAssertEqual(WorldHudSymbols.search, "magnifyingglass")
+        XCTAssertEqual(WorldHudSymbols.camera, "video.fill")
+        XCTAssertEqual(WorldHudSymbols.switchToDPad, "dpad.fill")
+        XCTAssertEqual(WorldHudSymbols.switchToJoystick, "gamecontroller.fill")
+        XCTAssertEqual(
+            Set(WorldHudSymbols.distinctCoreSymbols).count,
+            WorldHudSymbols.distinctCoreSymbols.count,
+            "Core HUD SF Symbols must be mutually distinct"
+        )
+        XCTAssertEqual(WorldToolsMenuItem.search.systemImage, WorldHudSymbols.search)
+        XCTAssertEqual(WorldToolsMenuItem.camera.systemImage, WorldHudSymbols.camera)
+        XCTAssertNotEqual(WorldToolsMenuItem.camera.systemImage, WorldHudSymbols.switchToDPad)
+        XCTAssertNotEqual(WorldToolsMenuItem.search.systemImage, WorldHudSymbols.zoomOut)
+        XCTAssertNotEqual(WorldToolsMenuItem.search.systemImage, WorldHudSymbols.zoomIn)
+    }
+
+    // MARK: - Hover slider draft sync
+
+    func testHoverDraftSyncUpdatesFromExternalStateWhenNotEditing() {
+        var sync = WorldHoverDraftSync()
+        sync.syncFromState(0.25)
+        XCTAssertEqual(sync.draft, 0.25, accuracy: 0.0001)
+        sync.syncFromState(0.9)
+        XCTAssertEqual(sync.draft, Double(WorldCameraConstants.hoverMaxMeters), accuracy: 0.0001)
+        sync.syncFromState(-0.9)
+        XCTAssertEqual(sync.draft, Double(WorldCameraConstants.hoverMinMeters), accuracy: 0.0001)
+    }
+
+    func testHoverDraftSyncDoesNotClobberActiveDrag() {
+        var sync = WorldHoverDraftSync(draft: 0.18, isEditing: true)
+        sync.syncFromState(-0.20)
+        XCTAssertEqual(sync.draft, 0.18, accuracy: 0.0001)
+        XCTAssertTrue(sync.isEditing)
+    }
+
+    func testHoverDraftSyncStepperAndResetUpdateDraftImmediately() {
+        var sync = WorldHoverDraftSync(draft: 0.10, isEditing: false)
+        let steppedUp = sync.applyStep(delta: WorldCameraConstants.hoverStepMeters, from: 0.10)
+        XCTAssertEqual(steppedUp, 0.11, accuracy: 0.0001)
+        XCTAssertEqual(sync.draft, 0.11, accuracy: 0.0001)
+        XCTAssertFalse(sync.isEditing)
+
+        let steppedDown = sync.applyStep(delta: -WorldCameraConstants.hoverStepMeters, from: steppedUp)
+        XCTAssertEqual(steppedDown, 0.10, accuracy: 0.0001)
+        XCTAssertEqual(sync.draft, 0.10, accuracy: 0.0001)
+
+        let resetValue = sync.applyReset()
+        XCTAssertEqual(resetValue, 0, accuracy: 0.0001)
+        XCTAssertEqual(sync.draft, 0, accuracy: 0.0001)
+    }
+
+    func testHoverDraftSyncCommitDragSnapsNearZero() {
+        var nearZero = WorldHoverDraftSync(draft: 0.01, isEditing: true)
+        let snappedZero = nearZero.commitDrag()
+        XCTAssertEqual(snappedZero, 0, accuracy: 0.0001)
+        XCTAssertEqual(nearZero.draft, 0, accuracy: 0.0001)
+        XCTAssertFalse(nearZero.isEditing)
+
+        var outsideSnap = WorldHoverDraftSync(draft: -0.22, isEditing: true)
+        let preserved = outsideSnap.commitDrag()
+        XCTAssertEqual(preserved, -0.22, accuracy: 0.0001)
+        XCTAssertEqual(outsideSnap.draft, -0.22, accuracy: 0.0001)
+        XCTAssertFalse(outsideSnap.isEditing)
+    }
+
     // MARK: - Capability-gated WorldToolsMenu filtering
 
     func testHostSupportedItemsIncludesWiredRlvaAndPoser() {
