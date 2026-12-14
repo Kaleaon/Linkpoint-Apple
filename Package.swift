@@ -98,7 +98,6 @@ let package = Package(
                 "DockedLayoutSettingsView.swift",
                 "DockedPanelHostViews.swift",
                 "DockedSessionWindow.swift",
-                "DockedTierOnePanels.swift",
                 "EepEditorDrawerView.swift",
                 "FilamentMetalBridge.h",
                 "FilamentMetalBridge.mm",

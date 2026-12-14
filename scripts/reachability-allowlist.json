@@ -81,10 +81,6 @@
       "owner_wave": "wave-3-security-release",
       "dependency": "linkpoint-base raw TCP/TLS socket DNS-pinning transport"
     },
-    "Linkpoint/DockedTierOnePanels.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "dependency": "Legacy tier-one docked panel views superseded by DockedPanelHostViews (PR #120)"
-    },
     "Linkpoint/DockedViewportPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "dependency": "SwiftUI docked host (DockedPanelHostViews) consumes docked-viewport detent policy; DragGesture velocity, VoiceOver adjustable action, safe-area/keyboard geometry (cycle 569)"
