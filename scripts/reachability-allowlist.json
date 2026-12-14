@@ -5,10 +5,6 @@
       "owner_wave": "wave-3-world-state",
       "dependency": "linkpoint-base U-67 live coarse agent position stream"
     },
-    "Linkpoint/AisBatchCofSyncPolicy.swift": {
-      "owner_wave": "wave-3-inventory-appearance",
-      "dependency": "linkpoint-base U-67 AISv3 COF batch sync verbs"
-    },
     "Linkpoint/AppearanceBakeCasPolicy.swift": {
       "owner_wave": "wave-3-inventory-appearance",
       "dependency": "linkpoint-base U-67 AgentWearablesRequest and legacy appearance bake coordinator (cycle 536)"

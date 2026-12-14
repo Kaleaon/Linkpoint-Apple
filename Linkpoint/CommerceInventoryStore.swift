@@ -4,6 +4,9 @@
 
 import Foundation
 import Observation
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
 
 /// Pure-Swift projection of one item inside an in-world object's task inventory.
 struct TaskInventoryEntry: Identifiable, Equatable {
@@ -126,6 +129,7 @@ final class CommerceInventoryStore {
 
     @ObservationIgnored private var lastAppearanceSyncRetry: LastAppearanceSyncRetry?
     @ObservationIgnored private let shapeSyncTransportOverride: (any CapabilityHTTPTransport)?
+    @ObservationIgnored private let aisLinkTransportOverride: (any CapabilityHTTPTransport)?
 
     @ObservationIgnored lazy var shapeSyncCoordinator: SsaShapeSyncCoordinator = SsaShapeSyncCoordinator(
         transport: shapeSyncTransportOverride,
@@ -134,8 +138,12 @@ final class CommerceInventoryStore {
         }
     )
 
-    init(shapeSyncTransport: (any CapabilityHTTPTransport)? = nil) {
+    init(
+        shapeSyncTransport: (any CapabilityHTTPTransport)? = nil,
+        aisLinkTransport: (any CapabilityHTTPTransport)? = nil
+    ) {
         self.shapeSyncTransportOverride = shapeSyncTransport
+        self.aisLinkTransportOverride = aisLinkTransport
     }
 
     /// Dedicated ephemeral URLSession for notecard fetches so bearer
@@ -2099,8 +2107,7 @@ extension CommerceInventoryStore: WearablesTransport {
         request.httpBody = body
 
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let (data, status) = try await performAisHttpRequest(request)
             let ok = (200 ... 299).contains(status)
             let extracted = Self.extractAisLinkUUID(from: data)
             let outcome = AgentWearablesCofSyncPolicy.createLinkOutcome(
@@ -2120,6 +2127,183 @@ extension CommerceInventoryStore: WearablesTransport {
         } catch {
             return UUID()
         }
+    }
+
+    func createInventoryLinks(
+        folderId: UUID,
+        requests: [AisLinkRequest]
+    ) async throws -> [UUID?] {
+        guard !requests.isEmpty else { return [] }
+        try Task.checkCancellation()
+
+        let folderIdStr = folderId.uuidString.lowercased()
+        let aisCap = hasActiveSession ? inventoryApiV3CapUrl : nil
+        let initialTransport = AisBatchCofSyncPolicy.transport(
+            aisAvailable: aisCap != nil,
+            aisStatus: nil
+        )
+        guard initialTransport == .ais, let cap = aisCap else {
+            return try await sequentialFallbackCreateLinks(
+                folderId: folderId,
+                requests: requests
+            )
+        }
+
+        let trimmedCap = cap.hasSuffix("/") ? String(cap.dropLast()) : cap
+        let urlString = trimmedCap + AisBatchCofSyncPolicy.categoryPath(folderId: folderIdStr)
+        guard let url = URL(string: urlString) else {
+            return Array(repeating: nil, count: requests.count)
+        }
+
+        let chunks = AisBatchCofSyncPolicy.chunks(
+            requests,
+            maxPerBatch: AisBatchCofSyncPolicy.maxLinksPerBatch
+        )
+        var results: [UUID?] = []
+        results.reserveCapacity(requests.count)
+
+        for (chunkIndex, chunk) in chunks.enumerated() {
+            try Task.checkCancellation()
+
+            let linkDicts: [[String: Any]] = chunk.map { req in
+                [
+                    "linked_id": req.targetId.lowercased(),
+                    "type": req.assetType,
+                    "inv_type": req.invType,
+                    "name": AgentWearablesCofSyncPolicy.linkNameTruncated(req.name),
+                    "desc": req.description,
+                ]
+            }
+            let payload: [String: Any] = ["links": linkDicts]
+            guard let body = try? JSONSerialization.data(withJSONObject: payload) else {
+                results.append(contentsOf: Array(repeating: nil, count: chunk.count))
+                continue
+            }
+
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.setValue("application/llsd+json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = body
+
+            let data: Data
+            let status: Int
+            do {
+                (data, status) = try await performAisHttpRequest(request)
+            } catch {
+                let isCancel = (error is CancellationError)
+                    || Task.isCancelled
+                    || (error as? URLError)?.code == .cancelled
+                switch AisBatchCofSyncPolicy.batchErrorRoute(
+                    isCancellation: isCancel,
+                    aisStatus: nil
+                ) {
+                case .propagateCancellation:
+                    throw CancellationError()
+                case .refreshOnly:
+                    results.append(contentsOf: Array(repeating: nil, count: chunk.count))
+                    continue
+                case .failure:
+                    throw error
+                }
+            }
+
+            if AisBatchCofSyncPolicy.transport(aisAvailable: true, aisStatus: status) == .udpSequential {
+                let remaining = chunks[chunkIndex...].flatMap { $0 }
+                let fallbackIds = try await sequentialFallbackCreateLinks(
+                    folderId: folderId,
+                    requests: remaining
+                )
+                results.append(contentsOf: fallbackIds)
+                return results
+            }
+
+            if !(200 ... 299).contains(status) {
+                switch AisBatchCofSyncPolicy.batchErrorRoute(
+                    isCancellation: Task.isCancelled,
+                    aisStatus: status
+                ) {
+                case .propagateCancellation:
+                    throw CancellationError()
+                case .refreshOnly:
+                    results.append(contentsOf: Array(repeating: nil, count: chunk.count))
+                    continue
+                case .failure:
+                    throw AisBatchCofSyncPolicy.HttpError(statusCode: status)
+                }
+            }
+
+            let bodyStr = String(data: data, encoding: .utf8) ?? ""
+            let parsed = AisBatchCofSyncPolicy.parsedLinksFromJson(bodyStr)
+            let singleFallbackId = chunk.count == 1
+                ? Self.extractAisLinkUUID(from: data)?.uuidString.lowercased()
+                : nil
+            let matchedStrings = AisBatchCofSyncPolicy.matchLinkIds(
+                folderId: folderIdStr,
+                requests: chunk,
+                parsed: parsed,
+                singleFallbackId: singleFallbackId
+            )
+
+            for (req, matchedStr) in zip(chunk, matchedStrings) {
+                switch AisBatchCofSyncPolicy.batchSlot(
+                    returnedId: matchedStr,
+                    targetId: req.targetId,
+                    cofId: folderIdStr
+                ) {
+                case .created(let linkId):
+                    results.append(UUID(uuidString: linkId))
+                case .needsRefresh, .invalidUuid:
+                    results.append(nil)
+                }
+            }
+        }
+
+        return results
+    }
+
+    private func performAisHttpRequest(_ request: URLRequest) async throws -> (Data, Int) {
+        if let override = aisLinkTransportOverride {
+            let (data, response) = try await override.send(request)
+            return (data, response.statusCode)
+        }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        return (data, status)
+    }
+
+    private func sequentialFallbackCreateLinks(
+        folderId: UUID,
+        requests: [AisLinkRequest]
+    ) async throws -> [UUID?] {
+        let folderIdStr = folderId.uuidString.lowercased()
+        var results: [UUID?] = []
+        results.reserveCapacity(requests.count)
+        for req in requests {
+            try Task.checkCancellation()
+            guard let targetUUID = UUID(uuidString: req.targetId) else {
+                results.append(nil)
+                continue
+            }
+            let returnedId = await createInventoryLink(
+                folderId: folderId,
+                targetId: targetUUID,
+                assetType: req.assetType,
+                invType: req.invType,
+                name: req.name,
+                description: req.description
+            )
+            switch AisBatchCofSyncPolicy.batchSlot(
+                returnedId: returnedId.uuidString.lowercased(),
+                targetId: req.targetId,
+                cofId: folderIdStr
+            ) {
+            case .created(let linkId):
+                results.append(UUID(uuidString: linkId))
+            case .needsRefresh, .invalidUuid:
+                results.append(nil)
+            }
+        }
+        return results
     }
 
     func deleteInventoryItem(itemId: UUID) async -> Bool {
