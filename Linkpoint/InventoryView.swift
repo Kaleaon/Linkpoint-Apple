@@ -1106,28 +1106,28 @@ struct InventoryView: View {
         }
     }
 
-    /// Runs a bulk mutation across [targets], collecting per-target
-    /// failures without short-circuiting so the user sees an accurate
-    /// batch summary, then refreshes the snapshot once from the base.
+    /// Runs a bulk mutation across [targets] with bounded concurrency
+    /// (`InventoryBulkMutationLogic.maxConcurrentMutations`), collecting
+    /// per-target failures without short-circuiting so the user sees an
+    /// accurate deterministic batch summary, then refreshes the snapshot
+    /// once from the base.
     private func runBulkMutation(
         targets: [InventoryTarget],
         actionLabel: String,
-        _ work: @escaping (InventoryTarget, @escaping (Error?) -> Void) -> Void
+        _ work: @escaping @MainActor (InventoryTarget, @escaping (Error?) -> Void) -> Void
     ) {
         guard !targets.isEmpty else { return }
         mutationBusy = true
         error = nil
         canRetryInventoryLoad = false
         Task { @MainActor in
-            var failures: [String] = []
-            for target in targets {
-                let err: Error? = await withCheckedContinuation { continuation in
-                    work(target) { err in
-                        continuation.resume(returning: err)
+            let failures = await InventoryBulkMutationLogic.run(targets: targets) { target in
+                await withCheckedContinuation { continuation in
+                    Task { @MainActor in
+                        work(target) { err in
+                            continuation.resume(returning: err)
+                        }
                     }
-                }
-                if let err {
-                    failures.append("\(target.name): \(err.localizedDescription)")
                 }
             }
             mutationBusy = false
@@ -1135,10 +1135,12 @@ struct InventoryView: View {
             refreshSnapshot()
             bulkSelection.clear()
             isSelecting = false
-            if !failures.isEmpty {
-                let head = failures.prefix(3).joined(separator: "; ")
-                let suffix = failures.count > 3 ? " (+\(failures.count - 3) more)" : ""
-                error = "Failed to \(actionLabel) \(failures.count)/\(targets.count): \(head)\(suffix)"
+            if let summary = InventoryBulkMutationLogic.formatErrorSummary(
+                actionLabel: actionLabel,
+                totalCount: targets.count,
+                failures: failures
+            ) {
+                error = summary
             }
         }
     }
@@ -2135,6 +2137,9 @@ private struct InventoryGiveSheetView: View {
 
     @State private var selectedRecipientId: UUID?
     @State private var selectedRecipientName: String = ""
+    @State private var isSending = false
+    @State private var showNoCopyConfirm = false
+    @State private var sendError: String?
 
     private var minTouch: CGFloat {
         CGFloat(InventoryRecentGivePolicy.minimumTouchTargetPoints)
@@ -2230,15 +2235,24 @@ private struct InventoryGiveSheetView: View {
                     }
                 }
 
+                if let sendError {
+                    Section {
+                        Text(sendError)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.red)
+                            .accessibilityIdentifier("inventory_give_error_text")
+                    }
+                }
+
                 Section {
                     Button {
-                        // Intentionally disabled until linkpoint-base exports giveInventoryItem.
+                        handleSendTap()
                     } label: {
                         Text(selectedRecipientName.isEmpty ? "Give Item" : "Give to \(selectedRecipientName)")
                             .frame(maxWidth: .infinity, minHeight: minTouch)
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(!canLiveSend)
+                    .disabled(!canLiveSend || isSending)
                     .accessibilityIdentifier("inventory_give_send_button")
                 }
             }
@@ -2249,8 +2263,19 @@ private struct InventoryGiveSheetView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", action: onDismiss)
+                        .disabled(isSending)
                         .frame(minWidth: minTouch, minHeight: minTouch)
                 }
+            }
+            .alert("Give No-Copy Item?", isPresented: $showNoCopyConfirm) {
+                Button("Give Item", role: .destructive) {
+                    if let recipientId = selectedRecipientId {
+                        performGive(recipientId: recipientId)
+                    }
+                }
+                Button(L10n.Common.cancel.key, role: .cancel) {}
+            } message: {
+                Text("Giving \"\(item.name)\" to \(selectedRecipientName.isEmpty ? "this resident" : selectedRecipientName) will remove your local copy after the simulator confirms delivery.")
             }
         }
     }
@@ -2261,6 +2286,35 @@ private struct InventoryGiveSheetView: View {
               case .allowed = decision
         else { return false }
         return true
+    }
+
+    private func handleSendTap() {
+        guard !isSending,
+              let recipientId = selectedRecipientId,
+              let decision,
+              case .allowed(let requiresNoCopyConfirm, _) = decision
+        else { return }
+        sendError = nil
+        if requiresNoCopyConfirm {
+            showNoCopyConfirm = true
+        } else {
+            performGive(recipientId: recipientId)
+        }
+    }
+
+    private func performGive(recipientId: UUID) {
+        isSending = true
+        sendError = nil
+        Task {
+            do {
+                try await commerceInventoryStore.giveInventoryItem(item: item, recipientId: recipientId)
+                isSending = false
+                onDismiss()
+            } catch {
+                isSending = false
+                sendError = error.localizedDescription
+            }
+        }
     }
 
     private func decisionSummary(_ decision: InventoryGiveDecision) -> String {
