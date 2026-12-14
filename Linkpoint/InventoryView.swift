@@ -501,6 +501,7 @@ struct InventoryView: View {
                 bodyText: notecardBody,
                 loading: notecardLoading,
                 error: notecardError,
+                canEdit: commerceInventoryStore.hasUpdateNotecardCapability,
                 onRetry: { notecardReloadNonce += 1 },
                 onEdit: {
                     let currentBody = notecardBody ?? ""
@@ -709,12 +710,19 @@ struct InventoryView: View {
         if isDeepSearching {
             HStack(spacing: 10) {
                 ProgressView()
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Searching unloaded folders (\(deepSearchCompleted)/\(max(deepSearchTotal, deepSearchCompleted)))…")
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     if deepSearchTotal > 0 {
-                        ProgressView(value: Double(deepSearchCompleted), total: Double(max(deepSearchTotal, 1)))
+                        AccessibleDeterminateProgressView(
+                            label: "Searching unloaded folders",
+                            value: Double(deepSearchCompleted),
+                            total: Double(max(deepSearchTotal, 1)),
+                            valueText: "\(deepSearchCompleted) of \(max(deepSearchTotal, deepSearchCompleted)) folders",
+                            announce: true
+                        )
                     }
                 }
                 Spacer()
@@ -727,6 +735,7 @@ struct InventoryView: View {
                 .accessibilityIdentifier("inventory_deep_search_cancel")
             }
             .padding(.horizontal, 16)
+            .linkpointPoliteStatus(deepSearchTotal == 0 ? "Searching unloaded folders" : nil)
         } else if unloadedCount > 0 {
             HStack {
                 Button {
@@ -1106,28 +1115,28 @@ struct InventoryView: View {
         }
     }
 
-    /// Runs a bulk mutation across [targets], collecting per-target
-    /// failures without short-circuiting so the user sees an accurate
-    /// batch summary, then refreshes the snapshot once from the base.
+    /// Runs a bulk mutation across [targets] with bounded concurrency
+    /// (`InventoryBulkMutationLogic.maxConcurrentMutations`), collecting
+    /// per-target failures without short-circuiting so the user sees an
+    /// accurate deterministic batch summary, then refreshes the snapshot
+    /// once from the base.
     private func runBulkMutation(
         targets: [InventoryTarget],
         actionLabel: String,
-        _ work: @escaping (InventoryTarget, @escaping (Error?) -> Void) -> Void
+        _ work: @escaping @MainActor (InventoryTarget, @escaping (Error?) -> Void) -> Void
     ) {
         guard !targets.isEmpty else { return }
         mutationBusy = true
         error = nil
         canRetryInventoryLoad = false
         Task { @MainActor in
-            var failures: [String] = []
-            for target in targets {
-                let err: Error? = await withCheckedContinuation { continuation in
-                    work(target) { err in
-                        continuation.resume(returning: err)
+            let failures = await InventoryBulkMutationLogic.run(targets: targets) { target in
+                await withCheckedContinuation { continuation in
+                    Task { @MainActor in
+                        work(target) { err in
+                            continuation.resume(returning: err)
+                        }
                     }
-                }
-                if let err {
-                    failures.append("\(target.name): \(err.localizedDescription)")
                 }
             }
             mutationBusy = false
@@ -1135,10 +1144,12 @@ struct InventoryView: View {
             refreshSnapshot()
             bulkSelection.clear()
             isSelecting = false
-            if !failures.isEmpty {
-                let head = failures.prefix(3).joined(separator: "; ")
-                let suffix = failures.count > 3 ? " (+\(failures.count - 3) more)" : ""
-                error = "Failed to \(actionLabel) \(failures.count)/\(targets.count): \(head)\(suffix)"
+            if let summary = InventoryBulkMutationLogic.formatErrorSummary(
+                actionLabel: actionLabel,
+                totalCount: targets.count,
+                failures: failures
+            ) {
+                error = summary
             }
         }
     }
@@ -1609,6 +1620,7 @@ private struct InventoryActionSheetView: View {
                             } label: {
                                 Label(L10n.Shell.Inventory.editNotecard.key, systemImage: "square.and.pencil")
                             }
+                            .disabled(!commerceInventoryStore.hasUpdateNotecardCapability)
                             .accessibilityIdentifier("inventory_sheet_edit_notecard")
                         case InventoryActionLogic.assetGesture:
                             Button {
@@ -1657,7 +1669,8 @@ private struct InventoryActionSheetView: View {
                             }
                             .accessibilityIdentifier("inventory_sheet_rez_in_world")
                         }
-                        if item.assetType == InventoryActionLogic.assetObject {
+                        if item.assetType == InventoryActionLogic.assetObject,
+                           commerceInventoryStore.supportsQuickUnpack {
                             Button {
                                 onUnpackBox(item)
                             } label: {
@@ -1943,6 +1956,7 @@ private struct InventoryNotecardReaderView: View {
     let bodyText: String?
     let loading: Bool
     let error: String?
+    let canEdit: Bool
     let onRetry: () -> Void
     let onEdit: () -> Void
     let onOpenSlurl: (SlurlDestination) -> Void
@@ -1998,6 +2012,7 @@ private struct InventoryNotecardReaderView: View {
                 if !loading {
                     ToolbarItem(placement: .primaryAction) {
                         Button(L10n.Shell.Common.edit.key) { onEdit() }
+                            .disabled(!canEdit)
                             .accessibilityIdentifier("inventory_notecard_edit_button")
                     }
                 }

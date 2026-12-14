@@ -5,6 +5,9 @@
 // implementation backed by `VoiceStore` and `VoiceParityCoordinator`.
 
 import SwiftUI
+#if canImport(UIKit)
+    import UIKit
+#endif
 
 /// Shared hold-to-talk control backed by `VoiceStore.setPushToTalk(_:)`.
 /// Automatically disabled when listen-only mode or moderator mute is active,
@@ -59,16 +62,57 @@ struct VoicePushToTalkControl: View {
     }
 }
 
-/// Shared voice session controls: optional status line, join/leave spatial
-/// voice, reactive microphone mute toggle, and hold-to-talk control.
+/// Shared voice session controls: optional status line, safe-area incoming call
+/// ringing banner (44 pt Accept/Decline), join/leave spatial voice, reactive
+/// microphone mute toggle, 48 pt Reconnect Voice button, and hold-to-talk.
 struct VoiceCallControlsView: View {
     @Environment(VoiceStore.self) private var voiceStore
+    @State private var announcedReconnectEpisode = false
     var showStatusLine: Bool = true
 
     var body: some View {
+        let surface = voiceStore.reconnectShellSurface
         VStack(alignment: .leading, spacing: 8) {
+            if let incoming = voiceStore.ringingIncomingCall {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(incoming.label)
+                        .linkpointFont(15, weight: .semibold)
+                        .accessibilityIdentifier("voice_incoming_caller_label")
+                    Text(incoming.isGroupCall ? "Incoming group voice call" : "Incoming voice call")
+                        .linkpointFont(12)
+                        .foregroundStyle(.secondary)
+                    HStack(spacing: 12) {
+                        Button("Accept") {
+                            voiceStore.requestAcceptIncomingVoiceCall(callId: incoming.callId)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.green)
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("voice_incoming_accept_button")
+
+                        Button("Decline", role: .destructive) {
+                            voiceStore.requestRejectIncomingVoiceCall(callId: incoming.callId)
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("voice_incoming_decline_button")
+                    }
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    Color.accentColor.opacity(0.12),
+                    in: RoundedRectangle(cornerRadius: 12)
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12)
+                        .stroke(Color.accentColor.opacity(0.35), lineWidth: 1)
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("voice_incoming_call_banner")
+            }
             if showStatusLine {
-                Text(voiceStore.voiceSessionState.statusText)
+                Text(voiceStore.isIceRestartInFlight ? surface.statusText : voiceStore.voiceSessionState.statusText)
                     .linkpointFont(13)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("voice_call_status_text")
@@ -115,7 +159,29 @@ struct VoiceCallControlsView: View {
                 .frame(minHeight: 44)
                 .accessibilityIdentifier("voice_mute_button")
             }
+            Button(surface.reconnectTitle) {
+                voiceStore.reconnectVoice()
+            }
+            .buttonStyle(.bordered)
+            .disabled(!surface.reconnectEnabled)
+            .frame(minHeight: CGFloat(surface.touchTargetPt))
+            .accessibilityIdentifier("voice_reconnect_button")
             VoicePushToTalkControl()
+        }
+        .onChange(of: surface.announceOncePerEpisode) { _, shouldAnnounce in
+            if shouldAnnounce, !announcedReconnectEpisode {
+                announcedReconnectEpisode = true
+                #if canImport(UIKit)
+                    UIAccessibility.post(notification: .announcement, argument: surface.statusText)
+                #endif
+            } else if !voiceStore.isIceRestartInFlight {
+                announcedReconnectEpisode = false
+            }
+        }
+        .onChange(of: voiceStore.isIceRestartInFlight) { _, inFlight in
+            if !inFlight {
+                announcedReconnectEpisode = false
+            }
         }
     }
 }

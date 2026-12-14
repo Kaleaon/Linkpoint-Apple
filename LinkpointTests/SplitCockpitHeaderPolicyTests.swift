@@ -242,4 +242,50 @@ final class SplitCockpitHeaderPolicyTests: XCTestCase {
         XCTAssertTrue(menu.yieldsToHeaderActions)
         XCTAssertEqual(menu.minWidth, 0)
     }
+
+    func testPaneSystemImagesNonEmptyForAllTenPanes() {
+        for pane in P.Pane.allCases {
+            XCTAssertFalse(pane.systemImage.isEmpty, "Missing SF Symbol for \(pane.rawValue)")
+        }
+    }
+
+    func testVoiceInputsMappingAndClamping() {
+        let mapped = P.voiceInputs(
+            sessionState: .connected,
+            speakingCount: -3,
+            microphoneMuted: false,
+            listenOnly: false,
+            moderatorMuted: false,
+            pttEnabled: false,
+            pttActive: true,
+            activeCallLabel: "Parcel Voice"
+        )
+        XCTAssertEqual(mapped.state, .connected)
+        XCTAssertEqual(mapped.speakingCount, 0)
+        XCTAssertTrue(mapped.pttActive)
+        XCTAssertEqual(P.voiceLabel(mapped), "Parcel Voice")
+        XCTAssertEqual(P.voiceState(from: .failed), .failed)
+        XCTAssertEqual(P.voiceState(from: .closing), .closing)
+        XCTAssertEqual(P.voiceState(from: .connecting), .connecting)
+        XCTAssertEqual(P.voiceState(from: .closed), .closed)
+        XCTAssertEqual(P.voiceState(from: .idle), .idle)
+    }
+
+    func testMakeShellContextForwardsVoiceHeaderState() {
+        let voiceInputs = P.VoiceInputs(state: .connected, speakingCount: 2)
+        var shell = AppContentShellInputs(title: "Sandbox", subtitle: "Resident", balance: "L$ 500")
+        shell.voiceHostPresent = true
+        shell.collapseSecondaryHeaderActions = true
+        shell.voiceInputs = voiceInputs
+
+        let context = AppContentDispatcher.makeShellContext(
+            shell: shell,
+            selectedTab: .world,
+            isWide: false,
+            presenceStatus: .online
+        )
+        XCTAssertTrue(context.voiceHostPresent)
+        XCTAssertTrue(context.collapseSecondaryHeaderActions)
+        XCTAssertEqual(context.voiceInputs, voiceInputs)
+    }
 }
