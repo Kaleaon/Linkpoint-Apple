@@ -164,7 +164,7 @@ final class BackgroundSessionLifecycleController {
         onReloginGaveUp: @escaping () -> Void = {},
         sleepMs: @escaping (Int64) async -> Void = { ms in
             let clamped = max(ms, 0)
-            try? await Task.sleep(nanoseconds: UInt64(clamped) * 1_000_000)
+            try? await Task.sleep(for: .milliseconds(clamped))
         }
     ) {
         self.defaults = defaults
