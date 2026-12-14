@@ -93,19 +93,19 @@ enum LocalizedContextPolicy {
         guard !cleaned.isEmpty else { return nil }
         let parts = cleaned.split(separator: "-").map(String.init)
         guard let language = parts.first,
-              (2...3).contains(language.count),
+              (2 ... 3).contains(language.count),
               language.allSatisfy({ $0.isLetter && $0.isASCII })
         else { return nil }
         var out = [language.lowercased()]
         for sub in parts.dropFirst() {
-            guard (2...8).contains(sub.count),
+            guard (2 ... 8).contains(sub.count),
                   sub.allSatisfy({ $0.isLetter || $0.isNumber })
             else { return nil }
             if sub.count == 4, sub.allSatisfy({ $0.isLetter }) {
                 out.append(sub.prefix(1).uppercased()
                     + sub.dropFirst().lowercased())
-            } else if (sub.count == 2 && sub.allSatisfy({ $0.isLetter }))
-                        || (sub.count == 3 && sub.allSatisfy({ $0.isNumber })) {
+            } else if (sub.count == 2 && sub.allSatisfy { $0.isLetter })
+                || (sub.count == 3 && sub.allSatisfy { $0.isNumber }) {
                 out.append(sub.uppercased())
             } else {
                 out.append(sub.lowercased())
@@ -145,7 +145,7 @@ enum LocalizedContextPolicy {
 
     static func scriptSubtag(of tag: String) -> String? {
         for part in tag.split(separator: "-").dropFirst()
-        where part.count == 4 && part.allSatisfy({ $0.isLetter }) {
+            where part.count == 4 && part.allSatisfy({ $0.isLetter }) {
             return String(part)
         }
         return nil
@@ -202,7 +202,8 @@ enum LocalizedContextPolicy {
                     return ResolvedAppLocale(
                         tag: m.tag, source: .storedSelection,
                         matchedByLanguageOnly: m.byLanguageOnly,
-                        isRightToLeft: isRightToLeft(tag: m.tag))
+                        isRightToLeft: isRightToLeft(tag: m.tag)
+                    )
                 }
             }
         }
@@ -211,13 +212,15 @@ enum LocalizedContextPolicy {
                 return ResolvedAppLocale(
                     tag: m.tag, source: .systemPreferred,
                     matchedByLanguageOnly: m.byLanguageOnly,
-                    isRightToLeft: isRightToLeft(tag: m.tag))
+                    isRightToLeft: isRightToLeft(tag: m.tag)
+                )
             }
         }
         return ResolvedAppLocale(
             tag: developmentTag, source: .developmentFallback,
             matchedByLanguageOnly: false,
-            isRightToLeft: isRightToLeft(tag: developmentTag))
+            isRightToLeft: isRightToLeft(tag: developmentTag)
+        )
     }
 
     // MARK: - Change detection and refresh plan
@@ -273,9 +276,9 @@ enum LocalizedContextPolicy {
         SystemSurface.allCases.map { surface in
             RefreshStep(
                 surface: surface,
-                deferredUntilSceneActive:
-                    surface.requiresActiveScene && !sceneIsActive,
-                continueOnFailure: true)
+                deferredUntilSceneActive: surface.requiresActiveScene && !sceneIsActive,
+                continueOnFailure: true
+            )
         }
     }
 

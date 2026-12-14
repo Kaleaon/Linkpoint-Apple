@@ -285,10 +285,10 @@ final class PresenceAutoReplyPolicy {
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)
                 .background(tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
-                .overlay(
+                .overlay {
                     RoundedRectangle(cornerRadius: 10)
                         .stroke(tint.opacity(0.55), lineWidth: 1)
-                )
+                }
                 .foregroundStyle(tint)
             }
             .buttonStyle(.plain)

@@ -1,0 +1,399 @@
+import Foundation
+
+// Mirror cycle 583 (iOS): HUD overlay layout settings.
+//
+// Android 764e98e0 (direct commit on c2e179b2, titled
+// "add HUD overlay layout settings and padding
+// configuration"; the same commit also carries BoM layer
+// manager, stream cleartext, chat and voice changes —
+// queued, not folded into this bounded chunk):
+// persisted global HUD scale 0.50...1.75 and horizontal /
+// top / bottom edge padding 0...0.30, four padding
+// presets, per-edge sliders in 0.02 steps, scale slider
+// in 0.05 steps, reset, custom-preset badge, 2D cockpit
+// extra insets (padding * 80, max 24), and worn-HUD
+// anchor padding in the fit matrix + pick ray so render
+// and touch picking move together. Global scale
+// multiplies each HUD's per-HUD scale; identical global
+// layout updates are a no-op with no revision bump.
+//
+// iOS parameters: SwiftUI single window, touch first.
+// Extra insets ADD to the safe area (notch / Dynamic
+// Island / home indicator are never replaced by user
+// padding), control targets stay at the 44 pt HIG floor
+// regardless of HUD scale, Dynamic Type text is not
+// scaled by the HUD scale, and renderer sync defers
+// while the scene is not active. Filament/Metal fit and
+// picking consume the same anchor plan (live wiring
+// owed, G-583-1). Prior credit: HudMeasuredSlotPolicy
+// and HudSlotCoordinatorPolicy own measured-slot /
+// safe-area clearance; this policy owns only the user
+// global scale + edge-padding layer above them.
+//
+// Defects not copied: Android anchorViewPosition lets
+// a NaN aspect/anchor propagate into the matrix, and
+// preset lookup does not trim. Both are hardened here
+// without changing any in-range value; isDefault reads
+// the normalized settings so it always describes the
+// effective layout.
+
+enum HudOverlayPaddingPreset: String, CaseIterable, Equatable {
+    case none
+    case compact
+    case comfortable
+    case safeInset = "safe_inset"
+
+    var horizontalPadding: Double {
+        switch self {
+        case .none: return 0
+        case .compact: return 0.04
+        case .comfortable: return 0.08
+        case .safeInset: return 0.14
+        }
+    }
+
+    var topPadding: Double {
+        switch self {
+        case .none: return 0
+        case .compact: return 0.06
+        case .comfortable: return 0.12
+        case .safeInset: return 0.18
+        }
+    }
+
+    var bottomPadding: Double {
+        switch self {
+        case .none: return 0
+        case .compact: return 0.08
+        case .comfortable: return 0.16
+        case .safeInset: return 0.22
+        }
+    }
+
+    static func fromKey(_ key: String?) -> HudOverlayPaddingPreset? {
+        guard let key else { return nil }
+        let cleaned = key.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        ).lowercased()
+        return allCases.first { $0.rawValue == cleaned }
+    }
+}
+
+struct HudOverlayLayoutSettings: Equatable {
+    static let defaultGlobalScale = 1.0
+    static let minGlobalScale = 0.50
+    static let maxGlobalScale = 1.75
+    static let defaultPadding = 0.0
+    static let maxPadding = 0.30
+    /// Renderer-side hard cap (Android HudLayout).
+    static let maxEdgePadding = 0.35
+    static let overlayPointMultiplier = 80.0
+    static let epsilon = 0.001
+    static let presetMatchTolerance = 0.006
+    static let scaleStep = 0.05
+    static let paddingStep = 0.02
+    /// Slider step counts between the endpoints.
+    static let scaleSliderSteps = 24
+    static let paddingSliderSteps = 14
+    static let `default` = HudOverlayLayoutSettings()
+
+    var globalScale = defaultGlobalScale
+    var horizontalPadding = defaultPadding
+    var topPadding = defaultPadding
+    var bottomPadding = defaultPadding
+
+    static func clampPadding(_ value: Double) -> Double {
+        guard value.isFinite else { return defaultPadding }
+        return min(max(value, 0), min(maxPadding, maxEdgePadding))
+    }
+
+    var normalized: HudOverlayLayoutSettings {
+        HudOverlayLayoutSettings(
+            globalScale: globalScale.isFinite
+                ? min(max(globalScale, Self.minGlobalScale),
+                      Self.maxGlobalScale)
+                : Self.defaultGlobalScale,
+            horizontalPadding: Self.clampPadding(horizontalPadding),
+            topPadding: Self.clampPadding(topPadding),
+            bottomPadding: Self.clampPadding(bottomPadding)
+        )
+    }
+
+    var isDefault: Bool {
+        let n = normalized
+        return abs(n.globalScale - Self.defaultGlobalScale)
+            < Self.epsilon
+            && n.horizontalPadding < Self.epsilon
+            && n.topPadding < Self.epsilon
+            && n.bottomPadding < Self.epsilon
+    }
+
+    var globalScalePercent: Int {
+        Int((normalized.globalScale * 100).rounded())
+    }
+
+    var horizontalPaddingPercent: Int {
+        Int((normalized.horizontalPadding * 100).rounded())
+    }
+
+    var topPaddingPercent: Int {
+        Int((normalized.topPadding * 100).rounded())
+    }
+
+    var bottomPaddingPercent: Int {
+        Int((normalized.bottomPadding * 100).rounded())
+    }
+
+    /// Extra 2D cockpit inset in points, 0...24, added
+    /// on top of the safe area by `cockpitInsets`.
+    var overlayExtraHorizontalInsetPoints: Int {
+        Int((normalized.horizontalPadding
+                * Self.overlayPointMultiplier).rounded())
+    }
+
+    var overlayExtraTopInsetPoints: Int {
+        Int((normalized.topPadding
+                * Self.overlayPointMultiplier).rounded())
+    }
+
+    var overlayExtraBottomInsetPoints: Int {
+        Int((normalized.bottomPadding
+                * Self.overlayPointMultiplier).rounded())
+    }
+
+    func matchingPreset() -> HudOverlayPaddingPreset? {
+        let n = normalized
+        return HudOverlayPaddingPreset.allCases.first { preset in
+            abs(n.horizontalPadding - preset.horizontalPadding)
+                <= Self.presetMatchTolerance
+                && abs(n.topPadding - preset.topPadding)
+                <= Self.presetMatchTolerance
+                && abs(n.bottomPadding - preset.bottomPadding)
+                <= Self.presetMatchTolerance
+        }
+    }
+
+    /// Preset changes padding only; scale is preserved.
+    func withPreset(
+        _ preset: HudOverlayPaddingPreset
+    ) -> HudOverlayLayoutSettings {
+        var next = normalized
+        next.horizontalPadding = preset.horizontalPadding
+        next.topPadding = preset.topPadding
+        next.bottomPadding = preset.bottomPadding
+        return next
+    }
+
+    /// Snap a slider value to its step grid, then clamp.
+    static func snappedScale(_ value: Double) -> Double {
+        guard value.isFinite else { return defaultGlobalScale }
+        let snapped = (value / scaleStep).rounded() * scaleStep
+        return min(max(snapped, minGlobalScale), maxGlobalScale)
+    }
+
+    static func snappedPadding(_ value: Double) -> Double {
+        guard value.isFinite else { return defaultPadding }
+        return clampPadding(
+            (value / paddingStep).rounded() * paddingStep
+        )
+    }
+}
+
+/// Safe-area insets the 2D cockpit must honour: system
+/// safe area plus the user's extra padding, never less
+/// than the safe area alone.
+struct HudCockpitInsets: Equatable {
+    var leading: Double
+    var trailing: Double
+    var top: Double
+    var bottom: Double
+}
+
+struct HudOverlayAnchor: Equatable {
+    var viewX: Double
+    var viewY: Double
+}
+
+/// Per-HUD transform after the global layer is applied;
+/// the same padding feeds fit matrix and pick ray.
+struct HudGlobalLayoutTransform: Equatable {
+    var scaleFactor: Double
+    var paddingH: Double
+    var paddingTop: Double
+    var paddingBottom: Double
+}
+
+struct HudOverlayControlsPlan: Equatable {
+    var activePreset: HudOverlayPaddingPreset?
+    var showsCustomBadge: Bool
+    var resetEnabled: Bool
+    var scaleRange: ClosedRange<Double>
+    var paddingRange: ClosedRange<Double>
+    var scaleStep: Double
+    var paddingStep: Double
+    /// HIG floor; HUD scale never shrinks targets.
+    var minimumTargetPoints: Double
+    /// Dynamic Type follows the system, not HUD scale.
+    var scalesControlText: Bool
+    var previewAnimated: Bool
+}
+
+struct HudOverlayPreviewPlan: Equatable {
+    /// Inset fractions of the schematic viewport.
+    var horizontalInsetFraction: Double
+    var topInsetFraction: Double
+    var bottomInsetFraction: Double
+    var scalePercent: Int
+}
+
+struct HudOverlayUpdatePlan: Equatable {
+    var settings: HudOverlayLayoutSettings
+    var changed: Bool
+    /// Persist even when backgrounded; renderer sync
+    /// waits for an active scene.
+    var persist: Bool
+    var syncRendererNow: Bool
+    var revisionBump: Bool
+}
+
+enum HudOverlayLayoutPolicy {
+    /// UserDefaults keys, matching Android's pref names.
+    static let scaleKey = "hud_global_scale"
+    static let horizontalPaddingKey = "hud_padding_horizontal"
+    static let topPaddingKey = "hud_padding_top"
+    static let bottomPaddingKey = "hud_padding_bottom"
+
+    private static func cleanInset(_ value: Double) -> Double {
+        value.isFinite ? max(value, 0) : 0
+    }
+
+    static func cockpitInsets(
+        settings: HudOverlayLayoutSettings,
+        safeAreaLeading: Double,
+        safeAreaTrailing: Double,
+        safeAreaTop: Double,
+        safeAreaBottom: Double
+    ) -> HudCockpitInsets {
+        let n = settings.normalized
+        let horizontal = Double(n.overlayExtraHorizontalInsetPoints)
+        return HudCockpitInsets(
+            leading: cleanInset(safeAreaLeading) + horizontal,
+            trailing: cleanInset(safeAreaTrailing) + horizontal,
+            top: cleanInset(safeAreaTop)
+                + Double(n.overlayExtraTopInsetPoints),
+            bottom: cleanInset(safeAreaBottom)
+                + Double(n.overlayExtraBottomInsetPoints)
+        )
+    }
+
+    /// Orthographic anchor for a HUD attachment point
+    /// (anchorY, anchorZ), x in [-aspect, aspect],
+    /// y in [-1, 1]. Zero padding reduces exactly to
+    /// (-anchorY * aspect, anchorZ). Edge anchors move
+    /// inward; a centred HUD recentres by
+    /// bottom - top padding. Identical values must feed
+    /// the Metal fit matrix and the touch pick ray.
+    static func anchorViewPosition(
+        anchorY: Double,
+        anchorZ: Double,
+        aspect: Double = 1,
+        settings: HudOverlayLayoutSettings = .default
+    ) -> HudOverlayAnchor {
+        let safeAspect = aspect.isFinite && aspect > 0
+            ? max(aspect, 0.1) : 1
+        let y = anchorY.isFinite ? anchorY : 0
+        let z = anchorZ.isFinite ? anchorZ : 0
+        let n = settings.normalized
+        let paddingH = min(n.horizontalPadding,
+                           HudOverlayLayoutSettings.maxEdgePadding)
+        let paddingTop = min(n.topPadding,
+                             HudOverlayLayoutSettings.maxEdgePadding)
+        let paddingBottom = min(
+            n.bottomPadding, HudOverlayLayoutSettings.maxEdgePadding
+        )
+        let viewX: Double
+        if y > 0 {
+            viewX = (-y + 2 * paddingH) * safeAspect
+        } else if y < 0 {
+            viewX = (-y - 2 * paddingH) * safeAspect
+        } else {
+            viewX = 0
+        }
+        let viewY: Double
+        if z > 0 {
+            viewY = z - 2 * paddingTop
+        } else if z < 0 {
+            viewY = z + 2 * paddingBottom
+        } else {
+            viewY = paddingBottom - paddingTop
+        }
+        return HudOverlayAnchor(viewX: viewX, viewY: viewY)
+    }
+
+    /// Global scale multiplies the per-HUD scale; a
+    /// non-finite per-HUD scale falls back to 1 so one
+    /// corrupt HUD cannot poison every transform.
+    static func transform(
+        perHudScale: Double,
+        settings: HudOverlayLayoutSettings
+    ) -> HudGlobalLayoutTransform {
+        let n = settings.normalized
+        let perHud = perHudScale.isFinite ? perHudScale : 1
+        return HudGlobalLayoutTransform(
+            scaleFactor: perHud * n.globalScale,
+            paddingH: n.horizontalPadding,
+            paddingTop: n.topPadding,
+            paddingBottom: n.bottomPadding
+        )
+    }
+
+    static func controlsPlan(
+        settings: HudOverlayLayoutSettings,
+        reduceMotion: Bool
+    ) -> HudOverlayControlsPlan {
+        let preset = settings.matchingPreset()
+        return HudOverlayControlsPlan(
+            activePreset: preset,
+            showsCustomBadge: preset == nil,
+            resetEnabled: !settings.isDefault,
+            scaleRange: HudOverlayLayoutSettings.minGlobalScale
+                ... HudOverlayLayoutSettings.maxGlobalScale,
+            paddingRange: 0 ... HudOverlayLayoutSettings.maxPadding,
+            scaleStep: HudOverlayLayoutSettings.scaleStep,
+            paddingStep: HudOverlayLayoutSettings.paddingStep,
+            minimumTargetPoints: 44,
+            scalesControlText: false,
+            previewAnimated: !reduceMotion
+        )
+    }
+
+    static func previewPlan(
+        settings: HudOverlayLayoutSettings
+    ) -> HudOverlayPreviewPlan {
+        let n = settings.normalized
+        return HudOverlayPreviewPlan(
+            horizontalInsetFraction: n.horizontalPadding,
+            topInsetFraction: n.topPadding,
+            bottomInsetFraction: n.bottomPadding,
+            scalePercent: n.globalScalePercent
+        )
+    }
+
+    /// No-op updates neither persist nor bump the layout
+    /// revision (Android setGlobalLayout semantics).
+    static func updatePlan(
+        current: HudOverlayLayoutSettings,
+        next: HudOverlayLayoutSettings,
+        sceneActive: Bool
+    ) -> HudOverlayUpdatePlan {
+        let normalizedNext = next.normalized
+        let changed = normalizedNext != current.normalized
+        return HudOverlayUpdatePlan(
+            settings: normalizedNext,
+            changed: changed,
+            persist: changed,
+            syncRendererNow: changed && sceneActive,
+            revisionBump: changed
+        )
+    }
+}

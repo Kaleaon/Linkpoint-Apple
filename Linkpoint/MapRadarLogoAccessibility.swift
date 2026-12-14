@@ -140,10 +140,10 @@ struct MapTileGridView: View {
                                 .padding(.horizontal, 4)
                                 .padding(.vertical, 1)
                                 .background(theme.scheme.primaryContainer.color, in: RoundedRectangle(cornerRadius: 2))
-                                .overlay(
+                                .overlay {
                                     RoundedRectangle(cornerRadius: 2)
                                         .stroke(theme.scheme.onPrimaryContainer.color, lineWidth: 1)
-                                )
+                                }
                                 .foregroundStyle(theme.scheme.onPrimaryContainer.color)
                                 .padding(2)
                         }

@@ -266,7 +266,6 @@ private struct ImConversationListView: View {
 private struct ImThreadDetailView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.locale) private var locale
     let partnerId: UUID
     let partnerName: String
@@ -349,99 +348,16 @@ private struct ImThreadDetailView: View {
 
             Divider()
 
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 6) {
-                        if lines.isEmpty {
-                            Text(
-                                AppLocalization.string(
-                                    .chatMessagesEmptyThread,
-                                    locale: locale,
-                                    placeholders: ["name": partnerName]
-                                )
-                            )
-                            .foregroundStyle(.secondary)
-                            .padding(12)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        } else {
-                            ForEach(lines) { line in
-                                let senderName = line.fromName.isEmpty ? partnerName : line.fromName
-                                VStack(alignment: .leading, spacing: 2) {
-                                    HStack(spacing: 8) {
-                                        Button {
-                                            openSenderProfile(for: line)
-                                        } label: {
-                                            Text(senderName)
-                                                .fontWeight(.bold)
-                                                .foregroundStyle(line.outgoing || line.isMention ? Color.accentColor : Color.secondary)
-                                                .frame(minHeight: 44, alignment: .leading)
-                                        }
-                                        .buttonStyle(.plain)
-                                        .accessibilityLabel(
-                                            AppLocalization.string(
-                                                .chatSenderOpenProfileA11y,
-                                                locale: locale,
-                                                placeholders: ["name": senderName]
-                                            )
-                                        )
-                                        Text(Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000), format: .dateTime.hour().minute())
-                                            .linkpointFont(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Text(line.text)
-                                        .fontWeight(line.isMention ? .bold : .regular)
-                                        .padding(6)
-                                        .background(line.isMention ? Color.accentColor.opacity(0.15) : Color.clear)
-                                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                                    if line.isMention {
-                                        Button {
-                                            openSenderProfile(for: line)
-                                        } label: {
-                                            Text(
-                                                AppLocalization.string(
-                                                    .chatMentionBanner,
-                                                    locale: locale,
-                                                    placeholders: ["name": line.fromName]
-                                                )
-                                            )
-                                            .linkpointFont(.caption)
-                                            .fontWeight(.bold)
-                                            .foregroundStyle(Color.accentColor)
-                                            .frame(minHeight: 44, alignment: .leading)
-                                        }
-                                        .buttonStyle(.plain)
-                                        .accessibilityLabel(
-                                            AppLocalization.string(
-                                                .chatMentionBannerA11y,
-                                                locale: locale,
-                                                placeholders: ["name": line.fromName]
-                                            )
-                                        )
-                                    }
-                                }
-                                .id(line.id)
-                                .padding(.horizontal, 12)
-                            }
-                        }
-                    }
-                    .padding(.vertical, 6)
-                }
-                .onAppear {
-                    if let last = lines.last {
-                        proxy.scrollTo(last.id, anchor: .bottom)
-                    }
-                }
-                .onChange(of: lines.count) { _, _ in
-                    guard let last = lines.last else { return }
-                    if systemReduceMotion {
-                        proxy.scrollTo(last.id, anchor: .bottom)
-                    } else {
-                        withAnimation {
-                            proxy.scrollTo(last.id, anchor: .bottom)
-                        }
-                    }
-                }
-            }
+            ChatTranscriptView(
+                lines: lines,
+                emptyMessage: AppLocalization.string(
+                    .chatMessagesEmptyThread,
+                    locale: locale,
+                    placeholders: ["name": partnerName]
+                ),
+                fallbackSenderName: partnerName,
+                onOpenProfile: { line in openSenderProfile(for: line) }
+            )
 
             if let typingText = socialChatStore.typingIndicatorText(for: partnerId, partnerName: partnerName) {
                 HStack(spacing: 6) {

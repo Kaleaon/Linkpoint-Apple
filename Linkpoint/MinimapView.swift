@@ -232,7 +232,7 @@ struct MinimapView: View {
         navigation.tileLoader.requestTile(x: grid.x, y: grid.y, mapServerURL: server, zoomLevel: 1)
     }
 
-    private func currentTileImage(for snapshot: MinimapSnapshot) -> UIImage? {
+    private func currentTileImage(for snapshot: MinimapSnapshot) -> PlatformImage? {
         _ = navigation.tileLoader.revision
         guard !snapshot.isVectorGrid,
               snapshot.regionHandle != 0,
@@ -297,7 +297,7 @@ struct MinimapView: View {
                     let tileSizePx = size * tileScale
                     let selfOffsetX = snapshot.selfPosition.map { (128.0 - $0.x) * (size / zoom.spanMetres) } ?? 0
                     let selfOffsetY = snapshot.selfPosition.map { ($0.y - 128.0) * (size / zoom.spanMetres) } ?? 0
-                    Image(uiImage: tileImage)
+                    Image(platformImage: tileImage)
                         .resizable()
                         .interpolation(.medium)
                         .frame(width: tileSizePx, height: tileSizePx)
@@ -359,7 +359,9 @@ struct MinimapView: View {
                     Circle()
                         .fill(Color.yellow)
                         .frame(width: 14, height: 14)
-                        .overlay(Circle().stroke(Color.white, lineWidth: 2))
+                        .overlay {
+                            Circle().stroke(Color.white, lineWidth: 2)
+                        }
                         .position(x: size / 2, y: size / 2)
                     Text(L10n.Shell.Minimap.you.key)
                         .linkpointFont(.caption2)
@@ -565,7 +567,9 @@ struct MinimapView: View {
                 Circle()
                     .fill(friendColor)
                     .frame(width: 12, height: 12)
-                    .overlay(Circle().stroke(friendColor, lineWidth: 2).padding(-4))
+                    .overlay {
+                        Circle().stroke(friendColor, lineWidth: 2).padding(-4)
+                    }
                     .overlay {
                         if selected {
                             Circle().stroke(Color.white, lineWidth: 2)

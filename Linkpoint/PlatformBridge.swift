@@ -19,6 +19,26 @@ import Foundation
     import AppKit
 #endif
 
+/// The platform image type (`UIImage` on iOS/visionOS, `NSImage` on
+/// macOS) so shared views never name a UIKit-only type directly.
+#if canImport(UIKit)
+    typealias PlatformImage = UIImage
+#elseif canImport(AppKit)
+    typealias PlatformImage = NSImage
+#endif
+
+#if canImport(SwiftUI) && (canImport(UIKit) || canImport(AppKit))
+    extension Image {
+        init(platformImage: PlatformImage) {
+            #if canImport(UIKit)
+                self.init(uiImage: platformImage)
+            #else
+                self.init(nsImage: platformImage)
+            #endif
+        }
+    }
+#endif
+
 /// Platform-native services for clipboard, URL opening, focus, accessibility,
 /// display scale, and runtime identity across iOS, macOS, and visionOS.
 enum PlatformBridge {
@@ -55,7 +75,14 @@ enum PlatformBridge {
     @MainActor
     static var displayScale: CGFloat {
         #if os(iOS)
-            return UIScreen.main.scale
+            let windowScenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            let activeScene = windowScenes.first { $0.activationState == .foregroundActive }
+                ?? windowScenes.first { $0.activationState == .foregroundInactive }
+                ?? windowScenes.first
+            if let sceneScale = activeScene?.screen.scale, sceneScale > 0 {
+                return sceneScale
+            }
+            return 2.0
         #elseif os(visionOS)
             return 2.0
         #elseif os(macOS)

@@ -17,6 +17,7 @@ struct LocalChatView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
     @Environment(\.locale) private var locale
     var onMessageSent: (() -> Void)?
 
@@ -62,12 +63,11 @@ struct LocalChatView: View {
                 .onChange(of: entries.count) { _, _ in
                     socialChatStore.markLocalChatRead()
                     guard let last = entries.last else { return }
-                    if systemReduceMotion {
+                    AccessibilityMotion.withMotionSafeAnimation(
+                        inApp: linkpointReduceMotion,
+                        system: systemReduceMotion
+                    ) {
                         proxy.scrollTo(last.id, anchor: .bottom)
-                    } else {
-                        withAnimation {
-                            proxy.scrollTo(last.id, anchor: .bottom)
-                        }
                     }
                 }
             }

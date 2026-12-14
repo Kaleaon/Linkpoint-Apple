@@ -60,8 +60,7 @@ struct VoiceMixerView: View {
         if let notice = voiceStore.selfModeratorMutedNotice {
             Section {
                 HStack(alignment: .top) {
-                    Text(notice)
-                        .linkpointFont(.callout)
+                    AccessibleStatusBanner(notice, role: .warning, font: .callout)
                     Spacer()
                     Button(AppLocalization.string(.commonDismiss, locale: locale)) {
                         voiceStore.dismissSelfModeratorMuteNotice()
@@ -102,9 +101,7 @@ struct VoiceMixerView: View {
                     .foregroundStyle(.secondary)
 
                 if let status = voiceStore.voiceStatusMessage {
-                    Text(status)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
+                    AccessibleStatusBanner(status, role: .status, font: .footnote)
                 }
             }
 
@@ -172,9 +169,11 @@ struct VoiceMixerView: View {
 
             if voiceStore.voiceMicrophonePermissionDenied {
                 HStack {
-                    Text(AppLocalization.string(.voicePermissionDeniedNotice, locale: locale))
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
+                    AccessibleStatusBanner(
+                        AppLocalization.string(.voicePermissionDeniedNotice, locale: locale),
+                        role: .warning,
+                        font: .footnote
+                    )
                     Spacer()
                     Button(AppLocalization.string(.screenSettings, locale: locale)) {
                         PlatformBridge.openAppSettings()
@@ -202,6 +201,7 @@ struct VoiceMixerView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .disabled(voiceStore.voiceConnecting || !voiceStore.voiceAvailability.permitsJoin)
+                        .linkpointEntityActionLabel(action: "Join", entity: group.name, fallbackEntity: "group")
                     }
                 }
             }
@@ -235,8 +235,7 @@ struct VoiceMixerView: View {
         // Embedded moderation status line (D-VMM-7)
         if let moderationStatus = voiceStore.voiceModerationStatus {
             Section(AppLocalization.string(.voiceSectionModeration, locale: locale)) {
-                Text(moderationStatus)
-                    .linkpointFont(.callout)
+                AccessibleStatusBanner(moderationStatus, role: .status, font: .callout)
             }
         }
     }
