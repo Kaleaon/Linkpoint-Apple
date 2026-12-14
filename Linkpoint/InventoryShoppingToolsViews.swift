@@ -304,7 +304,7 @@ struct NotecardEditorView: View {
                     .frame(minHeight: 180)
                     .overlay(
                         RoundedRectangle(cornerRadius: 8)
-                            .stroke(Color(.separator), lineWidth: 1)
+                            .stroke(.separator, lineWidth: 1)
                     )
                     .disabled(saving)
                     .accessibilityIdentifier("notecard_editor_body_input")
@@ -459,3 +459,4 @@ struct InventoryUnpackStatusBanner: View {
         }
     }
 }
+
