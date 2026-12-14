@@ -386,6 +386,7 @@
 		C531531531531460 /* UnifiedShapeEditorPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C531531531531461 /* UnifiedShapeEditorPolicy.swift */; };
 		C532532532532460 /* ChatDirectReplyPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C532532532532461 /* ChatDirectReplyPolicy.swift */; };
 		C533533533533460 /* SitLatchPauseHandoverPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C533533533533461 /* SitLatchPauseHandoverPolicy.swift */; };
+		A533533533533470 /* SitLatchPauseHandoverRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = A533533533533471 /* SitLatchPauseHandoverRuntime.swift */; };
 		C534534534534460 /* WorldToolHostPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C534534534534461 /* WorldToolHostPolicy.swift */; };
 		C536536536536460 /* AppearanceBakeCasPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C536536536536461 /* AppearanceBakeCasPolicy.swift */; };
 		C537537537537460 /* VoiceDetachPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C537537537537461 /* VoiceDetachPolicy.swift */; };
@@ -435,6 +436,7 @@
 		C531531531531462 /* UnifiedShapeEditorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C531531531531463 /* UnifiedShapeEditorPolicyTests.swift */; };
 		C532532532532462 /* ChatDirectReplyPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C532532532532463 /* ChatDirectReplyPolicyTests.swift */; };
 		C533533533533462 /* SitLatchPauseHandoverPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C533533533533463 /* SitLatchPauseHandoverPolicyTests.swift */; };
+		A533533533533472 /* MovementAndSitPauseHandoverRuntimeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A533533533533473 /* MovementAndSitPauseHandoverRuntimeTests.swift */; };
 		C534534534534462 /* WorldToolHostPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C534534534534463 /* WorldToolHostPolicyTests.swift */; };
 		C536536536536462 /* AppearanceBakeCasPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C536536536536463 /* AppearanceBakeCasPolicyTests.swift */; };
 		C537537537537462 /* VoiceDetachPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C537537537537463 /* VoiceDetachPolicyTests.swift */; };
@@ -1080,6 +1082,7 @@
 		C531531531531461 /* UnifiedShapeEditorPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedShapeEditorPolicy.swift; sourceTree = "<group>"; };
 		C532532532532461 /* ChatDirectReplyPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatDirectReplyPolicy.swift; sourceTree = "<group>"; };
 		C533533533533461 /* SitLatchPauseHandoverPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SitLatchPauseHandoverPolicy.swift; sourceTree = "<group>"; };
+		A533533533533471 /* SitLatchPauseHandoverRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SitLatchPauseHandoverRuntime.swift; sourceTree = "<group>"; };
 		C534534534534461 /* WorldToolHostPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldToolHostPolicy.swift; sourceTree = "<group>"; };
 		C536536536536461 /* AppearanceBakeCasPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceBakeCasPolicy.swift; sourceTree = "<group>"; };
 		C537537537537461 /* VoiceDetachPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceDetachPolicy.swift; sourceTree = "<group>"; };
@@ -1129,6 +1132,7 @@
 		C531531531531463 /* UnifiedShapeEditorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedShapeEditorPolicyTests.swift; sourceTree = "<group>"; };
 		C532532532532463 /* ChatDirectReplyPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatDirectReplyPolicyTests.swift; sourceTree = "<group>"; };
 		C533533533533463 /* SitLatchPauseHandoverPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SitLatchPauseHandoverPolicyTests.swift; sourceTree = "<group>"; };
+		A533533533533473 /* MovementAndSitPauseHandoverRuntimeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MovementAndSitPauseHandoverRuntimeTests.swift; sourceTree = "<group>"; };
 		C534534534534463 /* WorldToolHostPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldToolHostPolicyTests.swift; sourceTree = "<group>"; };
 		C536536536536463 /* AppearanceBakeCasPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceBakeCasPolicyTests.swift; sourceTree = "<group>"; };
 		C537537537537463 /* VoiceDetachPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceDetachPolicyTests.swift; sourceTree = "<group>"; };
@@ -1580,6 +1584,7 @@
 				C531531531531461 /* UnifiedShapeEditorPolicy.swift */,
 				C532532532532461 /* ChatDirectReplyPolicy.swift */,
 				C533533533533461 /* SitLatchPauseHandoverPolicy.swift */,
+				A533533533533471 /* SitLatchPauseHandoverRuntime.swift */,
 				C534534534534461 /* WorldToolHostPolicy.swift */,
 				C536536536536461 /* AppearanceBakeCasPolicy.swift */,
 				C537537537537461 /* VoiceDetachPolicy.swift */,
@@ -1981,6 +1986,7 @@
 				C531531531531463 /* UnifiedShapeEditorPolicyTests.swift */,
 				C532532532532463 /* ChatDirectReplyPolicyTests.swift */,
 				C533533533533463 /* SitLatchPauseHandoverPolicyTests.swift */,
+				A533533533533473 /* MovementAndSitPauseHandoverRuntimeTests.swift */,
 				C534534534534463 /* WorldToolHostPolicyTests.swift */,
 				C536536536536463 /* AppearanceBakeCasPolicyTests.swift */,
 				C537537537537463 /* VoiceDetachPolicyTests.swift */,
@@ -2375,6 +2381,7 @@
 				C531531531531460 /* UnifiedShapeEditorPolicy.swift in Sources */,
 				C532532532532460 /* ChatDirectReplyPolicy.swift in Sources */,
 				C533533533533460 /* SitLatchPauseHandoverPolicy.swift in Sources */,
+				A533533533533470 /* SitLatchPauseHandoverRuntime.swift in Sources */,
 				C534534534534460 /* WorldToolHostPolicy.swift in Sources */,
 				C536536536536460 /* AppearanceBakeCasPolicy.swift in Sources */,
 				C537537537537460 /* VoiceDetachPolicy.swift in Sources */,
@@ -2755,6 +2762,7 @@
 				C531531531531462 /* UnifiedShapeEditorPolicyTests.swift in Sources */,
 				C532532532532462 /* ChatDirectReplyPolicyTests.swift in Sources */,
 				C533533533533462 /* SitLatchPauseHandoverPolicyTests.swift in Sources */,
+				A533533533533472 /* MovementAndSitPauseHandoverRuntimeTests.swift in Sources */,
 				C534534534534462 /* WorldToolHostPolicyTests.swift in Sources */,
 				C536536536536462 /* AppearanceBakeCasPolicyTests.swift in Sources */,
 				C537537537537462 /* VoiceDetachPolicyTests.swift in Sources */,

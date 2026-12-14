@@ -321,10 +321,6 @@
       "owner_wave": "wave-3-world-state",
       "dependency": "Live sit/stand camera transition wiring in the world viewport (cycle 549)"
     },
-    "Linkpoint/SitLatchPauseHandoverPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "dependency": "Monotonic sit-latch clock, AgentPause parity, and handover coalescing (cycle 533)"
-    },
     "Linkpoint/SplitCockpitHeaderPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "dependency": "Split cockpit ten-pane routing, tab badges, and global voice status header (cycle 548)"

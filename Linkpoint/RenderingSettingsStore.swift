@@ -998,6 +998,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     func setQuickPrefsAlwaysRun(_ enabled: Bool) {
         quickPrefsAlwaysRun = enabled
+        onSetCoreAlwaysRun?(enabled)
     }
 
     func setQuickPrefsHoverHeight(_ height: Float, syncImmediately: Bool) {
@@ -1117,6 +1118,11 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored var onManualMovement: ((Int, Int, Int, Int) -> Void)?
     /// Hook notified when movement supplies a verified body heading yaw.
     @ObservationIgnored var onVerifiedHeadingYaw: ((Float) -> Void)?
+    /// Hook dispatching resolved movement inputs into `linkpoint_base.ViewerSession.setMovement`.
+    /// Returns `true` when an active connected session accepted the dispatch.
+    @ObservationIgnored var onDispatchCoreMovement: ((MovementControlState) -> Bool)?
+    /// Hook synchronizing the persistent Always Run toggle into `linkpoint_base.ViewerSession`.
+    @ObservationIgnored var onSetCoreAlwaysRun: ((Bool) -> Void)?
 
     func setMovement(_ state: MovementControlState) {
         let activeAutoPilot = autoPilotStateProvider?() ?? .idle
@@ -1129,19 +1135,38 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         case .walkingTo:
             currentMovementAutoPilot = .walkingTo
         }
+        let previousGroundSitting = movementLocomotion.isGroundSitting
         let applied = MovementSessionApply.apply(
             state,
             alwaysRun: quickPrefsAlwaysRun,
             currentAutoPilot: currentMovementAutoPilot,
             isSeated: movementLocomotion.isSeated
         )
-        movementLocomotion = applied.locomotion
+        var locomotion = applied.locomotion
+        locomotion.isGroundSitting = previousGroundSitting
+        movementLocomotion = locomotion
         movementBodyYaw = applied.bodyYaw
         onVerifiedHeadingYaw?(applied.bodyYaw)
         lastDispatchedMovement = state
         if !state.fromAutoPilot && state.hasInput {
             onManualMovement?(state.forward, state.strafe, state.up, state.turn)
         }
+        if let dispatch = onDispatchCoreMovement, dispatch(state) {
+            movementWireState = .ready
+        } else {
+            movementWireState = .pendingBaseGapB346_1
+        }
+    }
+
+    func applyOwnAvatarSitStatus(isSeated: Bool, isGroundSitting: Bool) {
+        movementLocomotion.isSeated = isSeated
+        movementLocomotion.isGroundSitting = isGroundSitting
+    }
+
+    func resetMovementWireState() {
+        movementWireState = .pendingBaseGapB346_1
+        movementLocomotion = .neutral
+        lastDispatchedMovement = nil
     }
 
     func startMovementDispatch() {
@@ -1443,6 +1468,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         worldInputAccount = nil
         worldInputController.clearHeld()
         stopMovementDispatch()
+        resetMovementWireState()
         appearanceAccount = nil
         languageAccount = nil
         accessibilityAccount = nil
