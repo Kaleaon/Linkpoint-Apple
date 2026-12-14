@@ -23,7 +23,7 @@
 
 import Foundation
 
-enum WearableResolutionPolicy {
+public enum WearableResolutionPolicy {
     static let assetClothing = 5
     static let assetObject = 6
     static let assetBodyPart = 13
@@ -33,13 +33,13 @@ enum WearableResolutionPolicy {
     static let invTypeWearable = 18
     static let outfitAttachPoint = 0x80 // wearOutfit; was 0
 
-    enum Slot: Int, CaseIterable, Equatable {
+    public enum Slot: Int, CaseIterable, Equatable {
         case shape = 0, skin, hair, eyes, shirt, pants, shoes
         case socks, jacket, gloves, undershirt, underpants
         case skirt, alpha, tattoo, physics, universal
 
-        var code: Int { rawValue }
-        var label: String {
+        public var code: Int { rawValue }
+        public var label: String {
             switch self {
             case .shape: return "Shape"
             case .skin: return "Skin"
@@ -62,33 +62,51 @@ enum WearableResolutionPolicy {
         }
 
         // SHAPE/SKIN/HAIR/EYES only (codes 0...3).
-        var isBodyPart: Bool { code <= 3 }
-        var isBomLayer: Bool {
+        public var isBodyPart: Bool { code <= 3 }
+        public var isBomLayer: Bool {
             self == .alpha || self == .tattoo || self == .universal
         }
 
-        static func fromCode(_ code: Int) -> Slot? {
+        public static func fromCode(_ code: Int) -> Slot? {
             Slot(rawValue: code)
         }
 
         // Kotlin name.lowercase() for RLVa layer names.
-        var rlvaLayerName: String {
+        public var rlvaLayerName: String {
             String(describing: self).lowercased()
         }
     }
 
-    struct Item: Equatable {
-        var id: UUID
-        var name: String = ""
-        var assetType: Int
-        var invType: Int
-        var description: String = ""
-        var assetId: UUID?
-        var flags: Int = 0
+    public struct Item: Equatable {
+        public var id: UUID
+        public var name: String
+        public var assetType: Int
+        public var invType: Int
+        public var description: String
+        public var assetId: UUID?
+        public var flags: Int
 
-        var isLink: Bool { assetType == 24 || assetType == 25 }
+        public init(
+            id: UUID,
+            name: String = "",
+            assetType: Int,
+            invType: Int = 0,
+            description: String = "",
+            assetId: UUID? = nil,
+            flags: Int = 0
+        ) {
+            self.id = id
+            self.name = name
+            self.assetType = assetType
+            self.invType = invType
+            self.description = description
+            self.assetId = assetId
+            self.flags = flags
+        }
+
+        public var isLink: Bool { assetType == 24 || assetType == 25 }
         // Models.kt InventoryItem.wearableType: NO body-part guard.
-        var wearableType: Slot? {
+        public var wearableType: Slot? {
             (assetType == 5 || assetType == 13)
                 ? Slot.fromCode(flags & 0xFF) : nil
         }
@@ -103,16 +121,20 @@ enum WearableResolutionPolicy {
     }
 
     // Flattened loaded inventory; order = first-match order.
-    struct Inventory: Equatable {
-        var items: [Item] = []
+    public struct Inventory: Equatable {
+        public var items: [Item]
 
-        func findItem(_ id: UUID) -> Item? {
+        public init(items: [Item] = []) {
+            self.items = items
+        }
+
+        public func findItem(_ id: UUID) -> Item? {
             items.first { $0.id == id }
         }
 
         // Follow AT_LINK chain while target loaded; cycle-safe
         // via visited ids. Missing target: stop AT the link.
-        func resolveItem(_ item: Item) -> Item {
+        public func resolveItem(_ item: Item) -> Item {
             var cur = item
             var visited = Set<UUID>()
             while cur.assetType == 24 && visited.insert(cur.id).inserted {
@@ -125,7 +147,7 @@ enum WearableResolutionPolicy {
 
         // Like resolveItem but a missing target still yields its
         // id; a link with no assetId yields its own id.
-        func linkTargetId(_ item: Item) -> UUID {
+        public func linkTargetId(_ item: Item) -> UUID {
             var cur = item
             var visited = Set<UUID>()
             while cur.assetType == 24 && visited.insert(cur.id).inserted {
@@ -140,7 +162,7 @@ enum WearableResolutionPolicy {
 
         // Resolved non-link type wins; unresolved link falls
         // back to invType mapping (exact Android table).
-        func effectiveAssetType(_ item: Item) -> Int {
+        public func effectiveAssetType(_ item: Item) -> Int {
             let resolved = resolveItem(item)
             if resolved.assetType != 24 { return resolved.assetType }
             switch resolved.invType {
@@ -173,7 +195,7 @@ enum WearableResolutionPolicy {
         // with body/invalid code (incl. flags 0) -> SHIRT, so
         // clothing never overwrites SHAPE; unresolved wearable
         // link code 0...16 (SHAPE 0 included, was 1...16).
-        func resolveWearableType(_ item: Item) -> Slot? {
+        public func resolveWearableType(_ item: Item) -> Slot? {
             let resolved = resolveItem(item)
             switch resolved.assetType {
             case 13:

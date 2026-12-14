@@ -194,7 +194,7 @@ struct InventoryAssetPickerSheetView: View {
                                     )
                                     .lineLimit(1)
                                     .padding(.horizontal, 4)
-                                    .frame(minHeight: 36)
+                                    .linkpointTouchTarget()
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Folder \(folder.name.isEmpty ? "Folder" : folder.name)")
