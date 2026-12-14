@@ -218,10 +218,12 @@ struct LinkpointApp: App {
                 VStack(spacing: 12) {
                     Text(LocalizedStrings.resolve(
                         L10nKey(rawValue: "shell_xr_spatial_world"),
-                        locale: locale))
+                        locale: locale
+                    ))
                     Button(LocalizedStrings.resolve(
                         L10nKey(rawValue: "shell_xr_return_to_window"),
-                        locale: locale)) {
+                        locale: locale
+                    )) {
                         Task { await dismissImmersiveSpace() }
                     }
                 }
