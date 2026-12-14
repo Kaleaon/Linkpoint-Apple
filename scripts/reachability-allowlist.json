@@ -201,6 +201,10 @@
       "owner_wave": "wave-3-localization",
       "dependency": "Localized string catalog restoration contract"
     },
+    "Linkpoint/LocalizedContextPolicy.swift": {
+      "owner_wave": "wave-3-localization",
+      "dependency": "AppleLanguages/UserDefaults persistence, environment locale/layout-direction injection, notification-category/WidgetKit/Live Activity/App Shortcuts refresh, string catalog values (cycle 572)"
+    },
     "Linkpoint/MapReplyArbitrationPolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "dependency": "base session MapBlockReply dispatch consumes search/teleport arbitration, search snapshot merge/sort and waiter resolution (cycle 563)"

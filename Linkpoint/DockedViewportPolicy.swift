@@ -10,8 +10,11 @@
 // live-preview tools.
 //
 // Contract mirrored: QuickPrefs and Camera Controls join the
-// non-modal docked host; non-visual tools (tools menu, AO,
+// non-modal docked host; non-visual tools (tools menu,
 // voice mixer, RLVA audit, Lovense control) stay modal;
+// AO docks too (cycle 572 alignment: Android head classifies
+// AO as DOCKED_VIEWPORT in WorldScreen — the #531 PR body's
+// modal claim was stale, reconciled cycle 570);
 // three detents peek/compact (36%)/expanded (56%) with peek
 // 112pt default, compact floor 180, expanded floor 240,
 // velocity-aware snap (600/s), tap-to-cycle handle, peek
@@ -62,9 +65,9 @@ enum DockedWorldTool: Equatable, CaseIterable {
     var hostKind: DockedHostKind {
         switch self {
         case .quickPrefs, .cameraControls, .phototools, .eepEditor,
-             .poser, .bodyShape, .buildStudio:
+             .poser, .bodyShape, .buildStudio, .ao:
             return .dockedViewport
-        case .toolsMenu, .ao, .voiceMixer, .rlvaAudit, .lovenseControl:
+        case .toolsMenu, .voiceMixer, .rlvaAudit, .lovenseControl:
             return .modalSheet
         }
     }

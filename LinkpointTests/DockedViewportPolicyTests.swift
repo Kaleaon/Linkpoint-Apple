@@ -15,7 +15,10 @@ final class DockedViewportPolicyTests: XCTestCase {
     func testHostClassification() {
         XCTAssertEqual(DockedWorldTool.quickPrefs.hostKind, .dockedViewport)
         XCTAssertEqual(DockedWorldTool.cameraControls.hostKind, .dockedViewport)
-        for tool in [DockedWorldTool.toolsMenu, .ao, .voiceMixer,
+        // AO docks (cycle 572 alignment with Android head).
+        XCTAssertEqual(DockedWorldTool.ao.hostKind, .dockedViewport)
+        XCTAssertFalse(DockedWorldTool.ao.presentsScrim)
+        for tool in [DockedWorldTool.toolsMenu, .voiceMixer,
                      .rlvaAudit, .lovenseControl] {
             XCTAssertEqual(tool.hostKind, .modalSheet, "\(tool)")
             XCTAssertTrue(tool.presentsScrim, "\(tool)")
