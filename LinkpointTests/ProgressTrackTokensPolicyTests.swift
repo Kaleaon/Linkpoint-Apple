@@ -2,7 +2,11 @@
 // ThemedCard kits. UNVERIFIED-ON-APPLE until Xcode /
 // Appetize executes these.
 
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 import XCTest
 
 final class ProgressTrackTokensPolicyTests: XCTestCase {
