@@ -47,10 +47,12 @@ enum HeadTrackedSpatialAudioPolicy {
         static func - (a: Vec3, b: Vec3) -> Vec3 {
             Vec3(x: a.x - b.x, y: a.y - b.y, z: a.z - b.z)
         }
+
         func dot(_ o: Vec3) -> Float { x * o.x + y * o.y + z * o.z }
         func cross(_ o: Vec3) -> Vec3 {
             Vec3(x: y * o.z - z * o.y, y: z * o.x - x * o.z, z: x * o.y - y * o.x)
         }
+
         /// Zero for degenerate/non-finite input (Android normalizedOrZero).
         func normalizedOrZero() -> Vec3 {
             guard isFinite else { return .zero }
@@ -131,13 +133,13 @@ enum HeadTrackedSpatialAudioPolicy {
                 directional[b] = sin(t * .pi / 2)
             }
             switch theta {
-            case (-30 * deg)..<0:
+            case (-30 * deg) ..< 0:
                 pan(Speaker51.fl, Speaker51.fc, (theta + 30 * deg) / (30 * deg))
-            case 0..<(30 * deg):
+            case 0 ..< (30 * deg):
                 pan(Speaker51.fc, Speaker51.fr, theta / (30 * deg))
-            case (30 * deg)..<(120 * deg):
+            case (30 * deg) ..< (120 * deg):
                 pan(Speaker51.fr, Speaker51.br, (theta - 30 * deg) / (90 * deg))
-            case (-120 * deg)..<(-30 * deg):
+            case (-120 * deg) ..< (-30 * deg):
                 pan(Speaker51.bl, Speaker51.fl, (theta + 120 * deg) / (90 * deg))
             default:
                 let wrapped = theta < 0 ? theta + 2 * .pi : theta
@@ -152,7 +154,7 @@ enum HeadTrackedSpatialAudioPolicy {
         // Sources inside 1 m blend smoothly to omnidirectional so
         // walking through an emitter has no jump (Android rule).
         let dirWeight = min(1, max(0, horiz))
-        for i in 0..<Speaker51.channelCount where i != Speaker51.lfe {
+        for i in 0 ..< Speaker51.channelCount where i != Speaker51.lfe {
             out[i] = (directional[i] * dirWeight
                 + Speaker51.omniGain * (1 - dirWeight)) * gain
         }
@@ -183,11 +185,6 @@ enum HeadTrackedSpatialAudioPolicy {
         /// stored flag — OS, preference, available, system-enabled
         /// (incl. motion authorization), head tracker, multichannel
         /// (headphone/multichannel route). Any gate false => stereo.
-        enum Gate: CaseIterable, Equatable {
-            case os, preference, available, systemEnabled
-            case headTracker, multichannel
-        }
-
         func gate(_ gate: Gate) -> Bool {
             switch gate {
             case .os: return osSupportsHeadTracking
@@ -234,7 +231,6 @@ enum HeadTrackedSpatialAudioPolicy {
     /// posted whole on status change. There is deliberately no
     /// assertive case — spatial-audio status never interrupts.
     struct Announcement: Equatable {
-        enum Priority: Equatable { case polite }
         var text: String
         var priority: Priority = .polite
         var isAtomic: Bool = true
@@ -249,7 +245,8 @@ enum HeadTrackedSpatialAudioPolicy {
             return nil
         }
         return Announcement(
-            text: routeChip(for: status).label + ". " + current.englishDefault)
+            text: routeChip(for: status).label + ". " + current.englishDefault
+        )
     }
 
     /// Hot-swap (route/head-tracker change mid-playback) crossfades
@@ -399,4 +396,19 @@ enum HeadTrackedSpatialAudioPolicy {
     ) -> Bool {
         status.isActive && isForeground && !sessionInterrupted
     }
+}
+
+extension HeadTrackedSpatialAudioPolicy.Status {
+    /// D627 Appendix C.8: active is a DERIVED six-gate AND, never a
+    /// stored flag — OS, preference, available, system-enabled
+    /// (incl. motion authorization), head tracker, multichannel
+    /// (headphone/multichannel route). Any gate false => stereo.
+    enum Gate: CaseIterable, Equatable {
+        case os, preference, available, systemEnabled
+        case headTracker, multichannel
+    }
+}
+
+extension HeadTrackedSpatialAudioPolicy.Announcement {
+    enum Priority: Equatable { case polite }
 }
