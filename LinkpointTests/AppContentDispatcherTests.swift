@@ -8,6 +8,7 @@
 // what these tests pin, and the vectors re-check the arm
 // table against Android `Root.kt` independently.
 
+import Foundation
 import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
@@ -197,5 +198,86 @@ final class AppContentDispatcherTests: XCTestCase {
         XCTAssertEqual(AppContentDispatcher.headerTitle(regionName: ""), "Linkpoint")
         XCTAssertEqual(AppContentDispatcher.headerTitle(regionName: "   "), "Linkpoint")
         XCTAssertEqual(AppContentDispatcher.headerTitle(regionName: "Welcome Island"), "Welcome Island")
+    }
+
+    // MARK: - Keyboard visibility
+
+    func testKeyboardVisibilityTransitions() {
+        XCTAssertTrue(
+            AppContentDispatcher.nextKeyboardVisibility(current: false, event: .willShow)
+        )
+        XCTAssertTrue(
+            AppContentDispatcher.nextKeyboardVisibility(current: true, event: .willShow)
+        )
+        XCTAssertFalse(
+            AppContentDispatcher.nextKeyboardVisibility(current: true, event: .willHide)
+        )
+        XCTAssertFalse(
+            AppContentDispatcher.nextKeyboardVisibility(current: false, event: .willHide)
+        )
+        XCTAssertFalse(
+            AppContentDispatcher.nextKeyboardVisibility(current: true, event: .hostDidDisappear)
+        )
+        XCTAssertFalse(
+            AppContentDispatcher.nextKeyboardVisibility(current: false, event: .hostDidDisappear)
+        )
+    }
+
+    func testMakeShellContextPropagatesKeyboardVisibility() {
+        var visibleInputs = shellInputs()
+        visibleInputs.isKeyboardVisible = true
+        let visibleContext = AppContentDispatcher.makeShellContext(
+            shell: visibleInputs,
+            selectedTab: .chat,
+            isWide: false,
+            presenceStatus: .online
+        )
+        XCTAssertTrue(visibleContext.isKeyboardVisible)
+
+        var hiddenInputs = shellInputs()
+        hiddenInputs.isKeyboardVisible = false
+        let hiddenContext = AppContentDispatcher.makeShellContext(
+            shell: hiddenInputs,
+            selectedTab: .chat,
+            isWide: false,
+            presenceStatus: .online
+        )
+        XCTAssertFalse(hiddenContext.isKeyboardVisible)
+    }
+
+    func testSessionShellHostObservesKeyboardVisibility() throws {
+        let sourceURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Linkpoint", isDirectory: true)
+            .appendingPathComponent("LinkpointApp.swift")
+        let source = try String(contentsOf: sourceURL, encoding: .utf8)
+
+        let hostStart = try XCTUnwrap(source.range(of: "struct SessionShellHost: View"))
+        let hostTail = String(source[hostStart.lowerBound...])
+        XCTAssertTrue(
+            hostTail.contains("@State private var isKeyboardVisible = false"),
+            "SessionShellHost must track keyboard visibility in @State"
+        )
+        XCTAssertTrue(
+            hostTail.contains("isKeyboardVisible: isKeyboardVisible,"),
+            "SessionShellHost.shellInputs must pass isKeyboardVisible state"
+        )
+        XCTAssertFalse(
+            hostTail.contains("isKeyboardVisible: false,"),
+            "SessionShellHost.shellInputs must not hardcode isKeyboardVisible: false"
+        )
+        XCTAssertTrue(
+            source.contains("UIResponder.keyboardWillShowNotification"),
+            "LinkpointApp.swift must observe UIResponder.keyboardWillShowNotification"
+        )
+        XCTAssertTrue(
+            source.contains("UIResponder.keyboardWillHideNotification"),
+            "LinkpointApp.swift must observe UIResponder.keyboardWillHideNotification"
+        )
+        XCTAssertTrue(
+            hostTail.contains("event: .hostDidDisappear"),
+            "SessionShellHost must reset keyboard visibility on disappear"
+        )
     }
 }

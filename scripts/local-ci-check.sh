@@ -2,14 +2,15 @@
 # Run strict local CI parity checks mirroring .github/workflows/appetize.yml.
 #
 # Default checks (Linux and macOS):
-#   1. POSIX shell syntax validation (`sh -n`) for scripts/*.sh and .githooks/*
+#   1. Shebang-aware shell syntax validation (`bash -n` / `sh -n`) for scripts/*.sh and .githooks/*
 #   2. Whitespace and merge-conflict marker verification
-#   3. Xcode project manifest parity (`python3 scripts/check-pbxproj-manifest.py`)
-#   4. `swift build` (LinkpointCore)
-#   5. `swift test` (LinkpointTests — mirrors .github/workflows/appetize.yml)
+#   3. SwiftUI theme and typography guardrail (`python3 scripts/check-theme-typography.py`)
+#   4. Xcode project manifest parity (`python3 scripts/check-pbxproj-manifest.py`)
+#   5. `swift build` (LinkpointCore)
+#   6. `swift test` (LinkpointTests — mirrors .github/workflows/appetize.yml)
 #
 # Optional macOS simulator mode (--simulator [path-to-linkpoint-base]):
-#   6. Builds linkpoint_base.xcframework (when missing) and runs `xcodebuild test`
+#   7. Builds linkpoint_base.xcframework (when missing) and runs `xcodebuild test`
 #      on an available iOS Simulator (mirrors .github/workflows/appetize.yml).
 #
 # Usage:
@@ -65,11 +66,28 @@ done
 
 cd "$REPO_ROOT"
 
-echo "== [1/5] Validating POSIX shell syntax (sh -n)"
+echo "== [1/6] Validating shell syntax (shebang-aware: bash -n / sh -n)"
 SCRIPT_COUNT=0
+BASH_COUNT=0
+SH_COUNT=0
 for script in scripts/*.sh .githooks/*; do
   if [ -f "$script" ]; then
-    sh -n "$script"
+    shebang=""
+    IFS= read -r shebang < "$script" || true
+    case "$shebang" in
+      '#!'*bash*)
+        if ! command -v bash >/dev/null 2>&1; then
+          echo "FAIL: 'bash' command not found in PATH (required to validate $script)." >&2
+          exit 1
+        fi
+        bash -n "$script"
+        BASH_COUNT=$((BASH_COUNT + 1))
+        ;;
+      *)
+        sh -n "$script"
+        SH_COUNT=$((SH_COUNT + 1))
+        ;;
+    esac
     SCRIPT_COUNT=$((SCRIPT_COUNT + 1))
   fi
 done
@@ -77,9 +95,9 @@ if [ "$SCRIPT_COUNT" -eq 0 ]; then
   echo "FAIL: no shell scripts or hooks found to validate." >&2
   exit 1
 fi
-echo "OK: $SCRIPT_COUNT shell script(s) and hook(s) passed sh -n."
+echo "OK: $SCRIPT_COUNT shell script(s) and hook(s) passed syntax checks ($SH_COUNT sh -n, $BASH_COUNT bash -n)."
 
-echo "== [2/5] Checking whitespace and merge-conflict markers"
+echo "== [2/6] Checking whitespace and merge-conflict markers"
 git diff --check
 git diff --cached --check
 if git grep -nI -E '^(<<<<<<< |=======$|>>>>>>> )' >/dev/null 2>&1; then
@@ -89,16 +107,21 @@ if git grep -nI -E '^(<<<<<<< |=======$|>>>>>>> )' >/dev/null 2>&1; then
 fi
 echo "OK: no whitespace errors or merge-conflict markers found."
 
-echo "== [3/5] Verifying Xcode project manifest parity"
+echo "== [3/6] Checking SwiftUI theme and typography guardrail"
 if ! command -v python3 >/dev/null 2>&1; then
   echo "FAIL: 'python3' command not found in PATH." >&2
-  echo "Install Python 3 before running local CI checks." >&2
+  echo "Install Python 3 before running local CI checks:" >&2
+  echo "  - macOS: install Xcode Command Line Tools ('xcode-select --install') or Python 3 from https://www.python.org/downloads/" >&2
+  echo "  - Linux: install python3 via your package manager (e.g., 'sudo apt-get install python3')" >&2
   exit 1
 fi
+python3 scripts/check-theme-typography.py
+
+echo "== [4/6] Verifying Xcode project manifest parity"
 python3 scripts/check-pbxproj-manifest.py
 echo "OK: Xcode project manifest matches Swift sources on disk."
 
-echo "== [4/5] Checking Swift toolchain and running swift build"
+echo "== [5/6] Checking Swift toolchain and running swift build"
 if ! command -v swift >/dev/null 2>&1; then
   echo "FAIL: 'swift' command not found in PATH." >&2
   echo "Install Swift before committing or pushing:" >&2
@@ -109,11 +132,11 @@ fi
 swift --version
 swift build
 
-echo "== [5/5] Running SwiftPM unit tests (swift test)"
+echo "== [6/6] Running SwiftPM unit tests (swift test)"
 swift test
 
 if [ "$RUN_SIMULATOR" -eq 1 ]; then
-  echo "== [6/6] Running Xcode iOS Simulator tests (LinkpointTests)"
+  echo "== [7/7] Running Xcode iOS Simulator tests (LinkpointTests)"
   if [ "$(uname -s)" != "Darwin" ]; then
     echo "FAIL: --simulator requires macOS with Xcode; this host is $(uname -s)." >&2
     exit 1
