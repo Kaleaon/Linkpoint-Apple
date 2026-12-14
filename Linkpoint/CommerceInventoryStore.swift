@@ -25,6 +25,10 @@ final class CommerceInventoryStore {
     /// (BF-83-1: AIS3 DELETE `category/{id}/children`, else UDP
     /// `PurgeInventoryDescendents`). Enables Empty Trash in `InventoryView`.
     let supportsPurgeInventoryFolder = true
+    /// `linkpoint-base` does not yet export UDP task-inventory and `deleteObject`
+    /// verbs needed for automated box unpacking (D342.1). Gates `Unpack Box`
+    /// in `InventoryView` while keeping `Rez in World` available.
+    let supportsQuickUnpack = false
     /// `linkpoint-base` does not yet export `giveInventoryItem` (U-67).
     /// Gates live Give send in `InventoryView` so UI surfaces an honest
     /// capability notice instead of faking success.
@@ -74,6 +78,7 @@ final class CommerceInventoryStore {
 
     @ObservationIgnored private var lastAppearanceSyncRetry: LastAppearanceSyncRetry?
     @ObservationIgnored private let shapeSyncTransportOverride: (any CapabilityHTTPTransport)?
+    @ObservationIgnored private let uploadTransportOverride: (any CapabilityHTTPTransport)?
 
     @ObservationIgnored lazy var shapeSyncCoordinator: SsaShapeSyncCoordinator = SsaShapeSyncCoordinator(
         transport: shapeSyncTransportOverride,
@@ -82,8 +87,16 @@ final class CommerceInventoryStore {
         }
     )
 
-    init(shapeSyncTransport: (any CapabilityHTTPTransport)? = nil) {
+    @ObservationIgnored lazy var capabilityUploadClient: InventoryCapabilityUploadClient = InventoryCapabilityUploadClient(
+        transport: uploadTransportOverride
+    )
+
+    init(
+        shapeSyncTransport: (any CapabilityHTTPTransport)? = nil,
+        uploadTransport: (any CapabilityHTTPTransport)? = nil
+    ) {
         self.shapeSyncTransportOverride = shapeSyncTransport
+        self.uploadTransportOverride = uploadTransport
     }
 
     /// Dedicated ephemeral URLSession for notecard fetches so bearer
@@ -112,6 +125,11 @@ final class CommerceInventoryStore {
         notecardSession.configuration
     }
 
+    /// Exposes the ephemeral upload client URLSession configuration for unit tests.
+    var uploadSessionConfiguration: URLSessionConfiguration? {
+        capabilityUploadClient.sessionConfiguration
+    }
+
     deinit {
         notecardSession.invalidateAndCancel()
     }
@@ -136,6 +154,20 @@ final class CommerceInventoryStore {
     var viewerAssetCapUrl: String? {
         guard let url = capabilities["ViewerAsset"], !url.isEmpty else { return nil }
         return url
+    }
+
+    /// The `UpdateNotecardAgentInventory` capability URL from the reactive `capabilities` StateFlow.
+    var updateNotecardAgentInventoryCapUrl: String? {
+        guard let url = capabilities["UpdateNotecardAgentInventory"], !url.isEmpty else {
+            return nil
+        }
+        return url
+    }
+
+    /// True when connected and the region advertises `UpdateNotecardAgentInventory`.
+    var hasUpdateNotecardCapability: Bool {
+        guard hasActiveSession else { return false }
+        return updateNotecardAgentInventoryCapUrl != nil
     }
 
     /// The `InventoryAPIv3` capability URL from the reactive `capabilities` StateFlow.
@@ -600,15 +632,58 @@ final class CommerceInventoryStore {
     }
 
     func createNotecard(folderId: UUID, name: String, body: String) async throws {
-        _ = (folderId, name, body)
         guard hasActiveSession else { throw InventoryBridgeError.noSession }
-        throw InventoryBridgeError.notecardSaveUnavailable
+        guard let capUrl = uploadCapabilityUrl else {
+            throw InventoryBridgeError.noNewFileAgentInventoryCap
+        }
+        let cleanedName = NotecardEditorRules.cleanedNewTitle(name)
+        let encodedPayload = NotecardEncoder.encodeLindenTextV2(body)
+        let request = NewFileAgentInventoryRequest(
+            folderId: folderId,
+            name: cleanedName,
+            description: "",
+            assetType: "notecard",
+            inventoryType: "notecard",
+            expectedUploadCost: 0,
+            nextOwnerMask: AssetUploadLogic.fullPermissionsMask
+        )
+        do {
+            _ = try await capabilityUploadClient.uploadNewFileAgentInventory(
+                capUrl: capUrl,
+                request: request,
+                payload: encodedPayload
+            )
+        } catch let error as AssetUploadBridgeError {
+            throw InventoryBridgeError.notecardUploadFailed(error.localizedDescription)
+        }
+        await refreshFolderBestEffort(folderId)
     }
 
     func saveNotecardText(item: InventoryItemInfo, body: String) async throws {
-        _ = (item, body)
         guard hasActiveSession else { throw InventoryBridgeError.noSession }
-        throw InventoryBridgeError.notecardSaveUnavailable
+        guard let capUrl = updateNotecardAgentInventoryCapUrl else {
+            throw InventoryBridgeError.noUpdateNotecardCap
+        }
+        let encodedPayload = NotecardEncoder.encodeLindenTextV2(body)
+        do {
+            _ = try await capabilityUploadClient.updateNotecardAgentInventory(
+                capUrl: capUrl,
+                itemId: item.id,
+                encodedNotecardData: encodedPayload
+            )
+        } catch let error as AssetUploadBridgeError {
+            throw InventoryBridgeError.notecardUploadFailed(error.localizedDescription)
+        }
+        await refreshFolderBestEffort(item.parentId)
+    }
+
+    private func refreshFolderBestEffort(_ folderId: UUID) async {
+        guard hasActiveSession, let handler = onFetchInventoryFolder else { return }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            handler(folderId) { _ in
+                continuation.resume()
+            }
+        }
     }
 
     func createInventoryFolder(parentId: UUID, name: String, completion: @escaping (Error?) -> Void) {
@@ -759,17 +834,40 @@ final class CommerceInventoryStore {
         assetType: String,
         inventoryType: String,
         expectedUploadCost: Int,
+        payload: Data,
         targetFolderId: UUID? = nil,
-        nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask
+        nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask,
+        onServerUploadPrice: (@MainActor (Int) -> Void)? = nil
     ) async throws -> UUID {
-        _ = (name, description, assetType, inventoryType, expectedUploadCost, targetFolderId, nextOwnerMask)
         guard hasActiveSession else {
             throw AssetUploadBridgeError.noSession
         }
-        guard hasUploadCapability else {
+        guard let capUrl = uploadCapabilityUrl else {
             throw AssetUploadBridgeError.noUploadCapability
         }
-        throw AssetUploadBridgeError.baseVerbMissing
+        guard !payload.isEmpty else {
+            throw AssetUploadBridgeError.invalidPayload("Upload payload is empty.")
+        }
+        let folderId = targetFolderId
+            ?? inventorySnapshot.rootId
+            ?? InventoryUploadLlsdCodec.nullUuid
+        let request = NewFileAgentInventoryRequest(
+            folderId: folderId,
+            name: name,
+            description: description,
+            assetType: assetType,
+            inventoryType: inventoryType,
+            expectedUploadCost: expectedUploadCost,
+            nextOwnerMask: nextOwnerMask
+        )
+        let completion = try await capabilityUploadClient.uploadNewFileAgentInventory(
+            capUrl: capUrl,
+            request: request,
+            payload: payload,
+            onQuote: onServerUploadPrice
+        )
+        await refreshFolderBestEffort(folderId)
+        return completion.assetId
     }
 
     // MARK: - Phototools Two-Step Snapshot Upload (Photo Album, typeDefault = 15)
@@ -852,52 +950,27 @@ final class CommerceInventoryStore {
         bytes: Data,
         nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask,
         targetFolderId: UUID? = nil,
-        inspection: AssetInspection? = nil
+        inspection: AssetInspection? = nil,
+        onServerUploadPrice: (@MainActor (Int) -> Void)? = nil
     ) async throws -> UUID {
-        _ = bytes
-        let folder = targetFolderId ?? uploadFolderId(forTypeDefault: kind.defaultFolderType)
-        let assetType: String
-        let inventoryType: String
-        let expectedUploadCost: Int
-        switch kind {
-        case .mesh:
-            assetType = "mesh"
-            inventoryType = "mesh"
-            expectedUploadCost = 10
-        case .image:
-            assetType = "texture"
-            inventoryType = "texture"
-            expectedUploadCost = 10
-        case .animation:
-            assetType = "animation"
-            inventoryType = "animation"
-            expectedUploadCost = 10
-        case .sound:
-            assetType = "sound"
-            inventoryType = "sound"
-            expectedUploadCost = 10
-        case .material:
-            assetType = "material"
-            inventoryType = "material"
-            expectedUploadCost = 0
-        case .text:
-            if case .text(let textInspection) = inspection, textInspection.isLslScript {
-                assetType = "lsltext"
-                inventoryType = "script"
-            } else {
-                assetType = "notecard"
-                inventoryType = "notecard"
-            }
-            expectedUploadCost = 0
-        }
-        return try await uploadNewFileAgentInventory(
+        let prepared = try AssetUploadPayloadPreparer.prepare(
+            kind: kind,
             name: name,
             description: description,
-            assetType: assetType,
-            inventoryType: inventoryType,
-            expectedUploadCost: expectedUploadCost,
+            bytes: bytes,
+            inspection: inspection
+        )
+        let folder = targetFolderId ?? uploadFolderId(forTypeDefault: kind.defaultFolderType)
+        return try await uploadNewFileAgentInventory(
+            name: prepared.sanitizedName,
+            description: prepared.sanitizedDescription,
+            assetType: prepared.assetType,
+            inventoryType: prepared.inventoryType,
+            expectedUploadCost: prepared.expectedUploadCost,
+            payload: prepared.payload,
             targetFolderId: folder,
-            nextOwnerMask: nextOwnerMask
+            nextOwnerMask: nextOwnerMask,
+            onServerUploadPrice: onServerUploadPrice
         )
     }
 

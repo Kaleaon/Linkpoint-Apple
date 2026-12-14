@@ -61,6 +61,7 @@ struct AssetUploadView: View {
     @State private var showGlbSaver: Bool = false
     @State private var imagePreview: PlatformImage?
     @State private var showGltfJson: Bool = false
+    @State private var serverUploadFee: Int?
 
     private var payloadReady: Bool {
         AssetUploadLogic.isReadyForGridUpload(
@@ -70,7 +71,8 @@ struct AssetUploadView: View {
     }
 
     private var costLabel: String {
-        kind.expectedUploadCostLinden > 0 ? "L$\(kind.expectedUploadCostLinden)" : "Free"
+        let fee = serverUploadFee ?? kind.expectedUploadCostLinden
+        return fee > 0 ? "L$\(fee)" : "Free"
     }
 
     var body: some View {
@@ -336,6 +338,7 @@ struct AssetUploadView: View {
         errorText = nil
         statusNotice = nil
         imagePreview = nil
+        serverUploadFee = nil
         nameText = ""
     }
 
@@ -346,6 +349,7 @@ struct AssetUploadView: View {
         self.errorText = nil
         self.statusNotice = nil
         self.imagePreview = nil
+        self.serverUploadFee = nil
         self.nameText = String(fileName.split(separator: ".").dropLast().joined(separator: ".").prefix(63))
         let detected = AssetUploadLogic.detectKind(fileName: fileName, bytes: data, fallback: kind)
         kind = detected
@@ -437,6 +441,7 @@ struct AssetUploadView: View {
                 modify: permModify, copy: permCopy, transfer: permTransfer
             )
             let targetFolderId: UUID? = useCurrentFolder ? initialFolderId : nil
+            serverUploadFee = nil
             let assetId = try await commerceInventoryStore.uploadAsset(
                 kind: kind,
                 name: String(nameText.prefix(63)),
@@ -444,7 +449,12 @@ struct AssetUploadView: View {
                 bytes: uploadPayload(),
                 nextOwnerMask: nextOwnerMask,
                 targetFolderId: targetFolderId,
-                inspection: inspection
+                inspection: inspection,
+                onServerUploadPrice: { price in
+                    serverUploadFee = price
+                    let feeText = price > 0 ? "L$\(price)" : "Free"
+                    statusNotice = "Server upload fee: \(feeText) — uploading payload…"
+                }
             )
             let receipt = UploadedAssetReceipt(
                 kind: kind, name: name, assetId: assetId,
@@ -452,7 +462,8 @@ struct AssetUploadView: View {
             )
             receipts.insert(receipt, at: 0)
             receipts = Array(receipts.prefix(10))
-            statusNotice = "Uploaded \(name) — \(assetId.uuidString)"
+            let feeSuffix = serverUploadFee.map { $0 > 0 ? " (L$\($0))" : " (Free)" } ?? ""
+            statusNotice = "Uploaded \(name)\(feeSuffix) — \(assetId.uuidString)"
         } catch {
             errorText = error.localizedDescription
         }
