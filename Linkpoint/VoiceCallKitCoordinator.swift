@@ -141,6 +141,25 @@
         /// notification action.
         func acceptIncomingCall(callId: String? = nil) {
             lock.lock()
+            let ringing = lifecycle.ringing
+            let targetCallId = callId ?? ringing?.callId
+            let callKitUUID = targetCallId.flatMap { ringingCallUUIDByCallId[$0] }
+            lock.unlock()
+
+            if let callKitUUID {
+                let answerAction = CXAnswerCallAction(call: callKitUUID)
+                let transaction = CXTransaction(action: answerAction)
+                callController.request(transaction) { [weak self] error in
+                    guard let self, error != nil else { return }
+                    self.acceptIncomingCallDirectly(callId: callId)
+                }
+                return
+            }
+            acceptIncomingCallDirectly(callId: callId)
+        }
+
+        private func acceptIncomingCallDirectly(callId: String? = nil) {
+            lock.lock()
             let needsResolution = lifecycle.acceptNeedsCredentialResolution
             let ringing = lifecycle.ringing
             let events = needsResolution ? [] : lifecycle.accept(callId: callId)
@@ -320,6 +339,7 @@
 
             notifyRingingStateChanged(nil)
             audioSessionCoordinator.endVoiceAudioSession()
+            notifyRingingInviteChanged()
         }
 
         // MARK: - CXProviderDelegate

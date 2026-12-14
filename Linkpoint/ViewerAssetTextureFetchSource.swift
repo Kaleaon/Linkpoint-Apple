@@ -216,7 +216,10 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
             self.sessionHolder = holder
             self.dataLoader = { url in
                 holder.updatePolicy(policyProvider())
-                let (data, response) = try await holder.data(from: url)
+                let (data, response) = try await holder.boundedData(
+                    from: url,
+                    maxResponseBytes: HttpResponseCapPolicy.maxTextureResponseBytes
+                )
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                 return (data, status)
             }
