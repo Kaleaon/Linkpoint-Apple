@@ -177,6 +177,30 @@
       "owner_wave": "wave-3-world-state",
       "dependency": "iOS cache manager + streaming/downloads reclaimers consume global multi-grid quota tiered purge plans (cycle 584)"
     },
+    "Linkpoint/BoundedSessionCachesPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "dependency": "iOS session maps + animation fetcher + texture coordinator consume bounded LRU caps, region reset and hint-prune plans (cycle 585)"
+    },
+    "Linkpoint/LocalePackCatalogPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "dependency": "iOS language pill/picker + string catalog consume 11-language canonical tags, legacy migration and parity gate (cycle 586)"
+    },
+    "Linkpoint/BuyLindenShortfallPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "dependency": "iOS object-buy sheet + L$ payment sheet consume grid buy-currency URL validation, shortfall offer placements and browser-return plan (cycle 587)"
+    },
+    "Linkpoint/ProductionTransportBoundaryPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "dependency": "app-target transport manifest audit + AIS bridge consume production/test transport boundary and shared AIS status mapping (cycle 588)"
+    },
+    "Linkpoint/StaticInstancingBatchPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "dependency": "world pipeline consumes static-instancing eligibility, bound radius, union AABB, refresh/eviction and lifecycle decisions for Filament instanced batches (cycle 589)"
+    },
+    "Linkpoint/ScriptWireIdPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "dependency": "base session bridge consumes pinned ScriptAnswerYes Low 132 / ScriptControlChange Low 189 wire IDs, body layouts and prompt/touch routing for script permissions and control capture (cycle 590)"
+    },
     "Linkpoint/LocalWorldGroundedTerrainPolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "dependency": "iOS LocalWorldSession tangent move + base heightAt sampler run grounded terrain snap per scene tick (cycle 580)"
