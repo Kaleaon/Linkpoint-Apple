@@ -536,13 +536,7 @@ struct EepEditorDrawerView: View {
     @ViewBuilder
     private var statusFeedback: some View {
         if sessionState.isWorking {
-            HStack(spacing: 8) {
-                ProgressView()
-                Text("Syncing EEP environment with grid…")
-                    .linkpointFont(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            .accessibilityElement(children: .combine)
+            AccessibleLoadingRow("Syncing EEP environment with grid…", font: .footnote)
         }
         if let error = sessionState.errorMessage {
             Text(error)
