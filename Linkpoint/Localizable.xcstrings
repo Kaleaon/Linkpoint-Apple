@@ -3477,6 +3477,28 @@
         }
       }
     },
+    "login.allow_insecure_http": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow insecure HTTP login"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autoriser la connexion HTTP non sécurisée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全でないHTTPログインを許可"
+          }
+        }
+      }
+    },
     "login.authenticator_code": {
       "localizations": {
         "en": {
@@ -3653,6 +3675,28 @@
         }
       }
     },
+    "login.delete_custom_grid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete custom grid"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer la grille personnalisée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カスタムグリッドを削除"
+          }
+        }
+      }
+    },
     "login.forgot_password": {
       "localizations": {
         "en": {
@@ -3737,6 +3781,72 @@
           "stringUnit": {
             "state": "translated",
             "value": "グリッド名"
+          }
+        }
+      }
+    },
+    "login.insecure_http.confirm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue over HTTP"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuer en HTTP"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HTTPで続行"
+          }
+        }
+      }
+    },
+    "login.insecure_http.message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your credentials will be sent over unencrypted HTTP to {host}. Continue only if you trust this grid and network."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vos identifiants seront envoyés en HTTP non chiffré vers {host}. Ne continuez que si vous faites confiance à cette grille et à ce réseau."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "認証情報が暗号化されていないHTTPで{host}に送信されます。このグリッドとネットワークを信頼できる場合のみ続行してください。"
+          }
+        }
+      }
+    },
+    "login.insecure_http.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insecure HTTP Connection"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connexion HTTP non sécurisée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全でないHTTP接続"
           }
         }
       }
