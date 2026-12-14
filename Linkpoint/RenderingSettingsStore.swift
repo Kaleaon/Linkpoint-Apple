@@ -1101,6 +1101,45 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     /// so D-pad and hardware-key turn pulses orbit the camera rig.
     @ObservationIgnored var onMovementOrbitYaw: ((Float) -> Void)?
 
+    /// Whether the active 3D viewport host is mounted and ready to launch
+    /// EEP Environment Studio and frozen-frame Snapshot Preview.
+    private(set) var viewportPhotoToolsAvailable: Bool = false
+
+    /// Viewport photo-tool callbacks wired by the active `WorldViewportHostView`
+    /// so `DockedPhotoToolsPanelHost` can open `EepEditorDrawerView` and trigger
+    /// frozen-frame capture into `SnapshotPreviewSheetView`.
+    @ObservationIgnored var onOpenEepEnvironmentStudio: (() -> Void)?
+    @ObservationIgnored var onCaptureViewportSnapshot: (() -> Void)?
+
+    func bindViewportPhotoToolActions(
+        onOpenEepStudio: @escaping () -> Void,
+        onCaptureSnapshot: @escaping () -> Void
+    ) {
+        onOpenEepEnvironmentStudio = onOpenEepStudio
+        onCaptureViewportSnapshot = onCaptureSnapshot
+        viewportPhotoToolsAvailable = true
+    }
+
+    func clearViewportPhotoToolActions() {
+        onOpenEepEnvironmentStudio = nil
+        onCaptureViewportSnapshot = nil
+        viewportPhotoToolsAvailable = false
+    }
+
+    @discardableResult
+    func requestOpenEepEnvironmentStudio() -> Bool {
+        guard let handler = onOpenEepEnvironmentStudio else { return false }
+        handler()
+        return true
+    }
+
+    @discardableResult
+    func requestCaptureViewportSnapshot() -> Bool {
+        guard let handler = onCaptureViewportSnapshot else { return false }
+        handler()
+        return true
+    }
+
     func movementOrbitByYaw(_ radians: Float) {
         onMovementOrbitYaw?(radians)
     }
@@ -1416,6 +1455,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         waterPrimPlans = [:]
         waterPrimDrawCount = 0
         clearEepLocalPreview()
+        clearViewportPhotoToolActions()
         preEepPreviewWaterFogSettings = nil
         waterFogSettings = .default
         waterPrimMeshSupply.clear()

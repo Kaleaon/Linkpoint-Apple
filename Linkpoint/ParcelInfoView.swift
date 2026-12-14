@@ -8,6 +8,7 @@ struct ParcelInfoView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(VoiceStore.self) private var voiceStore
 
     private var parcel: ParcelSnapshot? {
         teleportStore.currentParcel
@@ -117,6 +118,53 @@ struct ParcelInfoView: View {
                         Section {
                             if let musicUrl = parcel.musicUrl {
                                 infoRow("Audio Stream", value: musicUrl)
+                                HStack {
+                                    Text("Playback Status")
+                                        .foregroundStyle(.secondary)
+                                    Spacer()
+                                    Text(voiceStore.parcelAudioState.statusLabel)
+                                        .linkpointFont(.footnote)
+                                        .foregroundStyle(parcelAudioStatusColor)
+                                }
+                                .frame(minHeight: 44)
+                                .accessibilityElement(children: .combine)
+                                .accessibilityIdentifier("parcel_audio_stream_status")
+
+                                HStack(spacing: 12) {
+                                    Button {
+                                        voiceStore.setParcelAudioEnabled(true)
+                                    } label: {
+                                        Label("Play", systemImage: "play.fill")
+                                            .frame(maxWidth: .infinity, minHeight: 44)
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .disabled(voiceStore.parcelAudioEnabled && !voiceStore.parcelAudioState.isError)
+                                    .accessibilityIdentifier("parcel_audio_play_button")
+
+                                    Button {
+                                        voiceStore.setParcelAudioEnabled(false)
+                                    } label: {
+                                        Label("Stop", systemImage: "stop.fill")
+                                            .frame(maxWidth: .infinity, minHeight: 44)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .disabled(!voiceStore.parcelAudioEnabled && voiceStore.parcelAudioState == .stopped)
+                                    .accessibilityIdentifier("parcel_audio_stop_button")
+                                }
+                                .padding(.vertical, 4)
+
+                                AccessibleLabeledSlider(
+                                    label: "Stream volume",
+                                    value: Binding(
+                                        get: { voiceStore.soundAudioSettings.parcelStreamVolume },
+                                        set: { voiceStore.setParcelStreamVolume($0) }
+                                    ),
+                                    range: 0.0 ... 1.0,
+                                    step: 0.05,
+                                    unit: .percent,
+                                    enabled: !voiceStore.soundAudioSettings.mainMuted
+                                )
+                                .accessibilityIdentifier("parcel_audio_stream_volume")
                             }
                             if let mediaUrl = parcel.mediaUrl {
                                 infoRow("Parcel Media", value: mediaUrl)
@@ -204,6 +252,17 @@ struct ParcelInfoView: View {
             }
         }
         .accessibilityIdentifier("parcel_info_view")
+    }
+
+    private var parcelAudioStatusColor: Color {
+        switch voiceStore.parcelAudioState {
+        case .playing:
+            return .green
+        case .error:
+            return .red
+        case .stopped, .buffering, .pausedForVoice, .pausedForInterruption:
+            return .secondary
+        }
     }
 
     private func infoRow(_ label: String, value: String) -> some View {

@@ -32,6 +32,8 @@ final class VoiceStore {
     private(set) var voiceStatusMessage: String?
     private(set) var voicePeerGains: [String: Float] = [:]
     private(set) var soundAudioSettings: SoundAudioSettings = SoundAudioSettingsStore.load()
+    private(set) var parcelAudioEnabled: Bool = false
+    private(set) var parcelAudioState: ParcelAudioPlaybackState = .stopped
     private(set) var isVoiceModerator: Bool = false
     private(set) var voiceParticipants: [VoiceParticipantRow] = []
     private(set) var voiceProcessingSettings: VoiceProcessingSettingsValue = .default
@@ -98,6 +100,7 @@ final class VoiceStore {
     @ObservationIgnored var onSetPushToTalk: ((Bool) -> Void)?
     @ObservationIgnored var onSelfModeratorMuted: ((Bool) -> Void)?
     @ObservationIgnored var onApplySoundAudioSettings: ((SoundAudioSettings) -> Void)?
+    @ObservationIgnored var onSetParcelAudioEnabled: ((Bool) -> Void)?
 
     init(recordingConsentGateway: any RecordingConsentGateway = PendingBaseRecordingConsentGateway()) {
         self.recordingConsentGateway = recordingConsentGateway
@@ -427,6 +430,16 @@ final class VoiceStore {
         updateSoundAudioSettings(next)
     }
 
+    func setParcelAudioEnabled(_ enabled: Bool) {
+        parcelAudioEnabled = enabled
+        onSetParcelAudioEnabled?(enabled)
+    }
+
+    func applyParcelAudioState(_ state: ParcelAudioPlaybackState, enabled: Bool) {
+        parcelAudioState = state
+        parcelAudioEnabled = enabled
+    }
+
     func setEarsAtCamera(_ enabled: Bool) {
         var next = soundAudioSettings
         next.earsAtCamera = enabled
@@ -585,6 +598,8 @@ final class VoiceStore {
         voiceChannelLabel = "Not connected"
         voiceStatusMessage = nil
         voicePeerGains = [:]
+        parcelAudioEnabled = false
+        parcelAudioState = .stopped
         voiceProcessingAccount = nil
         isVoiceModerator = false
         voiceParticipants = []

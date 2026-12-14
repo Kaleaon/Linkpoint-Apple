@@ -10,6 +10,7 @@ import SwiftUI
 struct SoundSettingsView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(VoiceStore.self) private var voiceStore
+    @Environment(TeleportStore.self) private var teleportStore
     @Environment(\.dismiss) private var dismiss
     @State private var showingVoiceMixer = false
 
@@ -85,19 +86,36 @@ struct SoundSettingsView: View {
                     enabled: !voiceStore.soundAudioSettings.mainMuted
                 )
 
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text("Parcel media stream")
-                        Spacer()
-                        Text("Unavailable")
-                            .linkpointFont(.caption, weight: .semibold)
-                            .foregroundStyle(.secondary)
-                    }
-                    Text("Parcel media stream playback is not yet available on iOS.")
+                AccessibleSwitchRow(
+                    title: "Parcel audio stream",
+                    isOn: Binding(
+                        get: { voiceStore.parcelAudioEnabled },
+                        set: { voiceStore.setParcelAudioEnabled($0) }
+                    )
+                )
+                .accessibilityIdentifier("sound_settings_parcel_stream_toggle")
+
+                HStack {
+                    Text("Stream status")
+                    Spacer()
+                    Text(parcelStreamStatusText)
                         .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(parcelStreamStatusColor)
                 }
-                .accessibilityIdentifier("sound_settings_parcel_stream_unavailable")
+                .accessibilityIdentifier("sound_settings_parcel_stream_status")
+
+                AccessibleLabeledSlider(
+                    label: "Parcel stream volume",
+                    value: Binding(
+                        get: { voiceStore.soundAudioSettings.parcelStreamVolume },
+                        set: { voiceStore.setParcelStreamVolume($0) }
+                    ),
+                    range: 0.0 ... 1.0,
+                    step: 0.05,
+                    unit: .percent,
+                    enabled: !voiceStore.soundAudioSettings.mainMuted
+                )
+                .accessibilityIdentifier("sound_settings_parcel_stream_volume")
 
                 AccessibleSwitchRow(title: "Spatial ears at camera", isOn: Binding(
                     get: { voiceStore.soundAudioSettings.earsAtCamera },
@@ -116,6 +134,25 @@ struct SoundSettingsView: View {
         .sheet(isPresented: $showingVoiceMixer) {
             VoiceMixerView()
                 .linkpointScreenSurface()
+        }
+    }
+
+    private var parcelStreamStatusText: String {
+        if voiceStore.parcelAudioState == .stopped,
+           ParcelAudioStreamURLValidator.validatedStreamURL(from: teleportStore.currentParcel?.musicUrl) == nil {
+            return "No parcel stream"
+        }
+        return voiceStore.parcelAudioState.statusLabel
+    }
+
+    private var parcelStreamStatusColor: Color {
+        switch voiceStore.parcelAudioState {
+        case .playing:
+            return .green
+        case .error:
+            return .red
+        case .stopped, .buffering, .pausedForVoice, .pausedForInterruption:
+            return .secondary
         }
     }
 }

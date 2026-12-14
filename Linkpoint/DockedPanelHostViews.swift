@@ -661,14 +661,46 @@ struct DockedPoserPanelHost: View {
 // MARK: - Photo Tools (`photo_tools`)
 
 /// Docked host for `photo_tools`: binds live camera and rendering settings
-/// with an honest capability-gated notice for pending environment verbs.
+/// and launches the viewport's native EEP Environment Studio and Snapshot Preview.
 struct DockedPhotoToolsPanelHost: View {
     @Environment(CameraDirectorStore.self) private var cameraDirectorStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    Button {
+                        dismiss()
+                        renderingSettingsStore.requestOpenEepEnvironmentStudio()
+                    } label: {
+                        Label("Open EEP Environment Studio", systemImage: "sun.horizon")
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                    .disabled(!renderingSettingsStore.viewportPhotoToolsAvailable)
+                    .accessibilityIdentifier("photo_tools_open_eep_studio_button")
+
+                    Button {
+                        dismiss()
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(150))
+                            renderingSettingsStore.requestCaptureViewportSnapshot()
+                        }
+                    } label: {
+                        Label("Capture Snapshot", systemImage: "camera")
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                    .disabled(!renderingSettingsStore.viewportPhotoToolsAvailable)
+                    .accessibilityIdentifier("photo_tools_capture_snapshot_button")
+                } header: {
+                    Text("Environment & Snapshot Tools")
+                        .accessibilityAddTraits(.isHeader)
+                } footer: {
+                    Text("Depth-of-field sliders and grid-level EEP environment writes are pending in this build.")
+                        .linkpointFont(.footnote)
+                }
+
                 Section {
                     LabeledContent("Render Backend", value: renderingSettingsStore.renderBackend.label)
                     LabeledContent("Custom Camera Presets", value: "\(cameraDirectorStore.cameraPresetSettings.customs.count)")
@@ -676,15 +708,6 @@ struct DockedPhotoToolsPanelHost: View {
                     LabeledContent("Director Tracks", value: "\(cameraDirectorStore.directorTrackNames.count)")
                 } header: {
                     Text("Capture & Lighting Context")
-                        .accessibilityAddTraits(.isHeader)
-                }
-
-                Section {
-                    Text("WindLight sky overrides, depth-of-field sliders, and high-resolution snapshot capture require pending linkpoint_base environment and renderer verbs in this build.")
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(.secondary)
-                } header: {
-                    Text("Photo Tools Availability")
                         .accessibilityAddTraits(.isHeader)
                 }
             }

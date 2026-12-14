@@ -375,8 +375,22 @@
                     aoAdapter: clientAoAdapter
                 )
                 syncEepConnectionState()
+                renderingSettingsStore.bindViewportPhotoToolActions(
+                    onOpenEepStudio: {
+                        syncEepConnectionState()
+                        controller.cockpit.zenMode = false
+                        if controller.cockpit.canOpenEepEditor {
+                            controller.selectedPick = nil
+                            controller.cockpit.activeTool = .eepEditor
+                        }
+                    },
+                    onCaptureSnapshot: {
+                        handleToolsMenuItem(.photo)
+                    }
+                )
             }
             .onDisappear {
+                renderingSettingsStore.clearViewportPhotoToolActions()
                 controller.detach()
             }
             .onChange(of: lifecycleStore.state) { _, _ in

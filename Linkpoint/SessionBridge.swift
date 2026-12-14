@@ -55,6 +55,8 @@ final class SessionBridge {
     private let flowSubscriptions = FlowSubscriptionBag()
     /// Shared `AVAudioSession` coordinator owned by the app shell.
     private let audioSessionCoordinator = AvAudioSessionCoordinator()
+    /// Native `AVPlayer` parcel audio stream coordinator.
+    private let parcelAudioCoordinator = ParcelAudioStreamCoordinator()
     /// CallKit (`CXProvider`/`CXCallController`) + fallback notification
     /// coordinator for active-call background audio persistence and incoming calls.
     private lazy var voiceCallKitCoordinator = VoiceCallKitCoordinator(
@@ -370,11 +372,16 @@ final class SessionBridge {
         )
 
         wireStoreCallbacks()
+        self.parcelAudioCoordinator.applySoundAudioSettings(self.voiceStore.soundAudioSettings)
+        self.parcelAudioCoordinator.onStateChanged = { [weak self] state, enabled in
+            self?.voiceStore.applyParcelAudioState(state, enabled: enabled)
+        }
         // Dispatch AVAudioSession interruption notifications to VoiceStore on MainActor.
         self.audioSessionCoordinator.onInterruptionChanged = { [weak self] interrupted in
             guard let self else { return }
             self.voiceStore.applyVoiceAudioInterrupted(interrupted)
             if interrupted {
+                self.parcelAudioCoordinator.setAudioInterrupted(true)
                 let muted = self.voiceCoordinator.onAudioInterruption(true)
                 self.voiceStore.applyPushToTalkActive(false)
                 self.voiceStore.applyVoiceMicrophoneMuted(muted)
@@ -384,11 +391,14 @@ final class SessionBridge {
         }
         #if os(iOS) || os(visionOS)
             // Forward CallKit / AVAudioSession activation changes synchronously to WebRTC's RTCAudioSession.
-            self.audioSessionCoordinator.onAudioSessionActivationChanged = { active, audioSession in
+            self.audioSessionCoordinator.onAudioSessionActivationChanged = { [weak self] active, audioSession in
                 if active {
                     IosWebRtcVoiceEngine.handleAudioSessionDidActivate(audioSession)
                 } else {
                     IosWebRtcVoiceEngine.handleAudioSessionDidDeactivate(audioSession)
+                }
+                Task { @MainActor [weak self] in
+                    self?.parcelAudioCoordinator.setVoiceActive(active)
                 }
             }
         #endif
@@ -670,6 +680,10 @@ final class SessionBridge {
         }
         voiceStore.onApplySoundAudioSettings = { [weak self] settings in
             self?.voiceEngine?.applySoundAudioSettings(settings)
+            self?.parcelAudioCoordinator.applySoundAudioSettings(settings)
+        }
+        voiceStore.onSetParcelAudioEnabled = { [weak self] enabled in
+            self?.parcelAudioCoordinator.setPlaybackEnabled(enabled)
         }
 
         // Camera & Director wiring
@@ -1649,6 +1663,7 @@ final class SessionBridge {
         clearReconnectContextAndBackgroundTask()
         // Deterministically cancel every Kotlin flow collector task immediately.
         flowSubscriptions.cancelAll()
+        parcelAudioCoordinator.stopAndRelease()
         clearCoreCaches()
 
         guard let session else {
@@ -1669,6 +1684,7 @@ final class SessionBridge {
     /// `logout()` and foreground dead-session recovery in `AppLifecycleCoordinator`.
     func clearLiveSessionState(nextState: LoginState = .idle) {
         flowSubscriptions.cancelAll()
+        parcelAudioCoordinator.stopAndRelease()
         stopVoiceSpatialTick()
         voiceCallKitCoordinator.clearForLogoutOrDisconnect()
         clearCoreCaches()
@@ -2588,6 +2604,7 @@ final class SessionBridge {
         foregroundWatchdogTask = nil
         commerceInventoryStore.cancelAppearanceSyncForLifecycleBoundary()
         renderingSettingsStore.handleHoverSyncDisconnectOrBackground()
+        parcelAudioCoordinator.stopAndRelease()
         flowSubscriptions.cancelAll()
         clearCoreCaches()
         if let liveSession = session {
@@ -2629,6 +2646,7 @@ final class SessionBridge {
         ) { [weak self] connectionState in
             self?.latestCoreConnectionState = connectionState
             if connectionState == linkpoint_base.ConnectionState.disconnected {
+                self?.parcelAudioCoordinator.stopAndRelease()
                 self?.lifecycleStore.resetNotificationPresentation()
             }
         }
@@ -2786,9 +2804,12 @@ final class SessionBridge {
             guard let self, self.session === session else { return }
             guard let parcel else {
                 teleportStore?.applyParcelInfo(nil)
+                self.parcelAudioCoordinator.updateParcelMusicUrl(nil)
                 return
             }
-            teleportStore?.applyParcelInfo(Self.mapParcelSnapshot(parcel))
+            let snapshot = Self.mapParcelSnapshot(parcel)
+            teleportStore?.applyParcelInfo(snapshot)
+            self.parcelAudioCoordinator.updateParcelMusicUrl(snapshot.musicUrl)
             let localId = Int(parcel.localId)
             guard VoiceParityPolicy.parcelPropertiesTriggersVoiceRefresh(localId: localId) else {
                 return
