@@ -401,8 +401,8 @@ enum SharedStateSimStatsPolicy {
     static let copyTelemetrySnapshotTitle =
         "Copy Telemetry Snapshot"
 
-
     // MARK: - SimStats freshness presentation (cycle 578, D645/C.17)
+
     //
     // DESIGN_LANGUAGE Appendix C.17: a figure without its age
     // is a claim the screen cannot back. Live figures carry
@@ -473,7 +473,8 @@ enum SharedStateSimStatsPolicy {
                 colourRole: .muted, figuresAreHistory: false,
                 stateBlockKind: .empty,
                 statusLine: "No SimStats received yet \u{00B7} \(source)",
-                accessibilityIdentifier: "simstats_freshness_never")
+                accessibilityIdentifier: "simstats_freshness_never"
+            )
         }
         let ageMs = max(0, nowMs - snapshot.updatedAtMs)
         let age = simStatsAgeText(ageMs: ageMs)
@@ -484,7 +485,8 @@ enum SharedStateSimStatsPolicy {
                 colourRole: .ok, figuresAreHistory: false,
                 stateBlockKind: nil,
                 statusLine: "Live \u{00B7} \(age) \u{00B7} \(source)",
-                accessibilityIdentifier: "simstats_freshness_live")
+                accessibilityIdentifier: "simstats_freshness_live"
+            )
         }
         let lastUpdate = nonBlank(lastUpdateText) ?? age
         return SimStatsFreshnessPlan(
@@ -494,7 +496,8 @@ enum SharedStateSimStatsPolicy {
             stateBlockKind: .stale,
             statusLine: "Stale \u{00B7} last update \(lastUpdate)"
                 + " \u{00B7} \(source) \u{00B7} figures are history",
-            accessibilityIdentifier: "simstats_freshness_stale")
+            accessibilityIdentifier: "simstats_freshness_stale"
+        )
     }
 
     /// Copyable snapshot with C.17 freshness: age+source when
@@ -508,9 +511,11 @@ enum SharedStateSimStatsPolicy {
     ) -> String {
         let plan = simStatsFreshnessPlan(
             snapshot: snapshot, nowMs: nowMs,
-            lastUpdateText: lastUpdateText)
+            lastUpdateText: lastUpdateText
+        )
         let base = snapshot.formatSnapshot(
-            regionName: regionName, nowMs: nowMs)
+            regionName: regionName, nowMs: nowMs
+        )
         return base + " | " + plan.statusLine
     }
 
@@ -1028,6 +1033,7 @@ enum SharedStateSimStatsPolicy {
     static let paritySearchAboveKeyboard = true
 
     // MARK: - NOTICES / PROFILE screen content (cycle 577)
+
     //
     // Convergence remainder of Android PR #540: cycle 567
     // landed the CACHE/NOTICES/PROFILE routes and the
@@ -1094,13 +1100,15 @@ enum SharedStateSimStatsPolicy {
     ) -> TabResolution<ProfileTab> {
         guard let stored else {
             return TabResolution(
-                tab: .secondLife, recognised: true)
+                tab: .secondLife, recognised: true
+            )
         }
         if let tab = ProfileTab(rawValue: stored) {
             return TabResolution(tab: tab, recognised: true)
         }
         return TabResolution(
-            tab: .secondLife, recognised: false)
+            tab: .secondLife, recognised: false
+        )
     }
 
     static func resolveNoticesTab(
@@ -1215,7 +1223,8 @@ enum SharedStateSimStatsPolicy {
             title: nonBlank(record.title) ?? "—",
             subtitle: nonBlank(record.subtitle),
             body: nonBlank(record.body),
-            emphasised: record.status == .unread)
+            emphasised: record.status == .unread
+        )
     }
 
     struct GroupNoticeSummary: Equatable {
@@ -1228,16 +1237,19 @@ enum SharedStateSimStatsPolicy {
         var displaySubject: String {
             SharedStateSimStatsPolicy.nonBlank(subject)
                 ?? SharedStateSimStatsPolicy.nonBlank(
-                    groupName) ?? "—"
+                    groupName
+                ) ?? "—"
         }
 
         var displayMeta: String {
             let group =
                 SharedStateSimStatsPolicy.nonBlank(
-                    groupName) ?? "—"
+                    groupName
+                ) ?? "—"
             let sender =
                 SharedStateSimStatsPolicy.nonBlank(
-                    senderName) ?? "—"
+                    senderName
+                ) ?? "—"
             return "\(group) · \(sender)"
         }
 
@@ -1262,7 +1274,8 @@ enum SharedStateSimStatsPolicy {
     ) -> ProfileFetchPlan {
         ProfileFetchPlan(
             requestProfile: hasSelfId,
-            requestPicks: hasSelfId)
+            requestPicks: hasSelfId
+        )
     }
 
     enum ProfileContentPlan: Equatable {
@@ -1307,7 +1320,9 @@ enum SharedStateSimStatsPolicy {
             about: nonBlank(about) ?? "—",
             profileUrl: url,
             profileUrlIsOpenable: lower.hasPrefix(
-                "https://") || lower.hasPrefix("http://"))
+                "https://"
+            ) || lower.hasPrefix("http://")
+        )
     }
 
     struct PickRowDisplay: Equatable {
@@ -1319,6 +1334,7 @@ enum SharedStateSimStatsPolicy {
         name: String, pickId: String
     ) -> PickRowDisplay {
         PickRowDisplay(
-            name: nonBlank(name) ?? "—", subtitle: pickId)
+            name: nonBlank(name) ?? "—", subtitle: pickId
+        )
     }
 }
