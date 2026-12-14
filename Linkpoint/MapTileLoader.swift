@@ -12,6 +12,8 @@ import Foundation
 import Observation
 #if canImport(UIKit)
     import UIKit
+#elseif canImport(AppKit)
+    import AppKit
 #endif
 
 /// Result of a tile fetch attempt.
@@ -66,13 +68,13 @@ final class MapTileLoader {
         return data
     }
 
-    #if canImport(UIKit)
-        /// Synchronous read of a cached tile decoded as `UIImage` for SwiftUI rendering.
-        func cachedImage(x: Int, y: Int, mapServerURL: String?, zoomLevel: Int = 1) -> UIImage? {
+    #if canImport(UIKit) || canImport(AppKit)
+        /// Synchronous read of a cached tile decoded as `PlatformImage` for SwiftUI rendering.
+        func cachedImage(x: Int, y: Int, mapServerURL: String?, zoomLevel: Int = 1) -> PlatformImage? {
             guard let data = cachedData(x: x, y: y, mapServerURL: mapServerURL, zoomLevel: zoomLevel) else {
                 return nil
             }
-            return UIImage(data: data)
+            return PlatformImage(data: data)
         }
     #endif
 
