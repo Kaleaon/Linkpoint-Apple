@@ -218,11 +218,13 @@ struct TeleportPanelView: View {
                             Spacer()
                             if activeTeleport.phase != .completed && activeTeleport.phase != .failed {
                                 ProgressView()
+                                    .accessibilityHidden(true)
                             }
                         }
                         Text(activeTeleport.statusText)
                             .linkpointFont(.footnote)
                             .foregroundStyle(activeTeleport.phase == .failed ? .red : .secondary)
+                            .linkpointPoliteStatus("\(activeTeleport.destination): \(activeTeleport.statusText)")
                         HStack(spacing: 8) {
                             if activeTeleport.phase == .failed {
                                 Button("Retry") {

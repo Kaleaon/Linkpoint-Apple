@@ -59,28 +59,31 @@ struct ChatLogHistoryView: View {
     @Environment(\.locale) private var locale
 
     @State private var allRecords: [ChatLogRecord] = []
+    @State private var cachedChannels: [(key: String, label: String)] = [(key: ChatLogStore.channelAll, label: "All")]
+    @State private var cachedFilteredChronological: [ChatLogRecord] = []
+    @State private var cachedFilteredNewestFirst: [ChatLogRecord] = []
     @State private var loading = true
     @State private var searchQuery = ""
     @State private var selectedChannel = ChatLogStore.channelAll
     @State private var statusMessage: String?
     @State private var confirmClear = false
     @State private var showingSaveExporter = false
+    @State private var pendingExportDocument: ChatLogTextDocument?
 
-    /// Distinct channels in the loaded log ("All" first).
-    private var channels: [(key: String, label: String)] {
-        ChatLogStore.channels(records: allRecords)
+    /// Recompute distinct channels ("All" first) from `allRecords`.
+    private func recomputeChannels() {
+        cachedChannels = ChatLogStore.channels(records: allRecords)
     }
 
-    /// The filtered log, chronological (Android's export order).
-    private var filteredChronological: [ChatLogRecord] {
-        ChatLogStore.filter(
+    /// Recompute both chronological (export) and newest-first (display)
+    /// filtered lists once per change to `allRecords`, `searchQuery`, or
+    /// `selectedChannel`.
+    private func recomputeFiltered() {
+        let filtered = ChatLogStore.filter(
             records: allRecords, query: searchQuery, channelKey: selectedChannel
         )
-    }
-
-    /// The filtered log, newest first (Android's display order).
-    private var filteredNewestFirst: [ChatLogRecord] {
-        Array(filteredChronological.reversed())
+        cachedFilteredChronological = filtered
+        cachedFilteredNewestFirst = Array(filtered.reversed())
     }
 
     /// The selected channel's display label for the export header
@@ -88,15 +91,24 @@ struct ChatLogHistoryView: View {
     /// `formatPlainTextExport` default).
     private var selectedChannelLabel: String {
         if selectedChannel == ChatLogStore.channelAll { return "All Channels" }
-        return channels.first(where: { $0.key == selectedChannel })?.label
+        return cachedChannels.first(where: { $0.key == selectedChannel })?.label
             ?? selectedChannel
     }
 
-    /// The export text for the current filter (Android's
-    /// `formatPlainTextExport` over the filtered records).
-    private var exportText: String {
+    /// Lazy transferable item for `ShareLink` — defers plain-text
+    /// transcript formatting until the user taps Share.
+    private var shareTransferable: ChatLogExportTransferable {
+        ChatLogExportTransferable(
+            records: cachedFilteredChronological,
+            accountLabel: socialChatStore.chatLogAccountLabel,
+            channelLabel: selectedChannelLabel
+        )
+    }
+
+    /// Build the plain-text export on demand when the user taps Save.
+    private func makeExportText() -> String {
         ChatLogStore.formatPlainTextExport(
-            records: filteredChronological,
+            records: cachedFilteredChronological,
             accountLabel: socialChatStore.chatLogAccountLabel,
             channelLabel: selectedChannelLabel
         )
@@ -143,9 +155,17 @@ struct ChatLogHistoryView: View {
             }
         }
         .accessibilityIdentifier("chat_log_history_sheet")
+        .onChange(of: searchQuery) { _, _ in
+            recomputeFiltered()
+        }
+        .onChange(of: selectedChannel) { _, _ in
+            recomputeFiltered()
+        }
         .task {
             loading = true
             allRecords = socialChatStore.loadChatLogs()
+            recomputeChannels()
+            recomputeFiltered()
             loading = false
         }
     }
@@ -164,7 +184,7 @@ struct ChatLogHistoryView: View {
                 accessibilityIdentifier: "chat_logs_enable_switch"
             )
             searchField
-            if channels.count > 1 {
+            if cachedChannels.count > 1 {
                 channelChips
             }
             if let statusMessage {
@@ -184,6 +204,8 @@ struct ChatLogHistoryView: View {
             Button(L10n.Common.clear.key, role: .destructive) {
                 socialChatStore.clearChatLogs()
                 allRecords = []
+                recomputeChannels()
+                recomputeFiltered()
                 statusMessage = "Cleared saved logs."
             }
             Button(L10n.Common.cancel.key, role: .cancel) {}
@@ -192,15 +214,21 @@ struct ChatLogHistoryView: View {
         }
         .fileExporter(
             isPresented: $showingSaveExporter,
-            document: ChatLogTextDocument(text: exportText),
+            document: pendingExportDocument,
             contentType: .plainText,
             defaultFilename: exportFileName
         ) { result in
+            pendingExportDocument = nil
             switch result {
             case .success:
-                statusMessage = "Saved \(filteredChronological.count) log lines."
+                statusMessage = "Saved \(cachedFilteredChronological.count) log lines."
             case .failure(let error):
                 statusMessage = "Export failed: \(error.localizedDescription)"
+            }
+        }
+        .onChange(of: showingSaveExporter) { _, isPresented in
+            if !isPresented {
+                pendingExportDocument = nil
             }
         }
     }
@@ -218,22 +246,28 @@ struct ChatLogHistoryView: View {
                     .lineLimit(1)
             }
             Spacer()
-            Button(L10n.Common.save.key) { showingSaveExporter = true }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .linkpointTouchTarget()
-                .disabled(filteredChronological.isEmpty)
-                .accessibilityIdentifier("chat_logs_save_button")
-                .accessibilityLabel("Save logs as text file")
-            ShareLink(L10n.Shell.Common.share.key,
-                      item: exportText,
-                      subject: Text("Linkpoint Chat Log — \(socialChatStore.chatLogAccountLabel)"))
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .linkpointTouchTarget()
-                .disabled(filteredChronological.isEmpty)
-                .accessibilityIdentifier("chat_logs_share_button")
-                .accessibilityLabel("Share chat logs")
+            Button(L10n.Common.save.key) {
+                pendingExportDocument = ChatLogTextDocument(text: makeExportText())
+                showingSaveExporter = true
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .linkpointTouchTarget()
+            .disabled(cachedFilteredChronological.isEmpty)
+            .accessibilityIdentifier("chat_logs_save_button")
+            .accessibilityLabel("Save logs as text file")
+            ShareLink(
+                L10n.Shell.Common.share.key,
+                item: shareTransferable,
+                subject: Text("Linkpoint Chat Log — \(socialChatStore.chatLogAccountLabel)"),
+                preview: SharePreview("Linkpoint Chat Log — \(socialChatStore.chatLogAccountLabel)")
+            )
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .linkpointTouchTarget()
+            .disabled(cachedFilteredChronological.isEmpty)
+            .accessibilityIdentifier("chat_logs_share_button")
+            .accessibilityLabel("Share chat logs")
             Button(L10n.Common.clear.key, role: .destructive) { confirmClear = true }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -267,7 +301,7 @@ struct ChatLogHistoryView: View {
     private var channelChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                ForEach(channels, id: \.key) { channel in
+                ForEach(cachedChannels, id: \.key) { channel in
                     let label = channel.key == ChatLogStore.channelAll
                         ? "All (\(allRecords.count))" : channel.label
                     Button(label) { selectedChannel = channel.key }
@@ -284,20 +318,16 @@ struct ChatLogHistoryView: View {
     @ViewBuilder
     private var transcriptList: some View {
         if loading {
-            HStack {
-                Spacer()
-                ProgressView("Loading chat logs…")
-                Spacer()
-            }
-            .frame(maxHeight: .infinity)
-        } else if filteredNewestFirst.isEmpty {
+            AccessibleLoadingStateView("Loading chat logs…")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if cachedFilteredNewestFirst.isEmpty {
             Text(allRecords.isEmpty
                 ? "No saved chat transcripts yet for this account."
                 : "No log entries match your current filter.")
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         } else {
-            List(filteredNewestFirst) { entry in
+            List(cachedFilteredNewestFirst) { entry in
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
                         Text(entry.senderName)

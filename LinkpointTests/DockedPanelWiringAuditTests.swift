@@ -235,4 +235,32 @@ final class DockedPanelWiringAuditTests: XCTestCase {
             "ContentView.connectedShell(for:) must preserve SessionShellHost routing"
         )
     }
+
+    func testDeadSettingsHubAndDuplicateSheetEnumsRemoved() throws {
+        let appSource = try readLinkpointFile("LinkpointApp.swift")
+        XCTAssertNil(
+            appSource.range(of: #"\bSettingsHubView\b"#, options: .regularExpression),
+            "Unmounted SettingsHubView must stay removed from LinkpointApp.swift"
+        )
+        XCTAssertFalse(
+            appSource.contains("SettingsHubSheet"),
+            "Unmounted SettingsHubSheet must stay removed from LinkpointApp.swift"
+        )
+        XCTAssertFalse(
+            appSource.contains("DockedSettingsSheet"),
+            "Duplicate DockedSettingsSheet must stay removed from LinkpointApp.swift"
+        )
+        XCTAssertTrue(
+            appSource.contains("private struct SessionToolSheetDestinationView: View"),
+            "LinkpointApp.swift must define shared SessionToolSheetDestinationView"
+        )
+        XCTAssertTrue(
+            appSource.contains("UnifiedSettingsHubView(session: session)"),
+            "SessionShellHost and DockedSessionHost must route Settings through UnifiedSettingsHubView"
+        )
+        XCTAssertTrue(
+            appSource.contains("SessionToolSheetDestinationView(tool: tool, session: session)"),
+            "SessionShellHost and SessionToolHubSheetView must route sheets through SessionToolSheetDestinationView"
+        )
+    }
 }
