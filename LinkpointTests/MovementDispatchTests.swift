@@ -710,4 +710,63 @@ final class MovementDispatchTests: XCTestCase {
             1
         )
     }
+
+    // MARK: - RenderingSettingsStore Movement Bridge Wiring
+
+    func testRenderingSettingsStoreMovementDispatchAndWireStateLifecycle() {
+        let store = RenderingSettingsStore()
+        var dispatched: [MovementControlState] = []
+        store.onDispatchMovement = { dispatched.append($0) }
+
+        // Offline preview stays inactive and never dispatches to the bridge.
+        XCTAssertEqual(store.movementWireState, .pendingBaseGapB346_1)
+        let offlineWalk = MovementControlState(forward: 1, yaw: 0.5, fly: false, fast: true)
+        store.setMovement(offlineWalk)
+        XCTAssertTrue(dispatched.isEmpty)
+        XCTAssertEqual(store.lastDispatchedMovement, offlineWalk)
+
+        // Binding a live session transitions movementWireState to .ready and forwards movement.
+        store.bindSession(gridKey: "agni", name: "Test Resident")
+        XCTAssertEqual(store.movementWireState, .ready)
+
+        let liveWalk = MovementControlState(forward: 1, strafe: -1, up: 0, turn: 0, yaw: 1.25, fly: false, fast: true)
+        store.setMovement(liveWalk)
+        XCTAssertEqual(dispatched, [liveWalk])
+
+        let autoPilotMove = MovementControlState(
+            forward: 1,
+            strafe: 0,
+            up: 1,
+            turn: 0,
+            yaw: 0.75,
+            fly: true,
+            fast: false,
+            mouselook: false,
+            fromAutoPilot: true
+        )
+        store.setMovement(autoPilotMove)
+        XCTAssertEqual(dispatched, [liveWalk, autoPilotMove])
+
+        // Recoverable disconnect reverts movementWireState and suppresses network dispatch.
+        store.handleMovementDisconnect()
+        XCTAssertEqual(store.movementWireState, .pendingBaseGapB346_1)
+        store.setMovement(MovementControlState(forward: -1))
+        XCTAssertEqual(dispatched.count, 2)
+
+        // Re-binding restores .ready, and logout resets movementWireState back to inactive.
+        store.bindSession(gridKey: "agni", name: "Test Resident")
+        XCTAssertEqual(store.movementWireState, .ready)
+        store.resetForLogout()
+        XCTAssertEqual(store.movementWireState, .pendingBaseGapB346_1)
+        store.setMovement(MovementControlState(forward: 1))
+        XCTAssertEqual(dispatched.count, 2)
+    }
+
+    func testRenderingSettingsStoreWithoutDispatchHandlerStaysPendingOnBind() {
+        let store = RenderingSettingsStore()
+        store.bindSession(gridKey: "agni", name: "Test Resident")
+        XCTAssertEqual(store.movementWireState, .pendingBaseGapB346_1)
+        store.resetForLogout()
+        XCTAssertEqual(store.movementWireState, .pendingBaseGapB346_1)
+    }
 }
