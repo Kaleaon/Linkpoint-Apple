@@ -192,23 +192,40 @@ struct TextModeView: View {
                         .accessibilityLabel(accessibilityLabel(object))
 
                         WrappingFlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
+                            let label = objectLabel(object)
+
                             Button(L10n.Shell.TextMode.touch.key) {
                                 touchObject(object)
                             }
                             .buttonStyle(.bordered)
                             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .linkpointEntityActionLabel(
+                                action: L10n.Shell.TextMode.touch.localized(in: locale),
+                                entity: label,
+                                fallbackEntity: "object"
+                            )
 
                             Button(L10n.Shell.TextMode.grab.key) {
                                 grabObject(object)
                             }
                             .buttonStyle(.bordered)
                             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .linkpointEntityActionLabel(
+                                action: L10n.Shell.TextMode.grab.localized(in: locale),
+                                entity: label,
+                                fallbackEntity: "object"
+                            )
 
                             Button(L10n.Shell.TextMode.release.key) {
                                 releaseObject(object)
                             }
                             .buttonStyle(.bordered)
                             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .linkpointEntityActionLabel(
+                                action: L10n.Shell.TextMode.release.localized(in: locale),
+                                entity: label,
+                                fallbackEntity: "object"
+                            )
 
                             Button(selectedLocalId == object.localId ? "Selected ✓" : "Select") {
                                 selectObject(object)
