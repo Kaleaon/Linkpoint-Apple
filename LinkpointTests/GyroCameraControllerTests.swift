@@ -6,13 +6,12 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class GyroCameraControllerTests: XCTestCase {
-
     func testOrientationRemappingConsistentAcrossAllOrientations() {
         for orientation in GyroInterfaceOrientation.allCases {
             var state = GyroCameraState()
@@ -20,12 +19,14 @@ final class GyroCameraControllerTests: XCTestCase {
             XCTAssertNil(state.process(
                 rotationMatrix: deviceMatrix(yawOffset: 0, pitch: 0,
                                              orientation: orientation),
-                orientation: orientation),
-                "baseline must not emit for \(orientation)")
+                orientation: orientation
+            ),
+            "baseline must not emit for \(orientation)")
             let delta = state.process(
                 rotationMatrix: deviceMatrix(yawOffset: 0.20, pitch: 0.18,
                                              orientation: orientation),
-                orientation: orientation)
+                orientation: orientation
+            )
             XCTAssertNotNil(delta, "expected one delta for \(orientation)")
             XCTAssertGreaterThan(delta?.deltaYaw ?? 0, 0.05,
                                  "pan left is +yaw for \(orientation)")
@@ -36,7 +37,8 @@ final class GyroCameraControllerTests: XCTestCase {
             let remapped = GyroCameraPolicy.remapMatrix(
                 deviceMatrix(yawOffset: 0.20, pitch: 0.18,
                              orientation: orientation),
-                axisX: axis.x, axisY: axis.y)
+                axisX: axis.x, axisY: axis.y
+            )
             XCTAssertNotNil(remapped)
             let sample = GyroCameraPolicy.extractYawPitch(remapped ?? [])
             XCTAssertEqual(sample.yawRad, Double.pi / 2 + 0.20, accuracy: 1e-9)
@@ -50,21 +52,25 @@ final class GyroCameraControllerTests: XCTestCase {
         XCTAssertNil(state.process(
             rotationMatrix: deviceMatrix(yawOffset: 0, pitch: 0,
                                          orientation: .portrait),
-            orientation: .portrait))
+            orientation: .portrait
+        ))
         XCTAssertNil(state.process(
             rotationMatrix: deviceMatrix(yawOffset: 0.0005, pitch: -0.0005,
                                          orientation: .portrait),
-            orientation: .portrait), "sub-deadzone tremor suppressed")
+            orientation: .portrait
+        ), "sub-deadzone tremor suppressed")
         XCTAssertNotNil(state.process(
             rotationMatrix: deviceMatrix(yawOffset: 0.30, pitch: 0.15,
                                          orientation: .portrait),
-            orientation: .portrait))
+            orientation: .portrait
+        ))
         state.recenter()
         XCTAssertTrue(state.isAtReferencePose)
         XCTAssertNil(state.process(
             rotationMatrix: deviceMatrix(yawOffset: 0.30, pitch: 0.15,
                                          orientation: .portrait),
-            orientation: .portrait), "no jump after recenter")
+            orientation: .portrait
+        ), "no jump after recenter")
     }
 
     func testOrientationChangeRebaselinesWithoutJump() {
@@ -73,11 +79,13 @@ final class GyroCameraControllerTests: XCTestCase {
         XCTAssertNil(state.process(
             rotationMatrix: deviceMatrix(yawOffset: 0, pitch: 0,
                                          orientation: .portrait),
-            orientation: .portrait))
+            orientation: .portrait
+        ))
         XCTAssertNil(state.process(
             rotationMatrix: deviceMatrix(yawOffset: 0.5, pitch: 0.2,
                                          orientation: .landscapeRight),
-            orientation: .landscapeRight))
+            orientation: .landscapeRight
+        ))
     }
 
     func testLifecycleIdempotentAndMissingSensorNeverTracks() {
@@ -93,7 +101,8 @@ final class GyroCameraControllerTests: XCTestCase {
         XCTAssertNil(state.process(
             rotationMatrix: deviceMatrix(yawOffset: 0.3, pitch: 0,
                                          orientation: .portrait),
-            orientation: .portrait), "stopped state emits nothing")
+            orientation: .portrait
+        ), "stopped state emits nothing")
     }
 
     func testSensitivityValidationRejectsNonFiniteAndClamps() {
@@ -110,11 +119,13 @@ final class GyroCameraControllerTests: XCTestCase {
         state.setSensitivity(2.0)
         state.start(hasSensor: true)
         _ = state.process(rotationMatrix: deviceMatrix(
-            yawOffset: 0, pitch: 0, orientation: .portrait),
-            orientation: .portrait)
+            yawOffset: 0, pitch: 0, orientation: .portrait
+        ),
+        orientation: .portrait)
         let delta = state.process(rotationMatrix: deviceMatrix(
-            yawOffset: 0.20, pitch: 0, orientation: .portrait),
-            orientation: .portrait)
+            yawOffset: 0.20, pitch: 0, orientation: .portrait
+        ),
+        orientation: .portrait)
         // Smoothed 0.35 * 0.20 = 0.07 raw, doubled by sensitivity.
         XCTAssertEqual(delta?.deltaYaw ?? 0, 0.14, accuracy: 1e-9)
     }
@@ -126,9 +137,11 @@ final class GyroCameraControllerTests: XCTestCase {
                                    orientation: .portrait))
         XCTAssertNil(state.process(
             rotationMatrix: [Double](repeating: .nan, count: 9),
-            orientation: .portrait))
+            orientation: .portrait
+        ))
         XCTAssertNil(GyroCameraPolicy.remapMatrix(
-            [Double](repeating: 0, count: 9), axisX: 1, axisY: 1))
+            [Double](repeating: 0, count: 9), axisX: 1, axisY: 1
+        ))
     }
 
     func testRigApplyGyroDeltaPitchLimitsAndFiniteGuard() {
@@ -164,22 +177,28 @@ final class GyroCameraControllerTests: XCTestCase {
     func testTrackingAndRecenterGates() {
         XCTAssertTrue(GyroCameraPolicy.shouldTrack(
             isActive: true, enabled: true, stereoEnabled: false,
-            sceneActive: true))
+            sceneActive: true
+        ))
         XCTAssertFalse(GyroCameraPolicy.shouldTrack(
             isActive: true, enabled: true, stereoEnabled: true,
-            sceneActive: true))
+            sceneActive: true
+        ))
         XCTAssertFalse(GyroCameraPolicy.shouldTrack(
             isActive: true, enabled: true, stereoEnabled: false,
-            sceneActive: false))
+            sceneActive: false
+        ))
         XCTAssertTrue(GyroCameraPolicy.shouldShowRecenter(
             enabled: true, stereoEnabled: false, hasSensor: true,
-            phototoolsGyroActive: false))
+            phototoolsGyroActive: false
+        ))
         XCTAssertFalse(GyroCameraPolicy.shouldShowRecenter(
             enabled: true, stereoEnabled: false, hasSensor: false,
-            phototoolsGyroActive: false))
+            phototoolsGyroActive: false
+        ))
         XCTAssertFalse(GyroCameraPolicy.shouldShowRecenter(
             enabled: true, stereoEnabled: false, hasSensor: true,
-            phototoolsGyroActive: true))
+            phototoolsGyroActive: true
+        ))
     }
 
     /// Device-frame matrix for a phone facing north (+Y) rotated by
