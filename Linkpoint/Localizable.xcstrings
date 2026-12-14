@@ -11033,19 +11033,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "High-contrast theme is not available on iOS yet."
+            "value": "Boosts text contrast to 7:1, strengthens borders and chrome to 4.5:1, and thickens card outlines across every palette. Also activates automatically when iOS Increase Contrast is on."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le thème à contraste élevé n’est pas encore disponible sur iOS."
+            "value": "Augmente le contraste du texte à 7:1, renforce les bordures à 4,5:1 et épaissit les contours des cartes sur chaque palette. S’active aussi automatiquement avec Augmenter le contraste d’iOS."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ハイコントラストテーマはまだiOSでは利用できません。"
+            "value": "すべてのパレットで文字コントラストを7:1、枠線と装飾を4.5:1に引き上げ、カードの輪郭を太くします。iOSの「コントラストを上げる」有効時も自動で適用されます。"
           }
         }
       }
@@ -11263,19 +11263,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Applies an Okabe-Ito colorblind-safe cue palette to chat and status indicators — cues are recoloured, never filtered or hidden. Your preset is saved and used in the Chat screen."
+            "value": "One Okabe-Ito cue mapping for every preset — radar markers, local chat speakers, and voice indicators are recoloured without filtering the screen, while keeping distinct shapes and labels."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Applique une palette Okabe-Ito adaptée au daltonisme aux repères du chat et de statut — les repères sont recolorés, jamais filtrés. Votre préréglage est enregistré et utilisé dans l’écran Chat."
+            "value": "Une palette Okabe-Ito par préréglage — les repères radar, les noms du chat local et les indicateurs vocaux sont recolorés sans filtrer l’écran, tout en conservant formes et libellés distincts."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "チャットやステータス表示に色覚特性に配慮したOkabe-Ito配色を適用します（フィルターや非表示ではなく再配色）。設定は保存され、チャット画面で使用されます。"
+            "value": "各プリセットにOkabe-Ito配色を適用します。画面をフィルターせず、レーダー・ローカルチャット・ボイスの表示を形状やラベルを保ったまま再配色します。"
           }
         }
       }
