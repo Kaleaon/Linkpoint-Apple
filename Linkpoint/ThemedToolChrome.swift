@@ -1176,6 +1176,9 @@ struct ThemedHudChip: View {
     /// `selected` param): the `isSelected` trait is set and
     /// the tap haptic is `.selection`.
     var selected: Bool?
+    /// Optional trailing unread badge pill driven by
+    /// `SplitCockpitHeaderPolicy.badgePlan`.
+    var badgePlan: SplitCockpitHeaderPolicy.BadgePlan?
     var accessibilityId: String
     var onTap: () -> Void
 
@@ -1218,6 +1221,28 @@ struct ThemedHudChip: View {
                     .tracking(pack.uppercaseHeaders ? 0.9 : 0)
                     .foregroundStyle(colors.foreground.color)
                     .lineLimit(1)
+                if let badge = badgePlan,
+                   SplitCockpitHeaderPolicy.chipHasTrailingBadge(badge),
+                   let badgeLabel = badge.label {
+                    let badgeBg = badge.usesSelectedColors
+                        ? scheme.primary.color
+                        : scheme.primaryContainer.color
+                    let badgeFg = badge.usesSelectedColors
+                        ? scheme.onPrimary.color
+                        : scheme.onPrimaryContainer.color
+                    Text(badgeLabel)
+                        .linkpointFont(.caption2, weight: .bold)
+                        .foregroundStyle(badgeFg)
+                        .padding(.horizontal, CGFloat(badge.horizontalPadding))
+                        .padding(.vertical, CGFloat(badge.verticalPadding))
+                        .frame(
+                            minWidth: CGFloat(badge.minSize),
+                            minHeight: CGFloat(badge.minSize)
+                        )
+                        .background(badgeBg, in: Capsule())
+                        .accessibilityIdentifier(badge.identifier)
+                        .accessibilityHidden(badge.pillHiddenFromAccessibility)
+                }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -1232,6 +1257,7 @@ struct ThemedHudChip: View {
         }
         .buttonStyle(LinkpointFocusableButtonStyle(shape: shape))
         .accessibilityIdentifier(accessibilityId)
+        .accessibilityValue(badgePlan?.accessibilityValue ?? "")
         .accessibilityAddTraits(selected == nil ? [] : (isActive ? [.isSelected] : []))
         .gatedSensoryFeedback(
             selected == nil ? .impact(weight: .light) : .selection,

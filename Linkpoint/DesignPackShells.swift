@@ -228,6 +228,7 @@ struct CrtScanlineOverlayView: View {
                     )
                 }
             }
+            .allowsHitTesting(false)
             .accessibilityIdentifier(CrtScanlineOverlayStyle.overlayIdentifier)
         }
     }
@@ -687,6 +688,7 @@ struct DesignPackPresenceChip: View {
 /// `PresenceSettingsDialog` have no iOS equivalent yet (D353-4).
 struct DesignPackHeaderActions: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.scenePhase) private var scenePhase
 
     let balance: String
     let presenceStatus: MorePresenceStatus
@@ -695,6 +697,9 @@ struct DesignPackHeaderActions: View {
     let savedAccountCount: Int
     let accountLabel: String
     let gridLabel: String
+    var voiceHostPresent: Bool = false
+    var collapseSecondaryHeaderActions: Bool = false
+    var voiceInputs: SplitCockpitHeaderPolicy.VoiceInputs = .init()
     let onOpenBalance: () -> Void
     let onOpenAppearance: () -> Void
     let onOpenMyProfile: () -> Void
@@ -706,6 +711,7 @@ struct DesignPackHeaderActions: View {
     let onOpenPresenceSettings: () -> Void
 
     @State private var showAccountHub = false
+    @State private var showVoiceControls = false
 
     /// Presence dot: 9 pt, 1.5 pt border in the surface colour
     /// (Root.kt:689).
@@ -714,7 +720,16 @@ struct DesignPackHeaderActions: View {
 
     var body: some View {
         let scheme = theme.scheme
+        let voicePlan = SplitCockpitHeaderPolicy.voiceHeaderPlan(
+            hostPresent: voiceHostPresent,
+            collapseSecondary: collapseSecondaryHeaderActions,
+            inputs: voiceInputs
+        )
         HStack(spacing: 4) {
+            if voicePlan.placement == .inlineButton {
+                voiceInlineButton(plan: voicePlan, scheme: scheme)
+            }
+
             // Anchor 1: compact L$ balance pill — primaryContainer
             // @ 0.55, 1 pt border primary @ 0.5, row padding
             // h10 / v5, labelLarge semibold primary, 44 pt min touch target.
@@ -747,6 +762,28 @@ struct DesignPackHeaderActions: View {
             .accessibilityIdentifier("topbar_appearance_button")
             .accessibilityLabel("Theme and layout")
 
+            if voicePlan.placement == .overflowMenuItem {
+                Menu {
+                    Button {
+                        showVoiceControls = true
+                    } label: {
+                        Label(voicePlan.menuItemLabel, systemImage: voicePlan.icon.systemImage)
+                    }
+                    .accessibilityIdentifier(voicePlan.menuItemIdentifier)
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .linkpointFont(18)
+                        .foregroundStyle(scheme.onSurfaceVariant.color)
+                        .frame(
+                            minWidth: CGFloat(voicePlan.minTarget),
+                            minHeight: CGFloat(voicePlan.minTarget)
+                        )
+                        .contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("topbar_overflow_menu_button")
+                .accessibilityLabel("More header actions")
+            }
+
             // Anchor 3: unified Account Hub — avatar icon + presence
             // dot; the sheet holds profile, presence, teleport
             // history, alts, and Log Out.
@@ -773,6 +810,34 @@ struct DesignPackHeaderActions: View {
             .accessibilityIdentifier("topbar_account_hub_button")
             .accessibilityLabel("Account menu (\(presenceStatus.label))")
         }
+        .onChange(of: voiceHostPresent) { _, present in
+            if !SplitCockpitHeaderPolicy.voiceSheetStaysOpen(
+                hostPresent: present,
+                sceneActive: scenePhase == .active
+            ) {
+                showVoiceControls = false
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if !SplitCockpitHeaderPolicy.voiceSheetStaysOpen(
+                hostPresent: voiceHostPresent,
+                sceneActive: phase == .active
+            ) {
+                showVoiceControls = false
+            }
+        }
+        .sheet(isPresented: $showVoiceControls) {
+            #if canImport(UIKit)
+                VoiceMixerView()
+                    .padding(.horizontal, CGFloat(voicePlan.sheetHorizontalPadding))
+                    .padding(.bottom, CGFloat(voicePlan.sheetBottomPadding))
+                    .linkpointScreenSurface()
+                    .accessibilityIdentifier(voicePlan.sheetIdentifier)
+                    .presentationDetents(voicePlan.sheetLargeDetentOnly ? [.large] : [.medium, .large])
+            #else
+                EmptyView()
+            #endif
+        }
         .sheet(isPresented: $showAccountHub) {
             AccountHubSheet(
                 balance: balance,
@@ -789,6 +854,63 @@ struct DesignPackHeaderActions: View {
                 onTeleportForward: { showAccountHub = false; onTeleportForward() },
                 onOpenAltSwitcher: { showAccountHub = false; onOpenAltSwitcher() },
                 onOpenPresenceSettings: { showAccountHub = false; onOpenPresenceSettings() }
+            )
+        }
+    }
+
+    private func voiceInlineButton(
+        plan: SplitCockpitHeaderPolicy.VoiceHeaderPlan,
+        scheme: LinkpointScheme
+    ) -> some View {
+        let colors = voiceToneColors(for: plan.tone, scheme: scheme)
+        return Button {
+            showVoiceControls = true
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: plan.icon.systemImage)
+                    .linkpointFont(.footnote, weight: .semibold)
+                Text(plan.label)
+                    .linkpointFont(.footnote, weight: .semibold, design: theme.layout.bodyDesign)
+                    .lineLimit(1)
+            }
+            .foregroundStyle(colors.foreground)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(colors.background, in: Capsule())
+            .overlay {
+                Capsule().stroke(colors.border, lineWidth: 1)
+            }
+            .frame(minWidth: CGFloat(plan.minTarget), minHeight: CGFloat(plan.minTarget))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(plan.buttonIdentifier)
+        .accessibilityLabel(plan.accessibilityLabel)
+        .accessibilityValue(plan.accessibilityValue)
+    }
+
+    private func voiceToneColors(
+        for tone: SplitCockpitHeaderPolicy.VoiceTone,
+        scheme: LinkpointScheme
+    ) -> (background: Color, border: Color, foreground: Color) {
+        switch tone {
+        case .live:
+            return (
+                scheme.primaryContainer.color,
+                scheme.primary.color,
+                scheme.onPrimaryContainer.color
+            )
+        case .failed:
+            return (
+                scheme.errorContainer.color,
+                scheme.error.color,
+                scheme.onErrorContainer.color
+            )
+        case .neutral:
+            return (
+                scheme.surface.color,
+                scheme.outlineVariant.color,
+                scheme.onSurfaceVariant.color
             )
         }
     }
@@ -1024,6 +1146,9 @@ struct DesignPackShellContext {
     var savedAccountCount: Int = 0
     var accountLabel: String = "Resident"
     var gridLabel: String = "—"
+    var voiceHostPresent: Bool = false
+    var collapseSecondaryHeaderActions: Bool = false
+    var voiceInputs: SplitCockpitHeaderPolicy.VoiceInputs = .init()
     var onSelectTab: (DesignPackTab) -> Void = { _ in }
     var onOpenBalance: () -> Void = {}
     var onOpenMyProfile: () -> Void = {}
@@ -1047,6 +1172,9 @@ extension DesignPackHeaderActions {
             savedAccountCount: context.savedAccountCount,
             accountLabel: context.accountLabel,
             gridLabel: context.gridLabel,
+            voiceHostPresent: context.voiceHostPresent,
+            collapseSecondaryHeaderActions: context.collapseSecondaryHeaderActions,
+            voiceInputs: context.voiceInputs,
             onOpenBalance: context.onOpenBalance,
             onOpenAppearance: context.onOpenAppearance,
             onOpenMyProfile: context.onOpenMyProfile,
@@ -1107,6 +1235,7 @@ struct PipBoyConsoleShellView<Content: View>: View {
                 mainColumn
             }
             CrtScanlineOverlayView(enabled: crtEnabled)
+                .allowsHitTesting(false)
         }
         .background(theme.scheme.background.color)
         .accessibilityIdentifier(PipBoyShellStyle.rootIdentifier)
@@ -1247,8 +1376,11 @@ struct PipBoyConsoleShellView<Content: View>: View {
             content()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            // Bottom segmented telemetry bar (narrow, keyboard hidden).
-            if !context.isWide && !context.isKeyboardVisible {
+            // Bottom segmented telemetry bar (wide and narrow, hidden only by keyboard).
+            if SplitCockpitHeaderPolicy.pipBoyTelemetryVisible(
+                isWide: context.isWide,
+                keyboardVisible: context.isKeyboardVisible
+            ) {
                 VStack(spacing: 0) {
                     Divider()
                         .background(scheme.primary.color.opacity(PipBoyShellStyle.telemetryDividerAlpha))
@@ -1265,7 +1397,7 @@ struct PipBoyConsoleShellView<Content: View>: View {
                     .padding(.vertical, PipBoyShellStyle.telemetryVerticalPadding)
                 }
                 .background(scheme.surface.color)
-                .accessibilityIdentifier(PipBoyShellStyle.telemetryBarIdentifier)
+                .accessibilityIdentifier(SplitCockpitHeaderPolicy.pipBoyTelemetryIdentifier)
             }
         }
     }
@@ -1950,6 +2082,8 @@ struct DefaultTabShellView<Content: View>: View {
             }
 
             VStack(spacing: 0) {
+                let isWin95 = layout.navChrome == .win95Classic
+                let menuBarPlan = SplitCockpitHeaderPolicy.win95MenuBarTextPlan
                 HStack(alignment: .center, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(theme.header(context.title))
@@ -1957,16 +2091,28 @@ struct DefaultTabShellView<Content: View>: View {
                             .accessibilityHeading(.h1)
                             .linkpointFont(.title3, weight: layout.headlineWeight)
                             .foregroundStyle(scheme.onSurface.color)
-                            .lineLimit(1)
+                            .lineLimit(isWin95 ? menuBarPlan.maxLines : 1)
+                            .truncationMode(isWin95 ? (menuBarPlan.truncatesTail ? .tail : .middle) : .tail)
                         if !context.subtitle.isEmpty {
                             Text(context.subtitle)
                                 .linkpointFont(.caption, weight: .medium)
                                 .foregroundStyle(scheme.onSurfaceVariant.color)
-                                .lineLimit(1)
+                                .lineLimit(isWin95 ? menuBarPlan.maxLines : 1)
+                                .truncationMode(isWin95 ? (menuBarPlan.truncatesTail ? .tail : .middle) : .tail)
                         }
                     }
-                    Spacer(minLength: 8)
+                    .frame(
+                        minWidth: isWin95 ? CGFloat(menuBarPlan.minWidth) : nil,
+                        maxWidth: isWin95 && menuBarPlan.flexibleWidth ? .infinity : nil,
+                        alignment: .leading
+                    )
+                    .layoutPriority(isWin95 && menuBarPlan.yieldsToHeaderActions ? 0 : 1)
+                    if !(isWin95 && menuBarPlan.flexibleWidth) {
+                        Spacer(minLength: 8)
+                    }
                     DesignPackHeaderActions(context: context)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .layoutPriority(1)
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 6)
@@ -2122,6 +2268,8 @@ struct AdaptiveFallbackShellView<Content: View>: View {
 
             VStack(spacing: 0) {
                 // Top header bar.
+                let isWin95 = layout.navChrome == .win95Classic
+                let menuBarPlan = SplitCockpitHeaderPolicy.win95MenuBarTextPlan
                 HStack(alignment: .center, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
                         #if canImport(UIKit)
@@ -2134,7 +2282,8 @@ struct AdaptiveFallbackShellView<Content: View>: View {
                                 )
                                 .tracking(layout.headerLetterSpacing)
                                 .foregroundStyle(scheme.onSurface.color)
-                                .lineLimit(1)
+                                .lineLimit(isWin95 ? menuBarPlan.maxLines : 1)
+                                .truncationMode(isWin95 ? (menuBarPlan.truncatesTail ? .tail : .middle) : .tail)
                         #else
                             Text(theme.header(context.title))
                                 .accessibilityAddTraits(.isHeader)
@@ -2146,7 +2295,8 @@ struct AdaptiveFallbackShellView<Content: View>: View {
                                 )
                                 .tracking(layout.headerLetterSpacing)
                                 .foregroundStyle(scheme.onSurface.color)
-                                .lineLimit(1)
+                                .lineLimit(isWin95 ? menuBarPlan.maxLines : 1)
+                                .truncationMode(isWin95 ? (menuBarPlan.truncatesTail ? .tail : .middle) : .tail)
                         #endif
                         if !context.subtitle.isEmpty {
                             Text(context.subtitle)
@@ -2156,11 +2306,22 @@ struct AdaptiveFallbackShellView<Content: View>: View {
                                     design: layout.bodyDesign
                                 )
                                 .foregroundStyle(scheme.onSurfaceVariant.color)
-                                .lineLimit(1)
+                                .lineLimit(isWin95 ? menuBarPlan.maxLines : 1)
+                                .truncationMode(isWin95 ? (menuBarPlan.truncatesTail ? .tail : .middle) : .tail)
                         }
                     }
-                    Spacer(minLength: 4)
+                    .frame(
+                        minWidth: isWin95 ? CGFloat(menuBarPlan.minWidth) : nil,
+                        maxWidth: isWin95 && menuBarPlan.flexibleWidth ? .infinity : nil,
+                        alignment: .leading
+                    )
+                    .layoutPriority(isWin95 && menuBarPlan.yieldsToHeaderActions ? 0 : 1)
+                    if !(isWin95 && menuBarPlan.flexibleWidth) {
+                        Spacer(minLength: 4)
+                    }
                     DesignPackHeaderActions(context: context)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .layoutPriority(1)
                 }
                 .padding(.horizontal, max(layout.spacingUnit, 12))
                 .padding(.vertical, 6)

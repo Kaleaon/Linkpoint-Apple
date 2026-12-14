@@ -659,12 +659,8 @@
             case .idle:
                 EmptyView()
             case .saving:
-                HStack(spacing: 8) {
-                    ProgressView()
-                    Text("Saving to Photos…")
-                        .linkpointFont(.callout)
-                }
-                .accessibilityIdentifier("snapshot_saving_indicator")
+                AccessibleLoadingRow("Saving to Photos…", font: .callout)
+                    .accessibilityIdentifier("snapshot_saving_indicator")
             case .saved(let message):
                 AccessibleStatusBanner(message, role: .status, font: .callout)
                     .accessibilityIdentifier("snapshot_save_success_banner")
@@ -716,6 +712,7 @@
                         if state.isBusy {
                             ProgressView()
                                 .controlSize(.small)
+                                .accessibilityHidden(true)
                         }
                         Text(state.primaryButtonTitle)
                             .lineLimit(2)
@@ -726,6 +723,7 @@
                 .buttonStyle(.borderedProminent)
                 .disabled(!state.canUpload || capturedImage == nil || state.isBusy)
                 .accessibilityIdentifier("snapshot_upload_primary_button")
+                .linkpointPoliteStatus(state.isBusy ? state.primaryButtonTitle : nil)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
