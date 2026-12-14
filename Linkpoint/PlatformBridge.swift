@@ -19,6 +19,26 @@ import Foundation
     import AppKit
 #endif
 
+/// The platform image type (`UIImage` on iOS/visionOS, `NSImage` on
+/// macOS) so shared views never name a UIKit-only type directly.
+#if canImport(UIKit)
+    typealias PlatformImage = UIImage
+#elseif canImport(AppKit)
+    typealias PlatformImage = NSImage
+#endif
+
+#if canImport(SwiftUI) && (canImport(UIKit) || canImport(AppKit))
+    extension Image {
+        init(platformImage: PlatformImage) {
+            #if canImport(UIKit)
+                self.init(uiImage: platformImage)
+            #else
+                self.init(nsImage: platformImage)
+            #endif
+        }
+    }
+#endif
+
 /// Platform-native services for clipboard, URL opening, focus, accessibility,
 /// display scale, and runtime identity across iOS, macOS, and visionOS.
 enum PlatformBridge {

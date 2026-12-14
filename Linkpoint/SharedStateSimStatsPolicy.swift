@@ -41,7 +41,7 @@ import Foundation
 // MARK: - Shared state kit
 
 enum StateBlockKind: String, CaseIterable, Equatable {
-    case empty, loading, error, offline
+    case empty, loading, error, offline, stale
 
     /// SF Symbol per kind (Android: Inbox / HourglassEmpty /
     /// ErrorOutline / CloudOff).
@@ -51,6 +51,7 @@ enum StateBlockKind: String, CaseIterable, Equatable {
         case .loading: return "hourglass"
         case .error: return "exclamationmark.triangle"
         case .offline: return "cloud.slash"
+        case .stale: return "clock.arrow.circlepath"
         }
     }
 
@@ -392,6 +393,119 @@ enum SharedStateSimStatsPolicy {
     ]
     static let copyTelemetrySnapshotTitle =
         "Copy Telemetry Snapshot"
+
+
+    // MARK: - SimStats freshness presentation (cycle 578, D645/C.17)
+    //
+    // DESIGN_LANGUAGE Appendix C.17: a figure without its age
+    // is a claim the screen cannot back. Live figures carry
+    // age + named source; stale figures are labelled history,
+    // show the last-update date, and never take the ok/live
+    // colour. Loading/empty/error/stale are four distinct
+    // state-block states (.stale above; .offline is separate).
+    // iOS parameters: status is a VoiceOver-readable line, not
+    // colour alone; 44pt targets; single window; safe areas.
+
+    enum SimStatsFreshness: String, Equatable {
+        case live, stale, neverReceived
+    }
+
+    /// Colour role only -- the view maps .ok to the theme ok
+    /// colour and .muted to secondary; stale/never are muted
+    /// by construction, so no caller can paint history green.
+    enum FreshnessColourRole: String, Equatable {
+        case ok, muted
+    }
+
+    struct SimStatsFreshnessPlan: Equatable {
+        let freshness: SimStatsFreshness
+        /// e.g. "updated 2s ago"; nil when never received.
+        let ageText: String?
+        /// Named source, e.g. "SimStats (Low 140)".
+        let sourceLabel: String
+        /// Caller-formatted last-update date; present only
+        /// when stale (live shows age, never shows neither).
+        let lastUpdateText: String?
+        let colourRole: FreshnessColourRole
+        /// True when figures are last-known history.
+        let figuresAreHistory: Bool
+        /// State-block kind for a figure-less presentation;
+        /// nil when figures (live or stale) are shown.
+        let stateBlockKind: StateBlockKind?
+        let statusLine: String
+        let accessibilityIdentifier: String
+    }
+
+    static let simStatsSourceLabel = "SimStats (Low 140)"
+    static let circuitSourceLabel = "Circuit measurement"
+
+    static func simStatsAgeText(ageMs: Int64) -> String {
+        let seconds = max(0, ageMs) / 1_000
+        if seconds < 60 { return "updated \(seconds)s ago" }
+        let minutes = seconds / 60
+        if minutes < 60 { return "updated \(minutes)m ago" }
+        return "updated \(minutes / 60)h ago"
+    }
+
+    /// Freshness plan for one snapshot. `lastUpdateText` is
+    /// formatted by the caller in the user's locale/time zone
+    /// (policy stays locale-free, as with receipts); a stale
+    /// plan without it falls back to the age text so the
+    /// last-update moment is never silently omitted.
+    static func simStatsFreshnessPlan(
+        snapshot: SimTelemetrySnapshot?,
+        nowMs: Int64,
+        sourceLabel: String = simStatsSourceLabel,
+        lastUpdateText: String?
+    ) -> SimStatsFreshnessPlan {
+        let source = nonBlank(sourceLabel) ?? simStatsSourceLabel
+        guard let snapshot, snapshot.updatedAtMs > 0 else {
+            return SimStatsFreshnessPlan(
+                freshness: .neverReceived, ageText: nil,
+                sourceLabel: source, lastUpdateText: nil,
+                colourRole: .muted, figuresAreHistory: false,
+                stateBlockKind: .empty,
+                statusLine: "No SimStats received yet \u{00B7} \(source)",
+                accessibilityIdentifier: "simstats_freshness_never")
+        }
+        let ageMs = max(0, nowMs - snapshot.updatedAtMs)
+        let age = simStatsAgeText(ageMs: ageMs)
+        if snapshot.isLive(nowMs: nowMs) {
+            return SimStatsFreshnessPlan(
+                freshness: .live, ageText: age,
+                sourceLabel: source, lastUpdateText: nil,
+                colourRole: .ok, figuresAreHistory: false,
+                stateBlockKind: nil,
+                statusLine: "Live \u{00B7} \(age) \u{00B7} \(source)",
+                accessibilityIdentifier: "simstats_freshness_live")
+        }
+        let lastUpdate = nonBlank(lastUpdateText) ?? age
+        return SimStatsFreshnessPlan(
+            freshness: .stale, ageText: age,
+            sourceLabel: source, lastUpdateText: lastUpdate,
+            colourRole: .muted, figuresAreHistory: true,
+            stateBlockKind: .stale,
+            statusLine: "Stale \u{00B7} last update \(lastUpdate)"
+                + " \u{00B7} \(source) \u{00B7} figures are history",
+            accessibilityIdentifier: "simstats_freshness_stale")
+    }
+
+    /// Copyable snapshot with C.17 freshness: age+source when
+    /// live; last-update date + history label (no live claim)
+    /// when stale. Extends, never replaces, formatSnapshot.
+    static func formatSnapshotWithFreshness(
+        snapshot: SimTelemetrySnapshot,
+        regionName: String?,
+        nowMs: Int64,
+        lastUpdateText: String?
+    ) -> String {
+        let plan = simStatsFreshnessPlan(
+            snapshot: snapshot, nowMs: nowMs,
+            lastUpdateText: lastUpdateText)
+        let base = snapshot.formatSnapshot(
+            regionName: regionName, nowMs: nowMs)
+        return base + " | " + plan.statusLine
+    }
 
     // MARK: - Transactions
 
