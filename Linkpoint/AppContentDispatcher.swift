@@ -1211,11 +1211,11 @@ enum AppContentDispatcher {
                     joystickHorizontalMode: horizontalMode
                 )
             }
-            .background(
+            .background {
                 WorldHardwareKeyCaptureView(controller: inputController, captureOnly: false)
                     .frame(width: 0, height: 0)
                     .accessibilityHidden(true)
-            )
+            }
             .onAppear {
                 horizontalMode = MovementPreferences.horizontalMode()
             }

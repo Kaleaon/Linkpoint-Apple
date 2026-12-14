@@ -1238,7 +1238,7 @@ private struct LinkpointScreenSurfaceModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background(theme.scheme.background.color.ignoresSafeArea())
+            .background(theme.scheme.background.color, ignoresSafeAreaEdges: .all)
             .foregroundStyle(theme.scheme.onSurface.color)
             .tint(theme.scheme.primary.color)
             .preferredColorScheme(theme.extra.isLight ? .light : .dark)
@@ -1267,14 +1267,11 @@ private struct LinkpointCardSurfaceModifier: ViewModifier {
         let radius = cornerRadius ?? theme.layout.cornerMedium
         content
             .foregroundStyle(theme.scheme.onSurface.color)
-            .background(
-                RoundedRectangle(cornerRadius: radius)
-                    .fill(theme.scheme.surface.color)
-            )
-            .overlay(
+            .background(theme.scheme.surface.color, in: RoundedRectangle(cornerRadius: radius))
+            .overlay {
                 RoundedRectangle(cornerRadius: radius)
                     .strokeBorder(theme.scheme.outlineVariant.color, lineWidth: theme.layout.borderWidth)
-            )
+            }
             .tint(theme.scheme.primary.color)
     }
 }

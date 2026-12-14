@@ -1926,10 +1926,10 @@ extension AccessibleControlsDefaults {
                     isSelected ? tint.opacity(0.15) : theme.scheme.surfaceVariant.color,
                     in: RoundedRectangle(cornerRadius: 10)
                 )
-                .overlay(
+                .overlay {
                     RoundedRectangle(cornerRadius: 10)
                         .stroke(isSelected ? tint : Color(.separator), lineWidth: isSelected ? 2 : 1)
-                )
+                }
                 .contentShape(RoundedRectangle(cornerRadius: 10))
             }
             .buttonStyle(.plain)
@@ -2066,7 +2066,9 @@ extension AccessibleControlsDefaults {
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .background(colors.containerColor.color, in: Capsule())
-            .overlay(Capsule().stroke(colors.borderColor.color, lineWidth: 1))
+            .overlay {
+                Capsule().stroke(colors.borderColor.color, lineWidth: 1)
+            }
             .accessibilityElement(children: .combine)
             .accessibilityLabel(semantics.label ?? label)
             .accessibilityValue(semantics.value)
