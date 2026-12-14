@@ -113,6 +113,9 @@ enum MacroScriptStore {
     /// This is what stops a settings value like `../../x` from
     /// escaping the account directory.
     static func sanitizedScriptName(_ raw: String) -> String {
+        if raw.trimmingCharacters(in: CharacterSet(charactersIn: ".")).isEmpty {
+            return "automation.macro"
+        }
         let cleaned = sanitize(raw)
         let stripped = cleaned.trimmingCharacters(in: CharacterSet(charactersIn: "."))
         return stripped.isEmpty ? "automation.macro" : cleaned

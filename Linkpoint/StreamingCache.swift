@@ -1399,9 +1399,12 @@ enum CacheDirectory {
         let caches = FileManager.default.urls(
             for: .cachesDirectory, in: .userDomainMask
         ).first!
-        var root = caches
-            .appendingPathComponent("LinkpointCache")
-            .appendingPathComponent(accountKey)
+        let baseDir = caches.appendingPathComponent("LinkpointCache", isDirectory: true)
+        let safeKey = sanitizeAccountKey(accountKey)
+        let candidate = baseDir.appendingPathComponent(safeKey, isDirectory: true)
+        var root = AccountFileStore.isContained(candidate, within: baseDir)
+            ? candidate
+            : baseDir.appendingPathComponent("anonymous", isDirectory: true)
         try? FileManager.default.createDirectory(
             at: root, withIntermediateDirectories: true
         )
@@ -1415,19 +1418,26 @@ enum CacheDirectory {
 
     /// The account key for a grid + avatar name: lowercased,
     /// spaces to underscores, anything outside [a-z0-9_.-]
-    /// dropped, capped at 64 characters. A grid key or name
-    /// that sanitises to nothing becomes "anonymous" — the
-    /// cache still works, it just shares the anonymous root.
+    /// replaced with `_`, capped at 64 characters. A grid key or
+    /// name that sanitises to nothing or only dots becomes
+    /// "anonymous" — the cache still works, it just shares the
+    /// anonymous root.
     static func accountKey(gridKey: String, name: String) -> String {
-        let raw = "\(gridKey):\(name)".lowercased()
-        var kept = raw.map { ch -> Character in
+        sanitizeAccountKey("\(gridKey):\(name)")
+    }
+
+    private static func sanitizeAccountKey(_ raw: String) -> String {
+        var kept = raw.lowercased().map { ch -> Character in
             if ch == " " { return "_" }
             if ch.isLetter || ch.isNumber || ch == "_" || ch == "-" || ch == "." { return ch }
             return "_"
         }
         if kept.count > 64 { kept = Array(kept.prefix(64)) }
         let key = String(kept).trimmingCharacters(in: CharacterSet(charactersIn: "_"))
-        return key.isEmpty ? "anonymous" : key
+        if key.trimmingCharacters(in: CharacterSet(charactersIn: ".")).isEmpty {
+            return "anonymous"
+        }
+        return key
     }
 
     /// Free bytes on the volume holding the Caches directory

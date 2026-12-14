@@ -108,7 +108,7 @@ struct InventoryTexturePreviewView: View {
                         }
                     }
                     if loading {
-                        ProgressView("Decoding J2K texture…")
+                        AccessibleLoadingStateView("Decoding J2K texture…")
                     } else if let error {
                         VStack(spacing: 8) {
                             Image(systemName: "exclamationmark.triangle")
@@ -298,10 +298,13 @@ struct NotecardEditorView: View {
         NavigationStack {
             VStack(spacing: 8) {
                 if mode.isCreate {
-                    TextField(L10n.Shell.Inventory.notecardTitle.key, text: $title)
-                        .textFieldStyle(.roundedBorder)
-                        .disabled(saving)
-                        .accessibilityIdentifier("notecard_editor_title_input")
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Inventory.notecardTitle.key,
+                        text: $title,
+                        accessibilityIdentifier: "notecard_editor_title_input"
+                    )
+                    .textFieldStyle(.roundedBorder)
+                    .disabled(saving)
                 }
                 TextEditor(text: $bodyText)
                     .frame(minHeight: 180)
@@ -383,6 +386,7 @@ struct InventoryUnpackStatusBanner: View {
                 case .working:
                     ProgressView()
                         .frame(width: 20, height: 20)
+                        .accessibilityHidden(true)
                 case .done:
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(.green)
