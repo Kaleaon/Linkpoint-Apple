@@ -1016,34 +1016,42 @@ private actor TileFetchMetricsRecorder {
 }
 
 private actor GatedTileFetcher {
-    private var continuations: [String: CheckedContinuation<Data, Error>] = [:]
+    // Continuations and cancellation are keyed by a per-fetch token, not the
+    // tile key: a key cancelled by pause/pan must be fetchable again on the
+    // next sync (cancellation is not negative-cached). cancelledKeys stays a
+    // historical record for assertions only.
+    private var continuations: [UUID: CheckedContinuation<Data, Error>] = [:]
+    private var cancelledTokens: Set<UUID> = []
     private(set) var cancelledKeys: Set<String> = []
 
     func fetch(_ url: URL) async throws -> Data {
         let key = url.absoluteString
+        let token = UUID()
         return try await withTaskCancellationHandler {
-            try await self.suspend(key: key)
+            try await self.suspend(key: key, token: token)
         } onCancel: {
             Task {
-                await self.cancel(key: key)
+                await self.cancel(key: key, token: token)
             }
         }
     }
 
-    private func suspend(key: String) async throws -> Data {
+    private func suspend(key: String, token: UUID) async throws -> Data {
         try await withCheckedThrowingContinuation { continuation in
-            if Task.isCancelled || cancelledKeys.contains(key) {
+            if Task.isCancelled || cancelledTokens.contains(token) {
+                cancelledTokens.insert(token)
                 cancelledKeys.insert(key)
                 continuation.resume(throwing: CancellationError())
             } else {
-                continuations[key] = continuation
+                continuations[token] = continuation
             }
         }
     }
 
-    private func cancel(key: String) {
+    private func cancel(key: String, token: UUID) {
+        cancelledTokens.insert(token)
         cancelledKeys.insert(key)
-        if let continuation = continuations.removeValue(forKey: key) {
+        if let continuation = continuations.removeValue(forKey: token) {
             continuation.resume(throwing: CancellationError())
         }
     }
