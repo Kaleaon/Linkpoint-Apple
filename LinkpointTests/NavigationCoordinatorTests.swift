@@ -492,17 +492,34 @@ final class NavigationCoordinatorTests: XCTestCase {
             destination: "Home", regionName: "Ahern", phase: .contacting, stepPercent: 50, attemptId: attemptId
         )
 
-        try? await Task.sleep(nanoseconds: 350_000_000)
+        // Longer than two 250ms poll intervals: a wrongly-running
+        // background loop would have refreshed by now.
+        try? await Task.sleep(nanoseconds: 600_000_000)
         XCTAssertEqual(driver.refreshCoreCalls, 0)
 
-        // Return to foreground: single 250ms polling task queries core and completes cleanly.
+        // Return to foreground: single 250ms polling task queries core
+        // and completes cleanly. Wait for the terminal phase with a
+        // deadline instead of a fixed sleep — a fixed 350ms window
+        // raced MainActor scheduling on loaded CI runners (Appetize
+        // 49625489210: refresh still 0, phase .initiating).
         driver.coreTeleportSession = TeleportSessionState(
             destination: "Home", regionName: "Ahern", phase: .completed, stepPercent: 100, attemptId: attemptId
         )
         coordinator.setForegroundActive(true)
-        try? await Task.sleep(nanoseconds: 350_000_000)
-        XCTAssertEqual(driver.refreshCoreCalls, 1)
+        let deadline = ContinuousClock.now + .seconds(10)
+        while coordinator.teleportSession?.phase != .completed,
+              ContinuousClock.now < deadline {
+            try? await Task.sleep(nanoseconds: 25_000_000)
+        }
+        XCTAssertGreaterThanOrEqual(driver.refreshCoreCalls, 1)
         XCTAssertEqual(coordinator.teleportSession?.phase, .completed)
+        XCTAssertEqual(driver.completedNotifications, 1)
+
+        // Single loop: terminal phase stops polling, so the refresh
+        // count is stable across further poll intervals.
+        let settledRefreshCalls = driver.refreshCoreCalls
+        try? await Task.sleep(nanoseconds: 600_000_000)
+        XCTAssertEqual(driver.refreshCoreCalls, settledRefreshCalls)
         XCTAssertEqual(driver.completedNotifications, 1)
     }
 

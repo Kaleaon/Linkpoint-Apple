@@ -466,7 +466,6 @@ enum HttpResponseCapPolicy {
     }
 }
 
-
 /// Delegate collector behind `URLSession.boundedData`.
 ///
 /// `URLSession.bytes(for:)` does not resume until body bytes
@@ -599,15 +598,13 @@ private final class BoundedDataDelegate: NSObject, URLSessionDataDelegate, @unch
                     maxResponseBytes: maxResponseBytes
                 )
             let httpResponse = taskResponse as? HTTPURLResponse
-            var declaredLength =
-                HttpResponseCapPolicy.declaredLength(
-                    expectedContentLength:
-                        taskResponse.expectedContentLength,
-                    contentLengthHeader: httpResponse?
-                        .value(forHTTPHeaderField: "Content-Length"),
-                    contentEncodingHeader: httpResponse?
-                        .value(forHTTPHeaderField: "Content-Encoding")
-                )
+            var declaredLength = HttpResponseCapPolicy.declaredLength(
+                expectedContentLength: taskResponse.expectedContentLength,
+                contentLengthHeader: httpResponse?
+                    .value(forHTTPHeaderField: "Content-Length"),
+                contentEncodingHeader: httpResponse?
+                    .value(forHTTPHeaderField: "Content-Encoding")
+            )
             if declaredLength < 0 {
                 // Identity-encoded only, as in the header
                 // fallback: a compressed expected count is
