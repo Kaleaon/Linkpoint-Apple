@@ -527,7 +527,7 @@ final class WorldToolsAndMuteListTests: XCTestCase {
     @MainActor
     func testSocialChatStoreMuteListAndAssetBlacklistLifecycle() async {
         let store = SocialChatStore()
-        store.bindSession(gridKey: "sl", name: "Test Resident", agentId: UUID())
+        store.bindSession(gridKey: "sl", name: "Test Resident", agentId: UUID().uuidString)
 
         // Capability disabled -> honest pending status and no mutation.
         store.applyMuteCapabilities(.none)
