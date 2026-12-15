@@ -116,7 +116,7 @@ struct AccessibilitySettingsView: View {
                     }
                 }
                 .accessibilityLabel(L10n.Shell.Accessibility.textSize.key)
-                Text("System follows this device's Dynamic Type. Large and Extra Large apply an app text multiplier on top of it — body text 16 pt renders at \(effectiveSize(base: 16)) pt at your pick.")
+                Text(AppLocalization.string("accessibility.text_size_note", locale: locale, placeholders: ["size": "\(effectiveSize(base: 16))"]))
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             } header: {
@@ -175,7 +175,7 @@ struct AccessibilitySettingsView: View {
             }
 
             Section {
-                Text("Active preset “\(cameraDirectorStore.cameraPresetSettings.activePreset().name)” — field of view \(String(format: "%.1f", activeFovDegrees))°.")
+                Text(AppLocalization.string("accessibility.active_preset_fov", locale: locale, placeholders: ["preset": cameraDirectorStore.cameraPresetSettings.activePreset().name, "fov": String(format: "%.1f", activeFovDegrees)]))
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                 AccessibleSwitchRow(

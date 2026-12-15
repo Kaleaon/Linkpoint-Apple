@@ -469,7 +469,7 @@ final class AppLocalizationTests: XCTestCase {
         }
         let textTotal = allUIResult.localized + hardcodedText
         let textCoverage = textTotal == 0 ? 1.0 : Double(allUIResult.localized) / Double(textTotal)
-        let maxAllowedHardcodedTextLiterals = 35
+        let maxAllowedHardcodedTextLiterals = 0
 
         XCTAssertGreaterThanOrEqual(
             textCoverage,

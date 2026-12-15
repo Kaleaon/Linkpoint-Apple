@@ -44,6 +44,7 @@ import SwiftUI
 /// next light sync re-selects the ≤ 2 winners. Level 1 enables
 /// the sun's 4-split shadow map and its row says so.
 struct SpotShadowView: View {
+    @Environment(\.locale) private var locale
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
 
     var body: some View {
@@ -64,7 +65,7 @@ struct SpotShadowView: View {
                     .accessibilityAddTraits(.isHeader)
             } footer: {
                 if let options = renderingSettingsStore.sunShadowOptions {
-                    Text("Sun shadows \(renderingSettingsStore.sunShadowsActive ? "on" : "off") — 4-split map \(options.mapSize)×\(options.mapSize), fractions \(options.splitFractions.map { String(format: "%.3f", $0) }.joined(separator: ", ")). The environment dome (sky / water / clouds / stars) never casts or receives.")
+                    Text(AppLocalization.string("spot_shadow.sun_shadow_map_note", locale: locale, placeholders: ["state": AppLocalization.string(renderingSettingsStore.sunShadowsActive ? "shell.common.on_title" : "shell.common.off_title", locale: locale), "size": "\(options.mapSize)", "fractions": options.splitFractions.map { String(format: "%.3f", $0) }.joined(separator: ", ")]))
                         .linkpointFont(.footnote)
                 } else {
                     Text(L10n.Shell.SpotShadow.sunShadowsApplyAtThe.key)
@@ -111,6 +112,7 @@ struct ShadowDetailPicker: View {
 /// Shared spot-shadow winner readout used by both `SpotShadowView`
 /// and `GraphicsSettingsView`.
 struct SpotShadowMapsStatusView: View {
+    @Environment(\.locale) private var locale
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
 
     var body: some View {
@@ -118,7 +120,7 @@ struct SpotShadowMapsStatusView: View {
             Text(LocalizedStringKey("shell.spot_shadow.spot_shadow_maps_in_use"))
                 .linkpointFont(.headline)
                 .linkpointHeading(.h3)
-            Text("\(renderingSettingsStore.spotShadowWinners.count) of \(maxSpotShadows) — up to 2 spot lights cast shadows when shadow detail is 2 or higher. Spot shadows will take effect once the 3D view is active.")
+            Text(AppLocalization.string("spot_shadow.maps_in_use_note", locale: locale, placeholders: ["count": "\(renderingSettingsStore.spotShadowWinners.count)", "max": "\(maxSpotShadows)"]))
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
             Text(LocalizedStringKey("shell.spot_shadow.slot_changes_snap_the_viewer"))

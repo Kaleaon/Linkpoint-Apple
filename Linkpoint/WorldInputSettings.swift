@@ -453,7 +453,7 @@ struct WorldInputSettingsView: View {
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L10n.Shell.Controls.visualControllerMapping.key)
-                    Text("\(config.matchingGamepadPreset()?.label ?? "Custom") Gamepad · Jump \(config.boundButton(for: .jumpFlyUp)?.displayLabel ?? "Unbound") · Fly \(config.boundButton(for: .toggleFly)?.displayLabel ?? "Unbound")")
+                    Text(AppLocalization.string("controls.gamepad_summary", locale: locale, placeholders: ["preset": config.matchingGamepadPreset()?.label ?? AppLocalization.string("controls.custom_preset", locale: locale), "jump": config.boundButton(for: .jumpFlyUp)?.displayLabel ?? AppLocalization.string("shell.gamepad.unbound", locale: locale), "fly": config.boundButton(for: .toggleFly)?.displayLabel ?? AppLocalization.string("shell.gamepad.unbound", locale: locale)]))
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }

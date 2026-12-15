@@ -1,6 +1,29 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "accessibility.active_preset_fov": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active preset “{preset}” — field of view {fov}°."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Préréglage actif « {preset} » — champ de vision {fov}°."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アクティブなプリセット「{preset}」— 視野 {fov}°。"
+          }
+        }
+      }
+    },
     "accessibility.legacy_remap_footer": {
       "localizations": {
         "en": {
@@ -19,6 +42,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "ハードウェアキーボードとコントローラーのリアルタイム再割り当ては「設定 → 操作」で利用できます。この従来のアクセシビリティ割り当て表は引き続きアカウントごとの長押し／切替設定を保存します。"
+          }
+        }
+      }
+    },
+    "accessibility.text_size_note": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System follows this device's Dynamic Type. Large and Extra Large apply an app text multiplier on top of it — body text 16 pt renders at {size} pt at your pick."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Système suit le Dynamic Type de cet appareil. Grand et Très grand appliquent un multiplicateur de texte d'app par-dessus — le texte du corps de 16 pt s'affiche à {size} pt selon votre choix."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "システムはこのデバイスの Dynamic Type に従います。大と特大はその上にアプリのテキスト倍率を適用します — 本文 16 pt は選択により {size} pt で表示されます。"
           }
         }
       }
@@ -4051,6 +4097,52 @@
         }
       }
     },
+    "controls.custom_preset": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personnalisé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カスタム"
+          }
+        }
+      }
+    },
+    "controls.gamepad_summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{preset} Gamepad · Jump {jump} · Fly {fly}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manette {preset} · Saut {jump} · Vol {fly}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{preset} ゲームパッド · ジャンプ {jump} · フライ {fly}"
+          }
+        }
+      }
+    },
     "dev.active_world_hud": {
       "localizations": {
         "en": {
@@ -4445,6 +4537,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "キーフレーム {index} ({time})"
+          }
+        }
+      }
+    },
+    "director.keyframe_index": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "K{index}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "K{index}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "K{index}"
           }
         }
       }
@@ -6519,6 +6634,29 @@
         }
       }
     },
+    "graphics.battery_saver_suffix": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " · Battery Saver (30 FPS)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " · Économie de batterie (30 FPS)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " · バッテリーセーバー（30 FPS）"
+          }
+        }
+      }
+    },
     "graphics.presets.saved_count": {
       "extractionState": "manual",
       "localizations": {
@@ -6538,6 +6676,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存済みグラフィックプリセット ({count}/{max})"
+          }
+        }
+      }
+    },
+    "graphics.render_shadow_detail_note": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The viewer's RenderShadowDetail — 0 None, 1 Sun/Moon, 2 Sun/Moon + Projectors. Sun shadows {state} — 4-split map {size}×{size}, fractions {fractions}. The environment dome (sky / water / clouds / stars) never casts or receives."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le RenderShadowDetail du viewer — 0 Aucun, 1 Soleil/Lune, 2 Soleil/Lune + Projecteurs. Ombres du soleil {state} — carte en 4 parties {size}×{size}, fractions {fractions}. Le dôme d'environnement (ciel / eau / nuages / étoiles) ne projette ni ne reçoit jamais."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ビューワーの RenderShadowDetail — 0 なし、1 太陽/月、2 太陽/月 + プロジェクター。太陽の影 {state} — 4 分割マップ {size}×{size}、割合 {fractions}。環境ドーム（空 / 水 / 雲 / 星）は影を落とすことも受けることもありません。"
+          }
+        }
+      }
+    },
+    "graphics.summary_line": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{status} · {distance}m draw · {objects} objs · {lod} LOD{battery}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{status} · dessin {distance} m · {objects} objets · LOD {lod}{battery}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{status} · 描画 {distance}m · オブジェクト {objects} · LOD {lod}{battery}"
           }
         }
       }
@@ -12616,6 +12800,29 @@
         }
       }
     },
+    "motion.honest_line_note": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{honest} The five rows show the shipped defaults as display values only — nothing here is saved, and no settings file is written. Capability `{capability}`: {state}."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{honest} Les cinq lignes montrent les valeurs par défaut livrées à titre d'affichage uniquement — rien ici n'est enregistré, et aucun fichier de réglages n'est écrit. Capacité `{capability}` : {state}."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{honest} 5 行は出荷時のデフォルトを表示値としてのみ示します — ここでは何も保存されず、設定ファイルも書き込まれません。機能 `{capability}`：{state}。"
+          }
+        }
+      }
+    },
     "motion.tick_state_value": {
       "extractionState": "manual",
       "localizations": {
@@ -15137,6 +15344,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "権限"
+          }
+        }
+      }
+    },
+    "parcel.playback_status": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playback Status"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "État de lecture"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再生ステータス"
           }
         }
       }
@@ -57673,6 +57903,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "マイク"
+          }
+        }
+      }
+    },
+    "spot_shadow.maps_in_use_note": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{count} of {max} — up to 2 spot lights cast shadows when shadow detail is 2 or higher. Spot shadows will take effect once the 3D view is active."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{count} sur {max} — jusqu'à 2 lumières spot projettent des ombres lorsque le détail des ombres est de 2 ou plus. Les ombres spot prendront effet dès que la vue 3D sera active."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{count} / {max} — シャドウ詳細が 2 以上の場合、最大 2 つのスポットライトが影を落とします。スポットシャドウは 3D ビューが有効になると適用されます。"
+          }
+        }
+      }
+    },
+    "spot_shadow.sun_shadow_map_note": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sun shadows {state} — 4-split map {size}×{size}, fractions {fractions}. The environment dome (sky / water / clouds / stars) never casts or receives."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ombres du soleil {state} — carte en 4 parties {size}×{size}, fractions {fractions}. Le dôme d'environnement (ciel / eau / nuages / étoiles) ne projette ni ne reçoit jamais."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "太陽の影 {state} — 4 分割マップ {size}×{size}、割合 {fractions}。環境ドーム（空 / 水 / 雲 / 星）は影を落とすことも受けることもありません。"
           }
         }
       }

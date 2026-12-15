@@ -190,7 +190,7 @@ struct DirectorView: View {
                                 cameraDirectorStore.directorScrub(to: kf.timeSeconds)
                             } label: {
                                 VStack {
-                                    Text("K\(track.keyframes.firstIndex(where: { $0.id == kf.id }) ?? 0)")
+                                    Text(AppLocalization.string("director.keyframe_index", locale: locale, placeholders: ["index": "\(track.keyframes.firstIndex(where: { $0.id == kf.id }) ?? 0)"]))
                                         .linkpointFont(.headline)
                                     Text(formatTime(kf.timeSeconds))
                                         .linkpointFont(.caption)

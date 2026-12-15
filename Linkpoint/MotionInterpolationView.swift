@@ -64,7 +64,7 @@ struct MotionInterpolationView: View {
                 Text(LocalizedStringKey("shell.motion.motion_smoothing"))
                     .accessibilityAddTraits(.isHeader)
             } footer: {
-                Text("\(MotionInterpolation.m2HonestLine) The five rows show the shipped defaults as display values only — nothing here is saved, and no settings file is written. Capability `\(MotionInterpolation.capabilityKey)`: \(renderingSettingsStore.motionInterpolationAvailable ? "available" : "not available").")
+                Text(AppLocalization.string("motion.honest_line_note", locale: locale, placeholders: ["honest": MotionInterpolation.m2HonestLine, "capability": MotionInterpolation.capabilityKey, "state": AppLocalization.string(renderingSettingsStore.motionInterpolationAvailable ? "common.available" : "common.unavailable", locale: locale)]))
                     .linkpointFont(.footnote)
             }
             Section {

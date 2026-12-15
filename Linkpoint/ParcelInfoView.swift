@@ -498,7 +498,7 @@ struct ParcelInfoView: View {
     @ViewBuilder
     private func parcelStreamCoordinatorControlsSection() -> some View {
         HStack {
-            Text("Playback Status")
+            Text(LocalizedStringKey("parcel.playback_status"))
                 .foregroundStyle(.secondary)
             Spacer()
             Text(voiceStore.parcelAudioStreamState.statusLabel)

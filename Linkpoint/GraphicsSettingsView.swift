@@ -281,7 +281,7 @@ struct GraphicsSettingsView: View {
                 Text(L10n.Shell.Graphics.qualityAndSpeedLowTo.key)
                     .accessibilityAddTraits(.isHeader)
             } footer: {
-                Text("\(statusLabel) · \(Int(prefs.drawDistanceMeters))m draw · \(prefs.maxDrawnObjects) objs · \(String(format: "%.2fx", prefs.lodFactor)) LOD\(prefs.batterySaverEnabled ? " · Battery Saver (30 FPS)" : "")")
+                Text(AppLocalization.string("graphics.summary_line", locale: locale, placeholders: ["status": statusLabel, "distance": "\(Int(prefs.drawDistanceMeters))", "objects": "\(prefs.maxDrawnObjects)", "lod": String(format: "%.2fx", prefs.lodFactor), "battery": prefs.batterySaverEnabled ? AppLocalization.string("graphics.battery_saver_suffix", locale: locale) : ""]))
                     .linkpointFont(.footnote)
             }
 
@@ -552,7 +552,7 @@ struct GraphicsSettingsView: View {
                     .accessibilityAddTraits(.isHeader)
             } footer: {
                 if let options = renderingSettingsStore.sunShadowOptions {
-                    Text("The viewer's RenderShadowDetail — 0 None, 1 Sun/Moon, 2 Sun/Moon + Projectors. Sun shadows \(renderingSettingsStore.sunShadowsActive ? "on" : "off") — 4-split map \(options.mapSize)×\(options.mapSize), fractions \(options.splitFractions.map { String(format: "%.3f", $0) }.joined(separator: ", ")). The environment dome (sky / water / clouds / stars) never casts or receives.")
+                    Text(AppLocalization.string("graphics.render_shadow_detail_note", locale: locale, placeholders: ["state": AppLocalization.string(renderingSettingsStore.sunShadowsActive ? "shell.common.on_title" : "shell.common.off_title", locale: locale), "size": "\(options.mapSize)", "fractions": options.splitFractions.map { String(format: "%.3f", $0) }.joined(separator: ", ")]))
                         .linkpointFont(.footnote)
                 } else {
                     Text(LocalizedStringKey("settings.graphics.shadow_detail_footer"))
@@ -775,7 +775,7 @@ struct GraphicsSettingsView: View {
     private var motionSmoothingRows: some View {
         MotionSmoothingControlRows()
         VStack(alignment: .leading, spacing: 4) {
-            Text("\(MotionInterpolation.m2HonestLine) The five rows show the shipped defaults as display values only — nothing here is saved, and no settings file is written. Capability `\(MotionInterpolation.capabilityKey)`: \(renderingSettingsStore.motionInterpolationAvailable ? "available" : "not available").")
+            Text(AppLocalization.string("motion.honest_line_note", locale: locale, placeholders: ["honest": MotionInterpolation.m2HonestLine, "capability": MotionInterpolation.capabilityKey, "state": AppLocalization.string(renderingSettingsStore.motionInterpolationAvailable ? "common.available" : "common.unavailable", locale: locale)]))
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
             Text(AppLocalization.string("motion.tick_state_value", locale: locale, placeholders: ["state": renderingSettingsStore.motionTickStateLabel]))
