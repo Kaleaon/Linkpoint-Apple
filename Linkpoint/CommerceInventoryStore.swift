@@ -1451,7 +1451,10 @@ final class CommerceInventoryStore {
             itemName: item.name,
             stepLabel: SafeUnpackPolicy.verifyingLabel(copied: copiedCount)
         )
-        var tracker = UnpackVerificationTracker(expectedCount: copiedCount)
+        var tracker = UnpackVerificationTracker(
+            expectedCount: copiedCount,
+            deadlineMs: unpackTiming.verifyDeadlineMs
+        )
         var verifyElapsedMs = 0
         var confirmedCount = 0
         while true {

@@ -371,7 +371,7 @@ struct GridWebStoreRegistry {
         var actions: [GridWebDataStorePolicy.Action] = []
         for key in knownGridKeys.sorted() where liveViewCount(forGridKey: key) == 0 {
             let identifier = GridWebDataStorePolicy.storeIdentifier(forGridKey: key)
-            if discoveredIdentifiers.contains(identifier), pendingDelete.contains(key) {
+            if discoveredIdentifiers.contains(identifier) {
                 pendingDelete.remove(key)
                 knownGridKeys.remove(key)
                 actions.append(.deleteStore(gridKey: key, identifier: identifier))

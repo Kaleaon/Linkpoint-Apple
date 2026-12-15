@@ -259,6 +259,7 @@ enum SafeUnpackPolicy {
 /// as Android's while loop does.
 struct UnpackVerificationTracker: Equatable {
     let expectedCount: Int
+    var deadlineMs: Int = SafeUnpackPolicy.verifyDeadlineMs
     private(set) var lastArrivalCount = 0
     private(set) var stableTicks = 0
 
@@ -270,7 +271,7 @@ struct UnpackVerificationTracker: Equatable {
 
     mutating func tick(elapsedMs: Int, arrived: Int) -> Decision {
         if arrived >= expectedCount { return .stop(confirmed: arrived) }
-        if elapsedMs >= SafeUnpackPolicy.verifyDeadlineMs {
+        if elapsedMs >= deadlineMs {
             return .stop(confirmed: arrived)
         }
         if arrived > 0 {

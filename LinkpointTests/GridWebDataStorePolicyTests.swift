@@ -190,7 +190,6 @@ final class GridWebDataStorePolicyTests: XCTestCase {
                                             knownGridKeys: ["agni", "osgrid"],
                                             legacyDefaultPurged: true)
         _ = registry.attach(viewID: "v1", gridKey: "osgrid")
-        _ = registry.deleteGrid("agni")
         _ = registry.deleteGrid("osgrid")
         let foreign = UUID()
         let actions = registry.reconcileOrphans(discoveredIdentifiers: [
