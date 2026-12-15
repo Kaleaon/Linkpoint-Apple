@@ -1651,10 +1651,10 @@ private struct SessionToolSheetDestinationView: View {
             ContactsView()
         case .parcelInfo:
             ParcelInfoView()
-        case .objects:
-            DockedObjectsPanelHost(showsDoneButton: true)
         case .areaSearch:
-            DockedAreaSearchPanelHost(showsDoneButton: true)
+            DockedAreaSearchPanelHost(showCloseButton: true)
+        case .objects:
+            DockedObjectsPanelHost(showCloseButton: true)
         case .blocked:
             MuteAndBlacklistView(initialTab: .muted, showsDoneButton: true)
         }

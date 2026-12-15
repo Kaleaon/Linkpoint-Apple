@@ -5944,6 +5944,28 @@
         }
       }
     },
+    "docked.creator_tools": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creator Tools"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outils de création"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "クリエイターツール"
+          }
+        }
+      }
+    },
     "docked.current_location_quick_actions": {
       "localizations": {
         "en": {
@@ -6006,6 +6028,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "現在のリージョン"
+          }
+        }
+      }
+    },
+    "docked.edit_materials": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Materials"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifier les matériaux"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マテリアルを編集"
           }
         }
       }
@@ -6120,6 +6164,50 @@
         }
       }
     },
+    "docked.local_eep_sky_preview": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local EEP Sky Preview"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aperçu local du ciel EEP"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ローカルEEP空プレビュー"
+          }
+        }
+      }
+    },
+    "docked.local_eep_sky_preview_footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applies a local sky lighting preview in this viewer. Saving environment changes to a parcel or region is not available in this build yet."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applique un aperçu local de l’éclairage du ciel dans ce visualiseur. L’enregistrement des modifications d’environnement sur une parcelle ou une région n’est pas encore disponible dans cette version."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このビューワー内でローカルの空ライティングプレビューを適用します。環境変更を区画やリージョンに保存する機能はこのビルドではまだ利用できません。"
+          }
+        }
+      }
+    },
     "docked.local_region.hint": {
       "localizations": {
         "en": {
@@ -6160,6 +6248,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "端末内ローカルリージョン"
+          }
+        }
+      }
+    },
+    "docked.material_editor_footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick any nearby object to open Build Studio for Legacy Texture and glTF PBR material editing."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sélectionnez un objet proche pour ouvrir Build Studio afin de modifier les textures classiques et les matériaux glTF PBR."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "近くのオブジェクトを選んでBuild Studioを開き、レガシーテクスチャおよびglTF PBRマテリアルを編集できます。"
           }
         }
       }
@@ -6626,6 +6736,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "住民プロフィール"
+          }
+        }
+      }
+    },
+    "docked.select_nearby_object": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select Nearby Object"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sélectionner un objet proche"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "近くのオブジェクトを選択"
           }
         }
       }
@@ -14814,6 +14946,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "SLへアップロード"
+          }
+        }
+      }
+    },
+    "omnifilter.mute_list_sync_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local message and object filter rules are active on this device. Server-synced mute-list management is not available in this build yet."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les règles locales de filtrage des messages et des objets sont actives sur cet appareil. La gestion de la liste des ignorés synchronisée avec le serveur n’est pas encore disponible dans cette version."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ローカルのメッセージおよびオブジェクトフィルタールールはこのデバイスで有効です。サーバー同期のミュートリスト管理はこのビルドではまだ利用できません。"
           }
         }
       }

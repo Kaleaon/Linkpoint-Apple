@@ -198,6 +198,57 @@ final class DockedPanelWiringAuditTests: XCTestCase {
         )
     }
 
+    func testMoreHubLiveRoutesAndUpgradedDockedCreatorHostsAreWired() throws {
+        let appSource = try readLinkpointFile("LinkpointApp.swift")
+        let hostSource = try readLinkpointFile("DockedPanelHostViews.swift")
+
+        // More Hub live tool sheet routing in SessionShellHost
+        XCTAssertTrue(
+            appSource.contains("DockedAreaSearchPanelHost(showCloseButton: true)"),
+            "SessionShellHost must route .areaSearch to DockedAreaSearchPanelHost"
+        )
+        XCTAssertTrue(
+            appSource.contains("DockedObjectsPanelHost(showCloseButton: true)"),
+            "SessionShellHost must route .objects to DockedObjectsPanelHost"
+        )
+        XCTAssertTrue(
+            appSource.contains("MuteAndBlacklistView(initialTab: .muted, showsDoneButton: true)"),
+            "SessionShellHost must route .blocked to MuteAndBlacklistView"
+        )
+
+        // Capability-gated ObjectInteractionSheetView
+        XCTAssertTrue(
+            hostSource.contains("commerceInventoryStore.canPreviewObjectPurchase"),
+            "ObjectInteractionSheetView must gate Purchase Preview via ObjectCommerceGateway"
+        )
+        XCTAssertTrue(
+            hostSource.contains("commerceInventoryStore.canMutateTaskInventory"),
+            "ObjectInteractionSheetView must gate Contents mutations via TaskInventoryGateway"
+        )
+
+        // Upgraded DockedPhotoToolsPanelHost & DockedMaterialEditorPanelHost
+        XCTAssertTrue(
+            hostSource.contains("CameraView()"),
+            "DockedPhotoToolsPanelHost must launch CameraView"
+        )
+        XCTAssertTrue(
+            hostSource.contains("DirectorView()"),
+            "DockedPhotoToolsPanelHost must launch DirectorView"
+        )
+        XCTAssertTrue(
+            hostSource.contains("renderingSettingsStore.applyEepLocalPreview("),
+            "DockedPhotoToolsPanelHost must drive local EEP preview via RenderingSettingsStore.applyEepLocalPreview"
+        )
+        XCTAssertTrue(
+            hostSource.contains("SnapshotPreviewSheetView("),
+            "DockedPhotoToolsPanelHost must launch SnapshotPreviewSheetView"
+        )
+        XCTAssertTrue(
+            hostSource.contains("BuildStudioSheetView(target: target)"),
+            "DockedMaterialEditorPanelHost must launch BuildStudioSheetView for nearby objects"
+        )
+    }
+
     func testViewportsConsolidatedOnWorldViewportHostView() throws {
         let appSource = try readLinkpointFile("LinkpointApp.swift")
         let dispatcherSource = try readLinkpointFile("AppContentDispatcher.swift")

@@ -382,7 +382,8 @@ enum MoreScreen: String, CaseIterable {
 
     /// iOS routing table for every `MoreScreen` destination:
     /// all 17 destinations route directly to live native SwiftUI
-    /// surfaces (including `areaSearch`, `objects`, and `blocked`).
+    /// surfaces (including `areaSearch`, `objects`, and `blocked`),
+    /// with unlanded core verbs capability-gated inside each host.
     var route: MoreScreenRoute {
         switch self {
         case .inventory: return .inventory

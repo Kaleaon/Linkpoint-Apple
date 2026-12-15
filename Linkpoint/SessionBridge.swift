@@ -605,7 +605,10 @@ final class SessionBridge {
         streamingGateway: (any AssetStreamingGateway)? = nil,
         directoryGateway: (any DirectorySearchGateway)? = nil,
         parcelAdminGateway: (any ParcelAdminGateway)? = nil,
-        residentProfileGateway: (any ResidentProfileGateway)? = nil
+        residentProfileGateway: (any ResidentProfileGateway)? = nil,
+        objectPropertiesGateway: any ObjectPropertiesGateway = PendingBaseObjectPropertiesGateway(),
+        objectCommerceGateway: any ObjectCommerceGateway = PendingBaseObjectCommerceGateway(),
+        taskInventoryGateway: any TaskInventoryGateway = PendingBaseTaskInventoryGateway()
     ) {
         installDiagnosticsCrashHandlers()
         let sessionBox = SessionBox()
@@ -615,7 +618,11 @@ final class SessionBridge {
 
         let lifecycle = SessionLifecycleStore()
         let teleport = TeleportStore()
-        let commerce = CommerceInventoryStore()
+        let commerce = CommerceInventoryStore(
+            objectPropertiesGateway: objectPropertiesGateway,
+            objectCommerceGateway: objectCommerceGateway,
+            taskInventoryGateway: taskInventoryGateway
+        )
         let social = SocialChatStore()
         let camera = CameraDirectorStore()
 

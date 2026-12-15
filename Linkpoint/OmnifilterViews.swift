@@ -37,6 +37,7 @@ import SwiftUI
 /// placeholder pattern as Camera and Text Mode.
 struct OmnifilterSettingsView: View {
     var embeddedInNavigationStack: Bool = false
+    var showMuteListSyncNote: Bool = false
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
@@ -84,6 +85,20 @@ struct OmnifilterSettingsView: View {
 
     private var content: some View {
         VStack(spacing: 0) {
+            if showMuteListSyncNote {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "info.circle")
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    Text(LocalizedStringKey("omnifilter.mute_list_sync_note"))
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .accessibilityIdentifier("omnifilter_mute_list_sync_note")
+            }
             Picker(L10n.Shell.Omnifilter.section.key, selection: $tab) {
                 ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
@@ -99,12 +114,13 @@ struct OmnifilterSettingsView: View {
         }
         .linkpointFormSurface()
         .linkpointFont(.body)
-        .navigationTitle("Message Rules")
+        .navigationTitle(showMuteListSyncNote ? "Blocked & Message Rules" : "Message Rules")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if !embeddedInNavigationStack {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(L10n.Common.close.key) { dismiss() }
+                        .frame(minHeight: 44)
                 }
             }
         }
