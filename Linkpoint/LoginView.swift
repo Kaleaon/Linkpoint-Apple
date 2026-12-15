@@ -564,7 +564,7 @@ struct LoginView: View {
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .disabled(working)
                     .accessibilityLabel(Text(L10n.Login.deleteCustomGrid.key))
-                    .accessibilityHint("Removes this saved custom grid from the grid picker.")
+                    .accessibilityHint(AppLocalization.string(.loginDeleteCustomGridHint, locale: locale))
                     .accessibilityIdentifier("login_delete_custom_grid")
                 }
             }
