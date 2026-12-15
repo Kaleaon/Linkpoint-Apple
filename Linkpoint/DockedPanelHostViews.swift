@@ -29,36 +29,33 @@ struct DockedClientAoPanelHost: View {
 
 // MARK: - Resident Profile (`profile`)
 
-/// Docked host for `ResidentProfileView`. Shows the active
-/// `socialChatStore.residentProfileTarget` when set, otherwise the signed-in
-/// resident's own profile.
+/// Docked host for `ResidentProfileSheet`. Shows the active
+/// `socialChatStore.profileTarget` when set, otherwise the signed-in
+/// resident's own profile target.
 struct DockedResidentProfilePanelHost: View {
     let session: ConnectedSession
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
 
-    private var resolvedProfile: ResidentProfile? {
-        if let active = socialChatStore.residentProfileTarget {
+    private var resolvedTarget: ResidentProfileTarget? {
+        if let active = socialChatStore.profileTarget {
             return active
         }
         if let selfId = lifecycleStore.selfId {
-            return socialChatStore.resolvedResidentProfile(
+            return ResidentProfileTarget(
                 id: selfId,
-                fallbackName: lifecycleStore.signedInDisplayName ?? session.displayName
+                name: lifecycleStore.signedInDisplayName ?? session.displayName
             )
         }
         if let parsed = UUID(uuidString: session.agentId) {
-            return socialChatStore.resolvedResidentProfile(
-                id: parsed,
-                fallbackName: session.displayName
-            )
+            return ResidentProfileTarget(id: parsed, name: session.displayName)
         }
         return nil
     }
 
     var body: some View {
-        if let profile = resolvedProfile {
-            ResidentProfileView(profile: profile)
+        if let target = resolvedTarget {
+            ResidentProfileSheet(target: target)
         } else {
             NavigationStack {
                 List {
@@ -159,7 +156,7 @@ struct DockedTeleportPanelHost: View {
     let session: ConnectedSession
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
-    @EnvironmentObject private var navigationCoordinator: NavigationCoordinator
+    @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @State private var statusMessage: String?
 
     var body: some View {

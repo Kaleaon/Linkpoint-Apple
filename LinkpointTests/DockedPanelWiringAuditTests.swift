@@ -165,7 +165,7 @@ final class DockedPanelWiringAuditTests: XCTestCase {
             "MessagesPanelView.swift",
             "LocalChatView.swift",
             "FriendsView.swift",
-            "ResidentProfileSheet.swift",
+            "ResidentProfileView.swift",
         ]
         for fileName in retiredFiles {
             XCTAssertFalse(
@@ -216,8 +216,8 @@ final class DockedPanelWiringAuditTests: XCTestCase {
         XCTAssertTrue(notifSource.contains("NotificationsConnectionSettingsPolicy.drawerGearVisible"))
         XCTAssertTrue(notifSource.contains("NotificationsConnectionSettingsPolicy.drawerGearIdentifier"))
 
-        XCTAssertTrue(storeSource.contains("var residentProfileTarget: ResidentProfile?"))
-        XCTAssertFalse(storeSource.contains("var profileTarget: ResidentProfileTarget?"))
+        XCTAssertTrue(storeSource.contains("var profileTarget: ResidentProfileTarget?"))
+        XCTAssertFalse(storeSource.contains("var residentProfileTarget: ResidentProfile?"))
     }
 
     func testDeadConnectedViewRemovedAndRoutingPreserved() throws {
@@ -234,6 +234,56 @@ final class DockedPanelWiringAuditTests: XCTestCase {
             appSource.contains("SessionShellHost("),
             "ContentView.connectedShell(for:) must preserve SessionShellHost routing"
         )
+    }
+
+    func testDuplicateFriendsAndProfileViewsStayRemovedAndUnified() throws {
+        let fm = FileManager.default
+        let root = repoRoot()
+        XCTAssertFalse(
+            fm.fileExists(atPath: root.appendingPathComponent("Linkpoint/FriendsView.swift").path),
+            "Duplicate FriendsView.swift must be removed"
+        )
+        XCTAssertFalse(
+            fm.fileExists(atPath: root.appendingPathComponent("Linkpoint/ResidentProfileView.swift").path),
+            "Duplicate ResidentProfileView.swift must be removed"
+        )
+
+        let pbxproj = try String(
+            contentsOf: root.appendingPathComponent("Linkpoint/Linkpoint.xcodeproj/project.pbxproj"),
+            encoding: .utf8
+        )
+        XCTAssertFalse(pbxproj.contains("FriendsView.swift"), "project.pbxproj must not reference FriendsView.swift")
+        XCTAssertFalse(pbxproj.contains("ResidentProfileView.swift"), "project.pbxproj must not reference ResidentProfileView.swift")
+
+        let packageSwift = try String(
+            contentsOf: root.appendingPathComponent("Package.swift"),
+            encoding: .utf8
+        )
+        XCTAssertFalse(packageSwift.contains("FriendsView.swift"), "Package.swift must not reference FriendsView.swift")
+        XCTAssertFalse(packageSwift.contains("ResidentProfileView.swift"), "Package.swift must not reference ResidentProfileView.swift")
+
+        let appSource = try readLinkpointFile("LinkpointApp.swift")
+        XCTAssertFalse(appSource.contains("FriendsView("), "LinkpointApp.swift must not mount deleted FriendsView")
+        XCTAssertFalse(appSource.contains("ResidentProfileView("), "LinkpointApp.swift must not mount deleted ResidentProfileView")
+        XCTAssertEqual(
+            appSource.components(separatedBy: "ResidentProfileSheet(target:").count - 1,
+            1,
+            "SessionShellContainer in LinkpointApp.swift must be the sole modal ResidentProfileSheet host"
+        )
+
+        let dispatcherSource = try readLinkpointFile("AppContentDispatcher.swift")
+        XCTAssertFalse(
+            dispatcherSource.contains("ResidentProfileSheet("),
+            "AppContentDispatcher.swift must not duplicate the ResidentProfileSheet modal sheet"
+        )
+
+        let storeSource = try readLinkpointFile("SocialChatStore.swift")
+        XCTAssertFalse(storeSource.contains("friendEntries"), "SocialChatStore.swift must not keep duplicate friendEntries")
+        XCTAssertFalse(storeSource.contains("nearbyAvatars"), "SocialChatStore.swift must not keep duplicate nearbyAvatars")
+        XCTAssertFalse(storeSource.contains("residentProfileTarget"), "SocialChatStore.swift must not keep duplicate residentProfileTarget")
+        XCTAssertFalse(storeSource.contains("openResidentProfile("), "SocialChatStore.swift must not keep duplicate openResidentProfile")
+        XCTAssertFalse(storeSource.contains("dismissResidentProfile("), "SocialChatStore.swift must not keep duplicate dismissResidentProfile")
+        XCTAssertFalse(storeSource.contains("openImConversation("), "SocialChatStore.swift must not keep duplicate openImConversation")
     }
 
     func testDeadSettingsHubAndDuplicateSheetEnumsRemoved() throws {

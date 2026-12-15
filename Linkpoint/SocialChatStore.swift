@@ -23,6 +23,8 @@ final class SocialChatStore {
     private(set) var groupChatEntries: [GroupChatEntry] = []
     private(set) var groupTarget: GroupTarget?
     private(set) var groupSnoozes: [UUID: Int64] = [:]
+    private(set) var resolvedGroupNames: [UUID: String] = [:]
+    var pendingPaidOfferConfirmation: PendingOfferRow?
 
     // MARK: - Chat Modernisation (mirror cycle 139)
 
@@ -30,6 +32,7 @@ final class SocialChatStore {
     private(set) var friendsList: [FriendRow] = []
     private(set) var nearbyResidents: [NearbyResidentRow] = []
     private(set) var imTarget: ImTarget?
+    private(set) var profileTarget: ResidentProfileTarget?
     private(set) var detachedImPartners: Set<UUID> = []
     private(set) var mentionCandidateNames: [String] = []
 
@@ -48,10 +51,7 @@ final class SocialChatStore {
 
     // MARK: - Layer A Social Suite & Notification Center
 
-    private(set) var friendEntries: [FriendEntry] = []
-    private(set) var nearbyAvatars: [NearbyResidentEntry] = []
     private(set) var typingPeers: Set<String> = []
-    var residentProfileTarget: ResidentProfile?
     var imTargetPartner: (id: UUID, name: String)?
     private(set) var notifications: [NotificationRecord] = []
     private(set) var notificationDoNotDisturb: Bool = false
@@ -209,6 +209,11 @@ final class SocialChatStore {
 
     func applyGroupMemberships(_ rows: [GroupMembership]) {
         groupMemberships = rows
+        for row in rows {
+            if let clean = GroupInviteNameResolver.sanitizedGroupName(row.name) {
+                resolvedGroupNames[row.id] = clean
+            }
+        }
     }
 
     func applyGroupChatSessions(_ rows: [GroupChatSessionRow]) {
@@ -217,6 +222,11 @@ final class SocialChatStore {
 
     func applyGroupNotices(_ rows: [GroupNoticeRow]) {
         groupNotices = rows
+        for notice in rows where resolvedGroupNames[notice.groupId] == nil {
+            if let clean = GroupInviteNameResolver.sanitizedGroupName(notice.groupName) {
+                resolvedGroupNames[notice.groupId] = clean
+            }
+        }
     }
 
     func applyGroupChatInvites(_ rows: [GroupChatInviteRow]) {
@@ -238,6 +248,10 @@ final class SocialChatStore {
         }
         pendingTeleportRequests = remainingRequests
         pendingOffers = filteredCore + remainingRequests
+        if let pending = pendingPaidOfferConfirmation,
+           !pendingOffers.contains(where: { $0.id == pending.id }) {
+            pendingPaidOfferConfirmation = nil
+        }
     }
 
     func applyLocalChatEntries(_ rows: [LocalChatEntry]) {
@@ -269,18 +283,6 @@ final class SocialChatStore {
         rebuildMentionCandidates()
     }
 
-    func applyNearbyAvatars(_ rows: [NearbyResidentEntry]) {
-        nearbyAvatars = PeopleListHelper.sortedNearby(rows)
-        nearbyAvatarNames = nearbyAvatars.map(\.name).filter { !$0.isEmpty }
-        rebuildMentionCandidates()
-    }
-
-    func applyFriendsList(_ rows: [FriendEntry]) {
-        friendEntries = PeopleListHelper.sortedFriends(rows)
-        friendNames = friendEntries.map(\.name).filter { !$0.isEmpty }
-        rebuildMentionCandidates()
-    }
-
     func applyNearbyAvatarNames(_ names: [String]) {
         nearbyAvatarNames = names
         rebuildMentionCandidates()
@@ -294,6 +296,7 @@ final class SocialChatStore {
     func applyFriends(_ rows: [FriendRow]) {
         let sorted = FriendsDirectory.sortFriends(rows)
         friendsList = sorted
+        friendNames = sorted.map(\.name).filter { !$0.isEmpty }
         let friendIds = Set(sorted.map(\.id))
         if !nearbyResidents.isEmpty {
             let updatedNearby = nearbyResidents.map { resident in
@@ -306,6 +309,7 @@ final class SocialChatStore {
             }
             nearbyResidents = FriendsDirectory.sortNearby(updatedNearby)
         }
+        rebuildMentionCandidates()
     }
 
     func applyNearbyResidents(_ rows: [NearbyResidentRow]) {
@@ -319,6 +323,8 @@ final class SocialChatStore {
             )
         }
         nearbyResidents = FriendsDirectory.sortNearby(tagged)
+        nearbyAvatarNames = nearbyResidents.map(\.name).filter { !$0.isEmpty }
+        rebuildMentionCandidates()
     }
 
     #if canImport(UIKit)
@@ -377,11 +383,11 @@ final class SocialChatStore {
     private func rebuildMentionCandidates() {
         var extraNames = groupChatEntries.map(\.fromName)
             + localChatEntries.filter { $0.kind != .system }.map(\.fromName)
-        if friendEntries.isEmpty { extraNames += friendNames }
-        if nearbyAvatars.isEmpty { extraNames += nearbyAvatarNames }
+        if friendsList.isEmpty { extraNames += friendNames }
+        if nearbyResidents.isEmpty { extraNames += nearbyAvatarNames }
         mentionCandidateNames = PeopleListHelper.mentionCandidates(
-            friends: friendEntries,
-            nearby: nearbyAvatars,
+            friends: friendsList,
+            nearby: nearbyResidents,
             extraNames: extraNames,
             excluding: signedInDisplayName
         )
@@ -422,6 +428,8 @@ final class SocialChatStore {
         groupNotices = []
         groupChatInvites = []
         pendingOffers = []
+        pendingPaidOfferConfirmation = nil
+        resolvedGroupNames = [:]
         pendingTeleportRequests = []
         groupChatEntries = []
         groupTarget = nil
@@ -429,13 +437,13 @@ final class SocialChatStore {
         friendsList = []
         nearbyResidents = []
         imTarget = nil
+        residentProfileFetchTask?.cancel()
+        residentProfileFetchTask = nil
+        profileTarget = nil
         detachedImPartners = []
         nearbyAvatarNames = []
         friendNames = []
-        friendEntries = []
-        nearbyAvatars = []
         typingPeers = []
-        residentProfileTarget = nil
         imTargetPartner = nil
         groupUnreadCounts = [:]
         lastAutoReplyChatId = Int64.min
@@ -471,7 +479,66 @@ final class SocialChatStore {
         onAnswerGroupNoticeAttachment?(notice, accept)
     }
 
+    /// Records a resolved group name from `CommerceInventoryStore` callbacks
+    /// or future bridge group-profile RPC wiring.
+    func noteResolvedGroupName(groupId: UUID, name: String) {
+        guard let clean = GroupInviteNameResolver.sanitizedGroupName(name) else { return }
+        resolvedGroupNames[groupId] = clean
+    }
+
+    /// Resolves a group's display name in priority order:
+    /// 1. Current `groupMemberships`
+    /// 2. Cached `resolvedGroupNames` (from memberships, `CommerceInventoryStore`
+    ///    callbacks, or `noteResolvedGroupName`)
+    /// 3. Received `groupNotices`
+    /// 4. Parsed group name from `inviteText`
+    /// 5. `"Invited group"` fallback (never a dash placeholder).
+    func resolveGroupName(for groupId: UUID, inviteText: String? = nil) -> String {
+        if let memberName = GroupInviteNameResolver.sanitizedGroupName(
+            groupMemberships.first(where: { $0.id == groupId })?.name
+        ) {
+            return memberName
+        }
+        if let cachedName = GroupInviteNameResolver.sanitizedGroupName(resolvedGroupNames[groupId]) {
+            return cachedName
+        }
+        if let noticeName = GroupInviteNameResolver.sanitizedGroupName(
+            groupNotices.first(where: { $0.groupId == groupId })?.groupName
+        ) {
+            return noticeName
+        }
+        if let parsedName = GroupInviteNameResolver.parseGroupName(fromInviteText: inviteText) {
+            return parsedName
+        }
+        return GroupInviteNameResolver.fallbackGroupName
+    }
+
+    /// Routes free offers directly to `acceptPendingOffer(_:)` and gates paid
+    /// `.groupInvite` offers (`fee > 0`) behind `pendingPaidOfferConfirmation`.
+    func requestAcceptPendingOffer(_ offer: PendingOfferRow) {
+        if case .groupInvite(_, _, _, _, let fee, _, _, _) = offer, fee > 0 {
+            pendingPaidOfferConfirmation = offer
+            return
+        }
+        acceptPendingOffer(offer)
+    }
+
+    /// Confirms the currently staged paid group invite and submits acceptance.
+    func confirmPendingPaidOffer() {
+        guard let offer = pendingPaidOfferConfirmation else { return }
+        pendingPaidOfferConfirmation = nil
+        acceptPendingOffer(offer)
+    }
+
+    /// Cancels the currently staged paid group invite confirmation without accepting.
+    func cancelPendingPaidOffer() {
+        pendingPaidOfferConfirmation = nil
+    }
+
     func acceptPendingOffer(_ offer: PendingOfferRow) {
+        if pendingPaidOfferConfirmation?.id == offer.id {
+            pendingPaidOfferConfirmation = nil
+        }
         if case .teleportRequest(let id, let fromId, let fromName, let text) = offer {
             let request = TeleportRequestOffer(id: id, fromName: fromName, text: text, fromId: fromId)
             if request.accept() == .sendLure {
@@ -487,6 +554,9 @@ final class SocialChatStore {
     }
 
     func declinePendingOffer(_ offer: PendingOfferRow) {
+        if pendingPaidOfferConfirmation?.id == offer.id {
+            pendingPaidOfferConfirmation = nil
+        }
         if case .teleportRequest(let id, let fromId, let fromName, let text) = offer {
             let request = TeleportRequestOffer(id: id, fromName: fromName, text: text, fromId: fromId)
             if request.refuse() == .noPacket {
@@ -551,7 +621,7 @@ final class SocialChatStore {
     }
 
     /// Select a 1:1 IM partner to open in `MessagesView` (e.g. from
-    /// `FriendsScreenView` or `ResidentProfileView`).
+    /// `FriendsScreenView` or `ResidentProfileSheet`).
     func openIm(partnerId: UUID, partnerName: String) {
         imTarget = ImTarget(partnerId: partnerId, partnerName: partnerName)
         imTargetPartner = (id: partnerId, name: partnerName)
@@ -563,23 +633,74 @@ final class SocialChatStore {
         imTargetPartner = nil
     }
 
-    /// Present the canonical `ResidentProfileView` for the given resident.
+    /// Present `ResidentProfileSheet` for the given resident and kick off
+    /// a live `AgentProfile` / UDP profile fetch when a gateway is wired.
     func openProfile(id: UUID, name: String) {
-        openResidentProfile(id: id, fallbackName: name)
+        residentProfileFetchTask?.cancel()
+        residentProfileFetchTask = nil
+
+        guard hasActiveSession else {
+            profileTarget = ResidentProfileTarget(
+                id: id,
+                name: name,
+                loadState: .unavailable("Not connected to Second Life.")
+            )
+            return
+        }
+
+        guard let gateway = residentProfileGateway else {
+            profileTarget = ResidentProfileTarget(
+                id: id,
+                name: name,
+                loadState: .pendingBaseVerb
+            )
+            return
+        }
+
+        profileTarget = ResidentProfileTarget(
+            id: id,
+            name: name,
+            loadState: .loading
+        )
+
+        residentProfileFetchTask = Task { @MainActor [weak self] in
+            let outcome = await gateway.fetchProfile(avatarId: id, hasSession: true)
+            guard let self, !Task.isCancelled, self.profileTarget?.id == id else { return }
+            switch outcome {
+            case .loaded(let payload):
+                self.profileTarget = ResidentProfileTarget(
+                    id: id,
+                    name: name,
+                    bio: payload.bio,
+                    bornOn: payload.bornOn,
+                    fetchedGroups: payload.groups,
+                    isOnlineOverride: payload.isOnline,
+                    loadState: .loaded
+                )
+            case .unavailable(let reason):
+                self.profileTarget = ResidentProfileTarget(
+                    id: id,
+                    name: name,
+                    loadState: .unavailable(reason)
+                )
+            }
+        }
     }
 
-    /// Present the canonical `ResidentProfileView` for the currently signed-in resident.
+    /// Present `ResidentProfileSheet` for the currently signed-in resident.
     func openMyProfile(id: UUID?, name: String?) {
         guard let id else { return }
-        openResidentProfile(
+        openProfile(
             id: id,
-            fallbackName: (name?.isEmpty == false ? name : nil) ?? "Resident"
+            name: (name?.isEmpty == false ? name : nil) ?? "Resident"
         )
     }
 
-    /// Dismiss the canonical `ResidentProfileView`.
+    /// Dismiss `ResidentProfileSheet`.
     func dismissProfile() {
-        dismissResidentProfile()
+        residentProfileFetchTask?.cancel()
+        residentProfileFetchTask = nil
+        profileTarget = nil
     }
 
     /// Resolve a resident UUID from known social feeds when a chat
@@ -852,7 +973,7 @@ final class SocialChatStore {
         }
     #endif
 
-    // MARK: - Social Suite Helpers (Profiles, Typing, Unread, Notification Center)
+    // MARK: - Social Suite Helpers (Capabilities, Typing, Unread, Notification Center)
 
     func applyCapabilities(_ caps: [String: String]) {
         capabilities = caps
@@ -860,161 +981,6 @@ final class SocialChatStore {
 
     func applyEndpointSecurityPolicy(_ policy: EndpointSecurityPolicy) {
         endpointSecurityPolicy = policy
-    }
-
-    func resolvedResidentProfile(
-        id: UUID,
-        fallbackName: String,
-        loadState: ResidentProfileLoadState? = nil
-    ) -> ResidentProfile {
-        let resolvedFriends: [FriendEntry] = friendEntries.isEmpty
-            ? friendsList.map { FriendEntry(id: $0.id, name: $0.name, isOnline: $0.online) }
-            : friendEntries
-        let resolvedNearby: [NearbyResidentEntry] = nearbyAvatars.isEmpty
-            ? nearbyResidents.map {
-                NearbyResidentEntry(
-                    id: $0.id,
-                    name: $0.name,
-                    distanceMeters: $0.distanceMetres
-                )
-            }
-            : nearbyAvatars
-        let isSelf = signedInAgentId == id
-        let resolvedSharedGroups: [String] = {
-            if isSelf {
-                return groupMemberships.map { $0.name.isEmpty ? $0.id.uuidString : $0.name }
-            }
-            let lowerName = fallbackName.lowercased()
-            let seenGroupIds = Set(
-                groupChatEntries
-                    .filter { entry in
-                        entry.fromId == id
-                            || (!lowerName.isEmpty && entry.fromName.lowercased() == lowerName)
-                    }
-                    .map(\.groupId)
-            )
-            return groupMemberships
-                .filter { seenGroupIds.contains($0.id) }
-                .map { $0.name.isEmpty ? $0.id.uuidString : $0.name }
-        }()
-        let resolvedLoadState: ResidentProfileLoadState = loadState
-            ?? (hasActiveSession ? .pendingBaseVerb : .unavailable("Not connected to Second Life."))
-        return ResidentProfileBuilder.build(
-            id: id,
-            fallbackName: fallbackName,
-            friends: resolvedFriends,
-            nearby: resolvedNearby,
-            sharedGroups: resolvedSharedGroups,
-            bio: nil,
-            loadState: resolvedLoadState
-        )
-    }
-
-    func openResidentProfile(id: UUID, fallbackName: String) {
-        residentProfileFetchTask?.cancel()
-        residentProfileFetchTask = nil
-
-        guard hasActiveSession else {
-            residentProfileTarget = resolvedResidentProfile(
-                id: id,
-                fallbackName: fallbackName,
-                loadState: .unavailable("Not connected to Second Life.")
-            )
-            return
-        }
-
-        guard let gateway = residentProfileGateway else {
-            residentProfileTarget = resolvedResidentProfile(
-                id: id,
-                fallbackName: fallbackName,
-                loadState: .pendingBaseVerb
-            )
-            return
-        }
-
-        residentProfileTarget = resolvedResidentProfile(
-            id: id,
-            fallbackName: fallbackName,
-            loadState: .loading
-        )
-
-        residentProfileFetchTask = Task { @MainActor [weak self] in
-            let outcome = await gateway.fetchProfile(avatarId: id, hasSession: true)
-            guard let self, !Task.isCancelled, self.residentProfileTarget?.id == id else { return }
-            switch outcome {
-            case .loaded(let payload):
-                let base = self.resolvedResidentProfile(
-                    id: id,
-                    fallbackName: fallbackName,
-                    loadState: .loaded
-                )
-                self.residentProfileTarget = ResidentProfile(
-                    id: base.id,
-                    displayName: base.displayName,
-                    isFriend: base.isFriend,
-                    isOnline: payload.isOnline ?? base.isOnline,
-                    distanceMeters: base.distanceMeters,
-                    sharedGroups: payload.groups.isEmpty ? base.sharedGroups : payload.groups,
-                    bio: payload.bio,
-                    bornOn: payload.bornOn,
-                    loadState: .loaded
-                )
-            case .unavailable(let reason):
-                self.residentProfileTarget = self.resolvedResidentProfile(
-                    id: id,
-                    fallbackName: fallbackName,
-                    loadState: .unavailable(reason)
-                )
-            }
-        }
-    }
-
-    func openResidentProfile(named name: String, knownId: UUID? = nil) {
-        if let knownId {
-            openResidentProfile(id: knownId, fallbackName: name)
-            return
-        }
-        let lower = name.lowercased()
-        if let friend = friendEntries.first(where: { $0.name.lowercased() == lower }) {
-            openResidentProfile(id: friend.id, fallbackName: friend.displayName)
-            return
-        }
-        if let nearby = nearbyAvatars.first(where: { $0.name.lowercased() == lower }) {
-            openResidentProfile(id: nearby.id, fallbackName: nearby.displayName)
-            return
-        }
-        #if canImport(UIKit)
-            if let entry = imChatEntries.last(where: { !$0.outgoing && $0.fromName.lowercased() == lower }) {
-                openResidentProfile(id: entry.fromId ?? entry.partnerId, fallbackName: entry.fromName)
-                return
-            }
-        #endif
-        if let entry = groupChatEntries.last(where: { $0.fromName.lowercased() == lower }),
-           let fromId = entry.fromId {
-            openResidentProfile(id: fromId, fallbackName: entry.fromName)
-            return
-        }
-        if let entry = localChatEntries.last(where: { $0.fromName.lowercased() == lower }),
-           let fromId = entry.fromId {
-            openResidentProfile(id: fromId, fallbackName: entry.fromName)
-            return
-        }
-        residentProfileTarget = ResidentProfile(
-            id: UUID(),
-            displayName: name,
-            isFriend: false,
-            isOnline: nil,
-            distanceMeters: nil,
-            sharedGroups: [],
-            bio: nil,
-            loadState: .unavailable("Resident UUID not available in current session.")
-        )
-    }
-
-    func dismissResidentProfile() {
-        residentProfileFetchTask?.cancel()
-        residentProfileFetchTask = nil
-        residentProfileTarget = nil
     }
 
     /// Executes the ordered Cycle 545 notification drawer gear shortcut
@@ -1040,11 +1006,6 @@ final class SocialChatStore {
 
     func consumePendingSettingsScrollTarget() -> SettingsPanelKey? {
         pendingSettingsScrollTarget.consume()
-    }
-
-    func openImConversation(partnerId: UUID, partnerName: String) {
-        imTargetPartner = (id: partnerId, name: partnerName)
-        imTarget = ImTarget(partnerId: partnerId, partnerName: partnerName)
     }
 
     func markGroupRead(groupId: UUID) {
@@ -1141,6 +1102,7 @@ final class SocialChatStore {
         notificationDoNotDisturb = false
         showingNotificationDrawer = false
         pendingWebLinkModal = nil
+        pendingPaidOfferConfirmation = nil
         pendingScriptPermissions = []
         typingPeers = []
     }
@@ -1189,7 +1151,6 @@ final class SocialChatStore {
 
     func syncLiveOffersAndDialogsToNotifications(nowMs: Int64) {
         var changed = false
-        let groupNamesById = Dictionary(uniqueKeysWithValues: groupMemberships.map { ($0.id, $0.name) })
         for offer in pendingOffers {
             let ref = offer.id.uuidString
             guard recordedOfferNotificationIds.insert(ref).inserted else { continue }
@@ -1216,11 +1177,12 @@ final class SocialChatStore {
                     fromName: fromName, text: text, senderId: fromId.uuidString,
                     assetTypeLabel: assetTypeLabel(for: assetType), isTaskOffer: fromTask
                 )
-            case .groupInvite(_, let fromId, let fromName, let text, let fee, _, _, _):
+            case .groupInvite(_, let groupId, let fromName, let text, let fee, _, _, _):
                 record = NotificationCenterPolicy.offerRecord(
                     offerId: ref, nowMs: nowMs, kind: .groupInvitation,
-                    fromName: fromName, text: text, senderId: fromId.uuidString,
-                    groupName: groupNamesById[fromId] ?? fromName, membershipFee: fee
+                    fromName: fromName, text: text, senderId: groupId.uuidString,
+                    groupName: resolveGroupName(for: groupId, inviteText: text),
+                    membershipFee: fee
                 )
             }
             notifications = NotificationCenterPolicy.add(record, to: notifications)
@@ -1511,7 +1473,7 @@ final class SocialChatStore {
     var supportsTeleportRequest: Bool { socialActionsGateway.supportsTeleportRequest }
 
     func isFriend(_ agentId: UUID) -> Bool {
-        friendsList.contains { $0.id == agentId } || friendEntries.contains { $0.id == agentId }
+        friendsList.contains { $0.id == agentId }
     }
 
     func friendRightsGiven(for agentId: UUID) -> Int {
@@ -1780,7 +1742,6 @@ final class SocialChatStore {
 
     private func removeFriendLocally(friendId: UUID) {
         applyFriends(friendsList.filter { $0.id != friendId })
-        applyFriendsList(friendEntries.filter { $0.id != friendId })
     }
 
     private func reapplyMuteFilters() {

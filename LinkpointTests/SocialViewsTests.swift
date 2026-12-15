@@ -222,4 +222,22 @@ final class SocialViewsTests: XCTestCase {
         XCTAssertEqual(FriendsDirectory.filterNearby(nearby, query: "99999999").map(\.id), [nearId])
         XCTAssertEqual(FriendsDirectory.filterNearby(nearby, query: "").count, 2)
     }
+
+    func testMentionCandidatesFromCanonicalFriendAndNearbyRows() {
+        let friends = [
+            FriendRow(id: UUID(), name: "Alice Resident", online: true),
+            FriendRow(id: UUID(), name: "Me Resident", online: true),
+        ]
+        let nearby = [
+            NearbyResidentRow(id: UUID(), name: "Bob Resident", distanceMetres: 5, isFriend: false),
+            NearbyResidentRow(id: UUID(), name: "Alice Resident", distanceMetres: 10, isFriend: true),
+        ]
+        let candidates = PeopleListHelper.mentionCandidates(
+            friends: friends,
+            nearby: nearby,
+            extraNames: ["Cara Resident", "  ", "me resident"],
+            excluding: "Me Resident"
+        )
+        XCTAssertEqual(candidates, ["Alice Resident", "Bob Resident", "Cara Resident"])
+    }
 }

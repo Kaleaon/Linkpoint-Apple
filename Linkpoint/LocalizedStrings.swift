@@ -685,13 +685,16 @@ extension LocalizedStrings.Shell {
     }
 
     public enum Chat {
+        public static let channelValidationEmpty = L10nKey(rawValue: "shell.chat.channel_validation_empty")
+        public static let channelValidationInvalid = L10nKey(rawValue: "shell.chat.channel_validation_invalid")
+        public static let channelValidationOutOfRange = L10nKey(rawValue: "shell.chat.channel_validation_out_of_range")
         public static let chatCommandsGtpGthFlr = L10nKey(rawValue: "shell.chat.chat_commands_gtp_gth_flr")
         public static let filterByResidentChannelOr = L10nKey(rawValue: "shell.chat.filter_by_resident_channel_or")
         public static let reattach = L10nKey(rawValue: "shell.chat.reattach")
         public static let recordLocalChatImsGroup = L10nKey(rawValue: "shell.chat.record_local_chat_ims_group")
         public static let savedPrivatelyOnThisDevice = L10nKey(rawValue: "shell.chat.saved_privately_on_this_device")
         public static let saySomething = L10nKey(rawValue: "shell.chat.say_something")
-        public static let allKeys: [L10nKey] = [chatCommandsGtpGthFlr, filterByResidentChannelOr, reattach, recordLocalChatImsGroup, savedPrivatelyOnThisDevice, saySomething]
+        public static let allKeys: [L10nKey] = [channelValidationEmpty, channelValidationInvalid, channelValidationOutOfRange, chatCommandsGtpGthFlr, filterByResidentChannelOr, reattach, recordLocalChatImsGroup, savedPrivatelyOnThisDevice, saySomething]
     }
 
     public enum Common {
@@ -966,6 +969,7 @@ extension LocalizedStrings.Shell {
 
     public enum Groups {
         public static let addEventIcs = L10nKey(rawValue: "shell.groups.add_event_ics")
+        public static let confirmPayFee = L10nKey(rawValue: "shell.groups.confirm_pay_fee")
         public static let declined = L10nKey(rawValue: "shell.groups.declined")
         public static let exportIcs = L10nKey(rawValue: "shell.groups.export_ics")
         public static let groupChatInvitation = L10nKey(rawValue: "shell.groups.group_chat_invitation")
@@ -974,6 +978,14 @@ extension LocalizedStrings.Shell {
         public static let leave = L10nKey(rawValue: "shell.groups.leave")
         public static let live = L10nKey(rawValue: "shell.groups.live")
         public static let noGroupsYetJoinA = L10nKey(rawValue: "shell.groups.no_groups_yet_join_a")
+        public static let paidInviteBalanceAfterLabel = L10nKey(rawValue: "shell.groups.paid_invite_balance_after_label")
+        public static let paidInviteCurrentBalanceLabel = L10nKey(rawValue: "shell.groups.paid_invite_current_balance_label")
+        public static let paidInviteFeeLabel = L10nKey(rawValue: "shell.groups.paid_invite_fee_label")
+        public static let paidInviteGroupLabel = L10nKey(rawValue: "shell.groups.paid_invite_group_label")
+        public static let paidInviteHeading = L10nKey(rawValue: "shell.groups.paid_invite_heading")
+        public static let paidInviteInviterLabel = L10nKey(rawValue: "shell.groups.paid_invite_inviter_label")
+        public static let paidInviteMessageLabel = L10nKey(rawValue: "shell.groups.paid_invite_message_label")
+        public static let paidInviteTitle = L10nKey(rawValue: "shell.groups.paid_invite_title")
         public static let saveAttachment = L10nKey(rawValue: "shell.groups.save_attachment")
         public static let savedToInventory = L10nKey(rawValue: "shell.groups.saved_to_inventory")
         public static let sessionInvitations = L10nKey(rawValue: "shell.groups.session_invitations")
@@ -981,7 +993,7 @@ extension LocalizedStrings.Shell {
         public static let snoozeFor8Hours = L10nKey(rawValue: "shell.groups.snooze_for_8_hours")
         public static let snoozeUntilITurnIt = L10nKey(rawValue: "shell.groups.snooze_until_i_turn_it")
         public static let turnSnoozeOff = L10nKey(rawValue: "shell.groups.turn_snooze_off")
-        public static let allKeys: [L10nKey] = [addEventIcs, declined, exportIcs, groupChatInvitation, groupSessionJoinedMessagesSent, join, leave, live, noGroupsYetJoinA, saveAttachment, savedToInventory, sessionInvitations, snoozeFor1Hour, snoozeFor8Hours, snoozeUntilITurnIt, turnSnoozeOff]
+        public static let allKeys: [L10nKey] = [addEventIcs, confirmPayFee, declined, exportIcs, groupChatInvitation, groupSessionJoinedMessagesSent, join, leave, live, noGroupsYetJoinA, paidInviteBalanceAfterLabel, paidInviteCurrentBalanceLabel, paidInviteFeeLabel, paidInviteGroupLabel, paidInviteHeading, paidInviteInviterLabel, paidInviteMessageLabel, paidInviteTitle, saveAttachment, savedToInventory, sessionInvitations, snoozeFor1Hour, snoozeFor8Hours, snoozeUntilITurnIt, turnSnoozeOff]
     }
 
     public enum Help {
