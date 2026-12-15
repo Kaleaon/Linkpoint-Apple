@@ -635,7 +635,7 @@ final class SessionBridge {
         let resolvedStreaming: any AssetStreamingGateway = streamingGateway
             ?? LiveViewerAssetStreamingGateway(
                 textureFetchSource: commerce.textureFetchSource,
-                capabilityUrlProvider: { anchor.bridge?.lifecycleStore.capabilities["ViewerAsset"] },
+                capabilityUrlProvider: { anchor.bridge?.lifecycleStore.sessionCapabilities["ViewerAsset"] },
                 endpointPolicyProvider: { anchor.bridge?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly },
                 hasSessionProvider: { anchor.bridge?.session != nil }
             )
@@ -648,7 +648,7 @@ final class SessionBridge {
                 sessionProvider: { anchor.bridge?.session }
             )
         let httpProfileGateway = LiveAgentProfileGateway(
-            capabilityUrlProvider: { anchor.bridge?.lifecycleStore.capabilities["AgentProfile"] },
+            capabilityUrlProvider: { anchor.bridge?.lifecycleStore.sessionCapabilities["AgentProfile"] },
             endpointPolicyProvider: { anchor.bridge?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly },
             hasSessionProvider: { anchor.bridge?.session != nil },
             hasUdpFallbackProvider: { anchor.bridge?.session != nil },
@@ -4047,7 +4047,7 @@ final class SessionBridge {
         ) else {
             lastAutoReloginAttemptFailed = true
             lastAutoReloginFatalAuth = true
-            applyVoiceIntentTeardown(.logout)
+            applyVoiceIntentTeardown(.explicitLogout)
             cancelIceRestartTasks()
             backgroundController.clearForLogoutOrAltSwitch()
             flowSubscriptions.cancelAll()
@@ -4796,7 +4796,7 @@ final class SessionBridge {
             id: targetId,
             name: fallbackLabel.isEmpty ? "Object \(localId)" : fallbackLabel,
             type: isAvatar ? .avatar : .object,
-            regionName: regionName ?? "",
+            regionName: teleportStore.minimapSnapshot?.regionName ?? "",
             timestampMs: Int64(Date().timeIntervalSince1970 * 1000)
         )
         // Delegates to the tracked social store: publishes the
@@ -6827,7 +6827,11 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
         return array
     }
 
-    // MARK: - Live Resident Profile & Social Actions Bridge Helpers
+}
+
+// MARK: - Live Resident Profile & Social Actions Bridge Helpers
+
+extension SessionBridge {
 
     fileprivate func fetchLiveResidentProfile(
         id: UUID,
@@ -6910,7 +6914,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
             completion(.failed("Not connected to Second Life."))
             return
         }
-        guard let capBase = lifecycleStore.capabilities["AgentProfile"]?
+        guard let capBase = lifecycleStore.sessionCapabilities["AgentProfile"]?
             .trimmingCharacters(in: .whitespacesAndNewlines),
             !capBase.isEmpty else {
             completion(.unsupported("This region does not offer the AgentProfile capability for profile editing."))

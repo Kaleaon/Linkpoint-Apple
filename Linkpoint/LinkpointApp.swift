@@ -2605,6 +2605,8 @@ struct AssetBlacklistManagerView: View {
                             values: ["count": "\(filteredRows.count)"]
                         )
                     )
+                } footer: {
+                    EmptyView()
                 }
 
                 Section {

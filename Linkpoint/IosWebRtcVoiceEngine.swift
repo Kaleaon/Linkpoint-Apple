@@ -787,6 +787,9 @@ import Foundation
         private var remoteOutputGain: Double = 1.0
         private var remoteOutputMuted: Bool = false
         private var cachedProvisionedIceServers: [VoiceParityPolicy.IceServer] = []
+        /// One-shot initial ICE override from `beginJoin` (c639): consumed
+        /// by the next peer construction, then cleared.
+        private var initialIceServersOverride: [VoiceParityPolicy.IceServer] = []
         private var activePeers: [WeakPeerBox] = []
         private var _onListenOnlyFallback: (() -> Void)?
 
@@ -965,6 +968,25 @@ import Foundation
             cacheProvisionedIceServers(servers)
         }
 
+        /// c639: both group-join paths hand over `beginJoin`'s resolved
+        /// initial ICE list before the peer exists. Stash it as a
+        /// one-shot override for the next peer construction (wins over
+        /// cached/grid defaults, then cleared so a later join cannot
+        /// reuse stale servers); live peers are updated in place.
+        /// An empty list clears a pending override.
+        func setInitialIceServersOverride(_ servers: [VoiceParityPolicy.IceServer]) {
+            lock.lock()
+            initialIceServersOverride = servers
+            activePeers.removeAll { $0.peer == nil }
+            let livePeers = activePeers.compactMap { $0.peer }
+            lock.unlock()
+            if !servers.isEmpty {
+                for peer in livePeers {
+                    _ = peer.updateIceServers(servers)
+                }
+            }
+        }
+
         func disconnectAllForBackground() {
             closeActivePeerConnections()
         }
@@ -1010,6 +1032,8 @@ import Foundation
 
         private func makePeerAdapter(gridDefaults: [VoiceParityPolicy.IceServer]) -> IosWebRtcPeerConnectionAdapter {
             lock.lock()
+            let override = initialIceServersOverride
+            initialIceServersOverride = []
             let cached = cachedProvisionedIceServers
             let settings = processingSettings
             let listenOnlyCallback = _onListenOnlyFallback
@@ -1017,10 +1041,12 @@ import Foundation
             let outputMuted = remoteOutputMuted
             lock.unlock()
 
-            let initialServers = VoiceParityPolicy.initialIceServers(
-                cached: cached,
-                gridDefaults: gridDefaults
-            )
+            let initialServers = override.isEmpty
+                ? VoiceParityPolicy.initialIceServers(
+                    cached: cached,
+                    gridDefaults: gridDefaults
+                )
+                : override
             let factory = factoryHolder.ensureFactory()
             do {
                 let adapter = try IosWebRtcPeerConnectionAdapter(
