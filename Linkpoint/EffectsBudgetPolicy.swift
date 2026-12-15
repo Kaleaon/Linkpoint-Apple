@@ -174,7 +174,8 @@ struct EffectsGovernorBudget: Equatable {
             localLightScale: scales.0,
             weatherDropScale: scales.1,
             weatherShelterCheckIntervalScale: scales.2,
-            allowProjectorPrefetch: scales.3)
+            allowProjectorPrefetch: scales.3
+        )
     }
 }
 
@@ -278,18 +279,22 @@ enum EffectsBudgetPolicy {
 
         // Preset and tier ceilings both bind, for every tier.
         let baseLights = min(
-            preset.maxLocalLights, deviceTier.effectsMaxLocalLights)
+            preset.maxLocalLights, deviceTier.effectsMaxLocalLights
+        )
         let baseParticles = min(
-            preset.maxParticles, deviceTier.effectsMaxParticles)
+            preset.maxParticles, deviceTier.effectsMaxParticles
+        )
         let baseDrops = min(
-            preset.maxWeatherDrops, deviceTier.effectsMaxWeatherDrops)
+            preset.maxWeatherDrops, deviceTier.effectsMaxWeatherDrops
+        )
 
         var lightScale = sanitizeScale(governor.localLightScale)
         var dropScale = sanitizeScale(governor.weatherDropScale)
         var governorParticles = max(governor.maxParticles, 0)
         var stepDivisor = max(governor.particleStepDivisor, 1)
         var shelterScale = sanitizeShelterScale(
-            governor.weatherShelterCheckIntervalScale)
+            governor.weatherShelterCheckIntervalScale
+        )
         if hardThrottle {
             lightScale = min(lightScale, conserveLocalLightScale)
             dropScale = 0
@@ -305,10 +310,12 @@ enum EffectsBudgetPolicy {
 
         let maxLights = scaledCount(
             base: baseLights, scale: lightScale,
-            ceiling: absoluteMaxLocalLights)
+            ceiling: absoluteMaxLocalLights
+        )
         let maxDrops = scaledCount(
             base: baseDrops, scale: dropScale,
-            ceiling: weatherDropCapacity)
+            ceiling: weatherDropCapacity
+        )
         let allowWeather = !hardThrottle && maxDrops > 0
 
         let clampedDraw = clampDrawDistance(drawDistanceMeters)
@@ -319,10 +326,12 @@ enum EffectsBudgetPolicy {
 
         let baseInterval = min(
             max(baseWeatherShelterCheckIntervalNs, 1),
-            maxShelterCheckIntervalNs)
+            maxShelterCheckIntervalNs
+        )
         let interval = min(
             Int64(Float(baseInterval) * shelterScale),
-            maxShelterCheckIntervalNs)
+            maxShelterCheckIntervalNs
+        )
 
         return ResolvedEffectsBudget(
             maxLocalLights: maxLights,
@@ -334,7 +343,8 @@ enum EffectsBudgetPolicy {
             maxWeatherDrops: maxDrops,
             allowWeather: allowWeather,
             weatherShelterCheckIntervalNs: max(interval, 1),
-            throttleReasons: reasons)
+            throttleReasons: reasons
+        )
     }
 
     /// A positive scale keeps at least one unit; a zero or

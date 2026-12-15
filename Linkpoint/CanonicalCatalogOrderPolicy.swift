@@ -83,15 +83,18 @@ enum CanonicalCatalogOrderPolicy {
             if key.isEmpty {
                 result.append(Violation(
                     kind: .emptyKey, index: index,
-                    previous: previous, current: key))
+                    previous: previous, current: key
+                ))
             } else if seen.contains(key) {
                 result.append(Violation(
                     kind: .duplicate, index: index,
-                    previous: previous, current: key))
+                    previous: previous, current: key
+                ))
             } else if let previous, !precedes(previous, key) {
                 result.append(Violation(
                     kind: .outOfOrder, index: index,
-                    previous: previous, current: key))
+                    previous: previous, current: key
+                ))
             }
             seen.insert(key)
         }
