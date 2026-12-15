@@ -189,6 +189,10 @@
       "owner_wave": "wave-3-rendering",
       "dependency": "Metal/Filament renderer scaled-scene target allocation/composite, frame governor thermal/GPU caps, graphics settings dynamic-resolution capability and applied-scale telemetry consume scaled scene policy (cycle 594)"
     },
+    "Linkpoint/UnifiedHudPresentationPolicy.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Metal/Filament HUD pass native SL projection, SwiftUI hovertext overlay, snapshot capture suppression and stereo touch guard consume unified HUD presentation policy (cycle 595)"
+    },
     "Linkpoint/LoginDraftRestorePolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "dependency": "session host holds in-memory login draft + LoginView seed/sync/clear, restored start destination, language pill accessibility label (cycle 619)"
