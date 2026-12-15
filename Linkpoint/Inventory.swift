@@ -1367,7 +1367,9 @@ enum NotecardParser {
             return ParsedNotecard(
                 bodyText: decodeCleanUtf8(
                     assetBytes, offset: startOffset,
-                    length: assetBytes.count - startOffset))
+                    length: assetBytes.count - startOffset
+                )
+            )
         }
 
         // Scan line-by-line in raw bytes for the outer `Text length
@@ -1405,20 +1407,23 @@ enum NotecardParser {
                     let safeLen = max(0, byteLength).clamped(to: 0 ... (assetBytes.count - bodyStart))
                     let embeddedBlock: [UInt8]? =
                         embeddedStart >= 0 && embeddedEnd > embeddedStart
-                        ? Array(assetBytes[embeddedStart ..< embeddedEnd])
-                        : nil
+                            ? Array(assetBytes[embeddedStart ..< embeddedEnd])
+                            : nil
                     return ParsedNotecard(
                         bodyText: decodeCleanUtf8(
-                            assetBytes, offset: bodyStart, length: safeLen),
+                            assetBytes, offset: bodyStart, length: safeLen
+                        ),
                         embeddedItemsBlock: embeddedBlock,
                         embeddedItemCount: embeddedBlock != nil ? embeddedCount : 0,
-                        embeddedSectionPresent: embeddedStart >= 0)
+                        embeddedSectionPresent: embeddedStart >= 0
+                    )
                 }
             } else if braceDepth == 1 && !inEmbeddedBlock
                 && embeddedStart == -1
                 && startsWithAt(
                     assetBytes, offset: trimmedStart,
-                    prefix: embeddedItemsPrefix, limit: contentEnd) {
+                    prefix: embeddedItemsPrefix, limit: contentEnd
+                ) {
                 embeddedStart = trimmedStart
                 inEmbeddedBlock = true
                 embeddedBlockOpened = false
@@ -1426,7 +1431,8 @@ enum NotecardParser {
                 && braceDepth == 2
                 && startsWithAt(
                     assetBytes, offset: trimmedStart,
-                    prefix: countPrefix, limit: contentEnd) {
+                    prefix: countPrefix, limit: contentEnd
+                ) {
                 let countStart = trimmedStart + countPrefix.count
                 let countStr = String(
                     decoding: Array(assetBytes[countStart ..< contentEnd]),
@@ -1459,15 +1465,17 @@ enum NotecardParser {
 
         let embeddedBlock: [UInt8]? =
             embeddedStart >= 0 && embeddedEnd > embeddedStart
-            ? Array(assetBytes[embeddedStart ..< embeddedEnd])
-            : nil
+                ? Array(assetBytes[embeddedStart ..< embeddedEnd])
+                : nil
         return ParsedNotecard(
             bodyText: decodeCleanUtf8(
                 assetBytes, offset: startOffset,
-                length: assetBytes.count - startOffset),
+                length: assetBytes.count - startOffset
+            ),
             embeddedItemsBlock: embeddedBlock,
             embeddedItemCount: embeddedBlock != nil ? embeddedCount : 0,
-            embeddedSectionPresent: embeddedStart >= 0)
+            embeddedSectionPresent: embeddedStart >= 0
+        )
     }
 
     static func extractBodyText(_ assetBytes: [UInt8]) -> String {
@@ -1491,7 +1499,8 @@ enum NotecardParser {
                 : embeddedItemsBlock + [0x0A]
         } else {
             embedded = Array(
-                "LLEmbeddedItems version 1\n{\ncount 0\n}\n".utf8)
+                "LLEmbeddedItems version 1\n{\ncount 0\n}\n".utf8
+            )
         }
         let textLengthLine = Array("Text length \(utf8Body.count)\n".utf8)
         return prefix + embedded + textLengthLine + utf8Body

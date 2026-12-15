@@ -200,6 +200,15 @@ struct AccessibilitySettingsValue: Equatable {
         )
     }
 
+    /// Effective high-contrast state combining the in-app preference
+    /// with iOS Increase Contrast (`colorSchemeContrast == .increased`).
+    static func effectiveHighContrast(
+        inApp: Bool,
+        systemIncreasedContrast: Bool
+    ) -> Bool {
+        inApp || systemIncreasedContrast
+    }
+
     init(
         textScale: AccessibilityTextScale = .system,
         colourblind: AccessibilityColourblindPreset = .off,
@@ -290,10 +299,37 @@ private struct LinkpointReduceMotionKey: EnvironmentKey {
     static let defaultValue: Bool = false
 }
 
+private struct LinkpointHighContrastKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
+private struct LinkpointColourblindPresetKey: EnvironmentKey {
+    static let defaultValue: AccessibilityColourblindPreset = .off
+}
+
+private struct LinkpointDifferentiateWithoutColorKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
 extension EnvironmentValues {
     var linkpointReduceMotion: Bool {
         get { self[LinkpointReduceMotionKey.self] }
         set { self[LinkpointReduceMotionKey.self] = newValue }
+    }
+
+    var linkpointHighContrast: Bool {
+        get { self[LinkpointHighContrastKey.self] }
+        set { self[LinkpointHighContrastKey.self] = newValue }
+    }
+
+    var linkpointColourblindPreset: AccessibilityColourblindPreset {
+        get { self[LinkpointColourblindPresetKey.self] }
+        set { self[LinkpointColourblindPresetKey.self] = newValue }
+    }
+
+    var linkpointDifferentiateWithoutColor: Bool {
+        get { self[LinkpointDifferentiateWithoutColorKey.self] }
+        set { self[LinkpointDifferentiateWithoutColorKey.self] = newValue }
     }
 }
 
@@ -466,6 +502,60 @@ enum AccessibilityCueColors {
         static let reddishPurple = "#CC79A7"
     }
 
+    /// The opaque RGB token a cue paints under `preset`, or nil when
+    /// the cue is unchanged by the preset (`.off`, `.chatSystem`, `.minimap`).
+    static func rgb(
+        for cue: AccessibilityCue,
+        preset: AccessibilityColourblindPreset
+    ) -> LinkpointRGB? {
+        guard preset != .off else { return nil }
+        switch cue {
+        case .chatOther: return LinkpointRGB(hex: 0xFF0072B2)
+        case .chatSelf: return LinkpointRGB(hex: 0xFF009E73)
+        case .chatObject: return LinkpointRGB(hex: 0xFFE69F00)
+        case .chatSystem: return nil
+        case .radarFriend: return LinkpointRGB(hex: 0xFF009E73)
+        case .radarStranger: return LinkpointRGB(hex: 0xFFD55E00)
+        case .speaking: return LinkpointRGB(hex: 0xFFE69F00)
+        case .voiceLevel: return LinkpointRGB(hex: 0xFF56B4E9)
+        case .nameTag: return LinkpointRGB(hex: 0xFF0072B2)
+        case .cameraActive: return LinkpointRGB(hex: 0xFF009E73)
+        case .minimap: return nil
+        }
+    }
+
+    /// Resolves `cue` under `preset` (falling back to `fallback` when `.off`
+    /// or unchanged) and clamps contrast against `background` to WCAG AA
+    /// (4.5:1) or WCAG AAA (7.0:1) in high-contrast mode.
+    static func resolvedRGB(
+        for cue: AccessibilityCue,
+        preset: AccessibilityColourblindPreset,
+        fallback: LinkpointRGB,
+        against background: LinkpointRGB,
+        highContrast: Bool
+    ) -> LinkpointRGB {
+        let raw = rgb(for: cue, preset: preset) ?? fallback
+        let minRatio = highContrast ? ColorContrast.wcagAAAText : ColorContrast.wcagAAText
+        return ColorContrast.ensureMinContrast(fg: raw, bg: background, minRatio: minRatio)
+    }
+
+    /// SwiftUI `Color` convenience for `resolvedRGB(for:preset:fallback:against:highContrast:)`.
+    static func resolvedColor(
+        for cue: AccessibilityCue,
+        preset: AccessibilityColourblindPreset,
+        fallback: LinkpointRGB,
+        against background: LinkpointRGB,
+        highContrast: Bool
+    ) -> Color {
+        resolvedRGB(
+            for: cue,
+            preset: preset,
+            fallback: fallback,
+            against: background,
+            highContrast: highContrast
+        ).color
+    }
+
     /// The colour a cue paints under `preset`, or nil when
     /// the cue is unchanged by the preset: `.off` leaves
     /// every cue at its default token; `chatSystem` stays
@@ -477,20 +567,7 @@ enum AccessibilityCueColors {
         for cue: AccessibilityCue,
         preset: AccessibilityColourblindPreset
     ) -> Color? {
-        guard preset != .off else { return nil }
-        switch cue {
-        case .chatOther: return Color(hex: Palette.blue)
-        case .chatSelf: return Color(hex: Palette.bluishGreen)
-        case .chatObject: return Color(hex: Palette.orange)
-        case .chatSystem: return nil
-        case .radarFriend: return Color(hex: Palette.bluishGreen)
-        case .radarStranger: return Color(hex: Palette.vermillion)
-        case .speaking: return Color(hex: Palette.orange)
-        case .voiceLevel: return Color(hex: Palette.skyBlue)
-        case .nameTag: return Color(hex: Palette.blue)
-        case .cameraActive: return Color(hex: Palette.bluishGreen)
-        case .minimap: return nil
-        }
+        rgb(for: cue, preset: preset)?.color
     }
 
     /// The shape / label that carries a cue's meaning with
@@ -512,18 +589,20 @@ enum AccessibilityCueColors {
         }
     }
 
-    /// The cues whose host exists in M2 on iOS. The minimap
-    /// is the first cue host on iOS — its markers paint
-    /// through the radar cues, and the `.minimap` cue's
-    /// redundancy ("Shape + label per marker") is now live.
-    /// This shell has no CHAT · 2010 screen (chat name
-    /// colours have nothing to paint on), the M2 radar is
-    /// a text list (no dots — Windows K-U74-6), there are
-    /// no nameplates, no voice lists. The preset is stored
-    /// and the resolver is tested; cues apply per host as
-    /// they land (O-U74-IOS-2). A host that lands adds its
-    /// cue and re-verifies it.
-    static let m2CuesWithIOSHost: [AccessibilityCue] = [.minimap]
+    /// The cues whose host exists on iOS: minimap/radar markers
+    /// (`.minimap`, `.radarFriend`, `.radarStranger`), live local
+    /// chat speakers (`.chatOther`, `.chatSelf`, `.chatObject`),
+    /// and live voice indicators (`.speaking`, `.voiceLevel`).
+    static let m2CuesWithIOSHost: [AccessibilityCue] = [
+        .minimap,
+        .radarFriend,
+        .radarStranger,
+        .chatOther,
+        .chatSelf,
+        .chatObject,
+        .speaking,
+        .voiceLevel,
+    ]
 }
 
 extension Color {

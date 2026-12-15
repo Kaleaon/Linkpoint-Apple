@@ -17,7 +17,8 @@ final class RlvaRunSitLockPolicyTests: XCTestCase {
             enabled: false, alwaysRunLocked: true,
             tempRunLocked: true, sitLocked: true,
             sitGroundLocked: true, unsitLocked: true,
-            sitTpKeysByObject: [["sittp"]])
+            sitTpKeysByObject: [["sittp"]]
+        )
         XCTAssertTrue(r.canAlwaysRun)
         XCTAssertTrue(r.canTempRun)
         XCTAssertTrue(r.canSitGround)
@@ -40,55 +41,68 @@ final class RlvaRunSitLockPolicyTests: XCTestCase {
     func testSitTpZeroAndInvalidDistances() {
         XCTAssertEqual(
             P.Restrictions(sitTpKeysByObject: [["sittp:0"]])
-                .maxSitDistanceMeters, 0)
+                .maxSitDistanceMeters, 0
+        )
         XCTAssertEqual(
             P.Restrictions(sitTpKeysByObject: [
                 ["sittp:-2", "sittp:inf", "sittp:abc", "sittp:2.5"],
-            ]).maxSitDistanceMeters, 2.5)
+            ]).maxSitDistanceMeters, 2.5
+        )
         XCTAssertNil(
             P.Restrictions(sitTpKeysByObject: [["sittp:-2"]])
-                .maxSitDistanceMeters)
+                .maxSitDistanceMeters
+        )
     }
 
     func testSetAlwaysRunRejectedWhenLocked() {
         let locked = P.Restrictions(alwaysRunLocked: true)
         XCTAssertEqual(
             P.setAlwaysRunDecision(enabled: true, restrictions: locked),
-            .rejectLocked(notice: "Always Run is restricted by RLVa"))
+            .rejectLocked(notice: "Always Run is restricted by RLVa")
+        )
         XCTAssertEqual(
             P.setAlwaysRunDecision(enabled: false, restrictions: locked),
-            .allow)
+            .allow
+        )
         XCTAssertEqual(
             P.setAlwaysRunDecision(
-                enabled: true, restrictions: P.Restrictions()),
-            .allow)
+                enabled: true, restrictions: P.Restrictions()
+            ),
+            .allow
+        )
     }
 
     func testEffectiveRunMasking() {
         let noAlways = P.Restrictions(alwaysRunLocked: true)
         XCTAssertFalse(P.effectiveRun(
             alwaysRunPreference: true, transientFast: false,
-            restrictions: noAlways))
+            restrictions: noAlways
+        ))
         XCTAssertTrue(P.effectiveRun(
             alwaysRunPreference: true, transientFast: true,
-            restrictions: noAlways))
+            restrictions: noAlways
+        ))
         let noTemp = P.Restrictions(tempRunLocked: true)
         XCTAssertFalse(P.effectiveRun(
             alwaysRunPreference: false, transientFast: true,
-            restrictions: noTemp))
+            restrictions: noTemp
+        ))
         XCTAssertTrue(P.effectiveRun(
             alwaysRunPreference: true, transientFast: true,
-            restrictions: noTemp))
+            restrictions: noTemp
+        ))
     }
 
     func testRestrictionArrivalClearsRunAndStripsFast() {
         let state = P.RunState(
             alwaysRunPreference: true, transientRunActive: true,
             fastControls: [.fastAt, .fastLeft, .fastUp],
-            isRunning: true)
+            isRunning: true
+        )
         let t = P.applyRestrictions(
             P.Restrictions(alwaysRunLocked: true, tempRunLocked: true),
-            to: state, connected: true, sceneActive: true)
+            to: state, connected: true, sceneActive: true
+        )
         XCTAssertFalse(t.state.alwaysRunPreference)
         XCTAssertFalse(t.state.transientRunActive)
         XCTAssertTrue(t.state.fastControls.isEmpty)
@@ -101,10 +115,12 @@ final class RlvaRunSitLockPolicyTests: XCTestCase {
     func testRestrictionArrivalDefersSendsWhileSceneInactive() {
         let state = P.RunState(
             alwaysRunPreference: true, transientRunActive: false,
-            fastControls: [.fastAt], isRunning: true)
+            fastControls: [.fastAt], isRunning: true
+        )
         let t = P.applyRestrictions(
             P.Restrictions(alwaysRunLocked: true),
-            to: state, connected: true, sceneActive: false)
+            to: state, connected: true, sceneActive: false
+        )
         XCTAssertFalse(t.state.alwaysRunPreference)
         XCTAssertTrue(t.state.fastControls.isEmpty)
         XCTAssertTrue(t.deferredUntilSceneActive)
@@ -114,17 +130,21 @@ final class RlvaRunSitLockPolicyTests: XCTestCase {
         let noTemp = P.Restrictions(tempRunLocked: true)
         let m = P.movementDecision(
             fast: true, alwaysRunPreference: false,
-            movingHorizontally: true, restrictions: noTemp)
+            movingHorizontally: true, restrictions: noTemp
+        )
         XCTAssertFalse(m.transientRunActive)
         XCTAssertFalse(m.runActive)
         XCTAssertFalse(P.autopilotFast(
-            horizontalDistanceMeters: 22, restrictions: noTemp))
+            horizontalDistanceMeters: 22, restrictions: noTemp
+        ))
         XCTAssertTrue(P.autopilotFast(
             horizontalDistanceMeters: 22,
-            restrictions: P.Restrictions()))
+            restrictions: P.Restrictions()
+        ))
         XCTAssertFalse(P.autopilotFast(
             horizontalDistanceMeters: 8,
-            restrictions: P.Restrictions()))
+            restrictions: P.Restrictions()
+        ))
     }
 
     func testSitOnDistanceGateWithEpsilon() {
@@ -132,16 +152,22 @@ final class RlvaRunSitLockPolicyTests: XCTestCase {
         XCTAssertEqual(
             P.sitOnDecision(
                 restrictions: r, avatarDistanceMeters: 1.0,
-                isSeated: false), .allow)
+                isSeated: false
+            ), .allow
+        )
         XCTAssertEqual(
             P.sitOnDecision(
                 restrictions: r, avatarDistanceMeters: 1.501,
-                isSeated: false), .allow)
+                isSeated: false
+            ), .allow
+        )
         XCTAssertEqual(
             P.sitOnDecision(
                 restrictions: r, avatarDistanceMeters: 5.0,
-                isSeated: false),
-            .blocked(.tooFar(maxMeters: 1.5)))
+                isSeated: false
+            ),
+            .blocked(.tooFar(maxMeters: 1.5))
+        )
     }
 
     func testSitOnUnknownDistanceFailsClosed() {
@@ -149,71 +175,95 @@ final class RlvaRunSitLockPolicyTests: XCTestCase {
         XCTAssertEqual(
             P.sitOnDecision(
                 restrictions: r, avatarDistanceMeters: nil,
-                isSeated: false),
-            .blocked(.unknownDistance(maxMeters: 1.5)))
+                isSeated: false
+            ),
+            .blocked(.unknownDistance(maxMeters: 1.5))
+        )
         XCTAssertEqual(
             P.sitOnDecision(
                 restrictions: r, avatarDistanceMeters: .nan,
-                isSeated: false),
-            .blocked(.unknownDistance(maxMeters: 1.5)))
+                isSeated: false
+            ),
+            .blocked(.unknownDistance(maxMeters: 1.5))
+        )
     }
 
     func testForceSitBypassesSitAndSitTpButNotUnsit() {
         let r = P.Restrictions(
             sitLocked: true, unsitLocked: true,
-            sitTpKeysByObject: [["sittp"]])
+            sitTpKeysByObject: [["sittp"]]
+        )
         XCTAssertEqual(
             P.sitOnDecision(
                 restrictions: r, avatarDistanceMeters: 50,
-                isSeated: false, forceSit: true), .allow)
+                isSeated: false, forceSit: true
+            ), .allow
+        )
         XCTAssertEqual(
             P.sitOnDecision(
                 restrictions: r, avatarDistanceMeters: 50,
-                isSeated: true, forceSit: true),
-            .blocked(.unsitLocked))
+                isSeated: true, forceSit: true
+            ),
+            .blocked(.unsitLocked)
+        )
         XCTAssertEqual(
             P.sitOnDecision(
                 restrictions: r, avatarDistanceMeters: 1,
-                isSeated: false),
-            .blocked(.sitLocked))
+                isSeated: false
+            ),
+            .blocked(.sitLocked)
+        )
     }
 
     func testGroundSitGateOrder() {
         XCTAssertEqual(
             P.sitOnGroundDecision(
                 restrictions: P.Restrictions(sitGroundLocked: true),
-                isSeatedOrParented: false),
-            .blocked(.groundSitLocked))
+                isSeatedOrParented: false
+            ),
+            .blocked(.groundSitLocked)
+        )
         XCTAssertEqual(
             P.sitOnGroundDecision(
                 restrictions: P.Restrictions(
-                    sitLocked: true, sitGroundLocked: true),
-                isSeatedOrParented: false),
-            .blocked(.sitLocked))
+                    sitLocked: true, sitGroundLocked: true
+                ),
+                isSeatedOrParented: false
+            ),
+            .blocked(.sitLocked)
+        )
         XCTAssertEqual(
             P.sitOnGroundDecision(
                 restrictions: P.Restrictions(unsitLocked: true),
-                isSeatedOrParented: true),
-            .blocked(.unsitLocked))
+                isSeatedOrParented: true
+            ),
+            .blocked(.unsitLocked)
+        )
         XCTAssertEqual(
             P.sitOnGroundDecision(
                 restrictions: P.Restrictions(),
-                isSeatedOrParented: false), .allow)
+                isSeatedOrParented: false
+            ), .allow
+        )
     }
 
     func testTouchUiGatesAndAuditLabels() {
         let r = P.Restrictions(
             alwaysRunLocked: true, tempRunLocked: true,
             sitGroundLocked: true,
-            sitTpKeysByObject: [["sittp:0.8"]])
+            sitTpKeysByObject: [["sittp:0.8"]]
+        )
         XCTAssertFalse(P.alwaysRunToggleEnabled(restrictions: r))
         XCTAssertFalse(P.groundSitChipEnabled(restrictions: r))
         XCTAssertFalse(P.joystickRunDetent(
-            stickActive: true, runDetent: true, restrictions: r))
+            stickActive: true, runDetent: true, restrictions: r
+        ))
         XCTAssertTrue(P.actionSheetSitEnabled(
-            restrictions: r, avatarDistanceMeters: 0.5))
+            restrictions: r, avatarDistanceMeters: 0.5
+        ))
         XCTAssertFalse(P.actionSheetSitEnabled(
-            restrictions: r, avatarDistanceMeters: 2.0))
+            restrictions: r, avatarDistanceMeters: 2.0
+        ))
         XCTAssertEqual(P.auditLabels(restrictions: r), [
             "Always Run locked", "Sprint locked",
             "Ground sit locked", "Sit \u{2264} 0.8m",

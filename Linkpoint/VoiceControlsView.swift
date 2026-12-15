@@ -15,10 +15,36 @@ import SwiftUI
 /// `voice_ptt_button`.
 struct VoicePushToTalkControl: View {
     @Environment(VoiceStore.self) private var voiceStore
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
+    @Environment(\.linkpointHighContrast) private var highContrast
     var fullWidth: Bool = false
 
     private var isDisabled: Bool {
         voiceStore.voiceListenOnly || voiceStore.selfModeratorMuted
+    }
+
+    private var effectiveHighContrast: Bool {
+        highContrast || theme.highContrast
+    }
+
+    private var activeBackgroundRGB: LinkpointRGB {
+        AccessibilityCueColors.resolvedRGB(
+            for: .speaking,
+            preset: colourblindPreset,
+            fallback: theme.scheme.primary,
+            against: theme.scheme.surface,
+            highContrast: effectiveHighContrast
+        )
+    }
+
+    private var activeForegroundColor: Color {
+        ColorContrast.bestOnColor(
+            container: activeBackgroundRGB,
+            preferred: .white,
+            alternate: .black,
+            minRatio: effectiveHighContrast ? ColorContrast.wcagAAAText : ColorContrast.wcagAAText
+        ).color
     }
 
     var body: some View {
@@ -31,10 +57,10 @@ struct VoicePushToTalkControl: View {
                 minHeight: 44
             )
             .background(
-                voiceStore.isPushToTalkActive ? Color.accentColor : Color.secondary.opacity(0.18),
+                voiceStore.isPushToTalkActive ? activeBackgroundRGB.color : theme.scheme.surfaceVariant.color,
                 in: RoundedRectangle(cornerRadius: 10)
             )
-            .foregroundStyle(voiceStore.isPushToTalkActive ? Color.white : Color.primary)
+            .foregroundStyle(voiceStore.isPushToTalkActive ? activeForegroundColor : theme.scheme.onSurface.color)
             .opacity(isDisabled ? 0.5 : 1.0)
             .contentShape(Rectangle())
             .gesture(

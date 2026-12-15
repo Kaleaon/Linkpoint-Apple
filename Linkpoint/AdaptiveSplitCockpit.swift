@@ -75,6 +75,34 @@ enum SplitCockpitPane: String, CaseIterable, Equatable, Hashable, Identifiable {
     var testTag: String {
         "split_pane_tab_\(rawValue)"
     }
+
+    /// Canonical 10-pane policy counterpart (`SplitCockpitHeaderPolicy.Pane`, cycle 548).
+    var headerPolicyPane: SplitCockpitHeaderPolicy.Pane {
+        switch self {
+        case .chat: return .chat
+        case .radar: return .people
+        case .search: return .search
+        case .outfits: return .outfits
+        case .voice: return .voice
+        }
+    }
+
+    var destination: SplitCockpitHeaderPolicy.Destination {
+        SplitCockpitHeaderPolicy.destination(for: headerPolicyPane)
+    }
+
+    var bodyPadding: Double {
+        SplitCockpitHeaderPolicy.bodyPadding(for: headerPolicyPane)
+    }
+
+    func badgePlan(chatUnread: Int, peopleUnread: Int, isSelected: Bool) -> SplitCockpitHeaderPolicy.BadgePlan {
+        SplitCockpitHeaderPolicy.badgePlan(
+            for: headerPolicyPane,
+            chatUnread: chatUnread,
+            peopleUnread: peopleUnread,
+            isSelected: isSelected
+        )
+    }
 }
 
 /// The NavChrome geometry for the adaptive split cockpit
@@ -90,6 +118,28 @@ enum AdaptiveSplitCockpitGeometry {
     /// the live 3D view at widths >= 840 pt (Android:
     /// "Tablets & Foldables (>= 840dp)").
     static let wideLayoutMinWidth: CGFloat = 840
+
+    static func reopenPlan(
+        isZen: Bool,
+        availableWidth: Double,
+        cockpitEnabled: Bool
+    ) -> SplitCockpitHeaderPolicy.ReopenPlan {
+        SplitCockpitHeaderPolicy.reopenPlan(
+            isZen: isZen,
+            availableWidth: availableWidth,
+            cockpitEnabled: cockpitEnabled
+        )
+    }
+
+    static func areaSearchRoute(
+        cockpitDocked: Bool,
+        hasPaneOpener: Bool
+    ) -> SplitCockpitHeaderPolicy.AreaSearchRoute {
+        SplitCockpitHeaderPolicy.areaSearchRoute(
+            cockpitDocked: cockpitDocked,
+            hasPaneOpener: hasPaneOpener
+        )
+    }
 
     /// Safe width bounds for the docked trailing cockpit pane so the
     /// 3D world always retains at least half of the viewport.

@@ -359,4 +359,184 @@ final class InventoryMultiSelectBulkPolicyTests: XCTestCase {
             "Shirt"
         )
     }
+
+    func testDeriveBulkTargetFactsWornMandatoryAttachedTransferableAndNoCopy() {
+        let rootId = uuid(1)
+        let objectsId = uuid(2)
+        let cofId = uuid(7)
+        let trashId = uuid(4)
+
+        let wornShirt = InventoryItemInfo(
+            id: uuid(21), parentId: objectsId, name: "Blue Shirt",
+            assetType: 5, description: "", assetId: uuid(121),
+            invType: 18, flags: 4,
+            ownerMask: InventoryPermissions.permTransfer | InventoryPermissions.permCopy
+        )
+        let mandatoryShape = InventoryItemInfo(
+            id: uuid(22), parentId: objectsId, name: "My Shape",
+            assetType: 13, description: "", assetId: uuid(122),
+            invType: 18, flags: 0,
+            ownerMask: InventoryPermissions.permCopy
+        )
+        let attachedMesh = InventoryItemInfo(
+            id: uuid(23), parentId: objectsId, name: "HUD Ring",
+            assetType: 49, description: "", assetId: uuid(123),
+            ownerMask: InventoryPermissions.permTransfer
+        )
+        let unattachedObject = InventoryItemInfo(
+            id: uuid(24), parentId: objectsId, name: "Crate",
+            assetType: 6, description: "", assetId: uuid(124),
+            ownerMask: InventoryPermissions.permCopy
+        )
+        let linkItem = InventoryItemInfo(
+            id: uuid(25), parentId: objectsId, name: "Shirt Link",
+            assetType: 24, description: "", assetId: wornShirt.id,
+            ownerMask: InventoryPermissions.permAll
+        )
+        let cofAttachmentLink = InventoryItemInfo(
+            id: uuid(26), parentId: cofId, name: "HUD Ring Link",
+            assetType: 24, description: "", assetId: attachedMesh.id
+        )
+
+        let folders: [InventoryFolderInfo] = [
+            InventoryFolderInfo(id: rootId, parentId: nil, name: "My Inventory", typeDefault: -1, version: 1),
+            InventoryFolderInfo(id: objectsId, parentId: rootId, name: "Objects", typeDefault: -1, version: 1),
+            InventoryFolderInfo(id: cofId, parentId: rootId, name: "Current Outfit", typeDefault: 46, version: 1),
+            InventoryFolderInfo(id: trashId, parentId: rootId, name: "Trash", typeDefault: 14, version: 1),
+        ]
+        let snap = InventorySnapshot(
+            rootId: rootId,
+            folders: Dictionary(uniqueKeysWithValues: folders.map { ($0.id, $0) }),
+            items: [
+                objectsId: [wornShirt, mandatoryShape, attachedMesh, unattachedObject, linkItem],
+                cofId: [cofAttachmentLink],
+            ],
+            loaded: [rootId, objectsId, cofId]
+        )
+        let worn: [WearableResolutionPolicy.Worn] = [
+            WearableResolutionPolicy.Worn(slot: .shirt, itemId: wornShirt.id, assetId: uuid(121), name: "Blue Shirt"),
+            WearableResolutionPolicy.Worn(slot: .shape, itemId: mandatoryShape.id, assetId: uuid(122), name: "My Shape"),
+        ]
+
+        let targets: [InventoryTarget] = [
+            .item(wornShirt),
+            .item(mandatoryShape),
+            .item(attachedMesh),
+            .item(unattachedObject),
+            .item(linkItem),
+        ]
+        let facts = CommerceInventoryStore.deriveBulkTargetFacts(
+            snapshot: snap,
+            targets: targets,
+            worn: worn
+        )
+        let byId = Dictionary(uniqueKeysWithValues: facts.map { ($0.id, $0) })
+
+        // Worn shirt: wearable, detachable, transferable, copyable (no confirm).
+        XCTAssertEqual(byId[wornShirt.id]?.canWearOrAdd, true)
+        XCTAssertEqual(byId[wornShirt.id]?.canDetach, true)
+        XCTAssertEqual(byId[wornShirt.id]?.canShare, true)
+        XCTAssertEqual(byId[wornShirt.id]?.requiresNoCopyTransferConfirm, false)
+
+        // Mandatory shape: worn, but mandatory body part cannot detach and is no-transfer.
+        XCTAssertEqual(byId[mandatoryShape.id]?.canWearOrAdd, true)
+        XCTAssertEqual(byId[mandatoryShape.id]?.canDetach, false)
+        XCTAssertEqual(byId[mandatoryShape.id]?.canShare, false)
+        XCTAssertEqual(byId[mandatoryShape.id]?.requiresNoCopyTransferConfirm, false)
+
+        // Attached mesh (linked in COF) with transfer-only mask: detachable + no-copy confirm.
+        XCTAssertEqual(byId[attachedMesh.id]?.canWearOrAdd, true)
+        XCTAssertEqual(byId[attachedMesh.id]?.canDetach, true)
+        XCTAssertEqual(byId[attachedMesh.id]?.canShare, true)
+        XCTAssertEqual(byId[attachedMesh.id]?.requiresNoCopyTransferConfirm, true)
+
+        // Unattached copy-only object: wearable/attachable, not detachable, not shareable.
+        XCTAssertEqual(byId[unattachedObject.id]?.canWearOrAdd, true)
+        XCTAssertEqual(byId[unattachedObject.id]?.canDetach, false)
+        XCTAssertEqual(byId[unattachedObject.id]?.canShare, false)
+
+        // Inventory link: never shareable even with full permission mask.
+        XCTAssertEqual(byId[linkItem.id]?.canShare, false)
+        XCTAssertEqual(byId[linkItem.id]?.requiresNoCopyTransferConfirm, false)
+    }
+
+    @MainActor
+    func testTransportSelectionFromInventoryApiV3CapUrl() {
+        let store = CommerceInventoryStore()
+        XCTAssertEqual(store.bulkInventoryTransport, .udpFallback)
+
+        store.applyCapabilities(["InventoryAPIv3": ""])
+        XCTAssertEqual(store.bulkInventoryTransport, .udpFallback)
+
+        store.applyCapabilities(["InventoryAPIv3": "   "])
+        XCTAssertEqual(store.bulkInventoryTransport, .udpFallback)
+
+        store.applyCapabilities(["InventoryAPIv3": "https://sim.example.com/cap/ais3"])
+        XCTAssertEqual(store.bulkInventoryTransport, .ais)
+    }
+
+    @MainActor
+    func testSupportsInventoryShareAndDispatchHook() {
+        let store = CommerceInventoryStore()
+        XCTAssertFalse(store.supportsInventoryShare)
+
+        let item = InventoryItemInfo(
+            id: uuid(31), parentId: uuid(2), name: "Gift",
+            assetType: 6, description: "", assetId: nil
+        )
+        var capturedError: Error?
+        store.shareInventoryTarget(.item(item), recipientId: uuid(99)) { err in
+            capturedError = err
+        }
+        XCTAssertNotNil(capturedError)
+
+        var dispatched: (InventoryTarget, UUID)?
+        store.bindSession(gridKey: "agni", name: "Test Resident", agentId: uuid(50))
+        store.onShareInventoryTarget = { target, recipientId, completion in
+            dispatched = (target, recipientId)
+            completion(nil)
+        }
+        XCTAssertTrue(store.supportsInventoryShare)
+
+        var shareError: Error?
+        store.shareInventoryTarget(.item(item), recipientId: uuid(99)) { err in
+            shareError = err
+        }
+        XCTAssertNil(shareError)
+        XCTAssertEqual(dispatched?.0.id, item.id)
+        XCTAssertEqual(dispatched?.1, uuid(99))
+    }
+
+    func testPartialFailureStateRetentionAndAncestorDeduplication() {
+        let snap = snapshot()
+        // Selecting parent folder (2) and its child item (11) plus sibling item (14)
+        // deduplicates item (11) under folder (2).
+        let state = InventoryMultiSelectState()
+            .entered(initialId: uuid(2))
+            .toggled(uuid(11))
+            .toggled(uuid(14))
+        let deduped = state.bulkSelection(in: snap).resolvedTargets(in: snap)
+        XCTAssertEqual(deduped.map(\.id), [uuid(2), uuid(14)])
+
+        let facts = deduped.map { P.facts(snapshot: snap, target: $0) }
+        let plan = P.executionPlan(action: .move, facts: facts, transport: .udpFallback)
+        XCTAssertEqual(plan.steps.map(\.id), [uuid(2), uuid(14)])
+        XCTAssertEqual(plan.steps.map(\.delayBeforeMs), [0, P.udpBulkThrottleMs])
+
+        let partialResult = P.foldOutcomes(plan: plan) { step in
+            step.id == uuid(14) ? "move rejected" : nil
+        }
+        XCTAssertEqual(partialResult.succeeded, 1)
+        XCTAssertEqual(partialResult.failed, 1)
+        XCTAssertEqual(partialResult.failedIds, [uuid(14)])
+        XCTAssertEqual(partialResult.summary(action: .move), "Moved 1 item (1 failed).")
+
+        let retained = state.afterBulkResult(partialResult)
+        XCTAssertTrue(retained.isMultiSelectMode)
+        XCTAssertEqual(retained.selectedIds, [uuid(14)])
+
+        let completed = retained.afterBulkResult(InventoryBulkResult(succeeded: 1))
+        XCTAssertFalse(completed.isMultiSelectMode)
+        XCTAssertEqual(completed.selectedCount, 0)
+    }
 }

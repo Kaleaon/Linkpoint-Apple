@@ -1,0 +1,222 @@
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+index fae0b7a..29b59b8 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+@@ -4601,6 +4601,22 @@ class ViewerSession(
+         groupStore.removeInvite(invite.sessionId)
+     }
+ 
++    /**
++     * Start a 1-on-1 resident WebRTC voice call through `ChatSessionRequest`
++     * (`method = "call"`), returning the multi-agent channel URI and
++     * credentials for [app.linkpoint.core.voice.VoiceController.joinMultiagent].
++     * Returns null when the capability is absent or the grid refuses the call.
++     */
++    suspend fun startResidentVoiceCall(targetAgentId: Uuid): app.linkpoint.core.voice.GroupVoiceCredentials? {
++        val cap = _capabilities.value["ChatSessionRequest"] ?: return null
++        val p2pSessionId = app.linkpoint.core.voice.p2pVoiceSessionId(agentId, targetAgentId)
++        return app.linkpoint.core.voice.VoiceSignaling(http).requestResidentVoiceCallCredentials(
++            capUrl = cap,
++            sessionId = p2pSessionId,
++            targetAgentId = targetAgentId,
++        )
++    }
++
+     /** Ask for a group's notice summaries; the answer fills `groupStore.noticeLists`. */
+     fun requestGroupNotices(groupId: Uuid) {
+         requireConnected()
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/groups/GroupStore.kt b/src/commonMain/kotlin/app/linkpoint/core/groups/GroupStore.kt
+index baff420..b18ae65 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/groups/GroupStore.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/groups/GroupStore.kt
+@@ -258,7 +258,8 @@ fun parseIncomingVoiceCall(
+     val inlineCreds = (voiceInfo?.get("channel_credentials") ?: body["channel_credentials"])?.toString().orEmpty()
+     val explicitVoiceFlag = (body["voice"] as? Boolean) == true
+         || (body["session_type"]?.toString()?.equals("voice", ignoreCase = true) == true)
+-    val isVoiceInvite = im == null || voiceInfo != null || inlineUri.isNotEmpty() || explicitVoiceFlag
++    val dialog = (params?.get("dialog") as? Number)?.toInt()
++    val isVoiceInvite = im == null || voiceInfo != null || inlineUri.isNotEmpty() || explicitVoiceFlag || dialog == 42
+     if (!isVoiceInvite) return null
+ 
+     val sessionId = (body["session_id"] as? Uuid)
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceSession.kt b/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceSession.kt
+index 9a44d71..491c3f5 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceSession.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceSession.kt
+@@ -229,7 +229,7 @@ class VoiceChannelSession(
+             _state.value = VoiceSessionState.CONNECTED
+             maybeSendJoin()
+             startTrickleFlush()
+-            startSpatialTicker()
++            if (isSpatial) startSpatialTicker()
+         } catch (e: VoiceException) {
+             fail(e.message ?: "Voice failed")
+             closePeer()
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceSignaling.kt b/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceSignaling.kt
+index 72fa52c..6cfb6fd 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceSignaling.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceSignaling.kt
+@@ -159,6 +159,31 @@ class VoiceSignaling(private val http: Http) {
+         return parseVoiceCredentials(groupId, reply.body)
+     }
+ 
++    /**
++     * Request multi-agent WebRTC voice channel credentials for a 1-on-1
++     * resident voice call via `ChatSessionRequest` (`method = "call"`,
++     * `voice_server_type = "webrtc"`, `params = [targetAgentId]`). Returns
++     * null on HTTP error, unparseable body, or missing/blank `channel_uri`.
++     */
++    suspend fun requestResidentVoiceCallCredentials(
++        capUrl: String,
++        sessionId: Uuid,
++        targetAgentId: Uuid,
++    ): GroupVoiceCredentials? {
++        val reply = post(
++            capUrl,
++            mapOf(
++                "method" to "call",
++                "session-id" to sessionId,
++                "voice_server_type" to WEBRTC_VOICE_SERVER_TYPE,
++                "params" to listOf(targetAgentId),
++            ),
++        )
++        if (!reply.successful) return null
++        val resolvedSessionId = (reply.body?.get("session_id") as? Uuid) ?: sessionId
++        return parseVoiceCredentials(resolvedSessionId, reply.body)
++    }
++
+     /**
+      * Accept an incoming voice call invitation via `ChatSessionRequest`
+      * (`method = "accept invitation"`). If the accept reply carries inline
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceTypes.kt b/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceTypes.kt
+index 8162192..b2e78dd 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceTypes.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceTypes.kt
+@@ -54,6 +54,16 @@ data class GroupVoiceCredentials(
+     val channelCredentials: String,
+ )
+ 
++/**
++ * Second Life 1-on-1 P2P IM/voice session UUID formula: XOR of the two
++ * participant agent IDs.
++ */
++fun p2pVoiceSessionId(agentId: Uuid, targetAgentId: Uuid): Uuid =
++    Uuid(
++        agentId.mostSignificantBits xor targetAgentId.mostSignificantBits,
++        agentId.leastSignificantBits xor targetAgentId.leastSignificantBits,
++    )
++
+ /** Result of a successful ProvisionVoiceAccountRequest offer POST. */
+ data class ProvisionAnswer(
+     val viewerSession: String,
+diff --git a/src/commonTest/kotlin/app/linkpoint/core/voice/VoiceCallSignalingTest.kt b/src/commonTest/kotlin/app/linkpoint/core/voice/VoiceCallSignalingTest.kt
+new file mode 100644
+index 0000000..811deb7
+--- /dev/null
++++ b/src/commonTest/kotlin/app/linkpoint/core/voice/VoiceCallSignalingTest.kt
+@@ -0,0 +1,105 @@
++package app.linkpoint.core.voice
++
++import app.linkpoint.base.Uuid
++import app.linkpoint.core.groups.parseIncomingVoiceCall
++import app.linkpoint.core.llsd.Llsd
++import app.linkpoint.core.llsd.asLlsdMap
++import app.linkpoint.core.net.Http
++import app.linkpoint.core.net.HttpResponse
++import kotlinx.coroutines.test.runTest
++import kotlin.test.Test
++import kotlin.test.assertEquals
++import kotlin.test.assertFalse
++import kotlin.test.assertNotNull
++import kotlin.test.assertNull
++
++class VoiceCallSignalingTest {
++
++    private class RecordingHttp(
++        private val responder: (url: String, body: ByteArray) -> HttpResponse,
++    ) : Http {
++        val postedBodies = mutableListOf<Map<String, Any?>>()
++
++        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse =
++            HttpResponse(404, ByteArray(0))
++
++        override suspend fun post(
++            url: String,
++            body: ByteArray,
++            contentType: String,
++            headers: Map<String, String>,
++            timeoutMs: Int,
++        ): HttpResponse {
++            postedBodies += Llsd.parseXml(body).asLlsdMap().orEmpty()
++            return responder(url, body)
++        }
++    }
++
++    @Test
++    fun p2pVoiceSessionIdIsSymmetricXor() {
++        val a = Uuid.parse("11111111-2222-3333-4444-555555555555")!!
++        val b = Uuid.parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")!!
++        assertEquals(p2pVoiceSessionId(a, b), p2pVoiceSessionId(b, a))
++        assertEquals(Uuid.ZERO, p2pVoiceSessionId(a, a))
++    }
++
++    @Test
++    fun parseIncomingVoiceCallDetectsP2pDialogInvite() {
++        val sessionId = Uuid.parse("11111111-1111-1111-1111-111111111111")!!
++        val callerId = Uuid.parse("22222222-2222-2222-2222-222222222222")!!
++        val body = mapOf(
++            "instantmessage" to mapOf(
++                "message_params" to mapOf(
++                    "id" to sessionId,
++                    "from_id" to callerId,
++                    "from_name" to "Ada Resident",
++                    "dialog" to 42,
++                ),
++            ),
++        )
++        val invite = parseIncomingVoiceCall(body)
++        assertNotNull(invite)
++        assertEquals(sessionId, invite.sessionId)
++        assertEquals(callerId, invite.callerId)
++        assertEquals("Ada Resident", invite.callerName)
++        assertFalse(invite.isGroupCall)
++        assertEquals("", invite.channelUri)
++    }
++
++    @Test
++    fun requestResidentVoiceCallCredentialsPostsCallVerbAndTargetParam() = runTest {
++        val sessionId = Uuid.parse("11111111-1111-1111-1111-111111111111")!!
++        val targetId = Uuid.parse("22222222-2222-2222-2222-222222222222")!!
++        val responseXml = Llsd.toXml(
++            mapOf(
++                "session_id" to sessionId,
++                "voice_credentials" to mapOf(
++                    "channel_uri" to "https://voice.example/chan/42",
++                    "channel_credentials" to "secret-42",
++                ),
++            ),
++        ).encodeToByteArray()
++
++        val http = RecordingHttp { _, _ -> HttpResponse(200, responseXml) }
++        val signaling = VoiceSignaling(http)
++
++        val creds = signaling.requestResidentVoiceCallCredentials("https://sim.example/cap/chat", sessionId, targetId)
++        assertNotNull(creds)
++        assertEquals(sessionId, creds.sessionId)
++        assertEquals("https://voice.example/chan/42", creds.channelUri)
++        assertEquals("secret-42", creds.channelCredentials)
++        assertEquals("call", http.postedBodies.single()["method"])
++        assertEquals(sessionId, http.postedBodies.single()["session-id"])
++        assertEquals(WEBRTC_VOICE_SERVER_TYPE, http.postedBodies.single()["voice_server_type"])
++        assertEquals(listOf(targetId), http.postedBodies.single()["params"])
++    }
++
++    @Test
++    fun requestResidentVoiceCallCredentialsReturnsNullWhenUriMissing() = runTest {
++        val sessionId = Uuid.parse("11111111-1111-1111-1111-111111111111")!!
++        val targetId = Uuid.parse("22222222-2222-2222-2222-222222222222")!!
++        val http = RecordingHttp { _, _ -> HttpResponse(500, ByteArray(0)) }
++        val signaling = VoiceSignaling(http)
++        assertNull(signaling.requestResidentVoiceCallCredentials("https://sim.example/cap/chat", sessionId, targetId))
++    }
++}
