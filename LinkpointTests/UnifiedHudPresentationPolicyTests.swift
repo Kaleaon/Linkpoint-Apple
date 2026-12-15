@@ -5,9 +5,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class UnifiedHudPresentationPolicyTests: XCTestCase {
@@ -120,7 +120,7 @@ final class UnifiedHudPresentationPolicyTests: XCTestCase {
         var state2 = P.VisibilityState()
         state2.setVisible(1, true)
         let token2 = state2.suppressAllTemporarily()
-        state2.setVisible(3, true)  // user change during capture
+        state2.setVisible(3, true) // user change during capture
         XCTAssertEqual(state2.restore(token2, wornIds: nil), .stale)
         XCTAssertEqual(state2.visibleIds, [3])
 
@@ -138,7 +138,7 @@ final class UnifiedHudPresentationPolicyTests: XCTestCase {
                             offsetH: 0, offsetV: 0,
                             anchorY: 0, anchorZ: 0, aspect: 1)
         func prim(_ id: UInt64, _ hud: UInt64, _ text: String,
-                   alpha: Double = 1, water: Bool = false) -> P.HoverPrim {
+                  alpha: Double = 1, water: Bool = false) -> P.HoverPrim {
             P.HoverPrim(localId: id, hudId: hud, position: .zero,
                         halfExtents: P.Vec3(x: 0, y: 0.25, z: 0.25),
                         text: text, textAlpha: alpha, isWaterMarker: water)
@@ -148,7 +148,8 @@ final class UnifiedHudPresentationPolicyTests: XCTestCase {
                     prim(3, 11, "  "), prim(4, 11, "ghost", alpha: 0),
                     prim(5, 11, "water", water: true)],
             hudOrder: [10, 11], matrixForHud: { _ in m },
-            viewportWidth: 400, viewportHeight: 400, safeAreaTop: 47)
+            viewportWidth: 400, viewportHeight: 400, safeAreaTop: 47
+        )
         XCTAssertEqual(labels.map(\.text), ["front", "back"])
         // Prim top edge is y=100pt; label sits above it, in safe area.
         XCTAssertEqual(labels[0].screenY, 96, accuracy: 1e-9)
