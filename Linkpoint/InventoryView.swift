@@ -38,7 +38,7 @@ struct InventoryView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SocialChatStore.self) private var socialChatStore
-    @EnvironmentObject private var navigation: NavigationCoordinator
+    @Environment(NavigationCoordinator.self) private var navigation
     @Environment(\.locale) private var locale
     @State private var path: [UUID] = []
     @State private var filterQuery = ""

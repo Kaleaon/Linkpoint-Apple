@@ -28,6 +28,12 @@ ALLOWLIST_PATH = REPO_ROOT / "scripts" / "reachability-allowlist.json"
 
 EXCLUDED_DIRS = {"Linkpoint.xcodeproj", "Frameworks", "Materials"}
 
+ALLOWED_REASON_CATEGORIES = {
+    "ffi_blocked",
+    "ui_wiring_pending",
+    "test_contract",
+}
+
 TYPE_DECL_RE = re.compile(
     r"(?m)^[ \t]*(?:(?:public|internal|open|final|indirect|nonisolated|@MainActor|@Observable)\s+)*"
     r"(?:struct|class|enum|protocol|actor|typealias)\s+([A-Za-z_][A-Za-z0-9_]*)\b"
@@ -242,16 +248,47 @@ def main() -> int:
 
     errors: list[str] = []
 
+    max_deferred = allowlist_data.get("max_deferred_files")
+    if (
+        not isinstance(max_deferred, int)
+        or isinstance(max_deferred, bool)
+        or max_deferred < 0
+    ):
+        errors.append(
+            "allowlist JSON must contain a non-negative integer 'max_deferred_files' ceiling."
+        )
+    else:
+        if len(deferred) > max_deferred:
+            errors.append(
+                f"Allowlisted deferred_files count ({len(deferred)}) exceeds "
+                f"max_deferred_files ceiling ({max_deferred}). Wire files instead of growing the allowlist."
+            )
+        if len(unreachable) > max_deferred:
+            errors.append(
+                f"Unreachable Swift file count ({len(unreachable)}) exceeds "
+                f"max_deferred_files ceiling ({max_deferred})."
+            )
+
     for rel, meta in sorted(deferred.items()):
         if not isinstance(meta, dict):
             errors.append(f"Invalid metadata object for allowlisted file: {rel}")
             continue
         owner_wave = meta.get("owner_wave")
         dependency = meta.get("dependency")
+        reason_category = meta.get("reason_category")
         if not isinstance(owner_wave, str) or not owner_wave.strip():
             errors.append(f"Missing/empty 'owner_wave' for allowlisted file: {rel}")
         if not isinstance(dependency, str) or not dependency.strip():
             errors.append(f"Missing/empty 'dependency' for allowlisted file: {rel}")
+        if (
+            not isinstance(reason_category, str)
+            or reason_category not in ALLOWED_REASON_CATEGORIES
+        ):
+            allowed_list = ", ".join(sorted(ALLOWED_REASON_CATEGORIES))
+            errors.append(
+                f"Missing/invalid 'reason_category' for allowlisted file {rel} "
+                f"(expected one of: {allowed_list})"
+            )
 
     allowlisted_set = set(deferred.keys())
     all_set = set(all_files)
@@ -283,7 +320,7 @@ def main() -> int:
 
     print(
         f"OK: reachability {len(reached)}/{len(all_files)} Swift files reached "
-        f"from {ENTRY_FILE} ({len(unreachable)} allowlisted deferred)"
+        f"from {ENTRY_FILE} ({len(unreachable)}/{max_deferred} allowlisted deferred)"
     )
     return 0
 

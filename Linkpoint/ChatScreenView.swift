@@ -289,11 +289,40 @@ private struct LocalChatPaneView: View {
 }
 
 private struct ChannelSelectorSheet: View {
+    @Environment(\.locale) private var locale
     @Binding var channel: Int32
     @Binding var customChannelText: String
     let onDismiss: () -> Void
 
     private let quickChannels: [Int32] = [0, 1, 2, 9, 99]
+
+    private var channelValidation: ChatInputValidationPolicy.ChannelValidation {
+        ChatInputValidationPolicy.validateChannel(customChannelText)
+    }
+
+    private var parsedCustomChannel: Int32? {
+        if case .valid(let parsed) = channelValidation {
+            return parsed
+        }
+        return nil
+    }
+
+    private var validationMessage: String? {
+        let bounds = [
+            "min": "\(Int32.min)",
+            "max": "\(Int32.max)",
+        ]
+        switch channelValidation {
+        case .valid:
+            return nil
+        case .empty:
+            return L10n.Shell.Chat.channelValidationEmpty.formatted(in: locale, bounds)
+        case .invalidFormat:
+            return L10n.Shell.Chat.channelValidationInvalid.formatted(in: locale, bounds)
+        case .outOfRange:
+            return L10n.Shell.Chat.channelValidationOutOfRange.formatted(in: locale, bounds)
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -314,15 +343,24 @@ private struct ChannelSelectorSheet: View {
                 Section(L10n.Shell.Chat.customChannel.key) {
                     TextField(L10n.Shell.Chat.channelNumberPlaceholder.key, text: $customChannelText)
                         .keyboardType(.numbersAndPunctuation)
+                        .frame(minHeight: 44)
                         .accessibilityIdentifier("local_chat_custom_channel_field")
+                    if let validationMessage {
+                        Text(validationMessage)
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.red)
+                            .accessibilityIdentifier("local_chat_channel_validation_error")
+                    }
                     Button(L10n.Shell.Chat.applyChannel.key) {
-                        if let parsed = Int32(customChannelText.trimmingCharacters(in: .whitespaces)) {
+                        if let parsed = parsedCustomChannel {
                             channel = parsed
                             onDismiss()
                         }
                     }
                     .buttonStyle(.borderedProminent)
                     .frame(minHeight: 48)
+                    .disabled(parsedCustomChannel == nil)
+                    .accessibilityIdentifier("local_chat_apply_channel_button")
                 }
             }
             .navigationTitle(L10n.Shell.Chat.chatChannelTitle.key)
@@ -441,6 +479,7 @@ private struct LocalChatTranscriptView: View {
 
 private struct LocalChatRowView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.linkpointColourblindPreset) private var colourblindPreset
@@ -503,7 +542,7 @@ private struct LocalChatRowView: View {
             } else {
                 HStack(spacing: 8) {
                     Button {
-                        socialChatStore.openResidentProfile(named: line.fromName, knownId: line.fromId)
+                        openProfile(for: line)
                     } label: {
                         Text(senderDisplayName)
                             .fontWeight(.bold)
@@ -533,7 +572,7 @@ private struct LocalChatRowView: View {
 
                 if line.isMention {
                     Button {
-                        socialChatStore.openResidentProfile(named: line.fromName, knownId: line.fromId)
+                        openProfile(for: line)
                     } label: {
                         Text(L10n.Shell.Chat.mentionedYou.formatted(in: locale, values: ["name": line.fromName]))
                             .linkpointFont(.caption)
@@ -566,6 +605,30 @@ private struct LocalChatRowView: View {
             }
         }
         .accessibilityElement(children: .contain)
+    }
+
+    private func openProfile(for line: LocalChatEntry) {
+        guard line.kind != .system else { return }
+        let displayName = line.fromName.isEmpty ? "Resident" : line.fromName
+        if line.outgoing {
+            if let fromId = line.fromId {
+                socialChatStore.openProfile(id: fromId, name: displayName)
+            } else {
+                socialChatStore.openMyProfile(
+                    id: lifecycleStore.selfId,
+                    name: lifecycleStore.signedInDisplayName ?? displayName
+                )
+            }
+            return
+        }
+        let resolvedId = line.fromId
+            ?? socialChatStore.resolveResidentId(
+                name: line.fromName,
+                selfId: lifecycleStore.selfId,
+                signedInDisplayName: lifecycleStore.signedInDisplayName
+            )
+        guard let targetId = resolvedId else { return }
+        socialChatStore.openProfile(id: targetId, name: displayName)
     }
 
     private var timestampView: some View {

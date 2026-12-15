@@ -694,6 +694,23 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [structuralGeometryAndNavigationChrome, theLayoutPackChangesGeometry]
     }
 
+    public enum AssetBlacklist {
+        public static let all = L10nKey(rawValue: "shell.asset_blacklist.all")
+        public static let allTypes = L10nKey(rawValue: "shell.asset_blacklist.all_types")
+        public static let chatAndContentOmnifilter = L10nKey(rawValue: "shell.asset_blacklist.chat_and_content_omnifilter")
+        public static let clearTemporary = L10nKey(rawValue: "shell.asset_blacklist.clear_temporary")
+        public static let derenderedCount = L10nKey(rawValue: "shell.asset_blacklist.derendered_count")
+        public static let derenderedEmptyDescription = L10nKey(rawValue: "shell.asset_blacklist.derendered_empty_description")
+        public static let noDerenderedAssets = L10nKey(rawValue: "shell.asset_blacklist.no_derendered_assets")
+        public static let permanent = L10nKey(rawValue: "shell.asset_blacklist.permanent")
+        public static let restore = L10nKey(rawValue: "shell.asset_blacklist.restore")
+        public static let scope = L10nKey(rawValue: "shell.asset_blacklist.scope")
+        public static let searchPrompt = L10nKey(rawValue: "shell.asset_blacklist.search_prompt")
+        public static let temporary = L10nKey(rawValue: "shell.asset_blacklist.temporary")
+        public static let title = L10nKey(rawValue: "shell.asset_blacklist.title")
+        public static let allKeys: [L10nKey] = [all, allTypes, chatAndContentOmnifilter, clearTemporary, derenderedCount, derenderedEmptyDescription, noDerenderedAssets, permanent, restore, scope, searchPrompt, temporary, title]
+    }
+
     public enum Cache {
         public static let cache5010ThePersistentCache = L10nKey(rawValue: "shell.cache.cache_5010_the_persistent_cache")
         public static let cacheBuckets = L10nKey(rawValue: "shell.cache.cache_buckets")
@@ -776,6 +793,9 @@ extension LocalizedStrings.Shell {
         public static let channelA11y = L10nKey(rawValue: "shell.chat.channel_a11y")
         public static let channelNumberPlaceholder = L10nKey(rawValue: "shell.chat.channel_number_placeholder")
         public static let channelShort = L10nKey(rawValue: "shell.chat.channel_short")
+        public static let channelValidationEmpty = L10nKey(rawValue: "shell.chat.channel_validation_empty")
+        public static let channelValidationInvalid = L10nKey(rawValue: "shell.chat.channel_validation_invalid")
+        public static let channelValidationOutOfRange = L10nKey(rawValue: "shell.chat.channel_validation_out_of_range")
         public static let chatChannelTitle = L10nKey(rawValue: "shell.chat.chat_channel_title")
         public static let chatCommandsGtpGthFlr = L10nKey(rawValue: "shell.chat.chat_commands_gtp_gth_flr")
         public static let chatRangeA11y = L10nKey(rawValue: "shell.chat.chat_range_a11y")
@@ -813,7 +833,7 @@ extension LocalizedStrings.Shell {
         public static let segmentMessages = L10nKey(rawValue: "shell.chat.segment_messages")
         public static let sendLocalChatA11y = L10nKey(rawValue: "shell.chat.send_local_chat_a11y")
         public static let sendLocalMessageA11y = L10nKey(rawValue: "shell.chat.send_local_message_a11y")
-        public static let allKeys: [L10nKey] = [applyChannel, channelA11y, channelNumberPlaceholder, channelShort, chatChannelTitle, chatCommandsGtpGthFlr, chatRangeA11y, chatRangeCycleHint, customChannel, emotePrefixA11y, filterByResidentChannelOr, fullChat, localMessageA11y, localMessageHint, logsA11y, logsButton, mentionNameA11y, mentionedYou, mentionedYouA11y, modeRangeA11y, nearbyChat, nearbyEmptyState, objectBadge, openProfileForNameA11y, outcomeCommandRan, outcomeMacroRan, outcomeNotConnected, placeholderNearby, placeholderOnChannel, quickChannels, reattach, recordLocalChatImsGroup, residentFallback, savedPrivatelyOnThisDevice, saySomething, sectionPicker, segmentGroups, segmentLocal, segmentMessages, sendLocalChatA11y, sendLocalMessageA11y]
+        public static let allKeys: [L10nKey] = [applyChannel, channelA11y, channelNumberPlaceholder, channelShort, channelValidationEmpty, channelValidationInvalid, channelValidationOutOfRange, chatChannelTitle, chatCommandsGtpGthFlr, chatRangeA11y, chatRangeCycleHint, customChannel, emotePrefixA11y, filterByResidentChannelOr, fullChat, localMessageA11y, localMessageHint, logsA11y, logsButton, mentionNameA11y, mentionedYou, mentionedYouA11y, modeRangeA11y, nearbyChat, nearbyEmptyState, objectBadge, openProfileForNameA11y, outcomeCommandRan, outcomeMacroRan, outcomeNotConnected, placeholderNearby, placeholderOnChannel, quickChannels, reattach, recordLocalChatImsGroup, residentFallback, savedPrivatelyOnThisDevice, saySomething, sectionPicker, segmentGroups, segmentLocal, segmentMessages, sendLocalChatA11y, sendLocalMessageA11y]
     }
 
     public enum Common {
@@ -1288,6 +1308,7 @@ extension LocalizedStrings.Shell {
 
     public enum Groups {
         public static let addEventIcs = L10nKey(rawValue: "shell.groups.add_event_ics")
+        public static let confirmPayFee = L10nKey(rawValue: "shell.groups.confirm_pay_fee")
         public static let declined = L10nKey(rawValue: "shell.groups.declined")
         public static let exportIcs = L10nKey(rawValue: "shell.groups.export_ics")
         public static let groupChatInvitation = L10nKey(rawValue: "shell.groups.group_chat_invitation")
@@ -1296,6 +1317,14 @@ extension LocalizedStrings.Shell {
         public static let leave = L10nKey(rawValue: "shell.groups.leave")
         public static let live = L10nKey(rawValue: "shell.groups.live")
         public static let noGroupsYetJoinA = L10nKey(rawValue: "shell.groups.no_groups_yet_join_a")
+        public static let paidInviteBalanceAfterLabel = L10nKey(rawValue: "shell.groups.paid_invite_balance_after_label")
+        public static let paidInviteCurrentBalanceLabel = L10nKey(rawValue: "shell.groups.paid_invite_current_balance_label")
+        public static let paidInviteFeeLabel = L10nKey(rawValue: "shell.groups.paid_invite_fee_label")
+        public static let paidInviteGroupLabel = L10nKey(rawValue: "shell.groups.paid_invite_group_label")
+        public static let paidInviteHeading = L10nKey(rawValue: "shell.groups.paid_invite_heading")
+        public static let paidInviteInviterLabel = L10nKey(rawValue: "shell.groups.paid_invite_inviter_label")
+        public static let paidInviteMessageLabel = L10nKey(rawValue: "shell.groups.paid_invite_message_label")
+        public static let paidInviteTitle = L10nKey(rawValue: "shell.groups.paid_invite_title")
         public static let saveAttachment = L10nKey(rawValue: "shell.groups.save_attachment")
         public static let savedToInventory = L10nKey(rawValue: "shell.groups.saved_to_inventory")
         public static let sessionInvitations = L10nKey(rawValue: "shell.groups.session_invitations")
@@ -1303,7 +1332,7 @@ extension LocalizedStrings.Shell {
         public static let snoozeFor8Hours = L10nKey(rawValue: "shell.groups.snooze_for_8_hours")
         public static let snoozeUntilITurnIt = L10nKey(rawValue: "shell.groups.snooze_until_i_turn_it")
         public static let turnSnoozeOff = L10nKey(rawValue: "shell.groups.turn_snooze_off")
-        public static let allKeys: [L10nKey] = [addEventIcs, declined, exportIcs, groupChatInvitation, groupSessionJoinedMessagesSent, join, leave, live, noGroupsYetJoinA, saveAttachment, savedToInventory, sessionInvitations, snoozeFor1Hour, snoozeFor8Hours, snoozeUntilITurnIt, turnSnoozeOff]
+        public static let allKeys: [L10nKey] = [addEventIcs, confirmPayFee, declined, exportIcs, groupChatInvitation, groupSessionJoinedMessagesSent, join, leave, live, noGroupsYetJoinA, paidInviteBalanceAfterLabel, paidInviteCurrentBalanceLabel, paidInviteFeeLabel, paidInviteGroupLabel, paidInviteHeading, paidInviteInviterLabel, paidInviteMessageLabel, paidInviteTitle, saveAttachment, savedToInventory, sessionInvitations, snoozeFor1Hour, snoozeFor8Hours, snoozeUntilITurnIt, turnSnoozeOff]
     }
 
     public enum Help {
@@ -2216,7 +2245,7 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [agentsOnline, categoryA11y, categoryAll, center, centerA11y, createLandmarkA11y, createLandmarkFailed, createLandmarkHere, createdLandmark, currentLocation, descriptionOptional, destinationGuideUnavailableDetail, destinationGuideUnavailableTitle, directory, directoryA11y, go, gridCoords, landmarkDescriptionA11y, landmarkNameA11y, landmarkNamePlaceholder, mapSummaryBase, mapSummaryOffline, mapSummaryOnline, mapSummaryRegion, modeDestinations, modeHistory, modeLandmarks, modeMinimap, modeViewA11y, modeWorldMap, noLandmarksHint, noLandmarksSaved, noTeleportHistory, noTeleportHistoryHint, offlineWater, quickNavigation, savedLandmarksCount, search, searchA11y, slurlA11y, slurlPlaceholder, teleportBackA11y, teleportBackShortA11y, teleportForwardA11y, teleportForwardShortA11y, teleportToRegionCoordsA11y, visitedLocations, zoomInA11y, zoomOutA11y]
     }
 
-    public static var allKeys: [L10nKey] { [Accessibility.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, Omnifilter.allKeys, Outfits.allKeys, Payment.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, ShapeStudio.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
+    public static var allKeys: [L10nKey] { [Accessibility.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, Omnifilter.allKeys, Outfits.allKeys, Payment.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, ShapeStudio.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
 }
 
 public extension String {

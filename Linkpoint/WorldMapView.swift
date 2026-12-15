@@ -49,7 +49,7 @@ enum MapTabMode: String, CaseIterable, Identifiable {
 struct MapTabView: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
-    @EnvironmentObject private var navigation: NavigationCoordinator
+    @Environment(NavigationCoordinator.self) private var navigation
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
@@ -158,7 +158,7 @@ struct MapTabView: View {
 struct WorldMapView: View {
     @Environment(\.linkpointTheme) private var theme
     @Environment(TeleportStore.self) private var teleportStore
-    @EnvironmentObject private var navigation: NavigationCoordinator
+    @Environment(NavigationCoordinator.self) private var navigation
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
 
@@ -706,7 +706,7 @@ struct WorldMapView: View {
 struct MapLandmarksSectionView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
-    @EnvironmentObject private var navigation: NavigationCoordinator
+    @Environment(NavigationCoordinator.self) private var navigation
     @Environment(\.locale) private var locale
 
     @State private var landmarkName = ""
@@ -833,7 +833,7 @@ struct MapLandmarksSectionView: View {
 /// OpenSim, Local Region, and custom grids show an honest empty state and never
 /// emit hardcoded Second Life URLs.
 struct MapDestinationGuideSectionView: View {
-    @EnvironmentObject private var navigation: NavigationCoordinator
+    @Environment(NavigationCoordinator.self) private var navigation
     @Environment(\.locale) private var locale
 
     let gridKey: String
@@ -973,7 +973,7 @@ struct MapDestinationGuideSectionView: View {
 /// `NavigationCoordinator.teleportHistory` Back/Forward controls and stacks so
 /// residents can revisit any recently visited location in one tap.
 struct MapTeleportHistorySectionView: View {
-    @EnvironmentObject private var navigation: NavigationCoordinator
+    @Environment(NavigationCoordinator.self) private var navigation
     @Environment(\.locale) private var locale
 
     private var historyEntries: [TeleportHistoryEntry] {
