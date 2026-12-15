@@ -466,9 +466,9 @@ struct RadarScreenView: View {
                 ?? L10n.Shell.Radar.regionRadarNotConnected.localized(in: locale)
             let preset = renderingSettingsStore.accessibilitySettings.colourblind
             let friendColor = AccessibilityCueColors.color(for: .radarFriend, preset: preset)
-                ?? Color(red: 0, green: 0.62, blue: 0.45)
+                ?? theme.extra.ok.color
             let strangerColor = AccessibilityCueColors.color(for: .radarStranger, preset: preset)
-                ?? Color(red: 0.84, green: 0.37, blue: 0)
+                ?? theme.scheme.error.color
             let selfColor = theme.scheme.primary.color
             let borderColor = theme.scheme.onPrimary.color
             let showBackdrop = navigation.showRadarMapBackdrop || inputs.showMapBackdrop

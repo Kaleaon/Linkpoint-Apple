@@ -442,12 +442,51 @@ private struct LocalChatTranscriptView: View {
 private struct LocalChatRowView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
+    @Environment(\.linkpointHighContrast) private var highContrast
     let line: LocalChatEntry
     let links: [InlineChatLinkSpan]
     let onTapLink: (InlineChatLinkSpan) -> Void
 
     private var senderDisplayName: String {
         line.fromName.isEmpty ? L10n.Shell.Chat.residentFallback.localized(in: locale) : line.fromName
+    }
+
+    private var effectiveHighContrast: Bool {
+        highContrast || theme.highContrast
+    }
+
+    private var senderColor: Color {
+        let cue: AccessibilityCue
+        let fallback: LinkpointRGB
+        if line.kind == .objectIm {
+            cue = .chatObject
+            fallback = theme.scheme.tertiary
+        } else if line.outgoing {
+            cue = .chatSelf
+            fallback = theme.scheme.primary
+        } else {
+            cue = .chatOther
+            fallback = line.isMention ? theme.scheme.primary : theme.scheme.onSurfaceVariant
+        }
+        return AccessibilityCueColors.resolvedColor(
+            for: cue,
+            preset: colourblindPreset,
+            fallback: fallback,
+            against: theme.scheme.surface,
+            highContrast: effectiveHighContrast
+        )
+    }
+
+    private var objectBadgeColor: Color {
+        AccessibilityCueColors.resolvedColor(
+            for: .chatObject,
+            preset: colourblindPreset,
+            fallback: theme.scheme.tertiary,
+            against: theme.scheme.surface,
+            highContrast: effectiveHighContrast
+        )
     }
 
     var body: some View {
@@ -457,7 +496,7 @@ private struct LocalChatRowView: View {
                     Text(line.text)
                         .linkpointFont(.footnote)
                         .italic()
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     Spacer(minLength: 4)
                     timestampView
                 }
@@ -468,7 +507,7 @@ private struct LocalChatRowView: View {
                     } label: {
                         Text(senderDisplayName)
                             .fontWeight(.bold)
-                            .foregroundStyle(line.outgoing || line.isMention ? Color.accentColor : Color.secondary)
+                            .foregroundStyle(senderColor)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(L10n.Shell.Chat.openProfileForNameA11y.formatted(in: locale, values: ["name": senderDisplayName]))
@@ -476,9 +515,10 @@ private struct LocalChatRowView: View {
                     if line.kind == .objectIm {
                         Text(L10n.Shell.Chat.objectBadge.key)
                             .linkpointFont(.caption2)
+                            .foregroundStyle(objectBadgeColor)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
-                            .background(Color.secondary.opacity(0.18))
+                            .background(objectBadgeColor.opacity(0.18))
                             .clipShape(RoundedRectangle(cornerRadius: 4))
                     }
                     timestampView

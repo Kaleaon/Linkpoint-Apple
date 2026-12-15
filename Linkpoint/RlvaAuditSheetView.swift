@@ -1,5 +1,6 @@
 // RlvaAuditSheetView.swift — Dedicated RLVa restriction audit sheet backed by
-// `CommerceInventoryStore.rlvaRestrictions`, presented from `WorldToolsMenu`.
+// `CommerceInventoryStore.rlvaRestrictions` and `WorldViewportActionCoordinator`,
+// presented from `WorldToolsMenu`.
 
 #if canImport(UIKit)
     import SwiftUI
@@ -12,7 +13,9 @@
         @Environment(\.locale) private var locale
 
         private var snapshot: RlvaAuditSnapshot {
-            RlvaAuditPolicy.snapshot(from: commerceInventoryStore.rlvaRestrictions)
+            WorldViewportActionCoordinator.rlvaAuditSnapshot(
+                from: commerceInventoryStore.rlvaRestrictions
+            )
         }
 
         var body: some View {
@@ -25,13 +28,17 @@
                                 ? L10n.Shell.Common.enabled.localized(in: locale)
                                 : L10n.Shell.Common.disabled.localized(in: locale)
                         )
+                        .accessibilityIdentifier("rlva_audit_status_row")
                         LabeledContent(L10n.Shell.Rlva.activeRestrictions.key, value: "\(snapshot.totalRestrictionCount)")
+                            .accessibilityIdentifier("rlva_audit_count_row")
                         LabeledContent(L10n.Shell.Rlva.issuingObjects.key, value: "\(snapshot.objectGroups.count)")
+                            .accessibilityIdentifier("rlva_audit_object_count_row")
                         if snapshot.visionSphereActive {
                             LabeledContent(
                                 L10n.Shell.Rlva.visionSphere.key,
                                 value: L10n.Shell.Common.active.localized(in: locale)
                             )
+                            .accessibilityIdentifier("rlva_audit_sphere_count_row")
                         }
                     } header: {
                         Text(L10n.Shell.Rlva.overview.key)
@@ -57,6 +64,7 @@
                             Text(L10n.Shell.Rlva.noActiveRestrictions.key)
                                 .linkpointFont(.subheadline)
                                 .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("rlva_audit_empty_state")
                         } else {
                             ForEach(snapshot.objectGroups) { group in
                                 VStack(alignment: .leading, spacing: 6) {
@@ -85,6 +93,7 @@
                     ToolbarItem(placement: .cancellationAction) {
                         Button(L10n.Common.close.key) { dismiss() }
                             .frame(minHeight: 48)
+                            .accessibilityLabel(L10n.Shell.Rlva.closeAuditA11y.key)
                             .accessibilityIdentifier("rlva_audit_close_button")
                     }
                 }

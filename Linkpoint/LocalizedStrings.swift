@@ -1412,6 +1412,9 @@ extension LocalizedStrings.Shell {
         public static let modeRecent = L10nKey(rawValue: "shell.inventory_ext.mode_recent")
         public static let moveAction = L10nKey(rawValue: "shell.inventory_ext.move_action")
         public static let moveSelectedA11y = L10nKey(rawValue: "shell.inventory_ext.move_selected_a11y")
+        public static let moveToTrashManyMessage = L10nKey(rawValue: "shell.inventory_ext.move_to_trash_many_message")
+        public static let moveToTrashOneMessage = L10nKey(rawValue: "shell.inventory_ext.move_to_trash_one_message")
+        public static let moveToTrashTitle = L10nKey(rawValue: "shell.inventory_ext.move_to_trash_title")
         public static let nearbySubtitle = L10nKey(rawValue: "shell.inventory_ext.nearby_subtitle")
         public static let noRecipientsAvailable = L10nKey(rawValue: "shell.inventory_ext.no_recipients_available")
         public static let notecardEmpty = L10nKey(rawValue: "shell.inventory_ext.notecard_empty")
@@ -1423,9 +1426,14 @@ extension LocalizedStrings.Shell {
         public static let searchingUnloadedFoldersValue = L10nKey(rawValue: "shell.inventory_ext.searching_unloaded_folders_value")
         public static let searchingUnloadedProgress = L10nKey(rawValue: "shell.inventory_ext.searching_unloaded_progress")
         public static let selectAction = L10nKey(rawValue: "shell.inventory_ext.select_action")
+        public static let selectAllAction = L10nKey(rawValue: "shell.inventory_ext.select_all_action")
         public static let selectItemsA11y = L10nKey(rawValue: "shell.inventory_ext.select_items_a11y")
         public static let selectRecipientSection = L10nKey(rawValue: "shell.inventory_ext.select_recipient_section")
         public static let selectedCount = L10nKey(rawValue: "shell.inventory_ext.selected_count")
+        public static let shareNoCopyMessage = L10nKey(rawValue: "shell.inventory_ext.share_no_copy_message")
+        public static let shareNoCopyTitle = L10nKey(rawValue: "shell.inventory_ext.share_no_copy_title")
+        public static let shareSelectedManyTitle = L10nKey(rawValue: "shell.inventory_ext.share_selected_many_title")
+        public static let shareSelectedOneTitle = L10nKey(rawValue: "shell.inventory_ext.share_selected_one_title")
         public static let sortAZ = L10nKey(rawValue: "shell.inventory_ext.sort_az")
         public static let sortAZA11y = L10nKey(rawValue: "shell.inventory_ext.sort_az_a11y")
         public static let sortNewest = L10nKey(rawValue: "shell.inventory_ext.sort_newest")
@@ -1443,7 +1451,7 @@ extension LocalizedStrings.Shell {
         public static let window30Days = L10nKey(rawValue: "shell.inventory_ext.window_30_days")
         public static let window7Days = L10nKey(rawValue: "shell.inventory_ext.window_7_days")
         public static let windowSinceLogin = L10nKey(rawValue: "shell.inventory_ext.window_since_login")
-        public static let allKeys: [L10nKey] = [activateGesture, addAction, attachAction, attachItemTitle, attachModePicker, bodyPointsSection, cancelDeepSearch, chipAnimation, chipClothing, chipGesture, chipLandmark, chipNotecard, chipObject, chipScript, chipSound, chipTexture, deactivateGesture, deletePermanentlyMessage, deletePermanentlyTitle, deleteSelectedA11y, deleteSelectedManyMessage, deleteSelectedOneMessage, deleteSelectedTitle, deliveryCheckSection, detachAction, doneSelectingA11y, emptyTrashAction, emptyTrashEllipsis, emptyTrashMessage, emptyTrashTitle, filterA11y, friendOnlineSubtitle, friendSubtitle, giveDeniedInTrash, giveDeniedInvalidRecipient, giveDeniedIsLink, giveDeniedNoTransfer, giveDeniedNotConnected, giveDeniedSelf, giveItemAction, giveNoCopyConfirm, giveNoCopyMessage, giveNoCopyTitle, giveReadyToOffer, giveToRecipientAction, giveToResidentEllipsis, giveToResidentTitle, hudPointsSection, insideFolder, inventoryMode, inventoryRootFallback, itemSection, modeAll, modeHeader, modeRecent, moveAction, moveSelectedA11y, nearbySubtitle, noRecipientsAvailable, notecardEmpty, refreshFolder, replaceAction, searchUnloadedMany, searchUnloadedOne, searchingUnloadedFolders, searchingUnloadedFoldersValue, searchingUnloadedProgress, selectAction, selectItemsA11y, selectRecipientSection, selectedCount, sortAZ, sortAZA11y, sortNewest, sortNewestA11y, takeOffAction, teleportDestinationLabel, teleportToLandmarkTitle, thisResidentFallback, trashAction, trashSelectedA11y, unloadedNotInRecentMany, unloadedNotInRecentOne, wearAction, window24Hours, window30Days, window7Days, windowSinceLogin]
+        public static let allKeys: [L10nKey] = [activateGesture, addAction, attachAction, attachItemTitle, attachModePicker, bodyPointsSection, cancelDeepSearch, chipAnimation, chipClothing, chipGesture, chipLandmark, chipNotecard, chipObject, chipScript, chipSound, chipTexture, deactivateGesture, deletePermanentlyMessage, deletePermanentlyTitle, deleteSelectedA11y, deleteSelectedManyMessage, deleteSelectedOneMessage, deleteSelectedTitle, deliveryCheckSection, detachAction, doneSelectingA11y, emptyTrashAction, emptyTrashEllipsis, emptyTrashMessage, emptyTrashTitle, filterA11y, friendOnlineSubtitle, friendSubtitle, giveDeniedInTrash, giveDeniedInvalidRecipient, giveDeniedIsLink, giveDeniedNoTransfer, giveDeniedNotConnected, giveDeniedSelf, giveItemAction, giveNoCopyConfirm, giveNoCopyMessage, giveNoCopyTitle, giveReadyToOffer, giveToRecipientAction, giveToResidentEllipsis, giveToResidentTitle, hudPointsSection, insideFolder, inventoryMode, inventoryRootFallback, itemSection, modeAll, modeHeader, modeRecent, moveAction, moveSelectedA11y, moveToTrashManyMessage, moveToTrashOneMessage, moveToTrashTitle, nearbySubtitle, noRecipientsAvailable, notecardEmpty, refreshFolder, replaceAction, searchUnloadedMany, searchUnloadedOne, searchingUnloadedFolders, searchingUnloadedFoldersValue, searchingUnloadedProgress, selectAction, selectAllAction, selectItemsA11y, selectRecipientSection, selectedCount, shareNoCopyMessage, shareNoCopyTitle, shareSelectedManyTitle, shareSelectedOneTitle, sortAZ, sortAZA11y, sortNewest, sortNewestA11y, takeOffAction, teleportDestinationLabel, teleportToLandmarkTitle, thisResidentFallback, trashAction, trashSelectedA11y, unloadedNotInRecentMany, unloadedNotInRecentOne, wearAction, window24Hours, window30Days, window7Days, windowSinceLogin]
     }
 
     public enum Language {
@@ -1907,13 +1915,14 @@ extension LocalizedStrings.Shell {
         public static let allowed = L10nKey(rawValue: "shell.rlva.allowed")
         public static let auditTitle = L10nKey(rawValue: "shell.rlva.audit_title")
         public static let capabilityGates = L10nKey(rawValue: "shell.rlva.capability_gates")
+        public static let closeAuditA11y = L10nKey(rawValue: "shell.rlva.close_audit_a11y")
         public static let issuingObjects = L10nKey(rawValue: "shell.rlva.issuing_objects")
         public static let noActiveRestrictions = L10nKey(rawValue: "shell.rlva.no_active_restrictions")
         public static let overview = L10nKey(rawValue: "shell.rlva.overview")
         public static let restricted = L10nKey(rawValue: "shell.rlva.restricted")
         public static let rlvaStatus = L10nKey(rawValue: "shell.rlva.rlva_status")
         public static let visionSphere = L10nKey(rawValue: "shell.rlva.vision_sphere")
-        public static let allKeys: [L10nKey] = [activeRestrictions, activeRestrictionsByObject, allowed, auditTitle, capabilityGates, issuingObjects, noActiveRestrictions, overview, restricted, rlvaStatus, visionSphere]
+        public static let allKeys: [L10nKey] = [activeRestrictions, activeRestrictionsByObject, allowed, auditTitle, capabilityGates, closeAuditA11y, issuingObjects, noActiveRestrictions, overview, restricted, rlvaStatus, visionSphere]
     }
 
     public enum SavedAccounts {
