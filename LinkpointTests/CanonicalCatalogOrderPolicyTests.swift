@@ -4,7 +4,11 @@
 // key order, so the raw text is scanned for top-level
 // entry keys at their fixed four-space indent).
 
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 import XCTest
 
 final class CanonicalCatalogOrderPolicyTests: XCTestCase {

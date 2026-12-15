@@ -32,7 +32,7 @@
                                 .accessibilityIdentifier("rlva_audit_sphere_count_row")
                         }
                     } header: {
-                        Text("Overview")
+                        Text(LocalizedStringKey("rlva.audit.overview"))
                             .accessibilityAddTraits(.isHeader)
                     }
 
@@ -41,13 +41,13 @@
                             LabeledContent(gate.label, value: gate.allowed ? "Allowed" : "Restricted")
                         }
                     } header: {
-                        Text("Capability Gates")
+                        Text(LocalizedStringKey("rlva.audit.capability_gates"))
                             .accessibilityAddTraits(.isHeader)
                     }
 
                     Section {
                         if snapshot.objectGroups.isEmpty {
-                            Text("No active RLVa restrictions.")
+                            Text(LocalizedStringKey("rlva.audit.no_active_restrictions"))
                                 .linkpointFont(.subheadline)
                                 .foregroundStyle(.secondary)
                                 .accessibilityIdentifier("rlva_audit_empty_state")
@@ -67,7 +67,7 @@
                             }
                         }
                     } header: {
-                        Text("Active Restrictions by Object")
+                        Text(LocalizedStringKey("rlva.audit.active_restrictions_by_object"))
                             .accessibilityAddTraits(.isHeader)
                     }
                 }

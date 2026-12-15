@@ -362,7 +362,7 @@ struct AccessibilityRemapView: View {
             }
 
             Section {
-                Text("Live hardware keyboard and game controller rebinding is available in Settings → Controls. This legacy Accessibility remap table still saves hold/toggle choices per account.")
+                Text(LocalizedStringKey("accessibility.legacy_remap_footer"))
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                 ForEach(AccessibilityRemapAction.avatarActions, id: \.label) { action in
@@ -390,7 +390,7 @@ struct AccessibilityRemapView: View {
                     }
                 }
             } header: {
-                Text("Keyboard — Avatar mode")
+                Text(LocalizedStringKey("shell.accessibility.keyboard_avatar_mode"))
                     .accessibilityAddTraits(.isHeader)
             }
 

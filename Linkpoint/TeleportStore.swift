@@ -49,6 +49,17 @@ final class TeleportStore {
 
     /// Live parcel metadata fed reactively from `session.parcel`.
     private(set) var currentParcel: ParcelSnapshot?
+    /// Monotonically increasing revision counter for simulator parcel updates.
+    private(set) var parcelPropertiesRevision: Int64 = 0
+    /// Current region's estate owner (`RegionInfo.simOwner`) for parcel authority checks.
+    private(set) var currentRegionEstateOwnerId: UUID?
+    /// Whether the resident is an estate manager in the current region.
+    private(set) var isCurrentRegionEstateManager: Bool = false
+    /// Whether the active session has godlike privileges (`moderationContext().isGodlike`).
+    private(set) var isCurrentSessionGodlike: Bool = false
+    /// Parcel administration save-wait progress and simulator confirmation status.
+    private(set) var parcelAdminSaving: Bool = false
+    private(set) var parcelAdminStatusMessage: String?
     /// Monotonic parcel-properties revision bumped on every simulator parcel update.
     private(set) var parcelRevision: Int64 = 0
     /// Estate owner UUID for the current region when supplied by `linkpoint_base`.
@@ -109,6 +120,9 @@ final class TeleportStore {
     @ObservationIgnored var directorySearchHandler: ((GridSearchTab, String, @escaping (Result<GridSearchResultsPage, Error>) -> Void) -> Void)?
     @ObservationIgnored var joinGroupHandler: ((UUID, @escaping (Result<Bool, Error>) -> Void) -> Void)?
     @ObservationIgnored var activateGroupTagHandler: ((UUID, @escaping (Result<Bool, Error>) -> Void) -> Void)?
+    @ObservationIgnored var saveParcelPropertiesHandler: ((ParcelPropertiesUpdateRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
+    @ObservationIgnored var updateParcelAccessListHandler: ((ParcelAccessListUpdateRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
+    @ObservationIgnored var returnParcelObjectsHandler: ((ParcelReturnObjectsRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
     // Slice 2: Parcel Administration bridge handlers (wired by SessionBridge)
     @ObservationIgnored var onUpdateParcelProperties: ((Int, ParcelPropertyUpdateDraft) async -> Bool)?
     @ObservationIgnored var onUpdateParcelAccessList: ((Int, Bool, [UUID]) async -> Bool)?
@@ -118,6 +132,10 @@ final class TeleportStore {
     @ObservationIgnored var parcelSaveWaitTimeoutSeconds: Double = ParcelSaveSyncWait.timeoutSeconds
     @ObservationIgnored var onParcelChanged: ((ParcelSnapshot?) -> Void)?
     @ObservationIgnored var onResetForLogout: (() -> Void)?
+
+    @ObservationIgnored private var activeParcelSaveWait: ParcelSaveSyncWait?
+    @ObservationIgnored private var activeParcelSaveConfirmedMessage: String = ParcelAdminGatingPolicy.savedMessage
+    @ObservationIgnored private var parcelSaveTimeoutTask: Task<Void, Never>?
 
     /// Host-scoped task for inspector-launched teleports so dismissing `GridSearchView`
     /// never cancels an in-flight teleport (`SearchActionsPolicy.teleportLaunchScope`).
@@ -1218,7 +1236,21 @@ final class TeleportStore {
         }
     }
 
-    func applyParcelInfo(_ parcel: ParcelSnapshot?) {
+    func applyRegionAuthority(
+        estateOwnerId: UUID?,
+        isEstateManager: Bool,
+        isGodlike: Bool
+    ) {
+        currentRegionEstateOwnerId = estateOwnerId
+        isCurrentRegionEstateManager = isEstateManager
+        isCurrentSessionGodlike = isGodlike
+    }
+
+    func applyParcelInfo(
+        _ parcel: ParcelSnapshot?,
+        revision: Int64? = nil,
+        nowMonotonic: Double = ProcessInfo.processInfo.systemUptime
+    ) {
         currentParcel = parcel
         if let parcel {
             parcelRevision = max(parcelRevision + 1, parcel.revision)
@@ -1227,6 +1259,189 @@ final class TeleportStore {
             }
         }
         onParcelChanged?(parcel)
+        guard let parcel else { return }
+        if let revision, revision > parcelPropertiesRevision {
+            parcelPropertiesRevision = revision
+        } else {
+            parcelPropertiesRevision += 1
+        }
+        evaluateActiveParcelSaveWait(
+            parcelLocalId: parcel.localId,
+            nowMonotonic: nowMonotonic
+        )
+    }
+
+    @discardableResult
+    func saveParcelProperties(
+        _ request: ParcelPropertiesUpdateRequest,
+        authority: ParcelAdminAuthorityContext,
+        nowMonotonic: Double = ProcessInfo.processInfo.systemUptime
+    ) -> ParcelAdminGatewayOutcome {
+        guard authority.canPerform(request.requiredAction) else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = ParcelSaveSyncWait.message(
+                for: .notAuthorized,
+                confirmedMessage: ParcelAdminGatingPolicy.savedMessage
+            )
+            return .notAuthorized
+        }
+        let outcome = saveParcelPropertiesHandler?(request, authority)
+            ?? .unsupported("Parcel property updates are pending linkpoint-base support.")
+        handleParcelAdminOutcome(
+            outcome,
+            parcelLocalId: request.parcelLocalId,
+            confirmedMessage: ParcelAdminGatingPolicy.savedMessage,
+            nowMonotonic: nowMonotonic
+        )
+        return outcome
+    }
+
+    @discardableResult
+    func updateParcelAccessList(
+        _ request: ParcelAccessListUpdateRequest,
+        authority: ParcelAdminAuthorityContext,
+        nowMonotonic: Double = ProcessInfo.processInfo.systemUptime
+    ) -> ParcelAdminGatewayOutcome {
+        guard authority.canPerform(request.requiredAction) else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = ParcelSaveSyncWait.message(
+                for: .notAuthorized,
+                confirmedMessage: ParcelAdminGatingPolicy.permissionsConfirmedMessage
+            )
+            return .notAuthorized
+        }
+        let outcome = updateParcelAccessListHandler?(request, authority)
+            ?? .unsupported("Parcel access-list updates are pending linkpoint-base support.")
+        handleParcelAdminOutcome(
+            outcome,
+            parcelLocalId: request.parcelLocalId,
+            confirmedMessage: ParcelAdminGatingPolicy.permissionsConfirmedMessage,
+            nowMonotonic: nowMonotonic
+        )
+        return outcome
+    }
+
+    @discardableResult
+    func returnParcelObjects(
+        _ request: ParcelReturnObjectsRequest,
+        authority: ParcelAdminAuthorityContext,
+        nowMonotonic: Double = ProcessInfo.processInfo.systemUptime
+    ) -> ParcelAdminGatewayOutcome {
+        guard authority.canPerform(request.mode.requiredAction) else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = ParcelSaveSyncWait.message(
+                for: .notAuthorized,
+                confirmedMessage: "Returned parcel objects (confirmed by simulator)."
+            )
+            return .notAuthorized
+        }
+        let outcome = returnParcelObjectsHandler?(request, authority)
+            ?? .unsupported("Parcel object returns are pending linkpoint-base support.")
+        handleParcelAdminOutcome(
+            outcome,
+            parcelLocalId: request.parcelLocalId,
+            confirmedMessage: "Returned parcel objects (confirmed by simulator).",
+            nowMonotonic: nowMonotonic
+        )
+        return outcome
+    }
+
+    func checkParcelSaveWaitTimeout(
+        nowMonotonic: Double = ProcessInfo.processInfo.systemUptime
+    ) {
+        guard let wait = activeParcelSaveWait else { return }
+        let localId = currentParcel?.localId ?? wait.parcelLocalId
+        evaluateActiveParcelSaveWait(parcelLocalId: localId, nowMonotonic: nowMonotonic)
+    }
+
+    func cancelParcelSaveWaitForBackground() {
+        parcelSaveTimeoutTask?.cancel()
+        parcelSaveTimeoutTask = nil
+        if parcelAdminSaving {
+            parcelAdminSaving = false
+        }
+    }
+
+    private func handleParcelAdminOutcome(
+        _ outcome: ParcelAdminGatewayOutcome,
+        parcelLocalId: Int,
+        confirmedMessage: String,
+        nowMonotonic: Double
+    ) {
+        switch outcome {
+        case .sent:
+            beginParcelSaveWait(
+                parcelLocalId: parcelLocalId,
+                confirmedMessage: confirmedMessage,
+                nowMonotonic: nowMonotonic
+            )
+        case .notAuthorized:
+            cancelParcelSaveWait()
+            parcelAdminStatusMessage = ParcelSaveSyncWait.message(
+                for: .notAuthorized,
+                confirmedMessage: confirmedMessage
+            )
+        case .unsupported(let message), .failed(let message):
+            cancelParcelSaveWait()
+            parcelAdminStatusMessage = message
+        }
+    }
+
+    private func beginParcelSaveWait(
+        parcelLocalId: Int,
+        confirmedMessage: String,
+        nowMonotonic: Double
+    ) {
+        cancelParcelSaveWait()
+        let wait = ParcelSaveSyncWait(
+            parcelLocalId: parcelLocalId,
+            baselineRevision: parcelPropertiesRevision,
+            startedAtMonotonic: nowMonotonic
+        )
+        activeParcelSaveWait = wait
+        activeParcelSaveConfirmedMessage = confirmedMessage
+        parcelAdminSaving = true
+        parcelAdminStatusMessage = ParcelSaveSyncWait.message(
+            for: .pending,
+            confirmedMessage: confirmedMessage
+        )
+
+        let timeoutNs = UInt64(ParcelSaveSyncWait.timeoutSeconds * 1_000_000_000)
+        parcelSaveTimeoutTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: timeoutNs)
+            guard let self, !Task.isCancelled else { return }
+            self.checkParcelSaveWaitTimeout()
+        }
+    }
+
+    private func evaluateActiveParcelSaveWait(
+        parcelLocalId: Int,
+        nowMonotonic: Double
+    ) {
+        guard let wait = activeParcelSaveWait else { return }
+        let outcome = wait.outcome(
+            revision: parcelPropertiesRevision,
+            parcelLocalId: parcelLocalId,
+            nowMonotonic: nowMonotonic
+        )
+        switch outcome {
+        case .pending:
+            break
+        case .confirmed, .timedOut, .notAuthorized:
+            let message = ParcelSaveSyncWait.message(
+                for: outcome,
+                confirmedMessage: activeParcelSaveConfirmedMessage
+            )
+            cancelParcelSaveWait()
+            parcelAdminStatusMessage = message
+        }
+    }
+
+    private func cancelParcelSaveWait() {
+        parcelSaveTimeoutTask?.cancel()
+        parcelSaveTimeoutTask = nil
+        activeParcelSaveWait = nil
+        parcelAdminSaving = false
     }
 
     /// Updates runtime capability flags probed on `linkpoint_base` (Slice 2).
@@ -1423,6 +1638,12 @@ final class TeleportStore {
         teleportSession = nil
         pendingTeleportPrompt = nil
         currentParcel = nil
+        parcelPropertiesRevision = 0
+        currentRegionEstateOwnerId = nil
+        isCurrentRegionEstateManager = false
+        isCurrentSessionGodlike = false
+        cancelParcelSaveWait()
+        parcelAdminStatusMessage = nil
         parcelRevision = 0
         estateOwnerId = nil
         isGodlike = false

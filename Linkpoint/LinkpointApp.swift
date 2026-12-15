@@ -502,6 +502,7 @@ struct ContentView: View {
     private func connectedShell(for session: ConnectedSession) -> some View {
         if DockedLayoutFlag.isEnabled() {
             SessionShellContainer(
+                session: session,
                 onOpenGroupTarget: {
                     dockedGroupTargetTrigger &+= 1
                 },
@@ -515,6 +516,7 @@ struct ContentView: View {
             )
         } else {
             SessionShellContainer(
+                session: session,
                 onOpenGroupTarget: {
                     shellGroupTargetTrigger &+= 1
                 },
@@ -795,22 +797,65 @@ private struct ReconnectingView: View {
 /// Shared session lifecycle container wrapping both `SessionShellHost`
 /// (six-tab) and `DockedSessionHost` (docked). Owns the theme
 /// background, initial session state refreshes, `groupTarget`
-/// routing, and all session-level prompt sheets and alerts so the
-/// two session shells cannot drift.
+/// routing, the centralized `SessionModalCoordinator`, and the single
+/// root `.sheet(item:onDismiss:)` + external teleport `.alert` so the
+/// two session shells cannot drift or drop UIKit modal presentations.
 struct SessionShellContainer<Content: View>: View {
+    let session: ConnectedSession
     @Environment(\.locale) private var locale
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
+    @Environment(ClientAoStore.self) private var clientAoStore
+    @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
     @Environment(\.linkpointTheme) private var theme
+    @State private var modalCoordinator = SessionModalCoordinator()
     let onOpenGroupTarget: () -> Void
     @ViewBuilder let content: () -> Content
+
+    private var gridLabel: String {
+        SessionBridge.grids.first { $0.key == lifecycleStore.lastGridKey }?.label ?? lifecycleStore.lastGridKey
+    }
+
+    private var currentPresenceStatus: MorePresenceStatus {
+        switch socialChatStore.presenceConfig.status {
+        case .online: return .online
+        case .away: return .away
+        case .busy: return .busy
+        }
+    }
+
+    private func bridgePresenceStatus(from status: MorePresenceStatus) -> PresenceStatus {
+        switch status {
+        case .online: return .online
+        case .away: return .away
+        case .busy: return .busy
+        }
+    }
+
+    private var activeScriptDialogId: String? {
+        guard GroupSnoozeNotificationFilter.shouldShowScriptDialog(
+            doNotDisturb: socialChatStore.notificationDoNotDisturb
+        ) else {
+            return nil
+        }
+        return socialChatStore.scriptDialogs.first?.id
+    }
+
+    private var activeCautionPermissionPrompt: ScriptPermissionPrompt? {
+        GroupSnoozeNotificationFilter.shouldShowScriptCautionModal(
+            hasCautionPrompt: socialChatStore.firstCautionPermissionPrompt != nil
+        ) ? socialChatStore.firstCautionPermissionPrompt : nil
+    }
 
     var body: some View {
         applySessionPrompts(
             to: content()
+                .environment(modalCoordinator)
                 .background(theme.scheme.background.color)
                 .onAppear(perform: refreshSessionStateOnAppear)
                 .onChange(of: socialChatStore.groupTarget, initial: true) { _, target in
@@ -832,60 +877,150 @@ struct SessionShellContainer<Content: View>: View {
 
     private func applySessionPrompts<V: View>(to content: V) -> some View {
         content
-            .sheet(isPresented: Binding(
-                get: {
-                    GroupSnoozeNotificationFilter.shouldShowScriptDialog(
-                        doNotDisturb: socialChatStore.notificationDoNotDisturb
-                    ) && socialChatStore.scriptDialogs.first != nil
-                },
-                set: { showing in if !showing, let dialog = socialChatStore.scriptDialogs.first { socialChatStore.dismissScriptDialog(dialog) } }
-            )) {
-                if socialChatStore.scriptDialogs.first != nil {
-                    ScriptDialogView()
-                }
-            }
-            .sheet(isPresented: Binding(
-                get: { socialChatStore.showingNotificationDrawer },
-                set: { socialChatStore.showingNotificationDrawer = $0 }
-            )) {
-                NotificationCenterDrawerView()
-                    .environment(socialChatStore)
-                    .environment(commerceInventoryStore)
-            }
-            .sheet(item: Binding(
-                get: { socialChatStore.profileTarget },
-                set: { target in if target == nil { socialChatStore.dismissProfile() } }
-            )) { target in
-                ResidentProfileSheet(target: target)
-                    .linkpointScreenSurface()
-            }
-            .sheet(item: Binding(
-                get: { socialChatStore.pendingWebLinkModal.map { IdentifiableNotificationRecord(record: $0) } },
-                set: { wrapper in if wrapper == nil { socialChatStore.pendingWebLinkModal = nil } }
-            )) { wrapper in
-                LoadUrlModalView(record: wrapper.record)
-                    .environment(socialChatStore)
-            }
-            .sheet(item: Binding(
-                get: {
-                    GroupSnoozeNotificationFilter.shouldShowScriptCautionModal(
-                        hasCautionPrompt: socialChatStore.firstCautionPermissionPrompt != nil
-                    ) ? socialChatStore.firstCautionPermissionPrompt : nil
-                },
-                set: { prompt in
-                    if prompt == nil, let current = socialChatStore.firstCautionPermissionPrompt {
-                        socialChatStore.answerScriptPermission(current, grant: false)
+            .onChange(of: activeCautionPermissionPrompt, initial: true) { _, prompt in
+                if let prompt {
+                    modalCoordinator.dismissIfActive { modal in
+                        if case .scriptDebitCaution(let active) = modal {
+                            return active.id != prompt.id
+                        }
+                        return false
+                    }
+                    modalCoordinator.removeQueuedPrompts { modal in
+                        if case .scriptDebitCaution(let queued) = modal {
+                            return queued.id != prompt.id
+                        }
+                        return false
+                    }
+                    modalCoordinator.enqueuePrompt(.scriptDebitCaution(prompt))
+                } else {
+                    modalCoordinator.removeQueuedPrompts {
+                        if case .scriptDebitCaution = $0 { return true }
+                        return false
+                    }
+                    modalCoordinator.dismissIfActive {
+                        if case .scriptDebitCaution = $0 { return true }
+                        return false
                     }
                 }
-            )) { prompt in
-                ScriptDebitCautionModalView(prompt: prompt)
-                    .environment(socialChatStore)
             }
-            .sheet(item: Binding(
-                get: { commerceInventoryStore.paymentTarget },
-                set: { target in if target == nil { commerceInventoryStore.dismissPaymentModal() } }
-            )) { target in
-                LindenPaymentView(target: target, onDismiss: { commerceInventoryStore.dismissPaymentModal() })
+            .onChange(of: commerceInventoryStore.paymentTarget, initial: true) { _, target in
+                if let target {
+                    modalCoordinator.dismissIfActive { modal in
+                        if case .lindenPayment(let active) = modal {
+                            return active != target
+                        }
+                        return false
+                    }
+                    modalCoordinator.removeQueuedPrompts { modal in
+                        if case .lindenPayment(let queued) = modal {
+                            return queued != target
+                        }
+                        return false
+                    }
+                    modalCoordinator.enqueuePrompt(.lindenPayment(target))
+                } else {
+                    modalCoordinator.removeQueuedPrompts {
+                        if case .lindenPayment = $0 { return true }
+                        return false
+                    }
+                    modalCoordinator.dismissIfActive {
+                        if case .lindenPayment = $0 { return true }
+                        return false
+                    }
+                }
+            }
+            .onChange(of: socialChatStore.pendingWebLinkModal, initial: true) { _, record in
+                if let record {
+                    modalCoordinator.dismissIfActive { modal in
+                        if case .webLink(let active) = modal {
+                            return active.id != record.id
+                        }
+                        return false
+                    }
+                    modalCoordinator.removeQueuedPrompts { modal in
+                        if case .webLink(let queued) = modal {
+                            return queued.id != record.id
+                        }
+                        return false
+                    }
+                    modalCoordinator.enqueuePrompt(.webLink(record))
+                } else {
+                    modalCoordinator.removeQueuedPrompts {
+                        if case .webLink = $0 { return true }
+                        return false
+                    }
+                    modalCoordinator.dismissIfActive {
+                        if case .webLink = $0 { return true }
+                        return false
+                    }
+                }
+            }
+            .onChange(of: activeScriptDialogId, initial: true) { _, dialogId in
+                if let dialogId {
+                    modalCoordinator.dismissIfActive { modal in
+                        if case .scriptDialog(let activeId) = modal {
+                            return activeId != dialogId
+                        }
+                        return false
+                    }
+                    modalCoordinator.removeQueuedPrompts { modal in
+                        if case .scriptDialog(let queuedId) = modal {
+                            return queuedId != dialogId
+                        }
+                        return false
+                    }
+                    modalCoordinator.enqueuePrompt(.scriptDialog(id: dialogId))
+                } else {
+                    modalCoordinator.removeQueuedPrompts {
+                        if case .scriptDialog = $0 { return true }
+                        return false
+                    }
+                    modalCoordinator.dismissIfActive {
+                        if case .scriptDialog = $0 { return true }
+                        return false
+                    }
+                }
+            }
+            .onChange(of: socialChatStore.showingNotificationDrawer, initial: true) { _, showing in
+                if showing {
+                    modalCoordinator.enqueuePrompt(.notificationDrawer)
+                } else {
+                    modalCoordinator.removeQueuedPrompts { $0 == .notificationDrawer }
+                    modalCoordinator.dismissIfActive { $0 == .notificationDrawer }
+                }
+            }
+            .onChange(of: socialChatStore.profileTarget, initial: true) { _, target in
+                if let target {
+                    modalCoordinator.transition(to: .residentProfile(target))
+                } else {
+                    modalCoordinator.dismissIfActive {
+                        if case .residentProfile = $0 { return true }
+                        return false
+                    }
+                }
+            }
+            .sheet(
+                item: Binding(
+                    get: { modalCoordinator.activeModal },
+                    set: { newValue in
+                        if newValue == nil {
+                            modalCoordinator.beginDismissFromBinding()
+                        }
+                    }
+                ),
+                onDismiss: handleModalDismiss
+            ) { destination in
+                modalView(for: destination)
+                    .environment(lifecycleStore)
+                    .environment(teleportStore)
+                    .environment(voiceStore)
+                    .environment(socialChatStore)
+                    .environment(commerceInventoryStore)
+                    .environment(renderingSettingsStore)
+                    .environment(modalCoordinator)
+                    .environment(navigationCoordinator)
+                    .environment(clientAoStore)
+                    .environment(clientAoAdapter)
             }
             .paidGroupInviteConfirmationSheet(inDrawer: false)
             .alert(
@@ -909,6 +1044,132 @@ struct SessionShellContainer<Content: View>: View {
             } message: { dest in
                 Text(externalTeleportMessage(for: dest))
             }
+    }
+
+    private func handleModalDismiss() {
+        guard let dismissed = modalCoordinator.handleDismiss() else { return }
+        switch dismissed {
+        case .residentProfile(let target):
+            if socialChatStore.profileTarget == target {
+                socialChatStore.dismissProfile()
+            }
+        case .scriptDebitCaution(let prompt):
+            if socialChatStore.firstCautionPermissionPrompt?.id == prompt.id {
+                socialChatStore.answerScriptPermission(prompt, grant: false)
+            }
+        case .lindenPayment(let target):
+            if commerceInventoryStore.paymentTarget == target {
+                commerceInventoryStore.dismissPaymentModal()
+            }
+        case .webLink(let record):
+            if socialChatStore.pendingWebLinkModal?.id == record.id {
+                socialChatStore.pendingWebLinkModal = nil
+            }
+        case .scriptDialog(let dialogId):
+            if let dialog = socialChatStore.scriptDialogs.first, dialog.id == dialogId {
+                socialChatStore.dismissScriptDialog(dialog)
+            }
+        case .notificationDrawer:
+            if socialChatStore.showingNotificationDrawer {
+                socialChatStore.showingNotificationDrawer = false
+            }
+        case .accountHub, .messages, .gridSearch, .areaSearch, .outfits, .voiceControls, .tool, .hub, .unavailable:
+            break
+        }
+    }
+
+    @ViewBuilder
+    private func modalView(for destination: SessionModalDestination) -> some View {
+        switch destination {
+        case .accountHub:
+            AccountHubSheet(
+                balance: AppContentDispatcher.formattedBalance(commerceInventoryStore.lindenBalance),
+                presenceStatus: currentPresenceStatus,
+                canGoBack: navigationCoordinator.canGoBack,
+                canGoForward: navigationCoordinator.canGoForward,
+                savedAccountCount: lifecycleStore.savedProfiles.count,
+                accountLabel: session.displayName,
+                gridLabel: gridLabel,
+                onOpenMyProfile: {
+                    modalCoordinator.openMyProfile(
+                        using: socialChatStore,
+                        selfId: lifecycleStore.selfId,
+                        displayName: lifecycleStore.signedInDisplayName
+                    )
+                },
+                onLogout: {
+                    modalCoordinator.dismiss()
+                    lifecycleStore.logout()
+                },
+                onSelectPresence: { status in
+                    socialChatStore.setPresenceStatus(bridgePresenceStatus(from: status))
+                },
+                onTeleportBack: {
+                    modalCoordinator.dismiss()
+                    navigationCoordinator.teleportBack()
+                },
+                onTeleportForward: {
+                    modalCoordinator.dismiss()
+                    navigationCoordinator.teleportForward()
+                },
+                onOpenAltSwitcher: {
+                    modalCoordinator.transition(to: .tool(.savedAccounts))
+                },
+                onOpenPresenceSettings: {
+                    modalCoordinator.transition(to: .tool(.presenceSettings))
+                }
+            )
+        case .residentProfile(let target):
+            ResidentProfileSheet(target: target)
+                .linkpointScreenSurface()
+        case .messages:
+            MessagesView()
+                .linkpointScreenSurface()
+        case .gridSearch:
+            GridSearchView()
+                .linkpointScreenSurface()
+        case .areaSearch:
+            DockedAreaSearchPanelHost()
+                .linkpointScreenSurface()
+        case .outfits:
+            OutfitsView()
+                .linkpointScreenSurface()
+        case .voiceControls(let plan):
+            #if canImport(UIKit)
+                VoiceMixerView()
+                    .padding(.horizontal, CGFloat(plan.sheetHorizontalPadding))
+                    .padding(.bottom, CGFloat(plan.sheetBottomPadding))
+                    .linkpointScreenSurface()
+                    .accessibilityIdentifier(plan.sheetIdentifier)
+                    .presentationDetents(plan.sheetLargeDetentOnly ? [.large] : [.medium, .large])
+            #else
+                EmptyView()
+            #endif
+        case .tool(let tool):
+            SessionToolSheetDestinationView(tool: tool, session: session)
+        case .hub(let hub):
+            SessionToolHubSheetView(hub: hub, session: session)
+        case .unavailable(let notice):
+            UnavailableFeatureSheetView(notice: notice)
+        case .scriptDebitCaution(let prompt):
+            ScriptDebitCautionModalView(prompt: prompt)
+        case .lindenPayment(let target):
+            LindenPaymentView(
+                target: target,
+                onDismiss: {
+                    commerceInventoryStore.dismissPaymentModal()
+                    modalCoordinator.dismiss()
+                }
+            )
+        case .webLink(let record):
+            LoadUrlModalView(record: record)
+        case .scriptDialog:
+            if socialChatStore.scriptDialogs.first != nil {
+                ScriptDialogView()
+            }
+        case .notificationDrawer:
+            NotificationCenterDrawerView()
+        }
     }
 
     /// The confirm dialog's message, mirroring Android Root.kt:
@@ -1275,62 +1536,8 @@ private struct KeyedWorldViewportHost: View {
     }
 }
 
-/// Every modal tool sheet reachable from `SessionShellHost`
-/// (top header, World banner, or `MoreHubView` / grouped hubs).
-private enum SessionToolSheet: String, Identifiable {
-    case macroConsole
-    case textMode
-    case gestures
-    case minimap
-    case camera
-    case quickPrefs
-    case director
-    case lodSettings
-    case voiceMixer
-    case voiceModeration
-    case soundSettings
-    case privacy
-    case motionSmoothing
-    case language
-    case accessibility
-    case controls
-    case clientAo
-    case shadowDetail
-    case graphicsSettings
-    case glow
-    case assetStreaming
-    case cache
-    case omnifilter
-    case bugReports
-    case diagnostics
-    case helpAndAbout
-    case localRegion
-    case dockedLayout
-    case appearance
-    case updates
-    case balance
-    case groups
-    case savedAccounts
-    case chatLogs
-    case notifications
-    case inventory
-    case outfits
-    case assetUpload
-    case presenceSettings
-    case backgroundSession
-    case developerSettings
-    case calendarComposer
-    case contacts
-    case parcelInfo
-    case objects
-    case areaSearch
-    case blocked
-
-    var id: String { rawValue }
-}
-
 /// Shared destination router for all `SessionToolSheet` modals presented from
-/// `DockedSettingsHubView`, `SessionShellHost`, and `SessionToolHubSheetView`.
+/// `SessionShellContainer`, `DockedSettingsHubView`, and `SessionToolHubSheetView`.
 private struct SessionToolSheetDestinationView: View {
     let tool: SessionToolSheet
     let session: ConnectedSession
@@ -1454,35 +1661,6 @@ private struct SessionToolSheetDestinationView: View {
     }
 }
 
-/// Grouped hub sheets opened from `MoreHubView` when a `MoreScreen`
-/// destination aggregates multiple live iOS tools or settings panes.
-private enum SessionHubSheet: String, Identifiable {
-    case settings
-    case controls
-    case diagnostics
-    case privacyAndRules
-    case accountsAndLogs
-    case tools
-    case outfits
-
-    var id: String { rawValue }
-}
-
-/// A sheet destination presented directly by `SessionShellHost`.
-private enum SessionPresentedSheet: Identifiable {
-    case tool(SessionToolSheet)
-    case hub(SessionHubSheet)
-    case unavailable(UnavailableFeatureNotice)
-
-    var id: String {
-        switch self {
-        case .tool(let tool): return "tool_\(tool.id)"
-        case .hub(let hub): return "hub_\(hub.id)"
-        case .unavailable(let notice): return "unavailable_\(notice.id)"
-        }
-    }
-}
-
 /// Observes UIKit keyboard show/hide notifications to update `isKeyboardVisible`
 /// on narrow screens without referencing UIKit symbols on non-UIKit builds.
 private struct KeyboardVisibilityObserverModifier: ViewModifier {
@@ -1517,8 +1695,8 @@ private struct KeyboardVisibilityObserverModifier: ViewModifier {
 /// inside the six-tab shell (`Chat`, `People`, `Radar`, `Map`, `World`,
 /// `More`), populates `AppContentShellInputs` and `MoreMountInputs` from
 /// `SessionBridge` and `ConnectedSession`, routes every `MoreScreen` tap
-/// to a live iOS view or grouped settings hub, and preserves all root
-/// session lifecycle hooks and prompts.
+/// to a live iOS view or grouped settings hub via `SessionModalCoordinator`,
+/// and preserves all root session lifecycle hooks and prompts.
 struct SessionShellHost: View {
     let session: ConnectedSession
     var groupTargetTrigger: Int = 0
@@ -1526,10 +1704,10 @@ struct SessionShellHost: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(SessionModalCoordinator.self) private var modalCoordinator
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
 
     @State private var selectedTab: DesignPackTab = .chat
-    @State private var presentedSheet: SessionPresentedSheet?
     @State private var isKeyboardVisible = false
 
     private var gridLabel: String {
@@ -1565,13 +1743,17 @@ struct SessionShellHost: View {
             isKeyboardVisible: isKeyboardVisible,
             onOpenBalance: {
                 commerceInventoryStore.refreshLindenBalance()
-                presentedSheet = .tool(.balance)
+                modalCoordinator.present(.tool(.balance))
             },
             onOpenMyProfile: {
-                presentedSheet = .hub(.accountsAndLogs)
+                modalCoordinator.openMyProfile(
+                    using: socialChatStore,
+                    selfId: lifecycleStore.selfId,
+                    displayName: lifecycleStore.signedInDisplayName
+                )
             },
             onOpenAppearance: {
-                presentedSheet = .tool(.appearance)
+                modalCoordinator.present(.tool(.appearance))
             },
             onLogout: {
                 lifecycleStore.logout()
@@ -1582,10 +1764,10 @@ struct SessionShellHost: View {
             onTeleportBack: { navigationCoordinator.teleportBack() },
             onTeleportForward: { navigationCoordinator.teleportForward() },
             onOpenAltSwitcher: {
-                presentedSheet = .tool(.savedAccounts)
+                modalCoordinator.transition(to: .tool(.savedAccounts))
             },
             onOpenPresenceSettings: {
-                presentedSheet = .tool(.presenceSettings)
+                modalCoordinator.transition(to: .tool(.presenceSettings))
             }
         )
     }
@@ -1595,7 +1777,11 @@ struct SessionShellHost: View {
             accountLabel: session.displayName,
             presenceStatus: currentPresenceStatus,
             onOpenProfile: {
-                presentedSheet = .hub(.accountsAndLogs)
+                modalCoordinator.openMyProfile(
+                    using: socialChatStore,
+                    selfId: lifecycleStore.selfId,
+                    displayName: lifecycleStore.signedInDisplayName
+                )
             },
             onOpenScreen: handleMoreScreen
         )
@@ -1640,9 +1826,6 @@ struct SessionShellHost: View {
             )
         }
         .modifier(KeyboardVisibilityObserverModifier(isKeyboardVisible: $isKeyboardVisible))
-        .sheet(item: $presentedSheet) { destination in
-            sheetView(for: destination)
-        }
     }
 
     /// World tab content: full-bleed 3D MetalKit viewport keyed by
@@ -1655,10 +1838,10 @@ struct SessionShellHost: View {
         // engine and remounts the new tier cleanly.
         WorldViewportHostView(
             onOpenGraphicsSettings: {
-                presentedSheet = .tool(.graphicsSettings)
+                modalCoordinator.present(.tool(.graphicsSettings))
             },
             onOpenVoiceControls: {
-                presentedSheet = .tool(.voiceMixer)
+                modalCoordinator.present(.tool(.voiceMixer))
             },
             onZenModeChanged: { isZen in
                 isWorldZenMode = isZen
@@ -1671,57 +1854,41 @@ struct SessionShellHost: View {
     private func handleMoreScreen(_ screen: MoreScreen) {
         switch screen.route {
         case .inventory:
-            presentedSheet = .tool(.inventory)
+            modalCoordinator.present(.tool(.inventory))
         case .outfits:
-            // Presented directly by AppContentDispatcherView when
-            // AppContentDispatcher.moreDestination(for: .outfits) == .outfits.
-            break
+            modalCoordinator.present(.outfits)
         case .groups:
             selectedTab = .people
         case .gridSearch:
-            // Presented directly by AppContentDispatcherView (`showingGridSearch`) when
-            // AppContentDispatcher.moreDestination(for: .gridSearch) == .gridSearch.
-            break
+            modalCoordinator.present(.gridSearch)
         case .gestures:
-            presentedSheet = .tool(.gestures)
+            modalCoordinator.present(.tool(.gestures))
         case .assetUpload:
-            presentedSheet = .tool(.assetUpload)
+            modalCoordinator.present(.tool(.assetUpload))
         case .controls:
-            presentedSheet = .hub(.controls)
+            modalCoordinator.present(.hub(.controls))
         case .areaSearch:
-            presentedSheet = .tool(.areaSearch)
+            modalCoordinator.present(.tool(.areaSearch))
         case .objects:
-            presentedSheet = .tool(.objects)
+            modalCoordinator.present(.tool(.objects))
         case .parcel:
-            presentedSheet = .tool(.parcelInfo)
+            modalCoordinator.present(.tool(.parcelInfo))
         case .sound:
-            presentedSheet = .tool(.soundSettings)
+            modalCoordinator.present(.tool(.soundSettings))
         case .contacts:
-            presentedSheet = .tool(.contacts)
+            modalCoordinator.present(.tool(.contacts))
         case .blocked:
-            presentedSheet = .tool(.blocked)
+            modalCoordinator.present(.tool(.blocked))
         case .calendar:
-            presentedSheet = .tool(.calendarComposer)
+            modalCoordinator.present(.tool(.calendarComposer))
         case .settings:
-            presentedSheet = .hub(.settings)
+            modalCoordinator.present(.hub(.settings))
         case .diagnostics:
-            presentedSheet = .hub(.diagnostics)
+            modalCoordinator.present(.hub(.diagnostics))
         case .developerSettings:
-            presentedSheet = .tool(.developerSettings)
+            modalCoordinator.present(.tool(.developerSettings))
         case .unavailable(let unavailableScreen):
-            presentedSheet = .unavailable(.forScreen(unavailableScreen))
-        }
-    }
-
-    @ViewBuilder
-    private func sheetView(for destination: SessionPresentedSheet) -> some View {
-        switch destination {
-        case .tool(let tool):
-            SessionToolSheetDestinationView(tool: tool, session: session)
-        case .hub(let hub):
-            SessionToolHubSheetView(hub: hub, session: session)
-        case .unavailable(let notice):
-            UnavailableFeatureSheetView(notice: notice)
+            modalCoordinator.present(.unavailable(.forScreen(unavailableScreen)))
         }
     }
 }
@@ -1922,14 +2089,6 @@ private struct SessionToolHubSheetView: View {
     }
 }
 
-/// Thin `Identifiable` wrapper for `NotificationRecord` so SwiftUI
-/// `.sheet(item:)` can present `LoadUrlModalView` without modifying
-/// `NotificationRecord`'s protocol conformances.
-private struct IdentifiableNotificationRecord: Identifiable {
-    let record: NotificationRecord
-    var id: String { record.id }
-}
-
 /// Persistent notification center sheet backed by `SocialChatStore` and
 /// `NotificationCenterPolicy` (Wave 2 wiring).
 private struct NotificationCenterSheetView: View {
@@ -2124,7 +2283,7 @@ struct UnavailableFeatureSheetView: View {
 /// and `AssetBlacklistPolicy` (mirror cycle 529).
 struct AssetBlacklistManagerView: View {
     @Environment(\.locale) private var locale
-    @ObservedObject var session: SessionBridge
+    var session: SessionBridge
 
     @State private var scope: AssetBlacklistScope = .all
     @State private var selectedType: AssetBlacklistType?

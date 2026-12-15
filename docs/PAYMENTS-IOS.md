@@ -261,7 +261,10 @@ Findings:
 
 ## Still open
 
-- No live transfer leg (Joe-gated); no PayPriceReply leg (base
-  verb missing); no notices feed (base missing); no
-  People/profile entry (no iOS view); first Xcode build;
-  Simulator/device login; renderer remainder.
+- **Grid-scoped transfers & live commerce wiring landed:**
+  - `LindenTransferGridPolicy` enables confirmed L$ transfers by default on OpenSim and local/test grids while keeping Agni and Aditi gated behind the explicit maintainer compile flag (`LINKPOINT_ENABLE_LIVE_LINDEN_TRANSFERS`).
+  - `SessionBridge` now collects `session.transactionHistory.entries` (`MoneyBalanceReply` ledger) into `CommerceInventoryStore.paymentNotices`, collects `session.nameStore.names` and `session.groups` for resident and group-owned object owner resolution, and bridges `session.requestObjectProperties` + `session.resolveNames` for live sale metadata in `ObjectInteractionSheetView` -> `ObjectBuySheetView`.
+- **Remaining `linkpoint-base` upstream verbs (not yet exported at pinned `linkpoint-base.rev`):**
+  - `requestObjectPayPrice` (`PayPriceReply` Low 162 decode) — `CommerceInventoryStore.requestObjectPayPrice` is async and callback-ready (`onRequestObjectPayPrice`), returning `.pendingCoreVerb` until exported.
+  - `requestTaskInventory` and `buyObjectAsync` — `CommerceInventoryStore.requestTaskInventory` / `buyObject` are callback-ready (`onFetchShoppingTaskInventory`, `onBuyObject`), returning honest capability feedback until exported.
+  - `UUIDGroupNameRequest` / `UUIDGroupNameReply` (Low 237/238) for non-member group names.

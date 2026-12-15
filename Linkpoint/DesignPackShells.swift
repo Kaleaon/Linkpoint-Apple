@@ -103,6 +103,21 @@ enum DesignPackTab: String, CaseIterable {
         }
     }
 
+    var labelKey: String {
+        switch self {
+        case .chat: return "tab_chat"
+        case .people: return "tab_people"
+        case .radar: return "tab_radar"
+        case .map: return "tab_map"
+        case .world: return "tab_world"
+        case .more: return "tab_more"
+        }
+    }
+
+    func localizedLabel(in locale: Locale) -> String {
+        AppLocalization.string(labelKey, locale: locale)
+    }
+
     /// SF Symbol for the tab icon. Availability is a
     /// first-Xcode-build check (see LANDING-NOTE.md §8).
     var systemImage: String {
@@ -691,6 +706,7 @@ struct DesignPackPresenceChip: View {
 struct DesignPackHeaderActions: View {
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.locale) private var locale
+    @Environment(SessionModalCoordinator.self) private var modalCoordinator: SessionModalCoordinator?
     @Environment(\.linkpointDifferentiateWithoutColor) private var differentiateWithoutColor
     @Environment(\.scenePhase) private var scenePhase
 
@@ -713,9 +729,6 @@ struct DesignPackHeaderActions: View {
     let onTeleportForward: () -> Void
     let onOpenAltSwitcher: () -> Void
     let onOpenPresenceSettings: () -> Void
-
-    @State private var showAccountHub = false
-    @State private var showVoiceControls = false
 
     /// Presence dot: 9 pt, 1.5 pt border in the surface colour
     /// (Root.kt:689).
@@ -769,7 +782,7 @@ struct DesignPackHeaderActions: View {
             if voicePlan.placement == .overflowMenuItem {
                 Menu {
                     Button {
-                        showVoiceControls = true
+                        modalCoordinator?.present(.voiceControls(voicePlan))
                     } label: {
                         Label(voicePlan.menuItemLabel, systemImage: voicePlan.icon.systemImage)
                     }
@@ -792,7 +805,7 @@ struct DesignPackHeaderActions: View {
             // presence indicator; the sheet holds profile, presence,
             // teleport history, alts, and Log Out.
             Button {
-                showAccountHub = true
+                modalCoordinator?.present(.accountHub)
             } label: {
                 HStack(spacing: 4) {
                     ZStack(alignment: .bottomTrailing) {
@@ -836,7 +849,10 @@ struct DesignPackHeaderActions: View {
                 hostPresent: present,
                 sceneActive: scenePhase == .active
             ) {
-                showVoiceControls = false
+                modalCoordinator?.dismissIfActive { modal in
+                    if case .voiceControls = modal { return true }
+                    return false
+                }
             }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -844,38 +860,11 @@ struct DesignPackHeaderActions: View {
                 hostPresent: voiceHostPresent,
                 sceneActive: phase == .active
             ) {
-                showVoiceControls = false
+                modalCoordinator?.dismissIfActive { modal in
+                    if case .voiceControls = modal { return true }
+                    return false
+                }
             }
-        }
-        .sheet(isPresented: $showVoiceControls) {
-            #if canImport(UIKit)
-                VoiceMixerView()
-                    .padding(.horizontal, CGFloat(voicePlan.sheetHorizontalPadding))
-                    .padding(.bottom, CGFloat(voicePlan.sheetBottomPadding))
-                    .linkpointScreenSurface()
-                    .accessibilityIdentifier(voicePlan.sheetIdentifier)
-                    .presentationDetents(voicePlan.sheetLargeDetentOnly ? [.large] : [.medium, .large])
-            #else
-                EmptyView()
-            #endif
-        }
-        .sheet(isPresented: $showAccountHub) {
-            AccountHubSheet(
-                balance: balance,
-                presenceStatus: presenceStatus,
-                canGoBack: canGoBack,
-                canGoForward: canGoForward,
-                savedAccountCount: savedAccountCount,
-                accountLabel: accountLabel,
-                gridLabel: gridLabel,
-                onOpenMyProfile: { showAccountHub = false; onOpenMyProfile() },
-                onLogout: { showAccountHub = false; onLogout() },
-                onSelectPresence: onSelectPresence,
-                onTeleportBack: { showAccountHub = false; onTeleportBack() },
-                onTeleportForward: { showAccountHub = false; onTeleportForward() },
-                onOpenAltSwitcher: { showAccountHub = false; onOpenAltSwitcher() },
-                onOpenPresenceSettings: { showAccountHub = false; onOpenPresenceSettings() }
-            )
         }
     }
 
@@ -885,7 +874,7 @@ struct DesignPackHeaderActions: View {
     ) -> some View {
         let colors = voiceToneColors(for: plan.tone, scheme: scheme)
         return Button {
-            showVoiceControls = true
+            modalCoordinator?.present(.voiceControls(plan))
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: plan.icon.systemImage)
@@ -1234,6 +1223,7 @@ private struct PipBoyNotchBorder: Shape {
 struct PipBoyConsoleShellView<Content: View>: View {
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.crtEffectsEnabled) private var crtEnabled
+    @Environment(\.locale) private var locale
 
     let context: DesignPackShellContext
     @ViewBuilder let content: () -> Content
@@ -1282,7 +1272,7 @@ struct PipBoyConsoleShellView<Content: View>: View {
                         HStack(spacing: PipBoyShellStyle.tabIconTextSpacing) {
                             Image(systemName: tab.systemImage)
                                 .linkpointFont(PipBoyShellStyle.tabIconSize)
-                            Text(theme.header(tab.label))
+                            Text(theme.header(tab.localizedLabel(in: locale)))
                                 .linkpointFont(11, weight: active ? .bold : .medium, design: layout.bodyDesign)
                                 .lineLimit(1)
                         }
@@ -1356,7 +1346,7 @@ struct PipBoyConsoleShellView<Content: View>: View {
                                 Button {
                                     context.onSelectTab(tab)
                                 } label: {
-                                    Text(theme.header(tab.label))
+                                    Text(theme.header(tab.localizedLabel(in: locale)))
                                         .linkpointFont(12, weight: active ? .bold : .medium, design: layout.bodyDesign)
                                         .tracking(PipBoyShellStyle.topTabLetterSpacing)
                                         .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
@@ -1406,7 +1396,7 @@ struct PipBoyConsoleShellView<Content: View>: View {
                     HStack(spacing: PipBoyShellStyle.telemetrySpacing) {
                         PipBoyTelemetryCellView(
                             label: "TAB",
-                            value: context.selectedTab.label.uppercased()
+                            value: context.selectedTab.localizedLabel(in: locale).uppercased()
                         )
                         PipBoyTelemetryCellView(label: "BAL", value: context.balance)
                         PipBoyTelemetryCellView(label: "STAT", value: telemetryStat)
@@ -1466,6 +1456,7 @@ private struct PipBoyTelemetryCellView: View {
 /// shell (Android applies it only in the Pip-Boy shell).
 struct StargateCommandShellView<Content: View>: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
 
     let context: DesignPackShellContext
     @ViewBuilder let content: () -> Content
@@ -1496,7 +1487,7 @@ struct StargateCommandShellView<Content: View>: View {
                             VStack(spacing: 2) {
                                 Image(systemName: tab.systemImage)
                                     .linkpointFont(StargateShellStyle.tabIconSize)
-                                Text(theme.header(tab.label))
+                                Text(theme.header(tab.localizedLabel(in: locale)))
                                     .linkpointFont(11, weight: active ? .bold : .medium, design: layout.bodyDesign)
                                     .lineLimit(1)
                             }
@@ -1592,7 +1583,7 @@ struct StargateCommandShellView<Content: View>: View {
                                             )
                                         Image(systemName: tab.systemImage)
                                             .linkpointFont(StargateShellStyle.dockIconSize)
-                                        Text(theme.header(tab.label))
+                                        Text(theme.header(tab.localizedLabel(in: locale)))
                                             .linkpointFont(StargateShellStyle.dockLabelFontSize, weight: active ? .bold : .medium, design: layout.bodyDesign)
                                             .lineLimit(1)
                                     }
@@ -1694,6 +1685,7 @@ extension DesignPackTab {
 /// same radius — the value is recorded in the style table.
 struct LiquidGlassShellView<Content: View>: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
 
     let context: DesignPackShellContext
     @ViewBuilder let content: () -> Content
@@ -1724,7 +1716,7 @@ struct LiquidGlassShellView<Content: View>: View {
                                 VStack(spacing: 2) {
                                     Image(systemName: tab.systemImage)
                                         .linkpointFont(LiquidGlassShellStyle.pillIconSize)
-                                    Text(tab.label)
+                                    Text(tab.localizedLabel(in: locale))
                                         .linkpointFont(11, weight: active ? .semibold : .regular, design: layout.bodyDesign)
                                         .lineLimit(1)
                                 }
@@ -1804,7 +1796,7 @@ struct LiquidGlassShellView<Content: View>: View {
                                 VStack(spacing: 2) {
                                     Image(systemName: tab.systemImage)
                                         .linkpointFont(LiquidGlassShellStyle.dockPillIconSize)
-                                    Text(tab.label)
+                                    Text(tab.localizedLabel(in: locale))
                                         .linkpointFont(LiquidGlassShellStyle.dockPillLabelFontSize, weight: active ? .semibold : .regular, design: layout.bodyDesign)
                                         .lineLimit(1)
                                 }
@@ -1853,6 +1845,7 @@ struct LiquidGlassShellView<Content: View>: View {
 /// titleLarge bold; subtitle labelSmall primary semibold.
 struct M3ExpressiveShellView<Content: View>: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
 
     let context: DesignPackShellContext
     @ViewBuilder let content: () -> Content
@@ -1872,7 +1865,7 @@ struct M3ExpressiveShellView<Content: View>: View {
                     .padding(.vertical, 6)
                     .background(active ? scheme.primaryContainer.color : .clear)
                     .clipShape(Capsule())
-                Text(tab.label)
+                Text(tab.localizedLabel(in: locale))
                     .linkpointFont(12, weight: active ? .bold : .medium, design: layout.bodyDesign)
                     .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
                     .lineLimit(1)
@@ -1899,7 +1892,7 @@ struct M3ExpressiveShellView<Content: View>: View {
                     .padding(.vertical, 6)
                     .background(active ? scheme.primaryContainer.color : .clear)
                     .clipShape(Capsule())
-                Text(tab.label)
+                Text(tab.localizedLabel(in: locale))
                     .linkpointFont(11, weight: active ? .bold : .medium, design: layout.bodyDesign)
                     .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
                     .lineLimit(1)
@@ -2004,6 +1997,7 @@ enum DefaultTabShellStyle {
 /// pt), respecting iOS safe areas and 44 pt+ touch targets.
 struct DefaultTabShellView<Content: View>: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
 
     let context: DesignPackShellContext
     @ViewBuilder let content: () -> Content
@@ -2023,7 +2017,7 @@ struct DefaultTabShellView<Content: View>: View {
                     .padding(.vertical, 6)
                     .background(active ? scheme.primaryContainer.color : .clear)
                     .clipShape(Capsule())
-                Text(tab.label)
+                Text(tab.localizedLabel(in: locale))
                     .linkpointFont(
                         DefaultTabShellStyle.tabLabelFontSize,
                         weight: active ? .semibold : .regular,
@@ -2039,7 +2033,7 @@ struct DefaultTabShellView<Content: View>: View {
         }
         .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: 10))
         .accessibilityIdentifier(tab.identifier)
-        .accessibilityLabel(tab.label)
+        .accessibilityLabel(tab.localizedLabel(in: locale))
         .accessibilityAddTraits(active ? .isSelected : [])
     }
 
@@ -2058,7 +2052,7 @@ struct DefaultTabShellView<Content: View>: View {
                     .padding(.vertical, 4)
                     .background(active ? scheme.primaryContainer.color : .clear)
                     .clipShape(Capsule())
-                Text(tab.label)
+                Text(tab.localizedLabel(in: locale))
                     .linkpointFont(
                         DefaultTabShellStyle.tabLabelFontSize,
                         weight: active ? .semibold : .regular,
@@ -2074,7 +2068,7 @@ struct DefaultTabShellView<Content: View>: View {
         }
         .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: 10))
         .accessibilityIdentifier(tab.identifier)
-        .accessibilityLabel(tab.label)
+        .accessibilityLabel(tab.localizedLabel(in: locale))
         .accessibilityAddTraits(active ? .isSelected : [])
     }
 
@@ -2212,6 +2206,7 @@ enum AdaptiveFallbackShellStyle {
 /// touch targets and full safe-area compliance.
 struct AdaptiveFallbackShellView<Content: View>: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
 
     let context: DesignPackShellContext
     @ViewBuilder let content: () -> Content
@@ -2227,7 +2222,7 @@ struct AdaptiveFallbackShellView<Content: View>: View {
             VStack(spacing: 3) {
                 Image(systemName: tab.systemImage)
                     .linkpointFont(AdaptiveFallbackShellStyle.tabIconSize)
-                Text(theme.header(tab.label))
+                Text(theme.header(tab.localizedLabel(in: locale)))
                     .linkpointFont(
                         AdaptiveFallbackShellStyle.tabLabelFontSize,
                         weight: active ? .semibold : .medium,
@@ -2256,7 +2251,7 @@ struct AdaptiveFallbackShellView<Content: View>: View {
         }
         .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: cornerRadius))
         .accessibilityIdentifier(tab.identifier)
-        .accessibilityLabel(tab.label)
+        .accessibilityLabel(tab.localizedLabel(in: locale))
         .accessibilityAddTraits(active ? .isSelected : [])
     }
 

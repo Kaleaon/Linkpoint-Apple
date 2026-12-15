@@ -21,6 +21,7 @@ import SwiftUI
 /// reduce-motion-aware `ScrollViewReader` auto-scroll on appear and on
 /// new incoming or outgoing messages.
 struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
+    @Environment(\.locale) private var locale
     @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 
@@ -133,7 +134,7 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
     @ViewBuilder
     private func mentionBadge(for line: Entry) -> some View {
         let senderName = Self.resolvedSenderName(line.fromName, fallback: fallbackSenderName)
-        let badgeText = Text("\(senderName) mentioned you")
+        let badgeText = Text(AppLocalization.string("chat.mentioned_you", locale: locale, placeholders: ["name": senderName]))
             .linkpointFont(.caption)
             .fontWeight(.bold)
             .foregroundStyle(Color.accentColor)

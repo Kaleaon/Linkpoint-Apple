@@ -730,17 +730,14 @@ struct WorldViewportHostView: View {
         ZStack {
             Color.black
                 .ignoresSafeArea()
-            VStack(spacing: 12) {
-                ProgressView()
-                    .tint(.white)
-                    .linkpointLoadingStatus("Initializing Metal 3D viewport")
-                    .accessibilityIdentifier("world_viewport_initializing_progress")
-                Text("Initializing Metal 3D viewport…")
-                    .linkpointFont(.footnote)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
-            }
+            AccessibleLoadingStateView(
+                AppLocalization.string("world.viewport.initializing", locale: locale),
+                font: .footnote,
+                spacing: 12
+            )
+            .tint(.white)
+            .padding(.horizontal, 24)
+            .accessibilityIdentifier("world_viewport_initializing_progress")
         }
         .environment(\.colorScheme, .dark)
         .accessibilityIdentifier("world_viewport_initializing")
@@ -754,7 +751,7 @@ struct WorldViewportHostView: View {
                 Image(systemName: "cube.transparent")
                     .linkpointFont(.largeTitle)
                     .foregroundStyle(.secondary)
-                Text("3D Viewport Unavailable")
+                Text(LocalizedStringKey("world.viewport.unavailable"))
                     .linkpointFont(.headline)
                     .foregroundStyle(.primary)
                 Text(reason)

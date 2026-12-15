@@ -44,6 +44,7 @@ import SwiftUI
 /// The oldest unanswered script dialog (llDialog), or text box
 /// (llTextBox) when the dialog asks for typed text.
 struct ScriptDialogView: View {
+    @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
     @State private var text = ""
     @State private var notice: String?
@@ -55,7 +56,7 @@ struct ScriptDialogView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         if !dialog.ownerName.isEmpty {
-                            Text("Owner: \(dialog.ownerName)")
+                            Text(AppLocalization.string("script.debit.owner_value", locale: locale, placeholders: ["name": dialog.ownerName]))
                                 .linkpointFont(.subheadline)
                                 .foregroundStyle(.secondary)
                         }

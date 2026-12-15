@@ -87,7 +87,7 @@ struct CalendarEventComposerView: View {
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("calendar_composer_reminder_picker")
                 } header: {
-                    Text("Event Details")
+                    Text(LocalizedStringKey("calendar.section.event_details"))
                         .accessibilityAddTraits(.isHeader)
                 }
 
@@ -120,7 +120,7 @@ struct CalendarEventComposerView: View {
                     )
                     .lineLimit(3 ... 6)
                 } header: {
-                    Text("Location & Notes")
+                    Text(LocalizedStringKey("calendar.section.location_notes"))
                         .accessibilityAddTraits(.isHeader)
                 }
 
@@ -151,7 +151,7 @@ struct CalendarEventComposerView: View {
                     }
 
                     HStack {
-                        Text("Filename")
+                        Text(LocalizedStringKey("calendar.field.filename"))
                         Spacer()
                         Text(draft.suggestedFileName)
                             .linkpointFont(.caption)
@@ -160,10 +160,10 @@ struct CalendarEventComposerView: View {
                     }
                     .frame(minHeight: 44)
                 } header: {
-                    Text("Export")
+                    Text(LocalizedStringKey("calendar.section.export"))
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text("Exports a standard RFC 5545 .ics calendar invite in UTC so recipients can import it into Apple Calendar, Google Calendar, or Outlook.")
+                    Text(LocalizedStringKey("calendar.export.footer"))
                         .linkpointFont(.footnote)
                 }
             }

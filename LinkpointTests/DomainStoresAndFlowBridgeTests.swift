@@ -379,6 +379,7 @@ final class DomainStoresAndFlowBridgeTests: XCTestCase {
         let objectId = UUID()
 
         store.bindSession(gridKey: "agni", name: "Test Resident", agentId: selfId)
+        store.maintainerLiveTransfersEnabled = true
         store.applyLindenBalance(500)
 
         var residentCalls: [(UUID, Int, String)] = []

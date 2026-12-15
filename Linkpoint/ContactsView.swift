@@ -82,10 +82,10 @@ struct ContactsView: View {
                 .linkpointFont(44)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            Text("No Saved Contacts")
+            Text(LocalizedStringKey("contacts.empty.title"))
                 .linkpointFont(.title3)
                 .fontWeight(.semibold)
-            Text("Save resident names, optional UUIDs, notes, and favourite SLurls on this device.")
+            Text(LocalizedStringKey("contacts.empty.body"))
                 .linkpointFont(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -209,7 +209,7 @@ private struct ContactEditorSheet: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                 } header: {
-                    Text("Resident")
+                    Text(LocalizedStringKey("contacts.field.resident"))
                         .accessibilityAddTraits(.isHeader)
                 }
 
@@ -231,10 +231,10 @@ private struct ContactEditorSheet: View {
                     )
                     .lineLimit(3 ... 8)
                 } header: {
-                    Text("Details")
+                    Text(LocalizedStringKey("shell.common.details"))
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text("Contacts are stored locally on this device and are not synced to the grid.")
+                    Text(LocalizedStringKey("contacts.local_only_footer"))
                         .linkpointFont(.footnote)
                 }
             }
