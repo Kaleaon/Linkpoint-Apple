@@ -2,7 +2,11 @@
 // UNVERIFIED-ON-APPLE: no Xcode on the build host; these run
 // under Xcode/Appetize in catch-up G-598-2.
 
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 import XCTest
 
 final class EffectsBudgetPolicyTests: XCTestCase {

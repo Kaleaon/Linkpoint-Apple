@@ -847,14 +847,18 @@ final class CommerceInventoryStore {
     func copyAndWearTaskInventory(localId: Int64, objectName: String, itemIds: [UUID]) async -> Bool {
         guard hasActiveSession, baseCapabilities.taskInventory,
               let copyHandler = onCopyTaskInventoryToFolder,
+              let createHandler = onCreateInventoryFolderReturningId,
               let rootId = inventorySnapshot.rootId, !itemIds.isEmpty else {
             return false
         }
         let folderName = objectName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? "Object \(localId)" : objectName
-        guard let folderId = try? await createInventoryFolder(parentId: rootId, name: folderName) else {
-            return false
+        let createdFolderId: UUID? = await withCheckedContinuation { continuation in
+            createHandler(rootId, folderName) { folderId, _ in
+                continuation.resume(returning: folderId)
+            }
         }
+        guard let folderId = createdFolderId else { return false }
         var copiedAny = false
         for itemId in itemIds where copyHandler(localId, itemId, folderId) {
             copiedAny = true
