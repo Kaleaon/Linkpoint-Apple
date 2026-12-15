@@ -1,6 +1,6 @@
 {
   "entry": "Linkpoint/LinkpointApp.swift",
-  "max_deferred_files": 89,
+  "max_deferred_files": 90,
   "deferred_files": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -411,6 +411,11 @@
       "owner_wave": "wave-3-shell-chrome",
       "reason_category": "ui_wiring_pending",
       "dependency": "ThemedTextField inline errorMessage semantics adoption"
+    },
+    "Linkpoint/UnifiedHudPresentationPolicy.swift": {
+      "owner_wave": "wave-3-rendering",
+      "reason_category": "ui_wiring_pending",
+      "dependency": "Metal/Filament HUD pass native SL projection, SwiftUI hovertext overlay, snapshot capture suppression and stereo touch guard consume unified HUD presentation policy (cycle 595)"
     },
     "Linkpoint/UnifiedShapeEditorPolicy.swift": {
       "owner_wave": "wave-3-inventory-appearance",
