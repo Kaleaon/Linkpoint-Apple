@@ -99,7 +99,7 @@ struct DirectorView: View {
                     .linkpointFont(.headline)
                     .accessibilityLabel("Track \(track.name)")
                     .linkpointHeading(.h3)
-                Text("\(track.keyframes.count) keyframes · \(formatTime(track.totalDuration())) total")
+                Text(AppLocalization.string("director.keyframes_summary", locale: locale, placeholders: ["count": "\(track.keyframes.count)", "duration": formatTime(track.totalDuration())]))
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                 if !cameraDirectorStore.directorValidationErrors.isEmpty {
@@ -279,7 +279,7 @@ struct DirectorView: View {
                 .disabled(cameraDirectorStore.directorTrack == nil)
                 .accessibilityLabel(L10n.Shell.Director.goToStart.key)
             }
-            Text("State: \(cameraDirectorStore.directorPlaybackState.rawValue)")
+            Text(AppLocalization.string("director.state_value", locale: locale, placeholders: ["state": cameraDirectorStore.directorPlaybackState.rawValue]))
                 .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
                 .accessibilityLabel("Playback state \(cameraDirectorStore.directorPlaybackState.rawValue)")
@@ -310,7 +310,7 @@ struct DirectorView: View {
                 .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
             if let track = cameraDirectorStore.directorTrack, let kf = track.keyframes.last {
-                Text("Last capture: \(kf.toCameraSpec(focusDistance: track.lens.focusDistance ?? 10))")
+                Text(AppLocalization.string("director.last_capture_value", locale: locale, placeholders: ["value": "\(kf.toCameraSpec(focusDistance: track.lens.focusDistance ?? 10))"]))
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("Last capture camera spec")
@@ -331,7 +331,7 @@ struct DirectorView: View {
                 let index = track.keyframes.firstIndex(where: { $0.id == kf.id }) ?? 0
                 let prevTime = index > 0 ? track.keyframes[index - 1].timeSeconds : nil
                 let nextTime = index + 1 < track.keyframes.count ? track.keyframes[index + 1].timeSeconds : nil
-                Text("Keyframe \(index) at \(formatTime(kf.timeSeconds))")
+                Text(AppLocalization.string("director.keyframe_at_time", locale: locale, placeholders: ["index": "\(index)", "time": formatTime(kf.timeSeconds)]))
                     .linkpointFont(.headline)
                     .linkpointHeading(.h3)
                 if index == 0 {
@@ -384,7 +384,7 @@ struct DirectorView: View {
                 )
                 if let lock = kf.lock {
                     HStack {
-                        Text("Locked: \(lock.kind.rawValue) · \(lock.joint?.rawValue ?? "—")")
+                        Text(AppLocalization.string("director.locked_value", locale: locale, placeholders: ["kind": lock.kind.rawValue, "joint": lock.joint?.rawValue ?? "—"]))
                         Spacer()
                         Button(L10n.Shell.Director.clearLock.key) {
                             cameraDirectorStore.directorClearKeyframeLock(id: kf.id)

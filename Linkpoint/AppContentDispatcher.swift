@@ -151,6 +151,7 @@ struct AppContentShellInputs {
 /// spatial summary, and a resident action sheet wired to
 /// `SessionBridge`.
 struct RadarScreenView: View {
+    @Environment(\.locale) private var locale
     var layout: LayoutPack?
     var inputs: RadarMountInputs = RadarMountInputs()
 
@@ -392,7 +393,7 @@ struct RadarScreenView: View {
                         )
                     } else {
                         VStack(spacing: 12) {
-                            Text("Teleport session ended.")
+                            Text(LocalizedStringKey("world.teleport.session_ended"))
                                 .linkpointFont(.body)
                             Button("Done") { activeModal = nil }
                                 .buttonStyle(.borderedProminent)
@@ -574,7 +575,7 @@ struct RadarScreenView: View {
 
             return VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Nearby residents (\(residents.count))")
+                    Text(AppLocalization.string("radar.nearby_residents_count", locale: locale, placeholders: ["count": "\(residents.count)"]))
                         .linkpointFont(.headline)
                         .linkpointHeading(.h2)
                     Spacer(minLength: 8)
@@ -586,11 +587,11 @@ struct RadarScreenView: View {
                 }
 
                 if snapshot == nil {
-                    Text("Not connected — the radar is live while connected to a region.")
+                    Text(LocalizedStringKey("radar.offline_hint"))
                         .linkpointFont(.body)
                         .foregroundStyle(.secondary)
                 } else if residents.isEmpty {
-                    Text("No other residents nearby in this region.")
+                    Text(LocalizedStringKey("radar.empty_nearby"))
                         .linkpointFont(.body)
                         .foregroundStyle(.secondary)
                 } else {
@@ -612,7 +613,7 @@ struct RadarScreenView: View {
                                                 .foregroundStyle(theme.scheme.onSurface.color)
                                                 .multilineTextAlignment(.leading)
                                             if resident.isFriend {
-                                                Text("Friend")
+                                                Text(LocalizedStringKey("radar.badge.friend"))
                                                     .linkpointFont(.caption2)
                                                     .fontWeight(.semibold)
                                                     .padding(.horizontal, 6)
@@ -620,7 +621,7 @@ struct RadarScreenView: View {
                                                     .background(theme.scheme.primaryContainer.color, in: Capsule())
                                                     .foregroundStyle(theme.scheme.onPrimaryContainer.color)
                                             } else if resident.isParty {
-                                                Text("Party")
+                                                Text(LocalizedStringKey("world.controls.party"))
                                                     .linkpointFont(.caption2)
                                                     .fontWeight(.semibold)
                                                     .padding(.horizontal, 6)
@@ -629,7 +630,7 @@ struct RadarScreenView: View {
                                                     .foregroundStyle(theme.scheme.onSecondaryContainer.color)
                                             }
                                             if isFollowing {
-                                                Text("Following")
+                                                Text(LocalizedStringKey("radar.status.following"))
                                                     .linkpointFont(.caption2)
                                                     .fontWeight(.semibold)
                                                     .padding(.horizontal, 6)
@@ -739,6 +740,7 @@ struct RadarScreenView: View {
 
     /// Action sheet presented when tapping a radar avatar dot or resident row.
     private struct RadarResidentActionSheet: View {
+        @Environment(\.locale) private var locale
         let resident: RadarResident
         let availability: RadarActionAvailability
         let onSendIM: (String) -> RadarActionDispatchResult
@@ -800,7 +802,7 @@ struct RadarScreenView: View {
                         .linkpointFont(.headline)
                         .linkpointHeading(.h2)
                     if resident.isFriend {
-                        Text("Friend")
+                        Text(LocalizedStringKey("radar.badge.friend"))
                             .linkpointFont(.caption)
                             .fontWeight(.semibold)
                             .padding(.horizontal, 6)
@@ -811,7 +813,7 @@ struct RadarScreenView: View {
                 Text(headerDetailText)
                     .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
-                Text("Region coords: \(Int(resident.x.rounded())), \(Int(resident.y.rounded())), \(Int(resident.z.rounded()))")
+                Text(AppLocalization.string("radar.region_coords_value", locale: locale, placeholders: ["x": "\(Int(resident.x.rounded()))", "y": "\(Int(resident.y.rounded()))", "z": "\(Int(resident.z.rounded()))"]))
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -820,7 +822,7 @@ struct RadarScreenView: View {
         private var instantMessageSection: some View {
             let disabledReason = availability.disabledReason(for: .instantMessage)
             return VStack(alignment: .leading, spacing: 8) {
-                Text("Instant Message")
+                Text(LocalizedStringKey("radar.action.instant_message"))
                     .linkpointFont(.subheadline)
                     .fontWeight(.semibold)
                 HStack(spacing: 8) {
@@ -1216,10 +1218,10 @@ extension EnvironmentValues {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("World Controls Staging")
+                            Text(LocalizedStringKey("world.controls.staging_title"))
                                 .linkpointFont(.headline)
                                 .linkpointHeading(.h2)
-                            Text("The 3D world viewport is coming in a future update. Movement pad, hardware keyboard, and GameController inputs are active below.")
+                            Text(LocalizedStringKey("world.controls.staging_note"))
                                 .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
                         }
@@ -1227,7 +1229,7 @@ extension EnvironmentValues {
                         GroupBox("Controller & Input Status") {
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack {
-                                    Text("Game Controllers")
+                                    Text(LocalizedStringKey("world.controls.game_controllers"))
                                     Spacer()
                                     Text(
                                         inputController.connectedGamepads.isEmpty
@@ -1238,13 +1240,13 @@ extension EnvironmentValues {
                                     .multilineTextAlignment(.trailing)
                                 }
                                 HStack {
-                                    Text("Hardware Input")
+                                    Text(LocalizedStringKey("world.controls.hardware_input"))
                                     Spacer()
                                     Text(axes.hardwareActive ? "Active" : "Idle")
                                         .foregroundStyle(axes.hardwareActive ? .primary : .secondary)
                                 }
                                 HStack {
-                                    Text("Control Style")
+                                    Text(LocalizedStringKey("world.controls.style"))
                                     Spacer()
                                     Text("\(renderingSettingsStore.movementControlStyle.label) · \(horizontalMode.label)")
                                         .foregroundStyle(.secondary)
@@ -1264,7 +1266,7 @@ extension EnvironmentValues {
                                 axisRow("Look Pitch", value: axes.lookPitch)
                                 axisRow("Zoom", value: axes.zoomDelta)
                                 HStack {
-                                    Text("Run Detent")
+                                    Text(LocalizedStringKey("world.controls.run_detent"))
                                     Spacer()
                                     Text(axes.runDetent ? "On" : "Off")
                                         .linkpointFont(.body, monospacedDigit: true)

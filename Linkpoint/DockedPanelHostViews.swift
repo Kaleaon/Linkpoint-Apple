@@ -60,11 +60,11 @@ struct DockedResidentProfilePanelHost: View {
             NavigationStack {
                 List {
                     Section {
-                        Text("Select a resident from Nearby, Friends, or Chat to inspect their profile.")
+                        Text(LocalizedStringKey("docked.profile.empty_hint"))
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                     } header: {
-                        Text("Resident Profile")
+                        Text(LocalizedStringKey("docked.resident_profile"))
                             .accessibilityAddTraits(.isHeader)
                     }
                 }
@@ -89,20 +89,20 @@ struct DockedNoticesPanelHost: View {
             List {
                 Section {
                     if lifecycleStore.viewerNotices.isEmpty {
-                        Text("No active viewer alerts or system notices.")
+                        Text(LocalizedStringKey("docked.notices.empty_alerts"))
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                     } else {
                         ViewerNoticeBannerView()
                     }
                 } header: {
-                    Text("Viewer Notices")
+                    Text(LocalizedStringKey("docked.viewer_notices"))
                         .accessibilityAddTraits(.isHeader)
                 }
 
                 Section {
                     if socialChatStore.groupNotices.isEmpty {
-                        Text("No group notices received in this session yet.")
+                        Text(LocalizedStringKey("docked.group_notices.empty"))
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                     } else {
@@ -137,7 +137,7 @@ struct DockedNoticesPanelHost: View {
                         }
                     }
                 } header: {
-                    Text("Group Notices")
+                    Text(LocalizedStringKey("docked.group_notices"))
                         .accessibilityAddTraits(.isHeader)
                 }
             }
@@ -181,7 +181,7 @@ struct DockedTeleportPanelHost: View {
                         LabeledContent("Current Region", value: teleportStore.minimapSnapshot?.regionName ?? session.regionName ?? "Unknown")
                         LabeledContent("Session", value: lifecycleStore.hasLiveSession ? "Connected" : "Disconnected")
                     } header: {
-                        Text("Teleport Status")
+                        Text(LocalizedStringKey("docked.teleport_status"))
                             .accessibilityAddTraits(.isHeader)
                     }
 
@@ -212,10 +212,10 @@ struct DockedTeleportPanelHost: View {
                             .disabled(!navigationCoordinator.canGoForward || !lifecycleStore.hasLiveSession)
                         }
                     } header: {
-                        Text("Quick Actions")
+                        Text(LocalizedStringKey("docked.quick_actions"))
                             .accessibilityAddTraits(.isHeader)
                     } footer: {
-                        Text("When a teleport is in progress, this panel displays live milestone progress, retry, and cancel controls.")
+                        Text(LocalizedStringKey("docked.teleport.idle_hint"))
                             .linkpointFont(.footnote)
                     }
 
@@ -308,7 +308,7 @@ struct ObjectInteractionSheetView: View {
                     }
                     LabeledContent("Your Balance", value: ObjectBuySheetLogic.balanceFormatted(balance: commerceInventoryStore.lindenBalance))
                 } header: {
-                    Text("Object Details")
+                    Text(LocalizedStringKey("docked.object_details"))
                         .accessibilityAddTraits(.isHeader)
                 }
 
@@ -382,7 +382,7 @@ struct ObjectInteractionSheetView: View {
                             .frame(maxWidth: .infinity, minHeight: 44)
                         }
                     } else if object.isAvatar {
-                        Text("Pay L$ becomes available once the resident UUID resolves from region updates.")
+                        Text(LocalizedStringKey("world.pick.pay_available_after_uuid"))
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -398,14 +398,14 @@ struct ObjectInteractionSheetView: View {
                         .accessibilityIdentifier("object_interaction_delete_button")
                     }
                 } header: {
-                    Text("Actions")
+                    Text(LocalizedStringKey("common.actions"))
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
                     if object.isAvatar {
-                        Text("Avatar picks support inspection and L$ payment; build tools and object actions are hidden.")
+                        Text(LocalizedStringKey("world.pick.avatar_footer"))
                             .linkpointFont(.footnote)
                     } else {
-                        Text("Object Sit, Take to Inventory, and live Buy execution are not yet supported in this build.")
+                        Text(LocalizedStringKey("world.pick.object_footer"))
                             .linkpointFont(.footnote)
                     }
                 }
@@ -429,7 +429,7 @@ struct ObjectInteractionSheetView: View {
                         }
                     )
                 } header: {
-                    Text("Contents")
+                    Text(LocalizedStringKey("docked.contents"))
                         .accessibilityAddTraits(.isHeader)
                 }
 
@@ -632,6 +632,7 @@ struct ObjectInteractionSheetView: View {
 /// lists live nearby objects from `CommerceInventoryStore` with resolved
 /// names/sale metadata and launches `ObjectInteractionSheetView`.
 struct DockedObjectsPanelHost: View {
+    @Environment(\.locale) private var locale
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.dismiss) private var dismiss
     var showsDoneButton: Bool = false
@@ -644,7 +645,7 @@ struct DockedObjectsPanelHost: View {
             List {
                 Section {
                     if objects.isEmpty {
-                        Text("No nearby objects reported yet. Tap Refresh once region updates arrive.")
+                        Text(LocalizedStringKey("docked.objects.empty"))
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                     } else {
@@ -671,11 +672,11 @@ struct DockedObjectsPanelHost: View {
                                             .linkpointFont(.caption)
                                             .foregroundStyle(Color.accentColor)
                                     } else if object.isAvatar {
-                                        Text("Avatar")
+                                        Text(LocalizedStringKey("docked.avatar"))
                                             .linkpointFont(.caption)
                                             .foregroundStyle(.secondary)
                                     } else if object.isAnimeshRoot {
-                                        Text("Animesh")
+                                        Text(LocalizedStringKey("docked.animesh"))
                                             .linkpointFont(.caption)
                                             .foregroundStyle(.secondary)
                                     }
@@ -699,7 +700,7 @@ struct DockedObjectsPanelHost: View {
                         }
                     }
                 } header: {
-                    Text("Nearby Objects")
+                    Text(LocalizedStringKey("objects.nearby_objects"))
                         .accessibilityAddTraits(.isHeader)
                 }
 
@@ -748,6 +749,7 @@ struct DockedObjectsPanelHost: View {
 /// filters live nearby objects by name, creator, owner, local ID, UUID, or kind,
 /// and opens `ObjectInteractionSheetView`.
 struct DockedAreaSearchPanelHost: View {
+    @Environment(\.locale) private var locale
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.dismiss) private var dismiss
     var showsDoneButton: Bool = false
@@ -801,12 +803,12 @@ struct DockedAreaSearchPanelHost: View {
                         accessibilityIdentifier: "area_search_for_sale_toggle"
                     )
                 } header: {
-                    Text("Area Filter")
+                    Text(LocalizedStringKey("docked.area_filter"))
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
                     Text(commerceInventoryStore.baseCapabilities.objectProperties
                         ? "Searches live object names, descriptions, creators, owners, and sale status across the region."
-                        : "Filters objects reported in the current region. Live region-wide object name lookup is not available in this build yet.")
+                        : AppLocalization.string("docked.area_filter_note", locale: locale))
                         .linkpointFont(.footnote)
                 }
 
@@ -857,7 +859,7 @@ struct DockedAreaSearchPanelHost: View {
                         }
                     }
                 } header: {
-                    Text("Matches (\(filteredObjects.count))")
+                    Text(AppLocalization.string("docked.area_search.matches_count", locale: locale, placeholders: ["count": "\(filteredObjects.count)"]))
                         .accessibilityAddTraits(.isHeader)
                 }
             }
@@ -916,16 +918,16 @@ struct DockedParcelPanelHost: View {
                     LabeledContent("Voice Channel", value: voiceStore.voiceChannelLabel)
                     LabeledContent("Voice Moderator", value: voiceStore.isVoiceModerator ? "Yes" : "No")
                 } header: {
-                    Text("Current Parcel Context")
+                    Text(LocalizedStringKey("docked.current_parcel_context"))
                         .accessibilityAddTraits(.isHeader)
                 }
 
                 Section {
-                    Text("Read-only mode: editing parcel properties, access lists, and returning objects are not available in this build yet.")
+                    Text(LocalizedStringKey("docked.parcel_read_only_note"))
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                 } header: {
-                    Text("Parcel Administration")
+                    Text(LocalizedStringKey("docked.parcel_admin"))
                         .accessibilityAddTraits(.isHeader)
                 }
             }
@@ -953,7 +955,7 @@ struct DockedPoserPanelHost: View {
                     LabeledContent("Skinning Distance", value: "\(Int(PoseRiggedUnifyPolicy.avatarSkinDistance)) m")
                     LabeledContent("Override Scope", value: "Self avatar only")
                 } header: {
-                    Text("Pose Pipeline")
+                    Text(LocalizedStringKey("docked.pose_pipeline"))
                         .accessibilityAddTraits(.isHeader)
                 }
 
@@ -965,10 +967,10 @@ struct DockedPoserPanelHost: View {
                     .buttonStyle(.borderedProminent)
                     .frame(maxWidth: .infinity, minHeight: 48)
                 } header: {
-                    Text("Live Controls")
+                    Text(LocalizedStringKey("docked.live_controls"))
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text("Interactive per-bone rotation editing is not available in this build yet.")
+                    Text(LocalizedStringKey("docked.pose_pipeline_note"))
                         .linkpointFont(.footnote)
                 }
 
@@ -1016,16 +1018,16 @@ struct DockedPhotoToolsPanelHost: View {
                     LabeledContent("Active Preset", value: cameraDirectorStore.cameraPresetSettings.activeName)
                     LabeledContent("Director Tracks", value: "\(cameraDirectorStore.directorTrackNames.count)")
                 } header: {
-                    Text("Capture & Lighting Context")
+                    Text(LocalizedStringKey("docked.capture_lighting_context"))
                         .accessibilityAddTraits(.isHeader)
                 }
 
                 Section {
-                    Text("Sky overrides, depth-of-field sliders, and high-resolution snapshot capture are not available in this build yet.")
+                    Text(LocalizedStringKey("docked.photo_tools_note"))
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                 } header: {
-                    Text("Photo Tools Availability")
+                    Text(LocalizedStringKey("docked.photo_tools_availability"))
                         .accessibilityAddTraits(.isHeader)
                 }
             }
@@ -1052,16 +1054,16 @@ struct DockedMaterialEditorPanelHost: View {
                     LabeledContent("Filament Pin", value: MaterialBundlePolicy.filamentVersion)
                     LabeledContent("Compiled Metal Materials", value: "\(MaterialBundlePolicy.catalog.count)")
                 } header: {
-                    Text("Material Pipeline")
+                    Text(LocalizedStringKey("docked.material_pipeline"))
                         .accessibilityAddTraits(.isHeader)
                 }
 
                 Section {
-                    Text("In-world PBR material editing and upload are not available in this build yet.")
+                    Text(LocalizedStringKey("docked.material_pipeline_note"))
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                 } header: {
-                    Text("Editor Availability")
+                    Text(LocalizedStringKey("docked.editor_availability"))
                         .accessibilityAddTraits(.isHeader)
                 }
             }
@@ -1096,7 +1098,7 @@ struct DockedGridConsolePanelHost: View {
                     LabeledContent("Capabilities", value: "\(commerceInventoryStore.capabilities.count)")
                     LabeledContent("Connection", value: lifecycleStore.hasLiveSession ? "Connected" : "Disconnected")
                 } header: {
-                    Text("Session Telemetry")
+                    Text(LocalizedStringKey("docked.session_telemetry"))
                         .accessibilityAddTraits(.isHeader)
                 }
 
@@ -1117,13 +1119,13 @@ struct DockedGridConsolePanelHost: View {
                         .disabled(running || commandLine.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 } header: {
-                    Text("Console Input")
+                    Text(LocalizedStringKey("docked.console_input"))
                         .accessibilityAddTraits(.isHeader)
                 }
 
                 Section {
                     if outputLines.isEmpty {
-                        Text("Run a command above to view console output.")
+                        Text(LocalizedStringKey("docked.console.empty_hint"))
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                     } else {
@@ -1133,7 +1135,7 @@ struct DockedGridConsolePanelHost: View {
                         }
                     }
                 } header: {
-                    Text("Output")
+                    Text(LocalizedStringKey("shell.macro.output"))
                         .accessibilityAddTraits(.isHeader)
                 }
             }

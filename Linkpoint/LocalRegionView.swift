@@ -61,7 +61,7 @@ struct LocalRegionView: View {
                     )
                     .accessibilityIdentifier("settings_local_region_toggle")
                 case .starting:
-                    AccessibleLoadingRow("Starting local region…")
+                    AccessibleLoadingRow(AppLocalization.string("local_region.starting", locale: locale))
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .accessibilityIdentifier("settings_local_region_toggle")
                 case .hosting:
@@ -117,18 +117,18 @@ struct LocalRegionView: View {
                     if hostingShareable {
                         let resolvedCode = inviteCode ?? runtime.settings.inviteCode
                         HStack {
-                            Text("Invite code: \(resolvedCode)")
+                            Text(AppLocalization.string("local_region.invite_code_value", locale: locale, placeholders: ["code": resolvedCode]))
                                 .linkpointFont(.footnote)
                                 .textSelection(.enabled)
                             Spacer()
                             TimedCopyButton(valueToCopy: resolvedCode, subject: "invite code")
                                 .accessibilityIdentifier("settings_local_region_copy_code")
                         }
-                        Text("Add this login URL as a custom grid on the visiting Linkpoint, then use the invite code as its password. Anyone with the shared code can choose a resident name. Use trusted Wi-Fi only; traffic is not encrypted.")
+                        Text(LocalizedStringKey("shell.local_region.add_this_login_url_as"))
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     } else {
-                        Text("Device-only mode is active. Switch Access to Share on Wi-Fi/LAN to invite other viewers on this network.")
+                        Text(LocalizedStringKey("local_region.device_only_hint"))
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -143,7 +143,7 @@ struct LocalRegionView: View {
                     .accessibilityIdentifier("settings_local_region_join_unavailable")
                 }
             } header: {
-                Text("Join")
+                Text(LocalizedStringKey("shell.groups.join"))
                     .accessibilityAddTraits(.isHeader)
             }
         }

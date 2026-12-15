@@ -161,7 +161,7 @@
         ) -> some View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
-                    Text("Nearby Chat")
+                    Text(LocalizedStringKey("chat.nearby.title"))
                         .linkpointFont(.caption)
                         .fontWeight(.semibold)
                         .foregroundStyle(scheme.onSurface.color)
