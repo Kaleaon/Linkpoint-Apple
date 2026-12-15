@@ -523,6 +523,20 @@ enum WorldCameraMath {
         )
         let worldUp = SIMD3<Float>(0, 0, 1)
 
+        if let sitPose = SitCameraTransitionPolicy.sitPose(
+            override: cameraState.sitOverride,
+            mode: cameraState.mode,
+            avatarPosition: CameraVec3(x: avatarPosition.x, y: avatarPosition.y, z: avatarPosition.z),
+            headPosition: CameraVec3(x: headTarget.x, y: headTarget.y, z: headTarget.z)
+        ) {
+            return WorldEngineCameraPose(
+                eye: SIMD3<Float>(sitPose.eye.x, sitPose.eye.y, sitPose.eye.z),
+                center: SIMD3<Float>(sitPose.center.x, sitPose.center.y, sitPose.center.z),
+                up: worldUp,
+                fovDegrees: clampedFov
+            )
+        }
+
         if cameraState.mode == .mouselook {
             return WorldEngineCameraPose(
                 eye: headTarget,
@@ -1641,6 +1655,8 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     var onVirtualNodesInvalidated: (() -> Void)?
     /// Optional callback fired whenever `scenePrims` updates (consumed by visionOS RealityKit sync).
     var onScenePrimsUpdated: (([WorldRenderPrim]) -> Void)?
+    /// Optional callback fired whenever a camera transition (e.g. sit camera) produces a VoiceOver announcement.
+    var onCameraAnnouncement: ((String) -> Void)?
 
     init(backend: RenderBackend = .metalReduced) {
         self.backend = backend
@@ -1814,6 +1830,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
 
     func pauseForBackground() {
         isRunning = false
+        cameraState.clearSitCameraForSceneReconnect()
     }
 
     func resumeFromBackground() {
@@ -1822,6 +1839,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
 
     func tearDown() {
         isRunning = false
+        cameraState.clearSitCameraForSceneReconnect()
     }
 
     func handleWorldDrag(deltaX: Float, deltaY: Float) {
@@ -1831,7 +1849,11 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             onVirtualNodesInvalidated?()
             return
         }
+        let hadSitOverride = cameraState.sitOverride != nil
         cameraState.handleTouchDrag(deltaX: deltaX, deltaY: deltaY)
+        if hadSitOverride, let announcement = cameraState.lastSitCameraAnnouncement {
+            onCameraAnnouncement?(announcement)
+        }
         if cameraState.mode.couplesAvatarHeading {
             let nextYaw = cameraState.avatarHeadingForMovement(currentAvatarYaw: avatarYaw)
             if abs(CameraRigCouplingPolicy.wrapAngle(nextYaw - avatarYaw)) > 1e-4 {
@@ -1847,18 +1869,30 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             hudLayout.multiplyScale(by: scaleFactor)
             onVirtualNodesInvalidated?()
         } else {
+            let hadSitOverride = cameraState.sitOverride != nil
             let targetDistance = cameraState.distance / scaleFactor
             let delta = targetDistance - cameraState.distance
             cameraState.zoom(deltaMeters: delta)
+            if hadSitOverride, let announcement = cameraState.lastSitCameraAnnouncement {
+                onCameraAnnouncement?(announcement)
+            }
         }
     }
 
     func zoomCamera(deltaMeters: Float) {
+        let hadSitOverride = cameraState.sitOverride != nil
         cameraState.zoom(deltaMeters: deltaMeters)
+        if hadSitOverride, let announcement = cameraState.lastSitCameraAnnouncement {
+            onCameraAnnouncement?(announcement)
+        }
     }
 
     func orbitByYaw(_ radians: Float) {
+        let hadSitOverride = cameraState.sitOverride != nil
         cameraState.orbit(deltaYaw: radians, deltaPitch: 0)
+        if hadSitOverride, let announcement = cameraState.lastSitCameraAnnouncement {
+            onCameraAnnouncement?(announcement)
+        }
         if cameraState.mode.couplesAvatarHeading {
             avatarYaw = cameraState.avatarHeadingForMovement(currentAvatarYaw: avatarYaw)
             onCoupledAvatarYawChanged?(avatarYaw)
@@ -1867,6 +1901,9 @@ class BaseWorldRenderEngine: WorldRenderEngine {
 
     func cycleCameraMode() {
         cameraState.cycleMode(avatarYaw: avatarYaw)
+        if let announcement = cameraState.lastSitCameraAnnouncement {
+            onCameraAnnouncement?(announcement)
+        }
     }
 
     func setCameraMode(_ mode: CameraRigMode) {
@@ -1886,10 +1923,16 @@ class BaseWorldRenderEngine: WorldRenderEngine {
 
     func snapCamera(preset: CameraSnapPreset) {
         cameraState.snapToPreset(preset, avatarYaw: avatarYaw)
+        if let announcement = cameraState.lastSitCameraAnnouncement {
+            onCameraAnnouncement?(announcement)
+        }
     }
 
     func resetCamera() {
         cameraState.resetToDefault(avatarYaw: avatarYaw)
+        if let announcement = cameraState.lastSitCameraAnnouncement {
+            onCameraAnnouncement?(announcement)
+        }
     }
 
     func adjustHudScale(delta: Float) {
