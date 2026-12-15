@@ -1,4 +1,3 @@
-STATUS 200
 import Foundation
 import simd
 import XCTest
