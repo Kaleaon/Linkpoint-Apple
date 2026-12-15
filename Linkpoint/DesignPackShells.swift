@@ -689,6 +689,7 @@ struct DesignPackPresenceChip: View {
 struct DesignPackHeaderActions: View {
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.locale) private var locale
+    @Environment(SessionModalCoordinator.self) private var modalCoordinator: SessionModalCoordinator?
     @Environment(\.linkpointDifferentiateWithoutColor) private var differentiateWithoutColor
     @Environment(\.scenePhase) private var scenePhase
 
@@ -711,9 +712,6 @@ struct DesignPackHeaderActions: View {
     let onTeleportForward: () -> Void
     let onOpenAltSwitcher: () -> Void
     let onOpenPresenceSettings: () -> Void
-
-    @State private var showAccountHub = false
-    @State private var showVoiceControls = false
 
     /// Presence dot: 9 pt, 1.5 pt border in the surface colour
     /// (Root.kt:689).
@@ -767,7 +765,7 @@ struct DesignPackHeaderActions: View {
             if voicePlan.placement == .overflowMenuItem {
                 Menu {
                     Button {
-                        showVoiceControls = true
+                        modalCoordinator?.present(.voiceControls(voicePlan))
                     } label: {
                         Label(voicePlan.menuItemLabel, systemImage: voicePlan.icon.systemImage)
                     }
@@ -790,7 +788,7 @@ struct DesignPackHeaderActions: View {
             // presence indicator; the sheet holds profile, presence,
             // teleport history, alts, and Log Out.
             Button {
-                showAccountHub = true
+                modalCoordinator?.present(.accountHub)
             } label: {
                 HStack(spacing: 4) {
                     ZStack(alignment: .bottomTrailing) {
@@ -834,7 +832,10 @@ struct DesignPackHeaderActions: View {
                 hostPresent: present,
                 sceneActive: scenePhase == .active
             ) {
-                showVoiceControls = false
+                modalCoordinator?.dismissIfActive { modal in
+                    if case .voiceControls = modal { return true }
+                    return false
+                }
             }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -842,38 +843,11 @@ struct DesignPackHeaderActions: View {
                 hostPresent: voiceHostPresent,
                 sceneActive: phase == .active
             ) {
-                showVoiceControls = false
+                modalCoordinator?.dismissIfActive { modal in
+                    if case .voiceControls = modal { return true }
+                    return false
+                }
             }
-        }
-        .sheet(isPresented: $showVoiceControls) {
-            #if canImport(UIKit)
-                VoiceMixerView()
-                    .padding(.horizontal, CGFloat(voicePlan.sheetHorizontalPadding))
-                    .padding(.bottom, CGFloat(voicePlan.sheetBottomPadding))
-                    .linkpointScreenSurface()
-                    .accessibilityIdentifier(voicePlan.sheetIdentifier)
-                    .presentationDetents(voicePlan.sheetLargeDetentOnly ? [.large] : [.medium, .large])
-            #else
-                EmptyView()
-            #endif
-        }
-        .sheet(isPresented: $showAccountHub) {
-            AccountHubSheet(
-                balance: balance,
-                presenceStatus: presenceStatus,
-                canGoBack: canGoBack,
-                canGoForward: canGoForward,
-                savedAccountCount: savedAccountCount,
-                accountLabel: accountLabel,
-                gridLabel: gridLabel,
-                onOpenMyProfile: { showAccountHub = false; onOpenMyProfile() },
-                onLogout: { showAccountHub = false; onLogout() },
-                onSelectPresence: onSelectPresence,
-                onTeleportBack: { showAccountHub = false; onTeleportBack() },
-                onTeleportForward: { showAccountHub = false; onTeleportForward() },
-                onOpenAltSwitcher: { showAccountHub = false; onOpenAltSwitcher() },
-                onOpenPresenceSettings: { showAccountHub = false; onOpenPresenceSettings() }
-            )
         }
     }
 
@@ -883,7 +857,7 @@ struct DesignPackHeaderActions: View {
     ) -> some View {
         let colors = voiceToneColors(for: plan.tone, scheme: scheme)
         return Button {
-            showVoiceControls = true
+            modalCoordinator?.present(.voiceControls(plan))
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: plan.icon.systemImage)

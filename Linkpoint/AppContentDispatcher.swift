@@ -1317,6 +1317,7 @@ extension EnvironmentValues {
         @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
         @Environment(SocialChatStore.self) private var socialChatStore
         @Environment(SessionLifecycleStore.self) private var lifecycleStore
+        @Environment(SessionModalCoordinator.self) private var modalCoordinator: SessionModalCoordinator?
         @Environment(VoiceStore.self) private var voiceStore
         @Environment(NavigationCoordinator.self) private var navigation
 
@@ -1332,10 +1333,6 @@ extension EnvironmentValues {
         @State private var internalSelectedTab: DesignPackTab
         @State private var visitedTabs: Set<DesignPackTab>
         @State private var internalIsZenMode = false
-        @State private var showingMessagesSheet = false
-        @State private var showingGridSearch = false
-        @State private var showingOutfits = false
-        @State private var showingAreaSearch = false
         @State private var splitCockpitEnabled = false
         @State private var splitCockpitPane: SplitCockpitHeaderPolicy.Pane = .chat
         @State private var isWorldZenMode = false
@@ -1463,14 +1460,6 @@ extension EnvironmentValues {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
-                .sheet(isPresented: $showingGridSearch) {
-                    GridSearchView()
-                        .linkpointScreenSurface()
-                }
-                .sheet(isPresented: $showingAreaSearch) {
-                    DockedAreaSearchPanelHost()
-                        .linkpointScreenSurface()
-                }
             }
             .linkpointScreenSurface()
             .onChange(of: activeTab) { _, tab in
@@ -1481,16 +1470,8 @@ extension EnvironmentValues {
             }
             .onChange(of: socialChatStore.imTarget) { _, target in
                 if target != nil {
-                    showingMessagesSheet = true
+                    modalCoordinator?.transition(to: .messages)
                 }
-            }
-            .sheet(isPresented: $showingMessagesSheet) {
-                MessagesView()
-                    .linkpointScreenSurface()
-            }
-            .sheet(isPresented: $showingOutfits) {
-                OutfitsView()
-                    .linkpointScreenSurface()
             }
         }
 
@@ -1510,13 +1491,12 @@ extension EnvironmentValues {
                 splitCockpitPane = pane
                 splitCockpitEnabled = true
             case .moreDestination:
-                showingAreaSearch = true
+                modalCoordinator?.present(.areaSearch)
             }
         }
 
         private func resolvedShellInputs(isWide: Bool) -> AppContentShellInputs {
             var copy = shell
-            let originalMyProfile = shell.onOpenMyProfile
             copy.canGoBack = navigation.canGoBack
             copy.canGoForward = navigation.canGoForward
             copy.voiceHostPresent = lifecycleStore.activeShellSession != nil
@@ -1527,7 +1507,6 @@ extension EnvironmentValues {
                     id: lifecycleStore.selfId,
                     name: lifecycleStore.signedInDisplayName
                 )
-                originalMyProfile()
             }
             copy.onTeleportBack = {
                 navigation.teleportBack()
@@ -1593,14 +1572,13 @@ extension EnvironmentValues {
                                 id: lifecycleStore.selfId,
                                 name: lifecycleStore.signedInDisplayName
                             )
-                            more.onOpenProfile()
                         },
                         onOpenScreen: { screen in
                             switch AppContentDispatcher.moreDestination(for: screen) {
                             case .gridSearch:
-                                showingGridSearch = true
+                                modalCoordinator?.present(.gridSearch)
                             case .outfits:
-                                showingOutfits = true
+                                modalCoordinator?.present(.outfits)
                             case .hostHandled:
                                 more.onOpenScreen(screen)
                             }
