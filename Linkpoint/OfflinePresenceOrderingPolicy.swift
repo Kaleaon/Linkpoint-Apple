@@ -51,10 +51,10 @@ enum OfflinePresenceOrderingPolicy {
         var status: Status = .online
         var awayMessage =
             "I am currently away from my device and will reply "
-            + "when I return."
+                + "when I return."
         var busyMessage =
             "I am in Busy mode right now and cannot respond "
-            + "to messages."
+                + "to messages."
         var busyAutoDeclineTp = true
 
         func autoReplyText() -> String? {
@@ -65,7 +65,8 @@ enum OfflinePresenceOrderingPolicy {
             case .busy: raw = busyMessage
             }
             let text = raw.trimmingCharacters(
-                in: .whitespacesAndNewlines)
+                in: .whitespacesAndNewlines
+            )
             // Blank falls back to the credited default
             // (PresenceConfig.activeAutoReplyText).
             if !text.isEmpty { return text }
@@ -96,9 +97,10 @@ enum OfflinePresenceOrderingPolicy {
     /// Configuring presence before connect does not take
     /// effect (Android reset semantics); it is retained as
     /// pending instead of silently dropped.
-    static func apply(_ config: Config, to state: inout State)
-        -> ApplyOutcome
-    {
+    static func apply(
+        _ config: Config,
+        to state: inout State
+    ) -> ApplyOutcome {
         guard state.phase == .connected else {
             state.pendingReapply = config
             return .deferredUntilAfterConnect
@@ -161,7 +163,8 @@ enum OfflinePresenceOrderingPolicy {
         case .lure:
             return Decision(
                 autoDeclineLure: config.status == .busy
-                    && config.busyAutoDeclineTp)
+                    && config.busyAutoDeclineTp
+            )
         }
     }
 
@@ -172,7 +175,7 @@ enum OfflinePresenceOrderingPolicy {
 
     static func reapplyBannerLabel(_ state: State) -> String? {
         guard state.needsReapplyBanner,
-            let pending = state.pendingReapply
+              let pending = state.pendingReapply
         else { return nil }
         let name = pending.status == .busy ? "Busy" : "Away"
         return "Reapply \(name) presence"
