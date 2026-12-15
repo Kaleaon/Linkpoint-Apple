@@ -300,7 +300,7 @@ enum QuickPrefsMath {
     }
 }
 
-#if canImport(UIKit)
+#if !SWIFT_PACKAGE && canImport(SwiftUI)
 
     // MARK: - The drawer view
 
