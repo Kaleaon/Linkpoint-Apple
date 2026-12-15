@@ -1,12 +1,11 @@
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class CheckedChipFlowErrorPolicyTests: XCTestCase {
-
     // MARK: Beacon / chip semantics (Android checked=isBeaconActive)
 
     func testBeaconActiveIsCheckedAndSelected() {
@@ -26,7 +25,8 @@ final class CheckedChipFlowErrorPolicyTests: XCTestCase {
 
     func testActionChipNeverCarriesCheckedState() {
         let chip = CheckedChipFlowErrorPolicy.chipSemantics(
-            kind: .action, checked: true, visuallyActive: true)
+            kind: .action, checked: true, visuallyActive: true
+        )
         XCTAssertFalse(chip.isChecked)
         XCTAssertFalse(chip.showsSelectedTrait)
         // Visual styling stays independent of checked semantics.
@@ -35,7 +35,8 @@ final class CheckedChipFlowErrorPolicyTests: XCTestCase {
 
     func testToggleCheckedWithoutVisualActiveStillSelected() {
         let chip = CheckedChipFlowErrorPolicy.chipSemantics(
-            kind: .toggle, checked: true, visuallyActive: false)
+            kind: .toggle, checked: true, visuallyActive: false
+        )
         XCTAssertTrue(chip.showsSelectedTrait)
         XCTAssertFalse(chip.isVisuallyActive)
     }
@@ -44,7 +45,8 @@ final class CheckedChipFlowErrorPolicyTests: XCTestCase {
 
     func testCompactWidthStacksAndWraps() {
         let plan = CheckedChipFlowErrorPolicy.radarHeaderPlan(
-            availableWidth: 390, textScale: 1.0, isObjectMode: false)
+            availableWidth: 390, textScale: 1.0, isObjectMode: false
+        )
         XCTAssertEqual(plan.layout, .stacked)
         XCTAssertTrue(plan.showsChips)
         XCTAssertTrue(plan.chipsWrapInFlowRow)
@@ -55,34 +57,39 @@ final class CheckedChipFlowErrorPolicyTests: XCTestCase {
 
     func testRegularWidthMayInline() {
         let plan = CheckedChipFlowErrorPolicy.radarHeaderPlan(
-            availableWidth: 820, textScale: 1.0, isObjectMode: false)
+            availableWidth: 820, textScale: 1.0, isObjectMode: false
+        )
         XCTAssertEqual(plan.layout, .inline)
         XCTAssertTrue(plan.chipsWrapInFlowRow)
     }
 
     func testLargeTextStacksEvenAtRegularWidth() {
         let plan = CheckedChipFlowErrorPolicy.radarHeaderPlan(
-            availableWidth: 820, textScale: 1.6, isObjectMode: false)
+            availableWidth: 820, textScale: 1.6, isObjectMode: false
+        )
         XCTAssertEqual(plan.layout, .stacked)
     }
 
     func testUnmeasuredWidthStacksFailSafe() {
         for width in [0.0, -10.0, Double.nan, Double.infinity] {
             let plan = CheckedChipFlowErrorPolicy.radarHeaderPlan(
-                availableWidth: width, textScale: 1.0, isObjectMode: false)
+                availableWidth: width, textScale: 1.0, isObjectMode: false
+            )
             XCTAssertEqual(plan.layout, .stacked)
         }
     }
 
     func testObjectModeHidesChips() {
         let plan = CheckedChipFlowErrorPolicy.radarHeaderPlan(
-            availableWidth: 390, textScale: 1.0, isObjectMode: true)
+            availableWidth: 390, textScale: 1.0, isObjectMode: true
+        )
         XCTAssertFalse(plan.showsChips)
     }
 
     func testNonFiniteTextScaleTreatedAsDefault() {
         let plan = CheckedChipFlowErrorPolicy.radarHeaderPlan(
-            availableWidth: 820, textScale: .nan, isObjectMode: false)
+            availableWidth: 820, textScale: .nan, isObjectMode: false
+        )
         XCTAssertEqual(plan.layout, .inline)
     }
 
@@ -112,7 +119,8 @@ final class CheckedChipFlowErrorPolicyTests: XCTestCase {
         XCTAssertFalse(state.canSubmit)
         XCTAssertEqual(
             state.errorMessageKey,
-            CheckedChipFlowErrorPolicy.overLimitMessageKey)
+            CheckedChipFlowErrorPolicy.overLimitMessageKey
+        )
     }
 
     func testByteCountIsUtf8NotCharacterCount() {
@@ -125,7 +133,8 @@ final class CheckedChipFlowErrorPolicyTests: XCTestCase {
 
     func testNonPositiveMaxBytesClamped() {
         let state = CheckedChipFlowErrorPolicy.textBoxByteState(
-            text: "ab", maxBytes: 0)
+            text: "ab", maxBytes: 0
+        )
         XCTAssertEqual(state.maxBytes, 1)
         XCTAssertTrue(state.isOverLimit)
     }

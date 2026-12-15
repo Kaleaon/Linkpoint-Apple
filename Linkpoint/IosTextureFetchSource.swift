@@ -1,14 +1,9 @@
-// Linkpoint for iOS — Concrete iOS TextureFetchSource (J2K decode) & Filament Metal Uploader.
+// Linkpoint for iOS — Concrete iOS TextureFetchSource (ImageIO J2K decode).
 //
 // Implements `TextureFetchSource` (`SharedTextureStreamer.swift:L79-L107`) using
 // native iOS ImageIO / CoreGraphics (`CGImageSourceCreateWithData`), which
 // natively decodes Second Life JPEG 2000 (`.j2k` / `.jp2`) codestreams into
 // RGBA8 `PooledTextureData` without third-party wrappers.
-//
-// `FilamentTextureUploader` drains `SharedTextureStreamer.readyForGpuQueue` on
-// the Metal render thread using Filament 1.81's level-0 + `generateMipmaps`
-// 2D upload path and 9-arg per-face cubemap upload path (`zoffset = face, depth = 1`),
-// updating `GpuTextureStore` accounting and destroying evicted GPU textures.
 
 import CoreGraphics
 import Foundation
@@ -260,79 +255,3 @@ final class IosTextureFetchSource: TextureFetchSource {
         )
     }
 }
-
-#if os(iOS)
-    /// Uploads decoded textures from `SharedTextureStreamer.readyForGpuQueue` into
-    /// `LPFilamentMetalHostBridge` on the main/render thread and synchronizes `GpuTextureStore`.
-    final class FilamentTextureUploader {
-        private unowned let metalBridge: LPFilamentMetalHostBridge
-        private let gpuTextures: GpuTextureStore
-
-        init(metalBridge: LPFilamentMetalHostBridge, gpuTextures: GpuTextureStore) {
-            self.metalBridge = metalBridge
-            self.gpuTextures = gpuTextures
-        }
-
-        /// Uploads a 2D texture entry at level 0 with hardware mipmap generation
-        /// and destroys any textures evicted by `GpuTextureStore`.
-        @discardableResult
-        func upload2D(id: UUID, entry: SharedTextureEntry) -> Bool {
-            guard !metalBridge.isDestroyed else { return false }
-            let level0 = entry.duplicateMetalTopDownLevel0() ?? entry.data.levels.first
-            guard let rgba = level0, !rgba.isEmpty else { return false }
-
-            let key = id.uuidString
-            do {
-                try metalBridge.uploadTexture2D(
-                    forKey: key,
-                    width: UInt32(entry.data.width),
-                    height: UInt32(entry.data.height),
-                    hasAlpha: entry.data.hasAlpha,
-                    rgbaData: rgba
-                )
-                let evicted = gpuTextures.noteUpload(
-                    id: id,
-                    levelSizes: [Int(entry.data.gpuBytes())]
-                )
-                for victim in evicted {
-                    metalBridge.destroyTexture(forKey: victim.uuidString)
-                }
-                return true
-            } catch {
-                return false
-            }
-        }
-
-        /// Uploads a single cubemap face using Filament 1.81's 9-arg per-face upload
-        /// (`zoffset = face, depth = 1`).
-        @discardableResult
-        func uploadCubemapFace(
-            key: String,
-            face: UInt32,
-            size: UInt32,
-            rgbaData: Data
-        ) -> Bool {
-            guard !metalBridge.isDestroyed else { return false }
-            do {
-                try metalBridge.uploadCubemapFace(
-                    forKey: key,
-                    face: face,
-                    size: size,
-                    rgbaData: rgbaData
-                )
-                return true
-            } catch {
-                return false
-            }
-        }
-
-        /// Evicts all textures unused this frame (e.g. on `didReceiveMemoryWarning`)
-        /// and destroys their Filament GPU handles.
-        func handleMemoryWarning() {
-            let victims = gpuTextures.evictAllUnusedThisFrame()
-            for victim in victims {
-                metalBridge.destroyTexture(forKey: victim.uuidString)
-            }
-        }
-    }
-#endif

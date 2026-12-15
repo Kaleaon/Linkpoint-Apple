@@ -206,6 +206,11 @@ struct GroupMembership: Identifiable, Equatable {
         self.acceptNotices = acceptNotices
         self.powers = powers
     }
+
+    /// Projection consumed by `ParcelAdminGatingPolicy`.
+    var parcelAdminGroup: ParcelAdminGroup {
+        ParcelAdminGroup(id: id, powers: powers)
+    }
 }
 
 /// One row of the Groups list: a member group, or a group the

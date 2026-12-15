@@ -60,6 +60,18 @@ final class TeleportStore {
     /// Parcel administration save-wait progress and simulator confirmation status.
     private(set) var parcelAdminSaving: Bool = false
     private(set) var parcelAdminStatusMessage: String?
+    /// Monotonic parcel-properties revision bumped on every simulator parcel update.
+    private(set) var parcelRevision: Int64 = 0
+    /// Estate owner UUID for the current region when supplied by `linkpoint_base`.
+    private(set) var estateOwnerId: UUID?
+    /// Whether the active resident has godlike authority on the current region.
+    private(set) var isGodlike: Bool = false
+    /// Parcel allow-access list entries for the active parcel.
+    private(set) var parcelAccessList: [ParcelAccessEntry] = []
+    /// Parcel ban-list entries for the active parcel.
+    private(set) var parcelBanList: [ParcelAccessEntry] = []
+    /// Runtime capability flags probed on `linkpoint_base` (Slice 2).
+    private(set) var parcelCapabilities: LinkpointBaseCapabilities = .none
 
     /// Sanitized grid-supplied `map-server-url` (never falls back to Second Life
     /// on OpenSim or local grids).
@@ -111,6 +123,13 @@ final class TeleportStore {
     @ObservationIgnored var saveParcelPropertiesHandler: ((ParcelPropertiesUpdateRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
     @ObservationIgnored var updateParcelAccessListHandler: ((ParcelAccessListUpdateRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
     @ObservationIgnored var returnParcelObjectsHandler: ((ParcelReturnObjectsRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
+    // Slice 2: Parcel Administration bridge handlers (wired by SessionBridge)
+    @ObservationIgnored var onUpdateParcelProperties: ((Int, ParcelPropertyUpdateDraft) async -> Bool)?
+    @ObservationIgnored var onUpdateParcelAccessList: ((Int, Bool, [UUID]) async -> Bool)?
+    @ObservationIgnored var onReturnParcelObjects: ((Int, ParcelReturnKind) async -> Bool)?
+    @ObservationIgnored var onRequestParcelAccessLists: ((Int) async -> (allowed: [ParcelAccessEntry], banned: [ParcelAccessEntry])?)?
+    @ObservationIgnored var parcelSaveWaitPollIntervalNs: UInt64 = 150_000_000
+    @ObservationIgnored var parcelSaveWaitTimeoutSeconds: Double = ParcelSaveSyncWait.timeoutSeconds
     @ObservationIgnored var onParcelChanged: ((ParcelSnapshot?) -> Void)?
     @ObservationIgnored var onResetForLogout: (() -> Void)?
 
@@ -1233,6 +1252,12 @@ final class TeleportStore {
         nowMonotonic: Double = ProcessInfo.processInfo.systemUptime
     ) {
         currentParcel = parcel
+        if let parcel {
+            parcelRevision = max(parcelRevision + 1, parcel.revision)
+            if let parcelEstateOwner = parcel.estateOwnerId {
+                estateOwnerId = parcelEstateOwner
+            }
+        }
         onParcelChanged?(parcel)
         guard let parcel else { return }
         if let revision, revision > parcelPropertiesRevision {
@@ -1419,6 +1444,192 @@ final class TeleportStore {
         parcelAdminSaving = false
     }
 
+    /// Updates runtime capability flags probed on `linkpoint_base` (Slice 2).
+    func applyParcelCapabilities(_ capabilities: LinkpointBaseCapabilities) {
+        parcelCapabilities = capabilities
+    }
+
+    /// Updates live region estate-owner and godlike authority flags.
+    func applyParcelAuthorityMeta(estateOwnerId: UUID?, isGodlike: Bool) {
+        self.estateOwnerId = estateOwnerId
+        self.isGodlike = isGodlike
+    }
+
+    /// Updates cached parcel allow and ban lists.
+    func applyParcelAccessLists(allowed: [ParcelAccessEntry], banned: [ParcelAccessEntry]) {
+        parcelAccessList = allowed
+        parcelBanList = banned
+    }
+
+    /// Refreshes parcel allow and ban lists when `parcelCapabilities.updateParcelAccessList` is available.
+    func refreshParcelAccessLists() async {
+        guard hasActiveSession, let parcel = currentParcel,
+              let handler = onRequestParcelAccessLists else { return }
+        if let lists = await handler(parcel.localId) {
+            parcelAccessList = lists.allowed
+            parcelBanList = lists.banned
+        }
+    }
+
+    /// Updates parcel properties only when `ParcelAdminGatingPolicy.canPerform`
+    /// authorizes every changed category AND `parcelCapabilities.updateParcelProperties`
+    /// is available, then waits for simulator revision confirmation via `ParcelSaveSyncWait`.
+    func updateParcelProperties(
+        draft: ParcelPropertyUpdateDraft,
+        selfId: UUID?,
+        groups: [ParcelAdminGroup]
+    ) async -> ParcelSaveSyncWait.Outcome {
+        guard hasActiveSession, let parcel = currentParcel else {
+            return .notAuthorized
+        }
+        let adminParcel = parcel.adminParcel
+        let changedIdentity = draft.name != parcel.name || draft.descriptionText != parcel.descriptionText
+        let changedMedia = draft.musicUrl != (parcel.musicUrl ?? "") || draft.mediaUrl != (parcel.mediaUrl ?? "")
+        let changedFlags = draft.flags != (parcel.flags ?? 0)
+
+        let identityOk = !changedIdentity || ParcelAdminGatingPolicy.canPerform(
+            .editIdentity,
+            parcel: adminParcel,
+            selfId: selfId,
+            groups: groups,
+            estateOwnerId: estateOwnerId,
+            isGodlike: isGodlike
+        )
+        let mediaOk = !changedMedia || ParcelAdminGatingPolicy.canPerform(
+            .changeMedia,
+            parcel: adminParcel,
+            selfId: selfId,
+            groups: groups,
+            estateOwnerId: estateOwnerId,
+            isGodlike: isGodlike
+        )
+        let flagsOk = !changedFlags || ParcelAdminGatingPolicy.canPerform(
+            .changeOptions,
+            parcel: adminParcel,
+            selfId: selfId,
+            groups: groups,
+            estateOwnerId: estateOwnerId,
+            isGodlike: isGodlike
+        )
+        let anyLandPermission = ParcelAdminGatingPolicy.canPerform(
+            .editIdentity,
+            parcel: adminParcel,
+            selfId: selfId,
+            groups: groups,
+            estateOwnerId: estateOwnerId,
+            isGodlike: isGodlike
+        ) || ParcelAdminGatingPolicy.canPerform(
+            .changeMedia,
+            parcel: adminParcel,
+            selfId: selfId,
+            groups: groups,
+            estateOwnerId: estateOwnerId,
+            isGodlike: isGodlike
+        ) || ParcelAdminGatingPolicy.canPerform(
+            .changeOptions,
+            parcel: adminParcel,
+            selfId: selfId,
+            groups: groups,
+            estateOwnerId: estateOwnerId,
+            isGodlike: isGodlike
+        )
+
+        guard anyLandPermission && identityOk && mediaOk && flagsOk else {
+            return .notAuthorized
+        }
+        guard parcelCapabilities.updateParcelProperties, let handler = onUpdateParcelProperties else {
+            return .notAuthorized
+        }
+
+        let baselineRevision = parcelRevision
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        let wait = ParcelSaveSyncWait(
+            parcelLocalId: parcel.localId,
+            baselineRevision: baselineRevision,
+            startedAtMonotonic: startedAt
+        )
+
+        let sent = await handler(parcel.localId, draft)
+        guard sent else {
+            return .timedOut
+        }
+
+        let deadline = startedAt + parcelSaveWaitTimeoutSeconds
+        while true {
+            let now = ProcessInfo.processInfo.systemUptime
+            let activeLocalId = currentParcel?.localId ?? -1
+            let outcome = wait.outcome(
+                revision: parcelRevision,
+                parcelLocalId: activeLocalId,
+                nowMonotonic: now >= deadline ? wait.deadlineMonotonic : now
+            )
+            if outcome != .pending {
+                return outcome
+            }
+            try? await Task.sleep(nanoseconds: parcelSaveWaitPollIntervalNs)
+        }
+    }
+
+    /// Updates parcel allow or ban list only when `ParcelAdminGatingPolicy.canPerform`
+    /// authorizes `.manageBanned` / `.manageAllowed` and `parcelCapabilities.updateParcelAccessList` is available.
+    @discardableResult
+    func updateParcelAccessList(
+        isBanList: Bool,
+        entries: [ParcelAccessEntry],
+        selfId: UUID?,
+        groups: [ParcelAdminGroup]
+    ) async -> Bool {
+        guard hasActiveSession, let parcel = currentParcel else { return false }
+        let action: ParcelAdminAction = isBanList ? .manageBanned : .manageAllowed
+        guard ParcelAdminGatingPolicy.canPerform(
+            action,
+            parcel: parcel.adminParcel,
+            selfId: selfId,
+            groups: groups,
+            estateOwnerId: estateOwnerId,
+            isGodlike: isGodlike
+        ) else {
+            return false
+        }
+        guard parcelCapabilities.updateParcelAccessList, let handler = onUpdateParcelAccessList else {
+            return false
+        }
+        let ok = await handler(parcel.localId, isBanList, entries.map(\.id))
+        if ok {
+            if isBanList {
+                parcelBanList = entries
+            } else {
+                parcelAccessList = entries
+            }
+        }
+        return ok
+    }
+
+    /// Returns parcel objects only when `ParcelAdminGatingPolicy.canPerform`
+    /// authorizes the specific return category and `parcelCapabilities.returnParcelObjects` is available.
+    @discardableResult
+    func returnParcelObjects(
+        kind: ParcelReturnKind,
+        selfId: UUID?,
+        groups: [ParcelAdminGroup]
+    ) async -> Bool {
+        guard hasActiveSession, let parcel = currentParcel else { return false }
+        guard ParcelAdminGatingPolicy.canPerform(
+            kind.requiredAction,
+            parcel: parcel.adminParcel,
+            selfId: selfId,
+            groups: groups,
+            estateOwnerId: estateOwnerId,
+            isGodlike: isGodlike
+        ) else {
+            return false
+        }
+        guard parcelCapabilities.returnParcelObjects, let handler = onReturnParcelObjects else {
+            return false
+        }
+        return await handler(parcel.localId, kind)
+    }
+
     // MARK: - Logout Reset
 
     func resetForLogout() {
@@ -1433,6 +1644,12 @@ final class TeleportStore {
         isCurrentSessionGodlike = false
         cancelParcelSaveWait()
         parcelAdminStatusMessage = nil
+        parcelRevision = 0
+        estateOwnerId = nil
+        isGodlike = false
+        parcelAccessList = []
+        parcelBanList = []
+        parcelCapabilities = .none
         onResetForLogout?()
         mapServerURL = nil
         minimapAccount = nil

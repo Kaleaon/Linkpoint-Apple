@@ -151,7 +151,6 @@ final class DisplayScaleAuditTests: XCTestCase {
 
     func testMetalHostViewsRegisterForDisplayScaleTraitChanges() throws {
         let requiredFiles = [
-            "FilamentMetalView.swift",
             "WorldAccessibility.swift",
             "FilamentWorldRenderEngine.swift",
         ]

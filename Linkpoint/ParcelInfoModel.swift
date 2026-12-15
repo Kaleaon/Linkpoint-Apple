@@ -20,6 +20,8 @@ struct ParcelSnapshot: Equatable, Sendable {
     let maxPrims: Int?
     let totalPrims: Int?
     let salePrice: Int?
+    let revision: Int64
+    let estateOwnerId: UUID?
 
     init(
         localId: Int,
@@ -34,7 +36,9 @@ struct ParcelSnapshot: Equatable, Sendable {
         mediaUrl: String? = nil,
         maxPrims: Int? = nil,
         totalPrims: Int? = nil,
-        salePrice: Int? = nil
+        salePrice: Int? = nil,
+        revision: Int64 = 0,
+        estateOwnerId: UUID? = nil
     ) {
         self.localId = localId
         self.name = name
@@ -49,6 +53,8 @@ struct ParcelSnapshot: Equatable, Sendable {
         self.maxPrims = maxPrims
         self.totalPrims = totalPrims
         self.salePrice = salePrice
+        self.revision = revision
+        self.estateOwnerId = estateOwnerId
     }
 
     /// Projection consumed by `ParcelAdminGatingPolicy`.
