@@ -467,10 +467,20 @@ enum HttpResponseCapPolicy {
 /// already exceeds the cap — with a body that then stalls —
 /// hung until the request timeout instead of being rejected
 /// upfront (the two declared-length Appetize timeouts). The
-/// data-delegate `didReceive response` callback fires on
-/// headers alone, so the declared-length check runs there
-/// and cancels before any body byte is read, mirroring
-/// CachingHttp's Linux stream delegate. Redirect, challenge,
+/// data-delegate `didReceive response` callback normally
+/// fires on headers alone, so the declared-length check
+/// runs there and cancels before any body byte is read,
+/// mirroring CachingHttp's Linux stream delegate. It does
+/// not always: with a headers-only stall (no body, no
+/// finish) CFNetwork defers that callback until data or
+/// completion arrives, so neither the delegate check nor
+/// the Content-Length header fallback ever ran and the
+/// declared-length tests still timed out on e59a80b4. A
+/// watchdog therefore polls `task.response` (populated
+/// from the headers even while the callback is deferred)
+/// and runs the same declared-length check against it,
+/// cancelling and finishing with the cap error if the
+/// declared length already exceeds the effective cap. Redirect, challenge,
 /// body-send, metrics and completion callbacks forward to the
 /// caller's task delegate first and then to the session's own
 /// delegate (the endpoint redirect guard lives there), so
@@ -487,6 +497,7 @@ private final class BoundedDataDelegate: NSObject, URLSessionDataDelegate, @unch
     private var buffer = Data()
     private var swiftTaskCancelled = false
     private var selfRetain: BoundedDataDelegate?
+    private var watchdogTask: Task<Void, Never>?
 
     init(
         maxResponseBytes: Int,
@@ -518,8 +529,98 @@ private final class BoundedDataDelegate: NSObject, URLSessionDataDelegate, @unch
         lock.lock()
         let cont = continuation
         continuation = nil
+        let watchdog = watchdogTask
+        watchdogTask = nil
         lock.unlock()
+        watchdog?.cancel()
         cont?.resume(with: result)
+    }
+
+    /// Poll `task.response` until the data-delegate
+    /// `didReceive response` callback runs (or the load
+    /// finishes), rejecting a declared length over the
+    /// effective cap even if CFNetwork defers that
+    /// callback past a headers-only stall. A declared
+    /// length within the cap keeps polling: a redirect
+    /// may still replace the response, and a stalled
+    /// in-cap body remains the request timeout's job.
+    func startWatchdog(task: URLSessionTask) {
+        let watchdog = Task { [weak self] in
+            while !Task.isCancelled {
+                do {
+                    try await Task.sleep(nanoseconds: 25_000_000)
+                } catch {
+                    break
+                }
+                guard let self else { break }
+                if self.checkStalledDeclaredLength(task: task) {
+                    break
+                }
+            }
+        }
+        lock.lock()
+        watchdogTask = watchdog
+        lock.unlock()
+    }
+
+    /// Returns true when polling should stop: the
+    /// delegate callback already ran, the load already
+    /// finished, or the watchdog rejected the response.
+    private func checkStalledDeclaredLength(
+        task: URLSessionTask
+    ) -> Bool {
+        lock.lock()
+        let delegateRan = response != nil
+        let finished = continuation == nil
+        lock.unlock()
+        if delegateRan || finished {
+            return true
+        }
+        guard let taskResponse = task.response else {
+            return false
+        }
+        let status = (taskResponse as? HTTPURLResponse)?
+            .statusCode ?? 0
+        do {
+            let effectiveLimit =
+                try HttpResponseCapPolicy.effectiveCap(
+                    status: status,
+                    maxResponseBytes: maxResponseBytes
+                )
+            let httpResponse = taskResponse as? HTTPURLResponse
+            var declaredLength =
+                HttpResponseCapPolicy.declaredLength(
+                    expectedContentLength:
+                        taskResponse.expectedContentLength,
+                    contentLengthHeader: httpResponse?
+                        .value(forHTTPHeaderField: "Content-Length"),
+                    contentEncodingHeader: httpResponse?
+                        .value(forHTTPHeaderField: "Content-Encoding")
+                )
+            if declaredLength < 0 {
+                // Identity-encoded only, as in the header
+                // fallback: a compressed expected count is
+                // not the decoded length the cap governs.
+                let encoding = httpResponse?
+                    .value(forHTTPHeaderField: "Content-Encoding")?
+                    .trimmingCharacters(in: .whitespaces)
+                    .lowercased()
+                if encoding == nil || encoding == "identity",
+                   task.countOfBytesExpectedToReceive >= 0 {
+                    declaredLength =
+                        task.countOfBytesExpectedToReceive
+                }
+            }
+            try HttpResponseCapPolicy.checkDeclaredLength(
+                declaredLength,
+                limit: effectiveLimit
+            )
+            return false
+        } catch {
+            task.cancel()
+            finish(.failure(error))
+            return true
+        }
     }
 
     private var sessionTaskDelegate: (any URLSessionTaskDelegate)? {
@@ -830,6 +931,7 @@ extension URLSession {
             try await withCheckedThrowingContinuation {
                 (continuation: CheckedContinuation<(Data, URLResponse), Error>) in
                 collector.start(continuation: continuation)
+                collector.startWatchdog(task: task)
                 task.resume()
                 #if canImport(FoundationNetworking)
                     streamingSession.finishTasksAndInvalidate()
