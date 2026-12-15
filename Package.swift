@@ -125,6 +125,7 @@ let package = Package(
                 "MessagesView.swift",
                 "MetalWorldRenderer.swift",
                 "MinimapView.swift",
+                "MuteAndBlacklistView.swift",
                 "NotificationCenterViews.swift",
                 "NotificationPresentationViews.swift",
                 "OmnifilterPreferences.swift",
