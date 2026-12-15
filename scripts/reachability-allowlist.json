@@ -349,6 +349,10 @@
       "owner_wave": "wave-3-world-state",
       "dependency": "Terrain registration/per-frame guarded projector shadow-map bind, Metal terrain.filamat rebuild and base shadow texture/matrix feed consume terrain projector shadow policy (cycle 576)"
     },
+    "Linkpoint/ProjectorShadowMotionPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "dependency": "Render host owns projector shadow motion tracker, feeds static-pool/Drawn motion spheres and frustum answers, drives offscreen depth pass redraw cadence on Metal (cycle 602)"
+    },
     "Linkpoint/TextureCompressionPolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "dependency": "Filament Metal ASTC/ETC2 hardware texture compression pipeline"
