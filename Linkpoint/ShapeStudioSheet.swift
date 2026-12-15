@@ -119,6 +119,7 @@ struct ShapeStudioSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.locale) private var locale
 
     let initialOpenSaveAs: Bool
 

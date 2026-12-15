@@ -357,11 +357,11 @@ final class InventoryVerbsWiringTests: XCTestCase {
         }
 
         for (item, target, expectedReason) in [
-            (noTransferItem, recipientId, InventoryGiveDenyReason.noTransferPermission),
-            (trashedItem, recipientId, InventoryGiveDenyReason.inTrash),
-            (linkItem, recipientId, InventoryGiveDenyReason.isLink),
-            (trashedItem, selfAgentId, InventoryGiveDenyReason.selfRecipient),
-            (trashedItem, InventoryStreaming.nullUuid, InventoryGiveDenyReason.invalidRecipient),
+            (noTransferItem, recipientId, InventoryGiveDenial.noTransferPermission),
+            (trashedItem, recipientId, InventoryGiveDenial.inTrash),
+            (linkItem, recipientId, InventoryGiveDenial.isLink),
+            (trashedItem, selfAgentId, InventoryGiveDenial.selfRecipient),
+            (trashedItem, InventoryStreaming.nullUuid, InventoryGiveDenial.invalidRecipient),
         ] {
             do {
                 try await store.giveInventoryItem(item: item, recipientId: target)

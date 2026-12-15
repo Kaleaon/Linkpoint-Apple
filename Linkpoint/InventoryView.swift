@@ -35,6 +35,7 @@ import SwiftUI
 /// The inventory workspace: folder navigation, global search, and
 /// the organisation actions for one folder or item at a time.
 struct InventoryView: View {
+    @Environment(\.locale) private var locale
     var embeddedInNavigationStack: Bool = false
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SocialChatStore.self) private var socialChatStore

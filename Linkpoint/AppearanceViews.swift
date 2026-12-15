@@ -547,6 +547,7 @@ struct LayoutWireframePreview: View {
 /// active palette's five token swatches (bg / surf / pri / sec /
 /// sec2), its name, and its group label with the expand hint.
 private struct ActivePresetSummaryCard: View {
+    @Environment(\.locale) private var locale
     var palette: PaletteDef
     var group: PaletteFamily
 
@@ -569,12 +570,12 @@ private struct ActivePresetSummaryCard: View {
             }
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Active: \(palette.name)")
+                Text(AppLocalization.string("appearance.active_palette", locale: locale, placeholders: ["name": palette.name]))
                     .linkpointFont(.subheadline)
                     .fontWeight(.medium)
                     .foregroundStyle(theme.scheme.onSurface.color)
                     .lineLimit(2)
-                Text("\(group.label) · Tap any preset group below to expand")
+                Text(AppLocalization.string("appearance.group_expand_hint", locale: locale, placeholders: ["name": group.label]))
                     .linkpointFont(.caption)
                     .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     .lineLimit(2)
@@ -696,6 +697,7 @@ private struct PresetGroupSection: View {
 /// custom chevron is drawn. The count reads "N presets" (the
 /// trunk's cycle-115 wording, replacing the bare count).
 private struct PresetGroupHeaderStrip: View {
+    @Environment(\.locale) private var locale
     var group: PaletteFamily
     var count: Int
     var isExpanded: Bool
@@ -794,7 +796,7 @@ private struct PresetGroupHeaderStrip: View {
                 }
             }
             Spacer()
-            Text("\(count) presets")
+            Text(AppLocalization.string("appearance.preset_count", locale: locale, placeholders: ["count": "\(count)"]))
                 .linkpointFont(.caption2)
                 .fontWeight(.semibold)
                 .foregroundStyle(

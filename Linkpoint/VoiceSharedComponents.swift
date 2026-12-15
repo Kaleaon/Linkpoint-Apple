@@ -60,7 +60,7 @@ struct VoiceProcessingSectionView<TrailingContent: View>: View {
                     .foregroundStyle(.secondary)
             }
         } header: {
-            Text("Voice processing")
+            Text(LocalizedStringKey("shell.voice.voice_processing"))
                 .accessibilityAddTraits(.isHeader)
         }
     }
@@ -132,6 +132,7 @@ struct VoiceModerationMenuButton: View {
 /// (`VoiceModerationView`, `showMixerControls == false`) and the per-speaker
 /// mixer layout (`VoiceMixerView`, `showMixerControls == true`).
 struct VoiceParticipantRowView: View {
+    @Environment(\.locale) private var locale
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.linkpointColourblindPreset) private var colourblindPreset
@@ -218,7 +219,7 @@ struct VoiceParticipantRowView: View {
                             .linkpointFont(.caption)
                             .foregroundStyle(speakingCueColor)
                     }
-                    Text("Level \(row.levelPercent)%")
+                    Text(AppLocalization.string("voice.level_percent", locale: locale, placeholders: ["percent": "\(row.levelPercent)"]))
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     if let muted = row.mutedTag {
@@ -250,7 +251,7 @@ struct VoiceParticipantRowView: View {
                                 .linkpointFont(.caption)
                                 .foregroundStyle(speakingCueColor)
                         }
-                        Text("Level \(row.levelPercent)%")
+                        Text(AppLocalization.string("voice.level_percent", locale: locale, placeholders: ["percent": "\(row.levelPercent)"]))
                             .linkpointFont(.caption)
                             .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                         if let muted = row.mutedTag {

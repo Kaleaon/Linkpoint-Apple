@@ -3,10 +3,8 @@
   "allowlistedViews": [
     "AccessibilitySettingsView.swift",
     "AccessibleControls.swift",
-    "AccountCreationView.swift",
     "AppUpdateViews.swift",
     "AppearanceViews.swift",
-    "AssetStreamingView.swift",
     "AssetUploadViews.swift",
     "BackgroundSessionSettingsView.swift",
     "BuildStudioSheetView.swift",

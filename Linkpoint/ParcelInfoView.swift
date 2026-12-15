@@ -1,8 +1,8 @@
-// ParcelInfoView.swift — Live parcel details and administration view
-// (`MoreScreen.parcel` and docked `parcel` panel) displaying live
-// `session.parcel` metadata, native `AVPlayer` parcel audio controls,
-// explicit `SFSafariViewController` handoff for validated `mediaUrl`,
-// and per-action `ParcelAdminGatingPolicy` administration.
+// ParcelInfoView.swift — Live parcel details, native `AVPlayer` parcel audio
+// controls, explicit `SFSafariViewController` handoff for validated `mediaUrl`,
+// and per-action `ParcelAdminGatingPolicy` administration (`MoreScreen.parcel`
+// and docked `parcel` panel) backed by `ParcelSaveSyncWait` and
+// `ParcelAudioPlayerController`.
 
 #if canImport(SafariServices) && canImport(UIKit)
     import SafariServices
@@ -10,6 +10,7 @@
 import SwiftUI
 
 struct ParcelInfoView: View {
+    @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
@@ -47,13 +48,21 @@ struct ParcelInfoView: View {
         teleportStore.parcelCapabilities
     }
 
+    private var effectiveEstateOwnerId: UUID? {
+        teleportStore.estateOwnerId ?? teleportStore.currentRegionEstateOwnerId
+    }
+
+    private var effectiveIsGodlike: Bool {
+        teleportStore.isGodlike || teleportStore.isCurrentSessionGodlike
+    }
+
     private var authority: ParcelAdminAuthority {
         ParcelAdminGatingPolicy.authority(
             parcel: parcel?.adminParcel,
             selfId: lifecycleStore.selfId,
             groups: adminGroups,
-            estateOwnerId: teleportStore.estateOwnerId,
-            isGodlike: teleportStore.isGodlike
+            estateOwnerId: effectiveEstateOwnerId,
+            isGodlike: effectiveIsGodlike
         )
     }
 
@@ -63,8 +72,8 @@ struct ParcelInfoView: View {
             parcel: parcel?.adminParcel,
             selfId: lifecycleStore.selfId,
             groups: adminGroups,
-            estateOwnerId: teleportStore.estateOwnerId,
-            isGodlike: teleportStore.isGodlike
+            estateOwnerId: effectiveEstateOwnerId,
+            isGodlike: effectiveIsGodlike
         )
     }
 
@@ -125,7 +134,7 @@ struct ParcelInfoView: View {
                                 .foregroundStyle(.secondary)
                                 .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("Read-Only Mode")
+                                Text(LocalizedStringKey("parcel.read_only_mode"))
                                     .linkpointFont(.subheadline)
                                     .fontWeight(.semibold)
                                 Text(ParcelAdminGatingPolicy.readOnlyNotice)
@@ -181,7 +190,7 @@ struct ParcelInfoView: View {
                             infoRow("Max Land Impact", value: "\(max)")
                         }
                     } header: {
-                        Text("Parcel Details")
+                        Text(LocalizedStringKey("docked.parcel_details"))
                             .accessibilityAddTraits(.isHeader)
                     }
 
@@ -196,7 +205,7 @@ struct ParcelInfoView: View {
                             infoRow("For Sale", value: "L$ \(salePrice)")
                         }
                     } header: {
-                        Text("Ownership")
+                        Text(LocalizedStringKey("parcel.section.ownership"))
                             .accessibilityAddTraits(.isHeader)
                     }
 
@@ -225,7 +234,7 @@ struct ParcelInfoView: View {
                                 parcelMediaHandoffSection(mediaUrl: mediaUrl)
                             }
                         } header: {
-                            Text("Media & Audio")
+                            Text(LocalizedStringKey("parcel.section.media_audio"))
                                 .accessibilityAddTraits(.isHeader)
                         }
                     }
@@ -254,7 +263,7 @@ struct ParcelInfoView: View {
                                 .frame(minHeight: 44)
                             }
                         } header: {
-                            Text("Parcel Flags")
+                            Text(LocalizedStringKey("parcel.section.flags"))
                                 .accessibilityAddTraits(.isHeader)
                         }
                     }
@@ -265,7 +274,7 @@ struct ParcelInfoView: View {
                                 .linkpointFont(.body)
                                 .foregroundStyle(.secondary)
                             if let regionName, !regionName.isEmpty {
-                                Text("Current region: \(regionName)")
+                                Text(AppLocalization.string("parcel.current_region_value", locale: locale, placeholders: ["region": regionName]))
                                     .linkpointFont(.footnote)
                                     .foregroundStyle(.secondary)
                             }
@@ -273,7 +282,7 @@ struct ParcelInfoView: View {
                         .padding(.vertical, 8)
                         .accessibilityIdentifier("parcel_waiting_message")
                     } header: {
-                        Text("Parcel Details")
+                        Text(LocalizedStringKey("docked.parcel_details"))
                             .accessibilityAddTraits(.isHeader)
                     }
                 }
@@ -328,12 +337,12 @@ struct ParcelInfoView: View {
                     .disabled(!canReturnGroup)
                     .accessibilityIdentifier("parcel_return_group_button")
                 } header: {
-                    Text("Administration")
+                    Text(LocalizedStringKey("parcel.section.administration"))
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
                     Text(capabilities.supportsSlice2AnyParcelMutation
                         ? "Each administrative action is gated by your parcel ownership and group power bits."
-                        : "Parcel editing, access-list updates, and object returns are currently read-only on iOS.")
+                        : AppLocalization.string("parcel.read_only_note", locale: locale))
                         .linkpointFont(.footnote)
                 }
 
@@ -369,12 +378,13 @@ struct ParcelInfoView: View {
                     adminGroups: adminGroups
                 )
             }
-            .alert(
+            .confirmationDialog(
                 returnConfirmSpec(for: pendingReturnKind)?.title ?? "Return Parcel Objects?",
                 isPresented: Binding(
                     get: { pendingReturnKind != nil },
                     set: { if !$0 { pendingReturnKind = nil } }
                 ),
+                titleVisibility: .visible,
                 presenting: pendingReturnKind
             ) { kind in
                 Button(returnConfirmSpec(for: kind)?.confirmLabel ?? "Return", role: .destructive) {
@@ -415,7 +425,7 @@ struct ParcelInfoView: View {
 
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Audio Stream")
+                Text(LocalizedStringKey("parcel.audio_stream"))
                     .foregroundStyle(.secondary)
                 Spacer()
                 Text(state.statusLabel)
@@ -468,6 +478,17 @@ struct ParcelInfoView: View {
                 .buttonStyle(.bordered)
                 .accessibilityIdentifier("parcel_audio_mute_button")
             }
+
+            if parcelAudioPlayer.suspensionReason != .none, parcelAudioPlayer.validatedStreamUrl != nil {
+                Button {
+                    parcelAudioPlayer.play()
+                } label: {
+                    Label("Resume Audio", systemImage: "arrow.clockwise.circle.fill")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("parcel_audio_recover_button")
+            }
         }
         .padding(.vertical, 4)
     }
@@ -480,7 +501,7 @@ struct ParcelInfoView: View {
         )
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Parcel Media")
+                Text(LocalizedStringKey("parcel.media"))
                     .foregroundStyle(.secondary)
                 Spacer()
                 if case .allowed(_, let host) = previewValidation, !host.isEmpty {

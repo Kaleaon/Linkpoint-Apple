@@ -467,13 +467,14 @@ private struct GroupSessionView: View {
 /// The notices panel inside a session: the group's notices, or
 /// the empty line (verbatim trunk wording).
 private struct GroupSessionNoticeListView: View {
+    @Environment(\.locale) private var locale
     let notices: [GroupNoticeRow]
     let groupName: String
 
     var body: some View {
         Group {
             if notices.isEmpty {
-                Text("No notices received in \(groupName) during this session.")
+                Text(AppLocalization.string("group.notices.empty_session", locale: locale, placeholders: ["name": groupName]))
                     .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
                     .padding(14)
@@ -662,6 +663,7 @@ private extension GroupNoticeRow {
 /// have no banner UI yet (O82-3) and are filtered out by the
 /// bridge, never rendered as another kind.
 struct PendingOffersBannerView: View {
+    @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
 
     var body: some View {
@@ -690,7 +692,7 @@ struct PendingOffersBannerView: View {
                     }
                     Spacer()
                     if socialChatStore.pendingOffers.count > 1 {
-                        Text("1 of \(socialChatStore.pendingOffers.count)")
+                        Text(AppLocalization.string("offers.banner.one_of_count", locale: locale, placeholders: ["count": "\(socialChatStore.pendingOffers.count)"]))
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -755,13 +757,14 @@ struct PendingOffersBannerView: View {
 /// invitations name the group + the inviter + the fee badge +
 /// the message; lures and friend requests are one line.
 private struct PendingOfferBodyView: View {
+    @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
     let offer: PendingOfferRow
 
     var body: some View {
         switch offer {
         case .inventory(_, _, let fromName, let text, let assetType, _, let fromTask):
-            Text("From: \(fromName.isEmpty ? "—" : fromName)\(fromTask ? " (scripted object)" : "")")
+            Text(AppLocalization.string("offers.from_sender", locale: locale, placeholders: ["name": (fromName.isEmpty ? "—" : fromName) + (fromTask ? " (scripted object)" : "")]))
                 .linkpointFont(.subheadline)
             Text(text.isEmpty ? assetTypeLabel(for: assetType) : text)
                 .linkpointFont(.subheadline)
@@ -776,7 +779,7 @@ private struct PendingOfferBodyView: View {
                 .linkpointFont(.headline)
                 .fontWeight(.bold)
                 .linkpointHeading(.h3)
-            Text("Invited by \(fromName.isEmpty ? "—" : fromName)")
+            Text(AppLocalization.string("offers.invited_by", locale: locale, placeholders: ["name": fromName.isEmpty ? "—" : fromName]))
                 .linkpointFont(.body)
             if let fee = offer.feeBadgeText {
                 Text(fee)

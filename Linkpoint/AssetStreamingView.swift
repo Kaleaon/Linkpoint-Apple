@@ -209,7 +209,7 @@ struct AssetStreamingView: View {
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             } header: {
-                Text("CACHE")
+                Text(LocalizedStringKey("streaming.section.cache_upper"))
                     .accessibilityAddTraits(.isHeader)
             } footer: {
                 // Cache · 5010 — store is live; fetch paths are the next claim.

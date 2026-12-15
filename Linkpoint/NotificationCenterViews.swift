@@ -471,6 +471,7 @@ struct LoadUrlModalView: View {
 // MARK: - Script debit / elevated caution modal (NEVER suppressed by DND)
 
 struct ScriptDebitCautionModalView: View {
+    @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss

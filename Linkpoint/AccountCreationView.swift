@@ -193,6 +193,7 @@ final class JoinWebViewCoordinator: NSObject, WKNavigationDelegate {
 /// NO-LOG RULE: never logs URLs, credentials, or bridge segments.
 struct ManagedWebSheetView: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
     let title: String
     let url: URL
     let interceptBridge: Bool
@@ -225,11 +226,16 @@ struct ManagedWebSheetView: View {
                 .accessibilityHidden(state.loadFailed)
 
                 if state.showsProgressOverlay {
+                    let loadingText = loadingStatus ?? AppLocalization.string(
+                        "account.web.loading_title",
+                        locale: locale,
+                        placeholders: ["title": title]
+                    )
                     ProgressView()
-                        .accessibilityLabel(loadingStatus ?? "Loading \(title)")
+                        .accessibilityLabel(loadingText)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(theme.scheme.background.color)
-                        .linkpointLoadingStatus(loadingStatus ?? "Loading \(title)")
+                        .linkpointLoadingStatus(loadingText)
                 }
 
                 if state.loadFailed {
@@ -243,13 +249,25 @@ struct ManagedWebSheetView: View {
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .accessibilityHint(retryHint ?? "Reloads \(title)")
+                        .accessibilityHint(
+                            retryHint ?? AppLocalization.string(
+                                "account.web.reloads_title",
+                                locale: locale,
+                                placeholders: ["title": title]
+                            )
+                        )
                         .accessibilityIdentifier("web_sheet_retry_button")
                         Button(L10n.Common.close.key, action: onClose)
                             .buttonStyle(.bordered)
                             .controlSize(.large)
                             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                            .accessibilityHint(closeHint ?? "Closes \(title)")
+                            .accessibilityHint(
+                                closeHint ?? AppLocalization.string(
+                                    "account.web.closes_title",
+                                    locale: locale,
+                                    placeholders: ["title": title]
+                                )
+                            )
                             .accessibilityIdentifier("web_sheet_close_button")
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -272,9 +290,15 @@ struct ManagedWebSheetView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("CLOSE", action: onClose)
-                    .accessibilityLabel("Close")
-                    .accessibilityHint(closeHint ?? "Closes \(title)")
+                Button(AppLocalization.string(.commonClose, locale: locale), action: onClose)
+                    .accessibilityLabel(AppLocalization.string(.commonClose, locale: locale))
+                    .accessibilityHint(
+                        closeHint ?? AppLocalization.string(
+                            "account.web.closes_title",
+                            locale: locale,
+                            placeholders: ["title": title]
+                        )
+                    )
             }
         }
     }
@@ -316,12 +340,14 @@ struct AccountCreationSheetView: View {
                 url: AccountCreationURLs.join,
                 interceptBridge: true,
                 failureMessage: L10n.Shell.Account.accountCreationCouldnTLoad.localized(in: locale),
-                loadingStatus: "Loading account sign-up page",
-                retryHint: "Reloads the account sign-up page",
-                closeHint: "Closes the account creation sheet",
+                loadingStatus: AppLocalization.string("account.creation.loading_status", locale: locale),
+                retryHint: AppLocalization.string("account.creation.retry_hint", locale: locale),
+                closeHint: AppLocalization.string("account.creation.close_hint", locale: locale),
                 onBridgeAction: handleBridgeAction,
                 onBlockedNavigation: {
-                    webState.handleErrorMessage(Self.leftFlowLine)
+                    webState.handleErrorMessage(
+                        AppLocalization.string("account.creation.left_flow", locale: locale)
+                    )
                 },
                 onClose: onClose,
                 state: $webState
@@ -353,7 +379,9 @@ struct AccountCreationSheetView: View {
             // no error line.
             break
         case .rejected:
-            webState.handleErrorMessage(Self.unusableReplyLine)
+            webState.handleErrorMessage(
+                AppLocalization.string("account.creation.unusable_reply", locale: locale)
+            )
         }
     }
 }
@@ -378,7 +406,7 @@ struct AccountCreationDocumentView: View {
                 url: document.url,
                 interceptBridge: false,
                 failureMessage: L10n.Shell.Account.thisPageCouldnTLoad.localized(in: locale),
-                closeHint: "Returns to account creation",
+                closeHint: AppLocalization.string("account.document.close_hint", locale: locale),
                 onBridgeAction: { _ in },
                 onBlockedNavigation: {},
                 onClose: { dismiss() },
