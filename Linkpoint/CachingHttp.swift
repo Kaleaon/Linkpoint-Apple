@@ -297,49 +297,20 @@ final class CachingHttp: @unchecked Sendable {
         maxResponseBytes: Int
     ) async throws -> (statusCode: Int, body: Data) {
         #if !canImport(FoundationNetworking)
-            let (asyncBytes, response) = try await session.bytes(
-                for: request,
-                delegate: redirectDelegate
-            )
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            let effectiveLimit = try HttpResponseCapPolicy.effectiveCap(
-                status: status,
-                maxResponseBytes: maxResponseBytes
-            )
             do {
-                try Self.mapCapError {
-                    try HttpResponseCapPolicy.checkDeclaredLength(
-                        response.expectedContentLength,
-                        limit: effectiveLimit
-                    )
+                let (data, response) = try await session.boundedData(
+                    for: request,
+                    delegate: redirectDelegate,
+                    maxResponseBytes: maxResponseBytes
+                )
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                return (status, data)
+            } catch let error as HttpResponseCapError {
+                if let tooLarge = error.tooLarge {
+                    throw tooLarge
                 }
-            } catch {
-                asyncBytes.task.cancel()
                 throw error
             }
-            var data = Data(
-                capacity: HttpResponseCapPolicy.initialCapacity(
-                    declaredLength: response.expectedContentLength,
-                    limit: effectiveLimit
-                )
-            )
-            var total = 0
-            for try await byte in asyncBytes {
-                do {
-                    total = try Self.mapCapError {
-                        try HttpResponseCapPolicy.accumulate(
-                            total: total,
-                            chunkCount: 1,
-                            limit: effectiveLimit
-                        )
-                    }
-                } catch {
-                    asyncBytes.task.cancel()
-                    throw error
-                }
-                data.append(byte)
-            }
-            return (status, data)
         #else
             return try await executeBoundedRequestLinux(
                 request,

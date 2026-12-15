@@ -55,8 +55,12 @@
 //
 // iOS PARAMETERS (translation, never a macOS copy):
 // - URLSession has no OkHttp/UrlConnection; the bounded-read
-//   analogue is URLSession.bytes(for:) streaming with an
-//   expectedContentLength pre-check, cancelling the task
+//   analogue is a data-task delegate whose didReceive
+//   response callback rejects an over-cap declared
+//   Content-Length on headers alone (bytes(for:) does
+//   not resume until body bytes arrive, so a stalled
+//   oversized body hung to the request timeout), then
+//   accumulates didReceive data, cancelling the task
 //   the moment the streamed total exceeds the effective
 //   cap. data(for:) cannot enforce a cap mid-download and
 //   must not be used on capped paths (CachingHttp.swift:79
@@ -424,69 +428,378 @@ enum HttpResponseCapPolicy {
     }
 }
 
+
+/// Delegate collector behind `URLSession.boundedData`.
+///
+/// `URLSession.bytes(for:)` does not resume until body bytes
+/// arrive, so a response whose declared `Content-Length`
+/// already exceeds the cap — with a body that then stalls —
+/// hung until the request timeout instead of being rejected
+/// upfront (the two declared-length Appetize timeouts). The
+/// data-delegate `didReceive response` callback fires on
+/// headers alone, so the declared-length check runs there
+/// and cancels before any body byte is read, mirroring
+/// CachingHttp's Linux stream delegate. Redirect, challenge,
+/// body-send, metrics and completion callbacks forward to the
+/// caller's task delegate first and then to the session's own
+/// delegate (the endpoint redirect guard lives there), so
+/// taking over the task delegate drops no existing guard.
+private final class BoundedDataDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private let maxResponseBytes: Int
+    private let taskDelegate: (any URLSessionTaskDelegate)?
+    private let sessionDelegate: (any URLSessionDelegate)?
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<(Data, URLResponse), Error>?
+    private var response: URLResponse?
+    private var limit = 0
+    private var total = 0
+    private var buffer = Data()
+    private var swiftTaskCancelled = false
+    private var selfRetain: BoundedDataDelegate?
+
+    init(
+        maxResponseBytes: Int,
+        taskDelegate: (any URLSessionTaskDelegate)?,
+        sessionDelegate: (any URLSessionDelegate)?
+    ) {
+        self.maxResponseBytes = maxResponseBytes
+        self.taskDelegate = taskDelegate
+        self.sessionDelegate = sessionDelegate
+    }
+
+    func start(continuation: CheckedContinuation<(Data, URLResponse), Error>) {
+        lock.lock()
+        self.continuation = continuation
+        // Stay alive until didCompleteWithError so completion
+        // forwarding (redirect-count cleanup) still runs after
+        // an early cap rejection resumes the caller.
+        selfRetain = self
+        lock.unlock()
+    }
+
+    func markSwiftTaskCancelled() {
+        lock.lock()
+        swiftTaskCancelled = true
+        lock.unlock()
+    }
+
+    private func finish(_ result: Result<(Data, URLResponse), Error>) {
+        lock.lock()
+        let cont = continuation
+        continuation = nil
+        lock.unlock()
+        cont?.resume(with: result)
+    }
+
+    private var sessionTaskDelegate: (any URLSessionTaskDelegate)? {
+        sessionDelegate as? URLSessionTaskDelegate
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        let selector = #selector(
+            URLSessionTaskDelegate.urlSession(
+                _:task:willPerformHTTPRedirection:newRequest:completionHandler:
+            )
+        )
+        if let taskDelegate, taskDelegate.responds(to: selector) {
+            taskDelegate.urlSession(
+                session,
+                task: task,
+                willPerformHTTPRedirection: response,
+                newRequest: request,
+                completionHandler: completionHandler
+            )
+        } else if let sessionTaskDelegate,
+                  sessionTaskDelegate.responds(to: selector) {
+            sessionTaskDelegate.urlSession(
+                session,
+                task: task,
+                willPerformHTTPRedirection: response,
+                newRequest: request,
+                completionHandler: completionHandler
+            )
+        } else {
+            completionHandler(request)
+        }
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        didReceive challenge: URLAuthenticationChallenge,
+        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+    ) {
+        let taskSelector = #selector(
+            URLSessionTaskDelegate.urlSession(_:task:didReceive:completionHandler:)
+        )
+        if let taskDelegate, taskDelegate.responds(to: taskSelector) {
+            taskDelegate.urlSession(
+                session,
+                task: task,
+                didReceive: challenge,
+                completionHandler: completionHandler
+            )
+            return
+        }
+        if let sessionTaskDelegate,
+           sessionTaskDelegate.responds(to: taskSelector) {
+            sessionTaskDelegate.urlSession(
+                session,
+                task: task,
+                didReceive: challenge,
+                completionHandler: completionHandler
+            )
+            return
+        }
+        let sessionSelector = #selector(
+            URLSessionDelegate.urlSession(_:didReceive:completionHandler:)
+        )
+        if let sessionDelegate, sessionDelegate.responds(to: sessionSelector) {
+            sessionDelegate.urlSession(
+                session,
+                didReceive: challenge,
+                completionHandler: completionHandler
+            )
+            return
+        }
+        completionHandler(.performDefaultHandling, nil)
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        didSendBodyData bytesSent: Int64,
+        totalBytesSent: Int64,
+        totalBytesExpectedToSend: Int64
+    ) {
+        let selector = #selector(
+            URLSessionTaskDelegate.urlSession(
+                _:task:didSendBodyData:totalBytesSent:totalBytesExpectedToSend:
+            )
+        )
+        if let taskDelegate, taskDelegate.responds(to: selector) {
+            taskDelegate.urlSession(
+                session,
+                task: task,
+                didSendBodyData: bytesSent,
+                totalBytesSent: totalBytesSent,
+                totalBytesExpectedToSend: totalBytesExpectedToSend
+            )
+        } else if let sessionTaskDelegate,
+                  sessionTaskDelegate.responds(to: selector) {
+            sessionTaskDelegate.urlSession(
+                session,
+                task: task,
+                didSendBodyData: bytesSent,
+                totalBytesSent: totalBytesSent,
+                totalBytesExpectedToSend: totalBytesExpectedToSend
+            )
+        }
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        needNewBodyStream completionHandler: @escaping (InputStream?) -> Void
+    ) {
+        let selector = #selector(
+            URLSessionTaskDelegate.urlSession(_:task:needNewBodyStream:)
+        )
+        if let taskDelegate, taskDelegate.responds(to: selector) {
+            taskDelegate.urlSession(
+                session,
+                task: task,
+                needNewBodyStream: completionHandler
+            )
+        } else if let sessionTaskDelegate,
+                  sessionTaskDelegate.responds(to: selector) {
+            sessionTaskDelegate.urlSession(
+                session,
+                task: task,
+                needNewBodyStream: completionHandler
+            )
+        } else {
+            completionHandler(nil)
+        }
+    }
+
+    #if !canImport(FoundationNetworking)
+        func urlSession(
+            _ session: URLSession,
+            task: URLSessionTask,
+            didFinishCollecting metrics: URLSessionTaskMetrics
+        ) {
+            let selector = #selector(
+                URLSessionTaskDelegate.urlSession(_:task:didFinishCollecting:)
+            )
+            if let taskDelegate, taskDelegate.responds(to: selector) {
+                taskDelegate.urlSession(
+                    session,
+                    task: task,
+                    didFinishCollecting: metrics
+                )
+            } else if let sessionTaskDelegate,
+                      sessionTaskDelegate.responds(to: selector) {
+                sessionTaskDelegate.urlSession(
+                    session,
+                    task: task,
+                    didFinishCollecting: metrics
+                )
+            }
+        }
+    #endif
+
+    func urlSession(
+        _ session: URLSession,
+        dataTask: URLSessionDataTask,
+        didReceive response: URLResponse,
+        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+    ) {
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        do {
+            let effectiveLimit = try HttpResponseCapPolicy.effectiveCap(
+                status: status,
+                maxResponseBytes: maxResponseBytes
+            )
+            try HttpResponseCapPolicy.checkDeclaredLength(
+                response.expectedContentLength,
+                limit: effectiveLimit
+            )
+            lock.lock()
+            self.response = response
+            limit = effectiveLimit
+            total = 0
+            buffer = Data(
+                capacity: HttpResponseCapPolicy.initialCapacity(
+                    declaredLength: response.expectedContentLength,
+                    limit: effectiveLimit
+                )
+            )
+            lock.unlock()
+            completionHandler(.allow)
+        } catch {
+            completionHandler(.cancel)
+            finish(.failure(error))
+        }
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        dataTask: URLSessionDataTask,
+        didReceive data: Data
+    ) {
+        lock.lock()
+        do {
+            total = try HttpResponseCapPolicy.accumulate(
+                total: total,
+                chunkCount: data.count,
+                limit: limit
+            )
+            buffer.append(data)
+            lock.unlock()
+        } catch {
+            lock.unlock()
+            dataTask.cancel()
+            finish(.failure(error))
+        }
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        didCompleteWithError error: Error?
+    ) {
+        let selector = #selector(
+            URLSessionTaskDelegate.urlSession(_:task:didCompleteWithError:)
+        )
+        if let taskDelegate, taskDelegate.responds(to: selector) {
+            taskDelegate.urlSession(
+                session,
+                task: task,
+                didCompleteWithError: error
+            )
+        }
+        if let sessionTaskDelegate,
+           sessionTaskDelegate.responds(to: selector) {
+            sessionTaskDelegate.urlSession(
+                session,
+                task: task,
+                didCompleteWithError: error
+            )
+        }
+        lock.lock()
+        let cancelled = swiftTaskCancelled
+        let finalResponse = response ?? task.response
+        let data = buffer
+        lock.unlock()
+        if let error {
+            if cancelled, (error as? URLError)?.code == .cancelled {
+                finish(.failure(CancellationError()))
+            } else {
+                finish(.failure(error))
+            }
+        } else if let finalResponse {
+            finish(.success((data, finalResponse)))
+        } else {
+            finish(.failure(URLError(.badServerResponse)))
+        }
+        lock.lock()
+        selfRetain = nil
+        lock.unlock()
+    }
+}
+
 extension URLSession {
-    /// Streams an HTTP response with `URLSession.bytes(for:)` and enforces
-    /// `HttpResponseCapPolicy` on both the declared `Content-Length` and the
-    /// streamed payload, cancelling the underlying task immediately if the
-    /// effective cap is exceeded. Never silently truncates.
+    /// Loads an HTTP response through a data-task delegate and
+    /// enforces `HttpResponseCapPolicy` on both the declared
+    /// `Content-Length` (rejected on headers alone, before any
+    /// body byte is read) and the streamed payload, cancelling
+    /// the task the moment the effective cap is exceeded.
+    /// Never silently truncates.
     func boundedData(
         for request: URLRequest,
         delegate: (any URLSessionTaskDelegate)? = nil,
         maxResponseBytes: Int = HttpResponseCapPolicy.defaultMaxResponseBytes
     ) async throws -> (Data, URLResponse) {
         try HttpResponseCapPolicy.validate(maxResponseBytes: maxResponseBytes)
-        let (bytes, response) = try await self.bytes(for: request, delegate: delegate)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        let limit: Int
-        do {
-            limit = try HttpResponseCapPolicy.effectiveCap(
-                status: status,
-                maxResponseBytes: maxResponseBytes
-            )
-            try HttpResponseCapPolicy.checkDeclaredLength(
-                response.expectedContentLength,
-                limit: limit
-            )
-        } catch {
-            bytes.task.cancel()
-            throw error
-        }
-
-        var data = Data(
-            capacity: HttpResponseCapPolicy.initialCapacity(
-                declaredLength: response.expectedContentLength,
-                limit: limit
-            )
+        let collector = BoundedDataDelegate(
+            maxResponseBytes: maxResponseBytes,
+            taskDelegate: delegate,
+            sessionDelegate: self.delegate
         )
-        var chunk: [UInt8] = []
-        chunk.reserveCapacity(min(limit, HttpResponseCapPolicy.chunkBytes))
-        var total = 0
-        do {
-            for try await byte in bytes {
-                chunk.append(byte)
-                if chunk.count >= HttpResponseCapPolicy.chunkBytes || chunk.count > limit - total {
-                    total = try HttpResponseCapPolicy.accumulate(
-                        total: total,
-                        chunkCount: chunk.count,
-                        limit: limit
-                    )
-                    data.append(contentsOf: chunk)
-                    chunk.removeAll(keepingCapacity: true)
-                }
+        #if canImport(FoundationNetworking)
+            // Linux has no per-task delegate; run on a derived
+            // session sharing this session's configuration
+            // (protocol classes included), as CachingHttp does.
+            let streamingSession = URLSession(
+                configuration: configuration,
+                delegate: collector,
+                delegateQueue: nil
+            )
+            let task = streamingSession.dataTask(with: request)
+        #else
+            let task = dataTask(with: request)
+            task.delegate = collector
+        #endif
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation {
+                (continuation: CheckedContinuation<(Data, URLResponse), Error>) in
+                collector.start(continuation: continuation)
+                task.resume()
+                #if canImport(FoundationNetworking)
+                    streamingSession.finishTasksAndInvalidate()
+                #endif
             }
-            if !chunk.isEmpty {
-                _ = try HttpResponseCapPolicy.accumulate(
-                    total: total,
-                    chunkCount: chunk.count,
-                    limit: limit
-                )
-                data.append(contentsOf: chunk)
-            }
-        } catch {
-            bytes.task.cancel()
-            throw error
+        } onCancel: {
+            collector.markSwiftTaskCancelled()
+            task.cancel()
         }
-        return (data, response)
     }
 
     /// Convenience overload of `boundedData(for:maxResponseBytes:)` for a plain URL.
