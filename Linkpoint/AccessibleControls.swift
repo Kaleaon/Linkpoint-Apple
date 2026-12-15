@@ -2536,7 +2536,7 @@ struct AccessibleHoldOrToggleAction: Equatable {
                     )
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(LinkpointFocusableButtonStyle())
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilityLabel)
             .accessibilityAddTraits(.isButton)
@@ -2633,7 +2633,7 @@ struct AccessibleHoldOrToggleAction: Equatable {
                 }
                 .contentShape(RoundedRectangle(cornerRadius: 10))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: 10))
             .accessibilityElement(children: .combine)
             .accessibilityLabel(spokenLabel)
             .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)

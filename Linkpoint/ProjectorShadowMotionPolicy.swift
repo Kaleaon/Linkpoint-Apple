@@ -193,9 +193,9 @@ enum ProjectorShadowMotionPolicy {
         if directionChanged(previous.axis, current.axis) { return true }
         if directionChanged(previous.up, current.up) { return true }
         return abs(previous.tanHalfFov - current.tanHalfFov)
-                >= poseFrustumEpsilon
+            >= poseFrustumEpsilon
             || abs(previous.aspect - current.aspect)
-                >= poseFrustumEpsilon
+            >= poseFrustumEpsilon
             || abs(previous.near - current.near) >= poseFrustumEpsilon
             || abs(previous.far - current.far) >= poseFrustumEpsilon
     }
@@ -271,7 +271,7 @@ enum ProjectorShadowMotionPolicy {
             if sceneMotionDirty || avatarMoved {
                 let cadence = moderateLoad
                     ? ProjectorShadowMotionPolicy
-                        .moderateLoadCadenceFrames
+                    .moderateLoadCadenceFrames
                     : ProjectorShadowMotionPolicy.motionCadenceFrames
                 return framesSinceRedraw
                     >= min(
