@@ -655,6 +655,7 @@
                 VStack(spacing: 12) {
                     ProgressView()
                         .tint(.white)
+                        .accessibilityHidden(true)
                         .accessibilityIdentifier("world_viewport_initializing_progress")
                     Text("Initializing Metal 3D viewport…")
                         .linkpointFont(.footnote)
@@ -662,6 +663,7 @@
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 24)
                 }
+                .linkpointPoliteStatus("Initializing Metal 3D viewport…")
             }
             .environment(\.colorScheme, .dark)
             .accessibilityIdentifier("world_viewport_initializing")
