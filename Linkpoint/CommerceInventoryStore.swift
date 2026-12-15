@@ -31,7 +31,7 @@ struct UnpackTimingConfig: Equatable {
 
 /// Typed errors thrown by `CommerceInventoryStore.giveInventoryItem(item:recipientId:)`.
 enum InventoryGiveError: LocalizedError, Equatable {
-    case denied(InventoryGiveDenyReason)
+    case denied(InventoryGiveDenial)
     case sendFailed
     case cancelled
 

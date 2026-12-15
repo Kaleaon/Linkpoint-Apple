@@ -339,7 +339,6 @@
 
             notifyRingingStateChanged(nil)
             audioSessionCoordinator.endVoiceAudioSession()
-            notifyRingingInviteChanged()
         }
 
         // MARK: - CXProviderDelegate

@@ -1230,7 +1230,11 @@ struct AccessibleHoldOrToggleAction: Equatable {
                 announcement: announcement, priority: .assertive
             ))
         }
+    }
+#endif
 
+#if canImport(SwiftUI)
+    extension View {
         /// Indeterminate loading status: one combined element
         /// carrying the loading description, spoken politely when
         /// it appears — the trunk's LinkpointLoadingState semantics
@@ -1566,10 +1570,6 @@ struct AccessibleHoldOrToggleAction: Equatable {
             }
         }
     }
-
-#endif
-
-#if canImport(SwiftUI)
 
     // MARK: - Accessible rows (D90.1, D90.7)
 
@@ -3000,17 +3000,6 @@ struct AccessibleHoldOrToggleAction: Equatable {
             modifier(LinkpointLiveRegionModifier(
                 announcement: announcement, priority: .assertive
             ))
-        }
-
-        /// Semantic section or panel heading (WCAG 2.2 SC 1.3.1, 2.4.6, 4.1.2).
-        /// Non-UIKit twin of the UIKit-section helper above: SwiftPM-included
-        /// files (FocusRingPolicy) call it on macOS, where the UIKit section
-        /// is compiled out. Always pairs `.accessibilityAddTraits(.isHeader)`
-        /// with `.accessibilityHeading(level)`.
-        func linkpointHeading(_ level: AccessibilityHeadingLevel = .h2) -> some View {
-            self
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityHeading(level)
         }
     }
 #endif
