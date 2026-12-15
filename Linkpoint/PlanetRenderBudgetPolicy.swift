@@ -97,12 +97,15 @@ struct PlanetRenderProfile: Equatable {
     func fxaaEnabled(requested: Bool) -> Bool {
         requested && antiAliasingEnabled
     }
+
     func taaEnabled(requested: Bool) -> Bool {
         requested && antiAliasingEnabled
     }
+
     func effectiveMsaaSampleCount(requested: Int) -> Int {
         antiAliasingEnabled ? max(1, requested) : 1
     }
+
     func temporalDithering(requested: Bool) -> Bool {
         requested && temporalDitheringEnabled
     }
@@ -124,9 +127,11 @@ enum PlanetRenderBudgetPolicy {
         tier == .constrained
             ? PlanetMeshResolution(
                 terrain: constrainedTerrainResolution,
-                sea: constrainedSeaResolution)
+                sea: constrainedSeaResolution
+            )
             : PlanetMeshResolution(
-                terrain: fullTerrainResolution, sea: fullSeaResolution)
+                terrain: fullTerrainResolution, sea: fullSeaResolution
+            )
     }
 
     /// Mesh scaling from quality band, power state, and device
@@ -141,14 +146,17 @@ enum PlanetRenderBudgetPolicy {
         if deviceTier == .constrained || powerConstrained || band == .low {
             return PlanetMeshResolution(
                 terrain: constrainedTerrainResolution,
-                sea: constrainedSeaResolution)
+                sea: constrainedSeaResolution
+            )
         }
         if band == .lowMid {
             return PlanetMeshResolution(
-                terrain: lowMidTerrainResolution, sea: lowMidSeaResolution)
+                terrain: lowMidTerrainResolution, sea: lowMidSeaResolution
+            )
         }
         return PlanetMeshResolution(
-            terrain: fullTerrainResolution, sea: fullSeaResolution)
+            terrain: fullTerrainResolution, sea: fullSeaResolution
+        )
     }
 
     /// Resolution precedence (Android resolveRenderResolutionProfile):
@@ -163,29 +171,34 @@ enum PlanetRenderBudgetPolicy {
     ) -> PlanetResolutionProfile {
         let baseMin = WorldRenderOptimization.dynamicResolutionMinScale(
             drawDistanceMeters: deviceTier.drawDistanceMeters,
-            maxDrawnObjects: deviceTier.maxDrawnObjects)
+            maxDrawnObjects: deviceTier.maxDrawnObjects
+        )
         if pictureInPicture {
             return PlanetResolutionProfile(
                 enabled: true, minScale: pipMinResScale,
                 maxScale: pipMaxResScale, highQualityUpscaling: false,
-                capOptionalPostFx: true)
+                capOptionalPostFx: true
+            )
         }
         if lowPowerModeEnabled || thermalTier == .throttled {
             return PlanetResolutionProfile(
                 enabled: true,
                 minScale: WorldRenderOptimization.batterySaverMinResScale,
                 maxScale: WorldRenderOptimization.batterySaverMaxResScale,
-                highQualityUpscaling: false, capOptionalPostFx: true)
+                highQualityUpscaling: false, capOptionalPostFx: true
+            )
         }
         if thermalTier == .preThrottle {
             return PlanetResolutionProfile(
                 enabled: true, minScale: baseMin,
                 maxScale: preThrottleMaxResScale,
-                highQualityUpscaling: true, capOptionalPostFx: true)
+                highQualityUpscaling: true, capOptionalPostFx: true
+            )
         }
         return PlanetResolutionProfile(
             enabled: true, minScale: baseMin, maxScale: 1.0,
-            highQualityUpscaling: true, capOptionalPostFx: false)
+            highQualityUpscaling: true, capOptionalPostFx: false
+        )
     }
 
     /// The complete budget. Reduced quality (AA + temporal
@@ -207,14 +220,16 @@ enum PlanetRenderBudgetPolicy {
                 deviceTier: deviceTier,
                 lowPowerModeEnabled: lowPowerModeEnabled,
                 thermalTier: thermalTier,
-                pictureInPicture: pictureInPicture),
+                pictureInPicture: pictureInPicture
+            ),
             postProcessingEnabled: true,
             antiAliasingEnabled: !reducedQuality,
             temporalDitheringEnabled: !reducedQuality,
             capTo30Fps: deviceTier == .constrained
                 || lowPowerModeEnabled
                 || thermalTier == .throttled
-                || pictureInPicture)
+                || pictureInPicture
+        )
     }
 
     /// Frame pacing gate: the credited vsync-skip rule driven by
@@ -230,7 +245,8 @@ enum PlanetRenderBudgetPolicy {
             frameTimeNanos: frameTimeNanos,
             lastRenderedFrameNanos: lastRenderedFrameNanos,
             batterySaverEnabled: profile.capTo30Fps,
-            capturingCubemap: capturingCubemap)
+            capturingCubemap: capturingCubemap
+        )
     }
 }
 
@@ -249,6 +265,7 @@ enum PlanetMemoryTrimTier: Equatable {
         case .aggressive: return 0.0
         }
     }
+
     var isAggressive: Bool { self == .aggressive }
     var severity: Int {
         switch self {
@@ -314,7 +331,8 @@ enum PlanetTrimPolicy {
         return PlanetTrimDrainPlan(
             tier: pending,
             trimMaterialCachesAggressively: pending.isAggressive,
-            flushAndWait: !started)
+            flushAndWait: !started
+        )
     }
 }
 
