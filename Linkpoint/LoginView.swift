@@ -564,7 +564,7 @@ struct LoginView: View {
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .disabled(working)
                     .accessibilityLabel(Text(L10n.Login.deleteCustomGrid.key))
-                    .accessibilityHint(L10n.Shell.Login.deleteCustomGridHint.key)
+                    .accessibilityHint(AppLocalization.string(.loginDeleteCustomGridHint, locale: locale))
                     .accessibilityIdentifier("login_delete_custom_grid")
                 }
             }
@@ -725,11 +725,16 @@ struct LoginView: View {
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .textContentType(.username)
+            .focusEffectDisabled()
             .focused($focusedField, equals: .name)
             .disabled(working)
             .padding(.horizontal, 12)
             .frame(minHeight: 44)
             .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+            .linkpointFocusRing(
+                isFocused: focusedField == .name,
+                shape: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
+            )
             .submitLabel(.next)
             .onSubmit { focusedField = .password }
         }
@@ -761,11 +766,16 @@ struct LoginView: View {
         AccessibleLabeledField(LocalizedStringKey(passwordLabelKey)) {
             SecureField(LocalizedStringKey(passwordLabelKey), text: $password)
                 .textContentType(.password)
+                .focusEffectDisabled()
                 .focused($focusedField, equals: .password)
                 .disabled(working)
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                .linkpointFocusRing(
+                    isFocused: focusedField == .password,
+                    shape: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
+                )
                 .accessibilityHint(passwordHintKey.map { Text(LocalizedStringKey($0)) } ?? Text(verbatim: ""))
                 .submitLabel(.go)
                 .onSubmit {
@@ -801,11 +811,16 @@ struct LoginView: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .textContentType(.oneTimeCode)
+                    .focusEffectDisabled()
                     .focused($focusedField, equals: .mfa)
                     .disabled(working)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44)
                     .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                    .linkpointFocusRing(
+                        isFocused: focusedField == .mfa,
+                        shape: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
+                    )
                     .submitLabel(.go)
                     .onSubmit {
                         if canSubmitLogin {

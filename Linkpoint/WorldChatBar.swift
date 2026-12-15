@@ -2,7 +2,7 @@
 // with collapsible 12-line mini-feed, Say/Shout/Whisper range toggle,
 // NavChrome styling from `WorldChatBarGeometry`, and `SocialChatStore` binding.
 
-#if canImport(UIKit)
+#if canImport(SwiftUI)
     import SwiftUI
 
     /// Bottom-center 3D viewport local chat bar bound to `SocialChatStore`.

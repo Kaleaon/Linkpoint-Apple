@@ -256,27 +256,45 @@ struct DockedTeleportPanelHost: View {
 // MARK: - Objects (`objects`) & Shared Object Interaction Sheet
 
 /// Shared object interaction sheet mounting `ObjectBuySheetView` and
-/// `ContentsActionsView`, reachable from both the `objects` docked panel
-/// and `TextModeView`.
+/// `ContentsActionsView`, reachable from the `objects` docked panel,
+/// `MoreScreen.objects` / `MoreScreen.areaSearch`, and `TextModeView`.
 struct ObjectInteractionSheetView: View {
     let object: TextModeObject
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(TeleportStore.self) private var teleportStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
+    @State private var metadata: WorldObjectMetadata?
+    @State private var taskItems: [ShoppingTaskItem]?
+    @State private var copyBusy = false
     @State private var showingBuySheet = false
     @State private var paymentTarget: PaymentTarget?
     @State private var contentsStatusMessage: String?
     @State private var actionFeedback: String?
+    @State private var pendingRemoveItem: ShoppingTaskItem?
+    @State private var showingDeleteConfirm = false
+
+    private var effectiveMetadata: WorldObjectMetadata {
+        metadata
+            ?? commerceInventoryStore.objectPropertiesByLocalId[object.localId]
+            ?? object.worldMetadata
+    }
 
     private var objectTitle: String {
-        L10n.Shell.Docked.objectWithId.formatted(in: locale, values: ["id": "\(object.localId)"])
+        effectiveMetadata.displayName
+    }
+
+    private var capabilities: LinkpointBaseCapabilities {
+        commerceInventoryStore.baseCapabilities
     }
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
+                    LabeledContent(L10n.Shell.Common.name.key, value: objectTitle)
                     LabeledContent(L10n.Shell.Docked.localId.key, value: "\(object.localId)")
                     if let fullId = object.fullId, !fullId.isEmpty {
                         LabeledContent(L10n.Shell.Docked.objectUuid.key, value: fullId)
@@ -291,6 +309,29 @@ struct ObjectInteractionSheetView: View {
                                     : L10n.Shell.Docked.inWorldObject.localized(in: locale)
                             )
                     )
+                    if !effectiveMetadata.descriptionText.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(L10n.Shell.Docked.description.key)
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                            Text(effectiveMetadata.descriptionText)
+                                .linkpointFont(.body)
+                                .textSelection(.enabled)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                    if let creator = effectiveMetadata.creatorName, !creator.isEmpty {
+                        LabeledContent(L10n.Shell.Docked.creator.key, value: creator)
+                    }
+                    if let owner = effectiveMetadata.ownerName, !owner.isEmpty {
+                        LabeledContent(L10n.Shell.Docked.owner.key, value: owner)
+                    }
+                    if effectiveMetadata.isForSale {
+                        LabeledContent(
+                            L10n.Shell.Docked.forSale.key,
+                            value: "\(effectiveMetadata.saleTypeLabel) · \(ObjectBuySheetLogic.priceFormatted(price: effectiveMetadata.salePrice))"
+                        )
+                    }
                     LabeledContent(
                         L10n.Shell.Docked.yourBalance.key,
                         value: ObjectBuySheetLogic.balanceFormatted(balance: commerceInventoryStore.lindenBalance)
@@ -324,26 +365,72 @@ struct ObjectInteractionSheetView: View {
                             .frame(maxWidth: .infinity, minHeight: 48)
                         }
 
-                        Button(L10n.Shell.Docked.purchasePreview.key) {
-                            showingBuySheet = true
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .accessibilityIdentifier("object_interaction_buy_preview")
+                        Button(effectiveMetadata.isForSale
+                            ? "Buy \(ObjectBuySheetLogic.priceFormatted(price: effectiveMetadata.salePrice))…"
+                            : L10n.Shell.Docked.purchasePreview.localized(in: locale)) {
+                                showingBuySheet = true
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .accessibilityIdentifier("object_interaction_buy_preview")
                     }
 
                     if let fullId = object.fullId, let uuid = UUID(uuidString: fullId) {
                         Button(L10n.Shell.Docked.payLindenEllipsis.key) {
                             paymentTarget = object.isAvatar
-                                ? .resident(id: uuid, name: "")
-                                : .inWorldObject(id: uuid, name: "", localId: object.localId, ownerId: nil)
+                                ? .resident(id: uuid, name: objectTitle)
+                                : .inWorldObject(id: uuid, name: objectTitle, localId: object.localId, ownerId: effectiveMetadata.ownerId)
                         }
                         .buttonStyle(.bordered)
                         .frame(maxWidth: .infinity, minHeight: 48)
+                        HStack(spacing: 10) {
+                            Button(L10n.Shell.Docked.derenderSession.key) {
+                                let entry = AssetBlacklistEntry(
+                                    id: uuid,
+                                    name: objectTitle,
+                                    type: object.isAvatar ? .avatar : .object,
+                                    regionName: teleportStore.minimapSnapshot?.regionName ?? "",
+                                    timestampMs: Int64(Date().timeIntervalSince1970 * 1000)
+                                )
+                                let added = socialChatStore.addAssetBlacklistEntry(entry, permanent: false)
+                                actionFeedback = added
+                                    ? "Temporarily derendered \(objectTitle) for this session."
+                                    : "Could not derender \(objectTitle)."
+                            }
+                            .buttonStyle(.bordered)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+
+                            Button(L10n.Shell.Docked.blacklistPermanently.key) {
+                                let entry = AssetBlacklistEntry(
+                                    id: uuid,
+                                    name: objectTitle,
+                                    type: object.isAvatar ? .avatar : .object,
+                                    regionName: teleportStore.minimapSnapshot?.regionName ?? "",
+                                    timestampMs: Int64(Date().timeIntervalSince1970 * 1000)
+                                )
+                                let added = socialChatStore.addAssetBlacklistEntry(entry, permanent: true)
+                                actionFeedback = added
+                                    ? "Added \(objectTitle) to permanent Asset Blacklist."
+                                    : "Could not blacklist \(objectTitle)."
+                            }
+                            .buttonStyle(.bordered)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                        }
                     } else if object.isAvatar {
                         Text(L10n.Shell.Docked.payLindenPendingUuid.key)
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
+                    }
+
+                    if !object.isAvatar && capabilities.deleteObject {
+                        Button(role: .destructive) {
+                            showingDeleteConfirm = true
+                        } label: {
+                            Label(L10n.Shell.Docked.deleteObject.key, systemImage: "trash")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("object_interaction_delete_button")
                     }
                 } header: {
                     Text(L10n.Shell.Docked.actions.key)
@@ -360,27 +447,20 @@ struct ObjectInteractionSheetView: View {
 
                 Section {
                     ContentsActionsView(
-                        items: [],
-                        copyBusy: false,
-                        statusMessage: contentsStatusMessage
-                            ?? L10n.Shell.Docked.taskInventoryUnavailable.localized(in: locale),
+                        items: taskItems ?? [],
+                        copyBusy: copyBusy,
+                        statusMessage: contentsStatusMessage,
                         onCopyToInventory: {
-                            contentsStatusMessage = L10n.Shell.Docked.copyToInventoryUnavailable.localized(in: locale)
+                            handleCopyAllToInventory()
                         },
                         onCopyAndWear: {
-                            contentsStatusMessage = L10n.Shell.Docked.copyAndWearUnavailable.localized(in: locale)
+                            handleCopyAndWear()
                         },
                         onCopyItem: { item in
-                            contentsStatusMessage = L10n.Shell.Docked.copyItemUnavailable.formatted(
-                                in: locale,
-                                values: ["name": item.name]
-                            )
+                            handleCopySingleItem(item)
                         },
                         onRemoveItem: { item in
-                            contentsStatusMessage = L10n.Shell.Docked.removeItemUnavailable.formatted(
-                                in: locale,
-                                values: ["name": item.name]
-                            )
+                            pendingRemoveItem = item
                         }
                     )
                 } header: {
@@ -407,22 +487,82 @@ struct ObjectInteractionSheetView: View {
                         .frame(minHeight: 44)
                 }
             }
-            .onAppear {
+            .task(id: object.localId) {
                 commerceInventoryStore.refreshLindenBalance()
+                if capabilities.objectProperties {
+                    metadata = await commerceInventoryStore.inspectObject(localId: object.localId)
+                }
+                if capabilities.taskInventory {
+                    taskItems = await commerceInventoryStore.loadTaskInventory(localId: object.localId) ?? []
+                    contentsStatusMessage = nil
+                } else {
+                    taskItems = []
+                    contentsStatusMessage = "Viewing and editing object contents is not available in this build yet."
+                }
+            }
+            .alert(
+                L10n.Shell.Docked.removeTaskItemTitle.key,
+                isPresented: Binding(
+                    get: { pendingRemoveItem != nil },
+                    set: { if !$0 { pendingRemoveItem = nil } }
+                ),
+                presenting: pendingRemoveItem
+            ) { item in
+                Button(L10n.Shell.Common.remove.key, role: .destructive) {
+                    handleRemoveItem(item)
+                    pendingRemoveItem = nil
+                }
+                Button(L10n.Common.cancel.key, role: .cancel) {
+                    pendingRemoveItem = nil
+                }
+            } message: { item in
+                Text(
+                    L10n.Shell.Docked.removeTaskItemConfirm.formatted(
+                        in: locale,
+                        values: ["item": item.name, "object": objectTitle]
+                    )
+                )
+            }
+            .alert(L10n.Shell.Docked.deleteInWorldObjectTitle.key, isPresented: $showingDeleteConfirm) {
+                Button(L10n.Shell.Common.delete.key, role: .destructive) {
+                    Task {
+                        let deleted = await commerceInventoryStore.deleteObject(localId: object.localId)
+                        if deleted {
+                            actionFeedback = "Deleted \(objectTitle)."
+                            dismiss()
+                        } else {
+                            actionFeedback = "Could not delete \(objectTitle)."
+                        }
+                    }
+                }
+                Button(L10n.Common.cancel.key, role: .cancel) {}
+            } message: {
+                Text(
+                    L10n.Shell.Docked.deleteInWorldObjectConfirm.formatted(
+                        in: locale,
+                        values: ["object": objectTitle]
+                    )
+                )
             }
             .sheet(isPresented: $showingBuySheet) {
                 ObjectBuySheetView(
                     objectName: objectTitle,
-                    saleType: 2,
-                    saleTypeLabel: L10n.Shell.Docked.saleTypeCopy.localized(in: locale),
-                    salePrice: 0,
+                    saleType: effectiveMetadata.isForSale ? effectiveMetadata.saleType : 2,
+                    saleTypeLabel: effectiveMetadata.isForSale
+                        ? effectiveMetadata.saleTypeLabel
+                        : L10n.Shell.Docked.saleTypeCopy.localized(in: locale),
+                    salePrice: effectiveMetadata.salePrice,
                     balance: commerceInventoryStore.lindenBalance,
-                    contents: [],
+                    contents: taskItems,
                     onAppearRequest: {
                         commerceInventoryStore.refreshLindenBalance()
                     },
                     onConfirmBuy: {
-                        .invalidSale(reason: L10n.Shell.Docked.buyObjectUnavailable.localized(in: locale))
+                        await commerceInventoryStore.buyObject(
+                            localId: object.localId,
+                            saleType: effectiveMetadata.isForSale ? effectiveMetadata.saleType : 2,
+                            salePrice: effectiveMetadata.salePrice
+                        )
                     },
                     onPurchased: { message in
                         actionFeedback = message
@@ -437,14 +577,112 @@ struct ObjectInteractionSheetView: View {
             }
         }
     }
+
+    private func handleCopyAllToInventory() {
+        guard capabilities.taskInventory else {
+            contentsStatusMessage = "Copying object contents to Inventory is not available in this build yet."
+            return
+        }
+        guard let rootId = commerceInventoryStore.inventorySnapshot.rootId else {
+            contentsStatusMessage = "Inventory root folder is not loaded yet."
+            return
+        }
+        let ids = (taskItems ?? []).map(\.itemId)
+        guard !ids.isEmpty else {
+            contentsStatusMessage = "No task inventory items to copy."
+            return
+        }
+        copyBusy = true
+        Task {
+            let ok = await commerceInventoryStore.copyTaskInventory(
+                localId: object.localId,
+                destinationFolderId: rootId,
+                itemIds: ids
+            )
+            copyBusy = false
+            contentsStatusMessage = ok
+                ? "Copied \(ids.count) \(ids.count == 1 ? "item" : "items") to Inventory."
+                : "Could not copy contents from \(objectTitle)."
+        }
+    }
+
+    private func handleCopyAndWear() {
+        guard capabilities.taskInventory else {
+            contentsStatusMessage = "Copy & Wear is not available in this build yet."
+            return
+        }
+        let ids = (taskItems ?? []).map(\.itemId)
+        guard !ids.isEmpty else {
+            contentsStatusMessage = "No task inventory items to copy and wear."
+            return
+        }
+        copyBusy = true
+        Task {
+            let ok = await commerceInventoryStore.copyAndWearTaskInventory(
+                localId: object.localId,
+                objectName: objectTitle,
+                itemIds: ids
+            )
+            copyBusy = false
+            contentsStatusMessage = ok
+                ? "Copied and wore items from \(objectTitle)."
+                : "Could not copy and wear items from \(objectTitle)."
+        }
+    }
+
+    private func handleCopySingleItem(_ item: ShoppingTaskItem) {
+        guard capabilities.taskInventory else {
+            contentsStatusMessage = "Copying \(item.name) to Inventory is not available in this build yet."
+            return
+        }
+        guard let rootId = commerceInventoryStore.inventorySnapshot.rootId else {
+            contentsStatusMessage = "Inventory root folder is not loaded yet."
+            return
+        }
+        copyBusy = true
+        Task {
+            let ok = await commerceInventoryStore.copyTaskInventory(
+                localId: object.localId,
+                destinationFolderId: rootId,
+                itemIds: [item.itemId]
+            )
+            copyBusy = false
+            contentsStatusMessage = ok
+                ? "Copied \"\(item.name)\" to Inventory."
+                : "Could not copy \"\(item.name)\"."
+        }
+    }
+
+    private func handleRemoveItem(_ item: ShoppingTaskItem) {
+        guard capabilities.taskInventory else {
+            contentsStatusMessage = "Removing \(item.name) from object contents is not available in this build yet."
+            return
+        }
+        copyBusy = true
+        Task {
+            let removed = await commerceInventoryStore.removeTaskInventoryItem(
+                localId: object.localId,
+                itemId: item.itemId
+            )
+            copyBusy = false
+            if removed {
+                taskItems?.removeAll { $0.itemId == item.itemId }
+                contentsStatusMessage = "Removed \"\(item.name)\" from \(objectTitle)."
+            } else {
+                contentsStatusMessage = "Could not remove \"\(item.name)\"."
+            }
+        }
+    }
 }
 
-/// Docked host for the `objects` panel: lists live nearby objects from
-/// `CommerceInventoryStore` and launches `ObjectInteractionSheetView`
-/// (which mounts `ObjectBuySheetView` and `ContentsActionsView`).
+/// Shared host for the `objects` docked panel and `MoreScreen.objects`:
+/// lists live nearby objects from `CommerceInventoryStore` with resolved
+/// names/sale metadata and launches `ObjectInteractionSheetView`.
 struct DockedObjectsPanelHost: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.locale) private var locale
+    @Environment(\.dismiss) private var dismiss
+    var showsDoneButton: Bool = false
     @State private var objects: [TextModeObject] = []
     @State private var inspectedObject: TextModeObject?
     @State private var statusMessage: String?
@@ -459,18 +697,33 @@ struct DockedObjectsPanelHost: View {
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(objects) { object in
+                            let cached = commerceInventoryStore.objectPropertiesByLocalId[object.localId]
+                            let displayName = cached?.displayName ?? object.displayName
+                            let salePrice = cached?.salePrice ?? object.salePrice
+                            let isForSale = (cached?.isForSale ?? (object.saleType > 0))
                             VStack(alignment: .leading, spacing: 8) {
                                 HStack {
-                                    Text(
-                                        L10n.Shell.Docked.objectWithId.formatted(
-                                            in: locale,
-                                            values: ["id": "\(object.localId)"]
-                                        )
-                                    )
-                                    .linkpointFont(.body)
-                                    .fontWeight(.semibold)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(displayName)
+                                            .linkpointFont(.body)
+                                            .fontWeight(.semibold)
+                                        if let owner = cached?.ownerName ?? object.ownerName, !owner.isEmpty {
+                                            Text(
+                                                L10n.Shell.Docked.ownerWithName.formatted(
+                                                    in: locale,
+                                                    values: ["name": owner]
+                                                )
+                                            )
+                                            .linkpointFont(.caption)
+                                            .foregroundStyle(.secondary)
+                                        }
+                                    }
                                     Spacer()
-                                    if object.isAvatar {
+                                    if isForSale {
+                                        Text(ObjectBuySheetLogic.priceFormatted(price: salePrice))
+                                            .linkpointFont(.caption)
+                                            .foregroundStyle(Color.accentColor)
+                                    } else if object.isAvatar {
                                         Text(L10n.Shell.Docked.avatar.key)
                                             .linkpointFont(.caption)
                                             .foregroundStyle(.secondary)
@@ -483,10 +736,7 @@ struct DockedObjectsPanelHost: View {
                                 HStack(spacing: 8) {
                                     Button(L10n.Shell.Docked.touch.key) {
                                         commerceInventoryStore.touchObject(localId: object.localId)
-                                        statusMessage = L10n.Shell.Docked.touchedObject.formatted(
-                                            in: locale,
-                                            values: ["id": "\(object.localId)"]
-                                        )
+                                        statusMessage = "Touched \(displayName)."
                                     }
                                     .buttonStyle(.bordered)
                                     .frame(minHeight: 44)
@@ -520,6 +770,12 @@ struct DockedObjectsPanelHost: View {
             .navigationTitle(L10n.Shell.Docked.filterObjects.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if showsDoneButton {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(L10n.Shell.Common.done.key) { dismiss() }
+                            .frame(minHeight: 44)
+                    }
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button(L10n.Shell.Docked.refresh.key) {
                         objects = commerceInventoryStore.nearbyObjects()
@@ -535,29 +791,40 @@ struct DockedObjectsPanelHost: View {
                 ObjectInteractionSheetView(object: object)
             }
         }
+        .accessibilityIdentifier("objects_panel_view")
     }
 }
 
 // MARK: - Area Search (`area_search`)
 
-/// Docked host for `area_search`: filters live nearby objects by local ID
-/// or kind, and opens `ObjectInteractionSheetView`.
+/// Shared host for `area_search` docked panel and `MoreScreen.areaSearch`:
+/// filters live nearby objects by name, creator, owner, local ID, UUID, or kind,
+/// and opens `ObjectInteractionSheetView`.
 struct DockedAreaSearchPanelHost: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.locale) private var locale
+    @Environment(\.dismiss) private var dismiss
+    var showsDoneButton: Bool = false
     @State private var queryText = ""
+    @State private var kindFilter: AreaSearchKindFilter = .all
+    @State private var forSaleOnly = false
     @State private var objects: [TextModeObject] = []
     @State private var inspectedObject: TextModeObject?
     var onClose: (() -> Void)?
 
     private var filteredObjects: [TextModeObject] {
-        let trimmed = queryText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !trimmed.isEmpty else { return objects }
-        return objects.filter { obj in
-            String(obj.localId).contains(trimmed)
-                || (obj.fullId?.lowercased().contains(trimmed) ?? false)
-                || (obj.isAvatar && "avatar".contains(trimmed))
-                || (obj.isAnimeshRoot && "animesh".contains(trimmed))
+        objects.filter { obj in
+            let meta = commerceInventoryStore.objectPropertiesByLocalId[obj.localId] ?? obj.worldMetadata
+            return AreaSearchFilter.matches(
+                query: queryText,
+                kind: kindFilter,
+                forSaleOnly: forSaleOnly,
+                localId: obj.localId,
+                fullId: obj.fullId,
+                isAvatar: obj.isAvatar,
+                isAnimeshRoot: obj.isAnimeshRoot,
+                metadata: meta
+            )
         }
     }
 
@@ -565,15 +832,35 @@ struct DockedAreaSearchPanelHost: View {
         NavigationStack {
             List {
                 Section {
-                    TextField(L10n.Shell.Docked.areaFilterPlaceholder.key, text: $queryText)
-                        .textInputAutocapitalization(.never)
-                        .disableAutocorrection(true)
-                        .frame(minHeight: 44)
+                    AccessibleLabeledTextField(
+                        "Search",
+                        text: $queryText,
+                        prompt: "Search name, creator, owner, ID, or UUID",
+                        accessibilityIdentifier: "area_search_query_field"
+                    )
+                    .textInputAutocapitalization(.never)
+                    .disableAutocorrection(true)
+
+                    Picker(L10n.Shell.Docked.category.key, selection: $kindFilter) {
+                        ForEach(AreaSearchKindFilter.allCases, id: \.self) { kind in
+                            Text(kind.rawValue).tag(kind)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(minHeight: 44)
+
+                    AccessibleSwitchRow(
+                        title: L10n.Shell.Docked.forSaleOnly.localized(in: locale),
+                        isOn: $forSaleOnly,
+                        accessibilityIdentifier: "area_search_for_sale_toggle"
+                    )
                 } header: {
                     Text(L10n.Shell.Docked.areaFilter.key)
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text(L10n.Shell.Docked.areaFilterFooter.key)
+                    Text(commerceInventoryStore.baseCapabilities.objectProperties
+                        ? "Searches live object names, descriptions, creators, owners, and sale status across the region."
+                        : L10n.Shell.Docked.areaFilterFooter.localized(in: locale))
                         .linkpointFont(.footnote)
                 }
 
@@ -588,19 +875,29 @@ struct DockedAreaSearchPanelHost: View {
                         .foregroundStyle(.secondary)
                     } else {
                         ForEach(filteredObjects) { object in
+                            let cached = commerceInventoryStore.objectPropertiesByLocalId[object.localId]
+                            let displayName = cached?.displayName ?? object.displayName
+                            let ownerName = cached?.ownerName ?? object.ownerName
+                            let isForSale = cached?.isForSale ?? (object.saleType > 0)
+                            let salePrice = cached?.salePrice ?? object.salePrice
                             Button {
                                 inspectedObject = object
                             } label: {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(
-                                            L10n.Shell.Docked.objectWithId.formatted(
-                                                in: locale,
-                                                values: ["id": "\(object.localId)"]
+                                        Text(displayName)
+                                            .linkpointFont(.body)
+                                        if let ownerName, !ownerName.isEmpty {
+                                            Text(
+                                                L10n.Shell.Docked.ownerWithName.formatted(
+                                                    in: locale,
+                                                    values: ["name": ownerName]
+                                                )
                                             )
-                                        )
-                                        .linkpointFont(.body)
-                                        if let fullId = object.fullId, !fullId.isEmpty {
+                                            .linkpointFont(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                        } else if let fullId = object.fullId, !fullId.isEmpty {
                                             Text(fullId)
                                                 .linkpointFont(.caption)
                                                 .foregroundStyle(.secondary)
@@ -608,17 +905,23 @@ struct DockedAreaSearchPanelHost: View {
                                         }
                                     }
                                     Spacer()
-                                    Text(
-                                        object.isAvatar
-                                            ? L10n.Shell.Docked.avatar.key
-                                            : (
-                                                object.isAnimeshRoot
-                                                    ? L10n.Shell.Docked.filterAnimesh.key
-                                                    : L10n.Shell.Docked.objectKindSingle.key
-                                            )
-                                    )
-                                    .linkpointFont(.caption)
-                                    .foregroundStyle(.secondary)
+                                    if isForSale {
+                                        Text(ObjectBuySheetLogic.priceFormatted(price: salePrice))
+                                            .linkpointFont(.caption)
+                                            .foregroundStyle(Color.accentColor)
+                                    } else {
+                                        Text(
+                                            object.isAvatar
+                                                ? L10n.Shell.Docked.avatar.key
+                                                : (
+                                                    object.isAnimeshRoot
+                                                        ? L10n.Shell.Docked.filterAnimesh.key
+                                                        : L10n.Shell.Docked.objectKindSingle.key
+                                                )
+                                        )
+                                        .linkpointFont(.caption)
+                                        .foregroundStyle(.secondary)
+                                    }
                                 }
                                 .frame(minHeight: 44)
                             }
@@ -646,6 +949,11 @@ struct DockedAreaSearchPanelHost: View {
                         }
                         .frame(minHeight: 48)
                     }
+                } else if showsDoneButton {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(L10n.Shell.Common.done.key) { dismiss() }
+                            .frame(minHeight: 44)
+                    }
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button(L10n.Shell.Docked.refresh.key) {
@@ -661,6 +969,7 @@ struct DockedAreaSearchPanelHost: View {
                 ObjectInteractionSheetView(object: object)
             }
         }
+        .accessibilityIdentifier("area_search_panel_view")
     }
 }
 

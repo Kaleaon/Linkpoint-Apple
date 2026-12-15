@@ -227,42 +227,50 @@ struct LinkpointApp: App {
                     .environment(\.locale, bridge.renderingSettingsStore.appLocale)
                     .environment(bridge.lifecycleStore)
                     .environment(bridge.cameraDirectorStore)
+                    .environment(bridge.renderingSettingsStore)
+                    .environment(bridge.teleportStore)
             }
         #endif
     }
 }
 
 #if os(visionOS)
-    /// visionOS `ImmersiveSpace` scene host backed by `XrSessionController` and
-    /// `XrCameraRig` head-pose updates.
+    /// visionOS `ImmersiveSpace` scene host backed by `MetalWorldRenderEngine`
+    /// prim updates and `XrSessionController` / `XrCameraRig` head-pose transforms.
     private struct VisionOsImmersiveWorldView: View {
         let xrController: XrSessionController
+        @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+        @Environment(TeleportStore.self) private var teleportStore
+        @Environment(SessionLifecycleStore.self) private var lifecycleStore
         @Environment(\.dismissImmersiveSpace) private var dismissImmersiveSpace
         @Environment(\.locale) private var locale
+
+        #if canImport(RealityKit)
+            @State private var sceneRootEntity = Entity()
+            @State private var primEntities: [Int64: ModelEntity] = [:]
+            @State private var renderEngine: MetalWorldRenderEngine?
+            @State private var scenePrims: [WorldRenderPrim] = []
+            @State private var headPosition: [Double] = [0.0, 0.0, 0.0]
+            @State private var headOrientation: [Double] = [0.0, 0.0, 0.0, 1.0]
+            @State private var syncTask: Task<Void, Never>?
+        #endif
 
         var body: some View {
             #if canImport(RealityKit)
                 RealityView { content in
-                    let anchor = AnchorEntity(.head)
-                    content.add(anchor)
+                    sceneRootEntity.name = "linkpoint_world_root"
+                    content.add(sceneRootEntity)
+                    reconcileSceneEntities(prims: scenePrims)
+                    applyHeadPoseTransform()
                 } update: { _ in
-                    _ = xrController.currentEyeViews()
+                    reconcileSceneEntities(prims: scenePrims)
+                    applyHeadPoseTransform()
                 }
                 .onAppear {
-                    if xrController.state == .idle {
-                        xrController.probeRuntime()
-                    }
-                    if xrController.state == .ready {
-                        xrController.beginSession()
-                    }
+                    startImmersivePipeline()
                 }
                 .onDisappear {
-                    if xrController.state == .sessionRunning {
-                        xrController.endSession()
-                    }
-                    if xrController.state == .sessionStopped {
-                        xrController.reset()
-                    }
+                    stopImmersivePipeline()
                 }
             #else
                 VStack(spacing: 12) {
@@ -279,6 +287,156 @@ struct LinkpointApp: App {
                 }
             #endif
         }
+
+        #if canImport(RealityKit)
+            @MainActor
+            private func startImmersivePipeline() {
+                if xrController.state == .idle {
+                    xrController.probeRuntime()
+                }
+                if xrController.state == .ready {
+                    xrController.beginSession()
+                }
+                headPosition = xrController.latestHeadPosition
+                headOrientation = xrController.latestHeadOrientation
+                xrController.onHeadPoseUpdated = { position, orientation in
+                    Task { @MainActor in
+                        headPosition = position
+                        headOrientation = orientation
+                        applyHeadPoseTransform()
+                    }
+                }
+
+                if renderEngine == nil,
+                   let engine = try? MetalWorldRenderEngine(requestedBackend: .metalReduced) {
+                    engine.onScenePrimsUpdated = { updatedPrims in
+                        Task { @MainActor in
+                            scenePrims = updatedPrims
+                            reconcileSceneEntities(prims: updatedPrims)
+                        }
+                    }
+                    renderEngine = engine
+                }
+
+                syncLiveSnapshotFromStores()
+                syncTask?.cancel()
+                syncTask = Task { @MainActor in
+                    while !Task.isCancelled {
+                        syncLiveSnapshotFromStores()
+                        try? await Task.sleep(for: .milliseconds(250))
+                    }
+                }
+            }
+
+            @MainActor
+            private func stopImmersivePipeline() {
+                syncTask?.cancel()
+                syncTask = nil
+                xrController.onHeadPoseUpdated = nil
+                renderEngine?.onScenePrimsUpdated = nil
+                renderEngine?.tearDown()
+                renderEngine = nil
+                primEntities.removeAll()
+                sceneRootEntity.children.removeAll()
+                if xrController.state == .sessionRunning {
+                    xrController.endSession()
+                }
+                if xrController.state == .sessionStopped {
+                    xrController.reset()
+                }
+            }
+
+            @MainActor
+            private func syncLiveSnapshotFromStores() {
+                guard let engine = renderEngine else { return }
+                let heights = teleportStore.currentRegionTerrainHeights
+                if lifecycleStore.hasLiveSession {
+                    let snapshot = renderingSettingsStore.fetchLiveSceneSnapshot(terrainHeights: heights)
+                        ?? WorldLiveSceneSnapshot(
+                            isConnected: true,
+                            prims: [],
+                            wornHuds: [],
+                            terrainHeights: heights,
+                            waterState: WorldWaterSurfaceState(settings: renderingSettingsStore.currentWaterFogSettings)
+                        )
+                    engine.syncLiveScene(snapshot)
+                } else {
+                    scenePrims = engine.scenePrims
+                }
+            }
+
+            @MainActor
+            private func reconcileSceneEntities(prims: [WorldRenderPrim]) {
+                var activeIds = Set<Int64>()
+                let avatarOrigin = renderEngine?.avatarPosition ?? SIMD3<Float>(0, 0, 0)
+
+                for prim in prims where !prim.isSelfAvatar {
+                    activeIds.insert(prim.localId)
+                    let entity: ModelEntity
+                    if let existing = primEntities[prim.localId] {
+                        entity = existing
+                    } else {
+                        let mesh = MeshResource.generateBox(size: 1.0)
+                        let color = UIColor(
+                            red: CGFloat(prim.color.x),
+                            green: CGFloat(prim.color.y),
+                            blue: CGFloat(prim.color.z),
+                            alpha: CGFloat(max(prim.color.w, 0.2))
+                        )
+                        let material = SimpleMaterial(color: color, isMetallic: false)
+                        let created = ModelEntity(mesh: mesh, materials: [material])
+                        created.name = prim.name
+                        sceneRootEntity.addChild(created)
+                        primEntities[prim.localId] = created
+                        entity = created
+                    }
+
+                    // Convert Second Life Z-up coordinates relative to the avatar
+                    // into RealityKit Y-up world coordinates.
+                    let rel = prim.position - avatarOrigin
+                    entity.position = SIMD3<Float>(rel.x, rel.z, -rel.y)
+                    entity.scale = SIMD3<Float>(
+                        max(prim.scale.x, 0.05),
+                        max(prim.scale.z, 0.05),
+                        max(prim.scale.y, 0.05)
+                    )
+                    let q = prim.rotation.vector
+                    entity.orientation = simd_quatf(ix: q.x, iy: q.z, iz: -q.y, r: q.w)
+                }
+
+                for (localId, entity) in primEntities where !activeIds.contains(localId) {
+                    entity.removeFromParent()
+                    primEntities.removeValue(forKey: localId)
+                }
+            }
+
+            @MainActor
+            private func applyHeadPoseTransform() {
+                let eyes = xrController.currentEyeViews()
+                let eyeMidX = Float((eyes.left.position[0] + eyes.right.position[0]) * 0.5)
+                let eyeMidY = Float((eyes.left.position[1] + eyes.right.position[1]) * 0.5)
+                let eyeMidZ = Float((eyes.left.position[2] + eyes.right.position[2]) * 0.5)
+                let pos = headPosition.count == 3
+                    ? SIMD3<Float>(Float(headPosition[0]), Float(headPosition[2]), -Float(headPosition[1]))
+                    : SIMD3<Float>(eyeMidX, eyeMidZ, -eyeMidY)
+                let quat: simd_quatf
+                if headOrientation.count == 4 {
+                    quat = simd_quatf(
+                        ix: Float(headOrientation[0]),
+                        iy: Float(headOrientation[2]),
+                        iz: -Float(headOrientation[1]),
+                        r: Float(headOrientation[3])
+                    )
+                } else {
+                    quat = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+                }
+                sceneRootEntity.transform = Transform(
+                    scale: SIMD3<Float>(repeating: 1.0),
+                    rotation: quat.inverse,
+                    translation: -pos
+                )
+            }
+        #endif
     }
 #endif
 
@@ -496,7 +654,7 @@ private struct ReconnectRecoveryBannerView: View {
 
                 if disconnected.needsMfa {
                     AccessibleLabeledTextField(
-                        L10n.Login.authenticatorCode.key,
+                        AppLocalization.string(.loginAuthenticatorCode, locale: locale),
                         text: $mfaCode,
                         accessibilityIdentifier: "reconnect_mfa_field",
                         minHeight: minTouchTarget
@@ -635,6 +793,7 @@ private struct ReconnectingView: View {
 /// routing, and all session-level prompt sheets and alerts so the
 /// two session shells cannot drift.
 struct SessionShellContainer<Content: View>: View {
+    @Environment(\.locale) private var locale
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(SocialChatStore.self) private var socialChatStore
@@ -786,6 +945,7 @@ private final class DockedWindowRef {
 /// launchers for all settings and feature sheets from `ConnectedView`.
 struct DockedSettingsHubView: View {
     let session: ConnectedSession
+    @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.locale) private var locale
@@ -1015,7 +1175,7 @@ struct DockedSessionHost: View {
                 AnyView(DockedNoticesPanelHost().linkpointScreenSurface())
             },
             "mute_list": DockedPanelBuilder(ownsNavigationStack: true) {
-                AnyView(OmnifilterSettingsView().linkpointScreenSurface())
+                AnyView(MuteAndBlacklistView(initialTab: .muted).linkpointScreenSurface())
             },
             "inventory": DockedPanelBuilder(ownsNavigationStack: true) {
                 AnyView(InventoryView().linkpointScreenSurface())
@@ -1051,7 +1211,7 @@ struct DockedSessionHost: View {
                 AnyView(DockedAreaSearchPanelHost().linkpointScreenSurface())
             },
             "blacklist": DockedPanelBuilder(ownsNavigationStack: true) {
-                AnyView(AssetBlacklistManagerView(session: session).linkpointScreenSurface())
+                AnyView(MuteAndBlacklistView(initialTab: .blacklist).linkpointScreenSurface())
             },
             "animation_override": DockedPanelBuilder(ownsNavigationStack: true) {
                 AnyView(DockedClientAoPanelHost().linkpointScreenSurface())
@@ -1107,11 +1267,7 @@ private struct KeyedWorldViewportHost: View {
             )
             .id(renderingSettingsStore.renderBackend)
         #else
-            WorldViewportView(
-                onOpenGraphicsSettings: onOpenGraphicsSettings,
-                onOpenVoiceControls: onOpenVoiceControls ?? {}
-            )
-            .id(renderingSettingsStore.renderBackend)
+            EmptyView()
         #endif
     }
 }
@@ -1163,6 +1319,9 @@ private enum SessionToolSheet: String, Identifiable {
     case calendarComposer
     case contacts
     case parcelInfo
+    case objects
+    case areaSearch
+    case blocked
 
     var id: String { rawValue }
 }
@@ -1282,6 +1441,12 @@ private struct SessionToolSheetDestinationView: View {
             ContactsView()
         case .parcelInfo:
             ParcelInfoView()
+        case .objects:
+            DockedObjectsPanelHost(showsDoneButton: true)
+        case .areaSearch:
+            DockedAreaSearchPanelHost(showsDoneButton: true)
+        case .blocked:
+            MuteAndBlacklistView(initialTab: .muted, showsDoneButton: true)
         }
     }
 }
@@ -1485,7 +1650,7 @@ struct SessionShellHost: View {
         // Live Filament 1.81 on Metal 3D viewport, keyed by `renderingSettingsStore.renderBackend`
         // so switching between `.metal` and `.metalReduced` tears down the old
         // engine and remounts the new tier cleanly.
-        WorldViewportView(
+        WorldViewportHostView(
             onOpenGraphicsSettings: {
                 presentedSheet = .tool(.graphicsSettings)
             },
@@ -1520,12 +1685,18 @@ struct SessionShellHost: View {
             presentedSheet = .tool(.assetUpload)
         case .controls:
             presentedSheet = .hub(.controls)
+        case .areaSearch:
+            presentedSheet = .tool(.areaSearch)
+        case .objects:
+            presentedSheet = .tool(.objects)
         case .parcel:
             presentedSheet = .tool(.parcelInfo)
         case .sound:
             presentedSheet = .tool(.soundSettings)
         case .contacts:
             presentedSheet = .tool(.contacts)
+        case .blocked:
+            presentedSheet = .tool(.blocked)
         case .calendar:
             presentedSheet = .tool(.calendarComposer)
         case .settings:
@@ -1560,6 +1731,7 @@ private struct SessionToolHubSheetView: View {
     let hub: SessionHubSheet
     let session: ConnectedSession
 
+    @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
     @State private var activeTool: SessionToolSheet?
 
@@ -1891,6 +2063,7 @@ private struct NotificationCenterSheetView: View {
 /// destinations so no tap ever fails silently.
 struct UnavailableFeatureSheetView: View {
     let notice: UnavailableFeatureNotice
+    @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
     @Environment(\.linkpointTheme) private var theme
 
@@ -1941,6 +2114,7 @@ struct UnavailableFeatureSheetView: View {
 /// Live Asset Blacklist manager wired to `SessionBridge.assetBlacklistStore`
 /// and `AssetBlacklistPolicy` (mirror cycle 529).
 struct AssetBlacklistManagerView: View {
+    @Environment(\.locale) private var locale
     @ObservedObject var session: SessionBridge
     @Environment(\.locale) private var locale
 

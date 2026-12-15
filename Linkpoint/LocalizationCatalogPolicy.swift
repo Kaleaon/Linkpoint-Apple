@@ -408,30 +408,38 @@ enum LocalizationCatalogPolicy {
     }
 
     /// Counts over Swift sources: localized markers are
-    /// String(localized: / LocalizedStringKey( ; hardcoded
-    /// are Text("...") non-exempt literals. This is the
-    /// 457B gate — today it honestly FAILS on the iOS
-    /// tree (call-sites not yet migrated); staging it
-    /// must not be quoted as passing.
+    /// String(localized: / LocalizedStringKey( / L10n. /
+    /// LocalizedStrings. / AppLocalization.string( /
+    /// AppLocalization.plural( ; hardcoded are non-exempt
+    /// literals in Text, Button, Section, TextField, Picker,
+    /// Label, .navigationTitle, .accessibilityLabel, and
+    /// .accessibilityHint.
     static func coverage(sources: [(name: String,
                                     text: String)])
         -> CoverageResult {
         var localized = 0, hardcoded = 0
         var offenders: [String] = []
         for src in sources {
+            let uncommented = stripComments(in: src.text)
             localized += occurrences(
-                of: "String(localized:", in: src.text
+                of: "String(localized:", in: uncommented
             )
             localized += occurrences(
-                of: "LocalizedStringKey(", in: src.text
+                of: "LocalizedStringKey(", in: uncommented
             )
             localized += occurrences(
-                of: "L10n.", in: src.text
+                of: "L10n.", in: uncommented
             )
             localized += occurrences(
-                of: "LocalizedStrings.", in: src.text
+                of: "LocalizedStrings.", in: uncommented
             )
-            for lit in textLiterals(in: src.text)
+            localized += occurrences(
+                of: "AppLocalization.string(", in: uncommented
+            )
+            localized += occurrences(
+                of: "AppLocalization.plural(", in: uncommented
+            )
+            for lit in uiLiterals(in: uncommented)
                 where isNonExemptLiteral(lit) {
                 hardcoded += 1
                 if offenders.count < offenderSampleLimit {
@@ -455,6 +463,148 @@ enum LocalizationCatalogPolicy {
         return count
     }
 
+    /// Strips Swift `//` and `/* ... */` comments while
+    /// preserving string literals (including nested
+    /// interpolations) and newlines.
+    static func stripComments(in source: String) -> String {
+        let chars = Array(source)
+        var out: [Character] = []
+        out.reserveCapacity(chars.count)
+        var i = 0
+        while i < chars.count {
+            if chars[i] == "/", i + 1 < chars.count, chars[i + 1] == "/" {
+                while i < chars.count, chars[i] != "\n" {
+                    i += 1
+                }
+            } else if chars[i] == "/", i + 1 < chars.count, chars[i + 1] == "*" {
+                var depth = 1
+                i += 2
+                while i < chars.count, depth > 0 {
+                    if chars[i] == "/", i + 1 < chars.count, chars[i + 1] == "*" {
+                        depth += 1
+                        i += 2
+                    } else if chars[i] == "*", i + 1 < chars.count, chars[i + 1] == "/" {
+                        depth -= 1
+                        i += 2
+                    } else {
+                        if chars[i] == "\n" { out.append("\n") }
+                        i += 1
+                    }
+                }
+            } else if chars[i] == "\"" {
+                out.append("\"")
+                let (body, end) = readStringLiteralBody(in: chars, from: i + 1)
+                out.append(contentsOf: body)
+                if end < chars.count {
+                    out.append("\"")
+                    i = end + 1
+                } else {
+                    i = end
+                }
+            } else {
+                out.append(chars[i])
+                i += 1
+            }
+        }
+        return String(out)
+    }
+
+    /// Reads a Swift string literal body starting immediately
+    /// after the opening `"`, handling `\"` escapes and nested
+    /// `\(... "..." ...)` interpolations. Returns the raw body
+    /// and the index of the closing `"` (or `chars.count`).
+    private static func readStringLiteralBody(
+        in chars: [Character],
+        from start: Int
+    ) -> (body: String, closingQuoteIndex: Int) {
+        var j = start
+        var body = ""
+        while j < chars.count, chars[j] != "\"" {
+            if chars[j] == "\\", j + 1 < chars.count {
+                if chars[j + 1] == "(" {
+                    body.append("\\(")
+                    j += 2
+                    var depth = 1
+                    var inStr = false
+                    while j < chars.count, depth > 0 {
+                        let c = chars[j]
+                        body.append(c)
+                        if inStr {
+                            if c == "\\", j + 1 < chars.count {
+                                j += 1
+                                body.append(chars[j])
+                            } else if c == "\"" {
+                                inStr = false
+                            }
+                        } else if c == "\"" {
+                            inStr = true
+                        } else if c == "(" {
+                            depth += 1
+                        } else if c == ")" {
+                            depth -= 1
+                        }
+                        j += 1
+                    }
+                } else {
+                    body.append(chars[j])
+                    body.append(chars[j + 1])
+                    j += 2
+                }
+            } else {
+                body.append(chars[j])
+                j += 1
+            }
+        }
+        return (body, j)
+    }
+
+    private static let uiLiteralMarkers: [(marker: [Character], isModifier: Bool)] = [
+        (Array("Text(\""), false),
+        (Array("Button(\""), false),
+        (Array("Section(\""), false),
+        (Array("TextField(\""), false),
+        (Array("Picker(\""), false),
+        (Array("Label(\""), false),
+        (Array(".navigationTitle(\""), true),
+        (Array(".accessibilityLabel(\""), true),
+        (Array(".accessibilityHint(\""), true),
+    ]
+
+    /// UI string literal bodies across `Text`, `Button`,
+    /// `Section`, `TextField`, `Picker`, `Label`,
+    /// `.navigationTitle`, `.accessibilityLabel`, and
+    /// `.accessibilityHint` (escapes kept raw).
+    static func uiLiterals(in source: String) -> [String] {
+        let chars = Array(source)
+        var out: [String] = []
+        var i = 0
+        while i < chars.count {
+            var matched = false
+            for entry in uiLiteralMarkers {
+                let marker = entry.marker
+                guard i + marker.count <= chars.count,
+                      Array(chars[i ..< (i + marker.count)]) == marker
+                else {
+                    continue
+                }
+                if !entry.isModifier,
+                   i > 0,
+                   chars[i - 1].isLetter || chars[i - 1] == "_" || chars[i - 1].isNumber {
+                    continue
+                }
+                let (body, end) = readStringLiteralBody(in: chars, from: i + marker.count)
+                out.append(body)
+                i = end < chars.count ? end + 1 : end
+                matched = true
+                break
+            }
+            if !matched {
+                i += 1
+            }
+        }
+        return out
+    }
+
     /// Text("...") literal bodies (escapes kept raw).
     static func textLiterals(in source: String) -> [String] {
         let chars = Array(source)
@@ -465,16 +615,9 @@ enum LocalizationCatalogPolicy {
                i == 0 || !(chars[i - 1].isLetter
                    || chars[i - 1] == "_"
                    || chars[i - 1].isNumber) {
-                var j = i + marker.count, body = ""
-                while j < chars.count, chars[j] != "\"" {
-                    if chars[j] == "\\", j + 1 < chars.count {
-                        body.append(chars[j])
-                        body.append(chars[j + 1]); j += 2
-                    } else {
-                        body.append(chars[j]); j += 1
-                    }
-                }
-                out.append(body); i = j
+                let (body, end) = readStringLiteralBody(in: chars, from: i + marker.count)
+                out.append(body)
+                i = end < chars.count ? end + 1 : end
             } else { i += 1 }
         }
         return out
