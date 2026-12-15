@@ -1,6 +1,6 @@
 {
   "entry": "Linkpoint/LinkpointApp.swift",
-  "max_deferred_files": 96,
+  "max_deferred_files": 97,
   "deferred_files": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -112,11 +112,6 @@
       "reason_category": "ui_wiring_pending",
       "dependency": "Filament Metal handle lifecycle ownership wiring in the live render engine (cycle 557)"
     },
-    "Linkpoint/FilamentMetalView.swift": {
-      "owner_wave": "wave-3-rendering",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "Direct FilamentMetalViewportRepresentable host superseded in docked world_3d by KeyedWorldViewportHost"
-    },
     "Linkpoint/FilamentUploadGradingPolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "reason_category": "ffi_blocked",
@@ -126,11 +121,6 @@
       "owner_wave": "wave-3-rendering",
       "reason_category": "ui_wiring_pending",
       "dependency": "Direct FilamentMetalView pipeline helper used by FilamentMetalView"
-    },
-    "Linkpoint/FocusRingPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "SwiftUI focus ring modifier adoption across interactive controls"
     },
     "Linkpoint/GlobalCacheQuotaPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -431,6 +421,11 @@
       "owner_wave": "wave-3-world-state",
       "reason_category": "ui_wiring_pending",
       "dependency": "Render host owns projector shadow motion tracker, feeds static-pool/Drawn motion spheres and frustum answers, drives offscreen depth pass redraw cadence on Metal (cycle 602)"
+    },
+    "Linkpoint/SourceScrapingRatchetPolicy.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "reason_category": "test_contract",
+      "dependency": "CI source-scraping ratchet checker (tools/ci) enforces exact ceilings repo-wide over app + XCTest targets; policy is the in-app contract mirror, no runtime consumer (cycle 603)"
     },
     "Linkpoint/TextureCompressionPolicy.swift": {
       "owner_wave": "wave-3-rendering",

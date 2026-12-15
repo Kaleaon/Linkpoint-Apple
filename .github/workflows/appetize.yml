@@ -695,11 +695,12 @@ jobs:
         working-directory: Linkpoint-Apple
         run: swift test
 
-      - name: Build linkpoint_base XCFramework (including macosArm64 when available)
+      - name: Build linkpoint_base XCFramework (iosSimulatorArm64 + macosArm64)
         working-directory: Linkpoint-Apple
         env:
           LINKPOINT_BASE_REF: ${{ steps.pin.outputs.sha }}
           LINKPOINT_BASE_SLICES: "iosSimulatorArm64 macosArm64"
+          LINKPOINT_BASE_REQUIRE_ALL_SLICES: "1"
         run: sh scripts/build-linkpoint-base-xcframework.sh ../linkpoint-base
 
       - name: Build and test native macOS app target
@@ -707,8 +708,8 @@ jobs:
         run: |
           set -o pipefail
           if [ ! -d "Linkpoint/Frameworks/linkpoint_base.xcframework/macos-arm64" ]; then
-            echo "::notice::linkpoint-base does not yet publish a macosArm64 slice; skipping macOS Xcode link step until upstream target is enabled."
-            exit 0
+            echo "::error::Missing required linkpoint_base.xcframework/macos-arm64 slice."
+            exit 1
           fi
           if ! xcodebuild test \
             -project Linkpoint/Linkpoint.xcodeproj \
@@ -786,11 +787,24 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-konan-gradle-
 
-      - name: Build linkpoint_base XCFramework (including visionOS slices when available)
+      - name: Ensure visionOS Simulator SDK is available
+        run: |
+          set -euo pipefail
+          if ! xcodebuild -showsdks | grep -q "xrsimulator"; then
+            echo "visionOS Simulator SDK (xrsimulator) not preinstalled; downloading visionOS platform..."
+            xcodebuild -downloadPlatform visionOS
+          fi
+          if ! xcodebuild -showsdks | grep -q "xrsimulator"; then
+            echo "::error::visionOS Simulator SDK (xrsimulator) is unavailable after download attempt."
+            exit 1
+          fi
+
+      - name: Build linkpoint_base XCFramework (iosSimulatorArm64 + xrosSimulatorArm64)
         working-directory: Linkpoint-Apple
         env:
           LINKPOINT_BASE_REF: ${{ steps.pin.outputs.sha }}
-          LINKPOINT_BASE_SLICES: "iosSimulatorArm64 visionosSimulatorArm64 xrosSimulatorArm64"
+          LINKPOINT_BASE_SLICES: "iosSimulatorArm64 xrosSimulatorArm64"
+          LINKPOINT_BASE_REQUIRE_ALL_SLICES: "1"
         run: sh scripts/build-linkpoint-base-xcframework.sh ../linkpoint-base
 
       - name: Build native visionOS Simulator app target
@@ -798,12 +812,12 @@ jobs:
         run: |
           set -o pipefail
           if ! xcodebuild -showsdks | grep -q "xrsimulator"; then
-            echo "::notice::visionOS Simulator SDK (xrsimulator) is not installed on this runner; skipping visionOS Xcode build."
-            exit 0
+            echo "::error::visionOS Simulator SDK (xrsimulator) is not installed on this runner."
+            exit 1
           fi
           if [ ! -d "Linkpoint/Frameworks/linkpoint_base.xcframework/xros-arm64-simulator" ]; then
-            echo "::notice::linkpoint-base does not yet publish a visionOS simulator slice; skipping visionOS Xcode link step until upstream target is enabled."
-            exit 0
+            echo "::error::Missing required linkpoint_base.xcframework/xros-arm64-simulator slice."
+            exit 1
           fi
           if ! xcodebuild build \
             -project Linkpoint/Linkpoint.xcodeproj \
@@ -827,7 +841,7 @@ jobs:
     name: CI gate
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [detect-changes, package, device-release]
+    needs: [detect-changes, package, device-release, macos, visionos]
     if: always()
     steps:
       - name: Verify required checks
@@ -837,24 +851,35 @@ jobs:
           SHOULD_BUILD: ${{ needs.detect-changes.outputs.should_build }}
           PACKAGE_RESULT: ${{ needs.package.result }}
           DEVICE_RELEASE_RESULT: ${{ needs.device-release.result }}
+          MACOS_RESULT: ${{ needs.macos.result }}
+          VISIONOS_RESULT: ${{ needs.visionos.result }}
         run: |
           set -euo pipefail
           echo "detect-changes result: ${DETECT_RESULT} (should_build=${SHOULD_BUILD})"
           echo "package result: ${PACKAGE_RESULT}"
           echo "device-release result: ${DEVICE_RELEASE_RESULT}"
+          echo "macos result: ${MACOS_RESULT}"
+          echo "visionos result: ${VISIONOS_RESULT}"
 
           if [ "${DETECT_RESULT}" != "success" ]; then
             echo "::error::detect-changes did not succeed (${DETECT_RESULT})."
             exit 1
           fi
 
-          if [ "${SHOULD_BUILD}" = "false" ] && [ "${PACKAGE_RESULT}" = "skipped" ] && [ "${DEVICE_RELEASE_RESULT}" = "skipped" ]; then
-            echo "No build-impacting files changed; package and device-release jobs intentionally skipped."
+          if [ "${SHOULD_BUILD}" = "false" ] \
+            && [ "${PACKAGE_RESULT}" = "skipped" ] \
+            && [ "${DEVICE_RELEASE_RESULT}" = "skipped" ] \
+            && [ "${MACOS_RESULT}" = "skipped" ] \
+            && [ "${VISIONOS_RESULT}" = "skipped" ]; then
+            echo "No build-impacting files changed; package, device-release, macos, and visionos jobs intentionally skipped."
             exit 0
           fi
 
-          if [ "${PACKAGE_RESULT}" = "success" ] && [ "${DEVICE_RELEASE_RESULT}" = "success" ]; then
-            echo "package and device-release jobs succeeded."
+          if [ "${PACKAGE_RESULT}" = "success" ] \
+            && [ "${DEVICE_RELEASE_RESULT}" = "success" ] \
+            && [ "${MACOS_RESULT}" = "success" ] \
+            && [ "${VISIONOS_RESULT}" = "success" ]; then
+            echo "package, device-release, macos, and visionos jobs succeeded."
             exit 0
           fi
 
@@ -863,5 +888,11 @@ jobs:
           fi
           if [ "${DEVICE_RELEASE_RESULT}" != "success" ]; then
             echo "::error::device-release job did not succeed (${DEVICE_RELEASE_RESULT})."
+          fi
+          if [ "${MACOS_RESULT}" != "success" ]; then
+            echo "::error::macos job did not succeed (${MACOS_RESULT})."
+          fi
+          if [ "${VISIONOS_RESULT}" != "success" ]; then
+            echo "::error::visionos job did not succeed (${VISIONOS_RESULT})."
           fi
           exit 1
