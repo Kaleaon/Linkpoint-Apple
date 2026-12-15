@@ -436,6 +436,10 @@
       "owner_wave": "wave-3-world-state",
       "dependency": "Render host owns projector shadow motion tracker, feeds static-pool/Drawn motion spheres and frustum answers, drives offscreen depth pass redraw cadence on Metal (cycle 602)"
     },
+    "Linkpoint/SourceScrapingRatchetPolicy.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "dependency": "CI source-scraping ratchet checker (tools/ci) enforces exact ceilings repo-wide over app + XCTest targets; policy is the in-app contract mirror, no runtime consumer (cycle 603)"
+    },
     "Linkpoint/TextureCompressionPolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "reason_category": "ffi_blocked",
