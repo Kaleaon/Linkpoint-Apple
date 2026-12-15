@@ -46,9 +46,6 @@ is explicit in the outcome + announcement); non-finite
 offsets poisoning the pose; partial frame updates mixing
 seat generations; source-string contract tests.
 
-Catch-up: G-549-1 live wiring (CameraRigCouplingState sit
-fields, AvatarSitResponse install, seat frame feed from
-the renderer, transition call sites in CameraView/touch
-gestures/bookmark apply, announcement posting);
-G-549-2 Xcode/Appetize run. UNVERIFIED-ON-APPLE: no Xcode
-on this VM; swift_balance + python replica only.
+Catch-up:
+- G-549-1 (pure-Swift sit camera transition & pose wiring): **CLOSED** — `SitCameraTransitionPolicy` is wired into `CameraRigCouplingPolicy.swift` (`sitOverride`, `applySitCamera`, `updateSitCameraFrame`, `clearSitCameraForSceneReconnect`, and transition clearing on every mode/orbit/pan/zoom/preset/reset transition), `WorldRenderEngine.swift` (`WorldCameraMath.resolveCameraPose` sit-pose lookup, background/teardown clear, `onCameraAnnouncement` callback), and `WorldViewportHostView.swift` (VoiceOver `UIAccessibility.post(.announcement)` and stand-up sit-camera clear).
+- Remaining `linkpoint-base` FFI follow-up: feeding `AvatarSitResponse` wire offsets and live seat frame transforms from `linkpoint-base` into `BaseWorldRenderEngine.applySitCamera` / `updateSitCameraFrame` once `linkpoint-base` exposes those signals; G-549-2 Xcode/Appetize run.

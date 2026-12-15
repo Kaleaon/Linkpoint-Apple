@@ -347,7 +347,7 @@ struct RadarScreenView: View {
                             guard let uuid = resident.uuid else {
                                 return .disabled(reason: "Resident ID is unavailable for profile lookup.")
                             }
-                            socialChatStore.openResidentProfile(id: uuid, fallbackName: resident.displayName)
+                            socialChatStore.openProfile(id: uuid, name: resident.displayName)
                             activeModal = nil
                             return .requestedProfile(agentId: uuid)
                         },
@@ -1485,13 +1485,6 @@ extension EnvironmentValues {
             }
             .sheet(isPresented: $showingMessagesSheet) {
                 MessagesView()
-                    .linkpointScreenSurface()
-            }
-            .sheet(item: Binding(
-                get: { socialChatStore.profileTarget },
-                set: { target in if target == nil { socialChatStore.dismissProfile() } }
-            )) { target in
-                ResidentProfileSheet(target: target)
                     .linkpointScreenSurface()
             }
             .sheet(isPresented: $showingOutfits) {

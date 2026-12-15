@@ -9,7 +9,6 @@
 
 import Foundation
 import Observation
-import SwiftUI
 
 // MARK: - Group join policy model (retained for NavigationCoordinator tests)
 
@@ -692,7 +691,7 @@ final class NavigationCoordinator {
             label: avatar.name ?? "Resident",
             from: myPos
         )
-        autoPilotState = autoPilotEngine.state
+        setAutoPilotStateIfChanged(autoPilotEngine.state)
         startAutoPilotLoopIfNeeded()
     }
 
@@ -709,7 +708,7 @@ final class NavigationCoordinator {
             from: myPos
         )
         if ok {
-            autoPilotState = autoPilotEngine.state
+            setAutoPilotStateIfChanged(autoPilotEngine.state)
             lastNavigationNotice = "Following \(avatar.name ?? "Resident")"
             startAutoPilotLoopIfNeeded()
         } else {
@@ -729,7 +728,7 @@ final class NavigationCoordinator {
 
     func stopAutoPilot() {
         autoPilotEngine.stop()
-        autoPilotState = .idle
+        setAutoPilotStateIfChanged(.idle)
         stopAutoPilotLoop()
         driver?.dispatchAutoPilotMovement(AutoPilotMovement())
     }
@@ -738,7 +737,7 @@ final class NavigationCoordinator {
         guard autoPilotState != .idle else { return }
         autoPilotEngine.noteManualMovement(forward: forward, strafe: strafe, up: up, turn: turn)
         if autoPilotEngine.state == .idle {
-            autoPilotState = .idle
+            setAutoPilotStateIfChanged(.idle)
             stopAutoPilotLoop()
         }
     }
@@ -762,7 +761,7 @@ final class NavigationCoordinator {
             targetPosition: targetPos,
             latestTargetName: latestName
         )
-        autoPilotState = autoPilotEngine.state
+        setAutoPilotStateIfChanged(autoPilotEngine.state)
         switch outcome {
         case .idle:
             stopAutoPilotLoop()
@@ -774,6 +773,12 @@ final class NavigationCoordinator {
             stopAutoPilotLoop()
         }
         return outcome
+    }
+
+    private func setAutoPilotStateIfChanged(_ nextState: AutoPilotState) {
+        if autoPilotState != nextState {
+            autoPilotState = nextState
+        }
     }
 
     private func startAutoPilotLoopIfNeeded() {

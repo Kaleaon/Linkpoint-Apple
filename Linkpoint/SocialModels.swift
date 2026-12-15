@@ -387,12 +387,43 @@ public enum PeopleListHelper {
         extraNames: [String],
         excluding selfName: String?
     ) -> [String] {
+        mentionCandidates(
+            friendNames: friends.map(\.name),
+            nearbyNames: nearby.map(\.name),
+            extraNames: extraNames,
+            excluding: selfName
+        )
+    }
+
+    /// Build the deduplicated, sorted mention-candidate name list from
+    /// canonical `FriendRow` and `NearbyResidentRow` lists plus extra
+    /// seen senders, excluding the signed-in resident themself.
+    static func mentionCandidates(
+        friends: [FriendRow],
+        nearby: [NearbyResidentRow],
+        extraNames: [String],
+        excluding selfName: String?
+    ) -> [String] {
+        mentionCandidates(
+            friendNames: friends.map(\.name),
+            nearbyNames: nearby.map(\.name),
+            extraNames: extraNames,
+            excluding: selfName
+        )
+    }
+
+    private static func mentionCandidates(
+        friendNames: [String],
+        nearbyNames: [String],
+        extraNames: [String],
+        excluding selfName: String?
+    ) -> [String] {
         var names = Set<String>()
-        for f in friends where !f.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            names.insert(f.name)
+        for name in friendNames where !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            names.insert(name)
         }
-        for n in nearby where !n.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            names.insert(n.name)
+        for name in nearbyNames where !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            names.insert(name)
         }
         for extra in extraNames where !extra.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             names.insert(extra)
