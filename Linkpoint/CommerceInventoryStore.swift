@@ -595,7 +595,7 @@ final class CommerceInventoryStore {
                 guard let payObject = onPayObject else {
                     return .disconnected
                 }
-                let objectDescription = sanitized.isEmpty ? target.targetName : sanitized
+                let objectDescription = sanitized.isEmpty ? target.initialName : sanitized
                 payObject(target.targetId, validatedAmount, objectDescription)
             }
             let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
@@ -605,7 +605,7 @@ final class CommerceInventoryStore {
                 direction: .outgoing,
                 status: .sent,
                 targetId: target.targetId,
-                targetName: target.targetName,
+                targetName: target.initialName,
                 isResident: isResident,
                 ownerName: ownerName,
                 amount: validatedAmount,
@@ -852,12 +852,9 @@ final class CommerceInventoryStore {
         }
         let folderName = objectName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? "Object \(localId)" : objectName
-        let createdFolderId: UUID? = await withCheckedContinuation { continuation in
-            createInventoryFolderReturningId(parentId: rootId, name: folderName) { folderId, _ in
-                continuation.resume(returning: folderId)
-            }
+        guard let folderId = try? await createInventoryFolder(parentId: rootId, name: folderName) else {
+            return false
         }
-        guard let folderId = createdFolderId else { return false }
         var copiedAny = false
         for itemId in itemIds where copyHandler(localId, itemId, folderId) {
             copiedAny = true
