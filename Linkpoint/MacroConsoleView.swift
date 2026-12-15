@@ -165,7 +165,7 @@ struct MacroConsoleView: View {
                                     "from": callback.fromText,
                                     "command": callback.commandWord,
                                 ]))
-                                    .linkpointFont(.body)
+                                .linkpointFont(.body)
                                 Text(L10n.Shell.Macro.registeredBy.formatted(in: locale, values: ["source": callback.sourceText]))
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)

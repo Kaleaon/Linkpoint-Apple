@@ -817,8 +817,8 @@ struct InventoryView: View {
                             ]
                         )
                     )
-                        .linkpointFont(.caption)
-                        .foregroundStyle(.secondary)
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
                     if deepSearchTotal > 0 {
                         AccessibleDeterminateProgressView(
                             label: L10n.Shell.InventoryExt.searchingUnloadedFolders.localized(in: locale),
@@ -2403,9 +2403,9 @@ private struct InventoryNotecardReaderView: View {
                                 ? L10n.Shell.InventoryExt.notecardEmpty.localized(in: locale)
                                 : bodyText!
                         )
-                            .linkpointFont(.body)
-                            .foregroundStyle((bodyText ?? "").isEmpty ? .secondary : .primary)
-                            .textSelection(.enabled)
+                        .linkpointFont(.body)
+                        .foregroundStyle((bodyText ?? "").isEmpty ? .secondary : .primary)
+                        .textSelection(.enabled)
                         if !slurls.isEmpty {
                             Divider()
                             AccessibleSectionHeader(L10n.Shell.Inventory.embeddedSlurlDestinations.localized(in: locale))
@@ -2498,10 +2498,10 @@ private struct InventoryAttachmentPickerSheet: View {
                                             ? L10n.Shell.InventoryExt.addAction.key
                                             : L10n.Shell.InventoryExt.replaceAction.key
                                     )
-                                        .linkpointFont(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .accessibilityHidden(true)
-                                        .accessibilityValue("\(encoded)")
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityHidden(true)
+                                    .accessibilityValue("\(encoded)")
                                 }
                             }
                             .frame(minHeight: 44)
@@ -2527,9 +2527,9 @@ private struct InventoryAttachmentPickerSheet: View {
                                         ? L10n.Shell.InventoryExt.addAction.key
                                         : L10n.Shell.InventoryExt.replaceAction.key
                                 )
-                                    .linkpointFont(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .accessibilityHidden(true)
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
                             }
                             .frame(minHeight: 44)
                             .contentShape(Rectangle())
@@ -2717,7 +2717,7 @@ private struct InventoryGiveSheetView: View {
                                     ["name": selectedRecipientName]
                                 )
                         )
-                            .frame(maxWidth: .infinity, minHeight: minTouch)
+                        .frame(maxWidth: .infinity, minHeight: minTouch)
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(!canLiveSend || isSending)
