@@ -493,7 +493,6 @@ struct ScriptDebitCautionModalView: View {
     @Environment(\.linkpointTheme) private var theme
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.locale) private var locale
 
     let prompt: ScriptPermissionPrompt
 

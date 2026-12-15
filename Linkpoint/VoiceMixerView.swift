@@ -21,7 +21,6 @@ struct VoiceMixerView: View {
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     @Environment(\.linkpointHighContrast) private var highContrast

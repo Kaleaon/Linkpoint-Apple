@@ -808,7 +808,6 @@ struct SessionShellContainer<Content: View>: View {
     @Environment(ClientAoStore.self) private var clientAoStore
     @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
     @Environment(\.linkpointTheme) private var theme
-    @Environment(\.locale) private var locale
     @State private var modalCoordinator = SessionModalCoordinator()
     let onOpenGroupTarget: () -> Void
     @ViewBuilder let content: () -> Content

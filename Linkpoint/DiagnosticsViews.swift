@@ -24,7 +24,6 @@ struct BugReportsView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.openURL) private var openURL
-    @Environment(\.locale) private var locale
     @State private var manualTitle = ""
     @State private var manualDetail = ""
     @State private var manualSentMessage: String?

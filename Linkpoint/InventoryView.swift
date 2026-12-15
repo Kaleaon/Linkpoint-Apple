@@ -40,7 +40,6 @@ struct InventoryView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(NavigationCoordinator.self) private var navigation
-    @Environment(\.locale) private var locale
     @State private var path: [UUID] = []
     @State private var filterQuery = ""
     // Mirror cycle 140: the active filter tab — in-memory view

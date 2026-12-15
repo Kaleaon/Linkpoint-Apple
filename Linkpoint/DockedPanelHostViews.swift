@@ -926,7 +926,6 @@ struct DockedObjectsPanelHost: View {
     var showsDoneButton: Bool = false
     @Environment(\.locale) private var locale
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
-    @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
     @State private var objects: [TextModeObject] = []
     @State private var inspectedObject: TextModeObject?
@@ -1055,7 +1054,6 @@ struct DockedAreaSearchPanelHost: View {
     var showsDoneButton: Bool = false
     @Environment(\.locale) private var locale
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
-    @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
     @State private var queryText = ""
     @State private var kindFilter: AreaSearchKindFilter = .all

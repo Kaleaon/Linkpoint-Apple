@@ -241,7 +241,6 @@ final class SessionBridge {
     private var rebindProbeTask: Task<Void, Never>?
     private var previousSitPauseConnectionState: SitLatchPauseHandoverPolicy.ConnectionState = .disconnected
     #if canImport(Network)
-        private var networkPathMonitor: NWPathMonitor?
         private let networkPathQueue = DispatchQueue(label: "app.linkpoint.viewer.network-path")
     #endif
     #if canImport(UIKit)
