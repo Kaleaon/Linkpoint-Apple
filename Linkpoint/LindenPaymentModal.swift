@@ -998,7 +998,9 @@ private extension Array {
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
+                    .focusEffectDisabled()
                     .focused($focusedField, equals: .customAmount)
+                    .linkpointFocusRing(isFocused: focusedField == .customAmount)
                     .numericKeyboardDismissToolbar { focusedField = nil }
                     .onChange(of: customInput) { _, newValue in
                         let clean = LindenPaymentModalDefaults.sanitizeDigitsInput(newValue)
@@ -1015,7 +1017,9 @@ private extension Array {
                     )
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
+                    .focusEffectDisabled()
                     .focused($focusedField, equals: .note)
+                    .linkpointFocusRing(isFocused: focusedField == .note)
                     .onChange(of: paymentNote) { _, newValue in
                         let clean = PaymentValidator.sanitizeDescription(newValue)
                         if clean != newValue { paymentNote = clean }

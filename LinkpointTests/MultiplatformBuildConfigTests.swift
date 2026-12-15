@@ -1,0 +1,85 @@
+import Foundation
+import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
+
+/// Verifies multiplatform build configuration invariants across iOS, macOS, and visionOS:
+/// per-SDK Info.plist metadata, WebRTC platform filters / search paths, and render engine
+/// prim update notifications consumed by the visionOS RealityKit scene host.
+final class MultiplatformBuildConfigTests: XCTestCase {
+    private func repoRootURL() -> URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent() // LinkpointTests
+            .deletingLastPathComponent() // repo root
+    }
+
+    private func loadPlistDictionary(relativePath: String) throws -> [String: Any] {
+        let url = repoRootURL().appendingPathComponent(relativePath)
+        let data = try Data(contentsOf: url)
+        let raw = try PropertyListSerialization.propertyList(from: data, options: [], format: nil)
+        return try XCTUnwrap(raw as? [String: Any])
+    }
+
+    func testPerPlatformInfoPlistMetadata() throws {
+        let iosPlist = try loadPlistDictionary(relativePath: "Linkpoint/Info.plist")
+        XCTAssertEqual(iosPlist["LSRequiresIPhoneOS"] as? Bool, true)
+
+        let macosPlist = try loadPlistDictionary(relativePath: "Linkpoint/Info-macOS.plist")
+        XCTAssertNil(macosPlist["LSRequiresIPhoneOS"])
+        XCTAssertEqual(
+            macosPlist["LSApplicationCategoryType"] as? String,
+            "public.app-category.social-networking"
+        )
+        XCTAssertEqual(macosPlist["NSHighResolutionCapable"] as? Bool, true)
+
+        let visionPlist = try loadPlistDictionary(relativePath: "Linkpoint/Info-visionOS.plist")
+        XCTAssertNil(visionPlist["LSRequiresIPhoneOS"])
+        XCTAssertFalse((visionPlist["NSWorldSensingUsageDescription"] as? String ?? "").isEmpty)
+        XCTAssertFalse((visionPlist["NSHandsTrackingUsageDescription"] as? String ?? "").isEmpty)
+    }
+
+    func testPbxprojWebRtcFiltersSearchPathsAndPerSdkInfoPlist() throws {
+        let pbxprojURL = repoRootURL().appendingPathComponent("Linkpoint/Linkpoint.xcodeproj/project.pbxproj")
+        let contents = try String(contentsOf: pbxprojURL, encoding: .utf8)
+
+        XCTAssertTrue(contents.contains("WebRTC.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = D113100000000001 /* WebRTC.xcframework */; platformFilters = (ios, macos, ); };"))
+        XCTAssertTrue(contents.contains("WebRTC.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = D113100000000001 /* WebRTC.xcframework */; platformFilters = (ios, macos, ); settings ="))
+        XCTAssertTrue(contents.contains("WebRTC.xcframework/macos-x86_64_arm64"))
+        XCTAssertFalse(contents.contains("WebRTC.xcframework/macos-arm64"))
+        XCTAssertFalse(contents.contains("WebRTC.xcframework/xros-arm64"))
+        XCTAssertFalse(contents.contains("WebRTC.xcframework/xros-arm64-simulator"))
+        XCTAssertTrue(contents.contains("\"INFOPLIST_FILE[sdk=macosx*]\" = \"Info-macOS.plist\";"))
+        XCTAssertTrue(contents.contains("\"INFOPLIST_FILE[sdk=xros*]\" = \"Info-visionOS.plist\";"))
+        XCTAssertTrue(contents.contains("\"INFOPLIST_FILE[sdk=xrsimulator*]\" = \"Info-visionOS.plist\";"))
+    }
+
+    func testBaseWorldRenderEngineNotifiesScenePrimUpdates() {
+        let engine = BaseWorldRenderEngine(backend: .metalReduced)
+        var receivedPrims: [WorldRenderPrim] = []
+        engine.onScenePrimsUpdated = { prims in
+            receivedPrims = prims
+        }
+
+        let prim = WorldRenderPrim(
+            localId: 42,
+            name: "Spatial Beacon",
+            position: SIMD3<Float>(128, 128, 25),
+            scale: SIMD3<Float>(1, 1, 2)
+        )
+        let snapshot = WorldLiveSceneSnapshot(
+            isConnected: true,
+            prims: [prim],
+            wornHuds: [],
+            terrainHeights: [],
+            waterState: WorldWaterSurfaceState()
+        )
+        engine.syncLiveScene(snapshot)
+
+        XCTAssertEqual(receivedPrims.count, 1)
+        XCTAssertEqual(receivedPrims.first?.localId, 42)
+        XCTAssertEqual(receivedPrims.first?.name, "Spatial Beacon")
+    }
+}

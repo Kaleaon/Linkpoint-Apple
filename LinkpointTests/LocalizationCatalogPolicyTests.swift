@@ -113,6 +113,28 @@ final class LocalizationCatalogPolicyTests: XCTestCase {
         XCTAssertEqual(P.textLiterals(
             in: "MyText(\"no\") Text(\"yes\")"
         ), ["yes"])
+
+        // AppLocalization.string / .plural count as localized calls and all 9 UI constructs are scanned.
+        let extended = [(name: "C.swift", text: """
+        // Text("Ignored comment")
+        /* Button("Ignored block") */
+        let a = AppLocalization.string(.chatTitle, locale: locale)
+        let b = AppLocalization.plural(.searchGroupMembersCount, count: 2, locale: locale)
+        Text("One")
+        Button("Two") {}
+        Section("Three") {}
+        TextField("Four", text: $x)
+        Picker("Five", selection: $y) {}
+        Label("Six", systemImage: "star")
+        view.navigationTitle("Seven")
+        view.accessibilityLabel("Eight")
+        view.accessibilityHint("Nine")
+        """)]
+        let extReport = P.coverage(sources: extended)
+        XCTAssertEqual(extReport.localized, 2)
+        XCTAssertEqual(extReport.hardcoded, 9)
+        XCTAssertEqual(extReport.offenders.count, 9)
+        XCTAssertFalse(extReport.passes)
     }
 
     func testPseudoAndRenderKeys() {
@@ -177,7 +199,19 @@ final class LocalizationCatalogPolicyTests: XCTestCase {
             "LanguageSettingsView.swift",
             "LinkpointApp.swift",
             "ViewerNoticeBannerView.swift",
+            "LoginPackChrome.swift",
+            "MessagesView.swift",
+            "InventoryView.swift",
+            "OutfitsView.swift",
+            "VoiceMixerView.swift",
+            "MinimapView.swift",
+            "WorldMapView.swift",
+            "GridSearchView.swift",
+            "DesignPackShells.swift",
+            "DockedSessionWindow.swift",
         ]
+        XCTAssertEqual(migratedFiles.count, 14)
+
         let sources: [(name: String, text: String)] = try migratedFiles.map { name in
             let text = try String(
                 contentsOf: dir.appendingPathComponent(name),
@@ -190,10 +224,62 @@ final class LocalizationCatalogPolicyTests: XCTestCase {
         XCTAssertEqual(
             report.hardcoded,
             0,
-            "Unexpected hardcoded Text literals in migrated views: \(report.offenders)"
+            "Unexpected hardcoded UI literals in migrated views: \(report.offenders)"
         )
         XCTAssertTrue(report.offenders.isEmpty)
         XCTAssertTrue(report.passes)
+
+        // Verify 100% en/fr/ja catalog parity for every localization key referenced by all 16 guarded views.
+        let catalog = try loadCatalogStrings()
+        let localizedStringsSource = try String(
+            contentsOf: dir.appendingPathComponent("LocalizedStrings.swift"),
+            encoding: .utf8
+        )
+        let appLocalizationSource = try String(
+            contentsOf: dir.appendingPathComponent("AppLocalization.swift"),
+            encoding: .utf8
+        )
+        let typedKeyMap = Self.extractTypedKeyMap(from: localizedStringsSource)
+        let coreKeyMap = Self.extractCoreKeyMap(from: appLocalizationSource)
+
+        var allReferencedKeys: Set<String> = []
+        for source in sources {
+            let fileReport = P.coverage(sources: [source])
+            XCTAssertGreaterThan(
+                fileReport.localized,
+                0,
+                "Expected \(source.name) to contain localized string lookups"
+            )
+            XCTAssertEqual(
+                fileReport.hardcoded,
+                0,
+                "Unexpected hardcoded UI literals in \(source.name): \(fileReport.offenders)"
+            )
+            let keys = Self.extractLocalizationKeys(
+                from: source.text,
+                typedKeyMap: typedKeyMap,
+                coreKeyMap: coreKeyMap
+            )
+            allReferencedKeys.formUnion(keys)
+        }
+
+        XCTAssertGreaterThan(allReferencedKeys.count, 100)
+        for key in allReferencedKeys.sorted() {
+            let entry = try XCTUnwrap(
+                catalog[key],
+                "Guarded view references key '\(key)' missing from Localizable.xcstrings"
+            )
+            for lang in ["en", "fr", "ja"] {
+                let value = try XCTUnwrap(
+                    entry[lang],
+                    "Guarded view key '\(key)' missing '\(lang)' translation in Localizable.xcstrings"
+                )
+                XCTAssertFalse(
+                    value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                    "Guarded view key '\(key)' has empty '\(lang)' translation"
+                )
+            }
+        }
     }
 
     func testCatalogNamespacesReportedSeparately() throws {
@@ -254,19 +340,24 @@ final class LocalizationCatalogPolicyTests: XCTestCase {
             contentsOf: linkpointSourceDirectory().appendingPathComponent("LoginView.swift"),
             encoding: .utf8
         )
+        let localAutoStartPolicySource = try String(
+            contentsOf: linkpointSourceDirectory().appendingPathComponent("LocalSimulatorAutoStartPolicy.swift"),
+            encoding: .utf8
+        )
         let localizedStringsSource = try String(
             contentsOf: linkpointSourceDirectory().appendingPathComponent("LocalizedStrings.swift"),
             encoding: .utf8
         )
         let typedKeyMap = Self.extractTypedKeyMap(from: localizedStringsSource)
-        let consumedKeys = Self.extractLocalizationKeys(from: loginSource, typedKeyMap: typedKeyMap)
+        let combinedLoginSource = loginSource + "\n" + localAutoStartPolicySource
+        let consumedKeys = Self.extractLocalizationKeys(from: combinedLoginSource, typedKeyMap: typedKeyMap)
         for key in coreLoginKeys {
             XCTAssertNotNil(
                 catalog[key],
                 "Localizable.xcstrings must contain core login key \(key)"
             )
             XCTAssertTrue(
-                consumedKeys.contains(key) || loginSource.contains("\"\(key)\""),
+                consumedKeys.contains(key) || combinedLoginSource.contains("\"\(key)\""),
                 "LoginView.swift must consume catalog key \(key)"
             )
         }
@@ -501,9 +592,30 @@ final class LocalizationCatalogPolicyTests: XCTestCase {
         return map
     }
 
+    private static func extractCoreKeyMap(from source: String) -> [String: String] {
+        var map: [String: String] = [:]
+        for rawLine in source.split(separator: "\n", omittingEmptySubsequences: false) {
+            let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
+            guard trimmed.hasPrefix("case "),
+                  let eqRange = trimmed.range(of: " = \""),
+                  let endQuote = trimmed[eqRange.upperBound...].firstIndex(of: "\"")
+            else {
+                continue
+            }
+            let caseName = trimmed[trimmed.index(trimmed.startIndex, offsetBy: 5) ..< eqRange.lowerBound]
+                .trimmingCharacters(in: .whitespaces)
+            let rawValue = String(trimmed[eqRange.upperBound ..< endQuote])
+            if !caseName.isEmpty && !rawValue.isEmpty {
+                map[caseName] = rawValue
+            }
+        }
+        return map
+    }
+
     private static func extractLocalizationKeys(
         from source: String,
-        typedKeyMap: [String: String] = [:]
+        typedKeyMap: [String: String] = [:],
+        coreKeyMap: [String: String] = [:]
     ) -> Set<String> {
         var keys: Set<String> = []
         let patterns = ["LocalizedStringKey(\"", "String(localized: \""]
@@ -528,6 +640,33 @@ final class LocalizationCatalogPolicyTests: XCTestCase {
                         keys.insert(key)
                     }
                     i = j + 1
+                } else {
+                    i += 1
+                }
+            }
+        }
+        for prefix in ["AppLocalization.string(", "AppLocalization.plural("] {
+            let marker = Array(prefix)
+            var i = 0
+            while i + marker.count <= chars.count {
+                if Array(chars[i ..< (i + marker.count)]) == marker {
+                    var j = i + marker.count
+                    while j < chars.count, chars[j].isWhitespace {
+                        j += 1
+                    }
+                    if j < chars.count, chars[j] == "." {
+                        j += 1
+                        var caseName = ""
+                        while j < chars.count,
+                              chars[j].isLetter || chars[j].isNumber || chars[j] == "_" {
+                            caseName.append(chars[j])
+                            j += 1
+                        }
+                        if let rawKey = coreKeyMap[caseName] {
+                            keys.insert(rawKey)
+                        }
+                    }
+                    i = j
                 } else {
                     i += 1
                 }
