@@ -200,13 +200,21 @@ enum UnifiedHudPresentationPolicy {
         let top = pad(paddingTop)
         let bottom = pad(paddingBottom)
         let viewX: Double
-        if ay > 0 { viewX = (-ay + h) * safeAspect }
-        else if ay < 0 { viewX = (-ay - h) * safeAspect }
-        else { viewX = 0 }
+        if ay > 0 {
+            viewX = (-ay + h) * safeAspect
+        } else if ay < 0 {
+            viewX = (-ay - h) * safeAspect
+        } else {
+            viewX = 0
+        }
         let viewY: Double
-        if az > 0 { viewY = az - top }
-        else if az < 0 { viewY = az + bottom }
-        else { viewY = (bottom - top) * 0.5 }
+        if az > 0 {
+            viewY = az - top
+        } else if az < 0 {
+            viewY = az + bottom
+        } else {
+            viewY = (bottom - top) * 0.5
+        }
         return (x: viewX, y: viewY)
     }
 
