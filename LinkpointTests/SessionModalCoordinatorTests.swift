@@ -250,7 +250,7 @@ final class SessionModalCoordinatorTests: XCTestCase {
             displayName: "Resident Test"
         )
 
-        XCTAssertEqual(target, ResidentProfileTarget(id: selfId, name: "Resident Test"))
+        XCTAssertEqual(target, ResidentProfileTarget(id: selfId, name: "Resident Test", loadState: .loading))
         XCTAssertEqual(socialChatStore.profileTarget, target)
         XCTAssertNil(coordinator.activeModal, "AccountHubSheet must dismiss before ResidentProfileSheet presents")
         XCTAssertEqual(coordinator.pendingTransition, target.map { .residentProfile($0) })
@@ -273,7 +273,7 @@ final class SessionModalCoordinatorTests: XCTestCase {
             displayName: "More Hub User"
         )
 
-        XCTAssertEqual(target, ResidentProfileTarget(id: selfId, name: "More Hub User"))
+        XCTAssertEqual(target, ResidentProfileTarget(id: selfId, name: "More Hub User", loadState: .loading))
         XCTAssertEqual(coordinator.activeModal, target.map { .residentProfile($0) })
         XCTAssertNil(coordinator.pendingTransition)
         XCTAssertNotEqual(coordinator.activeModal, .hub(.accountsAndLogs))
@@ -365,8 +365,7 @@ final class SessionModalCoordinatorTests: XCTestCase {
         XCTAssertEqual(sheetCount(in: headerActionsBody), 0, "DesignPackHeaderActions must not attach .sheet modifiers")
 
         XCTAssertTrue(
-            containerBody.contains(".alert(\n                \"Teleport to SLurl?\"")
-                || containerBody.contains(".alert(\"Teleport to SLurl?\""),
+            containerBody.contains("L10n.Shell.AppShell.teleportToSlurlTitle.key"),
             "External SLurl teleport alert must remain a separate alert presentation on SessionShellContainer"
         )
         XCTAssertFalse(
