@@ -164,7 +164,6 @@ struct RadarScreenView: View {
         @Environment(NavigationCoordinator.self) private var navigation
         @Environment(\.linkpointTheme) private var theme
         @Environment(\.scenePhase) private var scenePhase
-        @Environment(\.locale) private var locale
         @State private var pollTimer: Timer?
         @State private var activeModal: RadarScreenModal?
         @State private var statusBanner: String?
@@ -783,7 +782,6 @@ struct RadarScreenView: View {
         let onMute: () -> RadarActionDispatchResult
         let onClose: () -> Void
 
-        @Environment(\.locale) private var locale
         @State private var imText = ""
         @State private var feedbackMessage: String?
 
