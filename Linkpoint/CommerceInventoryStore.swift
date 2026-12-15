@@ -70,7 +70,10 @@ final class CommerceInventoryStore {
     /// Maintainer override for Agni/Aditi live L$ transfers. Defaults to
     /// `LindenTransferGridPolicy.defaultMaintainerLiveTransfersEnabled`
     /// (`false` unless built with `LINKPOINT_ENABLE_LIVE_LINDEN_TRANSFERS`).
-    @ObservationIgnored var maintainerLiveTransfersEnabled: Bool =
+    // Tracked (cycle 616, G-615-2 audit): a UI/policy gate flag
+    // read by payment surfaces; ignored storage would leave
+    // readers stale if the flag is toggled at runtime.
+    var maintainerLiveTransfersEnabled: Bool =
         LindenTransferGridPolicy.defaultMaintainerLiveTransfersEnabled
     private(set) var objectPropertiesById: [UUID: ObjectSaleMetadata] = [:]
     private(set) var taskInventoryByObjectId: [UUID: [ShoppingTaskItem]] = [:]
@@ -165,6 +168,9 @@ final class CommerceInventoryStore {
     @ObservationIgnored private let uploadTransportOverride: (any CapabilityHTTPTransport)?
     @ObservationIgnored private let aisLinkTransportOverride: (any CapabilityHTTPTransport)?
     @ObservationIgnored var uploadClient: NewFileAgentInventoryClient
+    @ObservationIgnored private let objectPropertiesGateway: any ObjectPropertiesGateway
+    @ObservationIgnored private let objectCommerceGateway: any ObjectCommerceGateway
+    @ObservationIgnored private let taskInventoryGateway: any TaskInventoryGateway
 
     @ObservationIgnored lazy var shapeSyncCoordinator: SsaShapeSyncCoordinator = SsaShapeSyncCoordinator(
         transport: shapeSyncTransportOverride,
@@ -181,12 +187,18 @@ final class CommerceInventoryStore {
         shapeSyncTransport: (any CapabilityHTTPTransport)? = nil,
         aisLinkTransport: (any CapabilityHTTPTransport)? = nil,
         uploadTransport: (any CapabilityHTTPTransport)? = nil,
-        uploadClient: NewFileAgentInventoryClient = NewFileAgentInventoryClient()
+        uploadClient: NewFileAgentInventoryClient = NewFileAgentInventoryClient(),
+        objectPropertiesGateway: any ObjectPropertiesGateway = PendingBaseObjectPropertiesGateway(),
+        objectCommerceGateway: any ObjectCommerceGateway = PendingBaseObjectCommerceGateway(),
+        taskInventoryGateway: any TaskInventoryGateway = PendingBaseTaskInventoryGateway()
     ) {
         self.shapeSyncTransportOverride = shapeSyncTransport
         self.aisLinkTransportOverride = aisLinkTransport
         self.uploadTransportOverride = uploadTransport
         self.uploadClient = uploadClient
+        self.objectPropertiesGateway = objectPropertiesGateway
+        self.objectCommerceGateway = objectCommerceGateway
+        self.taskInventoryGateway = taskInventoryGateway
     }
 
     /// Active grid `EndpointSecurityPolicy` enforced on capability URLs and
@@ -860,6 +872,62 @@ final class CommerceInventoryStore {
         onNearbyObjects?() ?? []
     }
 
+    // MARK: - Object Properties, Commerce & Task Inventory Gateways
+
+    var objectPropertiesCapabilityStatus: CapabilityAvailability {
+        objectPropertiesGateway.capabilityStatus
+    }
+
+    var objectCommerceCapabilityStatus: CapabilityAvailability {
+        objectCommerceGateway.capabilityStatus
+    }
+
+    var taskInventoryCapabilityStatus: CapabilityAvailability {
+        taskInventoryGateway.capabilityStatus
+    }
+
+    var canPreviewObjectPurchase: Bool {
+        objectCommerceCapabilityStatus == .available || baseCapabilities.buyObject
+    }
+
+    var canMutateTaskInventory: Bool {
+        taskInventoryCapabilityStatus == .available || baseCapabilities.taskInventory
+    }
+
+    func objectProperties(localId: Int64) -> ObjectPropertiesSnapshot? {
+        objectPropertiesGateway.cachedProperties(localId: localId, hasSession: hasActiveSession)
+    }
+
+    @discardableResult
+    func requestObjectProperties(localId: Int64) -> CapabilityAvailability {
+        objectPropertiesGateway.requestProperties(localId: localId, hasSession: hasActiveSession)
+    }
+
+    func taskInventoryContents(localId: Int64) -> [ShoppingTaskItem]? {
+        taskInventoryGateway.cachedContents(localId: localId, hasSession: hasActiveSession)
+    }
+
+    @discardableResult
+    func requestTaskInventory(localId: Int64) -> CapabilityAvailability {
+        taskInventoryGateway.requestContents(localId: localId, hasSession: hasActiveSession)
+    }
+
+    func copyTaskInventoryToInventory(localId: Int64) -> TaskInventoryActionResult {
+        taskInventoryGateway.copyToInventory(localId: localId, hasSession: hasActiveSession)
+    }
+
+    func copyTaskInventoryAndWear(localId: Int64) -> TaskInventoryActionResult {
+        taskInventoryGateway.copyAndWear(localId: localId, hasSession: hasActiveSession)
+    }
+
+    func copyTaskInventoryItem(localId: Int64, item: ShoppingTaskItem) -> TaskInventoryActionResult {
+        taskInventoryGateway.copyItem(localId: localId, item: item, hasSession: hasActiveSession)
+    }
+
+    func removeTaskInventoryItem(localId: Int64, item: ShoppingTaskItem) -> TaskInventoryActionResult {
+        taskInventoryGateway.removeItem(localId: localId, item: item, hasSession: hasActiveSession)
+    }
+
     @discardableResult
     func playGesture(itemId: String) -> Bool {
         onPlayGesture?(itemId) ?? false
@@ -1079,7 +1147,8 @@ final class CommerceInventoryStore {
         return removed
     }
 
-    /// Executes an in-world object purchase when `baseCapabilities.buyObject` is available.
+    /// Executes an in-world object purchase when `baseCapabilities.buyObject`
+    /// or an injected `ObjectCommerceGateway` is available.
     func buyObject(
         localId: Int64,
         saleType: Int,
@@ -1091,16 +1160,19 @@ final class CommerceInventoryStore {
         if let balance = lindenBalance, clamped > 0, balance < clamped {
             return .insufficientBalance(balance: balance, price: clamped)
         }
-        guard baseCapabilities.buyObject, let handler = onBuyObjectByLocalId else {
-            return .invalidSale(
-                reason: "In-world object purchases are not available in this build yet."
-            )
+        if baseCapabilities.buyObject, let handler = onBuyObjectByLocalId {
+            let result = await handler(localId, saleType, clamped, categoryId)
+            if case .sent = result {
+                refreshLindenBalance()
+            }
+            return result
         }
-        let result = await handler(localId, saleType, clamped, categoryId)
-        if case .sent = result {
-            refreshLindenBalance()
-        }
-        return result
+        return await objectCommerceGateway.buyObject(
+            localId: localId,
+            saleType: saleType,
+            salePrice: clamped,
+            hasSession: hasActiveSession
+        )
     }
 
     /// Deletes an in-world object when `baseCapabilities.deleteObject` is available.

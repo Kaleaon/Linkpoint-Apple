@@ -12,6 +12,9 @@
 //   bone poses, or material writes).
 
 import SwiftUI
+#if canImport(UIKit)
+    import UIKit
+#endif
 
 // MARK: - Animation Override (`animation_override`)
 
@@ -297,6 +300,10 @@ struct ObjectInteractionSheetView: View {
             ?? object.worldMetadata
     }
 
+    private var objectProperties: ObjectPropertiesSnapshot? {
+        commerceInventoryStore.objectProperties(localId: object.localId)
+    }
+
     private var objectUUID: UUID? {
         guard let fullId = object.fullId else { return nil }
         return UUID(uuidString: fullId)
@@ -304,16 +311,60 @@ struct ObjectInteractionSheetView: View {
 
     private var objectTitle: String {
         let resolved = saleMetadata?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return resolved.isEmpty ? effectiveMetadata.displayName : resolved
+        if !resolved.isEmpty {
+            return resolved
+        }
+        if let name = objectProperties?.name, !name.isEmpty {
+            return name
+        }
+        return effectiveMetadata.displayName
     }
 
     private var capabilities: LinkpointBaseCapabilities {
         commerceInventoryStore.baseCapabilities
     }
 
+    private var canPreviewPurchase: Bool {
+        commerceInventoryStore.canPreviewObjectPurchase
+    }
+
+    private var canMutateContents: Bool {
+        commerceInventoryStore.canMutateTaskInventory
+    }
+
+    private var pendingCapabilityBanner: String? {
+        switch (canPreviewPurchase, canMutateContents) {
+        case (false, false):
+            return "Purchase Preview and Contents editing are not available in this build yet."
+        case (false, true):
+            return PendingBaseObjectCommerceGateway.pendingBaseNotice
+        case (true, false):
+            return PendingBaseTaskInventoryGateway.pendingBaseNotice
+        case (true, true):
+            return nil
+        }
+    }
+
+    private var liveTaskInventoryItems: [ShoppingTaskItem] {
+        guard canMutateContents else { return [] }
+        return commerceInventoryStore.taskInventoryContents(localId: object.localId) ?? []
+    }
+
+    private func handleTaskInventoryResult(_ result: TaskInventoryActionResult) {
+        switch result {
+        case .succeeded(let message), .pendingBase(let message), .failed(let message):
+            contentsStatusMessage = message
+        case .noSession:
+            contentsStatusMessage = "Not connected to grid."
+        }
+    }
+
     private var resolvedSaleType: Int {
         if let saleMetadata {
             return saleMetadata.saleType
+        }
+        if let properties = objectProperties {
+            return properties.saleType
         }
         return effectiveMetadata.isForSale ? effectiveMetadata.saleType : 0
     }
@@ -326,6 +377,9 @@ struct ObjectInteractionSheetView: View {
         if let saleMetadata {
             return saleMetadata.salePrice
         }
+        if let properties = objectProperties {
+            return properties.salePrice
+        }
         return effectiveMetadata.salePrice
     }
 
@@ -335,7 +389,13 @@ struct ObjectInteractionSheetView: View {
 
     private var resolvedDescriptionText: String {
         let liveDescription = saleMetadata?.description.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return liveDescription.isEmpty ? effectiveMetadata.descriptionText : liveDescription
+        if !liveDescription.isEmpty {
+            return liveDescription
+        }
+        if !effectiveMetadata.descriptionText.isEmpty {
+            return effectiveMetadata.descriptionText
+        }
+        return objectProperties?.description ?? ""
     }
 
     private var resolvedOwnerLabel: String? {
@@ -402,6 +462,11 @@ struct ObjectInteractionSheetView: View {
                             L10n.Shell.Docked.forSale.key,
                             value: "\(effectiveMetadata.saleTypeLabel) · \(ObjectBuySheetLogic.priceFormatted(price: effectiveMetadata.salePrice))"
                         )
+                    } else if let properties = objectProperties {
+                        LabeledContent(
+                            L10n.Shell.Docked.sale.key,
+                            value: "\(properties.saleTypeLabel) · \(ObjectBuySheetLogic.priceFormatted(price: properties.salePrice))"
+                        )
                     } else if loadingMetadata {
                         LabeledContent(
                             L10n.Shell.Docked.sale.key,
@@ -415,6 +480,21 @@ struct ObjectInteractionSheetView: View {
                 } header: {
                     Text(L10n.Shell.Docked.objectDetails.key)
                         .accessibilityAddTraits(.isHeader)
+                }
+
+                if let banner = pendingCapabilityBanner {
+                    Section {
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: "info.circle")
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                            Text(banner)
+                                .linkpointFont(.footnote)
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .accessibilityIdentifier("object_interaction_capability_banner")
+                    }
                 }
 
                 Section {
@@ -447,6 +527,7 @@ struct ObjectInteractionSheetView: View {
                                 showingBuySheet = true
                             }
                             .buttonStyle(.borderedProminent)
+                            .disabled(!canPreviewPurchase)
                             .frame(maxWidth: .infinity, minHeight: 48)
                             .accessibilityIdentifier("object_interaction_buy_preview")
                     }
@@ -531,22 +612,47 @@ struct ObjectInteractionSheetView: View {
 
                 Section {
                     ContentsActionsView(
-                        items: taskItems ?? [],
-                        copyBusy: copyBusy,
-                        statusMessage: contentsStatusMessage,
+                        items: capabilities.taskInventory ? (taskItems ?? []) : liveTaskInventoryItems,
+                        copyBusy: copyBusy || !canMutateContents,
+                        statusMessage: canMutateContents ? contentsStatusMessage : nil,
                         onCopyToInventory: {
-                            handleCopyAllToInventory()
+                            if capabilities.taskInventory {
+                                handleCopyAllToInventory()
+                            } else {
+                                handleTaskInventoryResult(
+                                    commerceInventoryStore.copyTaskInventoryToInventory(localId: object.localId)
+                                )
+                            }
                         },
                         onCopyAndWear: {
-                            handleCopyAndWear()
+                            if capabilities.taskInventory {
+                                handleCopyAndWear()
+                            } else {
+                                handleTaskInventoryResult(
+                                    commerceInventoryStore.copyTaskInventoryAndWear(localId: object.localId)
+                                )
+                            }
                         },
                         onCopyItem: { item in
-                            handleCopySingleItem(item)
+                            if capabilities.taskInventory {
+                                handleCopySingleItem(item)
+                            } else {
+                                handleTaskInventoryResult(
+                                    commerceInventoryStore.copyTaskInventoryItem(localId: object.localId, item: item)
+                                )
+                            }
                         },
                         onRemoveItem: { item in
-                            pendingRemoveItem = item
+                            if capabilities.taskInventory {
+                                pendingRemoveItem = item
+                            } else {
+                                handleTaskInventoryResult(
+                                    commerceInventoryStore.removeTaskInventoryItem(localId: object.localId, item: item)
+                                )
+                            }
                         }
                     )
+                    .disabled(!canMutateContents)
                 } header: {
                     Text(L10n.Shell.Docked.contents.key)
                         .accessibilityAddTraits(.isHeader)
@@ -573,11 +679,18 @@ struct ObjectInteractionSheetView: View {
             }
             .task(id: object.localId) {
                 await refreshObjectMetadata()
+                if commerceInventoryStore.objectPropertiesCapabilityStatus == .available {
+                    commerceInventoryStore.requestObjectProperties(localId: object.localId)
+                }
                 if capabilities.objectProperties {
                     metadata = await commerceInventoryStore.inspectObject(localId: object.localId)
                 }
                 if capabilities.taskInventory {
                     taskItems = await commerceInventoryStore.loadTaskInventory(localId: object.localId) ?? []
+                    contentsStatusMessage = nil
+                } else if commerceInventoryStore.taskInventoryCapabilityStatus == .available {
+                    commerceInventoryStore.requestTaskInventory(localId: object.localId)
+                    taskItems = commerceInventoryStore.taskInventoryContents(localId: object.localId) ?? []
                     contentsStatusMessage = nil
                 } else {
                     await refreshTaskContents()
@@ -634,9 +747,14 @@ struct ObjectInteractionSheetView: View {
                     saleTypeLabel: resolvedSaleTypeLabel,
                     salePrice: resolvedSalePrice,
                     balance: commerceInventoryStore.lindenBalance,
-                    contents: taskItems,
+                    contents: capabilities.taskInventory
+                        ? taskItems
+                        : (canMutateContents ? commerceInventoryStore.taskInventoryContents(localId: object.localId) : []),
                     onAppearRequest: {
                         commerceInventoryStore.refreshLindenBalance()
+                        if canMutateContents {
+                            commerceInventoryStore.requestTaskInventory(localId: object.localId)
+                        }
                         Task {
                             await refreshObjectMetadata()
                             if capabilities.taskInventory {
@@ -804,11 +922,12 @@ struct ObjectInteractionSheetView: View {
 /// lists live nearby objects from `CommerceInventoryStore` with resolved
 /// names/sale metadata and launches `ObjectInteractionSheetView`.
 struct DockedObjectsPanelHost: View {
+    var showCloseButton: Bool = false
+    var showsDoneButton: Bool = false
     @Environment(\.locale) private var locale
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
-    var showsDoneButton: Bool = false
     @State private var objects: [TextModeObject] = []
     @State private var inspectedObject: TextModeObject?
     @State private var statusMessage: String?
@@ -867,7 +986,7 @@ struct DockedObjectsPanelHost: View {
                                     .buttonStyle(.bordered)
                                     .frame(minHeight: 44)
 
-                                    Button(L10n.Shell.Docked.inspectAndBuy.key) {
+                                    Button(L10n.Shell.Docked.inspect.key) {
                                         inspectedObject = object
                                     }
                                     .buttonStyle(.borderedProminent)
@@ -896,7 +1015,12 @@ struct DockedObjectsPanelHost: View {
             .navigationTitle(L10n.Shell.Docked.filterObjects.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if showsDoneButton {
+                if showCloseButton {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(L10n.Common.close.key) { dismiss() }
+                            .frame(minHeight: 44)
+                    }
+                } else if showsDoneButton {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(L10n.Shell.Common.done.key) { dismiss() }
                             .frame(minHeight: 44)
@@ -927,11 +1051,12 @@ struct DockedObjectsPanelHost: View {
 /// filters live nearby objects by name, creator, owner, local ID, UUID, or kind,
 /// and opens `ObjectInteractionSheetView`.
 struct DockedAreaSearchPanelHost: View {
+    var showCloseButton: Bool = false
+    var showsDoneButton: Bool = false
     @Environment(\.locale) private var locale
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
-    var showsDoneButton: Bool = false
     @State private var queryText = ""
     @State private var kindFilter: AreaSearchKindFilter = .all
     @State private var forSaleOnly = false
@@ -1075,6 +1200,11 @@ struct DockedAreaSearchPanelHost: View {
                             onClose()
                         }
                         .frame(minHeight: 48)
+                    }
+                } else if showCloseButton {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(L10n.Common.close.key) { dismiss() }
+                            .frame(minHeight: 44)
                     }
                 } else if showsDoneButton {
                     ToolbarItem(placement: .cancellationAction) {
@@ -1227,11 +1357,65 @@ struct DockedPoserPanelHost: View {
 
 // MARK: - Photo Tools (`photo_tools`)
 
-/// Docked host for `photo_tools`: binds live camera and rendering settings
-/// with an honest capability-gated notice for pending environment verbs.
+/// Docked host for `photo_tools`: launches live `CameraView`, `DirectorView`,
+/// local EEP sky preview controls (`RenderingSettingsStore.applyEepLocalPreview`),
+/// and `SnapshotPreviewSheetView`.
 struct DockedPhotoToolsPanelHost: View {
     @Environment(CameraDirectorStore.self) private var cameraDirectorStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+
+    @State private var showingCameraSheet = false
+    @State private var showingDirectorSheet = false
+    @State private var showingEepSheet = false
+    @State private var eepSessionState = EepEditorSessionState(environment: .fallback)
+    #if canImport(UIKit)
+        @State private var showingSnapshotSheet = false
+        @State private var capturedSnapshotImage: UIImage?
+        @State private var hideHudBeforeSnapshotCapture = false
+    #endif
+
+    private var isSessionConnected: Bool {
+        if case .connected = lifecycleStore.state { return true }
+        return false
+    }
+
+    private func applyQuickSkyPreview(_ preset: QuickSkyPreset) {
+        renderingSettingsStore.applyQuickSkyPreset(preset)
+        guard let azimuth = preset.azimuthDegrees, let elevation = preset.elevationDegrees else {
+            renderingSettingsStore.clearEepLocalPreview()
+            eepSessionState.revert(to: .fallback)
+            return
+        }
+        var draft = EepDraftState.fromEnvironment(.fallback, assetName: preset.label)
+        draft.sunAzimuth = Float(azimuth)
+        draft.sunElevation = Float(elevation)
+        renderingSettingsStore.applyEepLocalPreview(draft.buildPreviewPayload())
+    }
+
+    #if canImport(UIKit)
+        @MainActor
+        private func captureActiveWindowImage() -> UIImage? {
+            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            let keyWindow = scenes.flatMap(\.windows).first(where: \.isKeyWindow)
+                ?? scenes.flatMap(\.windows).first
+            guard let window = keyWindow,
+                  window.bounds.width > 0,
+                  window.bounds.height > 0 else {
+                return nil
+            }
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = window.traitCollection.displayScale > 0
+                ? window.traitCollection.displayScale
+                : PlatformBridge.displayScale
+            format.opaque = true
+            let renderer = UIGraphicsImageRenderer(size: window.bounds.size, format: format)
+            return renderer.image { _ in
+                window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            }
+        }
+    #endif
 
     var body: some View {
         NavigationStack {
@@ -1244,34 +1428,149 @@ struct DockedPhotoToolsPanelHost: View {
                     )
                     LabeledContent(L10n.Shell.Docked.activePreset.key, value: cameraDirectorStore.cameraPresetSettings.activeName)
                     LabeledContent(L10n.Shell.Docked.directorTracks.key, value: "\(cameraDirectorStore.directorTrackNames.count)")
+                    LabeledContent(
+                        L10n.Shell.Docked.localSkyPreview.key,
+                        value: renderingSettingsStore.eepLocalPreview?.assetName ?? "Region Default"
+                    )
                 } header: {
                     Text(L10n.Shell.Docked.captureLightingContext.key)
                         .accessibilityAddTraits(.isHeader)
                 }
 
                 Section {
-                    Text(L10n.Shell.Docked.photoToolsUnavailable.key)
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(.secondary)
+                    Button {
+                        showingCameraSheet = true
+                    } label: {
+                        Label(L10n.Shell.Docked.cameraPresets.key, systemImage: "camera")
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                    .accessibilityIdentifier("photo_tools_open_camera")
+
+                    Button {
+                        showingDirectorSheet = true
+                    } label: {
+                        Label(L10n.Shell.Docked.directorTimeline.key, systemImage: "film")
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                    .accessibilityIdentifier("photo_tools_open_director")
+
+                    #if canImport(UIKit)
+                        Button {
+                            capturedSnapshotImage = captureActiveWindowImage()
+                            showingSnapshotSheet = true
+                        } label: {
+                            Label(L10n.Shell.Docked.captureSnapshotEllipsis.key, systemImage: "camera.viewfinder")
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        }
+                        .accessibilityIdentifier("photo_tools_capture_snapshot")
+                    #endif
+
+                    Button {
+                        eepSessionState = EepEditorSessionState(
+                            environment: .fallback,
+                            isConnected: isSessionConnected
+                        )
+                        showingEepSheet = true
+                    } label: {
+                        Label(L10n.Shell.Docked.eepEnvironmentStudio.key, systemImage: "sun.horizon")
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                    .accessibilityIdentifier("photo_tools_open_eep")
                 } header: {
-                    Text(L10n.Shell.Docked.photoToolsAvailability.key)
+                    Text(LocalizedStringKey("docked.creator_tools"))
                         .accessibilityAddTraits(.isHeader)
+                }
+
+                Section {
+                    ForEach(QuickSkyPreset.allCases, id: \.self) { preset in
+                        Button {
+                            applyQuickSkyPreview(preset)
+                        } label: {
+                            HStack {
+                                Text(preset.label)
+                                    .linkpointFont(.body)
+                                Spacer()
+                                if renderingSettingsStore.quickPrefsSkyPreset == preset {
+                                    Image(systemName: "checkmark")
+                                        .foregroundStyle(Color.accentColor)
+                                }
+                            }
+                            .frame(minHeight: 44)
+                        }
+                        .accessibilityIdentifier("photo_tools_sky_\(preset.rawValue)")
+                    }
+                } header: {
+                    Text(LocalizedStringKey("docked.local_eep_sky_preview"))
+                        .accessibilityAddTraits(.isHeader)
+                } footer: {
+                    Text(LocalizedStringKey("docked.local_eep_sky_preview_footer"))
+                        .linkpointFont(.footnote)
                 }
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
             .navigationTitle(L10n.Shell.Docked.photoToolsTitle.key)
             .navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $showingCameraSheet) {
+                CameraView()
+            }
+            .sheet(isPresented: $showingDirectorSheet) {
+                NavigationStack {
+                    DirectorView()
+                        .navigationTitle(L10n.Shell.AppShell.director.key)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button(L10n.Common.close.key) { showingDirectorSheet = false }
+                                    .frame(minHeight: 44)
+                            }
+                        }
+                }
+            }
+            .sheet(isPresented: $showingEepSheet) {
+                EepEditorDrawerView(
+                    sessionState: $eepSessionState,
+                    worldInput: renderingSettingsStore.worldInputController,
+                    onPreviewLocal: { payload in
+                        renderingSettingsStore.applyEepLocalPreview(payload)
+                    },
+                    onRevert: {
+                        renderingSettingsStore.clearEepLocalPreview()
+                        eepSessionState.revert(to: .fallback)
+                    },
+                    onClose: {
+                        showingEepSheet = false
+                    }
+                )
+            }
+            #if canImport(UIKit)
+            .sheet(isPresented: $showingSnapshotSheet) {
+                SnapshotPreviewSheetView(
+                    capturedImage: $capturedSnapshotImage,
+                    hideHudBeforeCapture: $hideHudBeforeSnapshotCapture,
+                    isConnected: isSessionConnected,
+                    uploadCapabilityURL: commerceInventoryStore.uploadCapabilityUrl,
+                    onRetake: { _ in
+                        captureActiveWindowImage()
+                    }
+                )
+            }
+            #endif
         }
     }
 }
 
 // MARK: - Material Editor (`material_editor`)
 
-/// Docked host for `material_editor`: binds live rendering backend and
-/// `MaterialBundlePolicy` catalog with an honest capability-gated notice.
+/// Docked host for `material_editor`: binds live rendering backend,
+/// `MaterialBundlePolicy` catalog, and a nearby object selector that opens
+/// `BuildStudioSheetView` for Legacy Texture and glTF PBR material editing.
 struct DockedMaterialEditorPanelHost: View {
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+
+    @State private var objects: [TextModeObject] = []
+    @State private var selectedBuildTarget: BuildStudioTarget?
 
     var body: some View {
         NavigationStack {
@@ -1286,18 +1585,68 @@ struct DockedMaterialEditorPanelHost: View {
                 }
 
                 Section {
-                    Text(L10n.Shell.Docked.materialEditorUnavailable.key)
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(.secondary)
+                    if objects.isEmpty {
+                        Text(LocalizedStringKey("docked.objects.empty"))
+                            .linkpointFont(.subheadline)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(objects) { object in
+                            Button {
+                                selectedBuildTarget = BuildStudioTarget(
+                                    localId: object.localId,
+                                    objectId: object.fullId.flatMap(UUID.init(uuidString:)),
+                                    label: object.displayName,
+                                    initialFaceIndex: -1
+                                )
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(object.displayName)
+                                            .linkpointFont(.body)
+                                            .fontWeight(.semibold)
+                                        if let fullId = object.fullId, !fullId.isEmpty {
+                                            Text(fullId)
+                                                .linkpointFont(.caption)
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(1)
+                                        }
+                                    }
+                                    Spacer()
+                                    Text(LocalizedStringKey("docked.edit_materials"))
+                                        .linkpointFont(.caption)
+                                        .foregroundStyle(Color.accentColor)
+                                }
+                                .frame(minHeight: 44)
+                            }
+                            .accessibilityIdentifier("material_editor_select_\(object.localId)")
+                        }
+                    }
                 } header: {
-                    Text(L10n.Shell.Docked.editorAvailability.key)
+                    Text(LocalizedStringKey("docked.select_nearby_object"))
                         .accessibilityAddTraits(.isHeader)
+                } footer: {
+                    Text(LocalizedStringKey("docked.material_editor_footer"))
+                        .linkpointFont(.footnote)
                 }
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
             .navigationTitle(L10n.Shell.Docked.materialEditorTitle.key)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button(L10n.Shell.Docked.refresh.key) {
+                        objects = commerceInventoryStore.nearbyObjects()
+                    }
+                    .frame(minHeight: 44)
+                }
+            }
+            .onAppear {
+                objects = commerceInventoryStore.nearbyObjects()
+            }
+            .sheet(item: $selectedBuildTarget) { target in
+                BuildStudioSheetView(target: target)
+            }
         }
     }
 }

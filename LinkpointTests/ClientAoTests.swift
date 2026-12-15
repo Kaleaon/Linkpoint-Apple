@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
@@ -561,6 +562,37 @@ final class ClientAoTests: XCTestCase {
         XCTAssertEqual(store.profile.activeSet().standCycleSeconds, 180)
         store.updateActiveSetOptions(standCycleSeconds: 1)
         XCTAssertEqual(store.profile.activeSet().standCycleSeconds, 5)
+    }
+
+    // MARK: - Observation (mirror cycle 617)
+
+    @MainActor
+    func testStoreAccountIsObservationTracked() {
+        // G-616-1 audit: `account` was
+        // @ObservationIgnored, so a reader of
+        // `account` alone never invalidated across
+        // an account switch. It is tracked now;
+        // `setAccount`'s equality guard keeps a
+        // same-account call silent.
+        let store = ClientAoStore(account: nil)
+        var invalidated = false
+        withObservationTracking {
+            _ = store.account
+        } onChange: {
+            invalidated = true
+        }
+        store.setAccount("Alice Resident")
+        XCTAssertTrue(invalidated)
+        XCTAssertEqual(store.account, "Alice Resident")
+
+        var invalidatedAgain = false
+        withObservationTracking {
+            _ = store.account
+        } onChange: {
+            invalidatedAgain = true
+        }
+        store.setAccount("Alice Resident")
+        XCTAssertFalse(invalidatedAgain)
     }
 
     // MARK: - Adapter (no session attached)

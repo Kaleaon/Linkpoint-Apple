@@ -5,6 +5,7 @@
 // by python replica.
 
 import Foundation
+import Observation
 import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
@@ -340,5 +341,51 @@ final class AssetBlacklistPolicyTests: XCTestCase {
         XCTAssertEqual(
             snap.permanentEntries.map(\.id), [a, b]
         )
+    }
+    /// Cycle 616 (G-615-1): the blacklist snapshot is a tracked
+    /// `@Observable` property; adding an entry invalidates
+    /// snapshot readers, a duplicate add does not.
+    @MainActor
+    func testBlacklistSnapshotInvalidatesObserversOnlyOnChange() {
+        final class Counter: @unchecked Sendable {
+            var value = 0
+        }
+        let defaults = UserDefaults(
+            suiteName: "linkpoint.c616.\(UUID().uuidString)"
+        )!
+        let store = SocialChatStore(
+            chatLogStore: nil,
+            muteDefaults: defaults
+        )
+        let id = UUID()
+        let invalidations = Counter()
+        withObservationTracking {
+            _ = store.assetBlacklistSnapshot
+        } onChange: {
+            invalidations.value += 1
+        }
+        XCTAssertTrue(store.addAssetBlacklistEntry(
+            entry(id), permanent: false
+        ))
+        XCTAssertEqual(invalidations.value, 1)
+        XCTAssertEqual(
+            store.assetBlacklistSnapshot.temporaryEntries.map(\.id),
+            [id]
+        )
+
+        let duplicateInvalidations = Counter()
+        withObservationTracking {
+            _ = store.assetBlacklistSnapshot
+        } onChange: {
+            duplicateInvalidations.value += 1
+        }
+        XCTAssertFalse(store.addAssetBlacklistEntry(
+            entry(id), permanent: false
+        ))
+        XCTAssertEqual(duplicateInvalidations.value, 0)
+
+        XCTAssertTrue(store.clearTemporaryAssetBlacklist())
+        XCTAssertEqual(duplicateInvalidations.value, 1)
+        XCTAssertTrue(store.assetBlacklistSnapshot.isEmpty)
     }
 }

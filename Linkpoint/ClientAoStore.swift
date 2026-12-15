@@ -168,8 +168,14 @@ final class ClientAoStore {
 
     /// The account this profile belongs to (full display
     /// name) — the file directory, so two accounts on
-    /// one device keep separate AO profiles.
-    @ObservationIgnored private(set) var account: String?
+    /// one device keep separate AO profiles. Tracked
+    /// (mirror cycle 617, G-616-1 audit): it is the
+    /// identity of the profile the sheet shows, it
+    /// changes only on login (`setAccount` already
+    /// guards equality), and a reader of `account`
+    /// alone must not go stale across an account
+    /// switch whose loaded profile happens to match.
+    private(set) var account: String?
 
     /// The last load / save failure, in plain words, or
     /// nil when the last action succeeded. The sheet

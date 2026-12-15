@@ -174,10 +174,21 @@ final class SessionBridge {
     private var lastObservedRegionHandle: Int64?
     private var lastObservedParcelLocalId: Int?
     private var voiceCameraForward: VoiceParityPolicy.Vec3?
-    /// Per-session + persisted asset blacklist store (mirror cycle 529).
-    let assetBlacklistStore = AssetBlacklistStore()
-    private(set) var assetBlacklistSnapshot: AssetBlacklistSnapshot = .empty
-    private var assetBlacklistPersistenceKey: String?
+    /// Asset blacklist lives in `SocialChatStore` (mirror cycle 529;
+    /// unified cycle 616, G-615-1). SessionBridge is not
+    /// `@Observable`, so a stored snapshot here was read by
+    /// `AssetBlacklistManagerView` with no invalidation, and this
+    /// second store diverged from the social store's. Forwarding
+    /// to the tracked `SocialChatStore.assetBlacklistSnapshot`
+    /// registers the view's read with Observation, so blacklist
+    /// changes invalidate exactly the readers of the snapshot.
+    var assetBlacklistStore: AssetBlacklistStore {
+        socialChatStore.assetBlacklistStore
+    }
+
+    var assetBlacklistSnapshot: AssetBlacklistSnapshot {
+        socialChatStore.assetBlacklistSnapshot
+    }
     /// Tracked conversation cards for inline direct-reply notifications (mirror cycle 532).
     private var directReplyConversations: [String: ChatDirectReplyConversation] = [:]
     /// Serialized, coalesced ICE-restart scheduler (mirror cycle 546).
@@ -594,7 +605,10 @@ final class SessionBridge {
         streamingGateway: (any AssetStreamingGateway)? = nil,
         directoryGateway: (any DirectorySearchGateway)? = nil,
         parcelAdminGateway: (any ParcelAdminGateway)? = nil,
-        residentProfileGateway: (any ResidentProfileGateway)? = nil
+        residentProfileGateway: (any ResidentProfileGateway)? = nil,
+        objectPropertiesGateway: any ObjectPropertiesGateway = PendingBaseObjectPropertiesGateway(),
+        objectCommerceGateway: any ObjectCommerceGateway = PendingBaseObjectCommerceGateway(),
+        taskInventoryGateway: any TaskInventoryGateway = PendingBaseTaskInventoryGateway()
     ) {
         installDiagnosticsCrashHandlers()
         let sessionBox = SessionBox()
@@ -604,7 +618,11 @@ final class SessionBridge {
 
         let lifecycle = SessionLifecycleStore()
         let teleport = TeleportStore()
-        let commerce = CommerceInventoryStore()
+        let commerce = CommerceInventoryStore(
+            objectPropertiesGateway: objectPropertiesGateway,
+            objectCommerceGateway: objectCommerceGateway,
+            taskInventoryGateway: taskInventoryGateway
+        )
         let social = SocialChatStore()
         let camera = CameraDirectorStore()
 
@@ -2641,11 +2659,6 @@ final class SessionBridge {
                         name: name,
                         agentId: agentUuid,
                         endpointSecurityPolicy: gridPolicy
-                    )
-                    self.loadAssetBlacklistForSession(
-                        gridKey: grid.key,
-                        accountName: name,
-                        selfAvatarId: agentUuid
                     )
 
                     self.lifecycleStore.restoreNotificationsForAgent(agentId: result.agentId)
@@ -4752,29 +4765,6 @@ final class SessionBridge {
 
     // MARK: - AssetBlacklistPolicy (Temporary & Permanent Derender)
 
-    private func loadAssetBlacklistForSession(
-        gridKey: String,
-        accountName: String,
-        selfAvatarId: UUID?
-    ) {
-        let key = AssetBlacklistPolicy.persistenceKey(accountKey: "\(gridKey):\(accountName)")
-        assetBlacklistPersistenceKey = key
-        let raw = UserDefaults.standard.string(forKey: key)
-        let decoded = AssetBlacklistPolicy.decode(raw)
-        assetBlacklistStore.loadPermanent(
-            decoded,
-            clearTemporary: true,
-            selfAvatarId: selfAvatarId
-        )
-        assetBlacklistSnapshot = assetBlacklistStore.snapshot
-    }
-
-    private func persistPermanentAssetBlacklist() {
-        guard let key = assetBlacklistPersistenceKey else { return }
-        let encoded = AssetBlacklistPolicy.encode(assetBlacklistStore.snapshot.permanentEntries)
-        UserDefaults.standard.set(encoded, forKey: key)
-    }
-
     @discardableResult
     func derenderObject(
         localId: Int64,
@@ -4782,12 +4772,6 @@ final class SessionBridge {
         isAvatar: Bool,
         permanent: Bool
     ) -> Bool {
-        let selfAvatarId: UUID?
-        if case .connected(let connected) = lifecycleStore.state {
-            selfAvatarId = UUID(uuidString: connected.agentId)
-        } else {
-            selfAvatarId = nil
-        }
         let targetObj = session?.scene.snapshot().first { Int64($0.localId) == localId }
         guard let targetId = targetObj?.fullId.flatMap({ UUID(uuidString: "\($0)") }) else {
             return false
@@ -4799,36 +4783,23 @@ final class SessionBridge {
             regionName: regionName ?? "",
             timestampMs: Int64(Date().timeIntervalSince1970 * 1000)
         )
-        let changed: Bool
-        if permanent {
-            changed = assetBlacklistStore.addPermanent(entry, selfAvatarId: selfAvatarId)
-            if changed {
-                persistPermanentAssetBlacklist()
-            }
-        } else {
-            changed = assetBlacklistStore.addTemporary(entry, selfAvatarId: selfAvatarId)
-        }
-        assetBlacklistSnapshot = assetBlacklistStore.snapshot
-        return changed
+        // Delegates to the tracked social store: publishes the
+        // snapshot, persists permanent entries, and fires
+        // onLocalDerenderChanged for scene removal.
+        return socialChatStore.addAssetBlacklistEntry(
+            entry,
+            permanent: permanent
+        )
     }
 
     @discardableResult
     func restoreBlacklistedAsset(id: UUID) -> Bool {
-        let changed = assetBlacklistStore.remove(id)
-        if changed {
-            persistPermanentAssetBlacklist()
-            assetBlacklistSnapshot = assetBlacklistStore.snapshot
-        }
-        return changed
+        socialChatStore.removeAssetBlacklistEntry(id: id)
     }
 
     @discardableResult
     func clearTemporaryBlacklist() -> Bool {
-        let changed = assetBlacklistStore.clearTemporary()
-        if changed {
-            assetBlacklistSnapshot = assetBlacklistStore.snapshot
-        }
-        return changed
+        socialChatStore.clearTemporaryAssetBlacklist()
     }
 
     private func currentLifecycleSessionStatus() -> LifecycleSessionStatus {

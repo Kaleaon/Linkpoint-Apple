@@ -234,7 +234,7 @@ final class WorldToolsAndMuteListTests: XCTestCase {
 
         var rezzed = false
         var deleteCalled = false
-        store.onRezInventoryItem = { _, completion in
+        store.onRezInventoryItem = { _, _, completion in
             rezzed = true
             completion(nil)
         }
@@ -331,7 +331,7 @@ final class WorldToolsAndMuteListTests: XCTestCase {
 
         var rezzed = false
         var deletedLocalId: Int64?
-        store.onRezInventoryItem = { _, completion in
+        store.onRezInventoryItem = { _, _, completion in
             rezzed = true
             completion(nil)
         }
@@ -362,9 +362,10 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         await store.unpackBoxItemAsync(item: boxItem)
 
         XCTAssertEqual(deletedLocalId, 9002)
-        if case .done(let name, _, let copiedCount) = store.unpackProgress {
+        if case .done(let name, let summary) = store.unpackProgress {
             XCTAssertEqual(name, "Verified Outfit Box")
-            XCTAssertEqual(copiedCount, 1)
+            XCTAssertEqual(summary, SafeUnpackPolicy.verifiedSummary(
+                confirmed: 1, copied: 1, boxName: "Verified Outfit Box"))
         } else {
             XCTFail("Expected .done state when copy confirmed, got \(store.unpackProgress)")
         }
@@ -377,14 +378,16 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         let membership = GroupMembership(
             id: groupId,
             name: "Builders Guild",
-            title: "Officer",
-            powers: ParcelAdminGroupPowers.landChangeIdentity | ParcelAdminGroupPowers.landReturnGroupOwned
+            acceptNotices: true,
+            powers: ParcelGroupPowers.landChangeIdentity.rawValue
+                | ParcelGroupPowers.landReturnGroupOwned.rawValue
         )
         let adminGroup = membership.parcelAdminGroup
         XCTAssertEqual(adminGroup.id, groupId)
         XCTAssertEqual(
             adminGroup.powers,
-            ParcelAdminGroupPowers.landChangeIdentity | ParcelAdminGroupPowers.landReturnGroupOwned
+            ParcelGroupPowers.landChangeIdentity.rawValue
+                | ParcelGroupPowers.landReturnGroupOwned.rawValue
         )
     }
 
@@ -403,12 +406,12 @@ final class WorldToolsAndMuteListTests: XCTestCase {
             name: "Sandbox",
             descriptionText: "Old desc",
             ownerId: groupId,
-            isGroupOwned: true,
             groupId: groupId,
-            areaSqm: 1024,
-            primCount: 10,
-            maxPrims: 351,
+            isGroupOwned: true,
+            area: 1024,
             flags: 0,
+            maxPrims: 351,
+            totalPrims: 10,
             revision: 1
         )
         store.applyParcelInfo(snapshot)
@@ -416,7 +419,7 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         // Member ONLY has landChangeIdentity power — NOT manageAllowed/manageBanned or returnObjects.
         let identityOnlyGroup = ParcelAdminGroup(
             id: groupId,
-            powers: ParcelAdminGroupPowers.landChangeIdentity
+            powers: ParcelGroupPowers.landChangeIdentity.rawValue
         )
 
         var accessMutationCalled = false
@@ -476,12 +479,12 @@ final class WorldToolsAndMuteListTests: XCTestCase {
                     name: "Updated Sandbox",
                     descriptionText: "New desc",
                     ownerId: groupId,
-                    isGroupOwned: true,
                     groupId: groupId,
-                    areaSqm: 1024,
-                    primCount: 10,
-                    maxPrims: 351,
+                    isGroupOwned: true,
+                    area: 1024,
                     flags: 0,
+                    maxPrims: 351,
+                    totalPrims: 10,
                     revision: 2
                 )
                 store.applyParcelInfo(updated)
@@ -524,7 +527,7 @@ final class WorldToolsAndMuteListTests: XCTestCase {
     @MainActor
     func testSocialChatStoreMuteListAndAssetBlacklistLifecycle() async {
         let store = SocialChatStore()
-        store.bindSession(gridKey: "sl", name: "Test Resident", agentId: UUID())
+        store.bindSession(gridKey: "sl", name: "Test Resident", agentId: UUID().uuidString)
 
         // Capability disabled -> honest pending status and no mutation.
         store.applyMuteCapabilities(.none)

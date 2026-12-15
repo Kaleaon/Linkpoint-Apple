@@ -187,8 +187,8 @@ final class PolicyWiringIntegrationTests: XCTestCase {
         let avatarPos = SIMD3<Float>(128, 128, 22)
 
         state.applySitCamera(
-            eyeOffset: CameraVec3(0, -4, 1.5),
-            atOffset: CameraVec3(0, 0, 0.5),
+            eyeOffset: CameraVec3(x: 0, y: -4, z: 1.5),
+            atOffset: CameraVec3(x: 0, y: 0, z: 0.5),
             forceMouselook: false
         )
         XCTAssertNotNil(state.sitOverride)
@@ -202,7 +202,7 @@ final class PolicyWiringIntegrationTests: XCTestCase {
         XCTAssertEqual(sitPose.eye.x, 128, accuracy: 0.01)
         XCTAssertEqual(sitPose.eye.y, 124, accuracy: 0.01)
         XCTAssertEqual(sitPose.eye.z, 23.5, accuracy: 0.01)
-        XCTAssertEqual(sitPose.focus.z, 22.5, accuracy: 0.01)
+        XCTAssertEqual(sitPose.center.z, 22.5, accuracy: 0.01)
 
         // Deliberate orbit transition clears sit override and produces announcement.
         state.orbit(deltaYaw: 0.25, deltaPitch: 0)
@@ -277,3 +277,4 @@ final class PolicyWiringIntegrationTests: XCTestCase {
         ))
     }
 }
+

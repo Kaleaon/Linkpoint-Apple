@@ -68,6 +68,8 @@ final class SocialChatStore {
     private(set) var notifications: [NotificationRecord] = []
     private(set) var notificationDoNotDisturb: Bool = false
     var showingNotificationDrawer: Bool = false
+    private(set) var pendingSettingsScrollTarget = NotificationsConnectionSettingsPolicy.ScrollTargetRequest(key: nil)
+    private(set) var openSettingsRequestCount: Int = 0
     var pendingWebLinkModal: NotificationRecord?
     private(set) var pendingScriptPermissions: [ScriptPermissionPrompt] = []
     private(set) var groupUnreadCounts: [UUID: Int] = [:]
@@ -1024,6 +1026,31 @@ final class SocialChatStore {
         endpointSecurityPolicy = policy
     }
 
+    /// Executes the ordered Cycle 545 notification drawer gear shortcut
+    /// effects (`NotificationsConnectionSettingsPolicy.drawerGearEffects()`):
+    /// close the drawer, arm the one-shot scroll target for
+    /// `settings_notifications_panel`, and request opening Settings.
+    func handleNotificationDrawerSettingsShortcut() {
+        for effect in NotificationsConnectionSettingsPolicy.drawerGearEffects() {
+            switch effect {
+            case .closeDrawer:
+                showingNotificationDrawer = false
+            case .armScrollTarget:
+                pendingSettingsScrollTarget = NotificationsConnectionSettingsPolicy.ScrollTargetRequest(
+                    key: SettingsPanelKey.notifications.rawValue
+                )
+            case .requestSettings:
+                openSettingsRequestCount &+= 1
+            case .switchToMoreDestination:
+                break
+            }
+        }
+    }
+
+    func consumePendingSettingsScrollTarget() -> SettingsPanelKey? {
+        pendingSettingsScrollTarget.consume()
+    }
+
     func applyMutedResidents(_ entries: [MutedResidentEntry], loaded: Bool = true) {
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
         let records = entries.map { MutedResidentRecord(id: $0.id, name: $0.name, mutedAtMs: nowMs) }
@@ -1805,20 +1832,37 @@ final class SocialChatStore {
         return ok
     }
 
+    /// Publishes the store snapshot only when it changed, so
+    /// reload/reset with identical entries does not invalidate
+    /// views reading `assetBlacklistSnapshot` (cycle 616).
+    private func publishAssetBlacklistSnapshot() {
+        let next = assetBlacklistStore.snapshot
+        if next != assetBlacklistSnapshot {
+            assetBlacklistSnapshot = next
+        }
+    }
+
     /// Adds a temporary or permanent local asset derender entry to `AssetBlacklistStore`.
     @discardableResult
     func addAssetBlacklistEntry(_ entry: AssetBlacklistEntry, permanent: Bool) -> Bool {
+        let before = assetBlacklistStore.snapshot
         let added = permanent
             ? assetBlacklistStore.addPermanent(entry, selfAvatarId: signedInAgentId)
             : assetBlacklistStore.addTemporary(entry, selfAvatarId: signedInAgentId)
-        if added {
-            assetBlacklistSnapshot = assetBlacklistStore.snapshot
-            if permanent {
-                persistPermanentAssetBlacklist()
-            }
-            onLocalDerenderChanged?(assetBlacklistSnapshot)
+        // AssetBlacklistStore accepts an identical re-add
+        // idempotently (true, version unmoved); at this
+        // @Observable wrapper a duplicate is no change:
+        // report false and skip publish/persist/callback so
+        // snapshot readers are not invalidated (cycle 621).
+        guard added, assetBlacklistStore.snapshot != before else {
+            return false
         }
-        return added
+        publishAssetBlacklistSnapshot()
+        if permanent {
+            persistPermanentAssetBlacklist()
+        }
+        onLocalDerenderChanged?(assetBlacklistSnapshot)
+        return true
     }
 
     /// Restores a previously derendered asset from both temporary and permanent scopes.
@@ -1826,7 +1870,7 @@ final class SocialChatStore {
     func removeAssetBlacklistEntry(id: UUID) -> Bool {
         let removed = assetBlacklistStore.remove(id)
         if removed {
-            assetBlacklistSnapshot = assetBlacklistStore.snapshot
+            publishAssetBlacklistSnapshot()
             persistPermanentAssetBlacklist()
             onLocalDerenderChanged?(assetBlacklistSnapshot)
         }
@@ -1838,7 +1882,7 @@ final class SocialChatStore {
     func clearTemporaryAssetBlacklist() -> Bool {
         let cleared = assetBlacklistStore.clearTemporary()
         if cleared {
-            assetBlacklistSnapshot = assetBlacklistStore.snapshot
+            publishAssetBlacklistSnapshot()
             onLocalDerenderChanged?(assetBlacklistSnapshot)
         }
         return cleared
@@ -1863,7 +1907,7 @@ final class SocialChatStore {
             clearTemporary: true,
             selfAvatarId: signedInAgentId
         )
-        assetBlacklistSnapshot = assetBlacklistStore.snapshot
+        publishAssetBlacklistSnapshot()
         onLocalDerenderChanged?(assetBlacklistSnapshot)
     }
 
@@ -2188,7 +2232,7 @@ final class SocialChatStore {
         muteListStatusMessage = nil
         muteCapabilities = .none
         _ = assetBlacklistStore.clearTemporary()
-        assetBlacklistSnapshot = assetBlacklistStore.snapshot
+        publishAssetBlacklistSnapshot()
         assetBlacklistPersistenceKey = nil
         expireAndResetNotificationsOnLogout()
         chatReadCursors.reset()
