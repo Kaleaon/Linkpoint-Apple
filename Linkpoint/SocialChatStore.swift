@@ -1818,17 +1818,24 @@ final class SocialChatStore {
     /// Adds a temporary or permanent local asset derender entry to `AssetBlacklistStore`.
     @discardableResult
     func addAssetBlacklistEntry(_ entry: AssetBlacklistEntry, permanent: Bool) -> Bool {
+        let before = assetBlacklistStore.snapshot
         let added = permanent
             ? assetBlacklistStore.addPermanent(entry, selfAvatarId: signedInAgentId)
             : assetBlacklistStore.addTemporary(entry, selfAvatarId: signedInAgentId)
-        if added {
-            publishAssetBlacklistSnapshot()
-            if permanent {
-                persistPermanentAssetBlacklist()
-            }
-            onLocalDerenderChanged?(assetBlacklistSnapshot)
+        // AssetBlacklistStore accepts an identical re-add
+        // idempotently (true, version unmoved); at this
+        // @Observable wrapper a duplicate is no change:
+        // report false and skip publish/persist/callback so
+        // snapshot readers are not invalidated (cycle 621).
+        guard added, assetBlacklistStore.snapshot != before else {
+            return false
         }
-        return added
+        publishAssetBlacklistSnapshot()
+        if permanent {
+            persistPermanentAssetBlacklist()
+        }
+        onLocalDerenderChanged?(assetBlacklistSnapshot)
+        return true
     }
 
     /// Restores a previously derendered asset from both temporary and permanent scopes.
