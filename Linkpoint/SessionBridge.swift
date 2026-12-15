@@ -31,6 +31,9 @@ import UserNotifications
 #elseif canImport(AppKit)
     import AppKit
 #endif
+#if canImport(Network)
+    import Network
+#endif
 
 @MainActor
 final class SessionBridge {
@@ -216,6 +219,17 @@ final class SessionBridge {
     /// Wave 3: seed-capability gone supervisor and monotonic circuit ping tracker.
     private var seedGoneSupervisor = SeedGoneSupervisor()
     private var circuitPingTracker = MonotonicCircuitPingPolicy.PingScheduler(now: 0)
+    /// G-533-1: monotonic sit-latch, AgentPause parity, and handover coalescing executor.
+    private let sitPauseHandoverExecutor = SitLatchPauseHandoverExecutor(
+        clock: MachContinuousMillisecondClock()
+    )
+    private var pauseDebounceTask: Task<Void, Never>?
+    private var rebindProbeTask: Task<Void, Never>?
+    private var previousSitPauseConnectionState: SitLatchPauseHandoverPolicy.ConnectionState = .disconnected
+    #if canImport(Network)
+        private var networkPathMonitor: NWPathMonitor?
+        private let networkPathQueue = DispatchQueue(label: "app.linkpoint.viewer.network-path")
+    #endif
     #if canImport(UIKit)
         /// Single UIBackgroundTaskIdentifier owned by `backgroundController`.
         private var backgroundTaskID: UIBackgroundTaskIdentifier = .invalid
@@ -770,6 +784,8 @@ final class SessionBridge {
         // `connectedGamepads`, `gamepadLive`, and press-to-rebind
         // capture work immediately when Settings or World opens.
         renderingSettingsStore.hardwareInputAdapter.start()
+        wireSitPauseHandoverExecutor()
+        startNetworkPathMonitor()
     }
 
     private func wireStoreCallbacks() {
@@ -1627,7 +1643,10 @@ final class SessionBridge {
             self?.session?.releaseGrab(localId: Int64(localId), surface: nil)
         }
         commerceInventoryStore.onSitOnGround = { [weak self] in
-            self?.session?.sitOnGround()
+            guard let self, let session = self.session,
+                  self.currentSitPauseConnectionState() == .connected else { return }
+            session.sitOnGround()
+            self.sitPauseHandoverExecutor.sitOnGround()
         }
         commerceInventoryStore.onSitOnObject = { [weak self] objectId, localId in
             guard let session = self?.session else { return false }
@@ -1642,7 +1661,10 @@ final class SessionBridge {
             return true
         }
         commerceInventoryStore.onStandUp = { [weak self] in
-            self?.session?.standUp()
+            guard let self, let session = self.session,
+                  self.currentSitPauseConnectionState() == .connected else { return }
+            session.standUp()
+            self.sitPauseHandoverExecutor.standUp()
         }
         commerceInventoryStore.onQueueTeleportPrompt = { [weak self] dest in
             self?.teleportStore.queueTeleportPrompt(dest)
@@ -1900,25 +1922,6 @@ final class SessionBridge {
         renderingSettingsStore.onApplyQuickCameraPreset = { [weak self] preset in
             self?.cameraDirectorStore.applyCameraPreset(preset.rawValue) ?? false
         }
-        renderingSettingsStore.onSetCoreMovement = { [weak self] state in
-            guard let self,
-                  let session = self.session,
-                  self.lifecycleStore.hasLiveSession
-            else { return false }
-            let effectiveFast = state.fast || self.renderingSettingsStore.quickPrefsAlwaysRun
-            session.setMovement(
-                forward: Int32(state.forward),
-                strafe: Int32(state.strafe),
-                up: Int32(state.up),
-                yaw: state.yaw,
-                fly: state.fly,
-                fast: effectiveFast,
-                turn: Int32(state.turn),
-                mouselook: state.mouselook,
-                fromAutoPilot: state.fromAutoPilot
-            )
-            return true
-        }
         renderingSettingsStore.onApplyCoreAnimeshSettings = { [weak self] prefs in
             self?.session?.setAnimeshSettings(settings: prefs.toBase())
         }
@@ -1939,6 +1942,27 @@ final class SessionBridge {
             session.updateAgentLanguage { ok, _ in
                 completion(ok?.boolValue == true ? .pushed : .noCap)
             }
+        }
+        renderingSettingsStore.onDispatchCoreMovement = { [weak self] state in
+            guard let self, let session = self.session,
+                  self.currentSitPauseConnectionState() == .connected else {
+                return false
+            }
+            session.setMovement(
+                forward: Int32(state.forward),
+                strafe: Int32(state.strafe),
+                up: Int32(state.up),
+                yaw: state.yaw,
+                fly: state.fly,
+                fast: state.fast || self.renderingSettingsStore.quickPrefsAlwaysRun,
+                turn: Int32(state.turn),
+                mouselook: state.mouselook,
+                fromAutoPilot: state.fromAutoPilot
+            )
+            return true
+        }
+        renderingSettingsStore.onSetCoreAlwaysRun = { [weak self] enabled in
+            self?.session?.setAlwaysRun(enabled: enabled)
         }
     }
 
@@ -2562,6 +2586,7 @@ final class SessionBridge {
                     )
                     let agentUuid = UUID(uuidString: result.agentId)
                     self.renderingSettingsStore.bindSession(gridKey: grid.key, name: name)
+                    session.setAlwaysRun(enabled: self.renderingSettingsStore.quickPrefsAlwaysRun)
                     self.cameraDirectorStore.bindSession(gridKey: grid.key, name: name)
                     self.voiceStore.bindSession(gridKey: grid.key, name: name)
                     self.teleportStore.bindSession(
@@ -2655,6 +2680,12 @@ final class SessionBridge {
     func clearLiveSessionState(nextState: LoginState = .idle) {
         flowSubscriptions.cancelAll()
         stopVoiceSpatialTick()
+        pauseDebounceTask?.cancel()
+        pauseDebounceTask = nil
+        rebindProbeTask?.cancel()
+        rebindProbeTask = nil
+        sitPauseHandoverExecutor.teardown()
+        previousSitPauseConnectionState = .disconnected
         cancelIceRestartTasks()
         applyVoiceIntentTeardown(.explicitLogout)
         voiceCallKitCoordinator.clearForLogoutOrDisconnect()
@@ -3792,6 +3823,10 @@ final class SessionBridge {
             foregroundWatchdogTask?.cancel()
             foregroundWatchdogTask = nil
             lifecycleCoordinator.handleScenePhase(.background)
+            sitPauseHandoverExecutor.handleScenePhase(
+                .background,
+                connectionState: currentSitPauseConnectionState()
+            )
             if !hasActiveVoiceCall {
                 audioSessionCoordinator.endVoiceAudioSession()
             }
@@ -3805,6 +3840,10 @@ final class SessionBridge {
             voiceStore.applyVoiceScenePhase(.active)
             renderingSettingsStore.backgroundCacheEngine?.resume()
             let snapshot = backgroundController.consumeForegroundTransitionSnapshot()
+            sitPauseHandoverExecutor.handleScenePhase(
+                .active,
+                connectionState: currentSitPauseConnectionState()
+            )
             if case .connected(let connectedSession) = lifecycleStore.state {
                 evaluateForegroundSessionHealth(
                     connectedSession: connectedSession,
@@ -3831,6 +3870,10 @@ final class SessionBridge {
             stopVoiceSpatialTick()
             backgroundController.handleSceneActivityChanged(.inactive)
             lifecycleCoordinator.handleScenePhase(.inactive)
+            sitPauseHandoverExecutor.handleScenePhase(
+                .inactive,
+                connectionState: currentSitPauseConnectionState()
+            )
         @unknown default:
             stopVoiceSpatialTick()
             lifecycleCoordinator.handleScenePhase(AppLifecyclePhase(phase))
@@ -4186,6 +4229,148 @@ final class SessionBridge {
         case .connected, .idle, .failed, .needsMfa:
             return .disconnected
         }
+    }
+
+    private func mapSitPauseConnectionState(
+        _ raw: linkpoint_base.ConnectionState?
+    ) -> SitLatchPauseHandoverPolicy.ConnectionState {
+        guard let raw else { return .disconnected }
+        switch String(describing: raw).uppercased() {
+        case "CONNECTED": return .connected
+        case "RECONNECTING": return .reconnecting
+        case "DISCONNECTED": return .disconnected
+        case "LOGGING_OUT": return .loggingOut
+        default: return .other
+        }
+    }
+
+    private func currentSitPauseConnectionState() -> SitLatchPauseHandoverPolicy.ConnectionState {
+        if session != nil {
+            if let raw = latestCoreConnectionState {
+                return mapSitPauseConnectionState(raw)
+            }
+            if case .connected = lifecycleStore.state { return .connected }
+            if case .working = lifecycleStore.state { return .other }
+            return .disconnected
+        }
+        return .disconnected
+    }
+
+    private func wireSitPauseHandoverExecutor() {
+        sitPauseHandoverExecutor.onSendAgentUpdate = { [weak self] in
+            self?.session?.sendImmediateAgentUpdate()
+        }
+        sitPauseHandoverExecutor.onSitStateChanged = { [weak self] isSeated, isGroundSitting in
+            self?.renderingSettingsStore.applyOwnAvatarSitStatus(
+                isSeated: isSeated,
+                isGroundSitting: isGroundSitting
+            )
+        }
+        sitPauseHandoverExecutor.onArmPauseTimer = { [weak self] deadlineMs in
+            guard let self else { return }
+            self.pauseDebounceTask?.cancel()
+            let remainingMs = max(0, deadlineMs - self.sitPauseHandoverExecutor.nowMs())
+            let delayNs = UInt64(remainingMs) * 1_000_000
+            self.pauseDebounceTask = Task { @MainActor [weak self] in
+                if delayNs > 0 {
+                    try? await Task.sleep(nanoseconds: delayNs)
+                }
+                guard let self, !Task.isCancelled else { return }
+                self.pauseDebounceTask = nil
+                self.sitPauseHandoverExecutor.handlePauseTimerExpired(
+                    connectionState: self.currentSitPauseConnectionState()
+                )
+            }
+        }
+        sitPauseHandoverExecutor.onCancelPauseTimer = { [weak self] in
+            self?.pauseDebounceTask?.cancel()
+            self?.pauseDebounceTask = nil
+        }
+        sitPauseHandoverExecutor.onSendAgentPause = { [weak self] serial in
+            _ = self?.session?.sendAgentPause(serial: serial, onResult: nil)
+        }
+        sitPauseHandoverExecutor.onSendAgentResume = { [weak self] serial, confirm in
+            guard let self, let session = self.session else {
+                confirm(false)
+                return
+            }
+            _ = session.sendAgentResume(serial: serial) { ok in
+                let confirmed = ok.boolValue
+                Task { @MainActor in
+                    confirm(confirmed)
+                }
+            }
+        }
+        sitPauseHandoverExecutor.onRebindTransport = { [weak self] in
+            guard let self, let session = self.session else { return }
+            self.rebindProbeTask?.cancel()
+            let probeMs = SitLatchPauseHandoverPolicy.reconnectProbeMs
+            self.rebindProbeTask = Task { @MainActor [weak self] in
+                let answered: Bool
+                do {
+                    let result = try await session.rebindTransport(probeTimeoutMs: probeMs)
+                    answered = result.boolValue
+                } catch {
+                    answered = false
+                }
+                guard let self, !Task.isCancelled, self.session === session else { return }
+                let state = self.currentSitPauseConnectionState()
+                if answered && state == .connected {
+                    self.sitPauseHandoverExecutor.handleTransportRebound(connectionState: state)
+                }
+                self.sitPauseHandoverExecutor.handleProbeFinished(
+                    answeredOnCurrentSocket: answered,
+                    connectionState: state
+                )
+            }
+        }
+        sitPauseHandoverExecutor.onBreakProbeWait = { [weak self] in
+            self?.session?.breakRebindProbeWait()
+        }
+        sitPauseHandoverExecutor.onEnterReconnecting = { [weak self] in
+            self?.session?.enterReconnectingState()
+        }
+        sitPauseHandoverExecutor.onRestoredConnected = { [weak self] in
+            self?.session?.restoreConnectedState()
+        }
+        sitPauseHandoverExecutor.onEscalateFullReconnect = { [weak self] in
+            guard let self else { return }
+            if case .connected(let connectedSession) = self.lifecycleStore.state {
+                self.transitionToRecoverableDisconnected(
+                    connectedSession: connectedSession,
+                    reasonKey: BackgroundGraceReconnectPolicy.disconnectedNoResponseKey
+                )
+            }
+        }
+    }
+
+    private func startNetworkPathMonitor() {
+        #if canImport(Network)
+            let monitor = NWPathMonitor()
+            monitor.pathUpdateHandler = { [weak self] path in
+                let online = path.status == .satisfied
+                let interfaceID: String?
+                if let iface = path.availableInterfaces.first(where: { path.usesInterfaceType($0.type) })
+                    ?? path.availableInterfaces.first {
+                    interfaceID = "\(iface.type)-\(iface.name)"
+                } else {
+                    interfaceID = nil
+                }
+                let snapshot = NetworkHandoverRecoveryPolicy.PathSnapshot(
+                    interfaceID: interfaceID,
+                    online: online
+                )
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.sitPauseHandoverExecutor.handleNetworkPathSnapshot(
+                        snapshot,
+                        connectionState: self.currentSitPauseConnectionState()
+                    )
+                }
+            }
+            monitor.start(queue: networkPathQueue)
+            networkPathMonitor = monitor
+        #endif
     }
 
     private func beginBackgroundGraceTask() -> Bool {
@@ -4681,6 +4866,12 @@ final class SessionBridge {
     ) {
         foregroundWatchdogTask?.cancel()
         foregroundWatchdogTask = nil
+        pauseDebounceTask?.cancel()
+        pauseDebounceTask = nil
+        rebindProbeTask?.cancel()
+        rebindProbeTask = nil
+        sitPauseHandoverExecutor.teardown()
+        previousSitPauseConnectionState = .disconnected
         commerceInventoryStore.cancelAppearanceSyncForLifecycleBoundary()
         commerceInventoryStore.cancelInFlightInventoryOperationsForLifecycleBoundary()
         renderingSettingsStore.handleHoverSyncDisconnectOrBackground()
@@ -4863,8 +5054,16 @@ final class SessionBridge {
         ) { [weak self] connectionState in
             guard let self, self.session === session else { return }
             self.latestCoreConnectionState = connectionState
+            let mapped = self.mapSitPauseConnectionState(connectionState)
+            let previous = self.previousSitPauseConnectionState
+            self.previousSitPauseConnectionState = mapped
+            if previous == .reconnecting && mapped == .connected {
+                self.sitPauseHandoverExecutor.handleReconnectedToConnected()
+            }
             if connectionState == linkpoint_base.ConnectionState.disconnected {
                 self.lifecycleStore.resetNotificationPresentation()
+                self.renderingSettingsStore.resetMovementWireState()
+                self.sitPauseHandoverExecutor.teardown()
                 if case .connected(let connectedSession) = self.lifecycleStore.state {
                     self.transitionToRecoverableDisconnected(
                         connectedSession: connectedSession,
@@ -4872,6 +5071,20 @@ final class SessionBridge {
                     )
                 }
             }
+        }
+
+        // 0b. Own-avatar sit/ground-sit status StateFlow (G-533-1 sit-latch reconciliation)
+        FlowBridge.collectStateFlow(
+            session.ownAvatarSitStatus,
+            as: linkpoint_base.OwnAvatarSitStatus.self,
+            in: flowSubscriptions
+        ) { [weak self] status in
+            guard let self, self.session === session, let status else { return }
+            self.sitPauseHandoverExecutor.reconcileOwnAvatar(
+                simSeated: status.isSeated,
+                simGroundSitting: status.isGroundSitting,
+                parented: status.parented
+            )
         }
 
         // 1. VoiceController.events (SharedFlow, replay = 0) — subscribed first
@@ -5024,6 +5237,9 @@ final class SessionBridge {
             if let region {
                 let handle = region.handle
                 if let previous = self.lastObservedRegionHandle, previous != handle {
+                    self.sitPauseHandoverExecutor.handleNewRegionCircuit(
+                        connectionState: self.currentSitPauseConnectionState()
+                    )
                     self.renderingSettingsStore.clearSceneStore()
                     self.lastIngestedSceneVersion = -1
                     self.lastIngestedSceneLocalIds.removeAll()
