@@ -97,10 +97,8 @@ enum OfflinePresenceOrderingPolicy {
     /// Configuring presence before connect does not take
     /// effect (Android reset semantics); it is retained as
     /// pending instead of silently dropped.
-    static func apply(
-        _ config: Config,
-        to state: inout State
-    ) -> ApplyOutcome {
+    static func apply(_ config: Config, to state: inout State)
+        -> ApplyOutcome {
         guard state.phase == .connected else {
             state.pendingReapply = config
             return .deferredUntilAfterConnect

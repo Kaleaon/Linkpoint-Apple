@@ -12,6 +12,7 @@ import SwiftUI
 struct MessagesView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(\.locale) private var locale
 
     @State private var openPartnerId: UUID?
     @State private var openPartnerName = ""
@@ -46,7 +47,7 @@ struct MessagesView: View {
             } else {
                 NavigationStack {
                     messagesContent
-                        .navigationTitle("Messages")
+                        .navigationTitle(AppLocalization.string(.chatMessagesTitle, locale: locale))
                         .navigationBarTitleDisplayMode(.inline)
                 }
             }
@@ -149,6 +150,7 @@ struct MessagesView: View {
 
 private struct ImConversationListView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(\.locale) private var locale
     let threads: [ImConversationSummary]
     let detachedPartners: Set<UUID>
     let onOpen: (ImConversationSummary) -> Void
@@ -157,7 +159,7 @@ private struct ImConversationListView: View {
     var body: some View {
         List {
             if threads.isEmpty {
-                Text("No instant messages yet. Pick a resident in People to start a 1:1 conversation.")
+                Text(AppLocalization.string(.chatMessagesEmptyList, locale: locale))
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(threads) { thread in
@@ -183,7 +185,9 @@ private struct ImConversationListView: View {
                                                 .linkpointFont(.caption2)
                                                 .fontWeight(.bold)
                                                 .foregroundStyle(Color.accentColor)
-                                                .accessibilityLabel("Mentioned you")
+                                                .accessibilityLabel(
+                                                    AppLocalization.string(.chatMentionBadgeA11y, locale: locale)
+                                                )
                                         }
                                     }
                                     if let typing = socialChatStore.typingIndicatorText(for: thread.id, partnerName: thread.partnerName) {
@@ -193,20 +197,32 @@ private struct ImConversationListView: View {
                                             .foregroundStyle(Color.accentColor)
                                             .lineLimit(1)
                                     } else if let last = thread.lastEntry {
-                                        Text("\(last.outgoing ? "You" : last.fromName): \(last.text)")
-                                            .linkpointFont(.subheadline)
-                                            .foregroundStyle(.secondary)
-                                            .lineLimit(1)
-                                            .truncationMode(.tail)
+                                        let senderLabel = last.outgoing
+                                            ? AppLocalization.string(.chatMessagesYouPrefix, locale: locale)
+                                            : last.fromName
+                                        Text(
+                                            AppLocalization.string(
+                                                .chatMessagesPreviewRow,
+                                                locale: locale,
+                                                placeholders: [
+                                                    "name": senderLabel,
+                                                    "message": last.text,
+                                                ]
+                                            )
+                                        )
+                                        .linkpointFont(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .truncationMode(.tail)
                                     } else {
-                                        Text("Tap to send a message")
+                                        Text(AppLocalization.string(.chatMessagesTapToSend, locale: locale))
                                             .linkpointFont(.subheadline)
                                             .foregroundStyle(.secondary)
                                     }
                                 }
                                 Spacer()
                                 if isDetached {
-                                    Text("Detached")
+                                    Text(AppLocalization.string(.chatMessagesDetached, locale: locale))
                                         .linkpointFont(.caption)
                                         .fontWeight(.semibold)
                                         .padding(.horizontal, 6)
@@ -228,7 +244,13 @@ private struct ImConversationListView: View {
                                 .frame(minWidth: 44, minHeight: 44)
                         }
                         .buttonStyle(.borderless)
-                        .accessibilityLabel("Open profile for \(thread.partnerName)")
+                        .accessibilityLabel(
+                            AppLocalization.string(
+                                .chatSenderOpenProfileA11y,
+                                locale: locale,
+                                placeholders: ["name": thread.partnerName]
+                            )
+                        )
                     }
                 }
             }
@@ -244,6 +266,7 @@ private struct ImConversationListView: View {
 private struct ImThreadDetailView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(\.locale) private var locale
     let partnerId: UUID
     let partnerName: String
     let isDetached: Bool
@@ -262,7 +285,7 @@ private struct ImThreadDetailView: View {
                     Image(systemName: "chevron.backward")
                         .frame(minWidth: 48, minHeight: 48)
                 }
-                .accessibilityLabel("Back to messages")
+                .accessibilityLabel(AppLocalization.string(.chatMessagesBackA11y, locale: locale))
 
                 Button {
                     onOpenProfile(partnerId, partnerName)
@@ -272,21 +295,35 @@ private struct ImThreadDetailView: View {
                             .linkpointFont(.headline)
                             .lineLimit(1)
                             .truncationMode(.tail)
-                        Text(isDetached ? "Detached in sheet" : "Tap name for profile")
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
+                        Text(
+                            AppLocalization.string(
+                                isDetached ? .chatMessagesDetachedInSheet : .chatMessagesTapNameForProfile,
+                                locale: locale
+                            )
+                        )
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
                     }
                     .frame(minHeight: 44, alignment: .leading)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("im_header_profile_button")
-                .accessibilityLabel("Open profile for \(partnerName)")
+                .accessibilityLabel(
+                    AppLocalization.string(
+                        .chatSenderOpenProfileA11y,
+                        locale: locale,
+                        placeholders: ["name": partnerName]
+                    )
+                )
 
                 Spacer()
 
                 Button(action: onDetach) {
-                    Label("Detach", systemImage: "rectangle.portrait.and.arrow.right")
-                        .labelStyle(.titleAndIcon)
+                    Label(
+                        AppLocalization.string(.chatMessagesDetach, locale: locale),
+                        systemImage: "rectangle.portrait.and.arrow.right"
+                    )
+                    .labelStyle(.titleAndIcon)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
@@ -300,7 +337,11 @@ private struct ImThreadDetailView: View {
 
             ChatTranscriptView(
                 lines: lines,
-                emptyMessage: "No messages with \(partnerName) in this session yet.",
+                emptyMessage: AppLocalization.string(
+                    .chatMessagesEmptyThread,
+                    locale: locale,
+                    placeholders: ["name": partnerName]
+                ),
                 fallbackSenderName: partnerName,
                 onOpenProfile: { line in openSenderProfile(for: line) }
             )
@@ -325,7 +366,11 @@ private struct ImThreadDetailView: View {
             Divider()
 
             ChatMessageComposerView(
-                hint: "Message \(partnerName)",
+                hint: AppLocalization.string(
+                    .chatMessagesComposerPlaceholder,
+                    locale: locale,
+                    placeholders: ["name": partnerName]
+                ),
                 mentionCandidatesProvider: { draft in
                     guard let prefix = MentionCompletion.trailingMentionPrefix(in: draft) else {
                         return []

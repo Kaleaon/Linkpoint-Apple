@@ -48,6 +48,16 @@ final class SocialChatStore {
     /// directory search verbs (U-67).
     let supportsDirectoryParcelTeleport = false
 
+    // MARK: - Slice 3: Server Mute List & Local Asset Blacklist
+
+    private(set) var muteList: [MuteEntry] = []
+    private(set) var muteListLoading: Bool = false
+    private(set) var muteListStatusMessage: String?
+    private(set) var muteCapabilities: LinkpointBaseCapabilities = .none
+    @ObservationIgnored let assetBlacklistStore = AssetBlacklistStore()
+    private(set) var assetBlacklistSnapshot: AssetBlacklistSnapshot = .empty
+    @ObservationIgnored private var assetBlacklistPersistenceKey: String?
+
     private(set) var chatUnreadCounts: ChatUnreadCounts485 = ChatUnreadCounts485()
     @ObservationIgnored private var chatReadCursors = ChatReadCursorState()
 
@@ -133,6 +143,11 @@ final class SocialChatStore {
     @ObservationIgnored var onRunAutomationScriptText: ((String, @escaping (MacroRunSummary) -> Void) -> Void)?
     @ObservationIgnored var onRunConsoleCommand: ((String, @escaping (MacroRunSummary) -> Void) -> Void)?
     @ObservationIgnored var onRegisteredMacroCallbacks: (() -> [MacroCallbackSummary])?
+    // Slice 3: Server Mute List & Local Asset Blacklist callbacks (wired by SessionBridge)
+    @ObservationIgnored var onRequestMuteList: (() async -> [MuteEntry]?)?
+    @ObservationIgnored var onAddMuteEntry: ((MuteEntry) async -> Bool)?
+    @ObservationIgnored var onRemoveMuteEntry: ((MuteEntry) async -> Bool)?
+    @ObservationIgnored var onLocalDerenderChanged: ((AssetBlacklistSnapshot) -> Void)?
     #if canImport(UIKit)
         @ObservationIgnored var onApplyOmnifilterSettings: ((OmnifilterPreferences) -> Void)?
         @ObservationIgnored var onApplyCmdLineSettings: ((CmdLinePreferences) -> Void)?
@@ -196,6 +211,7 @@ final class SocialChatStore {
         omnifilterAccount = (gridKey: gridKey, name: name)
         cmdLineAccount = (gridKey: gridKey, name: name)
         textModeAccount = (gridKey: gridKey, name: name)
+        loadAssetBlacklistForAccount(gridKey: gridKey, accountName: name)
 
         #if canImport(UIKit)
             macroPreferences = MacroPreferences.load(gridKey: gridKey, name: name)
@@ -1704,6 +1720,159 @@ final class SocialChatStore {
         )
     }
 
+    // MARK: - Slice 3: Server Mute List & Local Asset Blacklist
+
+    /// Updates runtime capability flags probed on `linkpoint_base` (Slice 3).
+    func applyMuteCapabilities(_ capabilities: LinkpointBaseCapabilities) {
+        muteCapabilities = capabilities
+    }
+
+    /// Replaces the in-memory server mute list from a `linkpoint_base` emission.
+    func applyMuteList(_ entries: [MuteEntry]) {
+        muteList = MuteListPolicy.deduplicated(entries)
+    }
+
+    /// Fetches the server-synced mute list when `muteCapabilities.muteListSync` is available.
+    func refreshMuteList() async {
+        guard hasActiveSession else {
+            muteListStatusMessage = "Not connected to Second Life."
+            return
+        }
+        guard muteCapabilities.muteListSync, let handler = onRequestMuteList else {
+            muteListStatusMessage = "Server mute-list sync is not available in this build yet."
+            return
+        }
+        muteListLoading = true
+        let fetched = await handler()
+        muteListLoading = false
+        if let fetched {
+            muteList = MuteListPolicy.deduplicated(fetched)
+            muteListStatusMessage = "Synced \(muteList.count) muted \(muteList.count == 1 ? "entry" : "entries")."
+        } else {
+            muteListStatusMessage = "Could not fetch mute list from simulator."
+        }
+    }
+
+    /// Adds a resident, object, group, or name entry to the server mute list.
+    @discardableResult
+    func addMuteEntry(id: UUID, name: String, type: MuteEntryType, flags: Int = 0) async -> Bool {
+        guard hasActiveSession else {
+            muteListStatusMessage = "Not connected to Second Life."
+            return false
+        }
+        guard MuteListPolicy.isValidEntry(
+            id: id,
+            name: name,
+            type: type,
+            selfAgentId: signedInAgentId
+        ) else {
+            muteListStatusMessage = "Enter a valid resident, object, or name to mute."
+            return false
+        }
+        guard muteCapabilities.muteListSync, let handler = onAddMuteEntry else {
+            muteListStatusMessage = "Adding muted entries is not available in this build yet."
+            return false
+        }
+        let entry = MuteEntry(id: id, name: name, type: type, flags: flags)
+        let ok = await handler(entry)
+        if ok {
+            muteList = MuteListPolicy.deduplicated(muteList + [entry])
+            muteListStatusMessage = "Muted \(entry.displayName)."
+        } else {
+            muteListStatusMessage = "Could not mute \(entry.displayName)."
+        }
+        return ok
+    }
+
+    /// Removes an entry from the server mute list.
+    @discardableResult
+    func removeMuteEntry(_ entry: MuteEntry) async -> Bool {
+        guard hasActiveSession else {
+            muteListStatusMessage = "Not connected to Second Life."
+            return false
+        }
+        guard muteCapabilities.muteListSync, let handler = onRemoveMuteEntry else {
+            muteListStatusMessage = "Removing muted entries is not available in this build yet."
+            return false
+        }
+        let ok = await handler(entry)
+        if ok {
+            muteList.removeAll { $0.id == entry.id && $0.type == entry.type && $0.name == entry.name }
+            muteListStatusMessage = "Unmuted \(entry.displayName)."
+        } else {
+            muteListStatusMessage = "Could not unmute \(entry.displayName)."
+        }
+        return ok
+    }
+
+    /// Adds a temporary or permanent local asset derender entry to `AssetBlacklistStore`.
+    @discardableResult
+    func addAssetBlacklistEntry(_ entry: AssetBlacklistEntry, permanent: Bool) -> Bool {
+        let added = permanent
+            ? assetBlacklistStore.addPermanent(entry, selfAvatarId: signedInAgentId)
+            : assetBlacklistStore.addTemporary(entry, selfAvatarId: signedInAgentId)
+        if added {
+            assetBlacklistSnapshot = assetBlacklistStore.snapshot
+            if permanent {
+                persistPermanentAssetBlacklist()
+            }
+            onLocalDerenderChanged?(assetBlacklistSnapshot)
+        }
+        return added
+    }
+
+    /// Restores a previously derendered asset from both temporary and permanent scopes.
+    @discardableResult
+    func removeAssetBlacklistEntry(id: UUID) -> Bool {
+        let removed = assetBlacklistStore.remove(id)
+        if removed {
+            assetBlacklistSnapshot = assetBlacklistStore.snapshot
+            persistPermanentAssetBlacklist()
+            onLocalDerenderChanged?(assetBlacklistSnapshot)
+        }
+        return removed
+    }
+
+    /// Clears all session-temporary local derender entries (e.g. region change or user tap).
+    @discardableResult
+    func clearTemporaryAssetBlacklist() -> Bool {
+        let cleared = assetBlacklistStore.clearTemporary()
+        if cleared {
+            assetBlacklistSnapshot = assetBlacklistStore.snapshot
+            onLocalDerenderChanged?(assetBlacklistSnapshot)
+        }
+        return cleared
+    }
+
+    /// Clears temporary derender entries when moving to a new region.
+    func handleRegionChangedForBlacklist() {
+        _ = clearTemporaryAssetBlacklist()
+    }
+
+    private func loadAssetBlacklistForAccount(gridKey: String, accountName: String) {
+        let key = AssetBlacklistPolicy.persistenceKey(accountKey: "\(gridKey):\(accountName)")
+        assetBlacklistPersistenceKey = key
+        let storedEntries: [AssetBlacklistEntry]
+        if let raw = UserDefaults.standard.string(forKey: key) {
+            storedEntries = AssetBlacklistPolicy.decode(raw)
+        } else {
+            storedEntries = []
+        }
+        assetBlacklistStore.loadPermanent(
+            storedEntries,
+            clearTemporary: true,
+            selfAvatarId: signedInAgentId
+        )
+        assetBlacklistSnapshot = assetBlacklistStore.snapshot
+        onLocalDerenderChanged?(assetBlacklistSnapshot)
+    }
+
+    private func persistPermanentAssetBlacklist() {
+        guard let key = assetBlacklistPersistenceKey else { return }
+        let encoded = AssetBlacklistPolicy.encode(assetBlacklistStore.snapshot.permanentEntries)
+        UserDefaults.standard.set(encoded, forKey: key)
+    }
+
     // MARK: - Unified Social Actions Gateway
 
     var isSessionConnected: Bool { hasActiveSession }
@@ -2014,6 +2183,13 @@ final class SocialChatStore {
         lastSocialActionMessage = nil
         signedInAgentId = nil
         signedInDisplayName = nil
+        muteList = []
+        muteListLoading = false
+        muteListStatusMessage = nil
+        muteCapabilities = .none
+        _ = assetBlacklistStore.clearTemporary()
+        assetBlacklistSnapshot = assetBlacklistStore.snapshot
+        assetBlacklistPersistenceKey = nil
         expireAndResetNotificationsOnLogout()
         chatReadCursors.reset()
         chatUnreadCounts = ChatUnreadCounts485()

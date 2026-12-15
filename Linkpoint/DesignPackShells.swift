@@ -660,7 +660,9 @@ struct DesignPackPresenceChip: View {
                 )
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LinkpointFocusableButtonStyle(
+            cornerRadius: DesignPackPresenceChipStyle.cornerRadius(for: chrome)
+        ))
         .accessibilityIdentifier("account_hub_presence_\(status.rawValue)")
     }
 }
@@ -686,6 +688,7 @@ struct DesignPackPresenceChip: View {
 /// `PresenceSettingsDialog` have no iOS equivalent yet (D353-4).
 struct DesignPackHeaderActions: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
     @Environment(\.linkpointDifferentiateWithoutColor) private var differentiateWithoutColor
     @Environment(\.scenePhase) private var scenePhase
 
@@ -748,7 +751,7 @@ struct DesignPackHeaderActions: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("topbar_balance_pill")
-            .accessibilityLabel("Refresh L$ balance and view payments")
+            .accessibilityLabel(AppLocalization.string(.chromeTopbarBalanceA11y, locale: locale))
 
             // Anchor 2: Theme & Layout selector.
             Button(action: onOpenAppearance) {
@@ -759,7 +762,7 @@ struct DesignPackHeaderActions: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("topbar_appearance_button")
-            .accessibilityLabel("Theme and layout")
+            .accessibilityLabel(AppLocalization.string(.chromeTopbarAppearanceA11y, locale: locale))
 
             if voicePlan.placement == .overflowMenuItem {
                 Menu {
@@ -780,7 +783,7 @@ struct DesignPackHeaderActions: View {
                         .contentShape(Rectangle())
                 }
                 .accessibilityIdentifier("topbar_overflow_menu_button")
-                .accessibilityLabel("More header actions")
+                .accessibilityLabel(AppLocalization.string(.chromeTopbarMoreActionsA11y, locale: locale))
             }
 
             // Anchor 3: unified Account Hub — avatar icon + shape-encoded
@@ -818,7 +821,13 @@ struct DesignPackHeaderActions: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("topbar_account_hub_button")
-            .accessibilityLabel("Account menu (\(presenceStatus.label))")
+            .accessibilityLabel(
+                AppLocalization.string(
+                    .chromeTopbarAccountMenuA11y,
+                    locale: locale,
+                    placeholders: ["status": presenceStatus.label]
+                )
+            )
         }
         .onChange(of: voiceHostPresent) { _, present in
             if !SplitCockpitHeaderPolicy.voiceSheetStaysOpen(
@@ -1279,19 +1288,19 @@ struct PipBoyConsoleShellView<Content: View>: View {
                         .frame(maxWidth: .infinity, minHeight: PipBoyShellStyle.tabMinHeight, alignment: .leading)
                         .padding(.horizontal, PipBoyShellStyle.tabHorizontalPadding)
                         .padding(.vertical, PipBoyShellStyle.tabVerticalPadding)
+                        .background(active
+                            ? scheme.primaryContainer.color.opacity(PipBoyShellStyle.activeBackgroundAlpha)
+                            : .clear)
+                        .clipShape(RoundedRectangle(cornerRadius: PipBoyShellStyle.tabCornerRadius))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: PipBoyShellStyle.tabCornerRadius)
+                                .stroke(
+                                    active ? scheme.primary.color : scheme.outlineVariant.color.opacity(PipBoyShellStyle.inactiveBorderAlpha),
+                                    lineWidth: active ? PipBoyShellStyle.activeBorderWidth : PipBoyShellStyle.inactiveBorderWidth
+                                )
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .background(active
-                        ? scheme.primaryContainer.color.opacity(PipBoyShellStyle.activeBackgroundAlpha)
-                        : .clear)
-                    .clipShape(RoundedRectangle(cornerRadius: PipBoyShellStyle.tabCornerRadius))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: PipBoyShellStyle.tabCornerRadius)
-                            .stroke(
-                                active ? scheme.primary.color : scheme.outlineVariant.color.opacity(PipBoyShellStyle.inactiveBorderAlpha),
-                                lineWidth: active ? PipBoyShellStyle.activeBorderWidth : PipBoyShellStyle.inactiveBorderWidth
-                            )
-                    }
+                    .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: PipBoyShellStyle.tabCornerRadius))
                     .accessibilityIdentifier(tab.identifier)
                 }
                 Spacer()
@@ -1361,7 +1370,7 @@ struct PipBoyConsoleShellView<Content: View>: View {
                                             }
                                         }
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(LinkpointFocusableButtonStyle(shape: Rectangle()))
                                 .accessibilityIdentifier(tab.identifier)
                             }
                         }
@@ -1493,19 +1502,19 @@ struct StargateCommandShellView<Content: View>: View {
                             .frame(maxWidth: .infinity, minHeight: StargateShellStyle.tabMinHeight)
                             .padding(.vertical, 6)
                             .padding(.horizontal, 4)
+                            .background(active
+                                ? scheme.primaryContainer.color.opacity(StargateShellStyle.activeBackgroundAlpha)
+                                : scheme.surfaceContainer.color)
+                            .clipShape(RoundedRectangle(cornerRadius: StargateShellStyle.tabCornerRadius))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: StargateShellStyle.tabCornerRadius)
+                                    .stroke(
+                                        active ? scheme.primary.color : scheme.outlineVariant.color.opacity(StargateShellStyle.inactiveBorderAlpha),
+                                        lineWidth: active ? StargateShellStyle.activeBorderWidth : StargateShellStyle.inactiveBorderWidth
+                                    )
+                            }
                         }
-                        .buttonStyle(.plain)
-                        .background(active
-                            ? scheme.primaryContainer.color.opacity(StargateShellStyle.activeBackgroundAlpha)
-                            : scheme.surfaceContainer.color)
-                        .clipShape(RoundedRectangle(cornerRadius: StargateShellStyle.tabCornerRadius))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: StargateShellStyle.tabCornerRadius)
-                                .stroke(
-                                    active ? scheme.primary.color : scheme.outlineVariant.color.opacity(StargateShellStyle.inactiveBorderAlpha),
-                                    lineWidth: active ? StargateShellStyle.activeBorderWidth : StargateShellStyle.inactiveBorderWidth
-                                )
-                        }
+                        .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: StargateShellStyle.tabCornerRadius))
                         .accessibilityIdentifier(tab.identifier)
                     }
                     Spacer()
@@ -1589,19 +1598,19 @@ struct StargateCommandShellView<Content: View>: View {
                                     .frame(maxWidth: .infinity, minHeight: StargateShellStyle.dockTabMinHeight)
                                     .padding(.vertical, 6)
                                     .padding(.horizontal, 2)
+                                    .background(active
+                                        ? scheme.primaryContainer.color.opacity(StargateShellStyle.dockActiveBackgroundAlpha)
+                                        : .clear)
+                                    .clipShape(RoundedRectangle(cornerRadius: StargateShellStyle.dockTabCornerRadius))
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: StargateShellStyle.dockTabCornerRadius)
+                                            .stroke(
+                                                active ? scheme.primary.color : scheme.outlineVariant.color.opacity(StargateShellStyle.dockInactiveBorderAlpha),
+                                                lineWidth: active ? StargateShellStyle.dockActiveBorderWidth : StargateShellStyle.dockInactiveBorderWidth
+                                            )
+                                    }
                                 }
-                                .buttonStyle(.plain)
-                                .background(active
-                                    ? scheme.primaryContainer.color.opacity(StargateShellStyle.dockActiveBackgroundAlpha)
-                                    : .clear)
-                                .clipShape(RoundedRectangle(cornerRadius: StargateShellStyle.dockTabCornerRadius))
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: StargateShellStyle.dockTabCornerRadius)
-                                        .stroke(
-                                            active ? scheme.primary.color : scheme.outlineVariant.color.opacity(StargateShellStyle.dockInactiveBorderAlpha),
-                                            lineWidth: active ? StargateShellStyle.dockActiveBorderWidth : StargateShellStyle.dockInactiveBorderWidth
-                                        )
-                                }
+                                .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: StargateShellStyle.dockTabCornerRadius))
                                 .accessibilityIdentifier(tab.identifier)
                             }
                         }
@@ -1721,12 +1730,12 @@ struct LiquidGlassShellView<Content: View>: View {
                                 .frame(maxWidth: .infinity, minHeight: LiquidGlassShellStyle.pillMinHeight)
                                 .padding(.vertical, LiquidGlassShellStyle.pillVerticalPadding)
                                 .padding(.horizontal, LiquidGlassShellStyle.pillHorizontalPadding)
+                                .background(active
+                                    ? scheme.primaryContainer.color.opacity(LiquidGlassShellStyle.pillActiveBackgroundAlpha)
+                                    : .clear)
+                                .clipShape(RoundedRectangle(cornerRadius: LiquidGlassShellStyle.pillCornerRadius))
                             }
-                            .buttonStyle(.plain)
-                            .background(active
-                                ? scheme.primaryContainer.color.opacity(LiquidGlassShellStyle.pillActiveBackgroundAlpha)
-                                : .clear)
-                            .clipShape(RoundedRectangle(cornerRadius: LiquidGlassShellStyle.pillCornerRadius))
+                            .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: LiquidGlassShellStyle.pillCornerRadius))
                             .accessibilityIdentifier(tab.identifier)
                         }
                     }
@@ -1801,12 +1810,12 @@ struct LiquidGlassShellView<Content: View>: View {
                                 .frame(maxWidth: .infinity, minHeight: LiquidGlassShellStyle.dockPillMinHeight)
                                 .padding(.vertical, 6)
                                 .padding(.horizontal, 2)
+                                .background(active
+                                    ? scheme.primaryContainer.color.opacity(LiquidGlassShellStyle.pillActiveBackgroundAlpha)
+                                    : .clear)
+                                .clipShape(RoundedRectangle(cornerRadius: LiquidGlassShellStyle.dockPillCornerRadius))
                             }
-                            .buttonStyle(.plain)
-                            .background(active
-                                ? scheme.primaryContainer.color.opacity(LiquidGlassShellStyle.pillActiveBackgroundAlpha)
-                                : .clear)
-                            .clipShape(RoundedRectangle(cornerRadius: LiquidGlassShellStyle.dockPillCornerRadius))
+                            .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: LiquidGlassShellStyle.dockPillCornerRadius))
                             .accessibilityIdentifier(tab.identifier)
                         }
                     }
@@ -1869,7 +1878,7 @@ struct M3ExpressiveShellView<Content: View>: View {
             .padding(.vertical, 6)
             .padding(.horizontal, 8)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: 12))
         .accessibilityIdentifier(tab.identifier)
     }
 
@@ -1896,7 +1905,7 @@ struct M3ExpressiveShellView<Content: View>: View {
             .padding(.vertical, 6)
             .padding(.horizontal, 2)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: 12))
         .accessibilityIdentifier(tab.identifier)
     }
 
@@ -2026,7 +2035,7 @@ struct DefaultTabShellView<Content: View>: View {
             .padding(.vertical, 4)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: 10))
         .accessibilityIdentifier(tab.identifier)
         .accessibilityLabel(tab.label)
         .accessibilityAddTraits(active ? .isSelected : [])
@@ -2061,7 +2070,7 @@ struct DefaultTabShellView<Content: View>: View {
             .padding(.vertical, 4)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: 10))
         .accessibilityIdentifier(tab.identifier)
         .accessibilityLabel(tab.label)
         .accessibilityAddTraits(active ? .isSelected : [])
@@ -2243,7 +2252,7 @@ struct AdaptiveFallbackShellView<Content: View>: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: cornerRadius))
         .accessibilityIdentifier(tab.identifier)
         .accessibilityLabel(tab.label)
         .accessibilityAddTraits(active ? .isSelected : [])
