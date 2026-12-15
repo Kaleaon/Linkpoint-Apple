@@ -46,7 +46,7 @@ struct SoundSettingsView: View {
                 .accessibilityIdentifier("sound_settings_open_voice_mixer")
 
                 HStack {
-                    Text("Microphone")
+                    Text(LocalizedStringKey("sound.section.microphone"))
                     Spacer()
                     Text(voiceStore.microphoneMuted ? "Muted" : "Live")
                         .linkpointFont(.footnote)

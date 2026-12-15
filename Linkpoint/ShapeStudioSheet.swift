@@ -118,6 +118,7 @@ struct ShapeStudioSheet: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.locale) private var locale
 
     let initialOpenSaveAs: Bool
 
@@ -271,7 +272,7 @@ struct ShapeStudioSheet: View {
                     pendingLeaveAction = nil
                 }
             } message: {
-                Text("You have unsaved body shape edits. Save them to the grid or discard your changes?")
+                Text(LocalizedStringKey("shape.unsaved.message"))
             }
             .sheet(isPresented: $showingSaveAsAlert) {
                 saveShapeAsSheet
@@ -298,7 +299,7 @@ struct ShapeStudioSheet: View {
                         accessibilityIdentifier: "shape_studio_save_as_description_field"
                     )
                 } footer: {
-                    Text("Creates a new Body Part wearable in your Body Parts folder, links it to your Current Outfit, and requests an SSA bake.")
+                    Text(LocalizedStringKey("shape.save_as.message"))
                         .linkpointFont(.footnote)
                 }
             }
@@ -385,7 +386,7 @@ struct ShapeStudioSheet: View {
             if !canModifyWornShape {
                 Section {
                     Label {
-                        Text("This worn shape is no-modify or permissions are unloaded. Use Save As to create an editable copy.")
+                        Text(LocalizedStringKey("shape.no_modify_warning"))
                             .linkpointFont(.caption)
                             .foregroundStyle(Color.secondary)
                     } icon: {
@@ -399,8 +400,11 @@ struct ShapeStudioSheet: View {
 
             if isLoadingAsset {
                 Section {
-                    AccessibleLoadingRow("Loading worn Shape asset\u{2026}", font: .subheadline)
-                        .frame(minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
+                    AccessibleLoadingRow(
+                        AppLocalization.string("shape.loading_worn", locale: locale),
+                        font: .subheadline
+                    )
+                    .frame(minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
                 }
             }
 
@@ -422,7 +426,7 @@ struct ShapeStudioSheet: View {
             Button {
                 Task { await performSaveInPlace() }
             } label: {
-                Text("Save")
+                Text(LocalizedStringKey("common.save"))
                     .frame(maxWidth: .infinity, minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
             }
             .buttonStyle(.borderedProminent)
@@ -442,7 +446,7 @@ struct ShapeStudioSheet: View {
             Button {
                 openSaveAsPrompt()
             } label: {
-                Text("Save As\u{2026}")
+                Text(LocalizedStringKey("shape.action.save_as"))
                     .frame(maxWidth: .infinity, minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
             }
             .buttonStyle(.borderedProminent)
@@ -453,7 +457,7 @@ struct ShapeStudioSheet: View {
             Button {
                 openSaveAsPrompt()
             } label: {
-                Text("Save As\u{2026}")
+                Text(LocalizedStringKey("shape.action.save_as"))
                     .frame(maxWidth: .infinity, minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
             }
             .buttonStyle(.bordered)

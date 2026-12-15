@@ -330,7 +330,7 @@ final class PresenceAutoReplyPolicy {
                             }
                         }
                         .listRowBackground(Color.clear)
-                        Text("Away and Busy send throttled IM auto-replies (at most once every 10 minutes per resident) and auto-decline teleports when enabled. In-world Away/Busy avatar animations are not available on iOS yet.")
+                        Text(LocalizedStringKey("presence.away_busy_footer"))
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }

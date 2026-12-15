@@ -31,7 +31,7 @@ struct UnpackTimingConfig: Equatable {
 
 /// Typed errors thrown by `CommerceInventoryStore.giveInventoryItem(item:recipientId:)`.
 enum InventoryGiveError: LocalizedError, Equatable {
-    case denied(InventoryGiveDenyReason)
+    case denied(InventoryGiveDenial)
     case sendFailed
     case cancelled
 
@@ -66,6 +66,14 @@ final class CommerceInventoryStore {
     private(set) var paymentNotices: [PaymentNotice] = []
     private(set) var paymentTarget: PaymentTarget?
     private(set) var selfId: UUID?
+    private(set) var activeGridKey: String?
+    /// Maintainer override for Agni/Aditi live L$ transfers. Defaults to
+    /// `LindenTransferGridPolicy.defaultMaintainerLiveTransfersEnabled`
+    /// (`false` unless built with `LINKPOINT_ENABLE_LIVE_LINDEN_TRANSFERS`).
+    @ObservationIgnored var maintainerLiveTransfersEnabled: Bool =
+        LindenTransferGridPolicy.defaultMaintainerLiveTransfersEnabled
+    private(set) var objectPropertiesById: [UUID: ObjectSaleMetadata] = [:]
+    private(set) var taskInventoryByObjectId: [UUID: [ShoppingTaskItem]] = [:]
 
     // MARK: - Inventory State (mirror cycle 83 & 140)
 
@@ -353,14 +361,22 @@ final class CommerceInventoryStore {
     @ObservationIgnored private var objectOwnerIds: [UUID: UUID] = [:]
     @ObservationIgnored private var groupOwnedObjects: [UUID: UUID] = [:]
     @ObservationIgnored private var groupNames: [UUID: String] = [:]
+    @ObservationIgnored private var membershipGroupNames: [UUID: String] = [:]
+    @ObservationIgnored private var knownAgentNames: [UUID: String] = [:]
     @ObservationIgnored private var requestedGroupNameIds: Set<UUID> = []
+    @ObservationIgnored private var latestTransactionRecords: [PaymentTransactionRecord] = []
+    @ObservationIgnored private var nextLocalPaymentNoticeId: Int64 = -1
 
     // Session action callbacks (wired by SessionBridge)
     @ObservationIgnored var onRequestBalanceRefresh: (() -> Void)?
     @ObservationIgnored var onGroupNameResolved: ((UUID, String) -> Void)?
     @ObservationIgnored var onRequestObjectPayPrice: ((UUID) -> PaymentPayPriceOutcome)?
+    @ObservationIgnored var onRequestObjectPayPriceAsync: ((UUID) async -> PaymentPayPriceOutcome)?
     @ObservationIgnored var onPayResident: ((UUID, Int, String) -> Void)?
     @ObservationIgnored var onPayObject: ((UUID, Int, String) -> Void)?
+    @ObservationIgnored var onRequestObjectProperties: ((UUID) async -> ObjectSaleMetadata?)?
+    @ObservationIgnored var onFetchShoppingTaskInventory: ((UUID) async -> [ShoppingTaskItem]?)?
+    @ObservationIgnored var onBuyObject: ((UUID, Int64, Int, Int, String) async -> BuyObjectResult)?
     @ObservationIgnored var onUploadNewFileAgentInventory: (
         (String, String, String, String, UUID, Data, Int, Int) async throws -> UUID
     )?
@@ -411,9 +427,9 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onApplyLegacyObjectTexture: ((Int64, Int, TextureEntry) -> Bool)?
     @ObservationIgnored var onCommitPbrMaterialBatch: ((UUID?, [Int], BuildStudioPbrEditorState) async throws -> Bool)?
     // Slice 1: Objects, Area Search, Task Inventory, Quick Unpacker & Notecard Write callbacks
-    @ObservationIgnored var onRequestObjectProperties: ((Int64) async -> WorldObjectMetadata?)?
+    @ObservationIgnored var onInspectObjectProperties: ((Int64) async -> WorldObjectMetadata?)?
     @ObservationIgnored var onRemoveTaskInventoryItem: ((Int64, UUID) async -> Bool)?
-    @ObservationIgnored var onBuyObject: ((Int64, Int, Int, UUID?) async -> BuyObjectResult)?
+    @ObservationIgnored var onBuyObjectByLocalId: ((Int64, Int, Int, UUID?) async -> BuyObjectResult)?
     @ObservationIgnored var onWearFolderOutfitItems: ((UUID) async -> Bool)?
     @ObservationIgnored var onRezzedObjectCandidates: (() -> [RezzedObjectCandidate])?
     @ObservationIgnored var onRequestTaskInventory: ((Int64) -> Bool)?
@@ -435,6 +451,7 @@ final class CommerceInventoryStore {
         endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly
     ) {
         hasActiveSession = true
+        activeGridKey = gridKey
         selfId = agentId
         sessionLoginEpochSec = Int64(Date().timeIntervalSince1970)
         self.endpointSecurityPolicy = endpointSecurityPolicy
@@ -473,6 +490,63 @@ final class CommerceInventoryStore {
         lindenBalance = balance
     }
 
+    func applyPaymentNotices(_ notices: [PaymentNotice]) {
+        if notices.isEmpty, !paymentNotices.isEmpty {
+            return
+        }
+        paymentNotices = Array(notices.prefix(100))
+    }
+
+    func applyTransactionHistoryRecords(_ records: [PaymentTransactionRecord]) {
+        latestTransactionRecords = records
+        guard !records.isEmpty else { return }
+        rebuildPaymentNoticesFromLedger()
+    }
+
+    func applyKnownAgentNames(_ names: [UUID: String]) {
+        knownAgentNames = names
+        if !latestTransactionRecords.isEmpty {
+            rebuildPaymentNoticesFromLedger()
+        }
+    }
+
+    func applyGroupMemberships(_ memberships: [GroupMembership]) {
+        var updated: [UUID: String] = [:]
+        updated.reserveCapacity(memberships.count)
+        for group in memberships where !group.name.isEmpty {
+            updated[group.id] = group.name
+        }
+        membershipGroupNames = updated
+        if !latestTransactionRecords.isEmpty {
+            rebuildPaymentNoticesFromLedger()
+        }
+    }
+
+    func applyObjectSaleMetadata(_ metadata: ObjectSaleMetadata) {
+        objectPropertiesById[metadata.objectId] = metadata
+        let nilId = GroupOwnedObjectOwnerResolver.nilUUID
+        if metadata.isGroupOwned, let groupId = metadata.groupId, groupId != nilId {
+            _ = noteGroupOwnedObject(objectId: metadata.objectId, groupId: groupId)
+        } else if let ownerId = metadata.ownerId, ownerId != nilId {
+            noteObjectOwner(objectId: metadata.objectId, ownerId: ownerId)
+        }
+    }
+
+    private func rebuildPaymentNoticesFromLedger() {
+        var objectNames: [UUID: String] = [:]
+        for (id, meta) in objectPropertiesById where !meta.name.isEmpty {
+            objectNames[id] = meta.name
+        }
+        let mapped = PaymentNoticeMapper.map(
+            records: latestTransactionRecords,
+            knownAgentNames: knownAgentNames,
+            groupNames: groupNames,
+            membershipNames: membershipGroupNames,
+            objectNames: objectNames
+        )
+        applyPaymentNotices(mapped)
+    }
+
     func applyInventorySnapshot(_ snapshot: InventorySnapshot) {
         inventorySnapshot = snapshot
     }
@@ -500,10 +574,17 @@ final class CommerceInventoryStore {
         lindenBalance = nil
         paymentNotices = []
         paymentTarget = nil
+        activeGridKey = nil
         objectOwnerIds = [:]
         groupOwnedObjects = [:]
         groupNames = [:]
+        membershipGroupNames = [:]
+        knownAgentNames = [:]
         requestedGroupNameIds = []
+        objectPropertiesById = [:]
+        taskInventoryByObjectId = [:]
+        latestTransactionRecords = []
+        nextLocalPaymentNoticeId = -1
     }
 
     func openPaymentModal(_ target: PaymentTarget) {
@@ -522,7 +603,8 @@ final class CommerceInventoryStore {
     }
 
     func requestObjectPayPrice(objectId: UUID, ownerId: UUID?) -> PaymentPayPriceOutcome {
-        if let ownerId {
+        let nilId = GroupOwnedObjectOwnerResolver.nilUUID
+        if let ownerId, ownerId != nilId {
             objectOwnerIds[objectId] = ownerId
         }
         guard hasActiveSession else {
@@ -534,18 +616,107 @@ final class CommerceInventoryStore {
         return handler(objectId)
     }
 
+    func requestObjectPayPrice(objectId: UUID, ownerId: UUID?) async -> PaymentPayPriceOutcome {
+        let nilId = GroupOwnedObjectOwnerResolver.nilUUID
+        if let ownerId, ownerId != nilId {
+            objectOwnerIds[objectId] = ownerId
+        }
+        if objectPropertiesById[objectId] == nil {
+            _ = await requestObjectProperties(objectId: objectId)
+        }
+        if let asyncHandler = onRequestObjectPayPriceAsync {
+            return await asyncHandler(objectId)
+        }
+        guard let handler = onRequestObjectPayPrice else {
+            return .pendingCoreVerb
+        }
+        return handler(objectId)
+    }
+
+    func requestObjectProperties(objectId: UUID) async -> ObjectSaleMetadata? {
+        if let cached = objectPropertiesById[objectId] {
+            return cached
+        }
+        guard hasActiveSession, let handler = onRequestObjectProperties else {
+            return nil
+        }
+        guard let metadata = await handler(objectId) else {
+            return nil
+        }
+        applyObjectSaleMetadata(metadata)
+        return metadata
+    }
+
+    func requestTaskInventory(objectId: UUID) async -> [ShoppingTaskItem]? {
+        guard hasActiveSession, let handler = onFetchShoppingTaskInventory else {
+            return nil
+        }
+        let items = await handler(objectId)
+        if let items {
+            taskInventoryByObjectId[objectId] = items
+        }
+        return items
+    }
+
+    func buyObject(
+        objectId: UUID,
+        localId: Int64,
+        saleType: Int,
+        salePrice: Int,
+        objectName: String
+    ) async -> BuyObjectResult {
+        guard hasActiveSession else {
+            return .disconnected
+        }
+        guard ObjectBuySheetLogic.isForSale(saleType: saleType) else {
+            return .invalidSale(reason: "This object is not for sale.")
+        }
+        let clampedPrice = ObjectBuySheetLogic.clampedPrice(salePrice)
+        if ObjectBuySheetLogic.isUnaffordable(balance: lindenBalance, price: clampedPrice),
+           let balance = lindenBalance {
+            return .insufficientBalance(balance: balance, price: clampedPrice)
+        }
+        if clampedPrice > 0,
+           !LindenTransferGridPolicy.allowsLiveTransfer(
+               gridKey: activeGridKey,
+               maintainerFlagEnabled: maintainerLiveTransfersEnabled
+           ) {
+            return .invalidSale(reason: L10n.Shell.Payment.transferDisabled.localized(in: .current))
+        }
+        guard let handler = onBuyObject else {
+            return .invalidSale(
+                reason: "In-world object purchases are not available in this build yet."
+            )
+        }
+        let result = await handler(objectId, localId, saleType, clampedPrice, objectName)
+        if case .sent = result {
+            refreshLindenBalance()
+        }
+        return result
+    }
+
     func paymentOwnerName(for target: PaymentTarget) -> String? {
         switch target {
         case .resident(_, let name):
             return name
         case .inWorldObject(let objectId, _, _, let ownerId):
-            if let groupId = groupOwnedObjects[objectId] {
-                return groupNames[groupId]
+            let nilId = GroupOwnedObjectOwnerResolver.nilUUID
+            let resolvedOwnerId: UUID? = if let groupId = groupOwnedObjects[objectId], groupId != nilId {
+                groupId
+            } else {
+                GroupOwnedObjectOwnerResolver.resolveOwnerId(
+                    knownOwnerId: ownerId,
+                    objectOwnerId: objectOwnerIds[objectId]
+                )
             }
-            if let resolvedOwner = ownerId ?? objectOwnerIds[objectId] {
-                return groupNames[resolvedOwner]
-            }
-            return nil
+            return GroupOwnedObjectOwnerResolver.knownObjectOwnerName(
+                objectId: objectId,
+                ownerId: resolvedOwnerId,
+                groupOwnedObjectIds: Set(groupOwnedObjects.keys),
+                groupNames: groupNames,
+                membershipNames: membershipGroupNames,
+                knownAgentNames: knownAgentNames
+            )
         }
     }
 
@@ -561,13 +732,21 @@ final class CommerceInventoryStore {
 
     @discardableResult
     func requestGroupNamesIfNeeded(_ wanted: [UUID]) -> [UUID] {
-        let missing = wanted.filter { groupNames[$0] == nil && !requestedGroupNameIds.contains($0) }
+        let knownIds = Set(groupNames.keys).union(membershipGroupNames.keys)
+        let missing = GroupOwnedObjectOwnerResolver.freshGroupNameRequests(
+            wanted: wanted,
+            knownGroupIds: knownIds,
+            alreadyRequested: requestedGroupNameIds
+        )
         for id in missing { requestedGroupNameIds.insert(id) }
         return missing
     }
 
     func noteGroupName(groupId: UUID, name: String) {
         groupNames[groupId] = name
+        if !latestTransactionRecords.isEmpty {
+            rebuildPaymentNoticesFromLedger()
+        }
         onGroupNameResolved?(groupId, name)
     }
 
@@ -593,40 +772,52 @@ final class CommerceInventoryStore {
             payPrice: payPrice,
             usingCustomInput: usingCustomInput
         )
-        if case .valid(let validatedAmount) = validation {
-            let sanitized = PaymentValidator.sanitizeDescription(description)
-            if isResident {
-                guard let payResident = onPayResident else {
-                    return .disconnected
-                }
-                payResident(target.targetId, validatedAmount, sanitized)
-            } else {
-                guard let payObject = onPayObject else {
-                    return .disconnected
-                }
-                let objectDescription = sanitized.isEmpty ? target.targetName : sanitized
-                payObject(target.targetId, validatedAmount, objectDescription)
-            }
-            let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-            let nextId = (paymentNotices.map(\.id).max() ?? 0) + 1
-            let notice = PaymentNotice(
-                id: nextId,
-                direction: .outgoing,
-                status: .sent,
-                targetId: target.targetId,
-                targetName: target.targetName,
-                isResident: isResident,
-                ownerName: ownerName,
-                amount: validatedAmount,
-                description: sanitized,
-                simulatorMessage: "",
-                balanceAfter: lindenBalance.map { max(0, $0 - validatedAmount) },
-                timestampMs: nowMs
-            )
-            paymentNotices.insert(notice, at: 0)
-            return .sent(notice: notice)
+        guard case .valid(let validatedAmount) = validation else {
+            return .rejected(reason: validation)
         }
-        return .rejected(reason: validation)
+        if isResident {
+            guard onPayResident != nil else { return .disconnected }
+        } else {
+            guard onPayObject != nil else { return .disconnected }
+        }
+        guard LindenTransferGridPolicy.allowsLiveTransfer(
+            gridKey: activeGridKey,
+            maintainerFlagEnabled: maintainerLiveTransfersEnabled
+        ) else {
+            return .transferGated
+        }
+        let cleanDescription = PaymentValidator.sanitizeDescription(description)
+        switch target {
+        case .resident(let id, _):
+            onPayResident?(id, validatedAmount, cleanDescription)
+        case .inWorldObject(let id, let name, _, _):
+            let objectLabel = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let wireDescription = objectLabel.isEmpty ? cleanDescription : PaymentValidator.sanitizeDescription(objectLabel)
+            onPayObject?(id, validatedAmount, wireDescription)
+        }
+        refreshLindenBalance()
+
+        let noticeId = nextLocalPaymentNoticeId
+        nextLocalPaymentNoticeId -= 1
+        let notice = PaymentNotice(
+            id: noticeId,
+            direction: .outgoing,
+            status: .sent,
+            targetId: target.targetId,
+            targetName: target.initialName,
+            isResident: isResident,
+            ownerName: ownerName,
+            amount: validatedAmount,
+            description: cleanDescription,
+            simulatorMessage: "",
+            balanceAfter: lindenBalance.map { $0 - validatedAmount },
+            timestampMs: Int64(Date().timeIntervalSince1970 * 1_000)
+        )
+        paymentNotices.insert(notice, at: 0)
+        if paymentNotices.count > 100 {
+            paymentNotices = Array(paymentNotices.prefix(100))
+        }
+        return .sent(notice: notice)
     }
 
     // MARK: - Inventory & Favourites (Reactive — No `.value_` Polling)
@@ -858,7 +1049,7 @@ final class CommerceInventoryStore {
 
     /// Requests live object properties when `baseCapabilities.objectProperties` is available.
     func inspectObject(localId: Int64) async -> WorldObjectMetadata? {
-        guard hasActiveSession, baseCapabilities.objectProperties, let handler = onRequestObjectProperties else {
+        guard hasActiveSession, baseCapabilities.objectProperties, let handler = onInspectObjectProperties else {
             return objectPropertiesByLocalId[localId]
         }
         if let fetched = await handler(localId) {
@@ -912,13 +1103,14 @@ final class CommerceInventoryStore {
     func copyAndWearTaskInventory(localId: Int64, objectName: String, itemIds: [UUID]) async -> Bool {
         guard hasActiveSession, baseCapabilities.taskInventory,
               let copyHandler = onCopyTaskInventoryToFolder,
+              let createHandler = onCreateInventoryFolderReturningId,
               let rootId = inventorySnapshot.rootId, !itemIds.isEmpty else {
             return false
         }
         let folderName = objectName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? "Object \(localId)" : objectName
         let createdFolderId: UUID? = await withCheckedContinuation { continuation in
-            createInventoryFolderReturningId(parentId: rootId, name: folderName) { folderId, _ in
+            createHandler(rootId, folderName) { folderId, _ in
                 continuation.resume(returning: folderId)
             }
         }
@@ -965,7 +1157,7 @@ final class CommerceInventoryStore {
         if let balance = lindenBalance, clamped > 0, balance < clamped {
             return .insufficientBalance(balance: balance, price: clamped)
         }
-        if baseCapabilities.buyObject, let handler = onBuyObject {
+        if baseCapabilities.buyObject, let handler = onBuyObjectByLocalId {
             let result = await handler(localId, saleType, clamped, categoryId)
             if case .sent = result {
                 refreshLindenBalance()

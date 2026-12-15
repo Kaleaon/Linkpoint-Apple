@@ -245,6 +245,7 @@
 
     @MainActor
     struct SnapshotPreviewSheetView: View {
+        @Environment(\.locale) private var locale
         @Environment(SessionLifecycleStore.self) private var lifecycleStore
         @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
         @Environment(\.scenePhase) private var scenePhase
@@ -424,7 +425,7 @@
                                     Image(systemName: "photo")
                                         .linkpointFont(.largeTitle)
                                         .foregroundStyle(.secondary)
-                                    Text("No frame captured")
+                                    Text(LocalizedStringKey("snapshot.empty_frame"))
                                         .linkpointFont(.footnote)
                                         .foregroundStyle(.secondary)
                                 }
@@ -472,7 +473,7 @@
                 .accessibilityIdentifier("snapshot_preview_frame")
 
                 HStack {
-                    Text("Output: \(state.targetDimensions.width)×\(state.targetDimensions.height)")
+                    Text(AppLocalization.string("snapshot.output_dimensions", locale: locale, placeholders: ["width": "\(state.targetDimensions.width)", "height": "\(state.targetDimensions.height)"]))
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 8)
@@ -538,7 +539,7 @@
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text("Snapshot Name")
+                        Text(LocalizedStringKey("snapshot.field.name"))
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                         Spacer()
@@ -572,7 +573,7 @@
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text("Description")
+                        Text(LocalizedStringKey("commerce_mesh_upload_description"))
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                         Spacer()
@@ -660,8 +661,11 @@
             case .idle:
                 EmptyView()
             case .saving:
-                AccessibleLoadingRow("Saving to Photos…", font: .callout)
-                    .accessibilityIdentifier("snapshot_saving_indicator")
+                AccessibleLoadingRow(
+                    AppLocalization.string("snapshot.saving_to_photos", locale: locale),
+                    font: .callout
+                )
+                .accessibilityIdentifier("snapshot_saving_indicator")
             case .saved(let message):
                 AccessibleStatusBanner(message, role: .status, font: .callout)
                     .accessibilityIdentifier("snapshot_save_success_banner")

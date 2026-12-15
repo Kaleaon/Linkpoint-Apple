@@ -35,6 +35,7 @@ import SwiftUI
 /// The inventory workspace: folder navigation, global search, and
 /// the organisation actions for one folder or item at a time.
 struct InventoryView: View {
+    @Environment(\.locale) private var locale
     var embeddedInNavigationStack: Bool = false
     @Environment(\.locale) private var locale
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
@@ -2679,6 +2680,7 @@ private struct InventoryWearablesNoticeBanner: View {
 private struct InventoryGiveSheetView: View {
     @Environment(\.locale) private var locale
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(\.locale) private var locale
     let item: InventoryItemInfo
     let friends: [FriendRow]
     let nearbyResidents: [NearbyResidentRow]

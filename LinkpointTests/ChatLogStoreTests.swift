@@ -572,8 +572,10 @@ final class ChatLogStoreTests: XCTestCase {
             XCTAssertEqual(allTransferable.exportPlainText(), expectedAll)
 
             #if canImport(UniformTypeIdentifiers)
-                let exportedData = try await allTransferable.exported(as: .plainText)
-                XCTAssertEqual(String(decoding: exportedData, as: UTF8.self), expectedAll)
+                if #available(iOS 18.2, macOS 15.2, visionOS 2.2, *) {
+                    let exportedData = try await allTransferable.exported(as: .plainText)
+                    XCTAssertEqual(String(decoding: exportedData, as: UTF8.self), expectedAll)
+                }
             #endif
 
             let channelTransferable = ChatLogExportTransferable(

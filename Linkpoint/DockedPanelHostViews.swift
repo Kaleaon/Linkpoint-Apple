@@ -63,11 +63,11 @@ struct DockedResidentProfilePanelHost: View {
             NavigationStack {
                 List {
                     Section {
-                        Text("Select a resident from Nearby, Friends, or Chat to inspect their profile.")
+                        Text(LocalizedStringKey("docked.profile.empty_hint"))
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                     } header: {
-                        Text("Resident Profile")
+                        Text(LocalizedStringKey("docked.resident_profile"))
                             .accessibilityAddTraits(.isHeader)
                     }
                 }
@@ -92,20 +92,20 @@ struct DockedNoticesPanelHost: View {
             List {
                 Section {
                     if lifecycleStore.viewerNotices.isEmpty {
-                        Text("No active viewer alerts or system notices.")
+                        Text(LocalizedStringKey("docked.notices.empty_alerts"))
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                     } else {
                         ViewerNoticeBannerView()
                     }
                 } header: {
-                    Text("Viewer Notices")
+                    Text(LocalizedStringKey("docked.viewer_notices"))
                         .accessibilityAddTraits(.isHeader)
                 }
 
                 Section {
                     if socialChatStore.groupNotices.isEmpty {
-                        Text("No group notices received in this session yet.")
+                        Text(LocalizedStringKey("docked.group_notices.empty"))
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                     } else {
@@ -140,7 +140,7 @@ struct DockedNoticesPanelHost: View {
                         }
                     }
                 } header: {
-                    Text("Group Notices")
+                    Text(LocalizedStringKey("docked.group_notices"))
                         .accessibilityAddTraits(.isHeader)
                 }
             }
@@ -184,7 +184,7 @@ struct DockedTeleportPanelHost: View {
                         LabeledContent("Current Region", value: teleportStore.minimapSnapshot?.regionName ?? session.regionName ?? "Unknown")
                         LabeledContent("Session", value: lifecycleStore.hasLiveSession ? "Connected" : "Disconnected")
                     } header: {
-                        Text("Teleport Status")
+                        Text(LocalizedStringKey("docked.teleport_status"))
                             .accessibilityAddTraits(.isHeader)
                     }
 
@@ -215,10 +215,10 @@ struct DockedTeleportPanelHost: View {
                             .disabled(!navigationCoordinator.canGoForward || !lifecycleStore.hasLiveSession)
                         }
                     } header: {
-                        Text("Quick Actions")
+                        Text(LocalizedStringKey("docked.quick_actions"))
                             .accessibilityAddTraits(.isHeader)
                     } footer: {
-                        Text("When a teleport is in progress, this panel displays live milestone progress, retry, and cancel controls.")
+                        Text(LocalizedStringKey("docked.teleport.idle_hint"))
                             .linkpointFont(.footnote)
                     }
 
@@ -257,6 +257,8 @@ struct ObjectInteractionSheetView: View {
     @State private var copyBusy = false
     @State private var showingBuySheet = false
     @State private var paymentTarget: PaymentTarget?
+    @State private var saleMetadata: ObjectSaleMetadata?
+    @State private var loadingMetadata = false
     @State private var contentsStatusMessage: String?
     @State private var actionFeedback: String?
     @State private var pendingRemoveItem: ShoppingTaskItem?
@@ -272,7 +274,16 @@ struct ObjectInteractionSheetView: View {
         commerceInventoryStore.objectProperties(localId: object.localId)
     }
 
+    private var objectUUID: UUID? {
+        guard let fullId = object.fullId else { return nil }
+        return UUID(uuidString: fullId)
+    }
+
     private var objectTitle: String {
+        let resolved = saleMetadata?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !resolved.isEmpty {
+            return resolved
+        }
         if let name = objectProperties?.name, !name.isEmpty {
             return name
         }
@@ -318,6 +329,61 @@ struct ObjectInteractionSheetView: View {
         }
     }
 
+    private var resolvedSaleType: Int {
+        if let saleMetadata {
+            return saleMetadata.saleType
+        }
+        if let properties = objectProperties {
+            return properties.saleType
+        }
+        return effectiveMetadata.isForSale ? effectiveMetadata.saleType : 0
+    }
+
+    private var resolvedSaleTypeLabel: String {
+        ObjectBuySheetLogic.saleTypeLabel(for: resolvedSaleType)
+    }
+
+    private var resolvedSalePrice: Int {
+        if let saleMetadata {
+            return saleMetadata.salePrice
+        }
+        if let properties = objectProperties {
+            return properties.salePrice
+        }
+        return effectiveMetadata.salePrice
+    }
+
+    private var resolvedIsForSale: Bool {
+        ObjectBuySheetLogic.isForSale(saleType: resolvedSaleType)
+    }
+
+    private var resolvedDescriptionText: String {
+        let liveDescription = saleMetadata?.description.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !liveDescription.isEmpty {
+            return liveDescription
+        }
+        if !effectiveMetadata.descriptionText.isEmpty {
+            return effectiveMetadata.descriptionText
+        }
+        return objectProperties?.description ?? ""
+    }
+
+    private var resolvedOwnerLabel: String? {
+        if let objectUUID {
+            let target = PaymentTarget.objectTarget(
+                id: objectUUID,
+                name: objectTitle,
+                localId: object.localId,
+                knownOwnerId: saleMetadata?.ownerId ?? effectiveMetadata.ownerId,
+                objectOwnerId: saleMetadata?.groupId
+            )
+            if let resolved = commerceInventoryStore.paymentOwnerName(for: target), !resolved.isEmpty {
+                return resolved
+            }
+        }
+        return effectiveMetadata.ownerName
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -328,15 +394,12 @@ struct ObjectInteractionSheetView: View {
                         LabeledContent("Object UUID", value: fullId)
                     }
                     LabeledContent("Kind", value: object.isAvatar ? "Avatar" : (object.isAnimeshRoot ? "Animesh" : "In-World Object"))
-                    let descriptionText = !effectiveMetadata.descriptionText.isEmpty
-                        ? effectiveMetadata.descriptionText
-                        : (objectProperties?.description ?? "")
-                    if !descriptionText.isEmpty {
+                    if !resolvedDescriptionText.isEmpty {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Description")
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
-                            Text(descriptionText)
+                            Text(resolvedDescriptionText)
                                 .linkpointFont(.body)
                                 .textSelection(.enabled)
                         }
@@ -345,10 +408,17 @@ struct ObjectInteractionSheetView: View {
                     if let creator = effectiveMetadata.creatorName, !creator.isEmpty {
                         LabeledContent("Creator", value: creator)
                     }
-                    if let owner = effectiveMetadata.ownerName, !owner.isEmpty {
-                        LabeledContent("Owner", value: owner)
+                    if let ownerLabel = resolvedOwnerLabel, !ownerLabel.isEmpty {
+                        LabeledContent("Owner", value: ownerLabel)
                     }
-                    if effectiveMetadata.isForSale {
+                    if let saleMetadata {
+                        LabeledContent(
+                            "Sale",
+                            value: saleMetadata.isForSale
+                                ? "\(saleMetadata.saleTypeLabel) · \(ObjectBuySheetLogic.priceFormatted(price: ObjectBuySheetLogic.clampedPrice(saleMetadata.salePrice)))"
+                                : saleMetadata.saleTypeLabel
+                        )
+                    } else if effectiveMetadata.isForSale {
                         LabeledContent(
                             "For Sale",
                             value: "\(effectiveMetadata.saleTypeLabel) · \(ObjectBuySheetLogic.priceFormatted(price: effectiveMetadata.salePrice))"
@@ -358,10 +428,12 @@ struct ObjectInteractionSheetView: View {
                             "Sale",
                             value: "\(properties.saleTypeLabel) · \(ObjectBuySheetLogic.priceFormatted(price: properties.salePrice))"
                         )
+                    } else if loadingMetadata {
+                        LabeledContent("Sale", value: "Loading…")
                     }
                     LabeledContent("Your Balance", value: ObjectBuySheetLogic.balanceFormatted(balance: commerceInventoryStore.lindenBalance))
                 } header: {
-                    Text("Object Details")
+                    Text(LocalizedStringKey("docked.object_details"))
                         .accessibilityAddTraits(.isHeader)
                 }
 
@@ -398,8 +470,8 @@ struct ObjectInteractionSheetView: View {
                             .frame(maxWidth: .infinity, minHeight: 48)
                         }
 
-                        Button(effectiveMetadata.isForSale
-                            ? "Buy \(ObjectBuySheetLogic.priceFormatted(price: effectiveMetadata.salePrice))…"
+                        Button(resolvedIsForSale
+                            ? "Buy \(ObjectBuySheetLogic.priceFormatted(price: ObjectBuySheetLogic.clampedPrice(resolvedSalePrice)))…"
                             : "Purchase Preview…") {
                                 showingBuySheet = true
                             }
@@ -409,11 +481,19 @@ struct ObjectInteractionSheetView: View {
                             .accessibilityIdentifier("object_interaction_buy_preview")
                     }
 
-                    if let fullId = object.fullId, let uuid = UUID(uuidString: fullId) {
+                    if let uuid = objectUUID {
                         Button("Pay L$…") {
-                            paymentTarget = object.isAvatar
-                                ? .resident(id: uuid, name: objectTitle)
-                                : .inWorldObject(id: uuid, name: objectTitle, localId: object.localId, ownerId: effectiveMetadata.ownerId)
+                            if object.isAvatar {
+                                paymentTarget = .resident(id: uuid, name: objectTitle)
+                            } else {
+                                paymentTarget = PaymentTarget.objectTarget(
+                                    id: uuid,
+                                    name: objectTitle,
+                                    localId: object.localId,
+                                    knownOwnerId: saleMetadata?.ownerId ?? effectiveMetadata.ownerId,
+                                    objectOwnerId: saleMetadata?.groupId
+                                )
+                            }
                         }
                         .buttonStyle(.bordered)
                         .frame(maxWidth: .infinity, minHeight: 48)
@@ -451,7 +531,7 @@ struct ObjectInteractionSheetView: View {
                             .frame(maxWidth: .infinity, minHeight: 44)
                         }
                     } else if object.isAvatar {
-                        Text("Pay L$ becomes available once the resident UUID resolves from region updates.")
+                        Text(LocalizedStringKey("world.pick.pay_available_after_uuid"))
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -467,14 +547,14 @@ struct ObjectInteractionSheetView: View {
                         .accessibilityIdentifier("object_interaction_delete_button")
                     }
                 } header: {
-                    Text("Actions")
+                    Text(LocalizedStringKey("common.actions"))
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
                     if object.isAvatar {
-                        Text("Avatar picks support inspection and L$ payment; build tools and object actions are hidden.")
+                        Text(LocalizedStringKey("world.pick.avatar_footer"))
                             .linkpointFont(.footnote)
                     } else {
-                        Text("Object Sit, Take to Inventory, and live Buy execution are not yet supported in this build.")
+                        Text(LocalizedStringKey("world.pick.object_footer"))
                             .linkpointFont(.footnote)
                     }
                 }
@@ -523,7 +603,7 @@ struct ObjectInteractionSheetView: View {
                     )
                     .disabled(!canMutateContents)
                 } header: {
-                    Text("Contents")
+                    Text(LocalizedStringKey("docked.contents"))
                         .accessibilityAddTraits(.isHeader)
                 }
 
@@ -547,7 +627,7 @@ struct ObjectInteractionSheetView: View {
                 }
             }
             .task(id: object.localId) {
-                commerceInventoryStore.refreshLindenBalance()
+                await refreshObjectMetadata()
                 if commerceInventoryStore.objectPropertiesCapabilityStatus == .available {
                     commerceInventoryStore.requestObjectProperties(localId: object.localId)
                 }
@@ -562,8 +642,7 @@ struct ObjectInteractionSheetView: View {
                     taskItems = commerceInventoryStore.taskInventoryContents(localId: object.localId) ?? []
                     contentsStatusMessage = nil
                 } else {
-                    taskItems = []
-                    contentsStatusMessage = nil
+                    await refreshTaskContents()
                 }
             }
             .alert(
@@ -603,9 +682,9 @@ struct ObjectInteractionSheetView: View {
             .sheet(isPresented: $showingBuySheet) {
                 ObjectBuySheetView(
                     objectName: objectTitle,
-                    saleType: objectProperties?.saleType ?? (effectiveMetadata.isForSale ? effectiveMetadata.saleType : 2),
-                    saleTypeLabel: objectProperties?.saleTypeLabel ?? (effectiveMetadata.isForSale ? effectiveMetadata.saleTypeLabel : "Copy"),
-                    salePrice: objectProperties?.salePrice ?? effectiveMetadata.salePrice,
+                    saleType: resolvedSaleType,
+                    saleTypeLabel: resolvedSaleTypeLabel,
+                    salePrice: resolvedSalePrice,
                     balance: commerceInventoryStore.lindenBalance,
                     contents: capabilities.taskInventory
                         ? taskItems
@@ -615,12 +694,29 @@ struct ObjectInteractionSheetView: View {
                         if canMutateContents {
                             commerceInventoryStore.requestTaskInventory(localId: object.localId)
                         }
+                        Task {
+                            await refreshObjectMetadata()
+                            if capabilities.taskInventory {
+                                taskItems = await commerceInventoryStore.loadTaskInventory(localId: object.localId) ?? []
+                            } else {
+                                await refreshTaskContents()
+                            }
+                        }
                     },
                     onConfirmBuy: {
-                        await commerceInventoryStore.buyObject(
+                        if let objectUUID {
+                            return await commerceInventoryStore.buyObject(
+                                objectId: objectUUID,
+                                localId: object.localId,
+                                saleType: resolvedSaleType,
+                                salePrice: resolvedSalePrice,
+                                objectName: objectTitle
+                            )
+                        }
+                        return await commerceInventoryStore.buyObject(
                             localId: object.localId,
-                            saleType: objectProperties?.saleType ?? (effectiveMetadata.isForSale ? effectiveMetadata.saleType : 2),
-                            salePrice: objectProperties?.salePrice ?? effectiveMetadata.salePrice
+                            saleType: resolvedSaleType,
+                            salePrice: resolvedSalePrice
                         )
                     },
                     onPurchased: { message in
@@ -634,6 +730,33 @@ struct ObjectInteractionSheetView: View {
             .sheet(item: $paymentTarget) { target in
                 LindenPaymentView(target: target, onDismiss: { paymentTarget = nil })
             }
+        }
+    }
+
+    @MainActor
+    private func refreshObjectMetadata() async {
+        commerceInventoryStore.refreshLindenBalance()
+        guard !object.isAvatar, let objectUUID else { return }
+        loadingMetadata = true
+        defer { loadingMetadata = false }
+        if let fetched = await commerceInventoryStore.requestObjectProperties(objectId: objectUUID) {
+            saleMetadata = fetched
+        }
+    }
+
+    @MainActor
+    private func refreshTaskContents() async {
+        guard let objectUUID else {
+            taskItems = []
+            contentsStatusMessage = "Viewing and editing object contents is not available in this build yet."
+            return
+        }
+        if let items = await commerceInventoryStore.requestTaskInventory(objectId: objectUUID) {
+            taskItems = items
+            contentsStatusMessage = items.isEmpty ? "No contained items reported for this object." : nil
+        } else {
+            taskItems = []
+            contentsStatusMessage = "Viewing and editing object contents is not available in this build yet."
         }
     }
 
@@ -740,6 +863,7 @@ struct ObjectInteractionSheetView: View {
 struct DockedObjectsPanelHost: View {
     var showCloseButton: Bool = false
     var showsDoneButton: Bool = false
+    @Environment(\.locale) private var locale
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.dismiss) private var dismiss
     @State private var objects: [TextModeObject] = []
@@ -751,7 +875,7 @@ struct DockedObjectsPanelHost: View {
             List {
                 Section {
                     if objects.isEmpty {
-                        Text("No nearby objects reported yet. Tap Refresh once region updates arrive.")
+                        Text(LocalizedStringKey("docked.objects.empty"))
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                     } else {
@@ -778,11 +902,11 @@ struct DockedObjectsPanelHost: View {
                                             .linkpointFont(.caption)
                                             .foregroundStyle(Color.accentColor)
                                     } else if object.isAvatar {
-                                        Text("Avatar")
+                                        Text(LocalizedStringKey("docked.avatar"))
                                             .linkpointFont(.caption)
                                             .foregroundStyle(.secondary)
                                     } else if object.isAnimeshRoot {
-                                        Text("Animesh")
+                                        Text(LocalizedStringKey("docked.animesh"))
                                             .linkpointFont(.caption)
                                             .foregroundStyle(.secondary)
                                     }
@@ -806,7 +930,7 @@ struct DockedObjectsPanelHost: View {
                         }
                     }
                 } header: {
-                    Text("Nearby Objects")
+                    Text(LocalizedStringKey("objects.nearby_objects"))
                         .accessibilityAddTraits(.isHeader)
                 }
 
@@ -862,6 +986,7 @@ struct DockedObjectsPanelHost: View {
 struct DockedAreaSearchPanelHost: View {
     var showCloseButton: Bool = false
     var showsDoneButton: Bool = false
+    @Environment(\.locale) private var locale
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.dismiss) private var dismiss
     @State private var queryText = ""
@@ -914,12 +1039,12 @@ struct DockedAreaSearchPanelHost: View {
                         accessibilityIdentifier: "area_search_for_sale_toggle"
                     )
                 } header: {
-                    Text("Area Filter")
+                    Text(LocalizedStringKey("docked.area_filter"))
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
                     Text(commerceInventoryStore.baseCapabilities.objectProperties
                         ? "Searches live object names, descriptions, creators, owners, and sale status across the region."
-                        : "Filters objects reported in the current region. Live region-wide object name lookup is not available in this build yet.")
+                        : AppLocalization.string("docked.area_filter_note", locale: locale))
                         .linkpointFont(.footnote)
                 }
 
@@ -970,7 +1095,7 @@ struct DockedAreaSearchPanelHost: View {
                         }
                     }
                 } header: {
-                    Text("Matches (\(filteredObjects.count))")
+                    Text(AppLocalization.string("docked.area_search.matches_count", locale: locale, placeholders: ["count": "\(filteredObjects.count)"]))
                         .accessibilityAddTraits(.isHeader)
                 }
             }
@@ -1034,16 +1159,16 @@ struct DockedParcelPanelHost: View {
                     LabeledContent("Voice Channel", value: voiceStore.voiceChannelLabel)
                     LabeledContent("Voice Moderator", value: voiceStore.isVoiceModerator ? "Yes" : "No")
                 } header: {
-                    Text("Current Parcel Context")
+                    Text(LocalizedStringKey("docked.current_parcel_context"))
                         .accessibilityAddTraits(.isHeader)
                 }
 
                 Section {
-                    Text("Read-only mode: editing parcel properties, access lists, and returning objects are not available in this build yet.")
+                    Text(LocalizedStringKey("docked.parcel_read_only_note"))
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                 } header: {
-                    Text("Parcel Administration")
+                    Text(LocalizedStringKey("docked.parcel_admin"))
                         .accessibilityAddTraits(.isHeader)
                 }
             }
@@ -1071,7 +1196,7 @@ struct DockedPoserPanelHost: View {
                     LabeledContent("Skinning Distance", value: "\(Int(PoseRiggedUnifyPolicy.avatarSkinDistance)) m")
                     LabeledContent("Override Scope", value: "Self avatar only")
                 } header: {
-                    Text("Pose Pipeline")
+                    Text(LocalizedStringKey("docked.pose_pipeline"))
                         .accessibilityAddTraits(.isHeader)
                 }
 
@@ -1083,10 +1208,10 @@ struct DockedPoserPanelHost: View {
                     .buttonStyle(.borderedProminent)
                     .frame(maxWidth: .infinity, minHeight: 48)
                 } header: {
-                    Text("Live Controls")
+                    Text(LocalizedStringKey("docked.live_controls"))
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text("Interactive per-bone rotation editing is not available in this build yet.")
+                    Text(LocalizedStringKey("docked.pose_pipeline_note"))
                         .linkpointFont(.footnote)
                 }
 
@@ -1192,7 +1317,7 @@ struct DockedPhotoToolsPanelHost: View {
                         value: renderingSettingsStore.eepLocalPreview?.assetName ?? "Region Default"
                     )
                 } header: {
-                    Text("Capture & Lighting Context")
+                    Text(LocalizedStringKey("docked.capture_lighting_context"))
                         .accessibilityAddTraits(.isHeader)
                 }
 
@@ -1236,7 +1361,7 @@ struct DockedPhotoToolsPanelHost: View {
                     }
                     .accessibilityIdentifier("photo_tools_open_eep")
                 } header: {
-                    Text("Creator Tools")
+                    Text(LocalizedStringKey("docked.creator_tools"))
                         .accessibilityAddTraits(.isHeader)
                 }
 
@@ -1259,10 +1384,10 @@ struct DockedPhotoToolsPanelHost: View {
                         .accessibilityIdentifier("photo_tools_sky_\(preset.rawValue)")
                     }
                 } header: {
-                    Text("Local EEP Sky Preview")
+                    Text(LocalizedStringKey("docked.local_eep_sky_preview"))
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text("Applies a local sky lighting preview in this viewer. Saving environment changes to a parcel or region is not available in this build yet.")
+                    Text(LocalizedStringKey("docked.local_eep_sky_preview_footer"))
                         .linkpointFont(.footnote)
                 }
             }
@@ -1339,13 +1464,13 @@ struct DockedMaterialEditorPanelHost: View {
                     LabeledContent("Filament Pin", value: MaterialBundlePolicy.filamentVersion)
                     LabeledContent("Compiled Metal Materials", value: "\(MaterialBundlePolicy.catalog.count)")
                 } header: {
-                    Text("Material Pipeline")
+                    Text(LocalizedStringKey("docked.material_pipeline"))
                         .accessibilityAddTraits(.isHeader)
                 }
 
                 Section {
                     if objects.isEmpty {
-                        Text("No nearby objects reported yet. Tap Refresh once nearby objects load from the region.")
+                        Text(LocalizedStringKey("docked.objects.empty"))
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                     } else {
@@ -1354,13 +1479,13 @@ struct DockedMaterialEditorPanelHost: View {
                                 selectedBuildTarget = BuildStudioTarget(
                                     localId: object.localId,
                                     objectId: object.fullId.flatMap(UUID.init(uuidString:)),
-                                    label: "Object \(object.localId)",
+                                    label: object.displayName,
                                     initialFaceIndex: -1
                                 )
                             } label: {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text("Object \(object.localId)")
+                                        Text(object.displayName)
                                             .linkpointFont(.body)
                                             .fontWeight(.semibold)
                                         if let fullId = object.fullId, !fullId.isEmpty {
@@ -1371,7 +1496,7 @@ struct DockedMaterialEditorPanelHost: View {
                                         }
                                     }
                                     Spacer()
-                                    Text("Edit Materials")
+                                    Text(LocalizedStringKey("docked.edit_materials"))
                                         .linkpointFont(.caption)
                                         .foregroundStyle(Color.accentColor)
                                 }
@@ -1381,10 +1506,10 @@ struct DockedMaterialEditorPanelHost: View {
                         }
                     }
                 } header: {
-                    Text("Select Nearby Object")
+                    Text(LocalizedStringKey("docked.select_nearby_object"))
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text("Pick any nearby object to open Build Studio for Legacy Texture and glTF PBR material editing.")
+                    Text(LocalizedStringKey("docked.material_editor_footer"))
                         .linkpointFont(.footnote)
                 }
             }
@@ -1433,7 +1558,7 @@ struct DockedGridConsolePanelHost: View {
                     LabeledContent("Capabilities", value: "\(commerceInventoryStore.capabilities.count)")
                     LabeledContent("Connection", value: lifecycleStore.hasLiveSession ? "Connected" : "Disconnected")
                 } header: {
-                    Text("Session Telemetry")
+                    Text(LocalizedStringKey("docked.session_telemetry"))
                         .accessibilityAddTraits(.isHeader)
                 }
 
@@ -1454,13 +1579,13 @@ struct DockedGridConsolePanelHost: View {
                         .disabled(running || commandLine.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 } header: {
-                    Text("Console Input")
+                    Text(LocalizedStringKey("docked.console_input"))
                         .accessibilityAddTraits(.isHeader)
                 }
 
                 Section {
                     if outputLines.isEmpty {
-                        Text("Run a command above to view console output.")
+                        Text(LocalizedStringKey("docked.console.empty_hint"))
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                     } else {
@@ -1470,7 +1595,7 @@ struct DockedGridConsolePanelHost: View {
                         }
                     }
                 } header: {
-                    Text("Output")
+                    Text(LocalizedStringKey("shell.macro.output"))
                         .accessibilityAddTraits(.isHeader)
                 }
             }

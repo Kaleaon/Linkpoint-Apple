@@ -38,7 +38,10 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         updateParcelAccessList: Bool = false,
         returnParcelObjects: Bool = false,
         muteListSync: Bool = false,
-        localAssetDerender: Bool = true
+        // Fail-closed like every other capability: derender is
+        // only live when the bridge probe explicitly reports it,
+        // so `.none` really means no capabilities.
+        localAssetDerender: Bool = false
     ) {
         self.objectProperties = objectProperties
         self.taskInventory = taskInventory
@@ -137,7 +140,10 @@ public struct WorldObjectMetadata: Equatable, Identifiable, Sendable {
     }
 
     public var isForSale: Bool {
-        saleType > 0
+        // Only the three defined sale types (see saleTypeLabel)
+        // are for sale; invalid values (4+, negative) fail closed
+        // instead of reading for-sale with a "Not for Sale" label.
+        (1...3).contains(saleType)
     }
 
     public var saleTypeLabel: String {
@@ -191,9 +197,12 @@ public enum AreaSearchFilter {
 
         if String(localId).contains(trimmed) { return true }
         if let fullId, fullId.lowercased().contains(trimmed) { return true }
-        if isAvatar && "avatar".contains(trimmed) { return true }
-        if isAnimeshRoot && "animesh".contains(trimmed) { return true }
-        if !isAvatar && "object".contains(trimmed) { return true }
+        // Kind words match only as whole tokens; reverse-substring
+        // matching made "a" match every avatar and "obj" every
+        // object. Other queries still substring-match metadata.
+        if isAvatar && trimmed == "avatar" { return true }
+        if isAnimeshRoot && trimmed == "animesh" { return true }
+        if !isAvatar && trimmed == "object" { return true }
 
         if let metadata {
             if metadata.name.lowercased().contains(trimmed) { return true }
