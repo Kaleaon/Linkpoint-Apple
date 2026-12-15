@@ -27,12 +27,57 @@
 
 import Foundation
 
+// MARK: - Live object sale metadata (ObjectPropertiesFamily)
+
+/// Live sale and ownership metadata resolved from `ObjectPropertiesFamily`
+/// (`ViewerSession.requestObjectProperties` / `propertiesStore`).
+struct ObjectSaleMetadata: Equatable {
+    let objectId: UUID
+    let name: String
+    let description: String
+    let ownerId: UUID?
+    let groupId: UUID?
+    let saleType: Int
+    let salePrice: Int
+
+    var isForSale: Bool {
+        ObjectBuySheetLogic.isForSale(saleType: saleType)
+    }
+
+    var isGroupOwned: Bool {
+        let nilId = GroupOwnedObjectOwnerResolver.nilUUID
+        let hasOwner = ownerId != nil && ownerId != nilId
+        let hasGroup = groupId != nil && groupId != nilId
+        return !hasOwner && hasGroup
+    }
+
+    var saleTypeLabel: String {
+        ObjectBuySheetLogic.saleTypeLabel(for: saleType)
+    }
+}
+
 // MARK: - Object buy sheet logic (Android ObjectBuySheetLogic, verbatim)
 
 enum ObjectBuySheetLogic {
     static let permTransfer: Int64 = 0x0000_2000
     static let permModify: Int64 = 0x0000_4000
     static let permCopy: Int64 = 0x0000_8000
+
+    /// True when `saleType` is one of the Second Life / OpenSim sale modes
+    /// (`1 = Original`, `2 = Copy`, `3 = Contents`). `0` is not for sale.
+    static func isForSale(saleType: Int) -> Bool {
+        (1 ... 3).contains(saleType)
+    }
+
+    /// Human-readable label for an `ObjectPropertiesFamily` `SaleType` byte.
+    static func saleTypeLabel(for saleType: Int) -> String {
+        switch saleType {
+        case 1: return "Original"
+        case 2: return "Copy"
+        case 3: return "Contents"
+        default: return "Not for sale"
+        }
+    }
 
     /// US grouping, Android NumberFormat(Locale.US): 1420 -> "1,420".
     static func formatLinden(_ amount: Int) -> String {

@@ -245,7 +245,7 @@ struct ChatComposerView: View {
                 // The honest line while the composer has sent nothing
                 // yet: commands are listed, not hidden, and the
                 // `/lua` precedence is stated where the user types.
-                Text("Triggers: /me, /whisper, /shout, /<channel>. Channel-0 commands: gtp, gth, flr, tph, mapto, dd, key2name, offertp, calc, cpcampos, pstcampos, rolld, bw, cao, clrchat, tp2cam, tp2, /touch, /siton, /standup. Lines starting with /lua run as macros, never as chat.")
+                Text(LocalizedStringKey("chat.composer.commands_help"))
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -261,7 +261,7 @@ struct ChatComposerView: View {
 
     private var channelSelector: some View {
         HStack(spacing: 6) {
-            Text("Ch")
+            Text(LocalizedStringKey("chat.channel_short"))
                 .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
             TextField("0", text: $channelInput)

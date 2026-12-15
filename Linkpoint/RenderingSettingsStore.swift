@@ -257,7 +257,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     /// Provider reading the single authoritative `AutoPilotState` owned by
     /// `NavigationCoordinator`.
     @ObservationIgnored var autoPilotStateProvider: (() -> AutoPilotState)?
-    var movementWireState: MovementWireState = .ready
+    var movementWireState: MovementWireState = .pendingBaseGapB346_1
     private(set) var lastDispatchedMovement: MovementControlState?
     var movementControlStyle: MovementControlStyle = MovementPreferences.controlStyle()
     private(set) var movementJoystickResetEpoch: Int = 0
@@ -383,7 +383,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     func bindSession(gridKey: String, name: String) {
         hasActiveSession = true
-        movementWireState = (onSetCoreMovement != nil || onDispatchMovement != nil) ? .ready : .pendingBaseGapB346_1
+        movementWireState = (onDispatchCoreMovement != nil || onSetCoreMovement != nil || onDispatchMovement != nil) ? .ready : .pendingBaseGapB346_1
         graphicsRenderAccount = (gridKey: gridKey, name: name)
         graphicsRenderPreferences = GraphicsRenderPreferences.load(gridKey: gridKey, name: name)
         renderBackend = RenderBackend.byKey(graphicsRenderPreferences.renderBackendKey)
@@ -1339,6 +1339,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     func setQuickPrefsAlwaysRun(_ enabled: Bool) {
         quickPrefsAlwaysRun = enabled
+        onSetCoreAlwaysRun?(enabled)
     }
 
     func setQuickPrefsHoverHeight(_ height: Float, syncImmediately: Bool) {
@@ -1511,6 +1512,11 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored var onManualMovement: ((Int, Int, Int, Int) -> Void)?
     /// Hook notified when movement supplies a verified body heading yaw.
     @ObservationIgnored var onVerifiedHeadingYaw: ((Float) -> Void)?
+    /// Hook dispatching resolved movement inputs into `linkpoint_base.ViewerSession.setMovement`.
+    /// Returns `true` when an active connected session accepted the dispatch.
+    @ObservationIgnored var onDispatchCoreMovement: ((MovementControlState) -> Bool)?
+    /// Hook synchronizing the persistent Always Run toggle into `linkpoint_base.ViewerSession`.
+    @ObservationIgnored var onSetCoreAlwaysRun: ((Bool) -> Void)?
     /// Hook invoked from `WorldViewportHostView` object pick card to temporarily or permanently derender an object/avatar.
     @ObservationIgnored var onDerenderObject: ((Int64, String, Bool, Bool) -> Bool)?
     /// Hook forwarding resolved movement control state to `ViewerSession.setMovement`.
@@ -1523,7 +1529,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     func handleMovementDisconnect() {
         hasActiveSession = false
-        movementWireState = .pendingBaseGapB346_1
+        resetMovementWireState()
     }
 
     func setMovement(_ state: MovementControlState) {
@@ -1537,20 +1543,25 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         case .walkingTo:
             currentMovementAutoPilot = .walkingTo
         }
+        let previousGroundSitting = movementLocomotion.isGroundSitting
         let applied = MovementSessionApply.apply(
             state,
             alwaysRun: quickPrefsAlwaysRun,
             currentAutoPilot: currentMovementAutoPilot,
             isSeated: movementLocomotion.isSeated
         )
-        movementLocomotion = applied.locomotion
+        var locomotion = applied.locomotion
+        locomotion.isGroundSitting = previousGroundSitting
+        movementLocomotion = locomotion
         movementBodyYaw = applied.bodyYaw
         onVerifiedHeadingYaw?(applied.bodyYaw)
         lastDispatchedMovement = state
         if !state.fromAutoPilot && state.hasInput {
             onManualMovement?(state.forward, state.strafe, state.up, state.turn)
         }
-        if hasActiveSession {
+        if let dispatch = onDispatchCoreMovement {
+            movementWireState = dispatch(state) ? .ready : .pendingBaseGapB346_1
+        } else if hasActiveSession {
             if let sendMovement = onSetCoreMovement, sendMovement(state) {
                 movementWireState = .ready
             } else if let dispatchMovement = onDispatchMovement {
@@ -1562,6 +1573,17 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         } else {
             movementWireState = .pendingBaseGapB346_1
         }
+    }
+
+    func applyOwnAvatarSitStatus(isSeated: Bool, isGroundSitting: Bool) {
+        movementLocomotion.isSeated = isSeated
+        movementLocomotion.isGroundSitting = isGroundSitting
+    }
+
+    func resetMovementWireState() {
+        movementWireState = .pendingBaseGapB346_1
+        movementLocomotion = .neutral
+        lastDispatchedMovement = nil
     }
 
     func startMovementDispatch() {
@@ -1879,6 +1901,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         worldInputAccount = nil
         worldInputController.clearHeld()
         stopMovementDispatch()
+        resetMovementWireState()
         appearanceAccount = nil
         languageAccount = nil
         accessibilityAccount = nil

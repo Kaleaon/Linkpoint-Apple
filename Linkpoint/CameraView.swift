@@ -309,7 +309,7 @@ struct CameraView: View {
 
     private var editorSection: some View {
         Section {
-            Text("Editing \(selectedPreset.name)")
+            Text(AppLocalization.string("camera.editing_preset", locale: locale, placeholders: ["name": selectedPreset.name]))
                 .linkpointFont(.headline)
                 .accessibilityLabel("Editing preset \(selectedPreset.name)")
                 .linkpointHeading(.h2)
@@ -385,16 +385,16 @@ struct CameraView: View {
     private var poseSection: some View {
         Section {
             if let state = cameraDirectorStore.cameraState {
-                Text("Position \(formatVec3(state.position))")
+                Text(AppLocalization.string("camera.label.position_value", locale: locale, placeholders: ["value": formatVec3(state.position)]))
                     .linkpointFont(.caption)
                     .monospaced()
-                Text("Focus \(formatVec3(state.focus))")
+                Text(AppLocalization.string("camera.label.focus_value", locale: locale, placeholders: ["value": formatVec3(state.focus)]))
                     .linkpointFont(.caption)
                     .monospaced()
-                Text("FoV \(state.fovRadians, specifier: "%.4f") rad (\(state.fovRadians * 180 / .pi, specifier: "%.1f")°)")
+                Text(AppLocalization.string("camera.label.fov_value", locale: locale, placeholders: ["rad": String(format: "%.4f", state.fovRadians), "deg": String(format: "%.1f", state.fovRadians * 180 / .pi)]))
                     .linkpointFont(.caption)
                     .monospaced()
-                Text("Mode \(modeText(state.mode))")
+                Text(AppLocalization.string("camera.label.mode_value", locale: locale, placeholders: ["value": modeText(state.mode)]))
                     .linkpointFont(.caption)
                     .monospaced()
             } else {
@@ -428,7 +428,7 @@ struct CameraView: View {
 
     private var modeSection: some View {
         Section {
-            Text("Mode \(cameraDirectorStore.cameraState.map { modeText($0.mode) } ?? "—")")
+            Text(AppLocalization.string("camera.label.mode_value", locale: locale, placeholders: ["value": cameraDirectorStore.cameraState.map { modeText($0.mode) } ?? "—"]))
                 .linkpointFont(.body)
                 .accessibilityLabel("Camera mode \(cameraDirectorStore.cameraState.map { modeText($0.mode) } ?? "unknown")")
             LazyVGrid(
@@ -544,16 +544,16 @@ struct CameraView: View {
     private var leapSection: some View {
         Section {
             if let reply = cameraDirectorStore.leapCameraReply {
-                Text("Position \(formatVec(reply.position))")
+                Text(AppLocalization.string("camera.label.position_value", locale: locale, placeholders: ["value": formatVec(reply.position)]))
                     .linkpointFont(.caption)
                     .monospaced()
-                Text("Rotation \(formatQuat(reply.rotation))")
+                Text(AppLocalization.string("camera.label.rotation_value", locale: locale, placeholders: ["value": formatQuat(reply.rotation)]))
                     .linkpointFont(.caption)
                     .monospaced()
-                Text("FoV \(reply.fov, specifier: "%.4f") rad (\(reply.fov * 180 / .pi, specifier: "%.1f")°)")
+                Text(AppLocalization.string("camera.label.fov_value", locale: locale, placeholders: ["rad": String(format: "%.4f", reply.fov), "deg": String(format: "%.1f", reply.fov * 180 / .pi)]))
                     .linkpointFont(.caption)
                     .monospaced()
-                Text("Focus \(formatVec(reply.focusPosition))")
+                Text(AppLocalization.string("camera.label.focus_value", locale: locale, placeholders: ["value": formatVec(reply.focusPosition)]))
                     .linkpointFont(.caption)
                     .monospaced()
                 Text(L10n.Shell.Camera.leapGetcameraReadOnlyNo.key)

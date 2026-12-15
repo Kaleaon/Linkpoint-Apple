@@ -27,6 +27,7 @@ import SwiftUI
 /// confirm dispatches buyObjectAsync via `onConfirmBuy`, which
 /// returns the result for feedback/dismiss handling.
 struct ObjectBuySheetView: View {
+    @Environment(\.locale) private var locale
     let objectName: String
     let saleType: Int
     let saleTypeLabel: String
@@ -89,7 +90,7 @@ struct ObjectBuySheetView: View {
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text("Sale type: \(saleTypeLabel) ·")
+            Text(AppLocalization.string("shopping.sale_type_prefix", locale: locale, placeholders: ["type": saleTypeLabel]))
                 .linkpointFont(.subheadline)
                 .foregroundStyle(.secondary)
             Text(ObjectBuySheetLogic.priceFormatted(price: price))
@@ -100,14 +101,14 @@ struct ObjectBuySheetView: View {
 
     private var balanceStrip: some View {
         HStack {
-            Text("Your balance: ")
+            Text(LocalizedStringKey("shopping.your_balance_prefix"))
                 .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
             Text(ObjectBuySheetLogic.balanceFormatted(balance: balance))
                 .linkpointFont(.subheadline)
                 .fontWeight(.semibold)
             Spacer()
-            Text("Remaining: ")
+            Text(LocalizedStringKey("shopping.remaining_prefix"))
                 .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
             Text(ObjectBuySheetLogic.remainingFormatted(balance: balance, price: price))

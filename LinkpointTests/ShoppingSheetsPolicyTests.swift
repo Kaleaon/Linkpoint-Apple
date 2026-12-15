@@ -154,4 +154,108 @@ final class ShoppingSheetsPolicyTests: XCTestCase {
         XCTAssertTrue(ContentsActionsPolicy.deleteConfirmText(name: "Hat")
             .contains("cannot be undone for no-copy items"))
     }
+
+    func testObjectSaleMetadataAndSaleTypeLabels() {
+        XCTAssertFalse(ObjectBuySheetLogic.isForSale(saleType: 0))
+        XCTAssertTrue(ObjectBuySheetLogic.isForSale(saleType: 1))
+        XCTAssertTrue(ObjectBuySheetLogic.isForSale(saleType: 2))
+        XCTAssertTrue(ObjectBuySheetLogic.isForSale(saleType: 3))
+        XCTAssertFalse(ObjectBuySheetLogic.isForSale(saleType: 4))
+
+        XCTAssertEqual(ObjectBuySheetLogic.saleTypeLabel(for: 0), "Not for sale")
+        XCTAssertEqual(ObjectBuySheetLogic.saleTypeLabel(for: 1), "Original")
+        XCTAssertEqual(ObjectBuySheetLogic.saleTypeLabel(for: 2), "Copy")
+        XCTAssertEqual(ObjectBuySheetLogic.saleTypeLabel(for: 3), "Contents")
+
+        let objId = UUID()
+        let groupId = UUID()
+        let groupSale = ObjectSaleMetadata(
+            objectId: objId,
+            name: "Group Vendor",
+            description: "Sells copy",
+            ownerId: GroupOwnedObjectOwnerResolver.nilUUID,
+            groupId: groupId,
+            saleType: 2,
+            salePrice: 50
+        )
+        XCTAssertTrue(groupSale.isForSale)
+        XCTAssertTrue(groupSale.isGroupOwned)
+        XCTAssertEqual(groupSale.saleTypeLabel, "Copy")
+    }
+
+    @MainActor
+    func testCommerceInventoryStoreBuyObjectGatingAndLiveCallback() async {
+        let selfId = UUID()
+        let objId = UUID()
+        let destFolderId = UUID()
+
+        let store = CommerceInventoryStore()
+        store.maintainerLiveTransfersEnabled = false
+
+        // Disconnected returns .disconnected.
+        let disconnected = await store.buyObject(
+            objectId: objId, localId: 10, saleType: 2, salePrice: 25, objectName: "Jacket"
+        )
+        if case .disconnected = disconnected {
+            // Expected
+        } else {
+            XCTFail("Expected .disconnected when no session is bound")
+        }
+
+        // Not-for-sale (saleType 0) rejected locally.
+        store.bindSession(gridKey: "osgrid", name: "Shopper Resident", agentId: selfId)
+        store.applyLindenBalance(100)
+        let notForSale = await store.buyObject(
+            objectId: objId, localId: 10, saleType: 0, salePrice: 0, objectName: "Bench"
+        )
+        if case .invalidSale(let reason) = notForSale {
+            XCTAssertTrue(reason.lowercased().contains("not for sale"))
+        } else {
+            XCTFail("Expected .invalidSale for saleType 0")
+        }
+
+        // Insufficient balance rejected locally.
+        let unaffordable = await store.buyObject(
+            objectId: objId, localId: 10, saleType: 2, salePrice: 250, objectName: "Expensive Jacket"
+        )
+        if case .insufficientBalance(let balance, let price) = unaffordable {
+            XCTAssertEqual(balance, 100)
+            XCTAssertEqual(price, 250)
+        } else {
+            XCTFail("Expected .insufficientBalance")
+        }
+
+        // Paid buy on Agni is gated when maintainer flag is off (never calls onBuyObject).
+        var buyCalls = 0
+        var refreshCalls = 0
+        store.onBuyObject = { _, _, _, _, _ in
+            buyCalls += 1
+            return .sent(destinationFolderId: destFolderId, notice: nil)
+        }
+        store.onRequestBalanceRefresh = { refreshCalls += 1 }
+        store.bindSession(gridKey: "agni", name: "Shopper Resident", agentId: selfId)
+        store.applyLindenBalance(100)
+        let agniGated = await store.buyObject(
+            objectId: objId, localId: 10, saleType: 2, salePrice: 25, objectName: "Jacket"
+        )
+        if case .invalidSale = agniGated {
+            XCTAssertEqual(buyCalls, 0)
+        } else {
+            XCTFail("Expected paid purchase on Agni to be gated")
+        }
+
+        // Paid buy on OpenSim calls onBuyObject and refreshes balance on .sent.
+        store.bindSession(gridKey: "osgrid", name: "Shopper Resident", agentId: selfId)
+        store.applyLindenBalance(100)
+        let osgridBuy = await store.buyObject(
+            objectId: objId, localId: 10, saleType: 2, salePrice: 25, objectName: "Jacket"
+        )
+        if case .sent(let folderId, _) = osgridBuy {
+            XCTAssertEqual(folderId, destFolderId)
+        } else {
+            XCTFail("Expected .sent on osgrid")
+        }
+        XCTAssertEqual(buyCalls, 1)
+        XCTAssertEqual(refreshCalls, 1)
+    }
 }

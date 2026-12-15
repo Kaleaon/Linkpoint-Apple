@@ -97,7 +97,7 @@ struct MacroConsoleView: View {
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 } header: {
-                    Text("Automation script")
+                    Text(LocalizedStringKey("shell.macro.automation_script"))
                         .accessibilityAddTraits(.isHeader)
                 }
 
@@ -117,11 +117,11 @@ struct MacroConsoleView: View {
                         .disabled(isRunning || commandLine.trimmingCharacters(in: .whitespaces).isEmpty)
                         .accessibilityHint("Runs the entered macro command")
                     }
-                    Text("One `/lua …` line — Linkpoint strips the \(settings.commandPrefix) prefix when present. One command, or one `on` registration.")
+                    Text(AppLocalization.string("macro.console.input_hint", locale: locale, placeholders: ["prefix": settings.commandPrefix]))
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 } header: {
-                    Text("One command")
+                    Text(LocalizedStringKey("shell.macro.one_command"))
                         .accessibilityAddTraits(.isHeader)
                 }
 
@@ -146,7 +146,7 @@ struct MacroConsoleView: View {
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     }
                 } header: {
-                    Text("Output")
+                    Text(LocalizedStringKey("shell.macro.output"))
                         .accessibilityAddTraits(.isHeader)
                 }
                 .linkpointPoliteStatus(lastRunStatus)
@@ -162,7 +162,7 @@ struct MacroConsoleView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("on \(callback.kind) \(callback.fromText) → \(callback.commandWord)")
                                     .linkpointFont(.body)
-                                Text("Registered by \(callback.sourceText)")
+                                Text(AppLocalization.string("macro.console.registered_by", locale: locale, placeholders: ["source": callback.sourceText]))
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -177,7 +177,7 @@ struct MacroConsoleView: View {
                     .accessibilityLabel("Refresh callbacks")
                     .accessibilityHint("Refreshes the list of registered callbacks")
                 } header: {
-                    Text("Callbacks")
+                    Text(LocalizedStringKey("shell.macro.callbacks"))
                         .accessibilityAddTraits(.isHeader)
                 }
 
@@ -218,12 +218,12 @@ struct MacroConsoleView: View {
                     Text(L10n.Shell.Macro.enforcementNoRlvaGateExists.key)
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
-                    Text("Settings export: \(settings.coreFormatText)")
+                    Text(AppLocalization.string("macro.console.settings_format", locale: locale, placeholders: ["format": settings.coreFormatText]))
                         .linkpointFont(.caption, design: .monospaced)
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                 } header: {
-                    Text("Settings")
+                    Text(LocalizedStringKey("screen.settings"))
                         .accessibilityAddTraits(.isHeader)
                 }
             }

@@ -251,7 +251,7 @@ struct BuildStudioSheetView: View {
     private var faceSelectorSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Target Face")
+                Text(LocalizedStringKey("build.pbr.target_face"))
                     .linkpointFont(.headline)
                     .linkpointHeading(.h2)
                 Spacer(minLength: 0)
@@ -395,7 +395,7 @@ struct BuildStudioSheetView: View {
             Button {
                 applyLegacyTexture()
             } label: {
-                Text("Apply Texture & Color")
+                Text(LocalizedStringKey("world_build_studio_apply_texture_color"))
                     .frame(maxWidth: .infinity, minHeight: minTouchTarget)
             }
             .buttonStyle(.borderedProminent)
@@ -486,7 +486,7 @@ struct BuildStudioSheetView: View {
     private var pbrMaterialSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("glTF PBR Material")
+                Text(LocalizedStringKey("build.pbr.section_title"))
                     .linkpointFont(.headline)
                     .linkpointHeading(.h2)
                 Spacer(minLength: 0)
@@ -553,7 +553,7 @@ struct BuildStudioSheetView: View {
                         baseMaterialUuidError = nil
                         commitPbrEdit(.setBaseMaterial(parsed))
                     } label: {
-                        Text("Apply Base Material")
+                        Text(LocalizedStringKey("build.pbr.apply_base_material"))
                             .frame(maxWidth: .infinity, minHeight: minTouchTarget)
                     }
                     .buttonStyle(.borderedProminent)
@@ -563,7 +563,7 @@ struct BuildStudioSheetView: View {
             }
 
             if !pbrEditorState.hasBaseMaterial {
-                Text("Select or apply a Base Material to unlock PBR override controls.")
+                Text(LocalizedStringKey("build.pbr.select_base_hint"))
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                     .padding(12)
@@ -607,7 +607,7 @@ struct BuildStudioSheetView: View {
 
             // 4 PBR Texture Slot rows
             VStack(alignment: .leading, spacing: 10) {
-                Text("PBR Texture Slots")
+                Text(LocalizedStringKey("build.pbr.texture_slots"))
                     .linkpointFont(.headline)
                     .linkpointHeading(.h3)
 
