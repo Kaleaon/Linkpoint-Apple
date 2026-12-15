@@ -378,14 +378,16 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         let membership = GroupMembership(
             id: groupId,
             name: "Builders Guild",
-            title: "Officer",
-            powers: ParcelAdminGroupPowers.landChangeIdentity | ParcelAdminGroupPowers.landReturnGroupOwned
+            acceptNotices: true,
+            powers: ParcelGroupPowers.landChangeIdentity.rawValue
+                | ParcelGroupPowers.landReturnGroupOwned.rawValue
         )
         let adminGroup = membership.parcelAdminGroup
         XCTAssertEqual(adminGroup.id, groupId)
         XCTAssertEqual(
             adminGroup.powers,
-            ParcelAdminGroupPowers.landChangeIdentity | ParcelAdminGroupPowers.landReturnGroupOwned
+            ParcelGroupPowers.landChangeIdentity.rawValue
+                | ParcelGroupPowers.landReturnGroupOwned.rawValue
         )
     }
 
@@ -404,12 +406,12 @@ final class WorldToolsAndMuteListTests: XCTestCase {
             name: "Sandbox",
             descriptionText: "Old desc",
             ownerId: groupId,
-            isGroupOwned: true,
             groupId: groupId,
-            areaSqm: 1024,
-            primCount: 10,
-            maxPrims: 351,
+            isGroupOwned: true,
+            area: 1024,
             flags: 0,
+            maxPrims: 351,
+            totalPrims: 10,
             revision: 1
         )
         store.applyParcelInfo(snapshot)
@@ -417,7 +419,7 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         // Member ONLY has landChangeIdentity power — NOT manageAllowed/manageBanned or returnObjects.
         let identityOnlyGroup = ParcelAdminGroup(
             id: groupId,
-            powers: ParcelAdminGroupPowers.landChangeIdentity
+            powers: ParcelGroupPowers.landChangeIdentity.rawValue
         )
 
         var accessMutationCalled = false
@@ -477,12 +479,12 @@ final class WorldToolsAndMuteListTests: XCTestCase {
                     name: "Updated Sandbox",
                     descriptionText: "New desc",
                     ownerId: groupId,
-                    isGroupOwned: true,
                     groupId: groupId,
-                    areaSqm: 1024,
-                    primCount: 10,
-                    maxPrims: 351,
+                    isGroupOwned: true,
+                    area: 1024,
                     flags: 0,
+                    maxPrims: 351,
+                    totalPrims: 10,
                     revision: 2
                 )
                 store.applyParcelInfo(updated)
