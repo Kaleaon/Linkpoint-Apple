@@ -508,7 +508,7 @@ private final class BoundedDataDelegate: NSObject, URLSessionDataDelegate, @unch
             )
         )
         if let taskDelegate, taskDelegate.responds(to: selector) {
-            taskDelegate.urlSession(
+            taskDelegate.urlSession?(
                 session,
                 task: task,
                 willPerformHTTPRedirection: response,
@@ -517,7 +517,7 @@ private final class BoundedDataDelegate: NSObject, URLSessionDataDelegate, @unch
             )
         } else if let sessionTaskDelegate,
                   sessionTaskDelegate.responds(to: selector) {
-            sessionTaskDelegate.urlSession(
+            sessionTaskDelegate.urlSession?(
                 session,
                 task: task,
                 willPerformHTTPRedirection: response,
@@ -539,7 +539,7 @@ private final class BoundedDataDelegate: NSObject, URLSessionDataDelegate, @unch
             URLSessionTaskDelegate.urlSession(_:task:didReceive:completionHandler:)
         )
         if let taskDelegate, taskDelegate.responds(to: taskSelector) {
-            taskDelegate.urlSession(
+            taskDelegate.urlSession?(
                 session,
                 task: task,
                 didReceive: challenge,
@@ -549,7 +549,7 @@ private final class BoundedDataDelegate: NSObject, URLSessionDataDelegate, @unch
         }
         if let sessionTaskDelegate,
            sessionTaskDelegate.responds(to: taskSelector) {
-            sessionTaskDelegate.urlSession(
+            sessionTaskDelegate.urlSession?(
                 session,
                 task: task,
                 didReceive: challenge,
@@ -561,7 +561,7 @@ private final class BoundedDataDelegate: NSObject, URLSessionDataDelegate, @unch
             URLSessionDelegate.urlSession(_:didReceive:completionHandler:)
         )
         if let sessionDelegate, sessionDelegate.responds(to: sessionSelector) {
-            sessionDelegate.urlSession(
+            sessionDelegate.urlSession?(
                 session,
                 didReceive: challenge,
                 completionHandler: completionHandler
@@ -584,7 +584,7 @@ private final class BoundedDataDelegate: NSObject, URLSessionDataDelegate, @unch
             )
         )
         if let taskDelegate, taskDelegate.responds(to: selector) {
-            taskDelegate.urlSession(
+            taskDelegate.urlSession?(
                 session,
                 task: task,
                 didSendBodyData: bytesSent,
@@ -593,7 +593,7 @@ private final class BoundedDataDelegate: NSObject, URLSessionDataDelegate, @unch
             )
         } else if let sessionTaskDelegate,
                   sessionTaskDelegate.responds(to: selector) {
-            sessionTaskDelegate.urlSession(
+            sessionTaskDelegate.urlSession?(
                 session,
                 task: task,
                 didSendBodyData: bytesSent,
@@ -612,14 +612,14 @@ private final class BoundedDataDelegate: NSObject, URLSessionDataDelegate, @unch
             URLSessionTaskDelegate.urlSession(_:task:needNewBodyStream:)
         )
         if let taskDelegate, taskDelegate.responds(to: selector) {
-            taskDelegate.urlSession(
+            taskDelegate.urlSession?(
                 session,
                 task: task,
                 needNewBodyStream: completionHandler
             )
         } else if let sessionTaskDelegate,
                   sessionTaskDelegate.responds(to: selector) {
-            sessionTaskDelegate.urlSession(
+            sessionTaskDelegate.urlSession?(
                 session,
                 task: task,
                 needNewBodyStream: completionHandler
@@ -639,14 +639,14 @@ private final class BoundedDataDelegate: NSObject, URLSessionDataDelegate, @unch
                 URLSessionTaskDelegate.urlSession(_:task:didFinishCollecting:)
             )
             if let taskDelegate, taskDelegate.responds(to: selector) {
-                taskDelegate.urlSession(
+                taskDelegate.urlSession?(
                     session,
                     task: task,
                     didFinishCollecting: metrics
                 )
             } else if let sessionTaskDelegate,
                       sessionTaskDelegate.responds(to: selector) {
-                sessionTaskDelegate.urlSession(
+                sessionTaskDelegate.urlSession?(
                     session,
                     task: task,
                     didFinishCollecting: metrics
@@ -719,7 +719,7 @@ private final class BoundedDataDelegate: NSObject, URLSessionDataDelegate, @unch
             URLSessionTaskDelegate.urlSession(_:task:didCompleteWithError:)
         )
         if let taskDelegate, taskDelegate.responds(to: selector) {
-            taskDelegate.urlSession(
+            taskDelegate.urlSession?(
                 session,
                 task: task,
                 didCompleteWithError: error
@@ -727,7 +727,7 @@ private final class BoundedDataDelegate: NSObject, URLSessionDataDelegate, @unch
         }
         if let sessionTaskDelegate,
            sessionTaskDelegate.responds(to: selector) {
-            sessionTaskDelegate.urlSession(
+            sessionTaskDelegate.urlSession?(
                 session,
                 task: task,
                 didCompleteWithError: error
