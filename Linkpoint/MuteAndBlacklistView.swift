@@ -153,7 +153,7 @@ struct MuteAndBlacklistView: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Restore all session-temporary derendered objects and avatars?")
+                Text(L10n.Shell.AssetBlacklist.restoreSessionTemporaryConfirm.key)
             }
         }
         .accessibilityIdentifier("mute_and_blacklist_view")
@@ -167,7 +167,7 @@ struct MuteAndBlacklistView: View {
                     Image(systemName: "info.circle")
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
-                    Text("Server mute-list sync is not available in this build yet. Local Asset Blacklist derendering is active in the Asset Blacklist tab.")
+                    Text(L10n.Shell.AssetBlacklist.muteSyncUnavailable.key)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -251,9 +251,9 @@ struct MuteAndBlacklistView: View {
     private var blacklistSection: some View {
         Section {
             Picker("Scope", selection: $blacklistScope) {
-                Text("All").tag(AssetBlacklistScope.all)
-                Text("Session").tag(AssetBlacklistScope.temporary)
-                Text("Permanent").tag(AssetBlacklistScope.permanent)
+                Text(L10n.Shell.AssetBlacklist.all.key).tag(AssetBlacklistScope.all)
+                Text(L10n.Shell.AssetBlacklist.session.key).tag(AssetBlacklistScope.temporary)
+                Text(L10n.Shell.AssetBlacklist.permanent.key).tag(AssetBlacklistScope.permanent)
             }
             .pickerStyle(.segmented)
             .frame(minHeight: 44)
@@ -271,7 +271,7 @@ struct MuteAndBlacklistView: View {
             Text("Local Asset Blacklist (\(filteredBlacklist.count))")
                 .accessibilityAddTraits(.isHeader)
         } footer: {
-            Text("Session derenders clear automatically on logout or region change. Permanent entries persist per account and grid.")
+            Text(L10n.Shell.AssetBlacklist.sessionDerendersFooter.key)
                 .linkpointFont(.footnote)
         }
 
@@ -348,7 +348,7 @@ private struct AddMuteEntrySheetView: View {
                         .disableAutocorrection(true)
                     }
                 } header: {
-                    Text("Mute Entry")
+                    Text(L10n.Shell.AssetBlacklist.muteEntry.key)
                         .accessibilityAddTraits(.isHeader)
                 }
             }
@@ -416,7 +416,7 @@ private struct AddBlacklistEntrySheetView: View {
                         accessibilityIdentifier: "blacklist_add_permanent_toggle"
                     )
                 } header: {
-                    Text("Derender Entry")
+                    Text(L10n.Shell.AssetBlacklist.derenderEntry.key)
                         .accessibilityAddTraits(.isHeader)
                 }
             }

@@ -93,7 +93,7 @@ struct NotificationsSettingsView: View {
                 }
             } header: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Notification Categories")
+                    Text(L10n.Shell.Notifications.notificationCategories.key)
                     Text(subtitleText)
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
@@ -107,9 +107,9 @@ struct NotificationsSettingsView: View {
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("iOS Notification Settings")
+                            Text(L10n.Shell.Notifications.iosNotificationSettings.key)
                                 .foregroundStyle(.primary)
-                            Text("Manage banners, sounds, and badges in system Settings")
+                            Text(L10n.Shell.Notifications.iosNotificationSettingsHint.key)
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -124,9 +124,9 @@ struct NotificationsSettingsView: View {
                     NotificationsConnectionSettingsPolicy.systemNotificationSettingsIdentifier
                 )
             } header: {
-                Text("System Notifications")
+                Text(L10n.Shell.Notifications.systemNotifications.key)
             } footer: {
-                Text("iOS manages alert presentation for Linkpoint through one app-level notification setting. Local alerts deliver only while Linkpoint remains active during iOS's brief background grace window.")
+                Text(L10n.Shell.Notifications.systemNotificationsBody.key)
             }
         }
         .linkpointFormSurface()
@@ -258,7 +258,7 @@ struct ConnectionBackgroundSettingsView: View {
                 )
             } header: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Connection & Background")
+                    Text(L10n.Shell.AppShell.sectionConnectionBackground.key)
                     Text(subtitleText)
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
@@ -272,7 +272,7 @@ struct ConnectionBackgroundSettingsView: View {
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("iOS Background & Power Status")
+                            Text(L10n.Shell.Notifications.iosBackgroundPowerStatus.key)
                                 .foregroundStyle(.primary)
                             Text(powerStatus.subtitle)
                                 .linkpointFont(.caption)

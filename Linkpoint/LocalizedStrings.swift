@@ -702,16 +702,22 @@ extension LocalizedStrings.Shell {
         public static let allTypes = L10nKey(rawValue: "shell.asset_blacklist.all_types")
         public static let chatAndContentOmnifilter = L10nKey(rawValue: "shell.asset_blacklist.chat_and_content_omnifilter")
         public static let clearTemporary = L10nKey(rawValue: "shell.asset_blacklist.clear_temporary")
+        public static let derenderEntry = L10nKey(rawValue: "shell.asset_blacklist.derender_entry")
         public static let derenderedCount = L10nKey(rawValue: "shell.asset_blacklist.derendered_count")
         public static let derenderedEmptyDescription = L10nKey(rawValue: "shell.asset_blacklist.derendered_empty_description")
+        public static let muteEntry = L10nKey(rawValue: "shell.asset_blacklist.mute_entry")
+        public static let muteSyncUnavailable = L10nKey(rawValue: "shell.asset_blacklist.mute_sync_unavailable")
         public static let noDerenderedAssets = L10nKey(rawValue: "shell.asset_blacklist.no_derendered_assets")
         public static let permanent = L10nKey(rawValue: "shell.asset_blacklist.permanent")
         public static let restore = L10nKey(rawValue: "shell.asset_blacklist.restore")
+        public static let restoreSessionTemporaryConfirm = L10nKey(rawValue: "shell.asset_blacklist.restore_session_temporary_confirm")
         public static let scope = L10nKey(rawValue: "shell.asset_blacklist.scope")
         public static let searchPrompt = L10nKey(rawValue: "shell.asset_blacklist.search_prompt")
+        public static let session = L10nKey(rawValue: "shell.asset_blacklist.session")
+        public static let sessionDerendersFooter = L10nKey(rawValue: "shell.asset_blacklist.session_derenders_footer")
         public static let temporary = L10nKey(rawValue: "shell.asset_blacklist.temporary")
         public static let title = L10nKey(rawValue: "shell.asset_blacklist.title")
-        public static let allKeys: [L10nKey] = [all, allTypes, chatAndContentOmnifilter, clearTemporary, derenderedCount, derenderedEmptyDescription, noDerenderedAssets, permanent, restore, scope, searchPrompt, temporary, title]
+        public static let allKeys: [L10nKey] = [all, allTypes, chatAndContentOmnifilter, clearTemporary, derenderEntry, derenderedCount, derenderedEmptyDescription, muteEntry, muteSyncUnavailable, noDerenderedAssets, permanent, restore, restoreSessionTemporaryConfirm, scope, searchPrompt, session, sessionDerendersFooter, temporary, title]
     }
 
     public enum Cache {
@@ -1737,18 +1743,24 @@ extension LocalizedStrings.Shell {
         public static let externalBrowserNotice = L10nKey(rawValue: "shell.notifications.external_browser_notice")
         public static let filterPicker = L10nKey(rawValue: "shell.notifications.filter_picker")
         public static let grant = L10nKey(rawValue: "shell.notifications.grant")
+        public static let iosBackgroundPowerStatus = L10nKey(rawValue: "shell.notifications.ios_background_power_status")
+        public static let iosNotificationSettings = L10nKey(rawValue: "shell.notifications.ios_notification_settings")
+        public static let iosNotificationSettingsHint = L10nKey(rawValue: "shell.notifications.ios_notification_settings_hint")
         public static let markRead = L10nKey(rawValue: "shell.notifications.mark_read")
+        public static let notificationCategories = L10nKey(rawValue: "shell.notifications.notification_categories")
         public static let objectField = L10nKey(rawValue: "shell.notifications.object_field")
         public static let openLink = L10nKey(rawValue: "shell.notifications.open_link")
         public static let ownerField = L10nKey(rawValue: "shell.notifications.owner_field")
         public static let requestedField = L10nKey(rawValue: "shell.notifications.requested_field")
         public static let scriptedObject = L10nKey(rawValue: "shell.notifications.scripted_object")
         public static let securityWarningTitle = L10nKey(rawValue: "shell.notifications.security_warning_title")
+        public static let systemNotifications = L10nKey(rawValue: "shell.notifications.system_notifications")
+        public static let systemNotificationsBody = L10nKey(rawValue: "shell.notifications.system_notifications_body")
         public static let title = L10nKey(rawValue: "shell.notifications.title")
         public static let unknownOwner = L10nKey(rawValue: "shell.notifications.unknown_owner")
         public static let unreadA11y = L10nKey(rawValue: "shell.notifications.unread_a11y")
         public static let webLinkRequestTitle = L10nKey(rawValue: "shell.notifications.web_link_request_title")
-        public static let allKeys: [L10nKey] = [blockedUnsafeLink, clearRead, deny, denyPermission, destinationHost, dndSummary, doNotDisturb, externalBrowserNotice, filterPicker, grant, markRead, objectField, openLink, ownerField, requestedField, scriptedObject, securityWarningTitle, title, unknownOwner, unreadA11y, webLinkRequestTitle]
+        public static let allKeys: [L10nKey] = [blockedUnsafeLink, clearRead, deny, denyPermission, destinationHost, dndSummary, doNotDisturb, externalBrowserNotice, filterPicker, grant, iosBackgroundPowerStatus, iosNotificationSettings, iosNotificationSettingsHint, markRead, notificationCategories, objectField, openLink, ownerField, requestedField, scriptedObject, securityWarningTitle, systemNotifications, systemNotificationsBody, title, unknownOwner, unreadA11y, webLinkRequestTitle]
     }
 
     public enum Omnifilter {
