@@ -241,7 +241,7 @@ struct ResidentProfileSheet: View {
     private var statusLine: some View {
         HStack(spacing: 8) {
             if isSelf {
-                Text("Your account")
+                Text(L10n.Profile.yourAccount.key)
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             } else if isFriend {
@@ -252,13 +252,13 @@ struct ResidentProfileSheet: View {
                 .linkpointFont(.caption)
                 .foregroundStyle(isOnline == true ? Color.green : Color.secondary)
             } else {
-                Text("Resident")
+                Text(L10n.Profile.resident.key)
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
 
             if isMuted {
-                Text("· Muted")
+                Text(L10n.Profile.mutedSuffix.key)
                     .linkpointFont(.caption)
                     .fontWeight(.semibold)
                     .foregroundStyle(Color.red)
@@ -370,7 +370,7 @@ struct ResidentProfileSheet: View {
 
                 if let firstLife = profile.firstLifeBio, !firstLife.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("First Life")
+                        Text(L10n.Profile.firstLife.key)
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                         if let flImage = profile.firstLifeImageId {
@@ -391,7 +391,7 @@ struct ResidentProfileSheet: View {
                 }
 
             case .pendingBaseVerb:
-                Text("Grid profile details are not available in this session.")
+                Text(L10n.Profile.gridProfileUnavailable.key)
                     .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
 

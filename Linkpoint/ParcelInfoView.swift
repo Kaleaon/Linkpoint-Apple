@@ -167,7 +167,7 @@ struct ParcelInfoView: View {
                             infoRow("Parcel", value: parcel.displayName)
                             if !parcel.descriptionText.isEmpty {
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text("Description")
+                                    Text(L10n.Parcel.description.key)
                                         .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
                                     Text(parcel.descriptionText)
@@ -248,7 +248,7 @@ struct ParcelInfoView: View {
                             flagToggleRow(title: "Allow Voice", bit: 1 << 15, id: "parcel_flag_voice")
                             flagToggleRow(title: "Restrict Push", bit: 1 << 21, id: "parcel_flag_push")
                         } header: {
-                            Text("Parcel Flags")
+                            Text(L10n.Parcel.sectionFlags.key)
                                 .accessibilityAddTraits(.isHeader)
                         }
                     } else if !parcel.flagLabels.isEmpty {
@@ -715,7 +715,7 @@ private struct ParcelAccessListSheetView: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .disabled(UUID(uuidString: newResidentUuid.trimmingCharacters(in: .whitespacesAndNewlines)) == nil)
                     } header: {
-                        Text("Add Entry")
+                        Text(L10n.Parcel.addEntry.key)
                             .accessibilityAddTraits(.isHeader)
                     }
                 }

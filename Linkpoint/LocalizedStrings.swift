@@ -347,7 +347,9 @@ public enum LocalizedStrings {
     }
 
     public enum Parcel {
+        public static let addEntry = L10nKey(rawValue: "parcel.add_entry")
         public static let createLandmark = L10nKey(rawValue: "parcel.create_landmark")
+        public static let description = L10nKey(rawValue: "parcel.description")
         public static let parcelCapacity = L10nKey(rawValue: "parcel.parcel_capacity")
         public static let parcelFlags = L10nKey(rawValue: "parcel.parcel_flags")
         public static let parcelOwner = L10nKey(rawValue: "parcel.parcel_owner")
@@ -356,14 +358,20 @@ public enum LocalizedStrings {
         public static let regionInfo = L10nKey(rawValue: "parcel.region_info")
         public static let reloadMedia = L10nKey(rawValue: "parcel.reload_media")
         public static let returnPrims = L10nKey(rawValue: "parcel.return_prims")
+        public static let sectionFlags = L10nKey(rawValue: "parcel.section.flags")
         public static let teleportHere = L10nKey(rawValue: "parcel.teleport_here")
-        public static let allKeys: [L10nKey] = [createLandmark, parcelCapacity, parcelFlags, parcelOwner, permissions, primCapacity, regionInfo, reloadMedia, returnPrims, teleportHere]
+        public static let allKeys: [L10nKey] = [addEntry, createLandmark, description, parcelCapacity, parcelFlags, parcelOwner, permissions, primCapacity, regionInfo, reloadMedia, returnPrims, sectionFlags, teleportHere]
     }
 
     public enum Profile {
+        public static let firstLife = L10nKey(rawValue: "profile.first_life")
+        public static let gridProfileUnavailable = L10nKey(rawValue: "profile.grid_profile_unavailable")
+        public static let mutedSuffix = L10nKey(rawValue: "profile.muted_suffix")
         public static let offerTeleport = L10nKey(rawValue: "profile.offer_teleport")
+        public static let resident = L10nKey(rawValue: "profile.resident")
         public static let sendIm = L10nKey(rawValue: "profile.send_im")
-        public static let allKeys: [L10nKey] = [offerTeleport, sendIm]
+        public static let yourAccount = L10nKey(rawValue: "profile.your_account")
+        public static let allKeys: [L10nKey] = [firstLife, gridProfileUnavailable, mutedSuffix, offerTeleport, resident, sendIm, yourAccount]
     }
 
     public enum Screen {
@@ -552,12 +560,14 @@ public enum LocalizedStrings {
         public static let toggleCameraHud = L10nKey(rawValue: "world.toggle_camera_hud")
         public static let toggleMode = L10nKey(rawValue: "world.toggle_mode")
         public static let toggleRun = L10nKey(rawValue: "world.toggle_run")
-        public static let allKeys: [L10nKey] = [clearTarget, closeHud, closeNavMenu, closePanel, closeTargetPicker, donePickingHuds, flyDown, flyUp, hideTouchControls, moveBackward, moveForward, moveLeft, moveRight, openHudPicker, openNavMenu, openTargetPicker, orbitDown, orbitLeft, orbitRight, orbitUp, payAmount, pieMenuHint, resetView, showTouchControls, takeSnapshot, toggleCameraHud, toggleMode, toggleRun]
+        public static let viewportIosOnly = L10nKey(rawValue: "world.viewport_ios_only")
+        public static let viewportUnavailable = L10nKey(rawValue: "world.viewport.unavailable")
+        public static let allKeys: [L10nKey] = [clearTarget, closeHud, closeNavMenu, closePanel, closeTargetPicker, donePickingHuds, flyDown, flyUp, hideTouchControls, moveBackward, moveForward, moveLeft, moveRight, openHudPicker, openNavMenu, openTargetPicker, orbitDown, orbitLeft, orbitRight, orbitUp, payAmount, pieMenuHint, resetView, showTouchControls, takeSnapshot, toggleCameraHud, toggleMode, toggleRun, viewportIosOnly, viewportUnavailable]
     }
 
     public enum Shell {}
 
-    /// All 346 core keys from `Localizable.xcstrings`.
+    /// All 362 core keys from `Localizable.xcstrings`.
     public static var coreKeys: [L10nKey] { [Camera.allKeys, Chat.allKeys, Chrome.allKeys, Common.allKeys, Diagnostics.allKeys, Friends.allKeys, Gesture.allKeys, GridConsole.allKeys, Group.allKeys, Groups.allKeys, Inventory.allKeys, Login.allKeys, Map.allKeys, MuteList.allKeys, Notices.allKeys, Objects.allKeys, OfflineGrid.allKeys, Outfits.allKeys, Parcel.allKeys, Profile.allKeys, Screen.allKeys, Search.allKeys, Session.allKeys, Settings.allKeys, Teleport.allKeys, Transactions.allKeys, World.allKeys].flatMap { $0 } }
 
     /// All shell-owned `shell.*` keys from `Localizable.xcstrings`.

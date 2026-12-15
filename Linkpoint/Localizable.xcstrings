@@ -14759,6 +14759,28 @@
         }
       }
     },
+      "parcel.add_entry": {
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Add Entry"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Ajouter une entrée"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "エントリを追加"
+            }
+          }
+        }
+      },
     "parcel.audio_stream": {
       "localizations": {
         "en": {
@@ -14826,6 +14848,28 @@
         }
       }
     },
+      "parcel.description": {
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Description"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Description"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "説明"
+            }
+          }
+        }
+      },
     "parcel.media": {
       "localizations": {
         "en": {
@@ -15797,6 +15841,72 @@
         }
       }
     },
+      "profile.first_life": {
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "First Life"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Première vie"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "ファーストライフ"
+            }
+          }
+        }
+      },
+      "profile.grid_profile_unavailable": {
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Grid profile details are not available in this session."
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Les détails du profil de la grille ne sont pas disponibles dans cette session."
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "このセッションではグリッドプロフィールの詳細を利用できません。"
+            }
+          }
+        }
+      },
+      "profile.muted_suffix": {
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "· Muted"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "· En sourdine"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "· ミュート中"
+            }
+          }
+        }
+      },
     "profile.offer_teleport": {
       "localizations": {
         "en": {
@@ -15819,6 +15929,28 @@
         }
       }
     },
+      "profile.resident": {
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Resident"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Résident"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "住民"
+            }
+          }
+        }
+      },
     "profile.section.bio": {
       "localizations": {
         "en": {
@@ -15907,6 +16039,28 @@
         }
       }
     },
+      "profile.your_account": {
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Your account"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Votre compte"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "あなたのアカウント"
+            }
+          }
+        }
+      },
     "radar.action.instant_message": {
       "localizations": {
         "en": {
@@ -59872,6 +60026,28 @@
         }
       }
     },
+      "world.viewport_ios_only": {
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Metal 3D viewport is currently available on iOS."
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "La vue 3D Metal est actuellement disponible sur iOS."
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Metal 3Dビューポートは現在iOSで利用できます。"
+            }
+          }
+        }
+      },
     "world_build_studio_apply_texture_color": {
       "localizations": {
         "en": {
