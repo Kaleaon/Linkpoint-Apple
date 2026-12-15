@@ -73,6 +73,7 @@ final class TeleportStore {
     var mapTileSessionDelegate: URLSessionDelegate? {
         mapTileSessionHolder.currentSession.delegate
     }
+
     /// Known map blocks keyed by `"gridX,gridY"`.
     private(set) var worldMapBlocks: [String: MapSearchTeleportPolicy.MapBlock] = [:]
 
@@ -665,7 +666,10 @@ final class TeleportStore {
                 return nil
             }
             do {
-                let (data, response) = try await mapTileSessionHolder.data(from: url)
+                let (data, response) = try await mapTileSessionHolder.boundedData(
+                    from: url,
+                    maxResponseBytes: HttpResponseCapPolicy.maxTextureResponseBytes
+                )
                 guard let http = response as? HTTPURLResponse,
                       (200 ... 299).contains(http.statusCode),
                       let image = UIImage(data: data) else {
@@ -801,9 +805,8 @@ final class TeleportStore {
             gridSearchLoading = true
             gridSearchStatusMessage = nil
 
-            let timeoutNs = UInt64(MapSearchTeleportPolicy.inspectorTimeoutSeconds * 1_000_000_000)
             gridSearchTimeoutTask = Task { @MainActor [weak self] in
-                try? await Task.sleep(nanoseconds: timeoutNs)
+                try? await Task.sleep(for: .seconds(MapSearchTeleportPolicy.inspectorTimeoutSeconds))
                 guard let self, !Task.isCancelled, self.gridSearchRequestId == requestId, self.gridSearchLoading else {
                     return
                 }
@@ -849,9 +852,8 @@ final class TeleportStore {
         }
         if let handler = joinGroupHandler {
             var completed = false
-            let timeoutNs = UInt64(MapSearchTeleportPolicy.inspectorTimeoutSeconds * 1_000_000_000)
             let timeoutTask = Task { @MainActor in
-                try? await Task.sleep(nanoseconds: timeoutNs)
+                try? await Task.sleep(for: .seconds(MapSearchTeleportPolicy.inspectorTimeoutSeconds))
                 guard !Task.isCancelled, !completed else { return }
                 completed = true
                 completion(false, "Group join request timed out after \(Int(MapSearchTeleportPolicy.inspectorTimeoutSeconds)) seconds.")
@@ -892,9 +894,8 @@ final class TeleportStore {
         }
         if let handler = activateGroupTagHandler {
             var completed = false
-            let timeoutNs = UInt64(MapSearchTeleportPolicy.inspectorTimeoutSeconds * 1_000_000_000)
             let timeoutTask = Task { @MainActor in
-                try? await Task.sleep(nanoseconds: timeoutNs)
+                try? await Task.sleep(for: .seconds(MapSearchTeleportPolicy.inspectorTimeoutSeconds))
                 guard !Task.isCancelled, !completed else { return }
                 completed = true
                 completion(false, "Activating group tag timed out.")

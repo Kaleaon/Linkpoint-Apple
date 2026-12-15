@@ -19,7 +19,8 @@ final class SurfaceInfoTouchPolicyTests: XCTestCase {
             uv: P.Vec3(x: 1, y: 2, z: 0),
             st: P.Vec3(x: 0.25, y: 0.75, z: 0),
             normal: P.Vec3(x: 0, y: 0, z: 1),
-            binormal: P.Vec3(x: 0, y: 1, z: 0))
+            binormal: P.Vec3(x: 0, y: 1, z: 0)
+        )
     }
 
     func testWireOrderAndOffsets() throws {
@@ -29,11 +30,13 @@ final class SurfaceInfoTouchPolicyTests: XCTestCase {
         XCTAssertEqual(bytes[0], 1)
         // UV first (1.0f LE), then ST, then FaceIndex.
         XCTAssertEqual(
-            Array(bytes[P.uvOffset..<P.uvOffset + 4]),
-            [0x00, 0x00, 0x80, 0x3F])
+            Array(bytes[P.uvOffset ..< P.uvOffset + 4]),
+            [0x00, 0x00, 0x80, 0x3F]
+        )
         XCTAssertEqual(
-            Array(bytes[P.faceIndexOffset..<P.faceIndexOffset + 4]),
-            [0xFE, 0xFF, 0xFF, 0xFF])
+            Array(bytes[P.faceIndexOffset ..< P.faceIndexOffset + 4]),
+            [0xFE, 0xFF, 0xFF, 0xFF]
+        )
         let decoded = try XCTUnwrap(P.decode(bytes))
         XCTAssertEqual(decoded, sampleSurface())
     }
@@ -63,9 +66,11 @@ final class SurfaceInfoTouchPolicyTests: XCTestCase {
     func testUvStTextureEntryTransform() throws {
         let te = P.TextureEntryTransform(
             repeatU: 2, repeatV: 3, offsetU: 0.1,
-            offsetV: 0.2, rotation: 0)
+            offsetV: 0.2, rotation: 0
+        )
         let pair = try XCTUnwrap(
-            P.uvSt(rawS: 1, rawT: 0.5, textureEntry: te))
+            P.uvSt(rawS: 1, rawT: 0.5, textureEntry: te)
+        )
         XCTAssertEqual(pair.st, P.Vec3(x: 1, y: 0.5, z: 0))
         XCTAssertEqual(pair.uv.x, 1.6, accuracy: 1e-9)
         XCTAssertEqual(pair.uv.y, 0.7, accuracy: 1e-9)
@@ -75,13 +80,16 @@ final class SurfaceInfoTouchPolicyTests: XCTestCase {
     func testUvStRotationAndNoTransform() throws {
         let te = P.TextureEntryTransform(
             repeatU: 1, repeatV: 1, offsetU: 0,
-            offsetV: 0, rotation: Double.pi / 2)
+            offsetV: 0, rotation: Double.pi / 2
+        )
         let pair = try XCTUnwrap(
-            P.uvSt(rawS: 1, rawT: 0.5, textureEntry: te))
+            P.uvSt(rawS: 1, rawT: 0.5, textureEntry: te)
+        )
         XCTAssertEqual(pair.uv.x, 0.5, accuracy: 1e-9)
         XCTAssertEqual(pair.uv.y, 1.0, accuracy: 1e-9)
         let raw = try XCTUnwrap(
-            P.uvSt(rawS: 0.3, rawT: 0.4, textureEntry: nil))
+            P.uvSt(rawS: 0.3, rawT: 0.4, textureEntry: nil)
+        )
         XCTAssertEqual(raw.uv, raw.st)
         XCTAssertNil(P.uvSt(rawS: .nan, rawT: 0.5, textureEntry: nil))
     }
@@ -89,17 +97,20 @@ final class SurfaceInfoTouchPolicyTests: XCTestCase {
     func testDefaultSurfaceCentreAndAvatar() throws {
         let te = P.TextureEntryTransform(
             repeatU: 4, repeatV: 4, offsetU: 0.25,
-            offsetV: 0, rotation: 0)
+            offsetV: 0, rotation: 0
+        )
         let prim = try XCTUnwrap(P.defaultSurface(
             faceIndex: 3, position: .zero,
-            textureEntry: te, isAvatar: false))
+            textureEntry: te, isAvatar: false
+        ))
         XCTAssertEqual(prim.st, P.Vec3(x: 0.5, y: 0.5, z: 0))
         XCTAssertEqual(prim.uv.x, 0.75, accuracy: 1e-9)
         XCTAssertEqual(prim.normal, .zero)
         XCTAssertEqual(prim.binormal, .zero)
         let avatar = try XCTUnwrap(P.defaultSurface(
             faceIndex: 0, position: .zero,
-            textureEntry: te, isAvatar: true))
+            textureEntry: te, isAvatar: true
+        ))
         XCTAssertEqual(avatar.uv, avatar.st)
     }
 
@@ -117,7 +128,8 @@ final class SurfaceInfoTouchPolicyTests: XCTestCase {
                 P.UVCoord(u: 0, v: 1),
             ],
             barycentric: (1.0 / 3, 1.0 / 3, 1.0 / 3),
-            scale: P.Vec3(x: 1, y: 1, z: 1))
+            scale: P.Vec3(x: 1, y: 1, z: 1)
+        )
         XCTAssertEqual(frame.normal, P.Vec3(x: 0, y: 0, z: 1))
         XCTAssertEqual(frame.binormal, P.Vec3(x: 0, y: 1, z: 0))
         XCTAssertEqual(frame.normalSource, .geometric)
@@ -135,14 +147,16 @@ final class SurfaceInfoTouchPolicyTests: XCTestCase {
             vertexNormals: [n, n, n],
             uvs: nil,
             barycentric: (0.5, 0.25, 0.25),
-            scale: P.Vec3(x: 2, y: 1, z: 1))
+            scale: P.Vec3(x: 2, y: 1, z: 1)
+        )
         XCTAssertEqual(frame.normalSource, .vertexInterpolated)
         XCTAssertEqual(frame.normal.x, 0.4472136, accuracy: 1e-6)
         XCTAssertEqual(frame.normal.z, 0.8944272, accuracy: 1e-6)
         XCTAssertEqual(frame.normal.length, 1, accuracy: 1e-9)
         XCTAssertEqual(frame.binormalSource, .tangentFallback)
         XCTAssertEqual(
-            frame.binormal.dot(frame.normal), 0, accuracy: 1e-9)
+            frame.binormal.dot(frame.normal), 0, accuracy: 1e-9
+        )
     }
 
     func testTriangleFrameDegenerateFailsClosed() {
@@ -150,7 +164,8 @@ final class SurfaceInfoTouchPolicyTests: XCTestCase {
             positions: [.zero, .zero, .zero],
             vertexNormals: nil, uvs: nil,
             barycentric: (1, 0, 0),
-            scale: P.Vec3(x: 1, y: 1, z: 1))
+            scale: P.Vec3(x: 1, y: 1, z: 1)
+        )
         XCTAssertEqual(degenerate, .zero)
         let zeroScale = P.triangleFrame(
             positions: [
@@ -159,13 +174,15 @@ final class SurfaceInfoTouchPolicyTests: XCTestCase {
             ],
             vertexNormals: nil, uvs: nil,
             barycentric: (1, 0, 0),
-            scale: P.Vec3(x: 0, y: 1, z: 1))
+            scale: P.Vec3(x: 0, y: 1, z: 1)
+        )
         XCTAssertEqual(zeroScale, .zero)
         let wrongArity = P.triangleFrame(
             positions: [.zero],
             vertexNormals: nil, uvs: nil,
             barycentric: (1, 0, 0),
-            scale: P.Vec3(x: 1, y: 1, z: 1))
+            scale: P.Vec3(x: 1, y: 1, z: 1)
+        )
         XCTAssertEqual(wrongArity, .zero)
     }
 
@@ -193,27 +210,37 @@ final class SurfaceInfoTouchPolicyTests: XCTestCase {
     func testSceneLifecycleDecisions() {
         XCTAssertEqual(
             P.sendDecision(
-                phase: .grab, scene: .active, grabInFlight: false),
-            .sendNow)
+                phase: .grab, scene: .active, grabInFlight: false
+            ),
+            .sendNow
+        )
         XCTAssertEqual(
             P.sendDecision(
                 phase: .grab, scene: .background,
-                grabInFlight: false),
-            .drop)
+                grabInFlight: false
+            ),
+            .drop
+        )
         XCTAssertEqual(
             P.sendDecision(
                 phase: .update, scene: .inactive,
-                grabInFlight: true),
-            .drop)
+                grabInFlight: true
+            ),
+            .drop
+        )
         XCTAssertEqual(
             P.sendDecision(
                 phase: .degrab, scene: .background,
-                grabInFlight: true),
-            .deferDegrabUntilActive)
+                grabInFlight: true
+            ),
+            .deferDegrabUntilActive
+        )
         XCTAssertEqual(
             P.sendDecision(
                 phase: .degrab, scene: .background,
-                grabInFlight: false),
-            .drop)
+                grabInFlight: false
+            ),
+            .drop
+        )
     }
 }

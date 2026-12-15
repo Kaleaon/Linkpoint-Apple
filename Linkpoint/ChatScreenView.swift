@@ -411,7 +411,7 @@ private struct LocalChatTranscriptView: View {
         guard delayMs > 0 else { return }
         announceTask?.cancel()
         announceTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: UInt64(delayMs) * 1_000_000)
+            try? await Task.sleep(for: .milliseconds(delayMs))
             guard !Task.isCancelled else { return }
             let flushNowMs = Int64(Date().timeIntervalSince1970 * 1000)
             if let text = coalescer.flush(nowMs: flushNowMs, force: true) {
@@ -423,9 +423,48 @@ private struct LocalChatTranscriptView: View {
 
 private struct LocalChatRowView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
+    @Environment(\.linkpointHighContrast) private var highContrast
     let line: LocalChatEntry
     let links: [InlineChatLinkSpan]
     let onTapLink: (InlineChatLinkSpan) -> Void
+
+    private var effectiveHighContrast: Bool {
+        highContrast || theme.highContrast
+    }
+
+    private var senderColor: Color {
+        let cue: AccessibilityCue
+        let fallback: LinkpointRGB
+        if line.kind == .objectIm {
+            cue = .chatObject
+            fallback = theme.scheme.tertiary
+        } else if line.outgoing {
+            cue = .chatSelf
+            fallback = theme.scheme.primary
+        } else {
+            cue = .chatOther
+            fallback = line.isMention ? theme.scheme.primary : theme.scheme.onSurfaceVariant
+        }
+        return AccessibilityCueColors.resolvedColor(
+            for: cue,
+            preset: colourblindPreset,
+            fallback: fallback,
+            against: theme.scheme.surface,
+            highContrast: effectiveHighContrast
+        )
+    }
+
+    private var objectBadgeColor: Color {
+        AccessibilityCueColors.resolvedColor(
+            for: .chatObject,
+            preset: colourblindPreset,
+            fallback: theme.scheme.tertiary,
+            against: theme.scheme.surface,
+            highContrast: effectiveHighContrast
+        )
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -434,7 +473,7 @@ private struct LocalChatRowView: View {
                     Text(line.text)
                         .linkpointFont(.footnote)
                         .italic()
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     Spacer(minLength: 4)
                     timestampView
                 }
@@ -445,7 +484,7 @@ private struct LocalChatRowView: View {
                     } label: {
                         Text(line.fromName.isEmpty ? "Resident" : line.fromName)
                             .fontWeight(.bold)
-                            .foregroundStyle(line.outgoing || line.isMention ? Color.accentColor : Color.secondary)
+                            .foregroundStyle(senderColor)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Open profile for \(line.fromName.isEmpty ? "Resident" : line.fromName)")
@@ -453,9 +492,10 @@ private struct LocalChatRowView: View {
                     if line.kind == .objectIm {
                         Text("Object")
                             .linkpointFont(.caption2)
+                            .foregroundStyle(objectBadgeColor)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
-                            .background(Color.secondary.opacity(0.18))
+                            .background(objectBadgeColor.opacity(0.18))
                             .clipShape(RoundedRectangle(cornerRadius: 4))
                     }
                     timestampView

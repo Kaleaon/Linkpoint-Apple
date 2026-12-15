@@ -388,10 +388,6 @@ enum LanguagePushResult: Equatable {
     /// No session exists — nothing to push to. The stored
     /// value is pushed at the next login.
     case noSession
-    /// The core language call is not wired in this build yet
-    /// (TODO(first-Xcode-build) pin) — the stored value is
-    /// re-pushed at the next login once it is.
-    case pendingBase
     /// The POST is in flight — the stored value is saved, the
     /// grid answer is pending.
     case sending

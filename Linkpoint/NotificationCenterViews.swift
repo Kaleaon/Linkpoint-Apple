@@ -14,6 +14,7 @@ import SwiftUI
 // MARK: - Header bell badge button
 
 struct NotificationBellButton: View {
+    @Environment(\.linkpointTheme) private var theme
     @Environment(SocialChatStore.self) private var socialChatStore
 
     private var unread: Int { socialChatStore.unreadNotificationCount }
@@ -28,17 +29,21 @@ struct NotificationBellButton: View {
             ZStack(alignment: .topTrailing) {
                 Image(systemName: dnd ? "bell.slash.fill" : "bell.fill")
                     .linkpointFont(.body)
-                    .foregroundStyle(hasCaution ? Color.red : (dnd ? Color.secondary : Color.primary))
+                    .foregroundStyle(
+                        hasCaution
+                            ? theme.scheme.error.color
+                            : (dnd ? theme.scheme.onSurfaceVariant.color : theme.scheme.onSurface.color)
+                    )
                     .frame(minWidth: 48, minHeight: 48)
 
                 if let badge {
                     Text(badge)
                         .linkpointFont(.caption2)
                         .fontWeight(.bold)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(hasCaution ? theme.scheme.onError.color : theme.extra.onBadge.color)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
-                        .background(hasCaution ? Color.red : Color.accentColor)
+                        .background(hasCaution ? theme.scheme.error.color : theme.extra.badge.color)
                         .clipShape(Capsule())
                         .offset(x: -2, y: 4)
                 }
@@ -59,6 +64,7 @@ struct NotificationBellButton: View {
 // MARK: - Notification center drawer sheet
 
 struct NotificationCenterDrawerView: View {
+    @Environment(\.linkpointTheme) private var theme
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
 
@@ -102,11 +108,11 @@ struct NotificationCenterDrawerView: View {
                         Spacer()
                         Image(systemName: "bell.badge")
                             .linkpointFont(.largeTitle)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                             .accessibilityHidden(true)
                         Text(NotificationCenterPolicy.emptyStateLabel(tab: selectedTab))
                             .linkpointFont(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                         Spacer()
                     }
                     .frame(maxWidth: .infinity)
@@ -122,6 +128,7 @@ struct NotificationCenterDrawerView: View {
                 }
             }
             .frame(maxWidth: CGFloat(NotificationCenterPolicy.drawerMaxWidthPt))
+            .linkpointScreenSurface()
             .navigationTitle("Notifications")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -147,11 +154,13 @@ struct NotificationCenterDrawerView: View {
                 }
             }
         }
+        .linkpointOverlayPane(.notifications)
         .accessibilityIdentifier("notification_center_drawer")
     }
 }
 
 private struct NotificationCardRowView: View {
+    @Environment(\.linkpointTheme) private var theme
     @Environment(SocialChatStore.self) private var socialChatStore
     let item: NotificationRecord
 
@@ -188,34 +197,35 @@ private struct NotificationCardRowView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let cautionFg = theme.tintedCapsuleForeground(for: theme.scheme.error, alpha: 0.12).color
+        return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
                 if item.requiresCaution {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
+                        .foregroundStyle(cautionFg)
                         .accessibilityHidden(true)
                 }
                 Text(item.title)
                     .linkpointFont(.subheadline)
                     .fontWeight(.bold)
-                    .foregroundStyle(item.requiresCaution ? Color.red : Color.primary)
+                    .foregroundStyle(item.requiresCaution ? cautionFg : theme.scheme.onSurface.color)
                 Spacer()
                 if item.status == .unread {
                     Circle()
-                        .fill(Color.accentColor)
+                        .fill(theme.scheme.primary.color)
                         .frame(width: 8, height: 8)
                         .accessibilityLabel("Unread")
                 }
                 Text(Date(timeIntervalSince1970: TimeInterval(item.timestampMs) / 1000),
                      format: .dateTime.hour().minute())
                     .linkpointFont(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
             }
 
             if !item.subtitle.isEmpty {
                 Text(item.subtitle)
                     .linkpointFont(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
             }
 
             if !item.body.isEmpty {
@@ -229,7 +239,7 @@ private struct NotificationCardRowView: View {
                     .fontWeight(.semibold)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
-                    .background(Color.secondary.opacity(0.16))
+                    .background(theme.scheme.surfaceContainerHigh.color)
                     .clipShape(Capsule())
             }
 
@@ -237,7 +247,7 @@ private struct NotificationCardRowView: View {
         }
         .padding(12)
         .background(
-            item.requiresCaution ? Color.red.opacity(0.10) : Color.secondary.opacity(0.10),
+            item.requiresCaution ? theme.scheme.error.color.opacity(0.12) : theme.scheme.surfaceContainer.color,
             in: RoundedRectangle(cornerRadius: 12)
         )
         .opacity(item.isHistory ? 0.65 : 1.0)
@@ -246,7 +256,19 @@ private struct NotificationCardRowView: View {
                 socialChatStore.markNotificationRead(id: item.id)
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibleRowActions(unreadRowActions)
         .accessibilityIdentifier("notification_card_\(item.id)")
+    }
+
+    private var unreadRowActions: [AccessibleRowAction] {
+        guard item.status == .unread else { return [] }
+        return [
+            AccessibleRowAction(name: "Mark as read") {
+                socialChatStore.markNotificationRead(id: item.id)
+                LinkpointAccessibilityAnnouncer.announcePolite("Marked \(item.title) as read")
+            },
+        ]
     }
 
     @ViewBuilder
@@ -262,7 +284,7 @@ private struct NotificationCardRowView: View {
                             socialChatStore.answerScriptPermission(prompt, grant: false)
                         }
                         .buttonStyle(.borderedProminent)
-                        .tint(.red)
+                        .tint(theme.scheme.error.color)
                         .frame(minHeight: 48)
                         Button("Grant") {
                             socialChatStore.answerScriptPermission(prompt, grant: true)
@@ -336,6 +358,7 @@ private struct NotificationCardRowView: View {
 // MARK: - LoadURL validation modal
 
 struct LoadUrlModalView: View {
+    @Environment(\.linkpointTheme) private var theme
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
@@ -366,34 +389,35 @@ struct LoadUrlModalView: View {
                             .fontWeight(.semibold)
                         Text(validURL)
                             .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                             .textSelection(.enabled)
                         Text("This link will open in your external browser outside Linkpoint.")
                             .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                    .background(theme.scheme.surfaceContainer.color, in: RoundedRectangle(cornerRadius: 10))
 
                 case .rejected(let reason):
+                    let rejectedFg = theme.tintedCapsuleForeground(for: theme.scheme.error, alpha: 0.12).color
                     VStack(alignment: .leading, spacing: 6) {
                         Label("Blocked Unsafe Link", systemImage: "exclamationmark.shield.fill")
                             .linkpointFont(.subheadline)
                             .fontWeight(.bold)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(rejectedFg)
                         Text(reason)
                             .linkpointFont(.footnote)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(rejectedFg)
                         if let raw = record.url, !raw.isEmpty {
                             Text(raw)
                                 .linkpointFont(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                         }
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.red.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+                    .background(theme.scheme.error.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
                 }
 
                 Spacer()
@@ -429,6 +453,7 @@ struct LoadUrlModalView: View {
                 }
             }
             .padding(16)
+            .linkpointScreenSurface()
             .navigationTitle("Web Link Request")
             .navigationBarTitleDisplayMode(.inline)
         }
@@ -440,22 +465,24 @@ struct LoadUrlModalView: View {
 // MARK: - Script debit / elevated caution modal (NEVER suppressed by DND)
 
 struct ScriptDebitCautionModalView: View {
+    @Environment(\.linkpointTheme) private var theme
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
 
     let prompt: ScriptPermissionPrompt
 
     var body: some View {
-        NavigationStack {
+        let cautionBoxFg = theme.tintedCapsuleForeground(for: theme.scheme.error, alpha: 0.12).color
+        return NavigationStack {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 10) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .linkpointFont(.title2)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(theme.scheme.error.color)
                         .accessibilityHidden(true)
                     Text(NotificationCenterPolicy.cautionTitle(questions: prompt.questions))
                         .linkpointFont(.headline)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(theme.scheme.error.color)
                         .linkpointHeading(.h2)
                 }
 
@@ -468,15 +495,15 @@ struct ScriptDebitCautionModalView: View {
                         .fontWeight(.semibold)
                     Text("Owner: \(prompt.objectOwner.isEmpty ? "Unknown" : prompt.objectOwner)")
                         .linkpointFont(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     Text("Requested: \(prompt.permissionLabels.joined(separator: ", "))")
                         .linkpointFont(.footnote)
                         .fontWeight(.semibold)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(cautionBoxFg)
                 }
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.red.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+                .background(theme.scheme.error.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
 
                 Spacer()
 
@@ -490,7 +517,7 @@ struct ScriptDebitCautionModalView: View {
                             .frame(maxWidth: .infinity, minHeight: 48)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(.red)
+                    .tint(theme.scheme.error.color)
                     .accessibilityIdentifier("script_caution_deny_button")
 
                     Button {
@@ -505,6 +532,7 @@ struct ScriptDebitCautionModalView: View {
                 }
             }
             .padding(16)
+            .linkpointScreenSurface()
             .navigationTitle("Security Warning")
             .navigationBarTitleDisplayMode(.inline)
         }

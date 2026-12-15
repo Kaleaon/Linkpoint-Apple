@@ -49,6 +49,31 @@ struct DisconnectedSession: Equatable {
     let needsPassword: Bool
     let needsMfa: Bool
     let errorMessage: String?
+    let isAutoReconnecting: Bool
+    let reconnectingStatusText: String?
+    let reconnectingAttempt: Int
+
+    init(
+        session: ConnectedSession,
+        reasonKey: String?,
+        isReconnecting: Bool,
+        needsPassword: Bool,
+        needsMfa: Bool,
+        errorMessage: String?,
+        isAutoReconnecting: Bool = false,
+        reconnectingStatusText: String? = nil,
+        reconnectingAttempt: Int = 0
+    ) {
+        self.session = session
+        self.reasonKey = reasonKey
+        self.isReconnecting = isReconnecting
+        self.needsPassword = needsPassword
+        self.needsMfa = needsMfa
+        self.errorMessage = errorMessage
+        self.isAutoReconnecting = isAutoReconnecting
+        self.reconnectingStatusText = reconnectingStatusText
+        self.reconnectingAttempt = reconnectingAttempt
+    }
 }
 
 /// What the connected screen needs from a LoginResult.
@@ -67,7 +92,7 @@ struct AnimeshControlAvatar: Identifiable {
 }
 
 /// One scene object as the text-mode view sees it (U-60).
-struct TextModeObject: Identifiable {
+struct TextModeObject: Identifiable, Equatable {
     let localId: Int64
     let fullId: String?
     let isAvatar: Bool
@@ -163,10 +188,12 @@ enum AssetUploadBridgeError: LocalizedError, Equatable {
     case invalidUploaderURL
     case invalidCapabilityUrl
     case invalidUploaderUrl
+    case blockedBySecurityPolicy(String)
     case invalidPayload(String)
     case httpStatus(Int)
     case malformedResponse(String)
     case serverError(String)
+    case networkFailure(String)
     case transportError(String)
     case unsupportedRawEncoding(String)
     case invalidImagePayload
@@ -188,6 +215,8 @@ enum AssetUploadBridgeError: LocalizedError, Equatable {
             return "The upload capability URL is invalid or uses an untrusted scheme."
         case .invalidUploaderUrl:
             return "The server returned an invalid or untrusted uploader URL."
+        case .blockedBySecurityPolicy(let reason):
+            return "Asset upload blocked by endpoint security policy: \(reason)"
         case .invalidPayload(let reason):
             return reason
         case .httpStatus(let code):
@@ -196,6 +225,8 @@ enum AssetUploadBridgeError: LocalizedError, Equatable {
             return detail.isEmpty ? "The region returned an unexpected upload response." : detail
         case .serverError(let message):
             return message.isEmpty ? "The simulator rejected the asset upload." : message
+        case .networkFailure(let message):
+            return "Asset upload network error: \(message)"
         case .transportError(let detail):
             return "Upload network request failed: \(detail)"
         case .unsupportedRawEncoding(let message):
@@ -217,6 +248,7 @@ final class SessionLifecycleStore {
     enum Prefs {
         static let gridKey = "linkpoint.gridKey"
         static let customGridUrl = "linkpoint.customGridUrl"
+        static let customGridLabel = "linkpoint.customGridLabel"
         static let rememberedName = "linkpoint.rememberedName"
         static let rememberName = "linkpoint.rememberName"
         static let startLocation = "linkpoint.startLocation"
@@ -291,6 +323,8 @@ final class SessionLifecycleStore {
     private(set) var reconnectingStatusText: String = BackgroundSessionPolicy.statusReconnecting
     private(set) var reconnectingAttempt: Int = 0
     private(set) var lastGridKey: String
+    private(set) var lastCustomGridUrl: String
+    private(set) var lastCustomGridLabel: String
     private(set) var rememberedName: String
     private(set) var rememberName: Bool
     private(set) var startLocation: String
@@ -409,6 +443,8 @@ final class SessionLifecycleStore {
         if migrated != storedGridKey {
             defaults.set(migrated, forKey: Prefs.gridKey)
         }
+        self.lastCustomGridUrl = defaults.string(forKey: Prefs.customGridUrl) ?? ""
+        self.lastCustomGridLabel = defaults.string(forKey: Prefs.customGridLabel) ?? ""
         self.rememberedName = defaults.string(forKey: Prefs.rememberedName) ?? ""
         self.rememberName = defaults.bool(forKey: Prefs.rememberName)
         self.startLocation = defaults.string(forKey: Prefs.startLocation) ?? "last"
@@ -455,21 +491,42 @@ final class SessionLifecycleStore {
         criticalMessageSeenGridKey == gridKey
     }
 
-    func persistLoginSuccessPrefs(gridKey: String, name: String, start: String, customUrl: String = "") {
+    func persistLoginSuccessPrefs(
+        gridKey: String,
+        name: String,
+        start: String,
+        customUrl: String = "",
+        customGridLabel: String = ""
+    ) {
+        let isCustomGrid = CustomGridStore.isCustomKey(gridKey)
+        let storedCustomGrid = CustomGridStore.record(forKey: gridKey, in: defaults)
         let trimmedCustomUrl = customUrl.trimmingCharacters(in: .whitespacesAndNewlines)
-        let resolvedCustomUrl = trimmedCustomUrl.isEmpty
-            ? (CustomGridStore.record(forKey: gridKey, in: defaults)?.loginUrl ?? "")
-            : trimmedCustomUrl
+        let persistedCustomUrl = isCustomGrid
+            ? (trimmedCustomUrl.isEmpty ? (storedCustomGrid?.loginUrl ?? "") : trimmedCustomUrl)
+            : ""
+        let trimmedCustomLabel = customGridLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+        let persistedCustomLabel = isCustomGrid
+            ? (trimmedCustomLabel.isEmpty ? (storedCustomGrid?.label ?? "") : trimmedCustomLabel)
+            : ""
         defaults.set(gridKey, forKey: Prefs.gridKey)
-        defaults.set(resolvedCustomUrl, forKey: Prefs.customGridUrl)
+        defaults.set(persistedCustomUrl, forKey: Prefs.customGridUrl)
+        defaults.set(persistedCustomLabel, forKey: Prefs.customGridLabel)
         defaults.set(rememberName, forKey: Prefs.rememberName)
         defaults.set(start, forKey: Prefs.startLocation)
         defaults.set(rememberName ? name : "", forKey: Prefs.rememberedName)
         lastGridKey = gridKey
+        lastCustomGridUrl = persistedCustomUrl
+        lastCustomGridLabel = persistedCustomLabel
         rememberedName = rememberName ? name : ""
         startLocation = start
         if rememberName, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            recordSavedAccount(gridKey: gridKey, name: name, start: start, customUrl: resolvedCustomUrl)
+            recordSavedAccount(
+                gridKey: gridKey,
+                name: name,
+                start: start,
+                customUrl: persistedCustomUrl,
+                customGridLabel: persistedCustomLabel
+            )
         }
     }
 
@@ -510,13 +567,29 @@ final class SessionLifecycleStore {
         defaults.set(value, forKey: Prefs.rememberName)
     }
 
-    func recordSavedAccount(gridKey: String, name: String, start: String, customUrl: String = "") {
+    func recordSavedAccount(
+        gridKey: String,
+        name: String,
+        start: String,
+        customUrl: String = "",
+        customGridLabel: String = ""
+    ) {
+        let isCustomGrid = CustomGridStore.isCustomKey(gridKey)
+        let storedCustomGrid = CustomGridStore.record(forKey: gridKey, in: defaults)
         let trimmedCustomUrl = customUrl.trimmingCharacters(in: .whitespacesAndNewlines)
-        let resolvedCustomUrl = trimmedCustomUrl.isEmpty
-            ? (CustomGridStore.record(forKey: gridKey, in: defaults)?.loginUrl ?? "")
-            : trimmedCustomUrl
+        let resolvedCustomUrl = isCustomGrid
+            ? (trimmedCustomUrl.isEmpty ? (storedCustomGrid?.loginUrl ?? "") : trimmedCustomUrl)
+            : ""
+        let trimmedCustomLabel = customGridLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedCustomLabel = isCustomGrid
+            ? (trimmedCustomLabel.isEmpty ? (storedCustomGrid?.label ?? "") : trimmedCustomLabel)
+            : ""
         let sanitized = LoginProfile.sanitized(
-            name: name, gridKey: gridKey, customUrl: resolvedCustomUrl, start: start,
+            name: name,
+            gridKey: gridKey,
+            customUrl: resolvedCustomUrl,
+            customGridLabel: resolvedCustomLabel,
+            start: start,
             lastLoginMs: Int64(Date().timeIntervalSince1970 * 1000)
         )
         let profile = CustomGridStore.migrateLegacyCustomProfile(sanitized, in: defaults)
@@ -538,28 +611,47 @@ final class SessionLifecycleStore {
         resetNotificationPresentation()
         onSwitchSavedAccount?()
         let migratedProfile = CustomGridStore.migrateLegacyCustomProfile(profile, in: defaults)
+        let isCustomGrid = CustomGridStore.isCustomKey(migratedProfile.gridKey)
         let resolvedCustomUrl: String
-        if !migratedProfile.customUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            resolvedCustomUrl = migratedProfile.customUrl.trimmingCharacters(in: .whitespacesAndNewlines)
-            if CustomGridStore.isPersistedCustomKey(migratedProfile.gridKey),
-               CustomGridStore.grid(forKey: migratedProfile.gridKey, in: defaults) == nil {
-                CustomGridStore.add(
-                    label: CustomGridStore.fallbackLabel(forLoginUrl: resolvedCustomUrl),
-                    loginUrl: resolvedCustomUrl,
-                    key: migratedProfile.gridKey,
-                    to: defaults
-                )
+        let resolvedCustomLabel: String
+        if isCustomGrid {
+            let trimmedUrl = migratedProfile.customUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmedLabel = migratedProfile.customGridLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmedUrl.isEmpty {
+                resolvedCustomUrl = trimmedUrl
+                if CustomGridStore.isPersistedCustomKey(migratedProfile.gridKey),
+                   CustomGridStore.grid(forKey: migratedProfile.gridKey, in: defaults) == nil {
+                    CustomGridStore.add(
+                        label: trimmedLabel.isEmpty
+                            ? CustomGridStore.fallbackLabel(forLoginUrl: resolvedCustomUrl)
+                            : trimmedLabel,
+                        loginUrl: resolvedCustomUrl,
+                        key: migratedProfile.gridKey,
+                        to: defaults
+                    )
+                }
+            } else {
+                resolvedCustomUrl = CustomGridStore.grid(forKey: migratedProfile.gridKey, in: defaults)?.loginUrl ?? ""
+            }
+            if !trimmedLabel.isEmpty {
+                resolvedCustomLabel = trimmedLabel
+            } else {
+                resolvedCustomLabel = CustomGridStore.grid(forKey: migratedProfile.gridKey, in: defaults)?.label ?? ""
             }
         } else {
-            resolvedCustomUrl = CustomGridStore.grid(forKey: migratedProfile.gridKey, in: defaults)?.loginUrl ?? ""
+            resolvedCustomUrl = ""
+            resolvedCustomLabel = ""
         }
         defaults.set(migratedProfile.gridKey, forKey: Prefs.gridKey)
         defaults.set(resolvedCustomUrl, forKey: Prefs.customGridUrl)
+        defaults.set(resolvedCustomLabel, forKey: Prefs.customGridLabel)
         defaults.set(migratedProfile.name, forKey: Prefs.rememberedName)
         defaults.set(true, forKey: Prefs.rememberName)
         defaults.set(migratedProfile.start, forKey: Prefs.startLocation)
         rememberName = true
         lastGridKey = migratedProfile.gridKey
+        lastCustomGridUrl = resolvedCustomUrl
+        lastCustomGridLabel = resolvedCustomLabel
         rememberedName = migratedProfile.name
         startLocation = migratedProfile.start
         if hasLiveSession {
@@ -607,6 +699,19 @@ final class SessionLifecycleStore {
         isAutoReconnecting = active
         reconnectingStatusText = statusText
         reconnectingAttempt = attempt
+        if case .disconnected(let current) = state {
+            state = .disconnected(DisconnectedSession(
+                session: current.session,
+                reasonKey: current.reasonKey,
+                isReconnecting: active ? current.isReconnecting : false,
+                needsPassword: current.needsPassword,
+                needsMfa: current.needsMfa,
+                errorMessage: current.errorMessage,
+                isAutoReconnecting: active,
+                reconnectingStatusText: active ? statusText : nil,
+                reconnectingAttempt: active ? attempt : 0
+            ))
+        }
     }
 
     // MARK: - SLurl Deep Links
@@ -749,6 +854,16 @@ final class SessionLifecycleStore {
         if let preloaded {
             diagnosticsPendingCrashPrompt = preloaded
         }
+        invalidateAndRefreshDiagnosticsState()
+    }
+
+    func deleteBugReport(reportId: String) {
+        AutoBugReporter.shared.deleteReport(reportId: reportId)
+        invalidateAndRefreshDiagnosticsState()
+    }
+
+    func clearAllBugReports() {
+        AutoBugReporter.shared.clearAll()
         invalidateAndRefreshDiagnosticsState()
     }
 
