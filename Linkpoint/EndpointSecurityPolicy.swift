@@ -873,22 +873,54 @@ public final class EndpointPolicySessionHolder: @unchecked Sendable {
     }
 
     /// Defense-in-depth GET request validating `url` against the active policy
-    /// before dispatching through the redirect-guarded ephemeral `URLSession`.
+    /// before dispatching through the redirect-guarded ephemeral `URLSession`
+    /// with `HttpResponseCapPolicy.defaultMaxResponseBytes` enforced.
     public func data(from url: URL) async throws -> (Data, URLResponse) {
-        let (activePolicy, activeSession) = snapshot()
-        try activePolicy.validateUrl(url.absoluteString)
-        return try await activeSession.data(from: url)
+        try await boundedData(
+            from: url,
+            maxResponseBytes: HttpResponseCapPolicy.defaultMaxResponseBytes
+        )
     }
 
     /// Defense-in-depth request validating `request.url` against the active policy
-    /// before dispatching through the redirect-guarded ephemeral `URLSession`.
+    /// before dispatching through the redirect-guarded ephemeral `URLSession`
+    /// with `HttpResponseCapPolicy.defaultMaxResponseBytes` enforced.
     public func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        try await boundedData(
+            for: request,
+            maxResponseBytes: HttpResponseCapPolicy.defaultMaxResponseBytes
+        )
+    }
+
+    /// Defense-in-depth GET request validating `url` against the active policy
+    /// and enforcing `HttpResponseCapPolicy` via streaming `boundedData`.
+    func boundedData(
+        from url: URL,
+        maxResponseBytes: Int = HttpResponseCapPolicy.defaultMaxResponseBytes
+    ) async throws -> (Data, URLResponse) {
+        let (activePolicy, activeSession) = snapshot()
+        try activePolicy.validateUrl(url.absoluteString)
+        return try await activeSession.boundedData(
+            from: url,
+            maxResponseBytes: maxResponseBytes
+        )
+    }
+
+    /// Defense-in-depth request validating `request.url` against the active policy
+    /// and enforcing `HttpResponseCapPolicy` via streaming `boundedData`.
+    func boundedData(
+        for request: URLRequest,
+        maxResponseBytes: Int = HttpResponseCapPolicy.defaultMaxResponseBytes
+    ) async throws -> (Data, URLResponse) {
         let (activePolicy, activeSession) = snapshot()
         guard let url = request.url else {
             throw EndpointBlockedError("Request is missing a URL")
         }
         try activePolicy.validateUrl(url.absoluteString)
-        return try await activeSession.data(for: request)
+        return try await activeSession.boundedData(
+            for: request,
+            maxResponseBytes: maxResponseBytes
+        )
     }
 
     private func snapshot() -> (EndpointSecurityPolicy, URLSession) {

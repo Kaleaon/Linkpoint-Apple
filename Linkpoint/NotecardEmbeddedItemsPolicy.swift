@@ -78,7 +78,7 @@ enum NotecardEmbeddedItemsPolicy {
     static let blockPersistedToDisk = false
     static let loadFailureMessage =
         "Could not load existing notecard before saving "
-        + "to preserve embedded items"
+            + "to preserve embedded items"
 
     struct EditContext: Equatable, Sendable {
         var itemId: String
@@ -125,7 +125,7 @@ enum NotecardEmbeddedItemsPolicy {
         var end = block.count
         while end > 0,
               block[end - 1] == 0x0A || block[end - 1] == 0x0D
-                || block[end - 1] == 0x20 || block[end - 1] == 0x09 {
+              || block[end - 1] == 0x20 || block[end - 1] == 0x09 {
             end -= 1
         }
         guard end > 0, block[end - 1] == 0x7D else { return false }
@@ -198,7 +198,8 @@ enum NotecardEmbeddedItemsPolicy {
         }
         if parsed.embeddedSectionPresent {
             return .failClosed(
-                reason: "embedded items section could not be read")
+                reason: "embedded items section could not be read"
+            )
         }
         return .useEmptyBlock
     }

@@ -197,6 +197,14 @@
       "owner_wave": "wave-3-world-state",
       "dependency": "session bridge/commerce store fetch parsed notecard block, editor carries item-bound EditContext + preserved notice, save resolves supplied/load-existing fail-closed before UpdateNotecardAgentInventory upload (cycle 593)"
     },
+    "Linkpoint/ScaledSceneMetalTargetPolicy.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Metal/Filament renderer scaled-scene target allocation/composite, frame governor thermal/GPU caps, graphics settings dynamic-resolution capability and applied-scale telemetry consume scaled scene policy (cycle 594)"
+    },
+    "Linkpoint/UnifiedHudPresentationPolicy.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Metal/Filament HUD pass native SL projection, SwiftUI hovertext overlay, snapshot capture suppression and stereo touch guard consume unified HUD presentation policy (cycle 595)"
+    },
     "Linkpoint/LoginDraftRestorePolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "dependency": "session host holds in-memory login draft + LoginView seed/sync/clear, restored start destination, language pill accessibility label (cycle 619)"
@@ -325,10 +333,6 @@
       "owner_wave": "wave-3-networking",
       "dependency": "Connection-state simulator control gating and safe UI action boundary (cycle 542)"
     },
-    "Linkpoint/SitCameraTransitionPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "dependency": "Live sit/stand camera transition wiring in the world viewport (cycle 549)"
-    },
     "Linkpoint/SitLatchPauseHandoverPolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "dependency": "Monotonic sit-latch clock, AgentPause parity, and handover coalescing (cycle 533)"
@@ -392,14 +396,6 @@
     "Linkpoint/WorldChatBarGeometry.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "dependency": "Floating world-viewport quick chat bar overlay"
-    },
-    "Linkpoint/WorldPickActionPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "dependency": "3D viewport pick-chip action resolution policy (previously only referenced by deleted legacy WorldViewportHostView)"
-    },
-    "Linkpoint/WorldToolHostPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "dependency": "Dockable viewport and flat modal sheet split for world tools (cycle 534)"
     },
     "Linkpoint/XmlSupportPolicy.swift": {
       "owner_wave": "wave-3-networking",

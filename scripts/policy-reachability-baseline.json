@@ -337,6 +337,12 @@
       "kind": "zero-caller",
       "reason": "Safe list row layout contract across dynamic-type views"
     },
+    "Linkpoint/ScaledSceneMetalTargetPolicy.swift": {
+      "owner_wave": "wave-3-rendering",
+      "disposition": "deferred-renderer-pass",
+      "kind": "zero-caller",
+      "reason": "Metal/Filament renderer scaled-scene target allocation/composite, frame governor thermal/GPU caps, graphics settings dynamic-resolution capability and applied-scale telemetry consume scaled scene policy (cycle 594)"
+    },
     "Linkpoint/SceneDirtyMotionPolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "disposition": "deferred-renderer-pass",
@@ -372,12 +378,6 @@
       "disposition": "deferred-ui-wiring",
       "kind": "zero-caller",
       "reason": "Connection-state simulator control gating and safe UI action boundary (cycle 542)"
-    },
-    "Linkpoint/SitCameraTransitionPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "Live sit/stand camera transition wiring in the world viewport (cycle 549)"
     },
     "Linkpoint/SitLatchPauseHandoverPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -433,6 +433,12 @@
       "kind": "zero-caller",
       "reason": "ThemedTextField inline errorMessage semantics adoption"
     },
+    "Linkpoint/UnifiedHudPresentationPolicy.swift": {
+      "owner_wave": "wave-3-rendering",
+      "disposition": "deferred-renderer-pass",
+      "kind": "zero-caller",
+      "reason": "Metal/Filament HUD pass native SL projection, SwiftUI hovertext overlay, snapshot capture suppression and stereo touch guard consume unified HUD presentation policy (cycle 595)"
+    },
     "Linkpoint/UnifiedShapeEditorPolicy.swift": {
       "owner_wave": "wave-3-inventory-appearance",
       "disposition": "deferred-ui-wiring",
@@ -468,12 +474,6 @@
       "disposition": "deferred-ui-wiring",
       "kind": "zero-caller",
       "reason": "base/session wearable save dispatch, SwiftUI save sheet, sandbox cache and COF sync consume wearable UDP persistence policy (cycle 566)"
-    },
-    "Linkpoint/WorldToolHostPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "Dockable viewport and flat modal sheet split for world tools (cycle 534)"
     },
     "Linkpoint/XmlSupportPolicy.swift": {
       "owner_wave": "wave-3-networking",
