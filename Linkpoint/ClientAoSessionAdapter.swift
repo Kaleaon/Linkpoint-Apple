@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import SwiftUI
 
 // MARK: - Client-side AO session adapter (D261) — iOS shell side
@@ -92,31 +93,32 @@ import SwiftUI
 /// reads `runtime` for the "Playing now" feedback; the
 /// world view calls `evaluate` on its locomotion tick.
 @MainActor
-final class ClientAoSessionAdapter: ObservableObject {
+@Observable
+final class ClientAoSessionAdapter {
     /// Live UI telemetry for the sheet: enabled, active
     /// set, detected slot, what is playing now. Empty
     /// (defaults) while no session is attached.
-    @Published private(set) var runtime: ClientAoRuntimeState = ClientAoRuntimeState()
+    private(set) var runtime: ClientAoRuntimeState = ClientAoRuntimeState()
 
     /// True while a live session is attached. The sheet
     /// reads "Not connected" until the app attaches one
     /// on login (see the `LinkpointApp.swift` patch in
     /// the landing note).
-    @Published private(set) var isConnected: Bool = false
+    private(set) var isConnected: Bool = false
 
     /// The last apply failure, in plain words, or nil
     /// when the last action succeeded. The sheet shows
     /// this; it never shows a stack trace.
-    @Published private(set) var lastError: String?
+    private(set) var lastError: String?
 
     /// The last locomotion snapshot, for the sheet's Next
     /// Stand button and profile-change re-evaluation.
     /// Neutral (standing) until the world view feeds
     /// real locomotion.
-    private(set) var lastLocomotion: ClientAoLocomotionState = ClientAoLocomotionState()
+    @ObservationIgnored private(set) var lastLocomotion: ClientAoLocomotionState = ClientAoLocomotionState()
 
-    private weak var inventoryStore: CommerceInventoryStore?
-    private let controller = ClientAoController()
+    @ObservationIgnored private weak var inventoryStore: CommerceInventoryStore?
+    @ObservationIgnored private let controller = ClientAoController()
 
     // MARK: - Session cycle
 

@@ -19,8 +19,8 @@ import SwiftUI
 /// `ClientAoStore` and `ClientAoSessionAdapter` from the environment
 /// so `DockedSessionHost.panelBuilders(session:)` stays static and lazy.
 struct DockedClientAoPanelHost: View {
-    @EnvironmentObject private var clientAoStore: ClientAoStore
-    @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
+    @Environment(ClientAoStore.self) private var clientAoStore
+    @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
 
     var body: some View {
         ClientAoSettingsView(store: clientAoStore, adapter: clientAoAdapter)

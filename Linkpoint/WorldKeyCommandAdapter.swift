@@ -205,7 +205,7 @@ import SwiftUI
     /// SwiftUI wrapper that mounts `WorldKeyCommandResponderView` and syncs
     /// first-responder state with `WorldInputFocusController.viewportFocused`.
     struct WorldKeyCommandHostView: UIViewRepresentable {
-        @ObservedObject var focusController: WorldInputFocusController
+        var focusController: WorldInputFocusController
 
         func makeUIView(context: Context) -> WorldKeyCommandResponderView {
             let view = WorldKeyCommandResponderView(frame: .zero)
@@ -330,7 +330,7 @@ import SwiftUI
     /// SwiftUI wrapper that mounts `WorldKeyCommandResponderView` on macOS and syncs
     /// first-responder state with `WorldInputFocusController.viewportFocused`.
     struct WorldKeyCommandHostView: NSViewRepresentable {
-        @ObservedObject var focusController: WorldInputFocusController
+        var focusController: WorldInputFocusController
 
         func makeNSView(context: Context) -> WorldKeyCommandResponderView {
             let view = WorldKeyCommandResponderView(frame: .zero)

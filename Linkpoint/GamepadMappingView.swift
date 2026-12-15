@@ -86,7 +86,7 @@ import SwiftUI
 /// input controller picks the new value up on the next apply.
 struct GamepadMappingDiagramView: View {
     @Environment(\.locale) private var locale
-    @ObservedObject var controller: WorldInputController
+    var controller: WorldInputController
     var onChange: (WorldInputConfig) -> Void = { _ in }
 
     @State private var rebindButton: WorldGamepadButton?

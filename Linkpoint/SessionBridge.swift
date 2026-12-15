@@ -176,7 +176,7 @@ final class SessionBridge {
     private var voiceCameraForward: VoiceParityPolicy.Vec3?
     /// Per-session + persisted asset blacklist store (mirror cycle 529).
     let assetBlacklistStore = AssetBlacklistStore()
-    @Published private(set) var assetBlacklistSnapshot: AssetBlacklistSnapshot = .empty
+    private(set) var assetBlacklistSnapshot: AssetBlacklistSnapshot = .empty
     private var assetBlacklistPersistenceKey: String?
     /// Tracked conversation cards for inline direct-reply notifications (mirror cycle 532).
     private var directReplyConversations: [String: ChatDirectReplyConversation] = [:]

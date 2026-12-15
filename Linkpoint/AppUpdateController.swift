@@ -26,8 +26,8 @@
 // been compiled here. Do not present a Linux-side check as an
 // Apple build.
 
-import Combine
 import Foundation
+import Observation
 
 /// UI states for the App Store update flow, observed by both the
 /// gate alert and the Settings sheet. Downloading and
@@ -51,7 +51,8 @@ enum AppUpdateState: Equatable {
 /// is device-local, not per-account — the same keys Android's
 /// `Prefs` holds, renamed to the iOS version string).
 @MainActor
-final class AppUpdateController: ObservableObject {
+@Observable
+final class AppUpdateController {
     /// Automatic checks hit the network at most once per 6 hours
     /// (the Android `AUTO_CHECK_INTERVAL_MS` rule, unchanged).
     static let autoCheckIntervalSeconds: TimeInterval = 6 * 60 * 60
@@ -61,11 +62,11 @@ final class AppUpdateController: ObservableObject {
     static let lastCheckDefaultsKey = "linkpoint.update.lastCheckMs"
     static let skippedVersionDefaultsKey = "linkpoint.update.skippedVersion"
 
-    @Published private(set) var state: AppUpdateState = .idle
+    private(set) var state: AppUpdateState = .idle
 
-    private let checker: AppUpdateChecker
-    private let defaults: UserDefaults
-    private var autoCheckDone = false
+    @ObservationIgnored private let checker: AppUpdateChecker
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private var autoCheckDone = false
 
     init(
         checker: AppUpdateChecker = AppUpdateChecker(),

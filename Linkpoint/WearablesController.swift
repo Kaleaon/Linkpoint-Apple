@@ -13,13 +13,13 @@
 //   one-shot AgentWearablesRequest, sorted transmit order, RLVa
 //   gates, and touch-row helpers.
 //
-// Pure Swift (Foundation + Combine) so LinkpointCore SwiftPM unit
+// Pure Swift (Foundation + Observation) so LinkpointCore SwiftPM unit
 // tests run without UIKit or linkpoint_base. Wire serialization
 // belongs in linkpoint-base commonMain — this coordinator never
 // encodes raw UDP packets.
 
-import Combine
 import Foundation
+import Observation
 
 // MARK: - Transport contract
 
@@ -586,21 +586,22 @@ actor WearablesCofCoordinator {
 /// Single-source coordinator for worn wearables, COF synchronization,
 /// outfit switching, save-outfit creation, and inventory wear actions.
 @MainActor
-final class WearablesController: ObservableObject {
+@Observable
+final class WearablesController {
     static let nullUUID = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
     static let liveWearablesUnavailableNotice =
         "Live wearable updates are not yet available in linkpoint-base. You can still inspect Currently Worn and save outfits."
 
-    @Published private(set) var wornBySlot: [WearableResolutionPolicy.Slot: WearableResolutionPolicy.Worn] = [:]
-    @Published private(set) var wearableSerial: Int64 = AgentWearablesCofSyncPolicy.serialResetValue
-    @Published private(set) var wearablesSyncedFromServer: Bool = false
-    @Published private(set) var lastNotice: String?
-    @Published private(set) var lastActionResult: OutfitActionResult?
-    @Published private(set) var lastFolderResult: OutfitActionPolicy.FolderWearResult?
-    @Published private(set) var isBusy: Bool = false
+    private(set) var wornBySlot: [WearableResolutionPolicy.Slot: WearableResolutionPolicy.Worn] = [:]
+    private(set) var wearableSerial: Int64 = AgentWearablesCofSyncPolicy.serialResetValue
+    private(set) var wearablesSyncedFromServer: Bool = false
+    private(set) var lastNotice: String?
+    private(set) var lastActionResult: OutfitActionResult?
+    private(set) var lastFolderResult: OutfitActionPolicy.FolderWearResult?
+    private(set) var isBusy: Bool = false
 
-    private weak var transport: (any WearablesTransport)?
-    let cofCoordinator = WearablesCofCoordinator()
+    @ObservationIgnored private weak var transport: (any WearablesTransport)?
+    @ObservationIgnored let cofCoordinator = WearablesCofCoordinator()
 
     init(transport: (any WearablesTransport)? = nil) {
         self.transport = transport

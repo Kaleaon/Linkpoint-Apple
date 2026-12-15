@@ -80,15 +80,7 @@
 // pins (T78.1–T78.3).
 
 import Foundation
-#if canImport(Combine)
-    import Combine
-#else
-    protocol ObservableObject: AnyObject {}
-    @propertyWrapper
-    struct Published<Value> {
-        var wrappedValue: Value
-    }
-#endif
+import Observation
 
 /// Logical action categories for the Controls & Keybindings settings screen.
 enum WorldActionCategory: String {
@@ -934,12 +926,13 @@ enum WorldKeyEventAction {
 /// viewport (trunk `WorldInputController`). UIKit-free: the future world
 /// view feeds it through `dispatchKeyDirect` / the stick setters and
 /// observes `axes` / `onAction`.
-final class WorldInputController: ObservableObject {
-    @Published private(set) var config: WorldInputConfig
-    @Published private(set) var axes = WorldInputAxes()
+@Observable
+final class WorldInputController {
+    private(set) var config: WorldInputConfig
+    private(set) var axes = WorldInputAxes()
 
     /// Discrete (non-hold) actions emit here once on key-down.
-    var onAction: ((WorldAction) -> Void)?
+    @ObservationIgnored var onAction: ((WorldAction) -> Void)?
 
     /// One-shot key-down pulses for holdable movement/camera actions
     /// (mirror cycle 346 W2, Android `WorldInput.movementPulses`:
@@ -949,15 +942,15 @@ final class WorldInputController: ObservableObject {
     /// The dispatch loop subscribes through `SessionBridge`
     /// (`startMovementDispatch`); nil until then — pulses are
     /// dropped, never queued.
-    var onMovementPulse: ((WorldAction) -> Void)?
+    @ObservationIgnored var onMovementPulse: ((WorldAction) -> Void)?
 
     /// True while the 3D world screen is active and eligible for hardware input.
-    @Published var worldActive: Bool = false {
+    var worldActive: Bool = false {
         didSet { if oldValue && !worldActive { clearHeld() } }
     }
 
     /// True while any text field / IME editor is focused; prevents WASD from moving while typing.
-    @Published var textInputFocused: Bool = false {
+    var textInputFocused: Bool = false {
         didSet { if !oldValue && textInputFocused { clearHeld() } }
     }
 
@@ -965,46 +958,46 @@ final class WorldInputController: ObservableObject {
     /// chips, drawers, or app navigation controls. Losing viewport focus
     /// clears held axes. Defaults FALSE on iOS (D78.7 — trap T7): the
     /// viewport must affirmatively gain focus before world keys go live.
-    @Published var viewportFocused: Bool = false {
+    var viewportFocused: Bool = false {
         didSet { if oldValue && !viewportFocused { clearHeld() } }
     }
 
     /// True while any overlay, drawer, dropdown, or modal dialog is open
     /// on the world screen. Opening an overlay suppresses 3D bindings
     /// and clears any held movement axes.
-    @Published var overlayOpen: Bool = false {
+    var overlayOpen: Bool = false {
         didSet { if !oldValue && overlayOpen { clearHeld() } }
     }
 
     /// Optional live listener set by the controls settings screen while
     /// waiting for the user to press a key/button.
-    var captureListener: ((WorldCapturedInput) -> Void)?
+    @ObservationIgnored var captureListener: ((WorldCapturedInput) -> Void)?
 
     /// Optional callback invoked when Escape cancels key-rebind capture
     /// without overwriting bindings. (Gamepad capture has no cancel key —
     /// only the dialog's Cancel button, trap T9.)
-    var captureCancelListener: (() -> Void)?
+    @ObservationIgnored var captureCancelListener: (() -> Void)?
 
     /// True while keyboard focus sits on a button inside the rebind dialog
     /// (e.g. "Clear Binding" or "Cancel").
-    var captureDialogButtonFocused: Bool = false
+    @ObservationIgnored var captureDialogButtonFocused: Bool = false
 
     /// Connected gamepad names, filled by the future GameController
     /// adapter; empty until then. `hardwareActive` is true while any
     /// gamepad is connected, as on the trunk.
-    @Published var connectedGamepads: [String] = [] {
+    var connectedGamepads: [String] = [] {
         didSet { recomputeAxes() }
     }
 
     /// Live controller buttons + sticks for the Visual Controller
     /// Mapper in Settings (trunk `gamepadLive`).
-    @Published var gamepadLive = GamepadLiveState()
+    var gamepadLive = GamepadLiveState()
 
     /// True while the Visual Controller Mapper UI is mounted in
     /// Settings so physical controller presses/sticks update
     /// `gamepadLive` without affecting the 3D world (trunk
     /// `visualMapperActive`). Turning it off resets the live state.
-    var visualMapperActive: Bool = false {
+    @ObservationIgnored var visualMapperActive: Bool = false {
         didSet {
             if oldValue && !visualMapperActive {
                 gamepadLive = GamepadLiveState()
@@ -1012,26 +1005,26 @@ final class WorldInputController: ObservableObject {
         }
     }
 
-    private var heldActions = Set<WorldAction>()
+    @ObservationIgnored private var heldActions = Set<WorldAction>()
     /// Hold actions currently held via the hardware keyboard
     /// (cycle 502): keyboard zoom-in must survive right-trigger
     /// suppression even while R2 is held.
-    private var heldKeyboardActions = Set<WorldAction>()
+    @ObservationIgnored private var heldKeyboardActions = Set<WorldAction>()
     /// Gamepad buttons digitally held right now (cycle 502).
-    private var heldGamepadButtons = Set<WorldGamepadButton>()
-    private var leftStickX: Float = 0
-    private var leftStickY: Float = 0
-    private var rightStickX: Float = 0
-    private var rightStickY: Float = 0
-    private var leftTrigger: Float = 0
-    private var rightTrigger: Float = 0
-    private var lastHardwareMs: TimeInterval = 0
+    @ObservationIgnored private var heldGamepadButtons = Set<WorldGamepadButton>()
+    @ObservationIgnored private var leftStickX: Float = 0
+    @ObservationIgnored private var leftStickY: Float = 0
+    @ObservationIgnored private var rightStickX: Float = 0
+    @ObservationIgnored private var rightStickY: Float = 0
+    @ObservationIgnored private var leftTrigger: Float = 0
+    @ObservationIgnored private var rightTrigger: Float = 0
+    @ObservationIgnored private var lastHardwareMs: TimeInterval = 0
 
     /// The live touch-joystick state (mirror cycle 338): fed by
     /// `setTouchJoystick(_:)` from the `VirtualTouchJoystick` view
     /// and folded into `axes` by `recomputeAxes()`. `.neutral`
     /// while the pad is untouched.
-    private(set) var touchJoystickState = TouchJoystickState.neutral
+    @ObservationIgnored private(set) var touchJoystickState = TouchJoystickState.neutral
 
     init(initialConfig: WorldInputConfig = .default) {
         self.config = initialConfig

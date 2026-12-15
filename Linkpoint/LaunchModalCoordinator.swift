@@ -5,8 +5,8 @@
 // the active modal dismisses, the coordinator promotes the highest-priority
 // queued modal automatically.
 
-import Combine
 import Foundation
+import Observation
 
 /// A launch-time or root-level modal managed by `LaunchModalCoordinator`.
 enum LaunchModal: Equatable {
@@ -44,13 +44,14 @@ enum LaunchModal: Equatable {
 /// Serializes launch-time alerts and sheets so only one modal displays at a
 /// time and dismissing one advances the next pending prompt in priority order.
 @MainActor
-final class LaunchModalCoordinator: ObservableObject {
-    @Published private(set) var activeModal: LaunchModal?
-    @Published private(set) var queuedModals: [LaunchModal] = []
+@Observable
+final class LaunchModalCoordinator {
+    private(set) var activeModal: LaunchModal?
+    private(set) var queuedModals: [LaunchModal] = []
     /// Tracks whether a secondary sheet (such as LoginView's settings or
     /// bug reports sheet) is open so root-level automatic prompts wait
     /// until the overlay closes instead of colliding with it.
-    @Published private(set) var isExternalOverlayOpen: Bool = false
+    private(set) var isExternalOverlayOpen: Bool = false
 
     func setExternalOverlayOpen(_ isOpen: Bool) {
         guard isExternalOverlayOpen != isOpen else { return }
