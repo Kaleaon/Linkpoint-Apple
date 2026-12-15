@@ -76,14 +76,25 @@ private final class BoundedHTTPMockURLProtocol: URLProtocol {
             client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
             return
         }
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-
-        guard stub.sendBody else {
-            return
-        }
-
+        // Deliver headers asynchronously, as a real
+        // network stack does. Calling the client
+        // synchronously inside startLoading and then
+        // stalling (sendBody false) left CFNetwork
+        // deferring the response entirely: neither the
+        // data-delegate didReceive nor task.response
+        // ever populated, so the declared-length tests
+        // hung to the request timeout / XCTest cancel
+        // (Appetize 49596617204 at 628ebab4), even
+        // though the same headers flush the moment
+        // body bytes follow (chunked/exact-cap tests).
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            guard let self else { return }
+            guard let self, !self.isStopped else { return }
+            self.client?.urlProtocol(
+                self, didReceive: response, cacheStoragePolicy: .notAllowed
+            )
+            guard stub.sendBody else {
+                return
+            }
             for chunk in stub.chunks {
                 if self.isStopped {
                     return

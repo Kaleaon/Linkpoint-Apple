@@ -544,6 +544,10 @@ private final class BoundedDataDelegate: NSObject, URLSessionDataDelegate, @unch
     }
 
     /// Poll `task.response` until the data-delegate
+    /// (Appetize at 628ebab4 showed task.response can
+    /// itself stay deferred on a headers-only stall in
+    /// the URLProtocol transport, so this is a belt for
+    /// transports that populate it, not the sole guard)
     /// `didReceive response` callback runs (or the load
     /// finishes), rejecting a declared length over the
     /// effective cap even if CFNetwork defers that
@@ -624,8 +628,13 @@ private final class BoundedDataDelegate: NSObject, URLSessionDataDelegate, @unch
             )
             return false
         } catch {
-            task.cancel()
+            // Finish before cancelling: cancelling first
+            // lets didCompleteWithError(.cancelled) race
+            // this cap error for the continuation, and the
+            // caller can surface the transport cancel
+            // instead of the cap verdict.
             finish(.failure(error))
+            task.cancel()
             return true
         }
     }
@@ -831,8 +840,10 @@ private final class BoundedDataDelegate: NSObject, URLSessionDataDelegate, @unch
             lock.unlock()
             completionHandler(.allow)
         } catch {
-            completionHandler(.cancel)
+            // Finish before cancelling, as in the
+            // watchdog rejection above.
             finish(.failure(error))
+            completionHandler(.cancel)
         }
     }
 
@@ -852,8 +863,10 @@ private final class BoundedDataDelegate: NSObject, URLSessionDataDelegate, @unch
             lock.unlock()
         } catch {
             lock.unlock()
-            dataTask.cancel()
+            // Finish before cancelling, as in the
+            // watchdog rejection above.
             finish(.failure(error))
+            dataTask.cancel()
         }
     }
 
