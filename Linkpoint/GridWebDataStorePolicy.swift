@@ -40,7 +40,6 @@ import Foundation
 
 /// Pure policy + lifecycle state machine for per-grid web data stores.
 enum GridWebDataStorePolicy {
-
     // MARK: - Grid key sanitization (mirrors base GridCacheKey.sanitize)
 
     /// Namespace used before any grid is selected.
@@ -272,7 +271,8 @@ struct GridWebStoreRegistry {
             knownGridKeys.insert(key)
             actions.append(.bindIdentifiedStore(
                 gridKey: key,
-                identifier: GridWebDataStorePolicy.storeIdentifier(forGridKey: key)))
+                identifier: GridWebDataStorePolicy.storeIdentifier(forGridKey: key)
+            ))
         } else {
             actions.append(.bindNonPersistent(gridKey: key))
         }
@@ -336,7 +336,8 @@ struct GridWebStoreRegistry {
             knownGridKeys.remove(key)
             actions.append(.deleteStore(
                 gridKey: key,
-                identifier: GridWebDataStorePolicy.storeIdentifier(forGridKey: key)))
+                identifier: GridWebDataStorePolicy.storeIdentifier(forGridKey: key)
+            ))
         } else {
             pendingDelete.insert(key)
             actions.append(.deferDelete(gridKey: key))
@@ -417,22 +418,22 @@ extension GridWebDataStorePolicy {
         let bitLength = UInt64(input.count) * 8
         msg.append(0x80)
         while msg.count % 64 != 56 { msg.append(0) }
-        for i in (0..<8).reversed() { msg.append(UInt8((bitLength >> UInt64(i * 8)) & 0xFF)) }
+        for i in (0 ..< 8).reversed() { msg.append(UInt8((bitLength >> UInt64(i * 8)) & 0xFF)) }
         func rotr(_ x: UInt32, _ n: UInt32) -> UInt32 { (x >> n) | (x << (32 - n)) }
         for chunkStart in stride(from: 0, to: msg.count, by: 64) {
             var w = [UInt32](repeating: 0, count: 64)
-            for i in 0..<16 {
+            for i in 0 ..< 16 {
                 let j = chunkStart + i * 4
                 w[i] = (UInt32(msg[j]) << 24) | (UInt32(msg[j + 1]) << 16)
                     | (UInt32(msg[j + 2]) << 8) | UInt32(msg[j + 3])
             }
-            for i in 16..<64 {
+            for i in 16 ..< 64 {
                 let s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >> 3)
                 let s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >> 10)
                 w[i] = w[i - 16] &+ s0 &+ w[i - 7] &+ s1
             }
             var (a, b, c, d, e, f, g, hh) = (h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7])
-            for i in 0..<64 {
+            for i in 0 ..< 64 {
                 let s1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)
                 let ch = (e & f) ^ (~e & g)
                 let temp1 = hh &+ s1 &+ ch &+ k[i] &+ w[i]

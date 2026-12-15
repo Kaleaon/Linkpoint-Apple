@@ -15,14 +15,16 @@ final class OfflinePresenceOrderingPolicyTests: XCTestCase {
     private func busy() -> Policy.Config {
         Policy.Config(
             status: .busy, busyMessage: "Currently busy",
-            busyAutoDeclineTp: true)
+            busyAutoDeclineTp: true
+        )
     }
 
     func testPreConnectBusyDeferredNotDropped() {
         var state = Policy.State()
         XCTAssertEqual(
             Policy.apply(busy(), to: &state),
-            .deferredUntilAfterConnect)
+            .deferredUntilAfterConnect
+        )
         XCTAssertEqual(state.effective.status, .online)
         XCTAssertEqual(state.pendingReapply, busy())
     }
@@ -36,7 +38,8 @@ final class OfflinePresenceOrderingPolicyTests: XCTestCase {
         XCTAssertTrue(state.needsReapplyBanner)
         XCTAssertEqual(
             Policy.reapplyBannerLabel(state),
-            "Reapply Busy presence")
+            "Reapply Busy presence"
+        )
     }
 
     func testExplicitReapplyAfterConnectApplies() {
@@ -44,7 +47,8 @@ final class OfflinePresenceOrderingPolicyTests: XCTestCase {
         _ = Policy.apply(busy(), to: &state)
         Policy.connect(&state)
         XCTAssertEqual(
-            Policy.apply(busy(), to: &state), .applied)
+            Policy.apply(busy(), to: &state), .applied
+        )
         XCTAssertEqual(state.effective.status, .busy)
         XCTAssertNil(state.pendingReapply)
         XCTAssertFalse(state.needsReapplyBanner)
@@ -53,7 +57,8 @@ final class OfflinePresenceOrderingPolicyTests: XCTestCase {
     func testHistoricalMessageNeverAutoReplies() {
         let decision = Policy.decide(
             origin: .historicalOffline, kind: .message,
-            config: busy())
+            config: busy()
+        )
         XCTAssertTrue(decision.deliver)
         XCTAssertNil(decision.autoReplyText)
         XCTAssertFalse(decision.autoDeclineLure)
@@ -62,14 +67,16 @@ final class OfflinePresenceOrderingPolicyTests: XCTestCase {
     func testHistoricalLureNeverAutoDeclines() {
         let decision = Policy.decide(
             origin: .historicalOffline, kind: .lure,
-            config: busy())
+            config: busy()
+        )
         XCTAssertTrue(decision.deliver)
         XCTAssertFalse(decision.autoDeclineLure)
     }
 
     func testLiveBusyMessageAutoReplies() {
         let decision = Policy.decide(
-            origin: .live, kind: .message, config: busy())
+            origin: .live, kind: .message, config: busy()
+        )
         XCTAssertEqual(decision.autoReplyText, "Currently busy")
     }
 
@@ -77,19 +84,22 @@ final class OfflinePresenceOrderingPolicyTests: XCTestCase {
         XCTAssertTrue(
             Policy.decide(
                 origin: .live, kind: .lure, config: busy()
-            ).autoDeclineLure)
+            ).autoDeclineLure
+        )
         var noDecline = busy()
         noDecline.busyAutoDeclineTp = false
         XCTAssertFalse(
             Policy.decide(
                 origin: .live, kind: .lure, config: noDecline
-            ).autoDeclineLure)
+            ).autoDeclineLure
+        )
     }
 
     func testUnknownOriginFailsClosed() {
         for kind in [Policy.Kind.message, .lure] {
             let decision = Policy.decide(
-                origin: .unknown, kind: kind, config: busy())
+                origin: .unknown, kind: kind, config: busy()
+            )
             XCTAssertTrue(decision.deliver)
             XCTAssertNil(decision.autoReplyText)
             XCTAssertFalse(decision.autoDeclineLure)
@@ -101,21 +111,25 @@ final class OfflinePresenceOrderingPolicyTests: XCTestCase {
             Policy.decide(
                 origin: .live, kind: .message,
                 config: Policy.Config()
-            ).autoReplyText)
+            ).autoReplyText
+        )
         var empty = busy()
         empty.busyMessage = "  "
         XCTAssertEqual(
             Policy.decide(
                 origin: .live, kind: .message, config: empty
-            ).autoReplyText, Policy.Config().busyMessage)
+            ).autoReplyText, Policy.Config().busyMessage
+        )
     }
 
     func testLiveAwayMessageAutoReplies() {
         let away = Policy.Config(status: .away)
         let decision = Policy.decide(
-            origin: .live, kind: .message, config: away)
+            origin: .live, kind: .message, config: away
+        )
         XCTAssertEqual(
-            decision.autoReplyText, away.awayMessage)
+            decision.autoReplyText, away.awayMessage
+        )
     }
 
     func testDisconnectRetainsPendingAndScenePhaseKeeps() {
@@ -133,6 +147,7 @@ final class OfflinePresenceOrderingPolicyTests: XCTestCase {
 
     func testBannerTouchTargetFloor() {
         XCTAssertGreaterThanOrEqual(
-            Policy.reapplyBannerMinHeight, 44)
+            Policy.reapplyBannerMinHeight, 44
+        )
     }
 }

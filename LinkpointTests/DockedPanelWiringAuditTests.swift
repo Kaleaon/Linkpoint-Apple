@@ -212,8 +212,8 @@ final class DockedPanelWiringAuditTests: XCTestCase {
             "SessionShellHost must route .objects to DockedObjectsPanelHost"
         )
         XCTAssertTrue(
-            appSource.contains("OmnifilterSettingsView(showMuteListSyncNote: true)"),
-            "SessionShellHost must route .blocked to OmnifilterSettingsView with mute-list sync note"
+            appSource.contains("MuteAndBlacklistView(initialTab: .muted, showsDoneButton: true)"),
+            "SessionShellHost must route .blocked to MuteAndBlacklistView"
         )
 
         // Capability-gated ObjectInteractionSheetView
@@ -246,6 +246,30 @@ final class DockedPanelWiringAuditTests: XCTestCase {
         XCTAssertTrue(
             hostSource.contains("BuildStudioSheetView(target: target)"),
             "DockedMaterialEditorPanelHost must launch BuildStudioSheetView for nearby objects"
+        )
+    }
+
+    func testWorldToolsAndModerationPanelsMountDedicatedViews() throws {
+        let appSource = try readLinkpointFile("LinkpointApp.swift")
+        XCTAssertTrue(
+            appSource.contains("MuteAndBlacklistView(initialTab: .muted)"),
+            "Docked mute_list panel must mount MuteAndBlacklistView(.muted)"
+        )
+        XCTAssertTrue(
+            appSource.contains("MuteAndBlacklistView(initialTab: .blacklist)"),
+            "Docked blacklist panel must mount MuteAndBlacklistView(.blacklist)"
+        )
+        XCTAssertTrue(
+            appSource.contains("case .areaSearch:\n            DockedAreaSearchPanelHost("),
+            "MoreScreen.areaSearch must mount DockedAreaSearchPanelHost"
+        )
+        XCTAssertTrue(
+            appSource.contains("case .objects:\n            DockedObjectsPanelHost("),
+            "MoreScreen.objects must mount DockedObjectsPanelHost"
+        )
+        XCTAssertTrue(
+            appSource.contains("case .blocked:\n            MuteAndBlacklistView("),
+            "MoreScreen.blocked must mount MuteAndBlacklistView"
         )
     }
 

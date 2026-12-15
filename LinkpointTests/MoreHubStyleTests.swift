@@ -326,7 +326,7 @@ final class MoreHubStyleTests: XCTestCase {
 
     // MARK: iOS destination routing
 
-    func testMoreScreenRouteMapsAllDestinationsToLiveHosts() {
+    func testMoreScreenRouteMapsAllSeventeenDedicatedViews() {
         XCTAssertEqual(MoreScreen.inventory.route, .inventory)
         XCTAssertEqual(MoreScreen.outfits.route, .outfits)
         XCTAssertEqual(MoreScreen.groups.route, .groups)
@@ -334,19 +334,18 @@ final class MoreHubStyleTests: XCTestCase {
         XCTAssertEqual(MoreScreen.gestures.route, .gestures)
         XCTAssertEqual(MoreScreen.assetUpload.route, .assetUpload)
         XCTAssertEqual(MoreScreen.controls.route, .controls)
+        XCTAssertEqual(MoreScreen.areaSearch.route, .areaSearch)
+        XCTAssertEqual(MoreScreen.objects.route, .objects)
         XCTAssertEqual(MoreScreen.parcel.route, .parcel)
         XCTAssertEqual(MoreScreen.sound.route, .sound)
         XCTAssertEqual(MoreScreen.contacts.route, .contacts)
+        XCTAssertEqual(MoreScreen.blocked.route, .blocked)
         XCTAssertEqual(MoreScreen.calendar.route, .calendar)
         XCTAssertEqual(MoreScreen.settings.route, .settings)
         XCTAssertEqual(MoreScreen.diagnostics.route, .diagnostics)
         XCTAssertEqual(MoreScreen.developerSettings.route, .developerSettings)
-        XCTAssertEqual(MoreScreen.areaSearch.route, .areaSearch)
-        XCTAssertEqual(MoreScreen.objects.route, .objects)
-        XCTAssertEqual(MoreScreen.blocked.route, .blocked)
 
-        // Verify every MoreScreen case routes to a live destination without
-        // unexpected `.unavailable` regressions.
+        // Verify every MoreScreen case maps to a dedicated native view with zero `.unavailable` fallbacks.
         let unavailableCases = MoreScreen.allCases.filter {
             if case .unavailable = $0.route { return true }
             return false

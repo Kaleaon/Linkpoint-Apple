@@ -157,6 +157,7 @@ enum CheckedChipFlowErrorPolicy {
         var errorMessageKey: String? {
             isOverLimit ? CheckedChipFlowErrorPolicy.overLimitMessageKey : nil
         }
+
         /// Supporting byte counter, e.g. "12 / 254".
         var counterText: String { "\(byteCount) / \(maxBytes)" }
     }
