@@ -150,11 +150,13 @@ final class SocialChatStore {
     @ObservationIgnored var onAddMuteEntry: ((MuteEntry) async -> Bool)?
     @ObservationIgnored var onRemoveMuteEntry: ((MuteEntry) async -> Bool)?
     @ObservationIgnored var onLocalDerenderChanged: ((AssetBlacklistSnapshot) -> Void)?
+    // s1338: ungated from canImport(UIKit) — no UIKit API; macOS
+    // WorldChatBar calls sendChatLine (Appetize 49656100983).
+    @ObservationIgnored var onSendChatLine: ((String, LocalChatSpeechRange, Int, @escaping (ChatComposerOutcome) -> Void) -> Void)?
     #if canImport(UIKit)
         @ObservationIgnored var onApplyOmnifilterSettings: ((OmnifilterPreferences) -> Void)?
         @ObservationIgnored var onApplyCmdLineSettings: ((CmdLinePreferences) -> Void)?
         @ObservationIgnored var onImportOmnifilterRuleSet: ((String, String, @escaping (OmnifilterImportOutcome) -> Void) -> Void)?
-        @ObservationIgnored var onSendChatLine: ((String, LocalChatSpeechRange, Int, @escaping (ChatComposerOutcome) -> Void) -> Void)?
         @ObservationIgnored var onApplyMacroSettings: ((MacroPreferences) -> Void)?
         @ObservationIgnored var onApplyTextModeSettings: ((TextModePreferences) -> Void)?
         @ObservationIgnored var onAnswerScriptDialog: ((ScriptDialog, Int) -> ScriptDialogSendOutcome)?
@@ -956,29 +958,6 @@ final class SocialChatStore {
             onExportOmnifilterRuleSet?(name)
         }
 
-        func sendChatLine(
-            _ line: String,
-            mode: LocalChatMode,
-            channel: Int32,
-            completion: @escaping (ChatComposerOutcome) -> Void
-        ) {
-            let range = LocalChatSpeechRange(rawValue: Int(mode.rawValue)) ?? .say
-            sendChatLine(line, speechRange: range, channel: Int(channel), completion: completion)
-        }
-
-        func sendChatLine(
-            _ line: String,
-            speechRange: LocalChatSpeechRange = .say,
-            channel: Int = 0,
-            completion: @escaping (ChatComposerOutcome) -> Void
-        ) {
-            guard let handler = onSendChatLine else {
-                completion(.notConnected)
-                return
-            }
-            handler(line, speechRange, channel, completion)
-        }
-
         /// No-op compatibility hook: `scriptDialogs` updates reactively from `session.offers`.
         func refreshScriptDialogs() {}
 
@@ -1015,6 +994,33 @@ final class SocialChatStore {
             scriptDialogs.removeAll { $0.id == dialog.id }
         }
     #endif
+
+    // s1338: ungated from canImport(UIKit) — Foundation-only types
+    // (LocalChatMode/LocalChatSpeechRange/ChatComposerOutcome);
+    // returns .notConnected until SessionBridge wiring lands in
+    // the macOS target. Not faked.
+    func sendChatLine(
+        _ line: String,
+        mode: LocalChatMode,
+        channel: Int32,
+        completion: @escaping (ChatComposerOutcome) -> Void
+    ) {
+        let range = LocalChatSpeechRange(rawValue: Int(mode.rawValue)) ?? .say
+        sendChatLine(line, speechRange: range, channel: Int(channel), completion: completion)
+    }
+
+    func sendChatLine(
+        _ line: String,
+        speechRange: LocalChatSpeechRange = .say,
+        channel: Int = 0,
+        completion: @escaping (ChatComposerOutcome) -> Void
+    ) {
+        guard let handler = onSendChatLine else {
+            completion(.notConnected)
+            return
+        }
+        handler(line, speechRange, channel, completion)
+    }
 
     // MARK: - Social Suite Helpers (Capabilities, Profiles, Mute List, Typing, Unread, Notification Center)
 

@@ -1081,142 +1081,14 @@ struct DockedAreaSearchPanelHost: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    AccessibleLabeledTextField(
-                        "Search",
-                        text: $queryText,
-                        prompt: "Search name, creator, owner, ID, or UUID",
-                        accessibilityIdentifier: "area_search_query_field"
-                    )
-                    .textInputAutocapitalization(.never)
-                    .disableAutocorrection(true)
-
-                    Picker(L10n.Shell.Docked.category.key, selection: $kindFilter) {
-                        ForEach(AreaSearchKindFilter.allCases, id: \.self) { kind in
-                            Text(kind.rawValue).tag(kind)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(minHeight: 44)
-
-                    AccessibleSwitchRow(
-                        title: L10n.Shell.Docked.forSaleOnly.localized(in: locale),
-                        isOn: $forSaleOnly,
-                        accessibilityIdentifier: "area_search_for_sale_toggle"
-                    )
-                } header: {
-                    Text(L10n.Shell.Docked.areaFilter.key)
-                        .accessibilityAddTraits(.isHeader)
-                } footer: {
-                    Text(commerceInventoryStore.baseCapabilities.objectProperties
-                        ? "Searches live object names, descriptions, creators, owners, and sale status across the region."
-                        : L10n.Shell.Docked.areaFilterFooter.localized(in: locale))
-                        .linkpointFont(.footnote)
-                }
-
-                Section {
-                    if filteredObjects.isEmpty {
-                        Text(
-                            objects.isEmpty
-                                ? L10n.Shell.Docked.noNearbyObjectsLoaded.key
-                                : L10n.Shell.Docked.noMatchingObjects.key
-                        )
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(filteredObjects) { object in
-                            let cached = commerceInventoryStore.objectPropertiesByLocalId[object.localId]
-                            let displayName = cached?.displayName ?? object.displayName
-                            let ownerName = cached?.ownerName ?? object.ownerName
-                            let isForSale = cached?.isForSale ?? (object.saleType > 0)
-                            let salePrice = cached?.salePrice ?? object.salePrice
-                            Button {
-                                inspectedObject = object
-                            } label: {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(displayName)
-                                            .linkpointFont(.body)
-                                        if let ownerName, !ownerName.isEmpty {
-                                            Text(
-                                                L10n.Shell.Docked.ownerWithName.formatted(
-                                                    in: locale,
-                                                    values: ["name": ownerName]
-                                                )
-                                            )
-                                            .linkpointFont(.caption)
-                                            .foregroundStyle(.secondary)
-                                            .lineLimit(1)
-                                        } else if let fullId = object.fullId, !fullId.isEmpty {
-                                            Text(fullId)
-                                                .linkpointFont(.caption)
-                                                .foregroundStyle(.secondary)
-                                                .lineLimit(1)
-                                        }
-                                    }
-                                    Spacer()
-                                    if isForSale {
-                                        Text(ObjectBuySheetLogic.priceFormatted(price: salePrice))
-                                            .linkpointFont(.caption)
-                                            .foregroundStyle(Color.accentColor)
-                                    } else {
-                                        Text(
-                                            object.isAvatar
-                                                ? L10n.Shell.Docked.avatar.key
-                                                : (
-                                                    object.isAnimeshRoot
-                                                        ? L10n.Shell.Docked.filterAnimesh.key
-                                                        : L10n.Shell.Docked.objectKindSingle.key
-                                                )
-                                        )
-                                        .linkpointFont(.caption)
-                                        .foregroundStyle(.secondary)
-                                    }
-                                }
-                                .frame(minHeight: 44)
-                            }
-                        }
-                    }
-                } header: {
-                    Text(
-                        L10n.Shell.Docked.matchesCount.formatted(
-                            in: locale,
-                            values: ["count": "\(filteredObjects.count)"]
-                        )
-                    )
-                    .accessibilityAddTraits(.isHeader)
-                }
+                filterSection
+                resultsSection
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
             .navigationTitle(L10n.Shell.Docked.areaSearch.key)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if let onClose {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(L10n.Common.close.key) {
-                            onClose()
-                        }
-                        .frame(minHeight: 48)
-                    }
-                } else if showCloseButton {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(L10n.Common.close.key) { dismiss() }
-                            .frame(minHeight: 44)
-                    }
-                } else if showsDoneButton {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(L10n.Shell.Common.done.key) { dismiss() }
-                            .frame(minHeight: 44)
-                    }
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Button(L10n.Shell.Docked.refresh.key) {
-                        objects = commerceInventoryStore.nearbyObjects()
-                    }
-                    .frame(minHeight: 44)
-                }
-            }
+            .toolbar { areaSearchToolbar }
             .onAppear {
                 objects = commerceInventoryStore.nearbyObjects()
             }
@@ -1225,6 +1097,161 @@ struct DockedAreaSearchPanelHost: View {
             }
         }
         .accessibilityIdentifier("area_search_panel_view")
+    }
+
+    // s1338: body split into subviews/computed properties — the single
+    // expression exceeded the type-checker's reasonable-time budget
+    // (Appetize 49656100983, DockedPanelHostViews.swift:1081).
+    private var filterFooterText: String {
+        commerceInventoryStore.baseCapabilities.objectProperties
+            ? "Searches live object names, descriptions, creators, owners, and sale status across the region."
+            : L10n.Shell.Docked.areaFilterFooter.localized(in: locale)
+    }
+
+    private var filterSection: some View {
+        Section {
+            AccessibleLabeledTextField(
+                "Search",
+                text: $queryText,
+                prompt: "Search name, creator, owner, ID, or UUID",
+                accessibilityIdentifier: "area_search_query_field"
+            )
+            .textInputAutocapitalization(.never)
+            .disableAutocorrection(true)
+
+            Picker(L10n.Shell.Docked.category.key, selection: $kindFilter) {
+                ForEach(AreaSearchKindFilter.allCases, id: \.self) { kind in
+                    Text(kind.rawValue).tag(kind)
+                }
+            }
+            .pickerStyle(.segmented)
+            .frame(minHeight: 44)
+
+            AccessibleSwitchRow(
+                title: L10n.Shell.Docked.forSaleOnly.localized(in: locale),
+                isOn: $forSaleOnly,
+                accessibilityIdentifier: "area_search_for_sale_toggle"
+            )
+        } header: {
+            Text(L10n.Shell.Docked.areaFilter.key)
+                .accessibilityAddTraits(.isHeader)
+        } footer: {
+            Text(filterFooterText)
+                .linkpointFont(.footnote)
+        }
+    }
+
+    private var emptyResultsKey: LocalizedStringKey {
+        objects.isEmpty
+            ? L10n.Shell.Docked.noNearbyObjectsLoaded.key
+            : L10n.Shell.Docked.noMatchingObjects.key
+    }
+
+    private var matchesHeaderText: String {
+        L10n.Shell.Docked.matchesCount.formatted(
+            in: locale,
+            values: ["count": "\(filteredObjects.count)"]
+        )
+    }
+
+    private var resultsSection: some View {
+        Section {
+            if filteredObjects.isEmpty {
+                Text(emptyResultsKey)
+                    .linkpointFont(.subheadline)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(filteredObjects) { object in
+                    objectRow(object)
+                }
+            }
+        } header: {
+            Text(matchesHeaderText)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    private func kindKey(for object: TextModeObject) -> LocalizedStringKey {
+        if object.isAvatar {
+            return L10n.Shell.Docked.avatar.key
+        }
+        if object.isAnimeshRoot {
+            return L10n.Shell.Docked.filterAnimesh.key
+        }
+        return L10n.Shell.Docked.objectKindSingle.key
+    }
+
+    private func objectRow(_ object: TextModeObject) -> some View {
+        let cached = commerceInventoryStore.objectPropertiesByLocalId[object.localId]
+        let displayName = cached?.displayName ?? object.displayName
+        let ownerName = cached?.ownerName ?? object.ownerName
+        let isForSale = cached?.isForSale ?? (object.saleType > 0)
+        let salePrice = cached?.salePrice ?? object.salePrice
+        return Button {
+            inspectedObject = object
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(displayName)
+                        .linkpointFont(.body)
+                    if let ownerName, !ownerName.isEmpty {
+                        Text(
+                            L10n.Shell.Docked.ownerWithName.formatted(
+                                in: locale,
+                                values: ["name": ownerName]
+                            )
+                        )
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    } else if let fullId = object.fullId, !fullId.isEmpty {
+                        Text(fullId)
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer()
+                if isForSale {
+                    Text(ObjectBuySheetLogic.priceFormatted(price: salePrice))
+                        .linkpointFont(.caption)
+                        .foregroundStyle(Color.accentColor)
+                } else {
+                    Text(kindKey(for: object))
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(minHeight: 44)
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var areaSearchToolbar: some ToolbarContent {
+        if let onClose {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Common.close.key) {
+                    onClose()
+                }
+                .frame(minHeight: 48)
+            }
+        } else if showCloseButton {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Common.close.key) { dismiss() }
+                    .frame(minHeight: 44)
+            }
+        } else if showsDoneButton {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Shell.Common.done.key) { dismiss() }
+                    .frame(minHeight: 44)
+            }
+        }
+        ToolbarItem(placement: .primaryAction) {
+            Button(L10n.Shell.Docked.refresh.key) {
+                objects = commerceInventoryStore.nearbyObjects()
+            }
+            .frame(minHeight: 44)
+        }
     }
 }
 
