@@ -528,6 +528,213 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
         XCTAssertEqual(fresh, [groupId])
     }
 
+    func testLindenTransferGridPolicyAgniAditiGatedAndOpenSimAllowed() {
+        // Fail-closed for unknown/empty grid keys and live SL grids (Agni/Aditi).
+        XCTAssertTrue(LindenTransferGridPolicy.isMaintainerRestrictedGrid(nil))
+        XCTAssertTrue(LindenTransferGridPolicy.isMaintainerRestrictedGrid(""))
+        XCTAssertTrue(LindenTransferGridPolicy.isMaintainerRestrictedGrid("agni"))
+        XCTAssertTrue(LindenTransferGridPolicy.isMaintainerRestrictedGrid(" Aditi "))
+        XCTAssertTrue(LindenTransferGridPolicy.isMaintainerRestrictedGrid("secondlife"))
+        XCTAssertFalse(LindenTransferGridPolicy.allowsLiveTransfer(gridKey: "agni", maintainerFlagEnabled: false))
+        XCTAssertFalse(LindenTransferGridPolicy.allowsLiveTransfer(gridKey: "aditi", maintainerFlagEnabled: false))
+        XCTAssertFalse(LindenTransferGridPolicy.allowsLiveTransfer(gridKey: nil, maintainerFlagEnabled: false))
+
+        // Maintainer flag unlocks Agni and Aditi explicitly.
+        XCTAssertTrue(LindenTransferGridPolicy.allowsLiveTransfer(gridKey: "agni", maintainerFlagEnabled: true))
+        XCTAssertTrue(LindenTransferGridPolicy.allowsLiveTransfer(gridKey: "aditi", maintainerFlagEnabled: true))
+
+        // OpenSim and local/test grids are allowed by default even with maintainer flag off.
+        XCTAssertFalse(LindenTransferGridPolicy.isMaintainerRestrictedGrid("osgrid"))
+        XCTAssertFalse(LindenTransferGridPolicy.isMaintainerRestrictedGrid("kitely"))
+        XCTAssertFalse(LindenTransferGridPolicy.isMaintainerRestrictedGrid("local-region"))
+        XCTAssertFalse(LindenTransferGridPolicy.isMaintainerRestrictedGrid("opensim-local"))
+        XCTAssertTrue(LindenTransferGridPolicy.allowsLiveTransfer(gridKey: "osgrid", maintainerFlagEnabled: false))
+        XCTAssertTrue(LindenTransferGridPolicy.allowsLiveTransfer(gridKey: "kitely", maintainerFlagEnabled: false))
+        XCTAssertTrue(LindenTransferGridPolicy.allowsLiveTransfer(gridKey: "local-region", maintainerFlagEnabled: false))
+    }
+
+    @MainActor
+    func testCommerceInventoryStoreSubmitConfirmedPaymentGridGatingAndNotices() {
+        let selfId = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
+        let residentId = UUID(uuidString: "22222222-2222-2222-2222-222222222222")!
+        let objectId = UUID(uuidString: "33333333-3333-3333-3333-333333333333")!
+
+        let store = CommerceInventoryStore()
+        store.maintainerLiveTransfersEnabled = false
+        var sentResidentPayments: [(UUID, Int, String)] = []
+        var sentObjectPayments: [(UUID, Int, String)] = []
+        var balanceRefreshes = 0
+        store.onPayResident = { sentResidentPayments.append(($0, $1, $2)) }
+        store.onPayObject = { sentObjectPayments.append(($0, $1, $2)) }
+        store.onRequestBalanceRefresh = { balanceRefreshes += 1 }
+
+        // Agni with maintainer flag off blocks transmission cleanly.
+        store.bindSession(gridKey: "agni", name: "Tester Resident", agentId: selfId)
+        store.applyLindenBalance(500)
+        let agniResult = store.submitConfirmedPayment(
+            target: .resident(id: residentId, name: "Alice Resident"),
+            amount: 50,
+            isResident: true,
+            ownerName: nil,
+            description: "Thanks!",
+            usingCustomInput: true,
+            payPrice: nil
+        )
+        if case .transferGated = agniResult {
+            // Expected
+        } else {
+            XCTFail("Expected .transferGated on Agni with maintainer flag disabled")
+        }
+        XCTAssertTrue(sentResidentPayments.isEmpty)
+        XCTAssertEqual(balanceRefreshes, 0)
+        XCTAssertTrue(store.paymentNotices.isEmpty)
+
+        // OpenSim allows confirmed payment, sends packet, refreshes balance, and appends notice.
+        store.bindSession(gridKey: "osgrid", name: "Tester Resident", agentId: selfId)
+        store.applyLindenBalance(500)
+        let osgridResult = store.submitConfirmedPayment(
+            target: .resident(id: residentId, name: "Alice Resident"),
+            amount: 75,
+            isResident: true,
+            ownerName: nil,
+            description: "Tip",
+            usingCustomInput: true,
+            payPrice: nil
+        )
+        if case .sent(let notice) = osgridResult {
+            XCTAssertEqual(notice.amount, 75)
+            XCTAssertEqual(notice.targetId, residentId)
+            XCTAssertEqual(notice.balanceAfter, 425)
+            XCTAssertEqual(notice.paymentTarget, .resident(id: residentId, name: "Alice Resident"))
+        } else {
+            XCTFail("Expected .sent on osgrid")
+        }
+        XCTAssertEqual(sentResidentPayments.count, 1)
+        XCTAssertEqual(sentResidentPayments[0].0, residentId)
+        XCTAssertEqual(sentResidentPayments[0].1, 75)
+        XCTAssertEqual(balanceRefreshes, 1)
+        XCTAssertEqual(store.paymentNotices.count, 1)
+
+        // Object payment on OpenSim routes to onPayObject with object name.
+        let payPrice = ObjectPayPrice(objectId: objectId, defaultPayPrice: 10, rawButtons: [10, 25, -1, -1])
+        let objResult = store.submitConfirmedPayment(
+            target: .inWorldObject(id: objectId, name: "Tip Jar", localId: 42, ownerId: residentId),
+            amount: 25,
+            isResident: false,
+            ownerName: "Alice Resident",
+            description: "",
+            usingCustomInput: false,
+            payPrice: payPrice
+        )
+        if case .sent(let notice) = objResult {
+            XCTAssertEqual(notice.amount, 25)
+            XCTAssertFalse(notice.isResident)
+            XCTAssertEqual(notice.ownerName, "Alice Resident")
+        } else {
+            XCTFail("Expected .sent for object payment on osgrid")
+        }
+        XCTAssertEqual(sentObjectPayments.count, 1)
+        XCTAssertEqual(sentObjectPayments[0].0, objectId)
+        XCTAssertEqual(sentObjectPayments[0].1, 25)
+        XCTAssertEqual(sentObjectPayments[0].2, "Tip Jar")
+        XCTAssertEqual(balanceRefreshes, 2)
+    }
+
+    @MainActor
+    func testCommerceInventoryStorePayPriceOwnerResolutionAndTransactionHistoryNotices() async {
+        let selfId = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
+        let ownerId = UUID(uuidString: "22222222-2222-2222-2222-222222222222")!
+        let objId = UUID(uuidString: "33333333-3333-3333-3333-333333333333")!
+        let groupObjId = UUID(uuidString: "44444444-4444-4444-4444-444444444444")!
+        let groupId = UUID(uuidString: "55555555-5555-5555-5555-555555555555")!
+
+        let store = CommerceInventoryStore()
+        store.bindSession(gridKey: "osgrid", name: "Tester Resident", agentId: selfId)
+
+        // Without core pay-price callback, returns .pendingCoreVerb while warming object properties.
+        store.onRequestObjectProperties = { id in
+            guard id == objId else { return nil }
+            return ObjectSaleMetadata(
+                objectId: objId,
+                name: "Coffee Vendor",
+                description: "Fresh brew",
+                ownerId: ownerId,
+                groupId: GroupOwnedObjectOwnerResolver.nilUUID,
+                saleType: 2,
+                salePrice: 15
+            )
+        }
+        let pendingOutcome = await store.requestObjectPayPrice(objectId: objId, ownerId: nil)
+        XCTAssertEqual(pendingOutcome, .pendingCoreVerb)
+
+        // Owner resolution resolves resident owner from knownAgentNames and group owner from memberships.
+        store.applyKnownAgentNames([ownerId: "Barista Resident"])
+        let residentOwnedTarget = PaymentTarget.inWorldObject(id: objId, name: "Coffee Vendor", localId: 10, ownerId: nil)
+        XCTAssertEqual(store.paymentOwnerName(for: residentOwnedTarget), "Barista Resident")
+
+        store.applyGroupMemberships([GroupMembership(id: groupId, name: "Builders Guild", acceptNotices: true)])
+        store.applyObjectSaleMetadata(
+            ObjectSaleMetadata(
+                objectId: groupObjId,
+                name: "Guild Donation Box",
+                description: "",
+                ownerId: GroupOwnedObjectOwnerResolver.nilUUID,
+                groupId: groupId,
+                saleType: 0,
+                salePrice: 0
+            )
+        )
+        let groupOwnedTarget = PaymentTarget.inWorldObject(id: groupObjId, name: "Guild Donation Box", localId: 11, ownerId: nil)
+        XCTAssertEqual(store.paymentOwnerName(for: groupOwnedTarget), "Builders Guild (Group)")
+
+        // Wired pay-price callback returns .loaded and .loadFailed cleanly.
+        let expectedPayPrice = ObjectPayPrice(objectId: objId, defaultPayPrice: 15, rawButtons: [5, 15, 25, -1])
+        store.onRequestObjectPayPrice = { _ in .loaded(expectedPayPrice) }
+        let loadedOutcome = await store.requestObjectPayPrice(objectId: objId, ownerId: ownerId)
+        XCTAssertEqual(loadedOutcome, .loaded(expectedPayPrice))
+
+        store.onRequestObjectPayPrice = { _ in .loadFailed(reason: "timeout") }
+        let failedOutcome = await store.requestObjectPayPrice(objectId: objId, ownerId: ownerId)
+        XCTAssertEqual(failedOutcome, .loadFailed(reason: "timeout"))
+
+        // TransactionHistory records map to tappable PaymentNotices in BalanceAndPaymentsView.
+        store.applyTransactionHistoryRecords([
+            PaymentTransactionRecord(
+                id: 2,
+                incoming: true,
+                success: true,
+                amount: 100,
+                transactionType: PaymentValidator.transGift,
+                counterpartId: ownerId,
+                counterpartIsGroup: false,
+                itemDescription: "Refund",
+                balanceAfter: 600,
+                timestampMs: 1_700_000_200_000
+            ),
+            PaymentTransactionRecord(
+                id: 1,
+                incoming: false,
+                success: false,
+                amount: 999,
+                transactionType: PaymentValidator.transPayObject,
+                counterpartId: objId,
+                counterpartIsGroup: false,
+                itemDescription: "Insufficient funds",
+                balanceAfter: 500,
+                timestampMs: 1_700_000_100_000
+            ),
+        ])
+        XCTAssertEqual(store.paymentNotices.count, 2)
+        XCTAssertEqual(store.paymentNotices[0].direction, .incoming)
+        XCTAssertEqual(store.paymentNotices[0].status, .received)
+        XCTAssertEqual(store.paymentNotices[0].targetName, "Barista Resident")
+        XCTAssertEqual(store.paymentNotices[0].paymentTarget, .resident(id: ownerId, name: "Barista Resident"))
+        XCTAssertEqual(store.paymentNotices[1].direction, .outgoing)
+        XCTAssertEqual(store.paymentNotices[1].status, .failed)
+        XCTAssertEqual(store.paymentNotices[1].targetName, "Coffee Vendor")
+        XCTAssertFalse(store.paymentNotices[1].isResident)
+    }
+
     // MARK: - Split Cache Lock, O(1) LRU & Async Overview
 
     func testAssetCacheManagerOverviewQueriesFreeSpaceOnce() {

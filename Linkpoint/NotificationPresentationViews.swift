@@ -174,6 +174,7 @@ private struct AlertToastCardView: View {
 /// `modal == true` and `IM_MESSAGE_BOX`). Requires explicit `OK` acknowledgment
 /// so residents never miss region restart warnings or estate notices.
 struct SimulatorAlertModalView: View {
+    @Environment(\.locale) private var locale
     let item: NotificationRecord
     let onAcknowledge: (String) -> Void
 
@@ -206,7 +207,7 @@ struct SimulatorAlertModalView: View {
                         .accessibilityAddTraits(.isHeader)
 
                     if !item.subtitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        Text("From \(item.subtitle)")
+                        Text(AppLocalization.string("notification.from_sender", locale: locale, placeholders: ["name": item.subtitle]))
                             .linkpointFont(.footnote)
                             .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     }
@@ -229,7 +230,7 @@ struct SimulatorAlertModalView: View {
             Button {
                 onAcknowledge(item.id)
             } label: {
-                Text("OK")
+                Text(LocalizedStringKey("common.ok"))
                     .linkpointFont(.headline)
                     .frame(maxWidth: .infinity, minHeight: minTouchTarget)
             }
@@ -261,6 +262,7 @@ struct SimulatorAlertModalView: View {
 /// surfaces destination host + full URL, supports copying the URL, and opens
 /// validated `http`/`https` links in the system browser via `@Environment(\.openURL)`.
 struct LoadUrlCautionModalView: View {
+    @Environment(\.locale) private var locale
     let item: NotificationRecord
     let onDismiss: (_ markRead: Bool) -> Void
     let onOpenSuccess: () -> Void
@@ -310,14 +312,14 @@ struct LoadUrlCautionModalView: View {
                 .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Open External Web Link")
+                    Text(LocalizedStringKey("notif.open_external_web_link"))
                         .linkpointFont(.headline)
                         .fontWeight(.semibold)
                         .foregroundStyle(theme.scheme.onSurface.color)
                         .accessibilityAddTraits(.isHeader)
 
                     if !item.subtitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        Text("Sent by \(item.subtitle)")
+                        Text(AppLocalization.string("notification.sent_by", locale: locale, placeholders: ["name": item.subtitle]))
                             .linkpointFont(.footnote)
                             .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     }
@@ -334,14 +336,14 @@ struct LoadUrlCautionModalView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    Text("This link will open in your device browser outside Linkpoint. Verify the host before continuing.")
+                    Text(LocalizedStringKey("shell_notification_center_this_link_will_open_in"))
                         .linkpointFont(.footnote)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                         .fixedSize(horizontal: false, vertical: true)
 
                     if let destination = validatedDestination {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("DESTINATION HOST")
+                            Text(LocalizedStringKey("notif.destination_host_upper"))
                                 .linkpointFont(.caption2)
                                 .fontWeight(.semibold)
                                 .foregroundStyle(theme.scheme.onSurfaceVariant.color)
@@ -386,7 +388,7 @@ struct LoadUrlCautionModalView: View {
                             Image(systemName: "exclamationmark.shield.fill")
                                 .foregroundStyle(theme.scheme.error.color)
                                 .accessibilityHidden(true)
-                            Text("Blocked unsafe link: \(reason)")
+                            Text(AppLocalization.string("notification.blocked_unsafe_link", locale: locale, placeholders: ["reason": reason]))
                                 .linkpointFont(.footnote)
                                 .foregroundStyle(theme.scheme.onErrorContainer.color)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -415,7 +417,7 @@ struct LoadUrlCautionModalView: View {
                 Button {
                     onDismiss(true)
                 } label: {
-                    Text("Cancel")
+                    Text(LocalizedStringKey("chrome.cancel_radial"))
                         .linkpointFont(.subheadline)
                         .frame(maxWidth: .infinity, minHeight: minTouchTarget)
                 }
@@ -433,7 +435,7 @@ struct LoadUrlCautionModalView: View {
                         }
                     }
                 } label: {
-                    Text("Open Link")
+                    Text(LocalizedStringKey("shell_notification_center_open_link"))
                         .linkpointFont(.subheadline)
                         .fontWeight(.semibold)
                         .frame(maxWidth: .infinity, minHeight: minTouchTarget)

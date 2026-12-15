@@ -22,6 +22,7 @@ private struct OutfitsContentView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @ObservedObject var controller: WearablesController
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     @State private var selectedOutfitFolder: InventoryFolderInfo?
     @State private var showingSaveOutfitAlert = false
@@ -627,6 +628,7 @@ private struct OutfitActionSheetView: View {
     let onDelete: () -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     var body: some View {
         NavigationStack {

@@ -47,7 +47,7 @@ struct SoundSettingsView: View {
                 .accessibilityIdentifier("sound_settings_open_voice_mixer")
 
                 HStack {
-                    Text("Microphone")
+                    Text(LocalizedStringKey("sound.section.microphone"))
                     Spacer()
                     Text(voiceStore.microphoneMuted ? "Muted" : "Live")
                         .linkpointFont(.footnote)
@@ -141,15 +141,15 @@ struct SoundSettingsView: View {
     }
 
     private var parcelStreamStatusText: String {
-        if voiceStore.parcelAudioState == .stopped,
+        if voiceStore.parcelAudioStreamState == .stopped,
            ParcelAudioStreamURLValidator.validatedStreamURL(from: teleportStore.currentParcel?.musicUrl) == nil {
             return "No parcel stream"
         }
-        return voiceStore.parcelAudioState.statusLabel
+        return voiceStore.parcelAudioStreamState.statusLabel
     }
 
     private var parcelStreamStatusColor: Color {
-        switch voiceStore.parcelAudioState {
+        switch voiceStore.parcelAudioStreamState {
         case .playing:
             return .green
         case .error:

@@ -1668,7 +1668,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         rebuildSceneCaches()
     }
 
-    /// Rebuild cached prim model matrices, lookup maps, and the `SceneStore`.
+    /// Rebuild cached prim model matrices, lookup maps, and the `SceneStore` index.
     func rebuildSceneCaches() {
         cachedPrimModelMatrices.removeAll(keepingCapacity: true)
         primsByLocalId.removeAll(keepingCapacity: true)

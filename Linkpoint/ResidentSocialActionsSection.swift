@@ -45,7 +45,7 @@ struct ResidentSocialActionsSection: View {
         if !isSelf {
             VStack(alignment: .leading, spacing: 10) {
                 if !isConnected {
-                    Text("Connect to a grid session to offer teleports, manage friends, or mute residents.")
+                    Text(LocalizedStringKey("social.actions.offline_notice"))
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

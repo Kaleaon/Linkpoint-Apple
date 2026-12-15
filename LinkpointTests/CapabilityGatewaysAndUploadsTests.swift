@@ -270,7 +270,7 @@ final class CapabilityGatewaysAndUploadsTests: XCTestCase {
         }
 
         // Connected without capability fails with .noUploadCapability
-        store.bindSession(gridKey: "agni", name: "Test Resident")
+        store.bindSession(gridKey: "agni", name: "Test Resident", agentId: UUID())
         do {
             _ = try await store.uploadNewFileAgentInventory(
                 name: "Note",
@@ -534,7 +534,7 @@ final class CapabilityGatewaysAndUploadsTests: XCTestCase {
     @MainActor
     func testPayPriceQueryUnblockedWhileUnwiredTransferFailsClosed() {
         let store = CommerceInventoryStore()
-        store.bindSession(gridKey: "agni", name: "Test Resident")
+        store.bindSession(gridKey: "agni", name: "Test Resident", agentId: UUID())
         let objectId = UUID()
         let expected = ObjectPayPrice(objectId: objectId, defaultPayPrice: 10, rawButtons: [5, 10, 25, 50])
         store.onRequestObjectPayPrice = { id in

@@ -33,7 +33,8 @@ final class VoiceStore {
     private(set) var voicePeerGains: [String: Float] = [:]
     private(set) var soundAudioSettings: SoundAudioSettings = SoundAudioSettingsStore.load()
     private(set) var parcelAudioEnabled: Bool = false
-    private(set) var parcelAudioState: ParcelAudioStreamPlaybackState = .stopped
+    private(set) var parcelAudioStreamState: ParcelAudioStreamPlaybackState = .stopped
+    private(set) var parcelAudioState: ParcelAudioState = .idle
     private(set) var isVoiceModerator: Bool = false
     private(set) var voiceParticipants: [VoiceParticipantRow] = []
     private(set) var voiceProcessingSettings: VoiceProcessingSettingsValue = .default
@@ -124,6 +125,10 @@ final class VoiceStore {
     @ObservationIgnored var onSelfModeratorMuted: ((Bool) -> Void)?
     @ObservationIgnored var onApplySoundAudioSettings: ((SoundAudioSettings) -> Void)?
     @ObservationIgnored var onSetParcelAudioEnabled: ((Bool) -> Void)?
+    @ObservationIgnored var onPlayParcelAudio: (() -> Void)?
+    @ObservationIgnored var onPauseParcelAudio: (() -> Void)?
+    @ObservationIgnored var onRecoverParcelAudio: (() -> Void)?
+    @ObservationIgnored var onStopParcelAudio: (() -> Void)?
     @ObservationIgnored var onReconnectVoice: (() -> Void)?
 
     init(recordingConsentGateway: any RecordingConsentGateway = PendingBaseRecordingConsentGateway()) {
@@ -485,7 +490,7 @@ final class VoiceStore {
     }
 
     func applyParcelAudioState(_ state: ParcelAudioStreamPlaybackState, enabled: Bool) {
-        parcelAudioState = state
+        parcelAudioStreamState = state
         parcelAudioEnabled = enabled
     }
 
@@ -499,6 +504,28 @@ final class VoiceStore {
         var next = soundAudioSettings
         next.earsAtCamera = enabled
         updateSoundAudioSettings(next)
+    }
+
+    // MARK: - Parcel Audio Playback
+
+    func applyParcelAudioState(_ next: ParcelAudioState) {
+        parcelAudioState = next
+    }
+
+    func playParcelAudio() {
+        onPlayParcelAudio?()
+    }
+
+    func pauseParcelAudio() {
+        onPauseParcelAudio?()
+    }
+
+    func recoverParcelAudio() {
+        onRecoverParcelAudio?()
+    }
+
+    func stopParcelAudio() {
+        onStopParcelAudio?()
     }
 
     // MARK: - Voice Processing Settings (U-62)
@@ -725,7 +752,7 @@ final class VoiceStore {
         voiceStatusMessage = nil
         voicePeerGains = [:]
         parcelAudioEnabled = false
-        parcelAudioState = .stopped
+        parcelAudioStreamState = .stopped
         voiceProcessingAccount = nil
         isVoiceModerator = false
         voiceParticipants = []
@@ -736,5 +763,6 @@ final class VoiceStore {
         recordingConsent = RecordingConsent.defaultConsent
         nearbyRecordingConsent = []
         recordingConsentPush = .noSession
+        parcelAudioState = .idle
     }
 }
