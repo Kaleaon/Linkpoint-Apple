@@ -1570,6 +1570,9 @@ struct AccessibleHoldOrToggleAction: Equatable {
             }
         }
     }
+#endif
+
+#if canImport(SwiftUI)
 
     // MARK: - Accessible rows (D90.1, D90.7)
 
