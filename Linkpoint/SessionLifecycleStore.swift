@@ -516,6 +516,8 @@ final class SessionLifecycleStore {
     // MARK: - Login State Transitions
 
     func updateState(_ newState: LoginState) {
+        // C.42: equal values do not rebuild observers.
+        guard newState != state else { return }
         state = newState
         switch newState {
         case .disconnected, .idle, .failed:
@@ -526,6 +528,7 @@ final class SessionLifecycleStore {
     }
 
     func setSessionDisconnectNotice(_ notice: String?) {
+        guard notice != sessionDisconnectNotice else { return }
         sessionDisconnectNotice = notice
     }
 
@@ -758,10 +761,15 @@ final class SessionLifecycleStore {
     }
 
     func applyReloginState(active: Bool, statusText: String, attempt: Int) {
-        isAutoReconnecting = active
-        reconnectingStatusText = statusText
-        reconnectingAttempt = attempt
-        if case .disconnected(let current) = state {
+        // C.42: equal values do not rebuild observers.
+        if isAutoReconnecting != active { isAutoReconnecting = active }
+        if reconnectingStatusText != statusText { reconnectingStatusText = statusText }
+        if reconnectingAttempt != attempt { reconnectingAttempt = attempt }
+        if case .disconnected(let current) = state,
+           current.isAutoReconnecting != active
+            || current.reconnectingStatusText != (active ? statusText : nil)
+            || current.reconnectingAttempt != (active ? attempt : 0)
+            || current.isReconnecting != (active ? current.isReconnecting : false) {
             state = .disconnected(DisconnectedSession(
                 session: current.session,
                 reasonKey: current.reasonKey,
@@ -1175,6 +1183,10 @@ final class SessionLifecycleStore {
         sessionCapabilities = [:]
         endpointSecurityPolicy = .publicOnly
         lastNetworkHandoverAction = nil
+        // C.42: busy state is reset on logout, never stale past it.
+        isAutoReconnecting = false
+        reconnectingStatusText = BackgroundSessionPolicy.statusReconnecting
+        reconnectingAttempt = 0
         state = .idle
     }
 }
