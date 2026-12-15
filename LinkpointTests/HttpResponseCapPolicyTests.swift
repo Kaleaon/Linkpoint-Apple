@@ -211,6 +211,35 @@ final class HttpResponseCapPolicyTests: XCTestCase {
         XCTAssertEqual(HttpResponseCapPolicy.initialCapacity(declaredLength: 0, limit: 1024), 1024)
     }
 
+    // Mirror cycle 628: declaredLength is identity-only on
+    // every path. An encoded body's expectedContentLength
+    // is its compressed length, not the decoded length the
+    // cap governs, so it must not feed the upfront check
+    // (streaming enforcement still caps the decoded bytes).
+    func testDeclaredLengthIdentityOnly628() {
+        func declared(
+            _ expected: Int64, _ length: String?, _ encoding: String?
+        ) -> Int64 {
+            HttpResponseCapPolicy.declaredLength(
+                expectedContentLength: expected,
+                contentLengthHeader: length,
+                contentEncodingHeader: encoding
+            )
+        }
+        XCTAssertEqual(declared(4096, nil, nil), 4096)
+        XCTAssertEqual(declared(4096, nil, "identity"), 4096)
+        XCTAssertEqual(declared(-1, "4096", nil), 4096)
+        XCTAssertEqual(declared(-1, "4096", " Identity "), 4096)
+        XCTAssertEqual(declared(-1, "128", ""), 128)
+        XCTAssertEqual(declared(4096, "4096", "gzip"), -1)
+        XCTAssertEqual(declared(-1, "4096", "br"), -1)
+        XCTAssertEqual(declared(4096, nil, "gzip, identity"), -1)
+        XCTAssertEqual(declared(-1, "abc", nil), -1)
+        XCTAssertEqual(declared(-1, "-5", nil), -1)
+        XCTAssertEqual(declared(-1, "99999999999999999999", nil), -1)
+        XCTAssertEqual(declared(-1, nil, nil), -1)
+    }
+
     func testStreamingExactCapAndOverflow() throws {
         var total = 0
         total = try HttpResponseCapPolicy.accumulate(total: total, chunkCount: 40 * 1024, limit: 40 * 1024)

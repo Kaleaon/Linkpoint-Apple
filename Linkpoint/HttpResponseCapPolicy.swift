@@ -308,21 +308,28 @@ enum HttpResponseCapPolicy {
     /// (the Appetize declared-length timeouts: the check saw
     /// -1, passed, and the stalled body hung), so fall back
     /// to the header for identity-encoded responses. Encoded
-    /// bodies keep -1: a compressed declared length is not
-    /// the decoded length the cap governs, and streaming
-    /// enforcement still applies to them.
+    /// bodies keep -1 on EVERY path (cycle 628): a compressed
+    /// declared length is not the decoded length the cap
+    /// governs, whether it arrives via the header or via
+    /// expectedContentLength itself, which reports the
+    /// Content-Length of the encoded body. Comparing it
+    /// against the cap could reject a body whose decoded
+    /// length is within the cap; streaming enforcement on
+    /// the decoded bytes still applies to encoded bodies.
     static func declaredLength(
         expectedContentLength: Int64,
         contentLengthHeader: String?,
         contentEncodingHeader: String?
     ) -> Int64 {
-        if expectedContentLength >= 0 {
-            return expectedContentLength
-        }
         let encoding = contentEncodingHeader?
             .trimmingCharacters(in: .whitespaces).lowercased()
-        guard encoding == nil || encoding == "identity" else {
+        guard encoding == nil || encoding == ""
+            || encoding == "identity"
+        else {
             return -1
+        }
+        if expectedContentLength >= 0 {
+            return expectedContentLength
         }
         guard let header = contentLengthHeader?
             .trimmingCharacters(in: .whitespaces),
