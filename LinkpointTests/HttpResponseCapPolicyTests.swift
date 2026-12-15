@@ -77,16 +77,22 @@ private final class BoundedHTTPMockURLProtocol: URLProtocol {
             return
         }
         // Deliver headers asynchronously, as a real
-        // network stack does. Calling the client
-        // synchronously inside startLoading and then
-        // stalling (sendBody false) left CFNetwork
-        // deferring the response entirely: neither the
+        // network stack does. A headers-only stall
+        // (sendBody false) is deferred entirely by
+        // CFNetwork in this transport -- neither the
         // data-delegate didReceive nor task.response
-        // ever populated, so the declared-length tests
-        // hung to the request timeout / XCTest cancel
-        // (Appetize 49596617204 at 628ebab4), even
-        // though the same headers flush the moment
-        // body bytes follow (chunked/exact-cap tests).
+        // ever populated, synchronously (Appetize
+        // 49596617204 at 628ebab4) or asynchronously
+        // (49600817660 at a1a0b974) -- while the same
+        // headers flush the moment body bytes follow
+        // (chunked/exact-cap tests). Declared-length
+        // stubs therefore send one body byte: that
+        // exercises the delegate's declared-length
+        // rejection on response delivery, before the
+        // body is consumed or loading finishes. Pure
+        // headers-only delivery is the real stack's
+        // delegate contract; URLProtocol cannot prove
+        // it, and this stub does not claim to.
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self, !self.isStopped else { return }
             self.client?.urlProtocol(
@@ -419,8 +425,12 @@ final class HttpResponseCapPolicyTests: XCTestCase {
             stub: BoundedHTTPMockStub(
                 statusCode: 200,
                 headers: ["Content-Length": "1048576"],
-                chunks: [],
-                sendBody: false,
+                // One byte flushes the response through
+                // URLProtocol (see stub note); rejection
+                // must still be the declared-length
+                // verdict, not a streaming one.
+                chunks: [Data([0x41])],
+                sendBody: true,
                 finishLoading: false
             )
         )
@@ -473,8 +483,8 @@ final class HttpResponseCapPolicyTests: XCTestCase {
             stub: BoundedHTTPMockStub(
                 statusCode: 500,
                 headers: ["Content-Length": "\(oversizedErrorLength)"],
-                chunks: [],
-                sendBody: false,
+                chunks: [Data([0x45])],
+                sendBody: true,
                 finishLoading: false
             )
         )
