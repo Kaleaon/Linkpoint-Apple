@@ -112,8 +112,8 @@
 // focus-entry/exit walkthrough on a real iPad are
 // first-build pins (T78.1–T78.3).
 
-import Combine
 import Foundation
+import Observation
 #if canImport(CoreGraphics)
     import CoreGraphics
 #endif
@@ -342,11 +342,12 @@ enum WorldKeyCommandSpecs {
 /// `SessionBridge` owns one instance for the app (see
 /// `worldInputController` there).
 @MainActor
-final class WorldInputFocusController: ObservableObject {
+@Observable
+final class WorldInputFocusController {
     /// The key/gamepad controller this focus state drives.
     /// The focus controller never resolves a key itself —
     /// it sets the flags and the input controller decides.
-    let input: WorldInputController
+    @ObservationIgnored let input: WorldInputController
 
     /// True while the 3D world screen is active and
     /// eligible for hardware input.
@@ -383,7 +384,7 @@ final class WorldInputFocusController: ObservableObject {
     /// (D-WF-IOS-4). The world view begins it on a
     /// world-owned touch-down and releases it on touch-up /
     /// touch-cancel / Escape.
-    let pointerCapture = WorldPointerCapture()
+    @ObservationIgnored let pointerCapture = WorldPointerCapture()
 
     init(input: WorldInputController) {
         self.input = input

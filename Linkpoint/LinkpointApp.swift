@@ -90,9 +90,9 @@ struct LinkpointApp: App {
     /// per-account profile store + the live session adapter.
     /// App-level so the sheet, the world view, and the login
     /// follow all share one instance.
-    @StateObject private var clientAoStore = ClientAoStore()
-    @StateObject private var clientAoAdapter = ClientAoSessionAdapter()
-    @ObservedObject private var crtEffects = CrtEffectsPreference.shared
+    @State private var clientAoStore = ClientAoStore()
+    @State private var clientAoAdapter = ClientAoSessionAdapter()
+    private var crtEffects = CrtEffectsPreference.shared
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
@@ -110,9 +110,9 @@ struct LinkpointApp: App {
                     .environment(bridge.renderingSettingsStore)
                     .environment(navigationCoordinator)
                     .environment(bridge.parcelAudioPlayer)
-                    .environmentObject(bridge.launchModals)
-                    .environmentObject(clientAoStore)
-                    .environmentObject(clientAoAdapter)
+                    .environment(bridge.launchModals)
+                    .environment(clientAoStore)
+                    .environment(clientAoAdapter)
                     .onAppear {
                         navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge, coordinator: navigationCoordinator))
                         bridge.renderingSettingsStore.autoPilotStateProvider = { [weak navigationCoordinator] in
@@ -805,8 +805,8 @@ struct SessionShellContainer<Content: View>: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
-    @EnvironmentObject private var clientAoStore: ClientAoStore
-    @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
+    @Environment(ClientAoStore.self) private var clientAoStore
+    @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.locale) private var locale
     @State private var modalCoordinator = SessionModalCoordinator()
@@ -1015,8 +1015,8 @@ struct SessionShellContainer<Content: View>: View {
                     .environment(renderingSettingsStore)
                     .environment(modalCoordinator)
                     .environment(navigationCoordinator)
-                    .environmentObject(clientAoStore)
-                    .environmentObject(clientAoAdapter)
+                    .environment(clientAoStore)
+                    .environment(clientAoAdapter)
             }
             .paidGroupInviteConfirmationSheet(inDrawer: false)
             .alert(
@@ -1290,7 +1290,7 @@ struct DockedSettingsHubView: View {
 
 struct DockedSessionHost: View {
     let session: ConnectedSession
-    @StateObject private var window: DockedSessionWindow
+    @State private var window: DockedSessionWindow
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(SocialChatStore.self) private var socialChatStore
@@ -1333,7 +1333,7 @@ struct DockedSessionHost: View {
             onRaiseGroups: { ref.window?.raisePanel("groups") }
         )
         ref.window = window
-        _window = StateObject(wrappedValue: window)
+        _window = State(initialValue: window)
     }
 
     var body: some View {
@@ -1543,8 +1543,8 @@ private struct SessionToolSheetDestinationView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
-    @EnvironmentObject private var clientAoStore: ClientAoStore
-    @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
+    @Environment(ClientAoStore.self) private var clientAoStore
+    @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
 
     var body: some View {
         switch tool {
@@ -1830,7 +1830,7 @@ struct SessionShellHost: View {
     /// tears down the old engine and mounts the new one cleanly.
     @ViewBuilder
     private var worldTabView: some View {
-        // Live Filament 1.81 on Metal 3D viewport, keyed by `renderingSettingsStore.renderBackend`
+        // Shared 3D world viewport host keyed by `renderingSettingsStore.renderBackend`
         // so switching between `.metal` and `.metalReduced` tears down the old
         // engine and remounts the new tier cleanly.
         WorldViewportHostView(
@@ -2274,8 +2274,7 @@ struct UnavailableFeatureSheetView: View {
 /// and `AssetBlacklistPolicy` (mirror cycle 529).
 struct AssetBlacklistManagerView: View {
     @Environment(\.locale) private var locale
-    @ObservedObject var session: SessionBridge
-    @Environment(\.locale) private var locale
+    var session: SessionBridge
 
     @State private var scope: AssetBlacklistScope = .all
     @State private var selectedType: AssetBlacklistType?

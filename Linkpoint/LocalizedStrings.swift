@@ -915,15 +915,24 @@ extension LocalizedStrings.Shell {
 
     public enum Contacts {
         public static let addContact = L10nKey(rawValue: "shell.contacts.add_contact")
+        public static let addLocalNoteForNameA11y = L10nKey(rawValue: "shell.contacts.add_local_note_for_name_a11y")
         public static let detailsSection = L10nKey(rawValue: "shell.contacts.details_section")
         public static let editContact = L10nKey(rawValue: "shell.contacts.edit_contact")
+        public static let editLocalContactNameA11y = L10nKey(rawValue: "shell.contacts.edit_local_contact_name_a11y")
         public static let editNameA11y = L10nKey(rawValue: "shell.contacts.edit_name_a11y")
         public static let emptySubtitle = L10nKey(rawValue: "shell.contacts.empty_subtitle")
+        public static let gridFriendsSection = L10nKey(rawValue: "shell.contacts.grid_friends_section")
         public static let localStorageFooter = L10nKey(rawValue: "shell.contacts.local_storage_footer")
+        public static let messageAction = L10nKey(rawValue: "shell.contacts.message_action")
+        public static let messageNameA11y = L10nKey(rawValue: "shell.contacts.message_name_a11y")
         public static let newContact = L10nKey(rawValue: "shell.contacts.new_contact")
         public static let noSavedContacts = L10nKey(rawValue: "shell.contacts.no_saved_contacts")
         public static let notesOptional = L10nKey(rawValue: "shell.contacts.notes_optional")
         public static let notesOptionalA11y = L10nKey(rawValue: "shell.contacts.notes_optional_a11y")
+        public static let offlineStatus = L10nKey(rawValue: "shell.contacts.offline_status")
+        public static let onDeviceContactsSection = L10nKey(rawValue: "shell.contacts.on_device_contacts_section")
+        public static let onlineStatus = L10nKey(rawValue: "shell.contacts.online_status")
+        public static let openProfileForNameA11y = L10nKey(rawValue: "shell.contacts.open_profile_for_name_a11y")
         public static let openSlurlForNameA11y = L10nKey(rawValue: "shell.contacts.open_slurl_for_name_a11y")
         public static let residentName = L10nKey(rawValue: "shell.contacts.resident_name")
         public static let residentSection = L10nKey(rawValue: "shell.contacts.resident_section")
@@ -932,7 +941,35 @@ extension LocalizedStrings.Shell {
         public static let searchPrompt = L10nKey(rawValue: "shell.contacts.search_prompt")
         public static let slurlLinkOptional = L10nKey(rawValue: "shell.contacts.slurl_link_optional")
         public static let slurlLinkOptionalA11y = L10nKey(rawValue: "shell.contacts.slurl_link_optional_a11y")
-        public static let allKeys: [L10nKey] = [addContact, detailsSection, editContact, editNameA11y, emptySubtitle, localStorageFooter, newContact, noSavedContacts, notesOptional, notesOptionalA11y, openSlurlForNameA11y, residentName, residentSection, residentUuidOptional, residentUuidOptionalA11y, searchPrompt, slurlLinkOptional, slurlLinkOptionalA11y]
+        public static let allKeys: [L10nKey] = [
+            addContact,
+            addLocalNoteForNameA11y,
+            detailsSection,
+            editContact,
+            editLocalContactNameA11y,
+            editNameA11y,
+            emptySubtitle,
+            gridFriendsSection,
+            localStorageFooter,
+            messageAction,
+            messageNameA11y,
+            newContact,
+            noSavedContacts,
+            notesOptional,
+            notesOptionalA11y,
+            offlineStatus,
+            onDeviceContactsSection,
+            onlineStatus,
+            openProfileForNameA11y,
+            openSlurlForNameA11y,
+            residentName,
+            residentSection,
+            residentUuidOptional,
+            residentUuidOptionalA11y,
+            searchPrompt,
+            slurlLinkOptional,
+            slurlLinkOptionalA11y,
+        ]
     }
 
     public enum Controls {

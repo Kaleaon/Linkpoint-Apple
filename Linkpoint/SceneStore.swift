@@ -8,6 +8,16 @@
 import Foundation
 import simd
 
+/// Pure-Swift LOD histogram counts computed from `SceneStore` for `LodDebugOverlay`.
+struct SceneLodCounts: Equatable {
+    let lowest: Int
+    let low: Int
+    let medium: Int
+    let highLod: Int
+
+    var total: Int { lowest + low + medium + highLod }
+}
+
 /// Compatibility alias retained for callers migrating from the legacy
 /// `SharedSceneCuller.swift` octree wrapper onto `SceneStore`.
 typealias SceneCullOctreeIndex = SceneStore
@@ -102,6 +112,50 @@ final class SceneStore: SceneCullIndex {
     func allObjects() -> [SceneCullObject] {
         lock.lock(); defer { lock.unlock() }
         return Array(objects.values)
+    }
+
+    /// Computes live mesh/prim LOD detail counts across all non-avatar, non-HUD
+    /// objects within `drawDistance` of `cameraPosition` using `MeshLod.selectDetail`.
+    func computeLodHistogram(
+        cameraPosition: SIMD3<Float>,
+        drawDistance: Float,
+        lodFactor: Float
+    ) -> SceneLodCounts {
+        lock.lock()
+        let snapshot = Array(objects.values)
+        lock.unlock()
+
+        var lowest = 0
+        var low = 0
+        var medium = 0
+        var highLod = 0
+
+        for obj in snapshot {
+            if obj.isAvatar || obj.isHud {
+                continue
+            }
+            let worldPos = worldTransform(localId: obj.localId)?.position ?? obj.position
+            let distance = simd_distance(cameraPosition, worldPos)
+            if distance > drawDistance {
+                continue
+            }
+            let radius = MeshLod.meshRadius(
+                scaleX: obj.scale.x,
+                scaleY: obj.scale.y,
+                scaleZ: obj.scale.z
+            )
+            switch MeshLod.selectDetail(
+                distance: distance,
+                radius: radius,
+                lodFactor: lodFactor
+            ) {
+            case 0: lowest += 1
+            case 1: low += 1
+            case 2: medium += 1
+            default: highLod += 1
+            }
+        }
+        return SceneLodCounts(lowest: lowest, low: low, medium: medium, highLod: highLod)
     }
 
     // MARK: - SceneCullIndex

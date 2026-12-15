@@ -96,6 +96,7 @@
 // are first-build pins (T78.1–T78.3).
 
 import Foundation
+import Observation
 import SwiftUI
 
 // MARK: - Settings store (the AccessibilitySettingsStore precedent)
@@ -143,11 +144,12 @@ enum WorldInputSettingsStore: AccountSingleFileStore {
 /// binding. Gamepad capture has no Esc cancel (trap T9) —
 /// only the sheet's Cancel button.
 @MainActor
-final class WorldRebindCapture: ObservableObject {
-    @Published var action: WorldAction?
-    @Published var slot: Int = 0
-    @Published var captured: WorldCapturedInput?
-    @Published var cancelled = false
+@Observable
+final class WorldRebindCapture {
+    var action: WorldAction?
+    var slot: Int = 0
+    var captured: WorldCapturedInput?
+    var cancelled = false
 
     /// Begin capturing for an action + slot (0 = primary,
     /// 1 = alternate).
@@ -194,14 +196,14 @@ final class WorldRebindCapture: ObservableObject {
 /// the new value up on the next apply.
 struct WorldInputSettingsView: View {
     @Environment(\.locale) private var locale
-    @ObservedObject var controller: WorldInputController
+    var controller: WorldInputController
     var onChange: (WorldInputConfig) -> Void = { _ in }
     /// Routes movement control style changes through
     /// `SessionBridge.setMovementControlStyle(_:)` so the virtual joystick
     /// resets to neutral on every style switch.
     var onControlStyleChange: ((MovementControlStyle) -> Void)?
 
-    @StateObject private var capture = WorldRebindCapture()
+    @State private var capture = WorldRebindCapture()
     @State private var showingCapture = false
     @State private var conflict: WorldInputConflict?
     @FocusState private var captureButtonFocus: WorldCaptureButton?

@@ -422,7 +422,7 @@ final class DesignPackShellsTests: XCTestCase {
         let source = try String(contentsOf: sourceURL, encoding: .utf8)
 
         let crtStart = try XCTUnwrap(source.range(of: "struct CrtScanlineOverlayView: View"))
-        let crtEnd = try XCTUnwrap(source.range(of: "final class CrtEffectsPreference: ObservableObject"))
+        let crtEnd = try XCTUnwrap(source.range(of: "final class CrtEffectsPreference {"))
         let crtBlock = String(source[crtStart.lowerBound ..< crtEnd.lowerBound])
         XCTAssertTrue(
             crtBlock.contains(".allowsHitTesting(false)"),

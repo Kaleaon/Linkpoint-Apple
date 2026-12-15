@@ -16,6 +16,7 @@
 // UNVERIFIED-ON-APPLE (no Xcode); Appetize verdict owed.
 
 import Foundation
+import Observation
 import SwiftUI
 
 // MARK: - Region restart detector (Android RegionRestartAlertDetector)
@@ -230,7 +231,8 @@ public struct SubViewEntry: Equatable, Identifiable {
 /// LCARS indented sub-segments), so packs cannot desync.
 /// Selection is in-memory only and resets on logout/session
 /// teardown, matching Android `subViews.reset()` call sites.
-public final class ScreenSubViewRegistry: ObservableObject {
+@Observable
+public final class ScreenSubViewRegistry {
     public static let screenChat = "CHAT"
     public static let screenPeople = "PEOPLE"
     public static let screenRadar = "RADAR"
@@ -276,8 +278,8 @@ public final class ScreenSubViewRegistry: ObservableObject {
         ]),
     ]
 
-    private let definitions: [String: [SubViewEntry]]
-    @Published public private(set) var activeSubViews: [String: String]
+    @ObservationIgnored private let definitions: [String: [SubViewEntry]]
+    public private(set) var activeSubViews: [String: String]
 
     public init(definitions: [String: [SubViewEntry]]? = nil) {
         let defs = definitions

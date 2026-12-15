@@ -176,7 +176,7 @@ struct ChatMessageComposerView: View {
     let onSend: (String) -> Bool
 
     @State private var text = ""
-    @StateObject private var errorFeedback = ActionErrorFeedbackState()
+    @State private var errorFeedback = ActionErrorFeedbackState()
 
     /// Pure send guard: rejects empty or whitespace/newline-only drafts.
     static func canSend(_ draft: String) -> Bool {

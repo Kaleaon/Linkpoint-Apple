@@ -209,6 +209,114 @@ struct PendingBaseDirectorySearchGateway: DirectorySearchGateway {
     }
 }
 
+// MARK: - Resident Profile & Social Actions Gateway
+
+/// Outcome returned by `ResidentProfileGateway` operations.
+enum SocialProfileGatewayOutcome<Value> {
+    case live(Value)
+    case unsupported(String)
+    case failed(String)
+}
+
+/// Default gateway used in pure-Swift tests or before `SessionBridge` wires
+/// the live `linkpoint_base` implementation.
+struct PendingBaseResidentProfileGateway: ResidentProfileGateway {
+    var capabilityStatus: CapabilityAvailability { .pendingBase }
+
+    func fetchProfile(
+        id: UUID,
+        hasSession: Bool,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails>) -> Void
+    ) {
+        _ = id
+        guard hasSession else {
+            completion(.failed("Not connected to Second Life."))
+            return
+        }
+        completion(.unsupported("Grid profile service is not connected."))
+    }
+
+    func updateOwnProfile(
+        agentId: UUID,
+        draft: ResidentProfileEditDraft,
+        hasSession: Bool,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails?>) -> Void
+    ) {
+        _ = (agentId, draft)
+        guard hasSession else {
+            completion(.failed("Not connected to Second Life."))
+            return
+        }
+        completion(.unsupported("Profile editing is not available without an active grid connection."))
+    }
+
+    func sendFriendRequest(
+        toId: UUID,
+        message: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void> {
+        _ = (toId, message)
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Friend requests require an active grid connection.")
+    }
+
+    func removeFriend(
+        friendId: UUID,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void> {
+        _ = friendId
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Removing friends requires an active grid connection.")
+    }
+
+    func offerTeleport(
+        toId: UUID,
+        message: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void> {
+        _ = (toId, message)
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Teleport offers require an active grid connection.")
+    }
+
+    func requestMuteList(hasSession: Bool) -> SocialProfileGatewayOutcome<Void> {
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Mute list sync requires an active grid connection.")
+    }
+
+    func muteResident(
+        id: UUID,
+        name: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void> {
+        _ = (id, name)
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Muting residents requires an active grid connection.")
+    }
+
+    func unmuteResident(
+        id: UUID,
+        name: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void> {
+        _ = (id, name)
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Unmuting residents requires an active grid connection.")
+    }
+}
+
 // MARK: - Live Capability-Negotiated Gateways
 
 /// Live U-67 gateway backed by `linkpoint-base` recording-consent session verbs.
@@ -450,13 +558,161 @@ enum ResidentProfileFetchOutcome: Equatable, Sendable {
     case unavailable(String)
 }
 
-/// Protocol-typed gateway for resident profiles: queries the Second Life
-/// `AgentProfile` HTTP/LLSD capability when advertised, and falls back to
-/// `linkpoint-base` UDP `AvatarPropertiesRequest` on OpenSimulator grids.
+/// Protocol-typed gateway for resident profiles and social verbs:
+/// queries the Second Life `AgentProfile` HTTP/LLSD capability when advertised
+/// (with `linkpoint-base` UDP `AvatarPropertiesRequest` fallback on OpenSimulator),
+/// and exposes self-profile editing, friend add/remove, teleport lure offers,
+/// and server mute-list sync.
 protocol ResidentProfileGateway {
     var capabilityStatus: CapabilityAvailability { get }
 
     func fetchProfile(avatarId: UUID, hasSession: Bool) async -> ResidentProfileFetchOutcome
+
+    func fetchProfile(
+        id: UUID,
+        hasSession: Bool,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails>) -> Void
+    )
+
+    func updateOwnProfile(
+        agentId: UUID,
+        draft: ResidentProfileEditDraft,
+        hasSession: Bool,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails?>) -> Void
+    )
+
+    func sendFriendRequest(
+        toId: UUID,
+        message: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void>
+
+    func removeFriend(
+        friendId: UUID,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void>
+
+    func offerTeleport(
+        toId: UUID,
+        message: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void>
+
+    func requestMuteList(hasSession: Bool) -> SocialProfileGatewayOutcome<Void>
+
+    func muteResident(
+        id: UUID,
+        name: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void>
+
+    func unmuteResident(
+        id: UUID,
+        name: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void>
+}
+
+extension ResidentProfileGateway {
+    func fetchProfile(avatarId: UUID, hasSession: Bool) async -> ResidentProfileFetchOutcome {
+        await withCheckedContinuation { continuation in
+            fetchProfile(id: avatarId, hasSession: hasSession) { outcome in
+                switch outcome {
+                case .live(let details):
+                    continuation.resume(returning: .loaded(ResidentProfilePayload(
+                        id: avatarId,
+                        bio: details.bio,
+                        firstLifeBio: details.firstLifeBio,
+                        bornOn: details.bornOn,
+                        isOnline: details.isOnline,
+                        groups: details.groups.map(\.name).filter { !$0.isEmpty }
+                    )))
+                case .unsupported(let reason), .failed(let reason):
+                    continuation.resume(returning: .unavailable(reason))
+                }
+            }
+        }
+    }
+
+    func updateOwnProfile(
+        agentId: UUID,
+        draft: ResidentProfileEditDraft,
+        hasSession: Bool,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails?>) -> Void
+    ) {
+        _ = (agentId, draft)
+        guard hasSession else {
+            completion(.failed("Not connected to Second Life."))
+            return
+        }
+        completion(.unsupported("Profile editing is not available on this gateway."))
+    }
+
+    func sendFriendRequest(
+        toId: UUID,
+        message: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void> {
+        _ = (toId, message)
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Friend requests are not available on this gateway.")
+    }
+
+    func removeFriend(
+        friendId: UUID,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void> {
+        _ = friendId
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Removing friends is not available on this gateway.")
+    }
+
+    func offerTeleport(
+        toId: UUID,
+        message: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void> {
+        _ = (toId, message)
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Teleport offers are not available on this gateway.")
+    }
+
+    func requestMuteList(hasSession: Bool) -> SocialProfileGatewayOutcome<Void> {
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Mute list sync is not available on this gateway.")
+    }
+
+    func muteResident(
+        id: UUID,
+        name: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void> {
+        _ = (id, name)
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Muting residents is not available on this gateway.")
+    }
+
+    func unmuteResident(
+        id: UUID,
+        name: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void> {
+        _ = (id, name)
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Unmuting residents is not available on this gateway.")
+    }
 }
 
 /// Pure-Swift LLSD XML parser for the Second Life `AgentProfile` capability.
@@ -721,6 +977,29 @@ final class LiveAgentProfileGateway: ResidentProfileGateway {
         }
 
         return .unavailable("Resident profile details are unavailable on this region.")
+    }
+
+    func fetchProfile(
+        id: UUID,
+        hasSession: Bool,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails>) -> Void
+    ) {
+        Task {
+            let outcome = await fetchProfile(avatarId: id, hasSession: hasSession)
+            switch outcome {
+            case .loaded(let payload):
+                let details = ResidentProfileDetails(
+                    bio: payload.bio,
+                    firstLifeBio: payload.firstLifeBio,
+                    bornOn: payload.bornOn,
+                    groups: payload.groups.map { ResidentProfileGroup(id: ResidentProfile.nilUUID, name: $0) },
+                    isOnline: payload.isOnline
+                )
+                completion(.live(details))
+            case .unavailable(let reason):
+                completion(.failed(reason))
+            }
+        }
     }
 }
 

@@ -143,7 +143,7 @@ public struct WorldObjectMetadata: Equatable, Identifiable, Sendable {
         // Only the three defined sale types (see saleTypeLabel)
         // are for sale; invalid values (4+, negative) fail closed
         // instead of reading for-sale with a "Not for Sale" label.
-        (1...3).contains(saleType)
+        (1 ... 3).contains(saleType)
     }
 
     public var saleTypeLabel: String {

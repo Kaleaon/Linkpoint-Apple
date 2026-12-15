@@ -746,7 +746,7 @@ extension GitHubIssuePayload: Identifiable {
     /// login and connected sessions, serialized with update alerts via
     /// `LaunchModalCoordinator` without colliding with open secondary sheets.
     struct CrashPromptGateModifier: ViewModifier {
-        @ObservedObject var coordinator: LaunchModalCoordinator
+        var coordinator: LaunchModalCoordinator
         @Environment(SessionLifecycleStore.self) private var lifecycleStore
         @State private var crashDialogReport: BugReport?
         @State private var presentedCrashReportId: String?
