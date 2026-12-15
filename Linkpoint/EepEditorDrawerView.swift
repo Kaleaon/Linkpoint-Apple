@@ -20,6 +20,7 @@ struct EepEditorDrawerView: View {
     var onClose: () -> Void = {}
 
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
     @FocusState private var isAssetNameFocused: Bool
     @State private var activeConfirmation: EepGridApplyConfirmation?
 
@@ -538,7 +539,7 @@ struct EepEditorDrawerView: View {
     @ViewBuilder
     private var statusFeedback: some View {
         if sessionState.isWorking {
-            AccessibleLoadingRow("Syncing EEP environment with grid…", font: .footnote)
+            AccessibleLoadingRow(AppLocalization.string("eep.syncing", locale: locale), font: .footnote)
         }
         if let error = sessionState.errorMessage {
             Text(error)
@@ -591,7 +592,7 @@ struct EepEditorDrawerView: View {
             }
 
             if !sessionState.supportsParcelGridApply && !sessionState.supportsRegionGridApply {
-                Text("Parcel and region apply are unavailable in this build. Local preview and saved presets remain active.")
+                Text(LocalizedStringKey("eep.grid_apply_unavailable_note"))
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)

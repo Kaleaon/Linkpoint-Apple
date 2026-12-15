@@ -72,7 +72,7 @@ struct DeveloperSettingsView: View {
                 .frame(minHeight: 44)
                 .accessibilityIdentifier("developer_settings_render_stats_toggle")
             } header: {
-                Text("Renderer & Performance HUD")
+                Text(LocalizedStringKey("dev.renderer_perf_hud"))
                     .accessibilityAddTraits(.isHeader)
             } footer: {
                 Text(RenderStatsHudPolicy.developerSettingsSummary(
@@ -83,7 +83,7 @@ struct DeveloperSettingsView: View {
 
             Section {
                 HStack {
-                    Text("Active World HUD")
+                    Text(LocalizedStringKey("dev.active_world_hud"))
                     Spacer()
                     Text(activeSurfaceLabel)
                         .linkpointFont(.footnote)
@@ -93,7 +93,7 @@ struct DeveloperSettingsView: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("developer_settings_active_surface")
             } header: {
-                Text("Current Status")
+                Text(LocalizedStringKey("shell.presence.current_status"))
                     .accessibilityAddTraits(.isHeader)
             }
 
@@ -102,7 +102,7 @@ struct DeveloperSettingsView: View {
                     showRenderStats = RenderStatsHudPolicy.defaultShowRenderStats
                     performanceMonitorEnabled = RenderStatsHudPolicy.defaultPerformanceMonitorEnabled
                 } label: {
-                    Text("Reset HUD Toggles to Defaults")
+                    Text(LocalizedStringKey("dev.reset_hud_defaults"))
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
                 .disabled(!showRenderStats && !performanceMonitorEnabled)

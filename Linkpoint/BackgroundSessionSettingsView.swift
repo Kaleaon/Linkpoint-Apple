@@ -287,9 +287,9 @@ struct ConnectionBackgroundSettingsView: View {
                 }
                 .accessibilityIdentifier(SettingsControl.batteryOptimization.identifier)
             } header: {
-                Text("iOS Background Limits")
+                Text(LocalizedStringKey("settings.background.ios_limits_title"))
             } footer: {
-                Text("iOS does not allow indefinite background connections, Wi-Fi locks, or battery-optimization exemptions. Linkpoint can only stay connected during a short, system-determined grace window when you switch apps. After iOS suspends the app, auto-reconnect waits until you return to Linkpoint and restores your session at your last location. Swiping the app closed ends the session.")
+                Text(LocalizedStringKey("settings.background.ios_limits_body"))
             }
         }
         .linkpointFormSurface()

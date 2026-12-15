@@ -403,12 +403,21 @@ struct AssetUploadView: View {
                 accessibilityIdentifier: "upload_folder_current"
             )
             Text(
-                AssetUploadLogic.uploadFolderDescription(
-                    useCurrentFolder: useCurrentFolder,
-                    resolvedFolderId: resolvedCurrentFolderId,
-                    resolvedFolderName: resolvedCurrentFolderName,
-                    kind: kind
-                )
+                useCurrentFolder
+                    ? AssetUploadLogic.uploadFolderDescription(
+                        useCurrentFolder: useCurrentFolder,
+                        resolvedFolderId: resolvedCurrentFolderId,
+                        resolvedFolderName: resolvedCurrentFolderName,
+                        kind: kind
+                    )
+                    : AppLocalization.string(
+                        "upload.default_folder_info",
+                        locale: locale,
+                        placeholders: [
+                            "folder": kind.defaultFolderLabel,
+                            "type": "\(kind.defaultFolderType)",
+                        ]
+                    )
             )
             .linkpointFont(.callout)
             .foregroundStyle(.secondary)
@@ -704,18 +713,18 @@ struct ColladaToGltfPipelineCard: View {
                 AccessibleSectionHeader(stage.badgeLabel)
                 Spacer()
                 if let result = mesh?.conversionResult {
-                    Text("\(result.totalTriangles) tris · \(result.totalVertices) verts")
+                    Text(AppLocalization.string("upload.mesh.geometry_counts", locale: locale, placeholders: ["tris": "\(result.totalTriangles)", "verts": "\(result.totalVertices)"]))
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
             if let diagnostics = mesh?.diagnostics {
                 if !diagnostics.isHealthy {
-                    Text("3D Pre-Flight Warning: \(diagnostics.anomalies.map { $0.label }.joined(separator: " · "))")
+                    Text(AppLocalization.string("upload.mesh.preflight_warning", locale: locale, placeholders: ["anomalies": diagnostics.anomalies.map { $0.label }.joined(separator: " · ")]))
                         .linkpointFont(.callout)
                         .foregroundStyle(.orange)
                 } else {
-                    Text("Pre-flight: \(diagnostics.summaryMessage)")
+                    Text(AppLocalization.string("upload.mesh.preflight_summary", locale: locale, placeholders: ["summary": diagnostics.summaryMessage]))
                         .linkpointFont(.callout)
                         .foregroundStyle(.secondary)
                 }

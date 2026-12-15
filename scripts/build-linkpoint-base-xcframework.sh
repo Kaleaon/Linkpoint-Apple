@@ -246,6 +246,18 @@ if [ -f "$VOICE_SIGNALING_PATCH" ] && [ -f "$VOICE_TYPES_KT" ]; then
   fi
 fi
 
+# Apply staged movement, AgentPause/Resume, rebindTransport, and
+# ownAvatarSitStatus exports patch if upstream linkpoint-base has not
+# landed it yet (idempotent).
+MOVEMENT_SIT_PATCH="$REPO_ROOT/docs/linkpoint-base-movement-and-sit-pause-handover.patch"
+if [ -f "$MOVEMENT_SIT_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun sendAgentPause" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged movement and sit-pause-handover patch to $BASE"
+    git -C "$BASE" apply --check "$MOVEMENT_SIT_PATCH"
+    git -C "$BASE" apply "$MOVEMENT_SIT_PATCH"
+  fi
+fi
+
 # Apply staged visionOS Kotlin/Native targets patch (xrosArm64, xrosSimulatorArm64)
 # if upstream linkpoint-base has not landed them yet (idempotent).
 VISIONOS_PATCH="$REPO_ROOT/docs/linkpoint-base-visionos-targets.patch"

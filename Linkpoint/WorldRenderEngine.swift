@@ -1627,7 +1627,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     /// Precomputed set of marked water prim local IDs hidden from the opaque pass.
     private(set) var waterHiddenLocalIds: Set<Int64> = []
     /// Octree-backed spatial index queried each frame via `SharedSceneCuller.collectCandidates`.
-    let sceneCullIndex = SceneCullOctreeIndex()
+    let sceneCullIndex = SceneStore()
     /// Effective draw distance (meters) used for frustum & octree range culling.
     var drawDistanceMeters: Float
 
@@ -1668,7 +1668,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         rebuildSceneCaches()
     }
 
-    /// Rebuild cached prim model matrices, lookup maps, and the `SceneCullOctreeIndex`.
+    /// Rebuild cached prim model matrices, lookup maps, and the `SceneStore` index.
     func rebuildSceneCaches() {
         cachedPrimModelMatrices.removeAll(keepingCapacity: true)
         primsByLocalId.removeAll(keepingCapacity: true)
@@ -1694,7 +1694,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             case .none:
                 cullSculptKind = prim.sculptAssetId != nil ? .mesh : .prim
             }
-            sceneCullIndex.put(SceneCullObject(
+            sceneCullIndex.upsert(SceneCullObject(
                 localId: prim.localId,
                 fullId: prim.fullId ?? UUID(),
                 isAvatar: prim.isAvatar,
@@ -1709,7 +1709,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         }
     }
 
-    /// Query visible prims and avatars via `SceneCullOctreeIndex` + `FrustumCuller.fromCamera`.
+    /// Query visible prims and avatars via `SceneStore` + `FrustumCuller.fromCamera`.
     func queryVisibleScene(
         pose: WorldEngineCameraPose,
         viewportAspect: Float,

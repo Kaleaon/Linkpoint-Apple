@@ -17,6 +17,7 @@ enum PeopleSegment: String, CaseIterable, Identifiable {
 }
 
 struct FriendsScreenView: View {
+    @Environment(\.locale) private var locale
     var embeddedInNavigationStack: Bool = true
     var showsNotificationBell: Bool = true
     @Environment(SocialChatStore.self) private var socialChatStore
@@ -70,8 +71,8 @@ struct FriendsScreenView: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Picker("People Section", selection: $segment) {
-                    Text("Friends (\(socialChatStore.friendsList.count))").tag(PeopleSegment.friends)
-                    Text("Nearby (\(socialChatStore.nearbyResidents.count))").tag(PeopleSegment.nearby)
+                    Text(AppLocalization.string("people.segment.friends_count", locale: locale, placeholders: ["count": "\(socialChatStore.friendsList.count)"])).tag(PeopleSegment.friends)
+                    Text(AppLocalization.string("people.segment.nearby_count", locale: locale, placeholders: ["count": "\(socialChatStore.nearbyResidents.count)"])).tag(PeopleSegment.nearby)
                 }
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("people_segment_picker")
@@ -243,7 +244,7 @@ struct FriendsScreenView: View {
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)
                             if resident.isFriend {
-                                Text("Friend")
+                                Text(LocalizedStringKey("radar.badge.friend"))
                                     .linkpointFont(.caption2)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
@@ -251,7 +252,7 @@ struct FriendsScreenView: View {
                                     .clipShape(RoundedRectangle(cornerRadius: 4))
                             }
                         }
-                        Text("Distance: \(distanceLabel)")
+                        Text(AppLocalization.string("people.distance_value", locale: locale, placeholders: ["distance": distanceLabel]))
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }

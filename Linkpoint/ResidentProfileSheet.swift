@@ -130,7 +130,7 @@ struct ResidentProfileSheet: View {
                                     .linkpointFont(.title3)
                                     .fontWeight(.semibold)
                                 if isSelf {
-                                    Text("You")
+                                    Text(LocalizedStringKey("profile.badge.you"))
                                         .linkpointFont(.caption)
                                         .fontWeight(.semibold)
                                         .padding(.horizontal, 6)
@@ -236,18 +236,18 @@ struct ResidentProfileSheet: View {
                                     ProgressView("Loading resident profile…")
                                 #endif
                             case .pendingBaseVerb:
-                                Text("Unavailable")
+                                Text(LocalizedStringKey("common.unavailable"))
                                     .fontWeight(.semibold)
                                     .foregroundStyle(.secondary)
-                                Text("Grid profile bio fields (Born, About, Partner, First Life) are not fetched on iOS yet.")
+                                Text(LocalizedStringKey("profile.sheet.bio_unavailable"))
                                     .linkpointFont(.subheadline)
                                     .foregroundStyle(.secondary)
                             case .loaded:
-                                Text("No bio set on this resident's profile.")
+                                Text(LocalizedStringKey("profile.bio.empty"))
                                     .linkpointFont(.subheadline)
                                     .foregroundStyle(.secondary)
                             case .unavailable(let reason):
-                                Text("Unavailable")
+                                Text(LocalizedStringKey("common.unavailable"))
                                     .fontWeight(.semibold)
                                     .foregroundStyle(.secondary)
                                 Text(reason)

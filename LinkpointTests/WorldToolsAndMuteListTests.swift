@@ -23,10 +23,15 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         XCTAssertFalse(LinkpointBaseCapabilities.none.supportsSlice1Unpack)
         XCTAssertFalse(LinkpointBaseCapabilities.none.supportsSlice2AnyParcelMutation)
         XCTAssertFalse(LinkpointBaseCapabilities.none.muteListSync)
+        // Cycle 610 origin fix: derender defaults fail-closed,
+        // so `.none` and a bare init report no capability.
+        XCTAssertFalse(LinkpointBaseCapabilities.none.localAssetDerender)
+        XCTAssertFalse(LinkpointBaseCapabilities().localAssetDerender)
 
         XCTAssertTrue(LinkpointBaseCapabilities.allLive.supportsSlice1Unpack)
         XCTAssertTrue(LinkpointBaseCapabilities.allLive.supportsSlice2AnyParcelMutation)
         XCTAssertTrue(LinkpointBaseCapabilities.allLive.muteListSync)
+        XCTAssertTrue(LinkpointBaseCapabilities.allLive.localAssetDerender)
 
         let partialUnpack = LinkpointBaseCapabilities(
             objectProperties: true,
@@ -112,6 +117,55 @@ final class WorldToolsAndMuteListTests: XCTestCase {
             isAnimeshRoot: false,
             metadata: avatarMeta
         ))
+    }
+
+    // Cycle 610 origin fix: invalid sale types are never
+    // for-sale, and area-search kind words match whole-token
+    // only (no reverse-substring "a" -> avatar matches).
+    func testInvalidSaleTypeAndKindSubstringFailClosed() {
+        for saleType in [1, 2, 3] {
+            XCTAssertTrue(
+                WorldObjectMetadata(localId: 1, saleType: saleType).isForSale,
+                "saleType \(saleType) should be for sale"
+            )
+        }
+        for saleType in [0, 4, 99, -1] {
+            let metadata = WorldObjectMetadata(localId: 1, saleType: saleType)
+            XCTAssertFalse(metadata.isForSale, "saleType \(saleType)")
+            XCTAssertEqual(metadata.saleTypeLabel, "Not for Sale")
+        }
+
+        let invalidSale = WorldObjectMetadata(
+            localId: 987654, name: "Zqx", saleType: 4, salePrice: 10
+        )
+        XCTAssertFalse(AreaSearchFilter.matches(
+            query: "zqx", kind: .objects, forSaleOnly: true,
+            localId: 987654, fullId: nil, isAvatar: false,
+            isAnimeshRoot: false, metadata: invalidSale
+        ))
+
+        func kindMatch(
+            _ query: String, isAvatar: Bool, isAnimeshRoot: Bool
+        ) -> Bool {
+            AreaSearchFilter.matches(
+                query: query, kind: .all, forSaleOnly: false,
+                localId: 987654, fullId: nil, isAvatar: isAvatar,
+                isAnimeshRoot: isAnimeshRoot,
+                metadata: WorldObjectMetadata(
+                    localId: 987654, name: "Zqx",
+                    isAvatar: isAvatar, isAnimeshRoot: isAnimeshRoot
+                )
+            )
+        }
+        XCTAssertFalse(kindMatch("a", isAvatar: true, isAnimeshRoot: false))
+        XCTAssertFalse(kindMatch("ava", isAvatar: true, isAnimeshRoot: false))
+        XCTAssertTrue(kindMatch("avatar", isAvatar: true, isAnimeshRoot: false))
+        XCTAssertTrue(kindMatch(" Avatar ", isAvatar: true, isAnimeshRoot: false))
+        XCTAssertFalse(kindMatch("ani", isAvatar: false, isAnimeshRoot: true))
+        XCTAssertTrue(kindMatch("animesh", isAvatar: false, isAnimeshRoot: true))
+        XCTAssertFalse(kindMatch("obj", isAvatar: false, isAnimeshRoot: false))
+        XCTAssertTrue(kindMatch("object", isAvatar: false, isAnimeshRoot: false))
+        XCTAssertFalse(kindMatch("avatar", isAvatar: false, isAnimeshRoot: false))
     }
 
     @MainActor
