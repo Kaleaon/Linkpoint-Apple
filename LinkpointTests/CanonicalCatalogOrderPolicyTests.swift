@@ -5,19 +5,25 @@
 // entry keys at their fixed four-space indent).
 
 import XCTest
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 final class CanonicalCatalogOrderPolicyTests: XCTestCase {
     func testSortedKeysAreCanonical() {
         XCTAssertTrue(CanonicalCatalogOrderPolicy.isCanonical(
-            ["camera.preset", "chat_action_back_cd", "common.done", "world.toggle_run"]))
+            ["camera.preset", "chat_action_back_cd", "common.done", "world.toggle_run"]
+        ))
         XCTAssertTrue(CanonicalCatalogOrderPolicy.isCanonical([]))
         XCTAssertTrue(CanonicalCatalogOrderPolicy.isCanonical(["only"]))
     }
 
     func testInversionIsReportedWithIndex() {
         let violations = CanonicalCatalogOrderPolicy.violations(
-            in: ["world.toggle_run", "shell.language.share_explainer"])
+            in: ["world.toggle_run", "shell.language.share_explainer"]
+        )
         XCTAssertEqual(violations.count, 1)
         XCTAssertEqual(violations[0].kind, .outOfOrder)
         XCTAssertEqual(violations[0].index, 1)
@@ -28,21 +34,24 @@ final class CanonicalCatalogOrderPolicyTests: XCTestCase {
         // Origin defect not copied: Android --check let
         // equal neighbours pass.
         let violations = CanonicalCatalogOrderPolicy.violations(
-            in: ["a.key", "a.key", "b.key"])
+            in: ["a.key", "a.key", "b.key"]
+        )
         XCTAssertEqual(violations.map(\.kind), [.duplicate])
         XCTAssertFalse(CanonicalCatalogOrderPolicy.isCanonical(["a.key", "a.key"]))
     }
 
     func testNonAdjacentDuplicateFails() {
         let violations = CanonicalCatalogOrderPolicy.violations(
-            in: ["b.key", "a.key", "b.key"])
+            in: ["b.key", "a.key", "b.key"]
+        )
         XCTAssertEqual(violations.map(\.kind), [.outOfOrder, .duplicate])
     }
 
     func testEmptyKeyFails() {
         XCTAssertEqual(
             CanonicalCatalogOrderPolicy.violations(in: ["a.key", ""]).map(\.kind),
-            [.emptyKey])
+            [.emptyKey]
+        )
     }
 
     func testCodepointOrderIsCaseAndPunctuationExact() {
@@ -69,7 +78,8 @@ final class CanonicalCatalogOrderPolicyTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent()
         let raw = try String(
             contentsOf: repoRoot.appendingPathComponent("Linkpoint/Localizable.xcstrings"),
-            encoding: .utf8)
+            encoding: .utf8
+        )
         var keys: [String] = []
         for line in raw.split(separator: "\n") {
             // Top-level entries sit at four-space indent:

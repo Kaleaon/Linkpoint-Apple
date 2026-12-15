@@ -3,7 +3,11 @@
 // under Xcode/Appetize in catch-up G-598-2.
 
 import XCTest
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 final class EffectsBudgetPolicyTests: XCTestCase {
     private func governor(
@@ -22,7 +26,8 @@ final class EffectsBudgetPolicyTests: XCTestCase {
             weatherDropScale: dropScale,
             weatherShelterCheckIntervalScale: shelterScale,
             allowProjectorPrefetch: prefetch,
-            drawDistanceScale: drawScale)
+            drawDistanceScale: drawScale
+        )
     }
 
     func testPresetCeilingsMatchAndroidTable() {
@@ -40,7 +45,8 @@ final class EffectsBudgetPolicyTests: XCTestCase {
     func testFullBudgetAtMidPresetStandardTier() {
         let budget = EffectsBudgetPolicy.resolve(
             preset: .mid, deviceTier: .standard,
-            drawDistanceMeters: 128, governor: governor())
+            drawDistanceMeters: 128, governor: governor()
+        )
         XCTAssertEqual(budget.maxLocalLights, 16)
         XCTAssertEqual(budget.maxParticles, 1024)
         XCTAssertEqual(budget.maxWeatherDrops, 640)
@@ -57,7 +63,8 @@ final class EffectsBudgetPolicyTests: XCTestCase {
         // standard hardware must not exceed the tier ceiling.
         let budget = EffectsBudgetPolicy.resolve(
             preset: .ultra, deviceTier: .standard,
-            drawDistanceMeters: 128, governor: governor())
+            drawDistanceMeters: 128, governor: governor()
+        )
         XCTAssertEqual(budget.maxLocalLights, 16)
         XCTAssertEqual(budget.maxParticles, 1024)
         XCTAssertEqual(budget.maxWeatherDrops, 640)
@@ -66,7 +73,8 @@ final class EffectsBudgetPolicyTests: XCTestCase {
     func testConstrainedTierCapsHighPreset() {
         let budget = EffectsBudgetPolicy.resolve(
             preset: .high, deviceTier: .constrained,
-            drawDistanceMeters: 64, governor: governor())
+            drawDistanceMeters: 64, governor: governor()
+        )
         XCTAssertEqual(budget.maxLocalLights, 6)
         XCTAssertEqual(budget.maxParticles, 256)
         XCTAssertEqual(budget.maxWeatherDrops, 256)
@@ -76,7 +84,8 @@ final class EffectsBudgetPolicyTests: XCTestCase {
         let budget = EffectsBudgetPolicy.resolve(
             preset: .mid, deviceTier: .highEnd,
             drawDistanceMeters: 128,
-            governor: governor(lightScale: 0.5, dropScale: 0.5))
+            governor: governor(lightScale: 0.5, dropScale: 0.5)
+        )
         XCTAssertEqual(budget.maxLocalLights, 8)
         XCTAssertEqual(budget.maxWeatherDrops, 320)
     }
@@ -85,7 +94,8 @@ final class EffectsBudgetPolicyTests: XCTestCase {
         let budget = EffectsBudgetPolicy.resolve(
             preset: .mid, deviceTier: .standard,
             drawDistanceMeters: 128,
-            governor: governor(lightScale: 0, dropScale: 0))
+            governor: governor(lightScale: 0, dropScale: 0)
+        )
         XCTAssertEqual(budget.maxLocalLights, 0)
         XCTAssertEqual(budget.maxWeatherDrops, 0)
         XCTAssertFalse(budget.allowWeather)
@@ -95,15 +105,17 @@ final class EffectsBudgetPolicyTests: XCTestCase {
     func testPositiveTinyScaleKeepsOne() {
         XCTAssertEqual(
             EffectsBudgetPolicy.scaledCount(base: 6, scale: 0.01, ceiling: 24),
-            1)
+            1
+        )
     }
 
     func testLowPowerModeForcesConserve() {
         let budget = EffectsBudgetPolicy.resolve(
             preset: .ultra, deviceTier: .highEnd,
             drawDistanceMeters: 256, governor: governor(),
-            lowPowerModeEnabled: true)
-        XCTAssertEqual(budget.maxLocalLights, 6)  // 24 * 0.25
+            lowPowerModeEnabled: true
+        )
+        XCTAssertEqual(budget.maxLocalLights, 6) // 24 * 0.25
         XCTAssertEqual(budget.maxParticles, 384)
         XCTAssertEqual(budget.particleStepDivisor, 3)
         XCTAssertEqual(budget.maxWeatherDrops, 0)
@@ -117,7 +129,8 @@ final class EffectsBudgetPolicyTests: XCTestCase {
         let budget = EffectsBudgetPolicy.resolve(
             preset: .mid, deviceTier: .standard,
             drawDistanceMeters: 128, governor: governor(),
-            thermalTier: .throttled)
+            thermalTier: .throttled
+        )
         XCTAssertTrue(budget.isHardThrottled)
         XCTAssertEqual(budget.throttleReasons, [.thermalThrottling])
         XCTAssertEqual(budget.maxWeatherDrops, 0)
@@ -127,7 +140,8 @@ final class EffectsBudgetPolicyTests: XCTestCase {
         let budget = EffectsBudgetPolicy.resolve(
             preset: .mid, deviceTier: .standard,
             drawDistanceMeters: 128, governor: governor(),
-            thermalTier: .preThrottle)
+            thermalTier: .preThrottle
+        )
         XCTAssertFalse(budget.isHardThrottled)
         XCTAssertTrue(budget.allowWeather)
     }
@@ -136,7 +150,8 @@ final class EffectsBudgetPolicyTests: XCTestCase {
         let budget = EffectsBudgetPolicy.resolve(
             preset: .mid, deviceTier: .standard,
             drawDistanceMeters: 128, governor: governor(),
-            isForeground: false)
+            isForeground: false
+        )
         XCTAssertEqual(budget.maxParticles, 0)
         XCTAssertEqual(budget.maxWeatherDrops, 0)
         XCTAssertFalse(budget.allowProjectorPrefetch)
@@ -149,14 +164,17 @@ final class EffectsBudgetPolicyTests: XCTestCase {
             drawDistanceMeters: .nan,
             governor: governor(
                 lightScale: .nan, dropScale: .infinity,
-                shelterScale: .nan, drawScale: .nan),
-            lightFarClipMeters: .nan)
+                shelterScale: .nan, drawScale: .nan
+            ),
+            lightFarClipMeters: .nan
+        )
         XCTAssertEqual(budget.maxLocalLights, 0)
         XCTAssertEqual(budget.maxWeatherDrops, 0)
         XCTAssertEqual(budget.maxLightRangeMeters, 0)
         XCTAssertLessThanOrEqual(
             budget.weatherShelterCheckIntervalNs,
-            EffectsBudgetPolicy.maxShelterCheckIntervalNs)
+            EffectsBudgetPolicy.maxShelterCheckIntervalNs
+        )
     }
 
     func testLightRangeBoundedByDrawAndFarClip() {
@@ -164,7 +182,8 @@ final class EffectsBudgetPolicyTests: XCTestCase {
             preset: .mid, deviceTier: .standard,
             drawDistanceMeters: 512,
             governor: governor(drawScale: 0.5),
-            lightFarClipMeters: 256)
+            lightFarClipMeters: 256
+        )
         XCTAssertEqual(budget.maxLightRangeMeters, 256)
     }
 
@@ -173,10 +192,12 @@ final class EffectsBudgetPolicyTests: XCTestCase {
             preset: .mid, deviceTier: .standard,
             drawDistanceMeters: 128,
             governor: governor(shelterScale: 1000),
-            baseWeatherShelterCheckIntervalNs: Int64.max)
+            baseWeatherShelterCheckIntervalNs: Int64.max
+        )
         XCTAssertEqual(
             budget.weatherShelterCheckIntervalNs,
-            EffectsBudgetPolicy.maxShelterCheckIntervalNs)
+            EffectsBudgetPolicy.maxShelterCheckIntervalNs
+        )
     }
 
     func testGovernorBudgetFromSnapshotTiers() {
@@ -188,7 +209,8 @@ final class EffectsBudgetPolicyTests: XCTestCase {
                 maxCreatePerSync: 0, lodScaleMultiplier: 1,
                 maxParticles: 768, particleStepDivisor: 2,
                 distantDiscardBoost: 0, preferCompactOpaqueRgb565: false,
-                predictivePreloadsAllowed: true)
+                predictivePreloadsAllowed: true
+            )
         }
         let balanced = EffectsGovernorBudget(snapshot: snapshot(.balanced))
         XCTAssertEqual(balanced.localLightScale, 0.5)
@@ -206,22 +228,27 @@ final class EffectsBudgetPolicyTests: XCTestCase {
     func testWeatherGeometryRanging() {
         let budget = EffectsBudgetPolicy.resolve(
             preset: .low, deviceTier: .standard,
-            drawDistanceMeters: 128, governor: governor())
+            drawDistanceMeters: 128, governor: governor()
+        )
         XCTAssertEqual(budget.activeWeatherDropCount(capacity: 1024), 256)
         XCTAssertEqual(budget.weatherIndexCount(capacity: 1024), 1536)
         XCTAssertEqual(budget.activeWeatherDropCount(capacity: 100), 100)
         XCTAssertEqual(budget.activeWeatherDropCount(capacity: -1), 0)
         XCTAssertTrue(budget.shouldDrawWeather(
             capacity: 1024, enabledByFilter: true,
-            precipitationVisible: true, activeDensity: 0.5))
+            precipitationVisible: true, activeDensity: 0.5
+        ))
         XCTAssertFalse(budget.shouldDrawWeather(
             capacity: 1024, enabledByFilter: true,
-            precipitationVisible: true, activeDensity: 0.01))
+            precipitationVisible: true, activeDensity: 0.01
+        ))
         XCTAssertFalse(budget.shouldDrawWeather(
             capacity: 1024, enabledByFilter: false,
-            precipitationVisible: true, activeDensity: 0.5))
+            precipitationVisible: true, activeDensity: 0.5
+        ))
         XCTAssertFalse(budget.shouldDrawWeather(
             capacity: 1024, enabledByFilter: true,
-            precipitationVisible: true, activeDensity: .nan))
+            precipitationVisible: true, activeDensity: .nan
+        ))
     }
 }

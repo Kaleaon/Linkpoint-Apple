@@ -312,6 +312,8 @@ final class AppLocalizationTests: XCTestCase {
         }
         let dailyDriverPluralKeys: [AppLocalization.CoreKey] = [
             .inventoryBulkDeleteConfirm,
+            .inventoryBulkMoveToTrashConfirm,
+            .inventoryBulkShareTitle,
             .inventorySearchUnloadedFoldersA11y,
             .inventoryBulkSelectedCount,
             .inventoryRecentUnloadedFoldersNotice,

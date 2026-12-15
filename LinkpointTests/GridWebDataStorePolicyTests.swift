@@ -1,15 +1,14 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Mirror cycle 596: per-grid WKWebView data-store isolation
 /// (Android PR #848 translated to iOS WKWebsiteDataStore parameters).
 final class GridWebDataStorePolicyTests: XCTestCase {
-
     private typealias Policy = GridWebDataStorePolicy
 
     func testSanitizeMirrorsGridCacheKey() {
@@ -179,7 +178,8 @@ final class GridWebDataStorePolicyTests: XCTestCase {
         _ = registry.attach(viewID: "v1", gridKey: "osgrid")
         let actions = registry.clearAllGrids()
         XCTAssertTrue(actions.contains(.deleteStore(
-            gridKey: "agni", identifier: Policy.storeIdentifier(forGridKey: "agni"))))
+            gridKey: "agni", identifier: Policy.storeIdentifier(forGridKey: "agni")
+        )))
         XCTAssertTrue(actions.contains(.deferDelete(gridKey: "osgrid")))
         XCTAssertEqual(actions.last,
                        .purgeLegacyDefaultStore(types: Policy.DataType.all))
@@ -199,7 +199,8 @@ final class GridWebDataStorePolicyTests: XCTestCase {
             foreign,
         ])
         XCTAssertEqual(actions, [.deleteStore(
-            gridKey: "agni", identifier: Policy.storeIdentifier(forGridKey: "agni"))])
+            gridKey: "agni", identifier: Policy.storeIdentifier(forGridKey: "agni")
+        )])
     }
 
     func testLifecycleActionsAreScopedToLiveGrids() {
@@ -216,7 +217,7 @@ final class GridWebDataStorePolicyTests: XCTestCase {
     func testRegistryBoundsFailClosed() {
         var registry = GridWebStoreRegistry(mode: .ephemeralFallback,
                                             legacyDefaultPurged: true)
-        for i in 0..<Policy.maxTrackedViews {
+        for i in 0 ..< Policy.maxTrackedViews {
             _ = registry.attach(viewID: "v\(i)", gridKey: "agni")
         }
         XCTAssertEqual(registry.attach(viewID: "overflow", gridKey: "agni"),

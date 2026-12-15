@@ -230,11 +230,7 @@ struct ResidentProfileSheet: View {
                         } else {
                             switch bioLoadState {
                             case .loading:
-                                #if canImport(UIKit)
-                                    AccessibleLoadingRow("Loading resident profile…", font: .footnote)
-                                #else
-                                    ProgressView("Loading resident profile…")
-                                #endif
+                                AccessibleLoadingRow("Loading resident profile…", font: .footnote)
                             case .pendingBaseVerb:
                                 Text("Unavailable")
                                     .fontWeight(.semibold)
