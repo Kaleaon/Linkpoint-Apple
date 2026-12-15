@@ -489,6 +489,9 @@ protocol WorldRenderEngine: AnyObject {
     func syncScene(prims: [WorldRenderPrim], wornHuds: [WorldHudRef])
     /// Synchronize a full live session snapshot (prims, HUDs, terrain, water, animesh).
     func syncLiveScene(_ snapshot: WorldLiveSceneSnapshot)
+    /// Apply live graphics quality settings (SSAO, SSR, anti-aliasing, shadows, glow, draw distance)
+    /// to the active renderer without recreating the engine.
+    func applyGraphicsSettings(_ snapshot: GraphicsQualitySnapshot)
     /// Ray-pick at a viewport point (top-left origin, points).
     func pickObject(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> WorldPickResult?
 }
@@ -1615,6 +1618,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     private(set) var hudTextureIds: [Int64: UUID] = [:]
     private(set) var selfAvatarLocalId: Int64?
     private(set) var lastSyncedSceneVersion: Int64 = -1
+    private(set) var appliedGraphicsSettings: GraphicsQualitySnapshot = GraphicsPreset.recommended.toSnapshot()
 
     /// Precomputed prim `simd_float4x4` model matrices keyed by `localId` (updated on scene sync).
     private(set) var cachedPrimModelMatrices: [Int64: simd_float4x4] = [:]
@@ -2048,6 +2052,10 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         }
         onVirtualNodesInvalidated?()
         onScenePrimsUpdated?(scenePrims)
+    }
+
+    func applyGraphicsSettings(_ snapshot: GraphicsQualitySnapshot) {
+        appliedGraphicsSettings = snapshot.clamped()
     }
 
     func pickObject(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> WorldPickResult? {

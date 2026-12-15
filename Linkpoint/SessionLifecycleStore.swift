@@ -319,7 +319,7 @@ final class SessionLifecycleStore {
 
     private(set) var state: LoginState = .idle
     /// True while the app scene is `.active` in the foreground.
-    /// `WorldViewportView` observes this alongside `scenePhase` to stop
+    /// `WorldViewportHostView` observes this alongside `scenePhase` to stop
     /// `CADisplayLink` and retire the `CAMetalLayer` swapchain on background.
     private(set) var isSceneForegroundActive: Bool = true
     /// Plain-language disconnect notice surfaced on the login screen

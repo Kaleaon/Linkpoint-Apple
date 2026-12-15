@@ -112,11 +112,6 @@
       "reason_category": "ui_wiring_pending",
       "dependency": "Filament Metal handle lifecycle ownership wiring in the live render engine (cycle 557)"
     },
-    "Linkpoint/FilamentMetalView.swift": {
-      "owner_wave": "wave-3-rendering",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "Direct FilamentMetalViewportRepresentable host superseded in docked world_3d by KeyedWorldViewportHost"
-    },
     "Linkpoint/FilamentUploadGradingPolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "reason_category": "ffi_blocked",

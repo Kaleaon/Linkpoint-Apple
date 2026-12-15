@@ -1576,7 +1576,7 @@ extension EnvironmentValues {
                     if let worldContent {
                         worldContent()
                     } else {
-                        WorldViewportView(
+                        WorldViewportHostView(
                             onZenModeChanged: { isZen in
                                 internalIsZenMode = isZen
                             }

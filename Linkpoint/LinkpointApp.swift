@@ -1270,11 +1270,7 @@ private struct KeyedWorldViewportHost: View {
             )
             .id(renderingSettingsStore.renderBackend)
         #else
-            WorldViewportView(
-                onOpenGraphicsSettings: onOpenGraphicsSettings,
-                onOpenVoiceControls: onOpenVoiceControls ?? {}
-            )
-            .id(renderingSettingsStore.renderBackend)
+            EmptyView()
         #endif
     }
 }
@@ -1657,7 +1653,7 @@ struct SessionShellHost: View {
         // Live Filament 1.81 on Metal 3D viewport, keyed by `renderingSettingsStore.renderBackend`
         // so switching between `.metal` and `.metalReduced` tears down the old
         // engine and remounts the new tier cleanly.
-        WorldViewportView(
+        WorldViewportHostView(
             onOpenGraphicsSettings: {
                 presentedSheet = .tool(.graphicsSettings)
             },

@@ -74,7 +74,6 @@ let package = Package(
                 "Linkpoint-Bridging-Header.h",
                 "Localizable.xcstrings",
                 "Linkpoint.xcodeproj",
-                "FilamentMetalView.swift",
                 "IosTextureFetchSource.swift",
                 "AccessibilitySettingsView.swift",
                 "AccountCreation.swift",
@@ -103,7 +102,6 @@ let package = Package(
                 "EepEditorDrawerView.swift",
                 "FilamentMetalBridge.h",
                 "FilamentMetalBridge.mm",
-                "FilamentMetalRenderEngine.swift",
                 "FriendsScreenView.swift",
                 "GamepadMappingView.swift",
                 "GesturesSheet.swift",
@@ -162,7 +160,6 @@ let package = Package(
                 "WorldKeyCommandAdapter.swift",
                 "WorldMapView.swift",
                 "WorldViewportHostView.swift",
-                "WorldViewportView.swift",
                 "Materials",
             ]
         ),

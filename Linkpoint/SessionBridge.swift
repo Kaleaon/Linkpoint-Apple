@@ -256,6 +256,10 @@ final class SessionBridge {
     private var latestCoreScriptDialogsById: [String: linkpoint_base.PendingOffer.ScriptDialog] = [:]
     private var latestCoreNoticesById: [UUID: linkpoint_base.GroupNotice] = [:]
     private var latestCoreInvitesById: [UUID: linkpoint_base.GroupChatInvite] = [:]
+    /// Tracks the last `session.scene.version` and local IDs ingested into
+    /// `renderingSettingsStore.sceneStore` so updates and kills stay reconciled.
+    private var lastIngestedSceneVersion: Int64 = -1
+    private var lastIngestedSceneLocalIds: Set<Int64> = []
 
     // MARK: - Static Grid & Preference Helpers (preserved for LoginView & baseline tests)
 
@@ -2633,6 +2637,8 @@ final class SessionBridge {
         latestCoreScriptDialogsById = [:]
         latestCoreNoticesById = [:]
         latestCoreInvitesById = [:]
+        lastIngestedSceneVersion = -1
+        lastIngestedSceneLocalIds.removeAll()
     }
 
     // MARK: - Thin Teleport Transport (driven by SessionBridgeNavigationDriver)
@@ -4952,6 +4958,9 @@ final class SessionBridge {
             if let region {
                 let handle = region.handle
                 if let previous = self.lastObservedRegionHandle, previous != handle {
+                    self.renderingSettingsStore.clearSceneStore()
+                    self.lastIngestedSceneVersion = -1
+                    self.lastIngestedSceneLocalIds.removeAll()
                     self.clearTemporaryBlacklist()
                     let action = self.voiceCoordinator.onRegionEntered()
                     if action == .leaveSpatialKeepIntent {
@@ -5850,6 +5859,13 @@ final class SessionBridge {
 
         var prims: [WorldRenderPrim] = []
         prims.reserveCapacity(rawObjects.count)
+        let shouldIngestScene = sceneVersion != lastIngestedSceneVersion
+        var cullObjects: [SceneCullObject] = []
+        var incomingSceneLocalIds: Set<Int64> = []
+        if shouldIngestScene {
+            cullObjects.reserveCapacity(rawObjects.count)
+            incomingSceneLocalIds.reserveCapacity(rawObjects.count)
+        }
         var wornHuds: [WorldHudRef] = []
         var hudTextureIds: [Int64: UUID] = [:]
         var waterPrimSurfaces: [WorldWaterPrimSurface] = []
@@ -5911,6 +5927,28 @@ final class SessionBridge {
                 worldRot = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
             }
             let scale = SIMD3<Float>(obj.scale.x, obj.scale.y, obj.scale.z)
+            let isHud = !obj.isAvatar && isHudAttachmentPoint(attachmentPoint)
+            if shouldIngestScene {
+                let cullSculptKind: SceneSculptKind
+                if let sculpt = obj.sculpt {
+                    cullSculptKind = sculpt.kind == .mesh ? .mesh : .sculpt
+                } else {
+                    cullSculptKind = .prim
+                }
+                incomingSceneLocalIds.insert(localId)
+                cullObjects.append(SceneCullObject(
+                    localId: localId,
+                    fullId: fullId ?? UUID(),
+                    isAvatar: obj.isAvatar,
+                    parentId: parentId > 0 ? parentId : nil,
+                    attachmentPoint: attachmentPoint > 0 ? attachmentPoint : nil,
+                    isHud: isHud,
+                    position: worldPos,
+                    rotation: worldRot,
+                    scale: scale,
+                    sculptKind: cullSculptKind
+                ))
+            }
 
             // Resolve default & explicit face texture UUIDs (including BoM baked texture lookup).
             let (defaultTextureId, faceAppearances) = resolveFaceAppearances(for: obj, session: session)
@@ -6041,6 +6079,16 @@ final class SessionBridge {
                 attachmentPoint: attachmentPoint,
                 hasSkin: obj.isAnimeshRoot || animeshRootIds.contains(localId)
             ))
+        }
+
+        if shouldIngestScene {
+            renderingSettingsStore.ingestSceneObjects(cullObjects)
+            let killedIds = lastIngestedSceneLocalIds.subtracting(incomingSceneLocalIds)
+            for killedId in killedIds {
+                renderingSettingsStore.removeSceneObject(localId: killedId)
+            }
+            lastIngestedSceneLocalIds = incomingSceneLocalIds
+            lastIngestedSceneVersion = sceneVersion
         }
 
         return WorldLiveSceneSnapshot(
