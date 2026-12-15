@@ -381,9 +381,8 @@ enum MoreScreen: String, CaseIterable {
     }
 
     /// iOS routing table for every `MoreScreen` destination:
-    /// 14 directly backed destinations and 3 core-blocked cases
-    /// (`areaSearch`, `objects`, `blocked`) mapped to
-    /// `.unavailable(self)` so no tap misroutes or fails silently.
+    /// all 17 destinations route directly to live native SwiftUI
+    /// surfaces (including `areaSearch`, `objects`, and `blocked`).
     var route: MoreScreenRoute {
         switch self {
         case .inventory: return .inventory
@@ -393,15 +392,16 @@ enum MoreScreen: String, CaseIterable {
         case .gestures: return .gestures
         case .assetUpload: return .assetUpload
         case .controls: return .controls
+        case .areaSearch: return .areaSearch
+        case .objects: return .objects
         case .parcel: return .parcel
         case .sound: return .sound
         case .contacts: return .contacts
+        case .blocked: return .blocked
         case .calendar: return .calendar
         case .settings: return .settings
         case .diagnostics: return .diagnostics
         case .developerSettings: return .developerSettings
-        case .areaSearch, .objects, .blocked:
-            return .unavailable(self)
         }
     }
 }
@@ -415,9 +415,12 @@ enum MoreScreenRoute: Equatable {
     case gestures
     case assetUpload
     case controls
+    case areaSearch
+    case objects
     case parcel
     case sound
     case contacts
+    case blocked
     case calendar
     case settings
     case diagnostics

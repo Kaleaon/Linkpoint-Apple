@@ -8,6 +8,7 @@ struct GridSearchView: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     @State private var selectedTab: GridSearchTab = .places
     @State private var queryText = ""
@@ -29,11 +30,11 @@ struct GridSearchView: View {
             }
             .padding(.top, 8)
             .background(theme.scheme.background.color)
-            .navigationTitle("Grid Search")
+            .navigationTitle(AppLocalization.string(.searchTitle, locale: locale))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button(AppLocalization.string(.commonDone, locale: locale)) { dismiss() }
                         .frame(minWidth: 44, minHeight: 44)
                 }
             }
@@ -67,7 +68,7 @@ struct GridSearchView: View {
             uppercaseHeaders: theme.layout.uppercaseHeaders
         )
         .padding(.horizontal, 12)
-        .accessibilityLabel("Grid search category: Places, People, Events, or Groups")
+        .accessibilityLabel(AppLocalization.string(.searchCategoryA11y, locale: locale))
     }
 
     private var searchBar: some View {
@@ -93,15 +94,21 @@ struct GridSearchView: View {
                         .frame(width: 44, height: 44)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Clear search text")
+                .accessibilityLabel(AppLocalization.string(.searchClearTextA11y, locale: locale))
             }
 
-            Button("Search") {
+            Button(AppLocalization.string(.commonSearch, locale: locale)) {
                 teleportStore.performGridSearch(tab: selectedTab, query: queryText)
             }
             .buttonStyle(.borderedProminent)
             .frame(minWidth: 44, minHeight: 44)
-            .accessibilityLabel("Search \(selectedTab.title)")
+            .accessibilityLabel(
+                AppLocalization.string(
+                    .searchTabButtonA11y,
+                    locale: locale,
+                    placeholders: ["name": selectedTab.title]
+                )
+            )
         }
         .padding(.horizontal, 16)
     }
@@ -111,14 +118,20 @@ struct GridSearchView: View {
     @ViewBuilder
     private var resultsContent: some View {
         if teleportStore.gridSearchLoading {
-            AccessibleLoadingStateView("Searching \(selectedTab.title.lowercased())…")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            AccessibleLoadingStateView(
+                AppLocalization.string(
+                    .searchSearchingProgress,
+                    locale: locale,
+                    placeholders: ["name": selectedTab.title.lowercased()]
+                )
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             List {
                 switch selectedTab {
                 case .places:
                     if teleportStore.gridSearchResults.places.isEmpty {
-                        emptyStateRow("No places found. Try a region or parcel name.")
+                        emptyStateRow(AppLocalization.string(.searchEmptyPlaces, locale: locale))
                     } else {
                         ForEach(teleportStore.gridSearchResults.places) { place in
                             HStack(spacing: 12) {
@@ -130,7 +143,7 @@ struct GridSearchView: View {
                                         .foregroundStyle(.secondary)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                SearchResultActionButton(label: "Details") {
+                                SearchResultActionButton(label: AppLocalization.string(.commonDetails, locale: locale)) {
                                     activeInspector = .place(place)
                                 }
                             }
@@ -143,26 +156,31 @@ struct GridSearchView: View {
 
                 case .people:
                     if teleportStore.gridSearchResults.people.isEmpty {
-                        emptyStateRow("No residents found. Try another name.")
+                        emptyStateRow(AppLocalization.string(.searchEmptyPeople, locale: locale))
                     } else {
                         ForEach(teleportStore.gridSearchResults.people) { person in
                             HStack(spacing: 12) {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(person.displayName)
                                         .linkpointFont(.headline)
-                                    Text(person.isOnline ? "Online" : "Offline")
-                                        .linkpointFont(.subheadline)
-                                        .foregroundStyle(.secondary)
+                                    Text(
+                                        AppLocalization.string(
+                                            person.isOnline ? .commonOnline : .commonOffline,
+                                            locale: locale
+                                        )
+                                    )
+                                    .linkpointFont(.subheadline)
+                                    .foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 if person.isFriend {
-                                    Text(LocalizedStringKey("radar.badge.friend"))
+                                    Text(AppLocalization.string(.commonFriend, locale: locale))
                                         .linkpointFont(.caption)
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 3)
                                         .background(.quaternary, in: Capsule())
                                 }
-                                SearchResultActionButton(label: "Details") {
+                                SearchResultActionButton(label: AppLocalization.string(.commonDetails, locale: locale)) {
                                     activeInspector = .person(person)
                                 }
                             }
@@ -175,7 +193,7 @@ struct GridSearchView: View {
 
                 case .events:
                     if teleportStore.gridSearchResults.events.isEmpty {
-                        emptyStateRow("No events found. Try another topic or region.")
+                        emptyStateRow(AppLocalization.string(.searchEmptyEvents, locale: locale))
                     } else {
                         ForEach(teleportStore.gridSearchResults.events) { event in
                             HStack(spacing: 12) {
@@ -187,7 +205,7 @@ struct GridSearchView: View {
                                         .foregroundStyle(.secondary)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                SearchResultActionButton(label: "Details") {
+                                SearchResultActionButton(label: AppLocalization.string(.commonDetails, locale: locale)) {
                                     activeInspector = .event(event)
                                 }
                             }
@@ -200,26 +218,51 @@ struct GridSearchView: View {
 
                 case .groups:
                     if teleportStore.gridSearchResults.groups.isEmpty {
-                        emptyStateRow("No groups found. Try another group name.")
+                        emptyStateRow(AppLocalization.string(.searchEmptyGroups, locale: locale))
                     } else {
                         ForEach(teleportStore.gridSearchResults.groups) { group in
+                            let membersText = AppLocalization.plural(
+                                .searchGroupMembersCount,
+                                count: group.memberCount,
+                                locale: locale
+                            )
+                            let enrollmentText: String = if group.openEnrollment, group.membershipFee > 0 {
+                                AppLocalization.string(
+                                    .searchGroupFeeLabel,
+                                    locale: locale,
+                                    placeholders: ["amount": "\(group.membershipFee)"]
+                                )
+                            } else if group.openEnrollment {
+                                AppLocalization.string(.searchGroupFreeToJoin, locale: locale)
+                            } else {
+                                AppLocalization.string(.searchGroupInviteOnly, locale: locale)
+                            }
                             HStack(spacing: 12) {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(group.name)
                                         .linkpointFont(.headline)
-                                    Text("\(group.memberCount) members · \(group.openEnrollment ? (group.membershipFee > 0 ? "L$ \(group.membershipFee) fee" : "Free to join") : "Invite only")")
-                                        .linkpointFont(.subheadline)
-                                        .foregroundStyle(.secondary)
+                                    Text(
+                                        AppLocalization.string(
+                                            .searchGroupSummaryRow,
+                                            locale: locale,
+                                            placeholders: [
+                                                "members": membersText,
+                                                "status": enrollmentText,
+                                            ]
+                                        )
+                                    )
+                                    .linkpointFont(.subheadline)
+                                    .foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 if group.isMember {
-                                    Text(LocalizedStringKey("grid_search.badge.member"))
+                                    Text(AppLocalization.string(.commonMember, locale: locale))
                                         .linkpointFont(.caption)
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 3)
                                         .background(.quaternary, in: Capsule())
                                 }
-                                SearchResultActionButton(label: "Inspect") {
+                                SearchResultActionButton(label: AppLocalization.string(.commonInspect, locale: locale)) {
                                     activeInspector = .group(group)
                                 }
                             }
@@ -251,6 +294,7 @@ struct GridSearchInspectorSheet: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(NavigationCoordinator.self) private var navigation
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     let selection: GridSearchInspectorSelection
 
@@ -281,7 +325,13 @@ struct GridSearchInspectorSheet: View {
                             Text(feedbackMessage)
                                 .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
-                                .accessibilityLabel("Status: \(feedbackMessage)")
+                                .accessibilityLabel(
+                                    AppLocalization.string(
+                                        .commonStatusLabel,
+                                        locale: locale,
+                                        placeholders: ["status": feedbackMessage]
+                                    )
+                                )
                         }
                     }
                     .padding()
@@ -290,7 +340,7 @@ struct GridSearchInspectorSheet: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Close") { dismiss() }
+                        Button(AppLocalization.string(.commonClose, locale: locale)) { dismiss() }
                             .frame(minWidth: 44, minHeight: 44)
                     }
                 }
@@ -301,10 +351,10 @@ struct GridSearchInspectorSheet: View {
 
     private var inspectorTitle: String {
         switch selection {
-        case .place: return "Place Details"
-        case .person: return "Resident Details"
-        case .event: return "Event Details"
-        case .group: return "Group Details"
+        case .place: return AppLocalization.string(.searchInspectorPlaceTitle, locale: locale)
+        case .person: return AppLocalization.string(.searchInspectorPersonTitle, locale: locale)
+        case .event: return AppLocalization.string(.searchInspectorEventTitle, locale: locale)
+        case .group: return AppLocalization.string(.searchInspectorGroupTitle, locale: locale)
         }
     }
 
@@ -334,17 +384,28 @@ struct GridSearchInspectorSheet: View {
                 Text(place.description)
                     .linkpointFont(.body)
             }
-            LabeledContent("Region", value: place.simName.isEmpty ? "Unknown" : place.simName)
-            LabeledContent("Rating", value: coords.maturityLabel)
             LabeledContent(
-                "Landing Point",
+                AppLocalization.string(.searchInspectorRegion, locale: locale),
+                value: place.simName.isEmpty
+                    ? AppLocalization.string(.commonUnknown, locale: locale)
+                    : place.simName
+            )
+            LabeledContent(
+                AppLocalization.string(.searchInspectorRating, locale: locale),
+                value: coords.maturityLabel
+            )
+            LabeledContent(
+                AppLocalization.string(.searchInspectorLandingPoint, locale: locale),
                 value: "\(Int(coords.localX)), \(Int(coords.localY)), \(Int(coords.localZ))"
             )
             if place.area > 0 {
-                LabeledContent("Area", value: "\(place.area) m²")
+                LabeledContent(
+                    AppLocalization.string(.searchInspectorArea, locale: locale),
+                    value: "\(place.area) m²"
+                )
             }
 
-            Button("Teleport to Place") {
+            Button(AppLocalization.string(.searchActionTeleportToPlace, locale: locale)) {
                 navigation.teleportFromInspector(name: place.name, simName: place.simName, coords: coords)
                 if let failure = navigation.inspectorError {
                     feedbackMessage = failure
@@ -357,7 +418,16 @@ struct GridSearchInspectorSheet: View {
             .frame(maxWidth: .infinity, minHeight: SearchActionsPolicy.actionMinHeightPt)
             .disabled(route == .none || !teleportStore.isSessionConnected)
             .accessibilityIdentifier(SearchActionsPolicy.placeTeleportTag)
-            .accessibilityLabel("Teleport to \(place.name) in \(place.simName)")
+            .accessibilityLabel(
+                AppLocalization.string(
+                    .searchActionTeleportToPlaceA11y,
+                    locale: locale,
+                    placeholders: [
+                        "name": place.name,
+                        "destination": place.simName,
+                    ]
+                )
+            )
         }
     }
 
@@ -369,22 +439,37 @@ struct GridSearchInspectorSheet: View {
                 .linkpointFont(.title2, weight: .semibold)
                 .linkpointHeading(.h2)
             if !person.username.isEmpty && person.username != person.displayName {
-                LabeledContent("Username", value: person.username)
+                LabeledContent(
+                    AppLocalization.string(.searchInspectorUsername, locale: locale),
+                    value: person.username
+                )
             }
-            LabeledContent("Status", value: person.isOnline ? "Online" : "Offline")
-            LabeledContent("Relationship", value: person.isFriend ? "Friend" : "Resident")
+            LabeledContent(
+                AppLocalization.string(.searchInspectorStatus, locale: locale),
+                value: AppLocalization.string(person.isOnline ? .commonOnline : .commonOffline, locale: locale)
+            )
+            LabeledContent(
+                AppLocalization.string(.searchInspectorRelationship, locale: locale),
+                value: AppLocalization.string(person.isFriend ? .commonFriend : .commonResident, locale: locale)
+            )
             if !person.about.isEmpty {
                 Text(person.about)
                     .linkpointFont(.body)
             }
             if let uuid = UUID(uuidString: person.id) {
-                Button("View Profile") {
+                Button(AppLocalization.string(.searchActionViewProfile, locale: locale)) {
                     socialChatStore.openProfile(id: uuid, name: person.displayName)
                     dismiss()
                 }
                 .buttonStyle(.bordered)
                 .frame(maxWidth: .infinity, minHeight: SearchActionsPolicy.actionMinHeightPt)
-                .accessibilityLabel("View profile for \(person.displayName)")
+                .accessibilityLabel(
+                    AppLocalization.string(
+                        .searchActionViewProfileA11y,
+                        locale: locale,
+                        placeholders: ["name": person.displayName]
+                    )
+                )
             }
         }
     }
@@ -406,18 +491,42 @@ struct GridSearchInspectorSheet: View {
                 Text(event.description)
                     .linkpointFont(.body)
             }
-            LabeledContent("Category", value: event.category)
+            LabeledContent(
+                AppLocalization.string(.searchInspectorCategory, locale: locale),
+                value: event.category
+            )
             if !event.dateText.isEmpty {
-                LabeledContent("Time", value: event.dateText)
+                LabeledContent(
+                    AppLocalization.string(.searchInspectorTime, locale: locale),
+                    value: event.dateText
+                )
             }
-            LabeledContent("Duration", value: "\(event.durationMinutes) min")
-            LabeledContent("Region", value: event.simName.isEmpty ? "Unknown" : event.simName)
-            LabeledContent("Rating", value: coords.maturityLabel)
+            LabeledContent(
+                AppLocalization.string(.searchInspectorDuration, locale: locale),
+                value: AppLocalization.string(
+                    .searchInspectorDurationMinutes,
+                    locale: locale,
+                    placeholders: ["count": "\(event.durationMinutes)"]
+                )
+            )
+            LabeledContent(
+                AppLocalization.string(.searchInspectorRegion, locale: locale),
+                value: event.simName.isEmpty
+                    ? AppLocalization.string(.commonUnknown, locale: locale)
+                    : event.simName
+            )
+            LabeledContent(
+                AppLocalization.string(.searchInspectorRating, locale: locale),
+                value: coords.maturityLabel
+            )
             if event.coverAmount > 0 {
-                LabeledContent("Cover Charge", value: "L$ \(event.coverAmount)")
+                LabeledContent(
+                    AppLocalization.string(.searchInspectorCoverCharge, locale: locale),
+                    value: "L$ \(event.coverAmount)"
+                )
             }
 
-            Button("Teleport to Event") {
+            Button(AppLocalization.string(.searchActionTeleportToEvent, locale: locale)) {
                 navigation.teleportFromInspector(name: event.name, simName: event.simName, coords: coords)
                 if let failure = navigation.inspectorError {
                     feedbackMessage = failure
@@ -430,7 +539,16 @@ struct GridSearchInspectorSheet: View {
             .frame(maxWidth: .infinity, minHeight: SearchActionsPolicy.actionMinHeightPt)
             .disabled(route == .none || !teleportStore.isSessionConnected)
             .accessibilityIdentifier(SearchActionsPolicy.eventTeleportTag)
-            .accessibilityLabel("Teleport to event \(event.name) in \(event.simName)")
+            .accessibilityLabel(
+                AppLocalization.string(
+                    .searchActionTeleportToEventA11y,
+                    locale: locale,
+                    placeholders: [
+                        "name": event.name,
+                        "destination": event.simName,
+                    ]
+                )
+            )
         }
     }
 

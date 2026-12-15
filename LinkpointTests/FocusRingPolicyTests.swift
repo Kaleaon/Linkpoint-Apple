@@ -2,6 +2,7 @@
 // token / shared focus modifier semantics.
 // Not executed: no Xcode on this VM — Apple proof pending.
 
+import SwiftUI
 import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
@@ -223,5 +224,58 @@ final class FocusRingPolicyTests: XCTestCase {
             sound, cardSurface: .white,
             surfaces: [.white, grey(0.70), .black]
         ))
+    }
+
+    /// Total halo stroke width equals sanitized ring + 2 * halo
+    /// so `halo` points remain visible on both sides of the ring.
+    func testTotalStrokeWidthMatchesSanitizedRingAndHalo() {
+        XCTAssertEqual(FocusRingPolicy.totalStrokeWidth(), 4.0)
+        XCTAssertEqual(FocusRingPolicy.totalStrokeWidth(ringWidth: 3.0, haloWidth: 1.5), 6.0)
+        XCTAssertEqual(FocusRingPolicy.totalStrokeWidth(ringWidth: -2.0, haloWidth: 0.0), 4.0)
+        XCTAssertEqual(FocusRingPolicy.totalStrokeWidth(ringWidth: .nan, haloWidth: .infinity), 4.0)
+        XCTAssertEqual(
+            FocusRingPolicy.totalStrokeWidth(ringWidth: 100.0, haloWidth: 100.0),
+            FocusRingPolicy.maxRingWidth + 2 * FocusRingPolicy.maxHaloWidth
+        )
+    }
+
+    /// Panel header focus resolves true when either keyboard
+    /// (`@FocusState`) or VoiceOver (`@AccessibilityFocusState`)
+    /// focus is active, and false only when both are inactive.
+    func testResolvedHeaderFocusCombinesKeyboardAndAccessibilityFocus() {
+        XCTAssertFalse(FocusRingPolicy.resolvedHeaderFocus(keyboardFocused: false, accessibilityFocused: false))
+        XCTAssertTrue(FocusRingPolicy.resolvedHeaderFocus(keyboardFocused: true, accessibilityFocused: false))
+        XCTAssertTrue(FocusRingPolicy.resolvedHeaderFocus(keyboardFocused: false, accessibilityFocused: true))
+        XCTAssertTrue(FocusRingPolicy.resolvedHeaderFocus(keyboardFocused: true, accessibilityFocused: true))
+    }
+
+    /// WCAG Failure F78 guardrail: system focus effects may only be
+    /// suppressed when `linkpointFocusRing` renders in the same control.
+    func testShouldSuppressSystemFocusEffectRequiresCustomRing() {
+        XCTAssertTrue(FocusRingPolicy.shouldSuppressSystemFocusEffect(rendersCustomFocusRing: true))
+        XCTAssertFalse(FocusRingPolicy.shouldSuppressSystemFocusEffect(rendersCustomFocusRing: false))
+    }
+
+    /// Shared focus wrappers initialize cleanly on macOS SwiftPM
+    /// with default WCAG widths and custom shapes/radii.
+    func testSharedFocusWrappersUseDefaultWidths() {
+        let defaultButtonStyle = LinkpointFocusableButtonStyle()
+        XCTAssertEqual(defaultButtonStyle.ringWidth, FocusRingPolicy.defaultRingWidth)
+        XCTAssertEqual(defaultButtonStyle.haloWidth, FocusRingPolicy.defaultHaloWidth)
+
+        let capsuleButtonStyle = LinkpointFocusableButtonStyle(
+            shape: Capsule(),
+            ringWidth: 3.0,
+            haloWidth: 1.5
+        )
+        XCTAssertEqual(capsuleButtonStyle.ringWidth, 3.0)
+        XCTAssertEqual(capsuleButtonStyle.haloWidth, 1.5)
+
+        let surfaceModifier = LinkpointFocusableSurfaceModifier(
+            shape: RoundedRectangle(cornerRadius: 12)
+        )
+        XCTAssertEqual(surfaceModifier.ringWidth, FocusRingPolicy.defaultRingWidth)
+        XCTAssertEqual(surfaceModifier.haloWidth, FocusRingPolicy.defaultHaloWidth)
+        XCTAssertEqual(FocusRingPolicy.defaultCornerRadius, 8)
     }
 }

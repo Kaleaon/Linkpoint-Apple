@@ -348,14 +348,18 @@ struct WorldInputSettingsView: View {
                     }
                     .buttonStyle(.bordered)
                     .frame(minHeight: 48)
+                    .focusEffectDisabled()
                     .focused($captureButtonFocus, equals: .bindEsc)
+                    .linkpointFocusRing(isFocused: captureButtonFocus == .bindEsc)
                     .accessibilityHint("Binds Escape to this action. Escape stays the in-world camera reset by default and stays rebindable.")
                     Button(L10n.Shell.Controls.bindTab.key) {
                         bindExemptKey(.tab)
                     }
                     .buttonStyle(.bordered)
                     .frame(minHeight: 48)
+                    .focusEffectDisabled()
                     .focused($captureButtonFocus, equals: .bindTab)
+                    .linkpointFocusRing(isFocused: captureButtonFocus == .bindTab)
                     .accessibilityHint("Binds Tab to this action. Shift+Tab still moves focus and can never be bound.")
                 }
                 HStack(spacing: 12) {
@@ -364,13 +368,17 @@ struct WorldInputSettingsView: View {
                     }
                     .buttonStyle(.bordered)
                     .frame(minHeight: 48)
+                    .focusEffectDisabled()
                     .focused($captureButtonFocus, equals: .clearBinding)
+                    .linkpointFocusRing(isFocused: captureButtonFocus == .clearBinding)
                     Button(L10n.Common.cancel.key) {
                         cancelCapture()
                     }
                     .buttonStyle(.bordered)
                     .frame(minHeight: 48)
+                    .focusEffectDisabled()
                     .focused($captureButtonFocus, equals: .cancel)
+                    .linkpointFocusRing(isFocused: captureButtonFocus == .cancel)
                 }
                 Spacer()
                 Text(L10n.Shell.Controls.gamepadCaptureHasNoEsc.key)

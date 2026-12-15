@@ -208,7 +208,12 @@ struct LinkpointApp: App {
         .defaultSize(width: 1280, height: 800)
         .commands {
             CommandMenu("World") {
-                Button("Teleport Home") {
+                Button(
+                    AppLocalization.string(
+                        .shellActionTeleportHome,
+                        locale: bridge.renderingSettingsStore.appLocale
+                    )
+                ) {
                     bridge.teleportStore.teleportHome()
                 }
                 .keyboardShortcut("h", modifiers: [.command, .shift])
@@ -227,42 +232,50 @@ struct LinkpointApp: App {
                     .environment(\.locale, bridge.renderingSettingsStore.appLocale)
                     .environment(bridge.lifecycleStore)
                     .environment(bridge.cameraDirectorStore)
+                    .environment(bridge.renderingSettingsStore)
+                    .environment(bridge.teleportStore)
             }
         #endif
     }
 }
 
 #if os(visionOS)
-    /// visionOS `ImmersiveSpace` scene host backed by `XrSessionController` and
-    /// `XrCameraRig` head-pose updates.
+    /// visionOS `ImmersiveSpace` scene host backed by `MetalWorldRenderEngine`
+    /// prim updates and `XrSessionController` / `XrCameraRig` head-pose transforms.
     private struct VisionOsImmersiveWorldView: View {
         let xrController: XrSessionController
+        @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+        @Environment(TeleportStore.self) private var teleportStore
+        @Environment(SessionLifecycleStore.self) private var lifecycleStore
         @Environment(\.dismissImmersiveSpace) private var dismissImmersiveSpace
         @Environment(\.locale) private var locale
+
+        #if canImport(RealityKit)
+            @State private var sceneRootEntity = Entity()
+            @State private var primEntities: [Int64: ModelEntity] = [:]
+            @State private var renderEngine: MetalWorldRenderEngine?
+            @State private var scenePrims: [WorldRenderPrim] = []
+            @State private var headPosition: [Double] = [0.0, 0.0, 0.0]
+            @State private var headOrientation: [Double] = [0.0, 0.0, 0.0, 1.0]
+            @State private var syncTask: Task<Void, Never>?
+        #endif
 
         var body: some View {
             #if canImport(RealityKit)
                 RealityView { content in
-                    let anchor = AnchorEntity(.head)
-                    content.add(anchor)
+                    sceneRootEntity.name = "linkpoint_world_root"
+                    content.add(sceneRootEntity)
+                    reconcileSceneEntities(prims: scenePrims)
+                    applyHeadPoseTransform()
                 } update: { _ in
-                    _ = xrController.currentEyeViews()
+                    reconcileSceneEntities(prims: scenePrims)
+                    applyHeadPoseTransform()
                 }
                 .onAppear {
-                    if xrController.state == .idle {
-                        xrController.probeRuntime()
-                    }
-                    if xrController.state == .ready {
-                        xrController.beginSession()
-                    }
+                    startImmersivePipeline()
                 }
                 .onDisappear {
-                    if xrController.state == .sessionRunning {
-                        xrController.endSession()
-                    }
-                    if xrController.state == .sessionStopped {
-                        xrController.reset()
-                    }
+                    stopImmersivePipeline()
                 }
             #else
                 VStack(spacing: 12) {
@@ -279,6 +292,156 @@ struct LinkpointApp: App {
                 }
             #endif
         }
+
+        #if canImport(RealityKit)
+            @MainActor
+            private func startImmersivePipeline() {
+                if xrController.state == .idle {
+                    xrController.probeRuntime()
+                }
+                if xrController.state == .ready {
+                    xrController.beginSession()
+                }
+                headPosition = xrController.latestHeadPosition
+                headOrientation = xrController.latestHeadOrientation
+                xrController.onHeadPoseUpdated = { position, orientation in
+                    Task { @MainActor in
+                        headPosition = position
+                        headOrientation = orientation
+                        applyHeadPoseTransform()
+                    }
+                }
+
+                if renderEngine == nil,
+                   let engine = try? MetalWorldRenderEngine(requestedBackend: .metalReduced) {
+                    engine.onScenePrimsUpdated = { updatedPrims in
+                        Task { @MainActor in
+                            scenePrims = updatedPrims
+                            reconcileSceneEntities(prims: updatedPrims)
+                        }
+                    }
+                    renderEngine = engine
+                }
+
+                syncLiveSnapshotFromStores()
+                syncTask?.cancel()
+                syncTask = Task { @MainActor in
+                    while !Task.isCancelled {
+                        syncLiveSnapshotFromStores()
+                        try? await Task.sleep(for: .milliseconds(250))
+                    }
+                }
+            }
+
+            @MainActor
+            private func stopImmersivePipeline() {
+                syncTask?.cancel()
+                syncTask = nil
+                xrController.onHeadPoseUpdated = nil
+                renderEngine?.onScenePrimsUpdated = nil
+                renderEngine?.tearDown()
+                renderEngine = nil
+                primEntities.removeAll()
+                sceneRootEntity.children.removeAll()
+                if xrController.state == .sessionRunning {
+                    xrController.endSession()
+                }
+                if xrController.state == .sessionStopped {
+                    xrController.reset()
+                }
+            }
+
+            @MainActor
+            private func syncLiveSnapshotFromStores() {
+                guard let engine = renderEngine else { return }
+                let heights = teleportStore.currentRegionTerrainHeights
+                if lifecycleStore.hasLiveSession {
+                    let snapshot = renderingSettingsStore.fetchLiveSceneSnapshot(terrainHeights: heights)
+                        ?? WorldLiveSceneSnapshot(
+                            isConnected: true,
+                            prims: [],
+                            wornHuds: [],
+                            terrainHeights: heights,
+                            waterState: WorldWaterSurfaceState(settings: renderingSettingsStore.currentWaterFogSettings)
+                        )
+                    engine.syncLiveScene(snapshot)
+                } else {
+                    scenePrims = engine.scenePrims
+                }
+            }
+
+            @MainActor
+            private func reconcileSceneEntities(prims: [WorldRenderPrim]) {
+                var activeIds = Set<Int64>()
+                let avatarOrigin = renderEngine?.avatarPosition ?? SIMD3<Float>(0, 0, 0)
+
+                for prim in prims where !prim.isSelfAvatar {
+                    activeIds.insert(prim.localId)
+                    let entity: ModelEntity
+                    if let existing = primEntities[prim.localId] {
+                        entity = existing
+                    } else {
+                        let mesh = MeshResource.generateBox(size: 1.0)
+                        let color = UIColor(
+                            red: CGFloat(prim.color.x),
+                            green: CGFloat(prim.color.y),
+                            blue: CGFloat(prim.color.z),
+                            alpha: CGFloat(max(prim.color.w, 0.2))
+                        )
+                        let material = SimpleMaterial(color: color, isMetallic: false)
+                        let created = ModelEntity(mesh: mesh, materials: [material])
+                        created.name = prim.name
+                        sceneRootEntity.addChild(created)
+                        primEntities[prim.localId] = created
+                        entity = created
+                    }
+
+                    // Convert Second Life Z-up coordinates relative to the avatar
+                    // into RealityKit Y-up world coordinates.
+                    let rel = prim.position - avatarOrigin
+                    entity.position = SIMD3<Float>(rel.x, rel.z, -rel.y)
+                    entity.scale = SIMD3<Float>(
+                        max(prim.scale.x, 0.05),
+                        max(prim.scale.z, 0.05),
+                        max(prim.scale.y, 0.05)
+                    )
+                    let q = prim.rotation.vector
+                    entity.orientation = simd_quatf(ix: q.x, iy: q.z, iz: -q.y, r: q.w)
+                }
+
+                for (localId, entity) in primEntities where !activeIds.contains(localId) {
+                    entity.removeFromParent()
+                    primEntities.removeValue(forKey: localId)
+                }
+            }
+
+            @MainActor
+            private func applyHeadPoseTransform() {
+                let eyes = xrController.currentEyeViews()
+                let eyeMidX = Float((eyes.left.position[0] + eyes.right.position[0]) * 0.5)
+                let eyeMidY = Float((eyes.left.position[1] + eyes.right.position[1]) * 0.5)
+                let eyeMidZ = Float((eyes.left.position[2] + eyes.right.position[2]) * 0.5)
+                let pos = headPosition.count == 3
+                    ? SIMD3<Float>(Float(headPosition[0]), Float(headPosition[2]), -Float(headPosition[1]))
+                    : SIMD3<Float>(eyeMidX, eyeMidZ, -eyeMidY)
+                let quat: simd_quatf
+                if headOrientation.count == 4 {
+                    quat = simd_quatf(
+                        ix: Float(headOrientation[0]),
+                        iy: Float(headOrientation[2]),
+                        iz: -Float(headOrientation[1]),
+                        r: Float(headOrientation[3])
+                    )
+                } else {
+                    quat = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+                }
+                sceneRootEntity.transform = Transform(
+                    scale: SIMD3<Float>(repeating: 1.0),
+                    rotation: quat.inverse,
+                    translation: -pos
+                )
+            }
+        #endif
     }
 #endif
 
@@ -496,7 +659,7 @@ private struct ReconnectRecoveryBannerView: View {
 
                 if disconnected.needsMfa {
                     AccessibleLabeledTextField(
-                        L10n.Login.authenticatorCode.key,
+                        AppLocalization.string(.loginAuthenticatorCode, locale: locale),
                         text: $mfaCode,
                         accessibilityIdentifier: "reconnect_mfa_field",
                         minHeight: minTouchTarget
@@ -635,6 +798,7 @@ private struct ReconnectingView: View {
 /// routing, and all session-level prompt sheets and alerts so the
 /// two session shells cannot drift.
 struct SessionShellContainer<Content: View>: View {
+    @Environment(\.locale) private var locale
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(SocialChatStore.self) private var socialChatStore
@@ -732,11 +896,11 @@ struct SessionShellContainer<Content: View>: View {
                 ),
                 presenting: teleportStore.pendingTeleportPrompt
             ) { _ in
-                Button("Cancel", role: .cancel) {
+                Button(AppLocalization.string(.commonCancel, locale: locale), role: .cancel) {
                     teleportStore.dismissPendingTeleport()
                 }
                 .accessibilityIdentifier("external_teleport_cancel")
-                Button("Teleport") {
+                Button(AppLocalization.string(.screenTeleport, locale: locale)) {
                     if let confirmed = teleportStore.consumePendingTeleportPrompt() {
                         navigationCoordinator.teleportToSlurl(confirmed)
                     }
@@ -785,6 +949,7 @@ private final class DockedWindowRef {
 /// launchers for all settings and feature sheets from `ConnectedView`.
 struct DockedSettingsHubView: View {
     let session: ConnectedSession
+    @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @State private var activeSheet: SessionToolSheet?
@@ -798,14 +963,14 @@ struct DockedSettingsHubView: View {
 
     var body: some View {
         Form {
-            Section("Layout & Session") {
+            Section(AppLocalization.string(.shellSectionLayoutSession, locale: locale)) {
                 NavigationLink("Docked layout") {
                     DockedLayoutSettingsView()
                 }
-                Button("Appearance") { activeSheet = .appearance }
-                Button("Language") { activeSheet = .language }
-                Button("Accessibility") { activeSheet = .accessibility }
-                Button("Saved accounts") { activeSheet = .savedAccounts }
+                Button(AppLocalization.string(.shellAppearanceTitle, locale: locale)) { activeSheet = .appearance }
+                Button(AppLocalization.string(.shellLanguageTitle, locale: locale)) { activeSheet = .language }
+                Button(AppLocalization.string(.shellActionAccessibility, locale: locale)) { activeSheet = .accessibility }
+                Button(AppLocalization.string(.shellActionSavedAccounts, locale: locale)) { activeSheet = .savedAccounts }
                 Button(lindenBalanceLabel) {
                     commerceInventoryStore.refreshLindenBalance()
                     activeSheet = .balance
@@ -813,28 +978,28 @@ struct DockedSettingsHubView: View {
                 .accessibilityIdentifier("docked_settings_balance_button")
             }
 
-            Section("Graphics & Rendering") {
-                Button("Graphics") { activeSheet = .graphicsSettings }
-                Button("Shadow detail") { activeSheet = .shadowDetail }
-                Button("Glow / bloom") { activeSheet = .glow }
-                Button("LOD") { activeSheet = .lodSettings }
-                Button("Motion smoothing") { activeSheet = .motionSmoothing }
-                Button("Asset streaming") { activeSheet = .assetStreaming }
+            Section(AppLocalization.string(.shellSectionGraphicsRendering, locale: locale)) {
+                Button(AppLocalization.string(.shellActionGraphics, locale: locale)) { activeSheet = .graphicsSettings }
+                Button(AppLocalization.string(.shellActionShadowDetail, locale: locale)) { activeSheet = .shadowDetail }
+                Button(AppLocalization.string(.shellActionGlowBloom, locale: locale)) { activeSheet = .glow }
+                Button(AppLocalization.string(.shellActionLod, locale: locale)) { activeSheet = .lodSettings }
+                Button(AppLocalization.string(.shellActionMotionSmoothing, locale: locale)) { activeSheet = .motionSmoothing }
+                Button(AppLocalization.string(.shellActionAssetStreaming, locale: locale)) { activeSheet = .assetStreaming }
             }
 
-            Section("Controls & World") {
-                Button("Quick-Prefs") { activeSheet = .quickPrefs }
-                Button("Controls") { activeSheet = .controls }
-                Button("Animation overrider") { activeSheet = .clientAo }
-                Button("Gestures") { activeSheet = .gestures }
-                Button("Director") { activeSheet = .director }
-                Button("Local Region") { activeSheet = .localRegion }
+            Section(AppLocalization.string(.shellSectionControlsWorld, locale: locale)) {
+                Button(AppLocalization.string(.shellActionQuickPrefs, locale: locale)) { activeSheet = .quickPrefs }
+                Button(AppLocalization.string(.shellActionControls, locale: locale)) { activeSheet = .controls }
+                Button(AppLocalization.string(.shellActionAnimationOverrider, locale: locale)) { activeSheet = .clientAo }
+                Button(AppLocalization.string(.shellActionGestures, locale: locale)) { activeSheet = .gestures }
+                Button(AppLocalization.string(.shellActionDirector, locale: locale)) { activeSheet = .director }
+                Button(AppLocalization.string(.shellActionLocalRegion, locale: locale)) { activeSheet = .localRegion }
             }
 
-            Section("Chat & Privacy") {
-                Button("Privacy") { activeSheet = .privacy }
-                Button("Message rules") { activeSheet = .omnifilter }
-                Button("Chat logs") { activeSheet = .chatLogs }
+            Section(AppLocalization.string(.shellSectionChatPrivacy, locale: locale)) {
+                Button(AppLocalization.string(.shellActionPrivacy, locale: locale)) { activeSheet = .privacy }
+                Button(AppLocalization.string(.shellActionMessageRules, locale: locale)) { activeSheet = .omnifilter }
+                Button(AppLocalization.string(.shellActionChatLogs, locale: locale)) { activeSheet = .chatLogs }
                 Button {
                     activeSheet = .notifications
                 } label: {
@@ -850,13 +1015,13 @@ struct DockedSettingsHubView: View {
                 }
             }
 
-            Section("System & Diagnostics") {
-                Button("Cache") { activeSheet = .cache }
-                Button("Diagnostics") { activeSheet = .diagnostics }
-                Button("Bug reports") { activeSheet = .bugReports }
+            Section(AppLocalization.string(.shellSectionSystemDiagnostics, locale: locale)) {
+                Button(AppLocalization.string(.screenCache, locale: locale)) { activeSheet = .cache }
+                Button(AppLocalization.string(.screenDiagnostics, locale: locale)) { activeSheet = .diagnostics }
+                Button(AppLocalization.string(.shellActionBugReports, locale: locale)) { activeSheet = .bugReports }
                 Button(L10n.Shell.Help.title.key) { activeSheet = .helpAndAbout }
                     .accessibilityIdentifier("docked_settings_help_about_button")
-                Button("Updates") { activeSheet = .updates }
+                Button(AppLocalization.string(.shellActionUpdates, locale: locale)) { activeSheet = .updates }
             }
         }
         .sheet(item: $activeSheet) { sheet in
@@ -1013,7 +1178,7 @@ struct DockedSessionHost: View {
                 AnyView(DockedNoticesPanelHost().linkpointScreenSurface())
             },
             "mute_list": DockedPanelBuilder(ownsNavigationStack: true) {
-                AnyView(OmnifilterSettingsView().linkpointScreenSurface())
+                AnyView(MuteAndBlacklistView(initialTab: .muted).linkpointScreenSurface())
             },
             "inventory": DockedPanelBuilder(ownsNavigationStack: true) {
                 AnyView(InventoryView().linkpointScreenSurface())
@@ -1049,7 +1214,7 @@ struct DockedSessionHost: View {
                 AnyView(DockedAreaSearchPanelHost().linkpointScreenSurface())
             },
             "blacklist": DockedPanelBuilder(ownsNavigationStack: true) {
-                AnyView(AssetBlacklistManagerView(session: session).linkpointScreenSurface())
+                AnyView(MuteAndBlacklistView(initialTab: .blacklist).linkpointScreenSurface())
             },
             "animation_override": DockedPanelBuilder(ownsNavigationStack: true) {
                 AnyView(DockedClientAoPanelHost().linkpointScreenSurface())
@@ -1105,11 +1270,7 @@ private struct KeyedWorldViewportHost: View {
             )
             .id(renderingSettingsStore.renderBackend)
         #else
-            WorldViewportView(
-                onOpenGraphicsSettings: onOpenGraphicsSettings,
-                onOpenVoiceControls: onOpenVoiceControls ?? {}
-            )
-            .id(renderingSettingsStore.renderBackend)
+            EmptyView()
         #endif
     }
 }
@@ -1161,6 +1322,9 @@ private enum SessionToolSheet: String, Identifiable {
     case calendarComposer
     case contacts
     case parcelInfo
+    case objects
+    case areaSearch
+    case blocked
 
     var id: String { rawValue }
 }
@@ -1280,6 +1444,12 @@ private struct SessionToolSheetDestinationView: View {
             ContactsView()
         case .parcelInfo:
             ParcelInfoView()
+        case .objects:
+            DockedObjectsPanelHost(showsDoneButton: true)
+        case .areaSearch:
+            DockedAreaSearchPanelHost(showsDoneButton: true)
+        case .blocked:
+            MuteAndBlacklistView(initialTab: .muted, showsDoneButton: true)
         }
     }
 }
@@ -1483,7 +1653,7 @@ struct SessionShellHost: View {
         // Live Filament 1.81 on Metal 3D viewport, keyed by `renderingSettingsStore.renderBackend`
         // so switching between `.metal` and `.metalReduced` tears down the old
         // engine and remounts the new tier cleanly.
-        WorldViewportView(
+        WorldViewportHostView(
             onOpenGraphicsSettings: {
                 presentedSheet = .tool(.graphicsSettings)
             },
@@ -1518,12 +1688,18 @@ struct SessionShellHost: View {
             presentedSheet = .tool(.assetUpload)
         case .controls:
             presentedSheet = .hub(.controls)
+        case .areaSearch:
+            presentedSheet = .tool(.areaSearch)
+        case .objects:
+            presentedSheet = .tool(.objects)
         case .parcel:
             presentedSheet = .tool(.parcelInfo)
         case .sound:
             presentedSheet = .tool(.soundSettings)
         case .contacts:
             presentedSheet = .tool(.contacts)
+        case .blocked:
+            presentedSheet = .tool(.blocked)
         case .calendar:
             presentedSheet = .tool(.calendarComposer)
         case .settings:
@@ -1558,6 +1734,7 @@ private struct SessionToolHubSheetView: View {
     let hub: SessionHubSheet
     let session: ConnectedSession
 
+    @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
     @State private var activeTool: SessionToolSheet?
 
@@ -1735,7 +1912,7 @@ private struct SessionToolHubSheetView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
+                    Button(AppLocalization.string(.commonDone, locale: locale)) { dismiss() }
                 }
             }
             .sheet(item: $activeTool) { tool in
@@ -1782,7 +1959,7 @@ private struct NotificationCenterSheetView: View {
                 if !socialChatStore.supportsLiveNotificationProtocols {
                     Section {
                         Label(
-                            "Live grid URL and script-debit notifications are not available in this build yet. Local caution alerts and history are active.",
+                            AppLocalization.string(.shellNotificationsLiveProtocolNotice, locale: locale),
                             systemImage: "info.circle"
                         )
                         .linkpointFont(.footnote)
@@ -1791,7 +1968,7 @@ private struct NotificationCenterSheetView: View {
                 }
 
                 Section {
-                    Picker("Filter", selection: $selectedTab) {
+                    Picker(AppLocalization.string(.commonFilter, locale: locale), selection: $selectedTab) {
                         Text(NotificationCenterPolicy.FilterTab.all.rawValue)
                             .tag(NotificationCenterPolicy.FilterTab.all)
                         Text(NotificationCenterPolicy.FilterTab.actionable.rawValue)
@@ -1812,7 +1989,13 @@ private struct NotificationCenterSheetView: View {
                     )
                 }
 
-                Section("Notifications (\(filteredItems.count))") {
+                Section(
+                    AppLocalization.string(
+                        .shellNotificationsSectionCount,
+                        locale: locale,
+                        placeholders: ["count": "\(filteredItems.count)"]
+                    )
+                ) {
                     if filteredItems.isEmpty {
                         Text(emptyCategoryMessage)
                             .linkpointFont(.subheadline)
@@ -1845,14 +2028,14 @@ private struct NotificationCenterSheetView: View {
                                 }
                                 HStack(spacing: 12) {
                                     if item.status == .unread {
-                                        Button("Mark Read") {
+                                        Button(AppLocalization.string(.settingsMarkRead, locale: locale)) {
                                             socialChatStore.markNotificationRead(id: item.id)
                                         }
                                         .buttonStyle(.bordered)
                                         .frame(minHeight: 44)
                                     }
                                     if item.isActive {
-                                        Button("Dismiss") {
+                                        Button(AppLocalization.string(.commonDismiss, locale: locale)) {
                                             socialChatStore.dismissNotification(id: item.id)
                                         }
                                         .buttonStyle(.bordered)
@@ -1865,17 +2048,17 @@ private struct NotificationCenterSheetView: View {
                     }
                 }
             }
-            .navigationTitle("Notifications")
+            .navigationTitle(AppLocalization.string(.shellNotificationsTitle, locale: locale))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Mark All Read") {
+                    Button(AppLocalization.string(.shellNotificationsMarkAllRead, locale: locale)) {
                         socialChatStore.markAllNotificationsRead()
                     }
                     .disabled(socialChatStore.unreadNotificationCount == 0)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button(AppLocalization.string(.commonDone, locale: locale)) { dismiss() }
                 }
             }
         }
@@ -1889,6 +2072,7 @@ private struct NotificationCenterSheetView: View {
 /// destinations so no tap ever fails silently.
 struct UnavailableFeatureSheetView: View {
     let notice: UnavailableFeatureNotice
+    @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
     @Environment(\.linkpointTheme) private var theme
 
@@ -1916,7 +2100,7 @@ struct UnavailableFeatureSheetView: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
                 Spacer()
-                Button("Done") { dismiss() }
+                Button(AppLocalization.string(.commonDone, locale: locale)) { dismiss() }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .frame(maxWidth: .infinity, minHeight: 44)
@@ -1925,10 +2109,10 @@ struct UnavailableFeatureSheetView: View {
             }
             .padding(.vertical, 24)
             .linkpointScreenSurface()
-            .navigationTitle("Not Available Yet")
+            .navigationTitle(AppLocalization.string(.shellNotAvailableYet, locale: locale))
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button(AppLocalization.string(.commonDone, locale: locale)) { dismiss() }
                 }
             }
         }
@@ -1959,16 +2143,19 @@ struct AssetBlacklistManagerView: View {
         NavigationStack {
             List {
                 Section {
-                    Picker("Scope", selection: $scope) {
-                        Text(LocalizedStringKey("blacklist.filter.all")).tag(AssetBlacklistScope.all)
-                        Text(LocalizedStringKey("blacklist.filter.temporary")).tag(AssetBlacklistScope.temporary)
-                        Text(LocalizedStringKey("blacklist.filter.permanent")).tag(AssetBlacklistScope.permanent)
+                    Picker(AppLocalization.string(.shellBlacklistScope, locale: locale), selection: $scope) {
+                        Text(AppLocalization.string(.commonAll, locale: locale)).tag(AssetBlacklistScope.all)
+                        Text(AppLocalization.string(.shellBlacklistTemporary, locale: locale)).tag(AssetBlacklistScope.temporary)
+                        Text(AppLocalization.string(.shellBlacklistPermanent, locale: locale)).tag(AssetBlacklistScope.permanent)
                     }
                     .pickerStyle(.segmented)
 
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
-                            typeFilterChip(title: "All Types", type: nil)
+                            typeFilterChip(
+                                title: AppLocalization.string(.shellBlacklistAllTypes, locale: locale),
+                                type: nil
+                            )
                             ForEach(AssetBlacklistType.allCases, id: \.self) { type in
                                 typeFilterChip(title: type.label, type: type)
                             }
@@ -1980,9 +2167,11 @@ struct AssetBlacklistManagerView: View {
                 Section {
                     if filteredRows.isEmpty {
                         ContentUnavailableView(
-                            "No Derendered Assets",
+                            AppLocalization.string(.shellBlacklistEmptyTitle, locale: locale),
                             systemImage: "eye.slash",
-                            description: Text(LocalizedStringKey("blacklist.empty_description"))
+                            description: Text(
+                                AppLocalization.string(.shellBlacklistEmptyDescription, locale: locale)
+                            )
                         )
                     } else {
                         ForEach(filteredRows, id: \.entry.id) { row in
@@ -1993,7 +2182,12 @@ struct AssetBlacklistManagerView: View {
                                         .lineLimit(1)
                                     HStack(spacing: 6) {
                                         Text(row.entry.type.label)
-                                        Text(row.isPermanent ? "Permanent" : "Temporary")
+                                        Text(
+                                            AppLocalization.string(
+                                                row.isPermanent ? .shellBlacklistPermanent : .shellBlacklistTemporary,
+                                                locale: locale
+                                            )
+                                        )
                                         if !row.entry.regionName.isEmpty {
                                             Text(row.entry.regionName)
                                         }
@@ -2003,7 +2197,7 @@ struct AssetBlacklistManagerView: View {
                                     .lineLimit(1)
                                 }
                                 Spacer(minLength: 8)
-                                Button("Restore") {
+                                Button(AppLocalization.string(.shellBlacklistRestore, locale: locale)) {
                                     _ = session.restoreBlacklistedAsset(id: row.entry.id)
                                 }
                                 .buttonStyle(.bordered)
@@ -2013,20 +2207,29 @@ struct AssetBlacklistManagerView: View {
                         }
                     }
                 } header: {
-                    Text(AppLocalization.string("blacklist.section.derendered_count", locale: locale, placeholders: ["count": "\(filteredRows.count)"]))
+                    Text(
+                        AppLocalization.string(
+                            .shellBlacklistDerenderedCount,
+                            locale: locale,
+                            placeholders: ["count": "\(filteredRows.count)"]
+                        )
+                    )
                 }
 
                 Section {
-                    NavigationLink("Chat & Content Omnifilter") {
+                    NavigationLink(AppLocalization.string(.shellBlacklistOmnifilter, locale: locale)) {
                         OmnifilterSettingsView()
                     }
                 }
             }
-            .searchable(text: $searchQuery, prompt: "Filter by name, UUID, or region")
-            .navigationTitle("Asset Blacklist")
+            .searchable(
+                text: $searchQuery,
+                prompt: AppLocalization.string(.shellBlacklistSearchPrompt, locale: locale)
+            )
+            .navigationTitle(AppLocalization.string(.shellBlacklistTitle, locale: locale))
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Clear Temporary") {
+                    Button(AppLocalization.string(.shellBlacklistClearTemporary, locale: locale)) {
                         _ = session.clearTemporaryBlacklist()
                     }
                     .disabled(session.assetBlacklistSnapshot.temporaryEntries.isEmpty)

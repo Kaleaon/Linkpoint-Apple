@@ -18,6 +18,7 @@ struct OutfitsView: View {
 }
 
 private struct OutfitsContentView: View {
+    @Environment(\.locale) private var locale
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @ObservedObject var controller: WearablesController
     @Environment(\.dismiss) private var dismiss
@@ -83,7 +84,7 @@ private struct OutfitsContentView: View {
                             Text(notice)
                                 .linkpointFont(.footnote)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                            Button(L10n.Common.dismiss.key) {
+                            Button(AppLocalization.string(.commonDismiss, locale: locale)) {
                                 controller.clearNotice()
                             }
                             .buttonStyle(.bordered)
@@ -96,7 +97,7 @@ private struct OutfitsContentView: View {
 
                 Section {
                     if wornEntries.isEmpty {
-                        Text(AppLocalization.string("outfits.empty.worn", locale: locale))
+                        Text(AppLocalization.string(.outfitsEmptyWearables, locale: locale))
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                             .frame(minHeight: 44)
@@ -120,7 +121,7 @@ private struct OutfitsContentView: View {
                 } header: {
                     Text(
                         AppLocalization.string(
-                            "outfits.section.currently_worn",
+                            .outfitsSectionCurrentlyWornCount,
                             locale: locale,
                             placeholders: ["count": "\(totalWorn)"]
                         )
@@ -129,13 +130,13 @@ private struct OutfitsContentView: View {
 
                 Section(
                     AppLocalization.string(
-                        "outfits.section.attachments",
+                        .outfitsSectionAttachmentsCount,
                         locale: locale,
                         placeholders: ["count": "\(attachments.count)"]
                     )
                 ) {
                     if attachments.isEmpty {
-                        Text(AppLocalization.string("outfits.empty.attachments", locale: locale))
+                        Text(AppLocalization.string(.outfitsEmptyAttachments, locale: locale))
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                             .frame(minHeight: 44)
@@ -157,13 +158,13 @@ private struct OutfitsContentView: View {
 
                 Section(
                     AppLocalization.string(
-                        "outfits.section.my_outfits",
+                        .outfitsSectionMyOutfitsCount,
                         locale: locale,
                         placeholders: ["count": "\(outfits.count)"]
                     )
                 ) {
                     if outfits.isEmpty {
-                        Text(AppLocalization.string("outfits.empty.my_outfits", locale: locale))
+                        Text(AppLocalization.string(.outfitsEmptyMyOutfits, locale: locale))
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                             .frame(minHeight: 44)
@@ -188,7 +189,7 @@ private struct OutfitsContentView: View {
                                     deletingOutfitFolder = folder
                                 } label: {
                                     Label(
-                                        AppLocalization.string("settings_outfits_appearance_delete_2", locale: locale),
+                                        AppLocalization.string(.shellCommonDelete, locale: locale),
                                         systemImage: "trash"
                                     )
                                 }
@@ -197,7 +198,7 @@ private struct OutfitsContentView: View {
                                     renamingOutfitFolder = folder
                                 } label: {
                                     Label(
-                                        AppLocalization.string("settings_outfit_bom_dialogs_rename", locale: locale),
+                                        AppLocalization.string(.shellInventoryRename, locale: locale),
                                         systemImage: "pencil"
                                     )
                                 }
@@ -209,7 +210,7 @@ private struct OutfitsContentView: View {
                                     renamingOutfitFolder = folder
                                 } label: {
                                     Label(
-                                        AppLocalization.string("settings_outfit_bom_dialogs_rename_outfit", locale: locale),
+                                        AppLocalization.string(.outfitsActionRenameOutfit, locale: locale),
                                         systemImage: "pencil"
                                     )
                                 }
@@ -217,7 +218,7 @@ private struct OutfitsContentView: View {
                                     deletingOutfitFolder = folder
                                 } label: {
                                     Label(
-                                        AppLocalization.string("outfits.action.delete_outfit", locale: locale),
+                                        AppLocalization.string(.outfitsActionDeleteOutfit, locale: locale),
                                         systemImage: "trash"
                                     )
                                 }
@@ -227,7 +228,7 @@ private struct OutfitsContentView: View {
                     }
                 }
 
-                Section(AppLocalization.string("settings_outfits_appearance_body_shape", locale: locale)) {
+                Section(AppLocalization.string(.outfitsSectionBodyShape, locale: locale)) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(BodyShapeEditorPolicy.shapeCategories.joined(separator: " · "))
                             .linkpointFont(.caption)
@@ -244,7 +245,7 @@ private struct OutfitsContentView: View {
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
-            .navigationTitle(AppLocalization.string("settings_outfits_appearance_outfits", locale: locale))
+            .navigationTitle(AppLocalization.string(.screenOutfits, locale: locale))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -256,7 +257,7 @@ private struct OutfitsContentView: View {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if controller.isBusy {
                         ProgressView()
-                            .linkpointLoadingStatus("Updating outfit")
+                            .linkpointLoadingStatus(AppLocalization.string(.outfitsUpdatingA11y, locale: locale))
                     }
                     Button {
                         Task { _ = await commerceInventoryStore.requestManualRebake() }
@@ -278,17 +279,20 @@ private struct OutfitsContentView: View {
                         Image(systemName: "arrow.clockwise")
                             .frame(minWidth: 44, minHeight: 44)
                     }
-                    .accessibilityLabel("Refresh Outfits")
+                    .accessibilityLabel(AppLocalization.string(.outfitsRefreshA11y, locale: locale))
                     .accessibilityIdentifier("outfits_refresh_button")
 
                     Button {
                         newOutfitName = ""
                         showingSaveOutfitAlert = true
                     } label: {
-                        Label("Save", systemImage: "square.and.arrow.down")
-                            .frame(minHeight: 44)
+                        Label(
+                            AppLocalization.string(.commonSave, locale: locale),
+                            systemImage: "square.and.arrow.down"
+                        )
+                        .frame(minHeight: 44)
                     }
-                    .accessibilityLabel("Save Current Outfit")
+                    .accessibilityLabel(AppLocalization.string(.outfitsSaveCurrentA11y, locale: locale))
                     .accessibilityIdentifier("outfits_save_button")
                 }
             }
@@ -334,11 +338,11 @@ private struct OutfitsContentView: View {
                     .environment(commerceInventoryStore)
             }
             .alert(
-                AppLocalization.string("settings_outfit_bom_dialogs_save_current_outfit", locale: locale),
+                AppLocalization.string(.outfitsSaveCurrentA11y, locale: locale),
                 isPresented: $showingSaveOutfitAlert
             ) {
                 TextField(
-                    AppLocalization.string("settings_outfit_bom_dialogs_outfit_name", locale: locale),
+                    AppLocalization.string(.outfitsFieldOutfitName, locale: locale),
                     text: $newOutfitName
                 )
                 Button(AppLocalization.string(.commonSave, locale: locale)) {
@@ -346,22 +350,22 @@ private struct OutfitsContentView: View {
                     Task { _ = await controller.saveCurrentOutfit(named: name) }
                 }
                 .disabled(newOutfitName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                Button(L10n.Common.cancel.key, role: .cancel) {}
+                Button(AppLocalization.string(.commonCancel, locale: locale), role: .cancel) {}
             } message: {
-                Text(AppLocalization.string("outfits.save.message", locale: locale))
+                Text(AppLocalization.string(.outfitsSaveMessage, locale: locale))
             }
             .alert(
-                AppLocalization.string("settings_outfit_bom_dialogs_rename_outfit", locale: locale),
+                AppLocalization.string(.outfitsActionRenameOutfit, locale: locale),
                 isPresented: Binding(
                     get: { renamingOutfitFolder != nil },
                     set: { if !$0 { renamingOutfitFolder = nil } }
                 )
             ) {
                 TextField(
-                    AppLocalization.string("settings_outfit_bom_dialogs_outfit_name", locale: locale),
+                    AppLocalization.string(.outfitsFieldOutfitName, locale: locale),
                     text: $renameOutfitText
                 )
-                Button(AppLocalization.string("settings_outfit_bom_dialogs_rename", locale: locale)) {
+                Button(AppLocalization.string(.shellInventoryRename, locale: locale)) {
                     guard let folder = renamingOutfitFolder else { return }
                     let trimmed = renameOutfitText.trimmingCharacters(in: .whitespacesAndNewlines)
                     renamingOutfitFolder = nil
@@ -376,12 +380,14 @@ private struct OutfitsContentView: View {
                     }
                 }
                 .disabled(renameOutfitText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                Button(L10n.Common.cancel.key, role: .cancel) { renamingOutfitFolder = nil }
+                Button(AppLocalization.string(.commonCancel, locale: locale), role: .cancel) {
+                    renamingOutfitFolder = nil
+                }
             } message: {
                 if let folder = renamingOutfitFolder {
                     Text(
                         AppLocalization.string(
-                            "outfits.rename.message",
+                            .outfitsRenameMessage,
                             locale: locale,
                             placeholders: ["name": folder.name]
                         )
@@ -389,7 +395,7 @@ private struct OutfitsContentView: View {
                 }
             }
             .confirmationDialog(
-                AppLocalization.string("outfits.action.delete_outfit", locale: locale),
+                AppLocalization.string(.outfitsActionDeleteOutfit, locale: locale),
                 isPresented: Binding(
                     get: { deletingOutfitFolder != nil },
                     set: { if !$0 { deletingOutfitFolder = nil } }
@@ -397,7 +403,7 @@ private struct OutfitsContentView: View {
                 titleVisibility: .visible
             ) {
                 if let folder = deletingOutfitFolder {
-                    Button(AppLocalization.string("social_info_move_to_trash", locale: locale)) {
+                    Button(AppLocalization.string(.shellInventoryMoveToTrash, locale: locale)) {
                         deletingOutfitFolder = nil
                         commerceInventoryStore.trashInventoryFolder(folderId: folder.id) { error in
                             if let error {
@@ -408,7 +414,10 @@ private struct OutfitsContentView: View {
                             }
                         }
                     }
-                    Button(AppLocalization.string("social_info_delete_permanently_2", locale: locale), role: .destructive) {
+                    Button(
+                        AppLocalization.string(.shellInventoryDeletePermanently, locale: locale),
+                        role: .destructive
+                    ) {
                         deletingOutfitFolder = nil
                         commerceInventoryStore.removeInventoryFolder(folderId: folder.id) { error in
                             if let error {
@@ -420,12 +429,14 @@ private struct OutfitsContentView: View {
                         }
                     }
                 }
-                Button(L10n.Common.cancel.key, role: .cancel) { deletingOutfitFolder = nil }
+                Button(AppLocalization.string(.commonCancel, locale: locale), role: .cancel) {
+                    deletingOutfitFolder = nil
+                }
             } message: {
                 if let folder = deletingOutfitFolder {
                     Text(
                         AppLocalization.string(
-                            "outfits.delete.message",
+                            .outfitsDeleteMessage,
                             locale: locale,
                             placeholders: ["name": folder.name]
                         )
@@ -486,7 +497,7 @@ private struct WornWearableRow: View {
                         .fontWeight(.semibold)
                         .foregroundStyle(Color.secondary)
                     if isMandatory {
-                        Text(AppLocalization.string("outfits.badge.required", locale: locale))
+                        Text(AppLocalization.string(.commonRequired, locale: locale))
                             .linkpointFont(.caption2)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
@@ -497,7 +508,7 @@ private struct WornWearableRow: View {
                                 )
                             )
                     } else if entry.slot.isBomLayer {
-                        Text(AppLocalization.string("outfits.badge.bom", locale: locale))
+                        Text(AppLocalization.string(.outfitsBadgeBom, locale: locale))
                             .linkpointFont(.caption2)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
@@ -509,11 +520,11 @@ private struct WornWearableRow: View {
                     .lineLimit(1)
                 Text(
                     isMandatory
-                        ? AppLocalization.string("social_info_required_body_part_cannot_be", locale: locale)
+                        ? AppLocalization.string(.outfitsWearableMandatoryHint, locale: locale)
                         : AppLocalization.string(
-                            "outfits.row.remove_from_slot",
+                            .outfitsWearableRemoveFromSlot,
                             locale: locale,
-                            placeholders: ["slot": entry.slot.label]
+                            placeholders: ["name": entry.slot.label]
                         )
                 )
                 .linkpointFont(.caption2)
@@ -529,19 +540,19 @@ private struct WornWearableRow: View {
                 Button {
                     onEditShape()
                 } label: {
-                    Text(AppLocalization.string("social_info_edit", locale: locale))
+                    Text(AppLocalization.string(.shellCommonEdit, locale: locale))
                         .linkpointFont(.subheadline)
                         .frame(minWidth: 44, minHeight: 44)
                         .padding(.horizontal, 8)
                 }
                 .buttonStyle(.borderedProminent)
-                .accessibilityLabel(AppLocalization.string("outfits.a11y.edit_shape", locale: locale))
+                .accessibilityLabel(AppLocalization.string(.outfitsActionEditShapeA11y, locale: locale))
                 .accessibilityIdentifier("outfits_edit_shape_slot_\(entry.slot.code)")
             } else {
                 Button {
                     onTakeOff()
                 } label: {
-                    Text(AppLocalization.string("social_info_take_off", locale: locale))
+                    Text(AppLocalization.string(.inventoryActionTakeOff, locale: locale))
                         .linkpointFont(.subheadline)
                         .frame(minWidth: 44, minHeight: 44)
                         .padding(.horizontal, 8)
@@ -553,7 +564,13 @@ private struct WornWearableRow: View {
                         ? AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
                         : 1.0
                 )
-                .accessibilityLabel("Take off \(entry.slot.label)")
+                .accessibilityLabel(
+                    AppLocalization.string(
+                        .outfitsActionTakeOffSlotA11y,
+                        locale: locale,
+                        placeholders: ["name": entry.slot.label]
+                    )
+                )
                 .accessibilityIdentifier("outfits_take_off_slot_\(entry.slot.code)")
             }
         }
@@ -574,7 +591,7 @@ private struct WornAttachmentRow: View {
                 Text(WearableResolutionPolicy.isBlank(resolvedName) ? item.name : resolvedName)
                     .linkpointFont(.body)
                     .lineLimit(1)
-                Text(AppLocalization.string("settings_outfits_appearance_attachment", locale: locale))
+                Text(AppLocalization.string(.outfitsLabelAttachment, locale: locale))
                     .linkpointFont(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -583,7 +600,7 @@ private struct WornAttachmentRow: View {
             Button {
                 onDetach()
             } label: {
-                Text(AppLocalization.string("outfits.action.detach", locale: locale))
+                Text(AppLocalization.string(.inventoryActionDetach, locale: locale))
                     .linkpointFont(.subheadline)
                     .frame(minWidth: 44, minHeight: 44)
                     .padding(.horizontal, 8)
@@ -601,6 +618,7 @@ private struct WornAttachmentRow: View {
 }
 
 private struct OutfitActionSheetView: View {
+    @Environment(\.locale) private var locale
     let folder: InventoryFolderInfo
     let livePacketsAvailable: Bool
     let folderGateSummary: String?
@@ -630,7 +648,7 @@ private struct OutfitActionSheetView: View {
                         Label {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(OutfitActionPolicy.FolderWearMode.replace.rawValue)
-                                Text(AppLocalization.string("outfits.sheet.replace_detail", locale: locale))
+                                Text(AppLocalization.string(.outfitsReplaceDescription, locale: locale))
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -652,7 +670,7 @@ private struct OutfitActionSheetView: View {
                         Label {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(OutfitActionPolicy.FolderWearMode.add.rawValue)
-                                Text(AppLocalization.string("outfits.sheet.add_detail", locale: locale))
+                                Text(AppLocalization.string(.outfitsWearDescription, locale: locale))
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -669,12 +687,12 @@ private struct OutfitActionSheetView: View {
                     .accessibilityIdentifier("outfits_sheet_add")
                 }
 
-                Section(AppLocalization.string("outfits.sheet.manage_folder", locale: locale)) {
+                Section(AppLocalization.string(.outfitsSectionManageFolder, locale: locale)) {
                     Button {
                         onRename()
                     } label: {
                         Label(
-                            AppLocalization.string("settings_outfit_bom_dialogs_rename_outfit", locale: locale),
+                            AppLocalization.string(.outfitsActionRenameOutfit, locale: locale),
                             systemImage: "pencil"
                         )
                         .frame(minHeight: 44)
@@ -685,7 +703,7 @@ private struct OutfitActionSheetView: View {
                         onDelete()
                     } label: {
                         Label(
-                            AppLocalization.string("outfits.action.delete_outfit", locale: locale),
+                            AppLocalization.string(.outfitsActionDeleteOutfit, locale: locale),
                             systemImage: "trash"
                         )
                         .frame(minHeight: 44)
@@ -699,7 +717,7 @@ private struct OutfitActionSheetView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.cancel.key) { dismiss() }
+                    Button(AppLocalization.string(.commonCancel, locale: locale)) { dismiss() }
                         .frame(minWidth: 44, minHeight: 44)
                 }
             }

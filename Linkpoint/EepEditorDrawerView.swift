@@ -453,7 +453,9 @@ struct EepEditorDrawerView: View {
                     )
                     .textFieldStyle(.roundedBorder)
                     .linkpointFont(.body)
+                    .focusEffectDisabled()
                     .focused($isAssetNameFocused)
+                    .linkpointFocusRing(isFocused: isAssetNameFocused)
                 }
 
                 Button {

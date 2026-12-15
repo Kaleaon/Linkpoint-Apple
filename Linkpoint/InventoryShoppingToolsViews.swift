@@ -141,6 +141,7 @@ struct InventoryTexturePreviewView: View {
                 .frame(height: 260)
                 .linkpointCardSurface(cornerRadius: 12)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
+                .linkpointFocusableSurface(shape: RoundedRectangle(cornerRadius: 12))
                 .gesture(
                     MagnificationGesture()
                         .updating($magnify) { value, state, _ in state = value }

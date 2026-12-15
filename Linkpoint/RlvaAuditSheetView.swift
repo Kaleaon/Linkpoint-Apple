@@ -2,7 +2,7 @@
 // `CommerceInventoryStore.rlvaRestrictions` and `WorldViewportActionCoordinator`,
 // presented from `WorldToolsMenu`.
 
-#if canImport(UIKit)
+#if canImport(SwiftUI)
     import SwiftUI
 
     /// Displays the live RLVa enabled state, capability gates, and active

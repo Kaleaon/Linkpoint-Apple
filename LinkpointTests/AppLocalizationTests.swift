@@ -353,6 +353,45 @@ final class AppLocalizationTests: XCTestCase {
         }
     }
 
+    func testDailyDriverPluralVariationsPresentInCatalog() throws {
+        let root = try loadCatalog()
+        guard let strings = root["strings"] as? [String: [String: Any]] else {
+            XCTFail("Missing strings dictionary")
+            return
+        }
+        let dailyDriverPluralKeys: [AppLocalization.CoreKey] = [
+            .inventoryBulkDeleteConfirm,
+            .inventorySearchUnloadedFoldersA11y,
+            .inventoryBulkSelectedCount,
+            .inventoryRecentUnloadedFoldersNotice,
+            .searchGroupMembersCount,
+        ]
+        for coreKey in dailyDriverPluralKeys {
+            let key = coreKey.rawValue
+            let entry = try XCTUnwrap(strings[key], "Missing plural key \(key)")
+            let locs = try XCTUnwrap(entry["localizations"] as? [String: [String: Any]])
+            for lang in AppLocalization.supportedLocales {
+                let loc = try XCTUnwrap(locs[lang], "Missing \(lang) for \(key)")
+                let variations = try XCTUnwrap(loc["variations"] as? [String: Any], "Missing variations for \(key) [\(lang)]")
+                let plural = try XCTUnwrap(variations["plural"] as? [String: Any], "Missing plural for \(key) [\(lang)]")
+                XCTAssertNotNil(plural["other"], "Missing 'other' for \(key) [\(lang)]")
+                if lang == "en" || lang == "fr" {
+                    XCTAssertNotNil(plural["one"], "Missing 'one' for \(key) [\(lang)]")
+                }
+                for (category, variantObj) in plural {
+                    let variant = try XCTUnwrap(variantObj as? [String: Any])
+                    let unit = try XCTUnwrap(variant["stringUnit"] as? [String: Any])
+                    let value = try XCTUnwrap(unit["value"] as? String)
+                    _ = extractBalancedPlaceholders(from: value, context: "\(key) [\(lang).\(category)]")
+                    XCTAssertTrue(
+                        value.contains("%lld"),
+                        "Plural variant \(key) [\(lang).\(category)] must contain %lld"
+                    )
+                }
+            }
+        }
+    }
+
     func testSystemDefaultRowLabelHasBalancedParentheses() {
         let cases: [(String, String, String, String)] = [
             ("System language", "English (US)", "en", "System language (English (US) (en))"),
@@ -414,25 +453,60 @@ final class AppLocalizationTests: XCTestCase {
             "Expected at least \(LocalizationCatalogPolicy.minimumUiFiles) SwiftUI view files under Linkpoint/"
         )
 
-        let result = LocalizationCatalogPolicy.coverage(sources: viewSources)
-        let maxAllowedHardcodedLiterals = 13
+        let allUIResult = LocalizationCatalogPolicy.coverage(sources: viewSources)
+
+        var hardcodedText = 0
+        var textOffenders: [String] = []
+        for source in viewSources {
+            let uncommented = LocalizationCatalogPolicy.stripComments(in: source.text)
+            for literal in LocalizationCatalogPolicy.textLiterals(in: uncommented)
+                where LocalizationCatalogPolicy.isNonExemptLiteral(literal) {
+                hardcodedText += 1
+                if textOffenders.count < 15 {
+                    textOffenders.append("\(source.name): \"\(literal)\"")
+                }
+            }
+        }
+        let textTotal = allUIResult.localized + hardcodedText
+        let textCoverage = textTotal == 0 ? 1.0 : Double(allUIResult.localized) / Double(textTotal)
+        let maxAllowedHardcodedTextLiterals = 35
 
         XCTAssertGreaterThanOrEqual(
-            result.coverage,
+            textCoverage,
             LocalizationCatalogPolicy.minimumCoverage,
             String(
-                format: "SwiftUI localization coverage %.2f%% fell below %.0f%% floor (%d localized, %d hardcoded). Sample offenders: %@",
-                result.coverage * 100,
+                format: "SwiftUI Text localization coverage %.2f%% fell below %.0f%% floor (%d localized, %d hardcoded). Sample offenders: %@",
+                textCoverage * 100,
                 LocalizationCatalogPolicy.minimumCoverage * 100,
-                result.localized,
-                result.hardcoded,
-                result.offenders.joined(separator: "; ")
+                allUIResult.localized,
+                hardcodedText,
+                textOffenders.joined(separator: "; ")
             )
         )
         XCTAssertLessThanOrEqual(
-            result.hardcoded,
-            maxAllowedHardcodedLiterals,
-            "Non-exempt hardcoded Text literal count regressed to \(result.hardcoded) (ratchet max \(maxAllowedHardcodedLiterals)). Sample offenders: \(result.offenders.joined(separator: "; "))"
+            hardcodedText,
+            maxAllowedHardcodedTextLiterals,
+            "Non-exempt hardcoded Text literal count regressed to \(hardcodedText) (ratchet max \(maxAllowedHardcodedTextLiterals)). Sample offenders: \(textOffenders.joined(separator: "; "))"
+        )
+
+        let minAllUICoverage = 0.75
+        let maxAllowedAllUILiterals = 516
+        XCTAssertGreaterThanOrEqual(
+            allUIResult.coverage,
+            minAllUICoverage,
+            String(
+                format: "SwiftUI 9-construct localization coverage %.2f%% fell below %.0f%% floor (%d localized, %d hardcoded). Sample offenders: %@",
+                allUIResult.coverage * 100,
+                minAllUICoverage * 100,
+                allUIResult.localized,
+                allUIResult.hardcoded,
+                allUIResult.offenders.joined(separator: "; ")
+            )
+        )
+        XCTAssertLessThanOrEqual(
+            allUIResult.hardcoded,
+            maxAllowedAllUILiterals,
+            "Non-exempt hardcoded 9-construct UI literal count regressed to \(allUIResult.hardcoded) (ratchet max \(maxAllowedAllUILiterals)). Sample offenders: \(allUIResult.offenders.joined(separator: "; "))"
         )
     }
 

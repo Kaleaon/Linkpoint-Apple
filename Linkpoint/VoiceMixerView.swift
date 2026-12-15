@@ -21,6 +21,7 @@ struct VoiceMixerView: View {
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     @Environment(\.linkpointHighContrast) private var highContrast
@@ -50,10 +51,10 @@ struct VoiceMixerView: View {
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
-            .navigationTitle("Voice Mixer")
+            .navigationTitle(AppLocalization.string(.voiceMixerTitle, locale: locale))
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button(AppLocalization.string(.commonDone, locale: locale)) { dismiss() }
                 }
             }
             .sheet(isPresented: $showingSoundSettings) {
@@ -71,7 +72,7 @@ struct VoiceMixerView: View {
     @ViewBuilder
     private var incomingCallSection: some View {
         if let incoming = voiceStore.ringingIncomingCall {
-            Section("Incoming call") {
+            Section(AppLocalization.string(.voiceSectionIncomingCall, locale: locale)) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 10) {
                         Image(systemName: "phone.arrow.down.left.fill")
@@ -91,7 +92,7 @@ struct VoiceMixerView: View {
                         Button {
                             voiceStore.acceptIncomingVoiceCall(callId: incoming.callId)
                         } label: {
-                            Label("Accept", systemImage: "phone.fill")
+                            Label(AppLocalization.string(.voiceActionAccept, locale: locale), systemImage: "phone.fill")
                                 .frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .buttonStyle(.borderedProminent)
@@ -101,8 +102,11 @@ struct VoiceMixerView: View {
                         Button(role: .destructive) {
                             voiceStore.rejectIncomingVoiceCall(callId: incoming.callId)
                         } label: {
-                            Label("Reject", systemImage: "phone.down.fill")
-                                .frame(maxWidth: .infinity, minHeight: 44)
+                            Label(
+                                AppLocalization.string(.voiceActionReject, locale: locale),
+                                systemImage: "phone.down.fill"
+                            )
+                            .frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .buttonStyle(.bordered)
                         .accessibilityIdentifier("voice_mixer_reject_call_button")
@@ -123,7 +127,7 @@ struct VoiceMixerView: View {
                 HStack(alignment: .top) {
                     AccessibleStatusBanner(notice, role: .warning, font: .callout)
                     Spacer()
-                    Button("Dismiss") {
+                    Button(AppLocalization.string(.commonDismiss, locale: locale)) {
                         voiceStore.dismissSelfModeratorMuteNotice()
                     }
                     .buttonStyle(.bordered)
@@ -137,17 +141,19 @@ struct VoiceMixerView: View {
     @ViewBuilder
     private var voiceChannelSection: some View {
         // Voice channel connection & reactive mute controls.
-        Section("Voice channel") {
+        Section(AppLocalization.string(.voiceSectionChannel, locale: locale)) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Label(
-                        voiceStore.voiceConnected ? voiceStore.voiceChannelLabel : "Not connected",
+                        voiceStore.voiceConnected
+                            ? voiceStore.voiceChannelLabel
+                            : AppLocalization.string(.voiceStatusNotConnected, locale: locale),
                         systemImage: voiceStore.voiceConnected ? "waveform.circle.fill" : "waveform.circle"
                     )
                     .linkpointFont(.headline)
                     Spacer()
                     if voiceStore.voiceListenOnly {
-                        Text(LocalizedStringKey("voice.mixer.listen_only"))
+                        Text(AppLocalization.string(.voiceBadgeListenOnly, locale: locale))
                             .linkpointFont(.caption, weight: .semibold)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
@@ -172,7 +178,10 @@ struct VoiceMixerView: View {
                         voiceStore.leaveVoice(userInitiated: true)
                     } label: {
                         Label(
-                            voiceStore.voiceConnecting ? "Cancel join" : "Leave voice",
+                            AppLocalization.string(
+                                voiceStore.voiceConnecting ? .voiceActionCancelJoin : .voiceActionLeave,
+                                locale: locale
+                            ),
                             systemImage: "phone.down.fill"
                         )
                         .frame(maxWidth: .infinity)
@@ -184,7 +193,7 @@ struct VoiceMixerView: View {
                     Button {
                         voiceStore.joinSpatialVoice()
                     } label: {
-                        Label("Join spatial voice", systemImage: "mic.fill")
+                        Label(AppLocalization.string(.voiceActionJoinSpatial, locale: locale), systemImage: "mic.fill")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
@@ -200,12 +209,20 @@ struct VoiceMixerView: View {
             } label: {
                 HStack {
                     Label(
-                        voiceStore.microphoneMuted ? "Microphone muted" : "Microphone live",
+                        AppLocalization.string(
+                            voiceStore.microphoneMuted ? .voiceMicMuted : .voiceMicLive,
+                            locale: locale
+                        ),
                         systemImage: voiceStore.microphoneMuted ? "mic.slash.fill" : "mic.fill"
                     )
                     Spacer()
-                    Text(voiceStore.microphoneMuted ? "Unmute" : "Mute")
-                        .linkpointFont(.subheadline, weight: .semibold)
+                    Text(
+                        AppLocalization.string(
+                            voiceStore.microphoneMuted ? .voiceActionUnmute : .voiceActionMute,
+                            locale: locale
+                        )
+                    )
+                    .linkpointFont(.subheadline, weight: .semibold)
                 }
                 .frame(minHeight: 44)
             }
@@ -219,12 +236,12 @@ struct VoiceMixerView: View {
             if voiceStore.voiceMicrophonePermissionDenied {
                 HStack {
                     AccessibleStatusBanner(
-                        AppLocalization.string("voice.mixer.mic_denied_note", locale: locale),
+                        AppLocalization.string(.voicePermissionDeniedNotice, locale: locale),
                         role: .warning,
                         font: .footnote
                     )
                     Spacer()
-                    Button("Settings") {
+                    Button(AppLocalization.string(.screenSettings, locale: locale)) {
                         PlatformBridge.openAppSettings()
                     }
                     .buttonStyle(.bordered)
@@ -252,7 +269,7 @@ struct VoiceMixerView: View {
     private var residentCallSection: some View {
         let residents = callableResidents
         if !residents.isEmpty {
-            Section("1-on-1 calls") {
+            Section(AppLocalization.string(.voiceSectionOneOnOneCalls, locale: locale)) {
                 ForEach(residents, id: \.id) { resident in
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
@@ -267,13 +284,19 @@ struct VoiceMixerView: View {
                         Button {
                             voiceStore.callResident(agentId: resident.id, residentName: resident.name)
                         } label: {
-                            Label("Call", systemImage: "phone.fill")
+                            Label(AppLocalization.string(.voiceActionCall, locale: locale), systemImage: "phone.fill")
                                 .frame(minWidth: 44, minHeight: 44)
                         }
                         .buttonStyle(.bordered)
                         .disabled(voiceStore.voiceConnecting || !voiceStore.voiceAvailability.permitsJoin)
                         .accessibilityIdentifier("voice_mixer_call_resident_\(resident.id.uuidString)")
-                        .accessibilityLabel("Call \(resident.name)")
+                        .accessibilityLabel(
+                            AppLocalization.string(
+                                .friendsActionCallA11y,
+                                locale: locale,
+                                placeholders: ["name": resident.name]
+                            )
+                        )
                     }
                 }
             }
@@ -284,13 +307,13 @@ struct VoiceMixerView: View {
     private var groupVoiceSection: some View {
         // Group voice join (multi-agent channels)
         if !socialChatStore.groupMemberships.isEmpty {
-            Section("Group voice") {
+            Section(AppLocalization.string(.voiceSectionGroup, locale: locale)) {
                 ForEach(socialChatStore.groupMemberships) { group in
                     HStack {
                         Text(group.name)
                             .linkpointFont(.body)
                         Spacer()
-                        Button("Join") {
+                        Button(AppLocalization.string(.shellGroupsJoin, locale: locale)) {
                             voiceStore.joinGroupVoice(groupId: group.id.uuidString, groupName: group.name)
                         }
                         .buttonStyle(.bordered)
@@ -308,12 +331,13 @@ struct VoiceMixerView: View {
     private var nearbySpeakersSection: some View {
         // Nearby speakers with speaking meters, per-speaker gain sliders,
         // personal mute buttons, and separated moderator context menu.
-        Section("Nearby speakers") {
+        Section(AppLocalization.string(.voiceSectionNearbySpeakers, locale: locale)) {
             if voiceStore.voiceParticipants.isEmpty {
                 Text(
-                    voiceStore.voiceConnected
-                        ? "No other speakers in voice range right now."
-                        : "Join spatial or group voice to see active speakers and adjust volumes."
+                    AppLocalization.string(
+                        voiceStore.voiceConnected ? .voiceEmptyNoSpeakers : .voiceEmptyJoinPrompt,
+                        locale: locale
+                    )
                 )
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
@@ -329,7 +353,7 @@ struct VoiceMixerView: View {
     private var moderationSection: some View {
         // Embedded moderation status line (D-VMM-7)
         if let moderationStatus = voiceStore.voiceModerationStatus {
-            Section("Moderation") {
+            Section(AppLocalization.string(.voiceSectionModeration, locale: locale)) {
                 AccessibleStatusBanner(moderationStatus, role: .status, font: .callout)
             }
         }
@@ -342,7 +366,10 @@ struct VoiceMixerView: View {
             Button {
                 showingSoundSettings = true
             } label: {
-                Label("All sound & audio settings", systemImage: "speaker.wave.2.fill")
+                Label(
+                    AppLocalization.string(.voiceActionAllSoundSettings, locale: locale),
+                    systemImage: "speaker.wave.2.fill"
+                )
             }
             .accessibilityIdentifier("voice_mixer_open_sound_settings")
         }
