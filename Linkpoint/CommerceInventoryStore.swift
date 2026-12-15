@@ -31,7 +31,7 @@ struct UnpackTimingConfig: Equatable {
 
 /// Typed errors thrown by `CommerceInventoryStore.giveInventoryItem(item:recipientId:)`.
 enum InventoryGiveError: LocalizedError, Equatable {
-    case denied(InventoryGiveDenyReason)
+    case denied(InventoryGiveDenial)
     case sendFailed
     case cancelled
 
@@ -581,7 +581,7 @@ final class CommerceInventoryStore {
                 guard let payObject = onPayObject else {
                     return .disconnected
                 }
-                let objectDescription = sanitized.isEmpty ? target.targetName : sanitized
+                let objectDescription = sanitized.isEmpty ? target.initialName : sanitized
                 payObject(target.targetId, validatedAmount, objectDescription)
             }
             let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
@@ -591,7 +591,7 @@ final class CommerceInventoryStore {
                 direction: .outgoing,
                 status: .sent,
                 targetId: target.targetId,
-                targetName: target.targetName,
+                targetName: target.initialName,
                 isResident: isResident,
                 ownerName: ownerName,
                 amount: validatedAmount,

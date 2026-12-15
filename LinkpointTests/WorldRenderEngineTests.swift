@@ -829,9 +829,9 @@ final class WorldRenderEngineTests: XCTestCase {
             scale: SIMD3<Float>(2, 2, 2)
         )
 
-        // 1. syncScene populates cached matrices and SceneCullOctreeIndex.
+        // 1. syncScene populates cached matrices and SceneStore.
         engine.syncScene(prims: [visiblePrim, behindPrim, farPrim], wornHuds: [])
-        XCTAssertEqual(engine.sceneCullIndex.size, 3)
+        XCTAssertEqual(engine.sceneCullIndex.objectCount, 3)
         XCTAssertEqual(engine.cachedPrimModelMatrices.count, 3)
 
         let expectedVisibleMat = WorldCameraMath.modelMatrix(
@@ -871,7 +871,7 @@ final class WorldRenderEngineTests: XCTestCase {
             prims: [movedPrim]
         )
         engine.syncLiveScene(liveSnapshot)
-        XCTAssertEqual(engine.sceneCullIndex.size, 1)
+        XCTAssertEqual(engine.sceneCullIndex.objectCount, 1)
         XCTAssertNil(engine.cachedPrimModelMatrices[1001])
         XCTAssertNotNil(engine.cachedPrimModelMatrices[2001])
         XCTAssertNotNil(engine.sceneCullIndex.object(localId: 2001))
