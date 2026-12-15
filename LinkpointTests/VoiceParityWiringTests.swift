@@ -69,21 +69,21 @@ final class VoiceParityWiringTests: XCTestCase {
     func testVoiceStoreReconnectShellSurfaceAndActionDelegation() {
         let store = VoiceStore()
         XCTAssertEqual(store.reconnectShellSurface.touchTargetPt, 48)
-        XCTAssertFalse(store.reconnectShellSurface.enabled)
-        XCTAssertTrue(store.reconnectShellSurface.announceOncePerEpisode)
+        XCTAssertFalse(store.reconnectShellSurface.reconnectEnabled)
+        XCTAssertFalse(store.reconnectShellSurface.announceOncePerEpisode)
 
         store.updateVoiceSessionState(.connected)
-        XCTAssertTrue(store.reconnectShellSurface.enabled)
+        XCTAssertTrue(store.reconnectShellSurface.reconnectEnabled)
 
         store.applyIceRestartInFlight(true)
-        XCTAssertFalse(store.reconnectShellSurface.enabled)
+        XCTAssertFalse(store.reconnectShellSurface.reconnectEnabled)
 
         store.applyIceRestartInFlight(false)
         store.applyVoiceScenePhase(.background)
-        XCTAssertFalse(store.reconnectShellSurface.enabled)
+        XCTAssertFalse(store.reconnectShellSurface.reconnectEnabled)
 
         store.applyVoiceScenePhase(.active)
-        XCTAssertTrue(store.reconnectShellSurface.enabled)
+        XCTAssertTrue(store.reconnectShellSurface.reconnectEnabled)
 
         var reconnectTapped = false
         store.onReconnectVoice = {
