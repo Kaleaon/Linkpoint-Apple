@@ -61,6 +61,18 @@
       "kind": "zero-caller",
       "reason": "grid model buyCurrencyUrl + object-buy and payment sheets render inline Buy L$ shortfall offer and openURL/scenePhase return (cycle 587)"
     },
+    "Linkpoint/CanonicalCatalogOrderPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "disposition": "test-only-contract",
+      "kind": "zero-caller",
+      "reason": "Catalog tooling and XCTest enforce canonical UTF-8 key order with duplicate/empty rejection for Localizable.xcstrings through this policy (cycle 599)"
+    },
+    "Linkpoint/CheckedChipFlowErrorPolicy.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "disposition": "deferred-ui-wiring",
+      "kind": "zero-caller",
+      "reason": "Area-search/radar chip surfaces apply VoiceOver selected trait, radar header consumes flow plan, ScriptDialogView shows byte counter + inline over-limit error and gates Submit, localisation key in Localizable.xcstrings (cycle 600)"
+    },
     "Linkpoint/ConsumedSeedHandoverPolicy.swift": {
       "owner_wave": "wave-3-networking",
       "disposition": "deferred-base-export",
@@ -97,6 +109,12 @@
       "kind": "zero-caller",
       "reason": "base ViewerAsset settings fetch + LLSD parse dispatch, My Environments sheet and inventory settings actions consume EEP settings policy (cycle 564)"
     },
+    "Linkpoint/EffectsBudgetPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "disposition": "deferred-renderer-pass",
+      "kind": "zero-caller",
+      "reason": "World renderer wiring resolves one per-frame light/particle/weather budget from preset, tier, governor, Low Power, thermal and scenePhase through this policy (cycle 598)"
+    },
     "Linkpoint/EventQueueBackoffWatchdogPolicy.swift": {
       "owner_wave": "wave-3-networking",
       "disposition": "deferred-base-export",
@@ -115,12 +133,6 @@
       "kind": "zero-caller",
       "reason": "Filament Metal texture upload color grading pass"
     },
-    "Linkpoint/FocusRingPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "SwiftUI focus ring modifier adoption across interactive controls"
-    },
     "Linkpoint/GltfPbrShadowPolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "disposition": "deferred-renderer-pass",
@@ -132,6 +144,12 @@
       "disposition": "deferred-ui-wiring",
       "kind": "zero-caller",
       "reason": "iOS cache manager + streaming/downloads reclaimers consume global multi-grid quota tiered purge plans (cycle 584)"
+    },
+    "Linkpoint/GridWebDataStorePolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "disposition": "deferred-ui-wiring",
+      "kind": "zero-caller",
+      "reason": "WKWebView shared-media/places/splash and account-creation sheets bind per-grid WKWebsiteDataStore identifiers / ephemeral fallback, persist known grid keys and execute planned clear/delete/flush actions on the main actor (cycle 596)"
     },
     "Linkpoint/HeadTrackedSpatialAudioPolicy.swift": {
       "owner_wave": "wave-3-voice-audio",
@@ -259,6 +277,12 @@
       "kind": "zero-caller",
       "reason": "Split Notifications and Connection settings panels with drawer shortcut (cycle 545)"
     },
+    "Linkpoint/OfflinePresenceOrderingPolicy.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "disposition": "deferred-ui-wiring",
+      "kind": "zero-caller",
+      "reason": "Session connect resets presence to Online, shell surfaces pending-reapply banner (44pt) and reapplies saved Away/Busy explicitly, offline-IM routing suppresses auto-reply/auto-decline for historical origin (cycle 601)"
+    },
     "Linkpoint/ParentFramePolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "disposition": "deferred-ui-wiring",
@@ -276,6 +300,12 @@
       "disposition": "deferred-ui-wiring",
       "kind": "zero-caller",
       "reason": "iOS AVPictureInPictureController world viewport integration"
+    },
+    "Linkpoint/PlanetRenderBudgetPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "disposition": "deferred-renderer-pass",
+      "kind": "zero-caller",
+      "reason": "Planet renderer wiring applies device-tier mesh/AA/resolution budgets, CADisplayLink 30 FPS pacing, memory-warning trim drain and Metal pre-flight from this policy (cycle 597)"
     },
     "Linkpoint/PredictivePreloadOffloadPolicy.swift": {
       "owner_wave": "wave-3-rendering",
@@ -300,6 +330,12 @@
       "disposition": "deferred-ui-wiring",
       "kind": "zero-caller",
       "reason": "Theme resolver exposes progressTrackShape; track, state, banner, destination, and skeleton views consume progress track tokens policy (cycle 581)"
+    },
+    "Linkpoint/ProjectorShadowMotionPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "disposition": "deferred-renderer-pass",
+      "kind": "zero-caller",
+      "reason": "Render host owns projector shadow motion tracker, feeds static-pool/Drawn motion spheres and frustum answers, drives offscreen depth pass redraw cadence on Metal (cycle 602)"
     },
     "Linkpoint/RebindDialogInputForwardingPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
@@ -336,6 +372,12 @@
       "disposition": "deferred-ui-wiring",
       "kind": "zero-caller",
       "reason": "Safe list row layout contract across dynamic-type views"
+    },
+    "Linkpoint/ScaledSceneMetalTargetPolicy.swift": {
+      "owner_wave": "wave-3-rendering",
+      "disposition": "deferred-renderer-pass",
+      "kind": "zero-caller",
+      "reason": "Metal/Filament renderer scaled-scene target allocation/composite, frame governor thermal/GPU caps, graphics settings dynamic-resolution capability and applied-scale telemetry consume scaled scene policy (cycle 594)"
     },
     "Linkpoint/SceneDirtyMotionPolicy.swift": {
       "owner_wave": "wave-3-rendering",
@@ -379,6 +421,12 @@
       "kind": "zero-caller",
       "reason": "Monotonic sit-latch clock, AgentPause parity, and handover coalescing (cycle 533)"
     },
+    "Linkpoint/SourceScrapingRatchetPolicy.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "disposition": "test-only-contract",
+      "kind": "zero-caller",
+      "reason": "CI source-scraping ratchet checker (tools/ci) enforces exact ceilings repo-wide over app + XCTest targets; policy is the in-app contract mirror, no runtime consumer (cycle 603)"
+    },
     "Linkpoint/StagedMaterialPreloadPolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "disposition": "deferred-renderer-pass",
@@ -420,6 +468,12 @@
       "disposition": "deferred-ui-wiring",
       "kind": "zero-caller",
       "reason": "ThemedTextField inline errorMessage semantics adoption"
+    },
+    "Linkpoint/UnifiedHudPresentationPolicy.swift": {
+      "owner_wave": "wave-3-rendering",
+      "disposition": "deferred-renderer-pass",
+      "kind": "zero-caller",
+      "reason": "Metal/Filament HUD pass native SL projection, SwiftUI hovertext overlay, snapshot capture suppression and stereo touch guard consume unified HUD presentation policy (cycle 595)"
     },
     "Linkpoint/UnifiedShapeEditorPolicy.swift": {
       "owner_wave": "wave-3-inventory-appearance",

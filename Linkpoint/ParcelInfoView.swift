@@ -1,7 +1,8 @@
-// ParcelInfoView.swift — Parcel details view (`MoreScreen.parcel`
-// and docked `parcel` panel) displaying live `session.parcel` metadata,
-// native `AVPlayer` parcel audio controls, explicit `SFSafariViewController`
-// handoff for validated `mediaUrl`, and `ParcelAdminGatingPolicy` read-only status.
+// ParcelInfoView.swift — Live parcel details and administration view
+// (`MoreScreen.parcel` and docked `parcel` panel) displaying live
+// `session.parcel` metadata, native `AVPlayer` parcel audio controls,
+// explicit `SFSafariViewController` handoff for validated `mediaUrl`,
+// and per-action `ParcelAdminGatingPolicy` administration.
 
 #if canImport(SafariServices) && canImport(UIKit)
     import SafariServices
@@ -12,9 +13,20 @@ struct ParcelInfoView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(ParcelAudioPlayerController.self) private var parcelAudioPlayer
     @Environment(\.openURL) private var openURL
 
+    @State private var draftName = ""
+    @State private var draftDescription = ""
+    @State private var draftMusicUrl = ""
+    @State private var draftMediaUrl = ""
+    @State private var draftFlags = 0
+    @State private var loadedParcelLocalId: Int?
+    @State private var saving = false
+    @State private var statusMessage: String?
+    @State private var showingAccessSheet = false
+    @State private var pendingReturnKind: ParcelReturnKind?
     @State private var activeSafariMediaUrl: IdentifiableMediaUrl?
     @State private var mediaErrorMessage: String?
 
@@ -27,28 +39,79 @@ struct ParcelInfoView: View {
             ?? lifecycleStore.activeShellSession?.regionName
     }
 
-    /// Evaluates parcel authority using `ParcelAdminGatingPolicy`. Group powers
-    /// and parcel mutation verbs are not yet exposed by the shared core, so
-    /// `controlState` remains strictly read-only on iOS.
+    private var adminGroups: [ParcelAdminGroup] {
+        socialChatStore.groupMemberships.map(\.parcelAdminGroup)
+    }
+
+    private var capabilities: LinkpointBaseCapabilities {
+        teleportStore.parcelCapabilities
+    }
+
     private var authority: ParcelAdminAuthority {
         ParcelAdminGatingPolicy.authority(
             parcel: parcel?.adminParcel,
             selfId: lifecycleStore.selfId,
-            groups: []
+            groups: adminGroups,
+            estateOwnerId: teleportStore.estateOwnerId,
+            isGodlike: teleportStore.isGodlike
         )
     }
 
+    private func canPerform(_ action: ParcelAdminAction) -> Bool {
+        ParcelAdminGatingPolicy.canPerform(
+            action,
+            parcel: parcel?.adminParcel,
+            selfId: lifecycleStore.selfId,
+            groups: adminGroups,
+            estateOwnerId: teleportStore.estateOwnerId,
+            isGodlike: teleportStore.isGodlike
+        )
+    }
+
+    private var canEditIdentity: Bool {
+        capabilities.updateParcelProperties && canPerform(.editIdentity)
+    }
+
+    private var canEditMedia: Bool {
+        capabilities.updateParcelProperties && canPerform(.changeMedia)
+    }
+
+    private var canEditFlags: Bool {
+        capabilities.updateParcelProperties && canPerform(.changeOptions)
+    }
+
+    private var canSaveProperties: Bool {
+        !saving && (canEditIdentity || canEditMedia || canEditFlags)
+    }
+
+    private var canManageAccessLists: Bool {
+        capabilities.updateParcelAccessList && (canPerform(.manageAllowed) || canPerform(.manageBanned))
+    }
+
+    private var canReturnOthers: Bool {
+        capabilities.returnParcelObjects && canPerform(.returnNonGroup)
+    }
+
+    private var canReturnGroup: Bool {
+        capabilities.returnParcelObjects && canPerform(.returnGroupOwned)
+    }
+
+    private var canManageAnyLive: Bool {
+        canEditIdentity || canEditMedia || canEditFlags || canManageAccessLists || canReturnOthers || canReturnGroup
+    }
+
     private var controlState: ParcelAdminControlState {
-        ParcelAdminGatingPolicy.controlState(canManage: false, saving: false)
+        ParcelAdminGatingPolicy.controlState(canManage: canManageAnyLive, saving: saving)
     }
 
     private var authorityLabel: String {
+        let suffix = capabilities.supportsSlice2AnyParcelMutation ? "" : " (read-only on this build)"
         switch authority {
         case .none: return "Visitor (read-only)"
-        case .owner: return "Parcel Owner (read-only on iOS)"
-        case .estateOwner: return "Estate Owner (read-only on iOS)"
-        case .godlike: return "Godlike (read-only on iOS)"
-        case .groupOfficer: return "Group Officer (read-only on iOS)"
+        case .owner: return "Parcel Owner\(suffix)"
+        case .estateOwner: return "Estate Owner\(suffix)"
+        case .godlike: return "Godlike\(suffix)"
+        case .groupOfficer: return "Group Officer\(suffix)"
         }
     }
 
@@ -78,7 +141,33 @@ struct ParcelInfoView: View {
 
                 if let parcel {
                     Section {
-                        infoRow("Parcel", value: parcel.displayName)
+                        if canEditIdentity {
+                            AccessibleLabeledTextField(
+                                "Parcel Name",
+                                text: $draftName,
+                                accessibilityIdentifier: "parcel_name_input"
+                            )
+                            AccessibleLabeledTextField(
+                                "Description",
+                                text: $draftDescription,
+                                axis: .vertical,
+                                accessibilityIdentifier: "parcel_description_input"
+                            )
+                            .lineLimit(2 ... 5)
+                        } else {
+                            infoRow("Parcel", value: parcel.displayName)
+                            if !parcel.descriptionText.isEmpty {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("Description")
+                                        .linkpointFont(.caption)
+                                        .foregroundStyle(.secondary)
+                                    Text(parcel.descriptionText)
+                                        .linkpointFont(.body)
+                                        .textSelection(.enabled)
+                                }
+                                .padding(.vertical, 4)
+                            }
+                        }
                         if let regionName, !regionName.isEmpty {
                             infoRow("Region", value: regionName)
                         }
@@ -90,17 +179,6 @@ struct ParcelInfoView: View {
                             infoRow("Land Impact", value: "\(total) / \(max)")
                         } else if let max = parcel.maxPrims {
                             infoRow("Max Land Impact", value: "\(max)")
-                        }
-                        if !parcel.descriptionText.isEmpty {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Description")
-                                    .linkpointFont(.caption)
-                                    .foregroundStyle(.secondary)
-                                Text(parcel.descriptionText)
-                                    .linkpointFont(.body)
-                                    .textSelection(.enabled)
-                            }
-                            .padding(.vertical, 4)
                         }
                     } header: {
                         Text("Parcel Details")
@@ -122,8 +200,24 @@ struct ParcelInfoView: View {
                             .accessibilityAddTraits(.isHeader)
                     }
 
-                    if parcel.musicUrl != nil || parcel.mediaUrl != nil {
+                    if canEditMedia || parcel.musicUrl != nil || parcel.mediaUrl != nil {
                         Section {
+                            if canEditMedia {
+                                AccessibleLabeledTextField(
+                                    "Audio Stream URL",
+                                    text: $draftMusicUrl,
+                                    accessibilityIdentifier: "parcel_music_url_input"
+                                )
+                                .textInputAutocapitalization(.never)
+                                .disableAutocorrection(true)
+                                AccessibleLabeledTextField(
+                                    "Parcel Media URL",
+                                    text: $draftMediaUrl,
+                                    accessibilityIdentifier: "parcel_media_url_input"
+                                )
+                                .textInputAutocapitalization(.never)
+                                .disableAutocorrection(true)
+                            }
                             if let musicUrl = parcel.musicUrl {
                                 parcelAudioStreamSection(musicUrl: musicUrl)
                             }
@@ -136,7 +230,19 @@ struct ParcelInfoView: View {
                         }
                     }
 
-                    if !parcel.flagLabels.isEmpty {
+                    if canEditFlags {
+                        Section {
+                            flagToggleRow(title: "Allow Fly", bit: 1 << 0, id: "parcel_flag_fly")
+                            flagToggleRow(title: "Allow Scripts", bit: 1 << 1, id: "parcel_flag_scripts")
+                            flagToggleRow(title: "Allow Landmark", bit: 1 << 3, id: "parcel_flag_landmark")
+                            flagToggleRow(title: "Allow Create Objects", bit: 1 << 6, id: "parcel_flag_create")
+                            flagToggleRow(title: "Allow Voice", bit: 1 << 15, id: "parcel_flag_voice")
+                            flagToggleRow(title: "Restrict Push", bit: 1 << 21, id: "parcel_flag_push")
+                        } header: {
+                            Text("Parcel Flags")
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                    } else if !parcel.flagLabels.isEmpty {
                         Section {
                             ForEach(parcel.flagLabels, id: \.self) { label in
                                 HStack {
@@ -173,32 +279,71 @@ struct ParcelInfoView: View {
                 }
 
                 Section {
-                    Button {} label: {
-                        Label("Save Parcel Settings (Read-Only)", systemImage: "square.and.arrow.down")
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    Button {
+                        saveParcelSettings()
+                    } label: {
+                        Label(
+                            saving ? ParcelAdminGatingPolicy.savingMessage
+                                : (canSaveProperties ? "Save Parcel Settings" : "Save Parcel Settings (Read-Only)"),
+                            systemImage: "square.and.arrow.down"
+                        )
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     }
-                    .disabled(!controlState.saveEnabled)
-                    .accessibilityIdentifier("parcel_save_disabled_button")
+                    .disabled(!canSaveProperties)
+                    .accessibilityIdentifier("parcel_save_button")
 
-                    Button {} label: {
-                        Label("Manage Access & Ban Lists (Read-Only)", systemImage: "person.2.slash")
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    Button {
+                        showingAccessSheet = true
+                    } label: {
+                        Label(
+                            canManageAccessLists ? "Manage Access & Ban Lists" : "Manage Access & Ban Lists (Read-Only)",
+                            systemImage: "person.2.slash"
+                        )
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     }
-                    .disabled(!controlState.accessControlsEnabled)
-                    .accessibilityIdentifier("parcel_access_disabled_button")
+                    .disabled(!canManageAccessLists)
+                    .accessibilityIdentifier("parcel_access_button")
 
-                    Button {} label: {
-                        Label("Return Parcel Objects (Read-Only)", systemImage: "arrow.uturn.backward.circle")
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    Button(role: .destructive) {
+                        pendingReturnKind = .others
+                    } label: {
+                        Label(
+                            canReturnOthers ? "Return Others' Objects" : "Return Others' Objects (Read-Only)",
+                            systemImage: "arrow.uturn.backward.circle"
+                        )
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     }
-                    .disabled(!controlState.returnEnabled)
-                    .accessibilityIdentifier("parcel_return_disabled_button")
+                    .disabled(!canReturnOthers)
+                    .accessibilityIdentifier("parcel_return_others_button")
+
+                    Button(role: .destructive) {
+                        pendingReturnKind = .group
+                    } label: {
+                        Label(
+                            canReturnGroup ? "Return Group Objects" : "Return Group Objects (Read-Only)",
+                            systemImage: "person.3.sequence"
+                        )
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                    .disabled(!canReturnGroup)
+                    .accessibilityIdentifier("parcel_return_group_button")
                 } header: {
                     Text("Administration")
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text("Parcel editing, access-list updates, and object returns are currently read-only on iOS.")
+                    Text(capabilities.supportsSlice2AnyParcelMutation
+                        ? "Each administrative action is gated by your parcel ownership and group power bits."
+                        : "Parcel editing, access-list updates, and object returns are currently read-only on iOS.")
                         .linkpointFont(.footnote)
+                }
+
+                if let statusMessage {
+                    Section {
+                        Text(statusMessage)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                            .linkpointPoliteStatus(statusMessage)
+                    }
                 }
             }
             .linkpointFormSurface()
@@ -210,6 +355,37 @@ struct ParcelInfoView: View {
                     Button("Done") { dismiss() }
                         .frame(minHeight: 44)
                 }
+            }
+            .onAppear {
+                syncDraftFromParcel(force: true)
+            }
+            .onChange(of: parcel?.localId) { _, _ in
+                syncDraftFromParcel(force: true)
+            }
+            .sheet(isPresented: $showingAccessSheet) {
+                ParcelAccessListSheetView(
+                    canManageAllowed: capabilities.updateParcelAccessList && canPerform(.manageAllowed),
+                    canManageBanned: capabilities.updateParcelAccessList && canPerform(.manageBanned),
+                    adminGroups: adminGroups
+                )
+            }
+            .alert(
+                returnConfirmSpec(for: pendingReturnKind)?.title ?? "Return Parcel Objects?",
+                isPresented: Binding(
+                    get: { pendingReturnKind != nil },
+                    set: { if !$0 { pendingReturnKind = nil } }
+                ),
+                presenting: pendingReturnKind
+            ) { kind in
+                Button(returnConfirmSpec(for: kind)?.confirmLabel ?? "Return", role: .destructive) {
+                    executeReturn(kind: kind)
+                    pendingReturnKind = nil
+                }
+                Button("Cancel", role: .cancel) {
+                    pendingReturnKind = nil
+                }
+            } message: { kind in
+                Text(returnConfirmSpec(for: kind)?.message ?? "Return objects from this parcel?")
             }
         }
         .accessibilityIdentifier("parcel_info_view")
@@ -378,6 +554,78 @@ struct ParcelInfoView: View {
         }
     }
 
+    private func flagToggleRow(title: String, bit: Int, id: String) -> some View {
+        AccessibleSwitchRow(
+            title: title,
+            isOn: Binding(
+                get: { (draftFlags & bit) != 0 },
+                set: { enabled in
+                    if enabled {
+                        draftFlags |= bit
+                    } else {
+                        draftFlags &= ~bit
+                    }
+                }
+            ),
+            accessibilityIdentifier: id
+        )
+    }
+
+    private func syncDraftFromParcel(force: Bool) {
+        guard let parcel else { return }
+        if !force && loadedParcelLocalId == parcel.localId { return }
+        loadedParcelLocalId = parcel.localId
+        draftName = parcel.name
+        draftDescription = parcel.descriptionText
+        draftMusicUrl = parcel.musicUrl ?? ""
+        draftMediaUrl = parcel.mediaUrl ?? ""
+        draftFlags = parcel.flags ?? 0
+    }
+
+    private func saveParcelSettings() {
+        guard canSaveProperties else { return }
+        saving = true
+        statusMessage = ParcelAdminGatingPolicy.savingMessage
+        let draft = ParcelPropertyUpdateDraft(
+            name: canEditIdentity ? draftName : (parcel?.name ?? ""),
+            descriptionText: canEditIdentity ? draftDescription : (parcel?.descriptionText ?? ""),
+            musicUrl: canEditMedia ? draftMusicUrl : (parcel?.musicUrl ?? ""),
+            mediaUrl: canEditMedia ? draftMediaUrl : (parcel?.mediaUrl ?? ""),
+            flags: canEditFlags ? draftFlags : (parcel?.flags ?? 0)
+        )
+        Task {
+            let outcome = await teleportStore.updateParcelProperties(
+                draft: draft,
+                selfId: lifecycleStore.selfId,
+                groups: adminGroups
+            )
+            saving = false
+            statusMessage = ParcelSaveSyncWait.message(
+                for: outcome,
+                confirmedMessage: ParcelAdminGatingPolicy.savedMessage
+            )
+        }
+    }
+
+    private func executeReturn(kind: ParcelReturnKind) {
+        Task {
+            let ok = await teleportStore.returnParcelObjects(
+                kind: kind,
+                selfId: lifecycleStore.selfId,
+                groups: adminGroups
+            )
+            statusMessage = ok
+                ? "Requested \(kind.label.lowercased())."
+                : ParcelAdminGatingPolicy.notAuthorizedMessage
+        }
+    }
+
+    private func returnConfirmSpec(for kind: ParcelReturnKind?) -> ConfirmDestructiveSpec? {
+        guard let kind else { return nil }
+        let action: ConfirmDestructiveAction = kind == .group ? .returnParcelGroup : .returnParcelOthers
+        return ConfirmDestructiveUndoPolicy.spec(for: action, name: parcel?.displayName ?? "this parcel")
+    }
+
     private func infoRow(_ label: String, value: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Text(label)
@@ -389,6 +637,166 @@ struct ParcelInfoView: View {
         }
         .frame(minHeight: 44)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Sheet for managing a parcel's Allow and Ban access lists (Slice 2).
+private struct ParcelAccessListSheetView: View {
+    let canManageAllowed: Bool
+    let canManageBanned: Bool
+    let adminGroups: [ParcelAdminGroup]
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+
+    @State private var selectedTab: AccessTab = .allowed
+    @State private var newResidentUuid = ""
+    @State private var newResidentName = ""
+    @State private var statusMessage: String?
+
+    private enum AccessTab: String, CaseIterable {
+        case allowed = "Allowed"
+        case banned = "Banned"
+    }
+
+    private var activeEntries: [ParcelAccessEntry] {
+        selectedTab == .banned ? teleportStore.parcelBanList : teleportStore.parcelAccessList
+    }
+
+    private var canEditCurrentTab: Bool {
+        selectedTab == .banned ? canManageBanned : canManageAllowed
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Picker("Access List", selection: $selectedTab) {
+                        ForEach(AccessTab.allCases, id: \.self) { tab in
+                            Text(tab.rawValue).tag(tab)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(minHeight: 44)
+                }
+
+                if canEditCurrentTab {
+                    Section {
+                        AccessibleLabeledTextField("Resident UUID", text: $newResidentUuid)
+                            .textInputAutocapitalization(.never)
+                            .disableAutocorrection(true)
+                        AccessibleLabeledTextField("Display Name", text: $newResidentName, prompt: "Display Name (optional)")
+                        Button("Add to \(selectedTab.rawValue) List") {
+                            addEntry()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .disabled(UUID(uuidString: newResidentUuid.trimmingCharacters(in: .whitespacesAndNewlines)) == nil)
+                    } header: {
+                        Text("Add Entry")
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                }
+
+                Section {
+                    if activeEntries.isEmpty {
+                        Text("No entries in \(selectedTab.rawValue.lowercased()) list.")
+                            .linkpointFont(.subheadline)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(activeEntries) { entry in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(entry.displayName)
+                                        .linkpointFont(.body)
+                                    Text(entry.id.uuidString)
+                                        .linkpointFont(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                                Spacer()
+                                if canEditCurrentTab {
+                                    Button("Remove", role: .destructive) {
+                                        removeEntry(entry)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .frame(minHeight: 44)
+                                }
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    }
+                } header: {
+                    Text("\(selectedTab.rawValue) (\(activeEntries.count))")
+                        .accessibilityAddTraits(.isHeader)
+                }
+
+                if let statusMessage {
+                    Section {
+                        Text(statusMessage)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                            .linkpointPoliteStatus(statusMessage)
+                    }
+                }
+            }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
+            .navigationTitle("Access & Ban Lists")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                        .frame(minHeight: 44)
+                }
+            }
+            .task {
+                await teleportStore.refreshParcelAccessLists()
+            }
+        }
+    }
+
+    private func addEntry() {
+        let trimmedId = newResidentUuid.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let uuid = UUID(uuidString: trimmedId) else { return }
+        let entry = ParcelAccessEntry(id: uuid, name: newResidentName)
+        var updated = activeEntries
+        if !updated.contains(where: { $0.id == uuid }) {
+            updated.append(entry)
+        }
+        let isBan = selectedTab == .banned
+        Task {
+            let ok = await teleportStore.updateParcelAccessList(
+                isBanList: isBan,
+                entries: updated,
+                selfId: lifecycleStore.selfId,
+                groups: adminGroups
+            )
+            if ok {
+                newResidentUuid = ""
+                newResidentName = ""
+                statusMessage = "Updated \(selectedTab.rawValue.lowercased()) list."
+            } else {
+                statusMessage = ParcelAdminGatingPolicy.notAuthorizedMessage
+            }
+        }
+    }
+
+    private func removeEntry(_ entry: ParcelAccessEntry) {
+        let updated = activeEntries.filter { $0.id != entry.id }
+        let isBan = selectedTab == .banned
+        Task {
+            let ok = await teleportStore.updateParcelAccessList(
+                isBanList: isBan,
+                entries: updated,
+                selfId: lifecycleStore.selfId,
+                groups: adminGroups
+            )
+            statusMessage = ok
+                ? "Removed \(entry.displayName)."
+                : ParcelAdminGatingPolicy.notAuthorizedMessage
+        }
     }
 }
 
