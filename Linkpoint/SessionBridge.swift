@@ -174,6 +174,12 @@ final class SessionBridge {
     private var lastObservedRegionHandle: Int64?
     private var lastObservedParcelLocalId: Int?
     private var voiceCameraForward: VoiceParityPolicy.Vec3?
+    /// Per-session + persisted asset blacklist store (mirror cycle 529).
+    let assetBlacklistStore = AssetBlacklistStore()
+    @Published private(set) var assetBlacklistSnapshot: AssetBlacklistSnapshot = .empty
+    private var assetBlacklistPersistenceKey: String?
+    /// Tracked conversation cards for inline direct-reply notifications (mirror cycle 532).
+    private var directReplyConversations: [String: ChatDirectReplyConversation] = [:]
     /// Serialized, coalesced ICE-restart scheduler (mirror cycle 546).
     private var iceRestartScheduler = IceRestartReconnectPolicy.Scheduler()
     private var iceRestartTask: Task<Void, Never>?
@@ -658,19 +664,25 @@ final class SessionBridge {
         self.audioSessionCoordinator.onMediaAudioStateChanged = { [weak self] state, suspension in
             self?.parcelAudioPlayer.applyMediaAudioState(state, suspension: suspension)
         }
-        // Dispatch AVAudioSession interruption notifications to VoiceStore on MainActor.
+        // Dispatch AVAudioSession interruption and audio-focus suspension updates to VoiceStore on MainActor.
         self.audioSessionCoordinator.onInterruptionChanged = { [weak self] interrupted in
             guard let self else { return }
             self.voiceStore.applyVoiceAudioInterrupted(interrupted)
             if interrupted {
-                let muted = self.voiceCoordinator.onAudioInterruption(true)
+                _ = self.voiceCoordinator.onAudioInterruption(true)
                 self.voiceStore.applyPushToTalkActive(false)
-                self.voiceStore.applyVoiceMicrophoneMuted(muted)
-                self.session?.voice.setMicrophoneMuted(muted: muted)
-                self.voiceEngine?.setAllMicrophonesEnabled(VoiceParityPolicy.microphoneEnabled(muted: muted))
+                self.reconcileVoiceMicrophoneForAudioFocus(suspended: true)
             } else {
+                self.reconcileVoiceMicrophoneForAudioFocus(
+                    suspended: self.audioSessionCoordinator.isVoiceAudioSuspended
+                )
                 self.resumeDeferredIceRestartIfNeeded(trigger: .audioInterruptionEnded)
             }
+        }
+        self.audioSessionCoordinator.onFocusSuspensionChanged = { [weak self] suspended in
+            guard let self else { return }
+            self.voiceStore.applyVoiceAudioInterrupted(suspended)
+            self.reconcileVoiceMicrophoneForAudioFocus(suspended: suspended)
         }
         #if os(iOS) || os(visionOS)
             // Forward CallKit / AVAudioSession activation changes synchronously to WebRTC's RTCAudioSession.
@@ -682,10 +694,20 @@ final class SessionBridge {
                 }
             }
         #endif
-        // Register the LINKPOINT_VOICE_INCOMING_CALL notification category and
-        // bind CallKit credential resolution, accept, decline, ringing sync,
-        // mute, and end-call actions to the voice shell.
+        // Register the LINKPOINT_VOICE_INCOMING_CALL and ChatDirectReplyPolicy notification
+        // categories, multiplex UNUserNotificationCenter responses, and bind CallKit
+        // credential resolution, accept, decline, ringing sync, mute, and end-call actions.
         self.voiceCallKitCoordinator.registerIncomingCallNotificationCategory()
+        self.registerDirectReplyNotificationCategories()
+        #if canImport(UserNotifications)
+            self.voiceCallKitCoordinator.onUnhandledNotificationResponse = { [weak self] response, completionHandler in
+                guard let self else { return false }
+                return self.handleDirectReplyNotificationResponse(
+                    response,
+                    completionHandler: completionHandler
+                )
+            }
+        #endif
         self.voiceCallKitCoordinator.credentialResolver = { [weak self] call in
             guard let self else { return nil }
             let coreSession = await MainActor.run { self.session }
@@ -1551,6 +1573,9 @@ final class SessionBridge {
         commerceInventoryStore.onTeleportHome = { [weak self] in
             self?.transportTeleportHome() ?? false
         }
+        commerceInventoryStore.onGroupNameResolved = { [weak self] groupId, name in
+            self?.socialChatStore.noteResolvedGroupName(groupId: groupId, name: name)
+        }
 
         // Social & Chat wiring
         socialChatStore.onOpenGroupChat = { [weak self] groupId in
@@ -1603,7 +1628,7 @@ final class SessionBridge {
                 return .disabled(reason: "Not connected to a session.")
             }
             let fallback = (name?.isEmpty == false ? name : nil) ?? agentId.uuidString
-            self.socialChatStore.openResidentProfile(id: agentId, fallbackName: fallback)
+            self.socialChatStore.openProfile(id: agentId, name: fallback)
             return .requestedProfile(agentId: agentId)
         }
         teleportStore.onMuteAvatar = { [weak self] agentId, name in
@@ -1781,6 +1806,14 @@ final class SessionBridge {
         }
 
         // Rendering & Settings wiring
+        renderingSettingsStore.onDerenderObject = { [weak self] localId, label, isAvatar, permanent in
+            self?.derenderObject(
+                localId: localId,
+                fallbackLabel: label,
+                isAvatar: isAvatar,
+                permanent: permanent
+            ) ?? false
+        }
         renderingSettingsStore.onRememberedAccount = { [weak self] in
             self?.lifecycleStore.rememberedAccount
         }
@@ -2471,6 +2504,11 @@ final class SessionBridge {
                         agentId: agentUuid,
                         endpointSecurityPolicy: gridPolicy
                     )
+                    self.loadAssetBlacklistForSession(
+                        gridKey: grid.key,
+                        accountName: name,
+                        selfAvatarId: agentUuid
+                    )
 
                     self.lifecycleStore.restoreNotificationsForAgent(agentId: result.agentId)
                     self.lifecycleStore.updateState(.connected(ConnectedSession(
@@ -2557,6 +2595,8 @@ final class SessionBridge {
         lastObservedRegionHandle = nil
         lastObservedParcelLocalId = nil
         voiceCameraForward = nil
+        clearTemporaryBlacklist()
+        directReplyConversations.removeAll()
         voiceCoordinator.onDisconnect()
         session = nil
         bridgeLifecycleCoordinator.reset()
@@ -3014,13 +3054,26 @@ final class SessionBridge {
             }
             return
         }
-        let updatedMuted = voiceCoordinator.setMuted(muted)
-        voiceStore.applyVoiceMicrophoneMuted(updatedMuted)
+        if !muted && audioSessionCoordinator.isVoiceAudioSuspended {
+            _ = audioSessionCoordinator.requestExplicitVoiceRecovery()
+        }
+        let openMicMuted = voiceCoordinator.setMuted(muted)
+        let effectiveMuted = AudioFocusPolicy.reconciledMicrophoneMuted(
+            suspended: audioSessionCoordinator.isVoiceAudioSuspended,
+            listenOnly: voiceStore.voiceListenOnly,
+            moderatorMuted: voiceStore.selfModeratorMuted,
+            hasMicrophoneCapture: IosWebRtcVoiceEngine.hasMicrophonePermission,
+            connected: voiceStore.voiceSessionState == .connected,
+            pttEnabled: false,
+            pttActive: false,
+            openMicMuted: openMicMuted
+        )
+        voiceStore.applyVoiceMicrophoneMuted(effectiveMuted)
         voiceStore.applyPushToTalkActive(false)
-        session?.voice.setMicrophoneMuted(muted: updatedMuted)
-        voiceEngine?.setAllMicrophonesEnabled(VoiceParityPolicy.microphoneEnabled(muted: updatedMuted))
+        session?.voice.setMicrophoneMuted(muted: effectiveMuted)
+        voiceEngine?.setAllMicrophonesEnabled(VoiceParityPolicy.microphoneEnabled(muted: effectiveMuted))
         if !fromCallKit {
-            voiceCallKitCoordinator.reportMuteState(updatedMuted)
+            voiceCallKitCoordinator.reportMuteState(effectiveMuted)
         }
     }
 
@@ -3035,12 +3088,25 @@ final class SessionBridge {
             voiceCallKitCoordinator.reportMuteState(true)
             return
         }
-        let muted = voiceCoordinator.toggleMute()
-        voiceStore.applyVoiceMicrophoneMuted(muted)
+        if voiceCoordinator.microphoneMuted && audioSessionCoordinator.isVoiceAudioSuspended {
+            _ = audioSessionCoordinator.requestExplicitVoiceRecovery()
+        }
+        let openMicMuted = voiceCoordinator.toggleMute()
+        let effectiveMuted = AudioFocusPolicy.reconciledMicrophoneMuted(
+            suspended: audioSessionCoordinator.isVoiceAudioSuspended,
+            listenOnly: voiceStore.voiceListenOnly,
+            moderatorMuted: voiceStore.selfModeratorMuted,
+            hasMicrophoneCapture: IosWebRtcVoiceEngine.hasMicrophonePermission,
+            connected: voiceStore.voiceSessionState == .connected,
+            pttEnabled: false,
+            pttActive: false,
+            openMicMuted: openMicMuted
+        )
+        voiceStore.applyVoiceMicrophoneMuted(effectiveMuted)
         voiceStore.applyPushToTalkActive(false)
-        session?.voice.setMicrophoneMuted(muted: muted)
-        voiceEngine?.setAllMicrophonesEnabled(VoiceParityPolicy.microphoneEnabled(muted: muted))
-        voiceCallKitCoordinator.reportMuteState(muted)
+        session?.voice.setMicrophoneMuted(muted: effectiveMuted)
+        voiceEngine?.setAllMicrophonesEnabled(VoiceParityPolicy.microphoneEnabled(muted: effectiveMuted))
+        voiceCallKitCoordinator.reportMuteState(effectiveMuted)
     }
 
     private func setPushToTalk(_ active: Bool) {
@@ -3051,12 +3117,45 @@ final class SessionBridge {
             voiceEngine?.setAllMicrophonesEnabled(false)
             return
         }
-        let muted = voiceCoordinator.setPushToTalk(active)
-        voiceStore.applyPushToTalkActive(voiceCoordinator.pushToTalkActive)
-        voiceStore.applyVoiceMicrophoneMuted(muted)
-        session?.voice.setMicrophoneMuted(muted: muted)
-        voiceEngine?.setAllMicrophonesEnabled(VoiceParityPolicy.microphoneEnabled(muted: muted))
-        voiceCallKitCoordinator.reportMuteState(muted)
+        if active && audioSessionCoordinator.isVoiceAudioSuspended {
+            _ = audioSessionCoordinator.requestExplicitVoiceRecovery()
+        }
+        let coordinatorMuted = voiceCoordinator.setPushToTalk(active)
+        let suspended = audioSessionCoordinator.isVoiceAudioSuspended
+        let effectivePttActive = suspended ? false : voiceCoordinator.pushToTalkActive
+        let effectiveMuted = AudioFocusPolicy.reconciledMicrophoneMuted(
+            suspended: suspended,
+            listenOnly: voiceStore.voiceListenOnly,
+            moderatorMuted: voiceStore.selfModeratorMuted,
+            hasMicrophoneCapture: IosWebRtcVoiceEngine.hasMicrophonePermission,
+            connected: voiceStore.voiceSessionState == .connected,
+            pttEnabled: true,
+            pttActive: effectivePttActive,
+            openMicMuted: coordinatorMuted
+        )
+        voiceStore.applyPushToTalkActive(effectivePttActive)
+        voiceStore.applyVoiceMicrophoneMuted(effectiveMuted)
+        session?.voice.setMicrophoneMuted(muted: effectiveMuted)
+        voiceEngine?.setAllMicrophonesEnabled(VoiceParityPolicy.microphoneEnabled(muted: effectiveMuted))
+        voiceCallKitCoordinator.reportMuteState(effectiveMuted)
+    }
+
+    private func reconcileVoiceMicrophoneForAudioFocus(suspended: Bool) {
+        let effectivePttActive = suspended ? false : voiceCoordinator.pushToTalkActive
+        let effectiveMuted = AudioFocusPolicy.reconciledMicrophoneMuted(
+            suspended: suspended,
+            listenOnly: voiceStore.voiceListenOnly,
+            moderatorMuted: voiceStore.selfModeratorMuted,
+            hasMicrophoneCapture: IosWebRtcVoiceEngine.hasMicrophonePermission,
+            connected: voiceStore.voiceSessionState == .connected,
+            pttEnabled: voiceCoordinator.pushToTalkActive,
+            pttActive: effectivePttActive,
+            openMicMuted: voiceCoordinator.microphoneMuted
+        )
+        voiceStore.applyPushToTalkActive(effectivePttActive)
+        voiceStore.applyVoiceMicrophoneMuted(effectiveMuted)
+        session?.voice.setMicrophoneMuted(muted: effectiveMuted)
+        voiceEngine?.setAllMicrophonesEnabled(VoiceParityPolicy.microphoneEnabled(muted: effectiveMuted))
     }
 
     private func performSpatialJoin(parcelLocalId: Int?, isIceRetry: Bool) {
@@ -4266,12 +4365,327 @@ final class SessionBridge {
         content.body = payload.body
         content.sound = .default
         content.threadIdentifier = payload.threadIdentifier
+        if let categoryIdentifier = payload.categoryIdentifier {
+            content.categoryIdentifier = categoryIdentifier
+        }
+        if !payload.userInfo.isEmpty {
+            content.userInfo = payload.userInfo
+        }
         let request = UNNotificationRequest(
             identifier: payload.identifier,
             content: content,
             trigger: nil
         )
         UNUserNotificationCenter.current().add(request, withCompletionHandler: nil)
+    }
+
+    // MARK: - ChatDirectReplyPolicy (Inline Notification Reply & Reconnect)
+
+    private func registerDirectReplyNotificationCategories() {
+        #if canImport(UserNotifications)
+            let replyTitle = NSLocalizedString(
+                ChatDirectReplyPolicy.replyLabelKey,
+                value: "Reply",
+                comment: "Inline notification reply action title"
+            )
+            let reconnectTitle = NSLocalizedString(
+                ChatDirectReplyPolicy.disconnectedActionKey,
+                value: "Reconnect",
+                comment: "Reconnect action title on failed inline reply notification"
+            )
+            // Options intentionally exclude `.foreground` (ChatDirectReplyPolicy.replyActionOpensApp == false).
+            let replyAction = UNTextInputNotificationAction(
+                identifier: ChatDirectReplyPolicy.actionReply,
+                title: replyTitle,
+                options: [],
+                textInputButtonTitle: replyTitle,
+                textInputPlaceholder: replyTitle
+            )
+            let reconnectAction = UNNotificationAction(
+                identifier: ChatDirectReplyPolicy.actionReconnect,
+                title: reconnectTitle,
+                options: [.foreground]
+            )
+            let privateImCategory = UNNotificationCategory(
+                identifier: ChatDirectReplyPolicy.categoryPrivateIm,
+                actions: [replyAction],
+                intentIdentifiers: [],
+                options: []
+            )
+            let groupChatCategory = UNNotificationCategory(
+                identifier: ChatDirectReplyPolicy.categoryGroupChat,
+                actions: [replyAction],
+                intentIdentifiers: [],
+                options: []
+            )
+            let disconnectedCategory = UNNotificationCategory(
+                identifier: ChatDirectReplyPolicy.categoryDisconnected,
+                actions: [reconnectAction],
+                intentIdentifiers: [],
+                options: []
+            )
+            let center = UNUserNotificationCenter.current()
+            center.getNotificationCategories { existing in
+                var updated = existing
+                updated.update(with: privateImCategory)
+                updated.update(with: groupChatCategory)
+                updated.update(with: disconnectedCategory)
+                center.setNotificationCategories(updated)
+            }
+        #endif
+    }
+
+    #if canImport(UserNotifications)
+        private func handleDirectReplyNotificationResponse(
+            _ response: UNNotificationResponse,
+            completionHandler: @escaping () -> Void
+        ) -> Bool {
+            let content = response.notification.request.content
+            let category = content.categoryIdentifier
+            guard category == ChatDirectReplyPolicy.categoryPrivateIm
+                || category == ChatDirectReplyPolicy.categoryGroupChat
+                || category == ChatDirectReplyPolicy.categoryDisconnected else {
+                return false
+            }
+
+            var stringUserInfo: [String: String] = [:]
+            for (key, value) in content.userInfo {
+                if let k = key as? String, let v = value as? String {
+                    stringUserInfo[k] = v
+                }
+            }
+
+            // Reconnect tap / action on a failed direct-reply notification.
+            if category == ChatDirectReplyPolicy.categoryDisconnected
+                || response.actionIdentifier == ChatDirectReplyPolicy.actionReconnect {
+                let shouldReconnect = response.actionIdentifier == ChatDirectReplyPolicy.actionReconnect
+                    || ChatDirectReplyPolicy.parseReconnectFlag(stringUserInfo["reconnect"])
+                Task { @MainActor [weak self] in
+                    defer { completionHandler() }
+                    guard let self else { return }
+                    let state: ChatDirectReplyConnectionState
+                    if self.isCoreSessionConnected {
+                        state = .connected
+                    } else if self.backgroundController.isAutoReconnecting {
+                        state = .reconnecting
+                    } else if case .disconnected = self.lifecycleStore.state {
+                        state = .disconnected
+                    } else {
+                        state = .other
+                    }
+                    let decision = chatDirectReplyReconnectDecision(
+                        state: state,
+                        reconnect: shouldReconnect
+                    )
+                    switch decision {
+                    case .retryActiveRecovery, .resetIfExhaustedAndSchedule:
+                        _ = self.backgroundController.evaluateReloginIfNeeded()
+                    case .none:
+                        break
+                    }
+                }
+                return true
+            }
+
+            guard let textResponse = response as? UNTextInputNotificationResponse,
+                  response.actionIdentifier == ChatDirectReplyPolicy.actionReply,
+                  let request = ChatDirectReplyPolicy.parse(
+                      userInfo: stringUserInfo,
+                      rawReplyText: textResponse.userText
+                  ) else {
+                completionHandler()
+                return true
+            }
+
+            Task { @MainActor [weak self] in
+                defer { completionHandler() }
+                guard let self else { return }
+                let selfName: String
+                if case .connected(let connected) = self.lifecycleStore.state {
+                    selfName = connected.displayName
+                } else {
+                    selfName = ""
+                }
+                let selfFallback = NSLocalizedString(
+                    ChatDirectReplyPolicy.selfLabelKey,
+                    value: "You",
+                    comment: "Fallback sender label for outgoing inline reply"
+                )
+                let failureBody = NSLocalizedString(
+                    ChatDirectReplyPolicy.disconnectedTextKey,
+                    value: "Could not send reply while disconnected. Tap to reconnect.",
+                    comment: "Failure body when inline reply cannot be sent"
+                )
+
+                let dispatcher = ChatDirectReplyDispatcher(
+                    isConnected: { [weak self] in self?.isCoreSessionConnected ?? false },
+                    resolvePeerIdForSession: { _ in nil },
+                    sendPrivateIm: { [weak self] peerId, text, _ in
+                        guard let session = self?.session,
+                              let id = Uuid.companion.parse(text: peerId.uuidString) else {
+                            throw NSError(domain: "LinkpointDirectReply", code: 1)
+                        }
+                        session.sendInstantMessage(toId: id, text: text)
+                    },
+                    sendGroupChat: { [weak self] groupId, text in
+                        guard let session = self?.session,
+                              let id = Uuid.companion.parse(text: groupId.uuidString) else {
+                            throw NSError(domain: "LinkpointDirectReply", code: 2)
+                        }
+                        session.sendGroupChat(groupId: id, text: text)
+                    },
+                    onReplySent: { [weak self] sentRequest in
+                        guard let self else { return }
+                        if let key = sentRequest.target.conversationKey {
+                            var convo = self.directReplyConversations[key] ?? ChatDirectReplyConversation()
+                            convo.recordOutgoingReply(
+                                senderName: selfName,
+                                selfFallback: selfFallback,
+                                text: sentRequest.replyText,
+                                timestampMs: Int64(Date().timeIntervalSince1970 * 1000)
+                            )
+                            self.directReplyConversations[key] = convo
+                        }
+                        let plan = ChatDirectReplyPolicy.sentUpdatePlan(
+                            request: sentRequest,
+                            residentFallback: "Resident",
+                            groupFallback: "Group"
+                        )
+                        self.postDirectReplyUpdatePlan(plan, originalRequest: sentRequest)
+                    },
+                    onReplyDisconnected: { [weak self] failedRequest in
+                        guard let self else { return }
+                        let plan = ChatDirectReplyPolicy.disconnectedUpdatePlan(
+                            request: failedRequest,
+                            residentFallback: "Resident",
+                            groupFallback: "Group",
+                            failureBody: failureBody
+                        )
+                        self.postDirectReplyUpdatePlan(plan, originalRequest: failedRequest)
+                    },
+                    onReplyUnresolved: { [weak self] failedRequest in
+                        guard let self else { return }
+                        let plan = ChatDirectReplyPolicy.disconnectedUpdatePlan(
+                            request: failedRequest,
+                            residentFallback: "Resident",
+                            groupFallback: "Group",
+                            failureBody: failureBody
+                        )
+                        self.postDirectReplyUpdatePlan(plan, originalRequest: failedRequest)
+                    }
+                )
+                _ = dispatcher.dispatch(request)
+            }
+            return true
+        }
+
+        private func postDirectReplyUpdatePlan(
+            _ plan: ChatDirectReplyUpdatePlan,
+            originalRequest: ChatDirectReplyRequest
+        ) {
+            let content = UNMutableNotificationContent()
+            content.title = plan.title
+            content.body = plan.body
+            content.categoryIdentifier = plan.categoryIdentifier
+            if let threadIdentifier = plan.threadIdentifier {
+                content.threadIdentifier = threadIdentifier
+            }
+            var userInfo = ChatDirectReplyPolicy.extras(
+                target: originalRequest.target,
+                notificationId: plan.notificationId,
+                channelId: originalRequest.channelId,
+                groupKey: originalRequest.groupKey
+            )
+            userInfo["reconnect"] = plan.deepLink.reconnect ? "true" : "false"
+            content.userInfo = userInfo
+            let notificationRequest = UNNotificationRequest(
+                identifier: "\(plan.notificationId)",
+                content: content,
+                trigger: nil
+            )
+            UNUserNotificationCenter.current().add(notificationRequest, withCompletionHandler: nil)
+        }
+    #endif
+
+    // MARK: - AssetBlacklistPolicy (Temporary & Permanent Derender)
+
+    private func loadAssetBlacklistForSession(
+        gridKey: String,
+        accountName: String,
+        selfAvatarId: UUID?
+    ) {
+        let key = AssetBlacklistPolicy.persistenceKey(accountKey: "\(gridKey):\(accountName)")
+        assetBlacklistPersistenceKey = key
+        let raw = UserDefaults.standard.string(forKey: key)
+        let decoded = AssetBlacklistPolicy.decode(raw)
+        assetBlacklistStore.loadPermanent(
+            decoded,
+            clearTemporary: true,
+            selfAvatarId: selfAvatarId
+        )
+        assetBlacklistSnapshot = assetBlacklistStore.snapshot
+    }
+
+    private func persistPermanentAssetBlacklist() {
+        guard let key = assetBlacklistPersistenceKey else { return }
+        let encoded = AssetBlacklistPolicy.encode(assetBlacklistStore.snapshot.permanentEntries)
+        UserDefaults.standard.set(encoded, forKey: key)
+    }
+
+    @discardableResult
+    func derenderObject(
+        localId: Int64,
+        fallbackLabel: String,
+        isAvatar: Bool,
+        permanent: Bool
+    ) -> Bool {
+        let selfAvatarId: UUID?
+        if case .connected(let connected) = lifecycleStore.state {
+            selfAvatarId = UUID(uuidString: connected.agentId)
+        } else {
+            selfAvatarId = nil
+        }
+        let targetObj = session?.scene.snapshot().first { Int64($0.localId) == localId }
+        guard let targetId = targetObj?.fullId.flatMap({ UUID(uuidString: "\($0)") }) else {
+            return false
+        }
+        let entry = AssetBlacklistEntry(
+            id: targetId,
+            name: fallbackLabel.isEmpty ? "Object \(localId)" : fallbackLabel,
+            type: isAvatar ? .avatar : .object,
+            regionName: regionName ?? "",
+            timestampMs: Int64(Date().timeIntervalSince1970 * 1000)
+        )
+        let changed: Bool
+        if permanent {
+            changed = assetBlacklistStore.addPermanent(entry, selfAvatarId: selfAvatarId)
+            if changed {
+                persistPermanentAssetBlacklist()
+            }
+        } else {
+            changed = assetBlacklistStore.addTemporary(entry, selfAvatarId: selfAvatarId)
+        }
+        assetBlacklistSnapshot = assetBlacklistStore.snapshot
+        return changed
+    }
+
+    @discardableResult
+    func restoreBlacklistedAsset(id: UUID) -> Bool {
+        let changed = assetBlacklistStore.remove(id)
+        if changed {
+            persistPermanentAssetBlacklist()
+            assetBlacklistSnapshot = assetBlacklistStore.snapshot
+        }
+        return changed
+    }
+
+    @discardableResult
+    func clearTemporaryBlacklist() -> Bool {
+        let changed = assetBlacklistStore.clearTemporary()
+        if changed {
+            assetBlacklistSnapshot = assetBlacklistStore.snapshot
+        }
+        return changed
     }
 
     private func currentLifecycleSessionStatus() -> LifecycleSessionStatus {
@@ -4355,6 +4769,7 @@ final class SessionBridge {
         commerceInventoryStore.cancelAppearanceSyncForLifecycleBoundary()
         commerceInventoryStore.cancelInFlightInventoryOperationsForLifecycleBoundary()
         renderingSettingsStore.handleHoverSyncDisconnectOrBackground()
+        clearTemporaryBlacklist()
         renderingSettingsStore.handleMovementDisconnect()
         flowSubscriptions.cancelAll()
         stopVoiceSpatialTick()
@@ -4712,6 +5127,7 @@ final class SessionBridge {
                     self.sitPauseHandoverExecutor.handleNewRegionCircuit(
                         connectionState: self.currentSitPauseConnectionState()
                     )
+                    self.clearTemporaryBlacklist()
                     let action = self.voiceCoordinator.onRegionEntered()
                     if action == .leaveSpatialKeepIntent {
                         self.stopVoiceSpatialTick()
@@ -4763,16 +5179,6 @@ final class SessionBridge {
                 )
             }
             teleportStore?.applyNearbyAvatars(minimapInputs)
-            let mappedNearby: [NearbyResidentEntry] = list.compactMap { avatar in
-                guard let id = UUID(uuidString: "\(avatar.id)") else { return nil }
-                return NearbyResidentEntry(
-                    id: id,
-                    name: avatar.name ?? "",
-                    distanceMeters: avatar.distance?.doubleValue
-                )
-            }
-            socialChatStore?.applyNearbyAvatars(mappedNearby)
-            socialChatStore?.applyNearbyAvatarNames(list.compactMap { $0.name })
             let selfPosition = teleportStore?.minimapSnapshot?.selfPosition
             let nearbyRows: [NearbyResidentRow] = list.compactMap { avatar in
                 guard let id = UUID(uuidString: "\(avatar.id)") else { return nil }
@@ -4804,16 +5210,6 @@ final class SessionBridge {
         ) { [weak teleportStore, weak socialChatStore] friends in
             let list = friends ?? []
             teleportStore?.applyFriendIds(Set(list.map { $0.id.description }))
-            let mappedFriends: [FriendEntry] = list.compactMap { friend -> FriendEntry? in
-                guard let id = UUID(uuidString: "\(friend.id)") else { return nil }
-                return FriendEntry(
-                    id: id,
-                    name: friend.name ?? "",
-                    isOnline: friend.online?.boolValue ?? false
-                )
-            }
-            socialChatStore?.applyFriendsList(mappedFriends)
-            socialChatStore?.applyFriendNames(list.compactMap { $0.name })
             let friendRows: [FriendRow] = list.compactMap { friend -> FriendRow? in
                 guard let id = UUID(uuidString: "\(friend.id)") else { return nil }
                 let resolvedName = (friend.name?.isEmpty == false) ? (friend.name ?? id.uuidString) : id.uuidString
@@ -5519,10 +5915,34 @@ final class SessionBridge {
             uniqueKeysWithValues: renderingSettingsStore.waterPrimRenderer.wallDrawCommands().map { ($0.objectId, $0) }
         )
 
+        let hasBlacklistedObjects = !assetBlacklistStore.snapshot.objectAndAvatarIds.isEmpty
+        var blacklistNodesByLocalId: [UInt64: AssetBlacklistNode] = [:]
+        if hasBlacklistedObjects {
+            blacklistNodesByLocalId.reserveCapacity(rawObjects.count)
+            for obj in rawObjects {
+                let lid = UInt64(bitPattern: Int64(obj.localId))
+                blacklistNodesByLocalId[lid] = AssetBlacklistNode(
+                    localId: lid,
+                    fullId: obj.fullId.flatMap { UUID(uuidString: "\($0)") },
+                    parentId: UInt64(bitPattern: Int64(obj.parentId)),
+                    isAvatar: obj.isAvatar
+                )
+            }
+        }
+
         for obj in rawObjects {
             let localId = Int64(obj.localId)
             let parentId = Int64(obj.parentId)
             let fullId = obj.fullId.flatMap { UUID(uuidString: "\($0)") }
+            if hasBlacklistedObjects,
+               let node = blacklistNodesByLocalId[UInt64(bitPattern: localId)],
+               assetBlacklistStore.isObjectDerendered(
+                   node,
+                   parentLookup: { blacklistNodesByLocalId[$0] },
+                   selfAvatarId: selfAgentUuid
+               ) {
+                continue
+            }
             let attachmentPoint = Int(obj.state)
             let hoverText: String? = obj.text
             let isSelfAvatar = obj.isAvatar && (selfAvatarLocalId == localId || (fullId != nil && fullId == selfAgentUuid))

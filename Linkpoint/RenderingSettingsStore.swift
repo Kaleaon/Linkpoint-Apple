@@ -1412,6 +1412,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored var onDispatchCoreMovement: ((MovementControlState) -> Bool)?
     /// Hook synchronizing the persistent Always Run toggle into `linkpoint_base.ViewerSession`.
     @ObservationIgnored var onSetCoreAlwaysRun: ((Bool) -> Void)?
+    /// Hook invoked from `WorldViewportHostView` object pick card to temporarily or permanently derender an object/avatar.
+    @ObservationIgnored var onDerenderObject: ((Int64, String, Bool, Bool) -> Bool)?
     /// Hook forwarding resolved movement control state to `ViewerSession.setMovement`.
     /// Returns `true` when dispatched to an active grid session.
     @ObservationIgnored var onSetCoreMovement: ((MovementControlState) -> Bool)?
