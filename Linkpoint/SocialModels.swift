@@ -626,6 +626,11 @@ public struct ResidentProfile: Identifiable, Equatable, Sendable {
         id != Self.nilUUID
     }
 
+    /// Names of the groups listed on this profile, in order.
+    public var groupNames: [String] {
+        groups.map(\.name)
+    }
+
     public init(
         id: UUID,
         displayName: String,

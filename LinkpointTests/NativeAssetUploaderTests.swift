@@ -131,14 +131,15 @@ final class NativeAssetUploaderTests: XCTestCase {
         }
         let rootId = UUID(uuidString: "00000000-0000-0000-0000-000000000010")!
         var folders: [UUID: InventoryFolderInfo] = [
-            rootId: InventoryFolderInfo(id: rootId, parentId: nil, name: "My Inventory", typeDefault: 8),
+            rootId: InventoryFolderInfo(id: rootId, parentId: nil, name: "My Inventory", typeDefault: 8, version: 1),
         ]
         if let folderTypeDefault, let folderId {
             folders[folderId] = InventoryFolderInfo(
                 id: folderId,
                 parentId: rootId,
                 name: "Target Folder",
-                typeDefault: folderTypeDefault
+                typeDefault: folderTypeDefault,
+                version: 1
             )
         }
         store.applyInventorySnapshot(InventorySnapshot(rootId: rootId, folders: folders, items: [:]))

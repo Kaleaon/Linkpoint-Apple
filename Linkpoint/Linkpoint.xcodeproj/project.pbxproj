@@ -444,6 +444,7 @@
 		C592592592592460 /* SurfaceInfoTouchPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C592592592592461 /* SurfaceInfoTouchPolicy.swift */; };
 		C593593593593460 /* NotecardEmbeddedItemsPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C593593593593461 /* NotecardEmbeddedItemsPolicy.swift */; };
 		C594594594594460 /* ScaledSceneMetalTargetPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C594594594594461 /* ScaledSceneMetalTargetPolicy.swift */; };
+		C612612612612460 /* TeleportFailurePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C612612612612461 /* TeleportFailurePolicy.swift */; };
 		C595595595595460 /* UnifiedHudPresentationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C595595595595461 /* UnifiedHudPresentationPolicy.swift */; };
 		C596596596596460 /* GridWebDataStorePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C596596596596461 /* GridWebDataStorePolicy.swift */; };
 		C597597597597460 /* PlanetRenderBudgetPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C597597597597461 /* PlanetRenderBudgetPolicy.swift */; };
@@ -525,6 +526,7 @@
 		C592592592592462 /* SurfaceInfoTouchPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C592592592592463 /* SurfaceInfoTouchPolicyTests.swift */; };
 		C593593593593462 /* NotecardEmbeddedItemsPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C593593593593463 /* NotecardEmbeddedItemsPolicyTests.swift */; };
 		C594594594594462 /* ScaledSceneMetalTargetPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C594594594594463 /* ScaledSceneMetalTargetPolicyTests.swift */; };
+		C612612612612462 /* TeleportFailurePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C612612612612463 /* TeleportFailurePolicyTests.swift */; };
 		C595595595595462 /* UnifiedHudPresentationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C595595595595463 /* UnifiedHudPresentationPolicyTests.swift */; };
 		C596596596596462 /* GridWebDataStorePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C596596596596463 /* GridWebDataStorePolicyTests.swift */; };
 		C597597597597462 /* PlanetRenderBudgetPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C597597597597463 /* PlanetRenderBudgetPolicyTests.swift */; };
@@ -1223,6 +1225,7 @@
 		C592592592592461 /* SurfaceInfoTouchPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SurfaceInfoTouchPolicy.swift; sourceTree = "<group>"; };
 		C593593593593461 /* NotecardEmbeddedItemsPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotecardEmbeddedItemsPolicy.swift; sourceTree = "<group>"; };
 		C594594594594461 /* ScaledSceneMetalTargetPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScaledSceneMetalTargetPolicy.swift; sourceTree = "<group>"; };
+		C612612612612461 /* TeleportFailurePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleportFailurePolicy.swift; sourceTree = "<group>"; };
 		C595595595595461 /* UnifiedHudPresentationPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedHudPresentationPolicy.swift; sourceTree = "<group>"; };
 		C596596596596461 /* GridWebDataStorePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridWebDataStorePolicy.swift; sourceTree = "<group>"; };
 		C597597597597461 /* PlanetRenderBudgetPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanetRenderBudgetPolicy.swift; sourceTree = "<group>"; };
@@ -1304,6 +1307,7 @@
 		C592592592592463 /* SurfaceInfoTouchPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SurfaceInfoTouchPolicyTests.swift; sourceTree = "<group>"; };
 		C593593593593463 /* NotecardEmbeddedItemsPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotecardEmbeddedItemsPolicyTests.swift; sourceTree = "<group>"; };
 		C594594594594463 /* ScaledSceneMetalTargetPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScaledSceneMetalTargetPolicyTests.swift; sourceTree = "<group>"; };
+		C612612612612463 /* TeleportFailurePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleportFailurePolicyTests.swift; sourceTree = "<group>"; };
 		C595595595595463 /* UnifiedHudPresentationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedHudPresentationPolicyTests.swift; sourceTree = "<group>"; };
 		C596596596596463 /* GridWebDataStorePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridWebDataStorePolicyTests.swift; sourceTree = "<group>"; };
 		C597597597597463 /* PlanetRenderBudgetPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanetRenderBudgetPolicyTests.swift; sourceTree = "<group>"; };
@@ -1809,6 +1813,7 @@
 				C592592592592461 /* SurfaceInfoTouchPolicy.swift */,
 				C593593593593461 /* NotecardEmbeddedItemsPolicy.swift */,
 				C594594594594461 /* ScaledSceneMetalTargetPolicy.swift */,
+				C612612612612461 /* TeleportFailurePolicy.swift */,
 				C595595595595461 /* UnifiedHudPresentationPolicy.swift */,
 				C596596596596461 /* GridWebDataStorePolicy.swift */,
 				C597597597597461 /* PlanetRenderBudgetPolicy.swift */,
@@ -2252,6 +2257,7 @@
 				C592592592592463 /* SurfaceInfoTouchPolicyTests.swift */,
 				C593593593593463 /* NotecardEmbeddedItemsPolicyTests.swift */,
 				C594594594594463 /* ScaledSceneMetalTargetPolicyTests.swift */,
+				C612612612612463 /* TeleportFailurePolicyTests.swift */,
 				C595595595595463 /* UnifiedHudPresentationPolicyTests.swift */,
 				C596596596596463 /* GridWebDataStorePolicyTests.swift */,
 				C597597597597463 /* PlanetRenderBudgetPolicyTests.swift */,
@@ -2691,6 +2697,7 @@
 				C592592592592460 /* SurfaceInfoTouchPolicy.swift in Sources */,
 				C593593593593460 /* NotecardEmbeddedItemsPolicy.swift in Sources */,
 				C594594594594460 /* ScaledSceneMetalTargetPolicy.swift in Sources */,
+				C612612612612460 /* TeleportFailurePolicy.swift in Sources */,
 				C595595595595460 /* UnifiedHudPresentationPolicy.swift in Sources */,
 				C596596596596460 /* GridWebDataStorePolicy.swift in Sources */,
 				C597597597597460 /* PlanetRenderBudgetPolicy.swift in Sources */,
@@ -3111,6 +3118,7 @@
 				C592592592592462 /* SurfaceInfoTouchPolicyTests.swift in Sources */,
 				C593593593593462 /* NotecardEmbeddedItemsPolicyTests.swift in Sources */,
 				C594594594594462 /* ScaledSceneMetalTargetPolicyTests.swift in Sources */,
+				C612612612612462 /* TeleportFailurePolicyTests.swift in Sources */,
 				C595595595595462 /* UnifiedHudPresentationPolicyTests.swift in Sources */,
 				C596596596596462 /* GridWebDataStorePolicyTests.swift in Sources */,
 				C597597597597462 /* PlanetRenderBudgetPolicyTests.swift in Sources */,

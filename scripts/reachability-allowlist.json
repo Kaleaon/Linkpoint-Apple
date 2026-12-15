@@ -252,11 +252,6 @@
       "reason_category": "ffi_blocked",
       "dependency": "session bridge/commerce store fetch parsed notecard block, editor carries item-bound EditContext + preserved notice, save resolves supplied/load-existing fail-closed before UpdateNotecardAgentInventory upload (cycle 593)"
     },
-    "Linkpoint/NotificationsConnectionSettingsPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "Split Notifications and Connection settings panels with drawer shortcut (cycle 545)"
-    },
     "Linkpoint/OfflinePresenceOrderingPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "reason_category": "ui_wiring_pending",

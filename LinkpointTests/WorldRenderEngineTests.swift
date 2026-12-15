@@ -714,13 +714,11 @@ final class WorldRenderEngineTests: XCTestCase {
         let engine: WorldRenderEngine = BaseWorldRenderEngine(backend: .metal)
         let baseEngine = try XCTUnwrap(engine as? BaseWorldRenderEngine)
         var prefs = GraphicsRenderPreferences.default
-        prefs.ssaoQuality = .high
+        prefs.ssaoQualityKey = SsaoQuality.high.key
         prefs.ssrEnabled = true
-        prefs.antiAliasingMode = .msaa4x
-        prefs.glowOn = true
-        prefs.shadowDetail = 2
+        prefs.antiAliasingModeKey = AntiAliasingMode.msaa4x.key
 
-        let snapshot = prefs.toSnapshot()
+        let snapshot = prefs.snapshot(shadowDetail: 2, glowOn: true)
         engine.applyGraphicsSettings(snapshot)
 
         XCTAssertEqual(baseEngine.appliedGraphicsSettings.ssaoQuality, .high)

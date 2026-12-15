@@ -381,6 +381,30 @@ final class SessionLifecycleStore {
         }
     )
     private(set) var backgroundSessionSettings: BackgroundSessionPolicy.Settings = BackgroundSessionSettingsStore.load()
+    private(set) var notifyPrivateIM: Bool = {
+        let defaults = UserDefaults.standard
+        if defaults.object(forKey: "notify_private_im") != nil {
+            return defaults.bool(forKey: "notify_private_im")
+        }
+        return BackgroundSessionSettingsStore.load(defaults: defaults).notifyImGroup
+    }()
+
+    private(set) var notifyGroupChat: Bool = {
+        let defaults = UserDefaults.standard
+        if defaults.object(forKey: "notify_group_chat") != nil {
+            return defaults.bool(forKey: "notify_group_chat")
+        }
+        return BackgroundSessionSettingsStore.load(defaults: defaults).notifyImGroup
+    }()
+
+    private(set) var notifyWorldAlerts: Bool = {
+        let defaults = UserDefaults.standard
+        if defaults.object(forKey: "notify_world_alerts") != nil {
+            return defaults.bool(forKey: "notify_world_alerts")
+        }
+        return true
+    }()
+
     private(set) var isAutoReconnecting: Bool = false
     private(set) var reconnectingStatusText: String = BackgroundSessionPolicy.statusReconnecting
     private(set) var reconnectingAttempt: Int = 0
@@ -516,6 +540,8 @@ final class SessionLifecycleStore {
     // MARK: - Login State Transitions
 
     func updateState(_ newState: LoginState) {
+        // C.42: equal values do not rebuild observers.
+        guard newState != state else { return }
         state = newState
         switch newState {
         case .disconnected, .idle, .failed:
@@ -526,6 +552,7 @@ final class SessionLifecycleStore {
     }
 
     func setSessionDisconnectNotice(_ notice: String?) {
+        guard notice != sessionDisconnectNotice else { return }
         sessionDisconnectNotice = notice
     }
 
@@ -752,16 +779,62 @@ final class SessionLifecycleStore {
         applyBackgroundSessionSettings(next)
     }
 
+    var notificationCategoryStates: [NotificationCategorySetting: Bool] {
+        [
+            .privateIM: notifyPrivateIM,
+            .groupChat: notifyGroupChat,
+            .localChat: backgroundSessionSettings.notifyLocalChat,
+            .worldAlerts: notifyWorldAlerts,
+        ]
+    }
+
+    func isNotificationCategoryEnabled(_ category: NotificationCategorySetting) -> Bool {
+        switch category {
+        case .privateIM:
+            return notifyPrivateIM
+        case .groupChat:
+            return notifyGroupChat
+        case .localChat:
+            return backgroundSessionSettings.notifyLocalChat
+        case .worldAlerts:
+            return notifyWorldAlerts
+        }
+    }
+
+    func setNotificationCategory(_ category: NotificationCategorySetting, enabled: Bool) {
+        let defaults = UserDefaults.standard
+        switch category {
+        case .privateIM:
+            notifyPrivateIM = enabled
+            defaults.set(enabled, forKey: "notify_private_im")
+            setNotifyImGroup(notifyPrivateIM || notifyGroupChat)
+        case .groupChat:
+            notifyGroupChat = enabled
+            defaults.set(enabled, forKey: "notify_group_chat")
+            setNotifyImGroup(notifyPrivateIM || notifyGroupChat)
+        case .localChat:
+            setNotifyLocalChat(enabled)
+        case .worldAlerts:
+            notifyWorldAlerts = enabled
+            defaults.set(enabled, forKey: "notify_world_alerts")
+        }
+    }
+
     private func applyBackgroundSessionSettings(_ next: BackgroundSessionPolicy.Settings) {
         backgroundSessionSettings = next
         onBackgroundSessionSettingsChanged?(next)
     }
 
     func applyReloginState(active: Bool, statusText: String, attempt: Int) {
-        isAutoReconnecting = active
-        reconnectingStatusText = statusText
-        reconnectingAttempt = attempt
-        if case .disconnected(let current) = state {
+        // C.42: equal values do not rebuild observers.
+        if isAutoReconnecting != active { isAutoReconnecting = active }
+        if reconnectingStatusText != statusText { reconnectingStatusText = statusText }
+        if reconnectingAttempt != attempt { reconnectingAttempt = attempt }
+        if case .disconnected(let current) = state,
+           current.isAutoReconnecting != active
+           || current.reconnectingStatusText != (active ? statusText : nil)
+           || current.reconnectingAttempt != (active ? attempt : 0)
+           || current.isReconnecting != (active ? current.isReconnecting : false) {
             state = .disconnected(DisconnectedSession(
                 session: current.session,
                 reasonKey: current.reasonKey,
@@ -1175,6 +1248,10 @@ final class SessionLifecycleStore {
         sessionCapabilities = [:]
         endpointSecurityPolicy = .publicOnly
         lastNetworkHandoverAction = nil
+        // C.42: busy state is reset on logout, never stale past it.
+        isAutoReconnecting = false
+        reconnectingStatusText = BackgroundSessionPolicy.statusReconnecting
+        reconnectingAttempt = 0
         state = .idle
     }
 }

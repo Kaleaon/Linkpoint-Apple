@@ -128,6 +128,12 @@ struct TeleportSessionState: Equatable {
     var stepPercent: Int = 10
     var statusText: String = ""
     var error: String?
+    /// Canonical teleport-failure reason code (mirror
+    /// cycle 612, Android PR #851), nil when unclassified.
+    var reasonCode: String?
+    /// Expected server rejection: friendly text, never
+    /// eligible for automatic bug reports.
+    var expectedUserError: Bool = false
     /// When this attempt started. The base stores epoch millis
     /// (`System.currentTimeMillis()`); the shell mirror uses `Date`
     /// — the first-Xcode-build converter maps millis to
@@ -206,6 +212,46 @@ final class TeleportSessionStore {
             defaultValue: "Teleport failed: {reason}",
             fallback: "Teleport failed: {reason}"
         ).replacingOccurrences(of: "{reason}", with: reason)
+    }
+
+    /// Localized canonical failure message (cycle 612):
+    /// resolves session.teleport.error.<code> in the active
+    /// locale, falling back to English until fr/ja catalog
+    /// entries land (G-612-1).
+    private func classifiedMessage(
+        _ classified: TeleportClassifiedFailure
+    ) -> String {
+        guard let key = classified.localizationKey else {
+            return classified.message
+        }
+        let resolved: String
+        if let stringResolver {
+            resolved = stringResolver(
+                key, classified.message, localeProvider()
+            )
+        } else {
+            resolved = LocalizedStrings.resolve(
+                L10nKey(rawValue: key), locale: localeProvider()
+            )
+        }
+        return (resolved.isEmpty || resolved == key)
+            ? classified.message : resolved
+    }
+
+    /// Classify a failed state in place so raw simulator
+    /// tokens never reach the sheet (cycle 612).
+    private func classifyFailed(
+        _ state: inout TeleportSessionState
+    ) {
+        guard state.phase == .failed else { return }
+        let classified = TeleportFailurePolicy.classifyFailure(
+            state.error ?? state.statusText
+        )
+        let message = classifiedMessage(classified)
+        state.error = message
+        state.statusText = failedStatusText(reason: message)
+        state.reasonCode = classified.reasonCode
+        state.expectedUserError = classified.expectedUserError
     }
 
     private func arrivedStatusText() -> String {
@@ -303,7 +349,9 @@ final class TeleportSessionStore {
     /// including fabricating a FAILED state when the session is nil.
     func failTeleportSession(reason: String, attemptId: Int64? = nil) {
         if let attemptId, session?.attemptId != attemptId { return }
-        let statusText = failedStatusText(reason: reason)
+        let classified = TeleportFailurePolicy.classifyFailure(reason)
+        let message = classifiedMessage(classified)
+        let statusText = failedStatusText(reason: message)
         if let current = session {
             session = TeleportSessionState(
                 active: current.active,
@@ -313,7 +361,9 @@ final class TeleportSessionStore {
                 phase: .failed,
                 stepPercent: current.stepPercent,
                 statusText: statusText,
-                error: reason,
+                error: message,
+                reasonCode: classified.reasonCode,
+                expectedUserError: classified.expectedUserError,
                 startedAt: current.startedAt,
                 completedAt: current.completedAt,
                 attemptId: current.attemptId
@@ -325,7 +375,9 @@ final class TeleportSessionStore {
                 phase: .failed,
                 stepPercent: 0,
                 statusText: statusText,
-                error: reason,
+                error: message,
+                reasonCode: classified.reasonCode,
+                expectedUserError: classified.expectedUserError,
                 startedAt: Date(),
                 attemptId: epoch.next()
             )
@@ -379,6 +431,7 @@ final class TeleportSessionStore {
         if incoming.target == nil {
             incoming.target = session?.target
         }
+        classifyFailed(&incoming)
         session = incoming
         return incoming
     }
@@ -394,6 +447,18 @@ final class TeleportSessionStore {
     /// base's 500 ms delayed clear in `completeTeleportSession`).
     func clearSession() {
         session = nil
+    }
+
+    /// Delayed completed clear (cycle 612, Android
+    /// 6fbd5698): only clears the attempt that completed;
+    /// a newer attempt inside the dismiss delay survives.
+    func clearCompletedSession(completedAttemptId: Int64) {
+        if TeleportFailurePolicy.shouldClearCompleted(
+            currentAttemptId: session?.attemptId,
+            completedAttemptId: completedAttemptId
+        ) {
+            session = nil
+        }
     }
 
     /// Retry the current teleport (`ViewerSession.kt:385-418`, session
@@ -419,6 +484,7 @@ final class TeleportSessionStore {
         if core.target == nil {
             core.target = session?.target ?? TeleportTarget.inferred(from: core.destination)
         }
+        classifyFailed(&core)
         session = core
     }
 

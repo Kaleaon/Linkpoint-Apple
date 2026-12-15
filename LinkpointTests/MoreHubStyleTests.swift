@@ -351,6 +351,15 @@ final class MoreHubStyleTests: XCTestCase {
             return false
         }
         XCTAssertTrue(unavailableCases.isEmpty)
+
+        // UnavailableFeatureNotice.forScreen remains explicit for any fallback notice.
+        for screen in [MoreScreen.areaSearch, .objects, .blocked] {
+            let notice = UnavailableFeatureNotice.forScreen(screen)
+            XCTAssertEqual(notice.id, screen.rawValue)
+            XCTAssertEqual(notice.title, screen.label)
+            XCTAssertEqual(notice.sfSymbol, screen.sfSymbol)
+            XCTAssertFalse(notice.message.isEmpty)
+        }
     }
 
     func testUnavailableDockedPanelNoticesAreExplicit() {
