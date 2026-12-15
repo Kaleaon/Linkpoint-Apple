@@ -69,16 +69,23 @@ struct FriendsScreenView: View {
 
     private var friendsContent: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Picker("People Section", selection: $segment) {
-                    Text(AppLocalization.string("people.segment.friends_count", locale: locale, placeholders: ["count": "\(socialChatStore.friendsList.count)"])).tag(PeopleSegment.friends)
-                    Text(AppLocalization.string("people.segment.nearby_count", locale: locale, placeholders: ["count": "\(socialChatStore.nearbyResidents.count)"])).tag(PeopleSegment.nearby)
+            // c638 (Android #853): in a narrow docked panel the segmented
+            // Picker beside the bell truncates its labels. Side-by-side
+            // only when it fits; otherwise the bell takes its own
+            // trailing row and the Picker gets the full panel width so
+            // segment labels stay whole. Panel width, not window width.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    peopleSegmentPicker
+                    if showsNotificationBell {
+                        NotificationBellButton()
+                    }
                 }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("people_segment_picker")
-
-                if showsNotificationBell {
-                    NotificationBellButton()
+                VStack(alignment: .trailing, spacing: 8) {
+                    if showsNotificationBell {
+                        NotificationBellButton()
+                    }
+                    peopleSegmentPicker
                 }
             }
             .padding(.horizontal, 12)
@@ -114,6 +121,15 @@ struct FriendsScreenView: View {
                 nearbyListView
             }
         }
+    }
+
+    private var peopleSegmentPicker: some View {
+        Picker("People Section", selection: $segment) {
+            Text(AppLocalization.string("people.segment.friends_count", locale: locale, placeholders: ["count": "\(socialChatStore.friendsList.count)"])).tag(PeopleSegment.friends)
+            Text(AppLocalization.string("people.segment.nearby_count", locale: locale, placeholders: ["count": "\(socialChatStore.nearbyResidents.count)"])).tag(PeopleSegment.nearby)
+        }
+        .pickerStyle(.segmented)
+        .accessibilityIdentifier("people_segment_picker")
     }
 
     private var friendsListView: some View {
@@ -164,12 +180,15 @@ struct FriendsScreenView: View {
                             .fontWeight(.semibold)
                             .foregroundStyle(.primary)
                             .lineLimit(1)
+                            .truncationMode(.tail)
+                            .layoutPriority(1)
                         Text(friend.online ? "Online" : "Offline")
                             .linkpointFont(.caption)
                             .foregroundStyle(friend.online ? Color.green : Color.secondary)
                     }
                     Spacer()
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
                 .frame(minHeight: 48)
             }
@@ -243,8 +262,11 @@ struct FriendsScreenView: View {
                                 .fontWeight(.semibold)
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)
+                                .truncationMode(.tail)
+                                .layoutPriority(1)
                             if resident.isFriend {
                                 Text(LocalizedStringKey("radar.badge.friend"))
+                                    .fixedSize()
                                     .linkpointFont(.caption2)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
@@ -258,6 +280,7 @@ struct FriendsScreenView: View {
                     }
                     Spacer()
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
                 .frame(minHeight: 48)
             }
