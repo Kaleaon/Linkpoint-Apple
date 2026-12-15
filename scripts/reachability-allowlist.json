@@ -120,7 +120,7 @@
     "Linkpoint/FilamentWorldPipeline.swift": {
       "owner_wave": "wave-3-rendering",
       "reason_category": "ui_wiring_pending",
-      "dependency": "Direct FilamentMetalView pipeline helper used by FilamentMetalView"
+      "dependency": "Phase 2 FilamentWorldRenderEngine background prep and SharedTextureStreamer pipeline (tested by FilamentMetalHostIntegrationTests)"
     },
     "Linkpoint/GlobalCacheQuotaPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -180,7 +180,7 @@
     "Linkpoint/IosTextureFetchSource.swift": {
       "owner_wave": "wave-3-rendering",
       "reason_category": "ui_wiring_pending",
-      "dependency": "Texture fetch adapter used by FilamentWorldPipeline"
+      "dependency": "Phase 2 FilamentWorldRenderEngine ImageIO J2K/RGBA texture fetch source used by FilamentWorldPipeline"
     },
     "Linkpoint/LayeredTestStartupPolicy.swift": {
       "owner_wave": "wave-3-world-state",

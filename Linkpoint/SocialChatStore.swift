@@ -35,6 +35,8 @@ final class SocialChatStore {
     private(set) var profileTarget: ResidentProfileTarget?
     private(set) var detachedImPartners: Set<UUID> = []
     private(set) var mentionCandidateNames: [String] = []
+    private(set) var mutedResidentIds: Set<UUID> = []
+    private(set) var muteListLoaded: Bool = false
 
     // MARK: - Wave 2: Capability Gates & Chat Link/Unread State
 
@@ -111,7 +113,6 @@ final class SocialChatStore {
     private(set) var hasActiveSession: Bool = false
     @ObservationIgnored private(set) var capabilities: [String: String] = [:]
     @ObservationIgnored private(set) var endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly
-    @ObservationIgnored var residentProfileGateway: (any ResidentProfileGateway)?
     @ObservationIgnored private var residentProfileFetchTask: Task<Void, Never>?
     @ObservationIgnored private var groupSnoozeAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var chatLogAccount: (gridKey: String, name: String)?
@@ -121,6 +122,10 @@ final class SocialChatStore {
     @ObservationIgnored private var cmdLineAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var textModeAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var lastAutomationResult: MacroRunSummary?
+
+    // Protocol-typed resident profile & social actions gateway (wired by SessionBridge)
+    @ObservationIgnored var residentProfileGateway: any ResidentProfileGateway = PendingBaseResidentProfileGateway()
+    @ObservationIgnored private var cachedProfileDetails: [UUID: ResidentProfileDetails] = [:]
 
     // Session action callbacks (wired by SessionBridge)
     @ObservationIgnored var onOpenGroupChat: ((UUID) -> Void)?
@@ -185,6 +190,7 @@ final class SocialChatStore {
         signedInDisplayName = displayName ?? name
         muteStore.bindAccount(gridKey: gridKey, avatarName: name)
         mutedResidents = muteStore.entries
+        mutedResidentIds = Set(mutedResidents.map(\.id))
         for muted in mutedResidents {
             onSetVoicePeerMuted?(muted.id, true)
         }
@@ -457,6 +463,10 @@ final class SocialChatStore {
         residentProfileFetchTask = nil
         profileTarget = nil
         detachedImPartners = []
+        mutedResidents = []
+        mutedResidentIds = []
+        muteListLoaded = false
+        cachedProfileDetails = [:]
         nearbyAvatarNames = []
         friendNames = []
         typingPeers = []
@@ -649,61 +659,78 @@ final class SocialChatStore {
         imTargetPartner = nil
     }
 
-    /// Present `ResidentProfileSheet` for the given resident and kick off
-    /// a live `AgentProfile` / UDP profile fetch when a gateway is wired.
+    /// Present the unified `ResidentProfileSheet` for the given resident and
+    /// kick off a live `AgentProfile` / UDP profile fetch when connected.
     func openProfile(id: UUID, name: String) {
         residentProfileFetchTask?.cancel()
         residentProfileFetchTask = nil
 
-        guard hasActiveSession else {
-            profileTarget = ResidentProfileTarget(
-                id: id,
-                name: name,
-                loadState: .unavailable("Not connected to Second Life.")
-            )
-            return
-        }
-
-        guard let gateway = residentProfileGateway else {
-            profileTarget = ResidentProfileTarget(
-                id: id,
-                name: name,
-                loadState: .pendingBaseVerb
-            )
-            return
-        }
-
-        profileTarget = ResidentProfileTarget(
-            id: id,
-            name: name,
-            loadState: .loading
-        )
-
-        residentProfileFetchTask = Task { @MainActor [weak self] in
-            let outcome = await gateway.fetchProfile(avatarId: id, hasSession: true)
-            guard let self, !Task.isCancelled, self.profileTarget?.id == id else { return }
-            switch outcome {
-            case .loaded(let payload):
-                self.profileTarget = ResidentProfileTarget(
-                    id: id,
-                    name: name,
-                    bio: payload.bio,
-                    bornOn: payload.bornOn,
-                    fetchedGroups: payload.groups,
-                    isOnlineOverride: payload.isOnline,
-                    loadState: .loaded
-                )
-            case .unavailable(let reason):
-                self.profileTarget = ResidentProfileTarget(
-                    id: id,
-                    name: name,
-                    loadState: .unavailable(reason)
-                )
+        let cached = cachedProfileDetails[id]
+        let initialState: ResidentProfileLoadState = {
+            if !hasActiveSession {
+                return .unavailable("Not connected to Second Life.")
             }
-        }
+            return cached != nil ? .loaded : .loading
+        }()
+        profileTarget = buildProfileTarget(
+            id: id,
+            fallbackName: name,
+            details: cached,
+            loadState: initialState
+        )
+        guard hasActiveSession else { return }
+        refreshProfile(id: id, fallbackName: name)
     }
 
-    /// Present `ResidentProfileSheet` for the currently signed-in resident.
+    /// Resolve a resident by display name (or known UUID) and present the
+    /// unified `ResidentProfileSheet`. Never fabricates a random UUID when
+    /// the resident cannot be resolved in the current session.
+    func openProfile(named name: String, knownId: UUID? = nil) {
+        if let knownId, knownId != ResidentProfile.nilUUID {
+            openProfile(id: knownId, name: name)
+            return
+        }
+        let lower = name.lowercased()
+        if let selfId = signedInAgentId,
+           let selfName = signedInDisplayName?.lowercased(),
+           selfName == lower {
+            openProfile(id: selfId, name: signedInDisplayName ?? name)
+            return
+        }
+        if let friend = friendsList.first(where: { $0.name.lowercased() == lower }) {
+            openProfile(id: friend.id, name: friend.name)
+            return
+        }
+        if let nearby = nearbyResidents.first(where: { $0.name.lowercased() == lower }) {
+            openProfile(id: nearby.id, name: nearby.name)
+            return
+        }
+        #if canImport(UIKit)
+            if let entry = imChatEntries.last(where: { !$0.outgoing && $0.fromName.lowercased() == lower }) {
+                openProfile(id: entry.fromId ?? entry.partnerId, name: entry.fromName)
+                return
+            }
+        #endif
+        if let entry = groupChatEntries.last(where: { $0.fromName.lowercased() == lower }),
+           let fromId = entry.fromId {
+            openProfile(id: fromId, name: entry.fromName)
+            return
+        }
+        if let entry = localChatEntries.last(where: { $0.fromName.lowercased() == lower }),
+           let fromId = entry.fromId {
+            openProfile(id: fromId, name: entry.fromName)
+            return
+        }
+        residentProfileFetchTask?.cancel()
+        residentProfileFetchTask = nil
+        profileTarget = ResidentProfileTarget(
+            id: ResidentProfile.nilUUID,
+            name: name,
+            loadState: .unavailable("Resident UUID not available in current session.")
+        )
+    }
+
+    /// Present the unified `ResidentProfileSheet` for the currently signed-in resident.
     func openMyProfile(id: UUID?, name: String?) {
         guard let id else { return }
         openProfile(
@@ -712,7 +739,7 @@ final class SocialChatStore {
         )
     }
 
-    /// Dismiss `ResidentProfileSheet`.
+    /// Dismiss the unified `ResidentProfileSheet`.
     func dismissProfile() {
         residentProfileFetchTask?.cancel()
         residentProfileFetchTask = nil
@@ -989,7 +1016,7 @@ final class SocialChatStore {
         }
     #endif
 
-    // MARK: - Social Suite Helpers (Capabilities, Typing, Unread, Notification Center)
+    // MARK: - Social Suite Helpers (Capabilities, Profiles, Mute List, Typing, Unread, Notification Center)
 
     func applyCapabilities(_ caps: [String: String]) {
         capabilities = caps
@@ -1022,6 +1049,244 @@ final class SocialChatStore {
 
     func consumePendingSettingsScrollTarget() -> SettingsPanelKey? {
         pendingSettingsScrollTarget.consume()
+    }
+
+    func applyMutedResidents(_ entries: [MutedResidentEntry], loaded: Bool = true) {
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        let records = entries.map { MutedResidentRecord(id: $0.id, name: $0.name, mutedAtMs: nowMs) }
+        mutedResidents = muteStore.reconcileFromGrid(records)
+        mutedResidentIds = Set(mutedResidents.map(\.id))
+        muteListLoaded = loaded
+        refreshProfileTargetIfNeeded()
+    }
+
+    func isResidentMuted(id: UUID) -> Bool {
+        mutedResidentIds.contains(id) || muteStore.isMuted(agentId: id)
+    }
+
+    private func refreshProfileTargetIfNeeded(matching id: UUID? = nil) {
+        guard let current = profileTarget, current.hasValidUUID else { return }
+        if let id, current.id != id { return }
+        profileTarget = buildProfileTarget(
+            id: current.id,
+            fallbackName: current.displayName,
+            details: cachedProfileDetails[current.id],
+            loadState: current.loadState
+        )
+    }
+
+    private func buildProfileTarget(
+        id: UUID,
+        fallbackName: String,
+        details: ResidentProfileDetails?,
+        loadState: ResidentProfileLoadState
+    ) -> ResidentProfileTarget {
+        let isSelf = signedInAgentId == id
+        let matchingFriend = friendsList.first(where: { $0.id == id })
+        let matchingNearby = nearbyResidents.first(where: { $0.id == id })
+        let resolvedName: String = {
+            if let friend = matchingFriend, !friend.name.isEmpty { return friend.name }
+            if let nearby = matchingNearby, !nearby.name.isEmpty { return nearby.name }
+            if !fallbackName.isEmpty { return fallbackName }
+            return id.uuidString
+        }()
+        let fetchedGroupNames: [String] = {
+            if let fetched = details?.groups, !fetched.isEmpty {
+                return fetched.map(\.name).filter { !$0.isEmpty }
+            }
+            if isSelf {
+                return groupMemberships.map(\.name).filter { !$0.isEmpty }
+            }
+            return []
+        }()
+        return ResidentProfileTarget(
+            id: id,
+            name: resolvedName,
+            bio: details?.bio,
+            firstLifeBio: details?.firstLifeBio,
+            bornOn: details?.bornOn,
+            partnerId: details?.partnerId,
+            profileUrl: details?.profileUrl,
+            imageId: details?.imageId,
+            firstLifeImageId: details?.firstLifeImageId,
+            picks: details?.picks ?? [],
+            groups: details?.groups ?? [],
+            fetchedGroups: fetchedGroupNames,
+            allowPublish: details?.allowPublish ?? false,
+            isFriend: matchingFriend != nil,
+            isOnlineOverride: details?.isOnline ?? matchingFriend?.online,
+            distanceMeters: matchingNearby?.distanceMetres,
+            isMuted: mutedResidentIds.contains(id) || muteStore.isMuted(agentId: id),
+            isSelf: isSelf,
+            loadState: loadState
+        )
+    }
+
+    func refreshProfile(id: UUID, fallbackName: String? = nil) {
+        guard id != ResidentProfile.nilUUID else { return }
+        let name = fallbackName ?? profileTarget?.displayName ?? "Resident"
+        guard hasActiveSession else {
+            if profileTarget?.id == id {
+                profileTarget = buildProfileTarget(
+                    id: id,
+                    fallbackName: name,
+                    details: cachedProfileDetails[id],
+                    loadState: .unavailable("Not connected to Second Life.")
+                )
+            }
+            return
+        }
+        residentProfileGateway.fetchProfile(id: id, hasSession: hasActiveSession) { [weak self] outcome in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                switch outcome {
+                case .live(let details):
+                    self.cachedProfileDetails[id] = details
+                    if self.profileTarget?.id == id {
+                        self.profileTarget = self.buildProfileTarget(
+                            id: id,
+                            fallbackName: self.profileTarget?.displayName ?? name,
+                            details: details,
+                            loadState: .loaded
+                        )
+                    }
+                case .unsupported(let reason):
+                    if self.profileTarget?.id == id {
+                        let state: ResidentProfileLoadState = self.residentProfileGateway.capabilityStatus == .pendingBase
+                            ? .pendingBaseVerb
+                            : .unavailable(reason)
+                        self.profileTarget = self.buildProfileTarget(
+                            id: id,
+                            fallbackName: self.profileTarget?.displayName ?? name,
+                            details: self.cachedProfileDetails[id],
+                            loadState: state
+                        )
+                    }
+                case .failed(let reason):
+                    if self.profileTarget?.id == id {
+                        self.profileTarget = self.buildProfileTarget(
+                            id: id,
+                            fallbackName: self.profileTarget?.displayName ?? name,
+                            details: self.cachedProfileDetails[id],
+                            loadState: .unavailable(reason)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    func updateOwnProfile(
+        _ draft: ResidentProfileEditDraft,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails?>) -> Void
+    ) {
+        guard let selfId = signedInAgentId else {
+            completion(.failed("Signed-in resident UUID is not available."))
+            return
+        }
+        residentProfileGateway.updateOwnProfile(
+            agentId: selfId,
+            draft: draft,
+            hasSession: hasActiveSession
+        ) { [weak self] outcome in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if case .live(let refreshed) = outcome {
+                    if let refreshed {
+                        self.cachedProfileDetails[selfId] = refreshed
+                        if self.profileTarget?.id == selfId {
+                            self.profileTarget = self.buildProfileTarget(
+                                id: selfId,
+                                fallbackName: self.profileTarget?.displayName ?? self.signedInDisplayName ?? "Resident",
+                                details: refreshed,
+                                loadState: .loaded
+                            )
+                        }
+                    } else {
+                        self.refreshProfile(id: selfId)
+                    }
+                }
+                completion(outcome)
+            }
+        }
+    }
+
+    @discardableResult
+    func sendFriendRequest(
+        toId: UUID,
+        message: String = "Would you like to be my friend?"
+    ) -> SocialProfileGatewayOutcome<Void> {
+        residentProfileGateway.sendFriendRequest(
+            toId: toId,
+            message: message,
+            hasSession: hasActiveSession
+        )
+    }
+
+    @discardableResult
+    func removeFriend(friendId: UUID) -> SocialProfileGatewayOutcome<Void> {
+        let outcome = residentProfileGateway.removeFriend(
+            friendId: friendId,
+            hasSession: hasActiveSession
+        )
+        if case .live = outcome {
+            friendsList.removeAll { $0.id == friendId }
+            refreshProfileTargetIfNeeded(matching: friendId)
+        }
+        return outcome
+    }
+
+    @discardableResult
+    func offerTeleport(
+        toId: UUID,
+        message: String = "Join me"
+    ) -> SocialProfileGatewayOutcome<Void> {
+        residentProfileGateway.offerTeleport(
+            toId: toId,
+            message: message,
+            hasSession: hasActiveSession
+        )
+    }
+
+    @discardableResult
+    func requestMuteList() -> SocialProfileGatewayOutcome<Void> {
+        residentProfileGateway.requestMuteList(hasSession: hasActiveSession)
+    }
+
+    @discardableResult
+    func muteResident(id: UUID, name: String) -> SocialProfileGatewayOutcome<Void> {
+        let outcome = residentProfileGateway.muteResident(
+            id: id,
+            name: name,
+            hasSession: hasActiveSession
+        )
+        if case .live = outcome {
+            let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+            _ = muteStore.mute(agentId: id, name: name, nowMs: nowMs)
+            mutedResidents = muteStore.entries
+            mutedResidentIds.insert(id)
+            onSetVoicePeerMuted?(id, true)
+            reapplyMuteFilters()
+            refreshProfileTargetIfNeeded(matching: id)
+        }
+        return outcome
+    }
+
+    @discardableResult
+    func unmuteResident(id: UUID, name: String) -> SocialProfileGatewayOutcome<Void> {
+        let outcome = residentProfileGateway.unmuteResident(
+            id: id,
+            name: name,
+            hasSession: hasActiveSession
+        )
+        if case .live = outcome {
+            _ = muteStore.unmute(agentId: id)
+            mutedResidents = muteStore.entries
+            mutedResidentIds.remove(id)
+            onSetVoicePeerMuted?(id, false)
+            refreshProfileTargetIfNeeded(matching: id)
+        }
+        return outcome
     }
 
     func markGroupRead(groupId: UUID) {
@@ -1787,8 +2052,10 @@ final class SocialChatStore {
         let ts = nowMs ?? Int64(Date().timeIntervalSince1970 * 1000)
         _ = muteStore.mute(agentId: agentId, name: targetName, nowMs: ts)
         mutedResidents = muteStore.entries
+        mutedResidentIds.insert(agentId)
         onSetVoicePeerMuted?(agentId, true)
         reapplyMuteFilters()
+        refreshProfileTargetIfNeeded(matching: agentId)
         let result = SocialActionResult.succeeded(message: "Muted \(targetName).")
         lastSocialActionMessage = result.statusMessage
         return result
@@ -1810,7 +2077,9 @@ final class SocialChatStore {
         }
         _ = muteStore.unmute(agentId: agentId)
         mutedResidents = muteStore.entries
+        mutedResidentIds.remove(agentId)
         onSetVoicePeerMuted?(agentId, false)
+        refreshProfileTargetIfNeeded(matching: agentId)
         let result = SocialActionResult.succeeded(message: "Unmuted \(targetName).")
         lastSocialActionMessage = result.statusMessage
         return result
@@ -1823,6 +2092,8 @@ final class SocialChatStore {
         let reconciled = muteStore.reconcileFromGrid(entries)
         mutedResidents = reconciled
         let currentIds = Set(reconciled.map(\.id))
+        mutedResidentIds = currentIds
+        muteListLoaded = true
         for addedId in currentIds.subtracting(previousIds) {
             onSetVoicePeerMuted?(addedId, true)
         }
@@ -1830,6 +2101,7 @@ final class SocialChatStore {
             onSetVoicePeerMuted?(removedId, false)
         }
         reapplyMuteFilters()
+        refreshProfileTargetIfNeeded()
     }
 
     /// Decode and apply an incoming `ChangeUserRights` (Low 321) packet
@@ -1911,6 +2183,7 @@ final class SocialChatStore {
 
     private func removeFriendLocally(friendId: UUID) {
         applyFriends(friendsList.filter { $0.id != friendId })
+        refreshProfileTargetIfNeeded(matching: friendId)
     }
 
     private func reapplyMuteFilters() {

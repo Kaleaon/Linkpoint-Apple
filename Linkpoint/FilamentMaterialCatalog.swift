@@ -40,7 +40,7 @@ enum FilamentMaterialName: String, CaseIterable, Equatable, Hashable {
     var fileName: String { "\(rawValue).filamat" }
 }
 
-/// A loaded and version-validated `.filamat` binary package ready for `LPFilamentMetalHostBridge`.
+/// A loaded and version-validated `.filamat` binary package ready for `LPFilamentMetalBridge`.
 struct ValidatedFilamentMaterial: Equatable {
     let name: FilamentMaterialName
     let version: Int
