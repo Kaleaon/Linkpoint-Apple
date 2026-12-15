@@ -557,6 +557,7 @@ struct RadarScreenView: View {
                 )
             }
             .aspectRatio(1, contentMode: .fit)
+            .linkpointFocusableSurface(shape: RoundedRectangle(cornerRadius: 12))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spatialSummary)
             .accessibilityAddTraits(.isImage)
@@ -1554,7 +1555,7 @@ extension EnvironmentValues {
                     if let worldContent {
                         worldContent()
                     } else {
-                        WorldViewportView(
+                        WorldViewportHostView(
                             onZenModeChanged: { isZen in
                                 internalIsZenMode = isZen
                             }

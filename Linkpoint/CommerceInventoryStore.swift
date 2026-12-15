@@ -114,6 +114,13 @@ final class CommerceInventoryStore {
     /// Cleared on logout so a disconnected session never fakes a login cutoff.
     private(set) var sessionLoginEpochSec: Int64?
 
+    /// Runtime capability flags probed on `linkpoint_base` (Requirement 7).
+    private(set) var baseCapabilities: LinkpointBaseCapabilities = .none
+    /// Cached object metadata keyed by region local ID (Slice 1).
+    private(set) var objectPropertiesByLocalId: [Int64: WorldObjectMetadata] = [:]
+    /// Cached task inventory items keyed by region local ID (Slice 1).
+    private(set) var taskInventoryByLocalId: [Int64: [ShoppingTaskItem]] = [:]
+
     static let giveInventoryCapabilityNotice =
         "Giving inventory items requires the linkpoint-base giveInventoryItem verb (not yet available on iOS)."
     static let bodyShapeCapabilityNotice =
@@ -394,6 +401,11 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onSendAgentSetAppearance: (() -> Bool)?
     @ObservationIgnored var onApplyLegacyObjectTexture: ((Int64, Int, TextureEntry) -> Bool)?
     @ObservationIgnored var onCommitPbrMaterialBatch: ((UUID?, [Int], BuildStudioPbrEditorState) async throws -> Bool)?
+    // Slice 1: Objects, Area Search, Task Inventory, Quick Unpacker & Notecard Write callbacks
+    @ObservationIgnored var onRequestObjectProperties: ((Int64) async -> WorldObjectMetadata?)?
+    @ObservationIgnored var onRemoveTaskInventoryItem: ((Int64, UUID) async -> Bool)?
+    @ObservationIgnored var onBuyObject: ((Int64, Int, Int, UUID?) async -> BuyObjectResult)?
+    @ObservationIgnored var onWearFolderOutfitItems: ((UUID) async -> Bool)?
     @ObservationIgnored var onRezzedObjectCandidates: (() -> [RezzedObjectCandidate])?
     @ObservationIgnored var onRequestTaskInventory: ((Int64) -> Bool)?
     @ObservationIgnored var onTaskInventoryItems: ((Int64) -> [TaskInventoryEntry]?)?
@@ -764,6 +776,155 @@ final class CommerceInventoryStore {
         return try await handler(objectId, sides, nextState)
     }
 
+    /// Updates runtime capability flags probed on `linkpoint_base`.
+    func applyBaseCapabilities(_ capabilities: LinkpointBaseCapabilities) {
+        baseCapabilities = capabilities
+    }
+
+    /// Caches live object metadata from `linkpoint_base` object-properties traffic.
+    func applyObjectProperties(_ metadata: WorldObjectMetadata) {
+        objectPropertiesByLocalId[metadata.localId] = metadata
+    }
+
+    /// Caches live task-inventory items for an inspected in-world object.
+    func applyTaskInventory(localId: Int64, items: [ShoppingTaskItem]) {
+        taskInventoryByLocalId[localId] = items
+    }
+
+    /// Requests live object properties when `baseCapabilities.objectProperties` is available.
+    func inspectObject(localId: Int64) async -> WorldObjectMetadata? {
+        guard hasActiveSession, baseCapabilities.objectProperties, let handler = onRequestObjectProperties else {
+            return objectPropertiesByLocalId[localId]
+        }
+        if let fetched = await handler(localId) {
+            objectPropertiesByLocalId[localId] = fetched
+            return fetched
+        }
+        return objectPropertiesByLocalId[localId]
+    }
+
+    /// Requests task inventory for an inspected object when `baseCapabilities.taskInventory` is available.
+    func loadTaskInventory(localId: Int64) async -> [ShoppingTaskItem]? {
+        guard hasActiveSession, baseCapabilities.taskInventory,
+              let requestHandler = onRequestTaskInventory else {
+            return nil
+        }
+        guard requestHandler(localId) else {
+            return taskInventoryByLocalId[localId]
+        }
+        if let entries = onTaskInventoryItems?(localId) {
+            let items = entries.map { entry in
+                ShoppingTaskItem(
+                    itemId: entry.id,
+                    name: entry.name,
+                    assetType: entry.assetType,
+                    typeLabel: entry.isScript ? "Script" : "Item",
+                    nextOwnerMask: entry.canCopy ? 0x0000_8000 : 0
+                )
+            }
+            taskInventoryByLocalId[localId] = items
+            return items
+        }
+        return taskInventoryByLocalId[localId]
+    }
+
+    /// Copies selected task-inventory items into a destination inventory folder.
+    @discardableResult
+    func copyTaskInventory(localId: Int64, destinationFolderId: UUID, itemIds: [UUID]) async -> Bool {
+        guard hasActiveSession, baseCapabilities.taskInventory,
+              let handler = onCopyTaskInventoryToFolder, !itemIds.isEmpty else {
+            return false
+        }
+        var copiedAny = false
+        for itemId in itemIds where handler(localId, itemId, destinationFolderId) {
+            copiedAny = true
+        }
+        return copiedAny
+    }
+
+    /// Creates a folder named after the object, copies task inventory into it, and wears outfit items.
+    @discardableResult
+    func copyAndWearTaskInventory(localId: Int64, objectName: String, itemIds: [UUID]) async -> Bool {
+        guard hasActiveSession, baseCapabilities.taskInventory,
+              let copyHandler = onCopyTaskInventoryToFolder,
+              let rootId = inventorySnapshot.rootId, !itemIds.isEmpty else {
+            return false
+        }
+        let folderName = objectName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "Object \(localId)" : objectName
+        let createdFolderId: UUID? = await withCheckedContinuation { continuation in
+            createInventoryFolderReturningId(parentId: rootId, name: folderName) { folderId, _ in
+                continuation.resume(returning: folderId)
+            }
+        }
+        guard let folderId = createdFolderId else { return false }
+        var copiedAny = false
+        for itemId in itemIds where copyHandler(localId, itemId, folderId) {
+            copiedAny = true
+        }
+        guard copiedAny else { return false }
+        if let wearHandler = onWearFolderOutfitItems {
+            return await wearHandler(folderId)
+        }
+        if let wearFolder = onWearOutfitFolder {
+            return wearFolder(folderId, false) > 0
+        }
+        return true
+    }
+
+    /// Removes one item from an in-world object's task inventory.
+    @discardableResult
+    func removeTaskInventoryItem(localId: Int64, itemId: UUID) async -> Bool {
+        guard hasActiveSession, baseCapabilities.taskInventory,
+              let handler = onRemoveTaskInventoryItem else {
+            return false
+        }
+        let removed = await handler(localId, itemId)
+        if removed, var existing = taskInventoryByLocalId[localId] {
+            existing.removeAll { $0.itemId == itemId }
+            taskInventoryByLocalId[localId] = existing
+        }
+        return removed
+    }
+
+    /// Executes an in-world object purchase when `baseCapabilities.buyObject` is available.
+    func buyObject(
+        localId: Int64,
+        saleType: Int,
+        salePrice: Int,
+        categoryId: UUID? = nil
+    ) async -> BuyObjectResult {
+        guard hasActiveSession else { return .disconnected }
+        let clamped = ObjectBuySheetLogic.clampedPrice(salePrice)
+        if let balance = lindenBalance, clamped > 0, balance < clamped {
+            return .insufficientBalance(balance: balance, price: clamped)
+        }
+        guard baseCapabilities.buyObject, let handler = onBuyObject else {
+            return .invalidSale(
+                reason: "In-world object purchases are not available in this build yet."
+            )
+        }
+        let result = await handler(localId, saleType, clamped, categoryId)
+        if case .sent = result {
+            refreshLindenBalance()
+        }
+        return result
+    }
+
+    /// Deletes an in-world object when `baseCapabilities.deleteObject` is available.
+    @discardableResult
+    func deleteObject(localId: Int64) async -> Bool {
+        guard hasActiveSession, baseCapabilities.deleteObject, let handler = onDeleteObject else {
+            return false
+        }
+        let deleted = handler(localId, false)
+        if deleted {
+            objectPropertiesByLocalId.removeValue(forKey: localId)
+            taskInventoryByLocalId.removeValue(forKey: localId)
+        }
+        return deleted
+    }
+
     func dismissUnpackProgress() {
         unpackProgress = .idle
     }
@@ -791,6 +952,8 @@ final class CommerceInventoryStore {
             return
         }
         if deleteHandler(localId, false) {
+            objectPropertiesByLocalId.removeValue(forKey: localId)
+            taskInventoryByLocalId.removeValue(forKey: localId)
             unpackProgress = .idle
         } else {
             unpackProgress = .error(
@@ -865,6 +1028,29 @@ final class CommerceInventoryStore {
         activeUnpackTask = Task { @MainActor [weak self] in
             await self?.runUnpackBoxFlow(item: item)
         }
+    }
+
+    /// Async entry point for the Quick Unpacker state machine.
+    func unpackBoxItemAsync(item: InventoryItemInfo) async {
+        guard hasActiveSession else {
+            unpackProgress = .error(itemName: item.name, reason: UnpackStepLabels.notConnected)
+            return
+        }
+        guard onRezInventoryItem != nil,
+              onRezzedObjectCandidates != nil,
+              onRequestTaskInventory != nil,
+              onTaskInventoryItems != nil,
+              onCreateInventoryFolderReturningId != nil,
+              onCopyTaskInventoryToFolder != nil,
+              onDeleteObject != nil
+        else {
+            unpackProgress = .error(
+                itemName: item.name,
+                reason: UnpackStepLabels.baseVerbsPending
+            )
+            return
+        }
+        await runUnpackBoxFlow(item: item)
     }
 
     private func runUnpackBoxFlow(item: InventoryItemInfo) async {
@@ -1042,6 +1228,8 @@ final class CommerceInventoryStore {
 
         unpackProgress = .working(itemName: item.name, stepLabel: UnpackStepLabels.cleaningUp)
         _ = onDeleteObject?(box.localId, false)
+        objectPropertiesByLocalId.removeValue(forKey: box.localId)
+        taskInventoryByLocalId.removeValue(forKey: box.localId)
         fetchInventoryFolder(id: destinationFolderId) { _ in }
         unpackProgress = UnpackVerificationTracker.finalState(
             confirmed: confirmedCount,
@@ -2370,6 +2558,9 @@ final class CommerceInventoryStore {
         inventoryFavouritesAccount = nil
         inventoryFavouriteIds = []
         unpackProgress = .idle
+        baseCapabilities = .none
+        objectPropertiesByLocalId = [:]
+        taskInventoryByLocalId = [:]
         textureFetchSource.clearAll()
         endpointSecurityPolicy = .publicOnly
         notecardSessionHolder.resetAndInvalidate(policy: .publicOnly)

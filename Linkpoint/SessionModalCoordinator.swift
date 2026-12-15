@@ -56,6 +56,9 @@ enum SessionToolSheet: String, Identifiable, Equatable, Hashable {
     case calendarComposer
     case contacts
     case parcelInfo
+    case objects
+    case areaSearch
+    case blocked
 
     var id: String { rawValue }
 }
