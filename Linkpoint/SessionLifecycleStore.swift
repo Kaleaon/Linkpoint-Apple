@@ -326,6 +326,7 @@ final class SessionLifecycleStore {
         }
         return BackgroundSessionSettingsStore.load(defaults: defaults).notifyImGroup
     }()
+
     private(set) var notifyGroupChat: Bool = {
         let defaults = UserDefaults.standard
         if defaults.object(forKey: "notify_group_chat") != nil {
@@ -333,6 +334,7 @@ final class SessionLifecycleStore {
         }
         return BackgroundSessionSettingsStore.load(defaults: defaults).notifyImGroup
     }()
+
     private(set) var notifyWorldAlerts: Bool = {
         let defaults = UserDefaults.standard
         if defaults.object(forKey: "notify_world_alerts") != nil {
@@ -340,6 +342,7 @@ final class SessionLifecycleStore {
         }
         return true
     }()
+
     private(set) var isAutoReconnecting: Bool = false
     private(set) var reconnectingStatusText: String = BackgroundSessionPolicy.statusReconnecting
     private(set) var reconnectingAttempt: Int = 0
