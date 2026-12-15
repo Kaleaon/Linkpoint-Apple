@@ -94,6 +94,14 @@ struct SoundAudioSettings: Equatable {
         return safe.mainMuted ? 0.0 : Double(safe.mainVolume * safe.voiceVolume)
     }
 
+    /// Effective parcel audio stream gain in `[0.0, 1.0]`.
+    /// Returns `0.0` when `mainMuted` is enabled; otherwise scales
+    /// `mainVolume * parcelStreamVolume` after clamping both to `[0.0, 1.0]`.
+    var effectiveParcelStreamGain: Float {
+        let safe = clamped()
+        return safe.mainMuted ? 0.0 : (safe.mainVolume * safe.parcelStreamVolume)
+    }
+
     /// Whether remote WebRTC voice tracks should be enabled (`!mainMuted`).
     var remoteVoiceTracksEnabled: Bool {
         !mainMuted

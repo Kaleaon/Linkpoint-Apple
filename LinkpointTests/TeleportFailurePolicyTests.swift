@@ -45,11 +45,13 @@ final class TeleportFailurePolicyTests: XCTestCase {
         XCTAssertFalse(empty.expectedUserError)
         XCTAssertTrue(empty.autoReportEligible)
         let unknown = TeleportFailurePolicy.classifyFailure(
-            "Unexpected internal sim failure 0x42")
+            "Unexpected internal sim failure 0x42"
+        )
         XCTAssertNil(unknown.reasonCode)
         XCTAssertFalse(unknown.expectedUserError)
         let prose = TeleportFailurePolicy.classifyFailure(
-            "The destination region is full tonight")
+            "The destination region is full tonight"
+        )
         XCTAssertNil(prose.reasonCode)
         XCTAssertTrue(prose.expectedUserError)
         XCTAssertFalse(prose.autoReportEligible)
@@ -57,7 +59,8 @@ final class TeleportFailurePolicyTests: XCTestCase {
 
     func testCoreStatusPrefixStillClassifies() {
         let classified = TeleportFailurePolicy.classifyFailure(
-            "Teleport failed: invalid_tport")
+            "Teleport failed: invalid_tport"
+        )
         XCTAssertEqual(classified.reasonCode,
                        TeleportFailurePolicy.codeInvalidTeleport)
         XCTAssertFalse(classified.message.contains("invalid_tport"))
@@ -72,9 +75,11 @@ final class TeleportFailurePolicyTests: XCTestCase {
         XCTAssertEqual(store.session?.reasonCode, "invalid_tport")
         XCTAssertEqual(store.session?.expectedUserError, true)
         XCTAssertFalse(
-            store.session?.statusText.contains("invalid_tport") ?? true)
+            store.session?.statusText.contains("invalid_tport") ?? true
+        )
         XCTAssertFalse(
-            store.session?.error?.contains("invalid_tport") ?? true)
+            store.session?.error?.contains("invalid_tport") ?? true
+        )
     }
 
     func testStoreCoreFailedSyncClassifies() {
@@ -92,11 +97,14 @@ final class TeleportFailurePolicyTests: XCTestCase {
 
     func testCompletedDismissGuard() {
         XCTAssertTrue(TeleportFailurePolicy.shouldClearCompleted(
-            currentAttemptId: 7, completedAttemptId: 7))
+            currentAttemptId: 7, completedAttemptId: 7
+        ))
         XCTAssertFalse(TeleportFailurePolicy.shouldClearCompleted(
-            currentAttemptId: 8, completedAttemptId: 7))
+            currentAttemptId: 8, completedAttemptId: 7
+        ))
         XCTAssertFalse(TeleportFailurePolicy.shouldClearCompleted(
-            currentAttemptId: nil, completedAttemptId: 7))
+            currentAttemptId: nil, completedAttemptId: 7
+        ))
         let store = TeleportSessionStore()
         let first = store.startTeleportSession(destination: "A")
         store.completeTeleportSession(regionName: "A")
@@ -109,7 +117,8 @@ final class TeleportFailurePolicyTests: XCTestCase {
 
     func testAgentUpdateEntryOrdering() {
         XCTAssertTrue(AgentUpdateEntryOrdering.isValid(
-            AgentUpdateEntryOrdering.canonicalFreshWithChildren))
+            AgentUpdateEntryOrdering.canonicalFreshWithChildren
+        ))
         XCTAssertTrue(AgentUpdateEntryOrdering.isValid([
             .snapshotAndEncodeInitialUpdate, .completeAgentMovement,
             .sendInitialUpdate, .recordSent,

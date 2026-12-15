@@ -1357,14 +1357,16 @@ struct DockedPoserPanelHost: View {
 
 // MARK: - Photo Tools (`photo_tools`)
 
-/// Docked host for `photo_tools`: launches live `CameraView`, `DirectorView`,
-/// local EEP sky preview controls (`RenderingSettingsStore.applyEepLocalPreview`),
-/// and `SnapshotPreviewSheetView`.
+/// Docked host for `photo_tools`: binds live camera and rendering settings,
+/// launches the viewport's native EEP Environment Studio and Snapshot Preview,
+/// and provides live `CameraView`, `DirectorView`, local EEP sky preview
+/// controls (`RenderingSettingsStore.applyEepLocalPreview`), and inline sheets.
 struct DockedPhotoToolsPanelHost: View {
     @Environment(CameraDirectorStore.self) private var cameraDirectorStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(\.dismiss) private var dismiss
 
     @State private var showingCameraSheet = false
     @State private var showingDirectorSheet = false
@@ -1421,6 +1423,37 @@ struct DockedPhotoToolsPanelHost: View {
         NavigationStack {
             List {
                 Section {
+                    Button {
+                        dismiss()
+                        renderingSettingsStore.requestOpenEepEnvironmentStudio()
+                    } label: {
+                        Label(L10n.Shell.Docked.openEepEnvironmentStudio.key, systemImage: "sun.horizon")
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                    .disabled(!renderingSettingsStore.viewportPhotoToolsAvailable)
+                    .accessibilityIdentifier("photo_tools_open_eep_studio_button")
+
+                    Button {
+                        dismiss()
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(150))
+                            renderingSettingsStore.requestCaptureViewportSnapshot()
+                        }
+                    } label: {
+                        Label(L10n.Shell.Docked.captureSnapshot.key, systemImage: "camera")
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                    .disabled(!renderingSettingsStore.viewportPhotoToolsAvailable)
+                    .accessibilityIdentifier("photo_tools_capture_snapshot_button")
+                } header: {
+                    Text(L10n.Shell.Docked.environmentAndSnapshotTools.key)
+                        .accessibilityAddTraits(.isHeader)
+                } footer: {
+                    Text(L10n.Shell.Docked.photoToolsPendingFooter.key)
+                        .linkpointFont(.footnote)
+                }
+
+                Section {
                     LabeledContent(L10n.Shell.Docked.renderBackend.key, value: renderingSettingsStore.renderBackend.label)
                     LabeledContent(
                         L10n.Shell.Docked.customCameraPresets.key,
@@ -1436,7 +1469,6 @@ struct DockedPhotoToolsPanelHost: View {
                     Text(L10n.Shell.Docked.captureLightingContext.key)
                         .accessibilityAddTraits(.isHeader)
                 }
-
                 Section {
                     Button {
                         showingCameraSheet = true

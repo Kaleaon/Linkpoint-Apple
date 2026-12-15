@@ -515,10 +515,24 @@ struct WorldViewportHostView: View {
                 aoAdapter: clientAoAdapter
             )
             syncEepConnectionState()
+            renderingSettingsStore.bindViewportPhotoToolActions(
+                onOpenEepStudio: {
+                    syncEepConnectionState()
+                    controller.cockpit.zenMode = false
+                    if controller.cockpit.canOpenEepEditor {
+                        controller.selectedPick = nil
+                        controller.cockpit.activeTool = .eepEditor
+                    }
+                },
+                onCaptureSnapshot: {
+                    handleToolsMenuItem(.photo)
+                }
+            )
             onZenModeChanged?(controller.cockpit.zenMode)
             onWorldZenModeChanged?(controller.cockpit.zenMode)
         }
         .onDisappear {
+            renderingSettingsStore.clearViewportPhotoToolActions()
             onZenModeChanged?(false)
             onWorldZenModeChanged?(false)
             controller.detach()

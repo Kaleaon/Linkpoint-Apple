@@ -31877,6 +31877,28 @@
         }
       }
     },
+    "shell.docked.capture_snapshot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture Snapshot"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prendre un cliché"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スナップショットを撮影"
+          }
+        }
+      }
+    },
     "shell.docked.capture_snapshot_ellipsis": {
       "localizations": {
         "en": {
@@ -32713,6 +32735,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zenモードを開始"
+          }
+        }
+      }
+    },
+    "shell.docked.environment_and_snapshot_tools": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Environment & Snapshot Tools"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outils d’environnement et de cliché"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "環境・スナップショットツール"
           }
         }
       }
@@ -34378,6 +34422,28 @@
         }
       }
     },
+    "shell.docked.open_eep_environment_studio": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open EEP Environment Studio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir le studio d’environnement EEP"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EEP環境スタジオを開く"
+          }
+        }
+      }
+    },
     "shell.docked.output": {
       "localizations": {
         "en": {
@@ -34752,6 +34818,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "フォトツールの利用状況"
+          }
+        }
+      }
+    },
+    "shell.docked.photo_tools_pending_footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Depth-of-field sliders and grid-level EEP environment writes are pending in this build."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les curseurs de profondeur de champ et l’enregistrement EEP sur la grille sont en attente dans cette version."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "被写界深度スライダーおよびグリッドレベルのEEP環境書き込みはこのビルドでは準備中です。"
           }
         }
       }
@@ -52691,6 +52779,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "カメラ位置での立体音響"
+          }
+        }
+      }
+    },
+    "shell.sound.stream_status": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stream status"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "État du flux"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ストリームの状態"
           }
         }
       }

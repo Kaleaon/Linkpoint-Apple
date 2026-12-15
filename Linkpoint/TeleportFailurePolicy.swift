@@ -29,9 +29,11 @@ public struct TeleportClassifiedFailure: Equatable, Sendable {
         self.reasonCode = reasonCode
         self.expectedUserError = expectedUserError
     }
+
     public var localizationKey: String? {
         reasonCode.map { "session.teleport.error." + $0 }
     }
+
     /// Expected rejections must not file automatic bug reports.
     public var autoReportEligible: Bool { !expectedUserError }
 }
@@ -127,7 +129,8 @@ public enum TeleportFailurePolicy {
         _ rawReason: String
     ) -> TeleportClassifiedFailure {
         var trimmed = rawReason.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         let prefix = "Teleport failed: "
         if trimmed.hasPrefix(prefix) {
             trimmed = String(trimmed.dropFirst(prefix.count))
@@ -136,7 +139,8 @@ public enum TeleportFailurePolicy {
         if trimmed.isEmpty {
             return TeleportClassifiedFailure(
                 message: "Unable to complete teleport.",
-                reasonCode: nil, expectedUserError: false)
+                reasonCode: nil, expectedUserError: false
+            )
         }
         let normalized = trimmed.lowercased()
             .replacingOccurrences(of: "-", with: "_")
@@ -144,7 +148,8 @@ public enum TeleportFailurePolicy {
         if let (code, message) = table[normalized] {
             return TeleportClassifiedFailure(
                 message: message, reasonCode: code,
-                expectedUserError: true)
+                expectedUserError: true
+            )
         }
         let lower = trimmed.lowercased()
         let expected = expectedProseFragments.contains {
@@ -152,7 +157,8 @@ public enum TeleportFailurePolicy {
         }
         return TeleportClassifiedFailure(
             message: trimmed, reasonCode: nil,
-            expectedUserError: expected)
+            expectedUserError: expected
+        )
     }
 
     /// Delayed completed clear (Android 6fbd5698): only clear
@@ -180,6 +186,7 @@ public enum AgentUpdateEntryOrdering {
         case sendChildUpdatesZeroFlags
         case recordSent
     }
+
     public static let canonicalFreshWithChildren: [Step] = [
         .snapshotAndEncodeInitialUpdate, .useCircuitCode,
         .completeAgentMovement, .sendInitialUpdate,
@@ -192,7 +199,7 @@ public enum AgentUpdateEntryOrdering {
               let send = index(.sendInitialUpdate),
               let record = index(.recordSent) else { return false }
         if !(snapshot < complete && complete < send
-                && send < record) { return false }
+            && send < record) { return false }
         if record != steps.count - 1 { return false }
         if let circuit = index(.useCircuitCode),
            !(snapshot < circuit && circuit < complete) {
@@ -203,4 +210,3 @@ public enum AgentUpdateEntryOrdering {
         return Set(steps).count == steps.count
     }
 }
-

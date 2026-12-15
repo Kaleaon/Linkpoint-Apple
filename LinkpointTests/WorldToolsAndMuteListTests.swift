@@ -365,7 +365,8 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         if case .done(let name, let summary) = store.unpackProgress {
             XCTAssertEqual(name, "Verified Outfit Box")
             XCTAssertEqual(summary, SafeUnpackPolicy.verifiedSummary(
-                confirmed: 1, copied: 1, boxName: "Verified Outfit Box"))
+                confirmed: 1, copied: 1, boxName: "Verified Outfit Box"
+            ))
         } else {
             XCTFail("Expected .done state when copy confirmed, got \(store.unpackProgress)")
         }

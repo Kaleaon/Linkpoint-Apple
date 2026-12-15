@@ -342,6 +342,7 @@ final class AssetBlacklistPolicyTests: XCTestCase {
             snap.permanentEntries.map(\.id), [a, b]
         )
     }
+
     /// Cycle 616 (G-615-1): the blacklist snapshot is a tracked
     /// `@Observable` property; adding an entry invalidates
     /// snapshot readers, a duplicate add does not.

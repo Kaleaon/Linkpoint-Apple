@@ -10,6 +10,7 @@ import SwiftUI
 struct SoundSettingsView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(VoiceStore.self) private var voiceStore
+    @Environment(TeleportStore.self) private var teleportStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @State private var showingVoiceMixer = false
@@ -101,11 +102,22 @@ struct SoundSettingsView: View {
                     title: L10n.Shell.Sound.parcelMusicStream.localized(in: locale),
                     isOn: Binding(
                         get: { voiceStore.soundAudioSettings.parcelStreamEnabled },
-                        set: { voiceStore.setParcelStreamEnabled($0) }
+                        set: { enabled in
+                            voiceStore.setParcelStreamEnabled(enabled)
+                            voiceStore.setParcelAudioEnabled(enabled)
+                        }
                     )
                 )
                 .accessibilityIdentifier("sound_settings_parcel_stream_toggle")
 
+                HStack {
+                    Text(L10n.Shell.Sound.streamStatus.key)
+                    Spacer()
+                    Text(parcelStreamStatusText)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(parcelStreamStatusColor)
+                }
+                .accessibilityIdentifier("sound_settings_parcel_stream_status")
                 AccessibleLabeledSlider(
                     label: L10n.Shell.Sound.parcelMediaStream.localized(in: locale),
                     value: Binding(
@@ -140,6 +152,25 @@ struct SoundSettingsView: View {
         .sheet(isPresented: $showingVoiceMixer) {
             VoiceMixerView()
                 .linkpointScreenSurface()
+        }
+    }
+
+    private var parcelStreamStatusText: String {
+        if voiceStore.parcelAudioStreamState == .stopped,
+           ParcelAudioStreamURLValidator.validatedStreamURL(from: teleportStore.currentParcel?.musicUrl) == nil {
+            return "No parcel stream"
+        }
+        return voiceStore.parcelAudioStreamState.statusLabel
+    }
+
+    private var parcelStreamStatusColor: Color {
+        switch voiceStore.parcelAudioStreamState {
+        case .playing:
+            return .green
+        case .error:
+            return .red
+        case .stopped, .buffering, .pausedForVoice, .pausedForInterruption:
+            return .secondary
         }
     }
 }

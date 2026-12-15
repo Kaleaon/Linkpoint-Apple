@@ -227,10 +227,12 @@ final class TeleportSessionStore {
         let resolved: String
         if let stringResolver {
             resolved = stringResolver(
-                key, classified.message, localeProvider())
+                key, classified.message, localeProvider()
+            )
         } else {
             resolved = LocalizedStrings.resolve(
-                L10nKey(rawValue: key), locale: localeProvider())
+                L10nKey(rawValue: key), locale: localeProvider()
+            )
         }
         return (resolved.isEmpty || resolved == key)
             ? classified.message : resolved
@@ -243,7 +245,8 @@ final class TeleportSessionStore {
     ) {
         guard state.phase == .failed else { return }
         let classified = TeleportFailurePolicy.classifyFailure(
-            state.error ?? state.statusText)
+            state.error ?? state.statusText
+        )
         let message = classifiedMessage(classified)
         state.error = message
         state.statusText = failedStatusText(reason: message)
@@ -452,7 +455,8 @@ final class TeleportSessionStore {
     func clearCompletedSession(completedAttemptId: Int64) {
         if TeleportFailurePolicy.shouldClearCompleted(
             currentAttemptId: session?.attemptId,
-            completedAttemptId: completedAttemptId) {
+            completedAttemptId: completedAttemptId
+        ) {
             session = nil
         }
     }

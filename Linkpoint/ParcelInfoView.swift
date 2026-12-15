@@ -14,6 +14,7 @@ struct ParcelInfoView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(VoiceStore.self) private var voiceStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(ParcelAudioPlayerController.self) private var parcelAudioPlayer
     @Environment(\.openURL) private var openURL
@@ -229,6 +230,7 @@ struct ParcelInfoView: View {
                             }
                             if let musicUrl = parcel.musicUrl {
                                 parcelAudioStreamSection(musicUrl: musicUrl)
+                                parcelStreamCoordinatorControlsSection()
                             }
                             if let mediaUrl = parcel.mediaUrl {
                                 parcelMediaHandoffSection(mediaUrl: mediaUrl)
@@ -494,6 +496,57 @@ struct ParcelInfoView: View {
     }
 
     @ViewBuilder
+    private func parcelStreamCoordinatorControlsSection() -> some View {
+        HStack {
+            Text("Playback Status")
+                .foregroundStyle(.secondary)
+            Spacer()
+            Text(voiceStore.parcelAudioStreamState.statusLabel)
+                .linkpointFont(.footnote)
+                .foregroundStyle(parcelAudioStatusColor)
+        }
+        .frame(minHeight: 44)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("parcel_audio_stream_status")
+
+        HStack(spacing: 12) {
+            Button {
+                voiceStore.setParcelAudioEnabled(true)
+            } label: {
+                Label("Play", systemImage: "play.fill")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(voiceStore.parcelAudioEnabled && !voiceStore.parcelAudioStreamState.isError)
+            .accessibilityIdentifier("parcel_audio_play_button")
+
+            Button {
+                voiceStore.setParcelAudioEnabled(false)
+            } label: {
+                Label("Stop", systemImage: "stop.fill")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .disabled(!voiceStore.parcelAudioEnabled && voiceStore.parcelAudioStreamState == .stopped)
+            .accessibilityIdentifier("parcel_audio_stop_button")
+        }
+        .padding(.vertical, 4)
+
+        AccessibleLabeledSlider(
+            label: "Stream volume",
+            value: Binding(
+                get: { voiceStore.soundAudioSettings.parcelStreamVolume },
+                set: { voiceStore.setParcelStreamVolume($0) }
+            ),
+            range: 0.0 ... 1.0,
+            step: 0.05,
+            unit: .percent,
+            enabled: !voiceStore.soundAudioSettings.mainMuted
+        )
+        .accessibilityIdentifier("parcel_audio_stream_volume")
+    }
+
+    @ViewBuilder
     private func parcelMediaHandoffSection(mediaUrl: String) -> some View {
         let previewValidation = ParcelMediaUrlValidation.validate(
             mediaUrl,
@@ -571,6 +624,17 @@ struct ParcelInfoView: View {
         case .blocked, .failed:
             return .red
         case .idle, .stopped, .loading, .pausedByFocus:
+            return .secondary
+        }
+    }
+
+    private var parcelAudioStatusColor: Color {
+        switch voiceStore.parcelAudioStreamState {
+        case .playing:
+            return .green
+        case .error:
+            return .red
+        case .stopped, .buffering, .pausedForVoice, .pausedForInterruption:
             return .secondary
         }
     }

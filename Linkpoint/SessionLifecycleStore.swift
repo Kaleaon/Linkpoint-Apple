@@ -832,9 +832,9 @@ final class SessionLifecycleStore {
         if reconnectingAttempt != attempt { reconnectingAttempt = attempt }
         if case .disconnected(let current) = state,
            current.isAutoReconnecting != active
-            || current.reconnectingStatusText != (active ? statusText : nil)
-            || current.reconnectingAttempt != (active ? attempt : 0)
-            || current.isReconnecting != (active ? current.isReconnecting : false) {
+           || current.reconnectingStatusText != (active ? statusText : nil)
+           || current.reconnectingAttempt != (active ? attempt : 0)
+           || current.isReconnecting != (active ? current.isReconnecting : false) {
             state = .disconnected(DisconnectedSession(
                 session: current.session,
                 reasonKey: current.reasonKey,

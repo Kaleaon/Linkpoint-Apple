@@ -70,9 +70,9 @@ final class CommerceInventoryStore {
     /// Maintainer override for Agni/Aditi live L$ transfers. Defaults to
     /// `LindenTransferGridPolicy.defaultMaintainerLiveTransfersEnabled`
     /// (`false` unless built with `LINKPOINT_ENABLE_LIVE_LINDEN_TRANSFERS`).
-    // Tracked (cycle 616, G-615-2 audit): a UI/policy gate flag
-    // read by payment surfaces; ignored storage would leave
-    // readers stale if the flag is toggled at runtime.
+    /// Tracked (cycle 616, G-615-2 audit): a UI/policy gate flag
+    /// read by payment surfaces; ignored storage would leave
+    /// readers stale if the flag is toggled at runtime.
     var maintainerLiveTransfersEnabled: Bool =
         LindenTransferGridPolicy.defaultMaintainerLiveTransfersEnabled
     private(set) var objectPropertiesById: [UUID: ObjectSaleMetadata] = [:]
