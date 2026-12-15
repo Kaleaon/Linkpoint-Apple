@@ -9,54 +9,80 @@
 // 5. `WorldMovementPad` (BottomStart joystick / D-pad)
 // 6. `WorldBottomEndCluster` (BottomEnd Cam/Hover, Fly, HUD scale)
 //
-// Guarded with `#if canImport(UIKit)` so `Package.swift` pure-Swift unit tests
-// continue to compile cleanly without UIKit or MetalKit.
+// Multiplatform host view (`iOS`, `macOS`, `visionOS`); UIKit-only snapshot
+// capture helpers remain guarded with `#if canImport(UIKit)`.
 
+import SwiftUI
 #if canImport(UIKit)
-    import SwiftUI
+    import UIKit
+#endif
 
-    // MARK: - Host Controller (owns engine lifecycle & HUD state)
+// MARK: - Host Controller (owns engine lifecycle & HUD state)
 
-    @MainActor
-    final class WorldViewportHostController: ObservableObject {
-        @Published var cockpit = WorldCockpitState()
-        @Published var bottomEnd = WorldBottomEndState()
-        @Published var eepSession = EepEditorSessionState()
-        @Published var selectedPick: WorldPickResult? {
-            didSet {
-                cockpit.buildStudioAvailable = (selectedPick?.localId ?? 0) > 0
-            }
+@MainActor
+final class WorldViewportHostController: ObservableObject {
+    @Published var cockpit = WorldCockpitState()
+    @Published var bottomEnd = WorldBottomEndState()
+    @Published var eepSession = EepEditorSessionState()
+    @Published var selectedPick: WorldPickResult? {
+        didSet {
+            cockpit.buildStudioAvailable = (selectedPick?.localId ?? 0) > 0
         }
+    }
 
-        @Published var initErrorMessage: String?
-        @Published private(set) var lifecycleState: ViewportLifecycleState = .initializing
+    @Published var initErrorMessage: String?
+    @Published private(set) var lifecycleState: ViewportLifecycleState = .initializing
 
-        private(set) var engine: (any WorldRenderEngine)?
-        private(set) var focusController: WorldInputFocusController?
-        private weak var boundRenderingStore: RenderingSettingsStore?
-        private weak var boundTeleportStore: TeleportStore?
-        private weak var boundLifecycleStore: SessionLifecycleStore?
-        private weak var boundCommerceStore: CommerceInventoryStore?
-        private var sceneSyncTimer: Timer?
-        private(set) var isSnapshotPreviewPresented: Bool = false
+    private(set) var engine: (any WorldRenderEngine)?
+    private(set) var focusController: WorldInputFocusController?
+    private weak var boundRenderingStore: RenderingSettingsStore?
+    private weak var boundTeleportStore: TeleportStore?
+    private weak var boundLifecycleStore: SessionLifecycleStore?
+    private weak var boundCommerceStore: CommerceInventoryStore?
+    private var sceneSyncTimer: Timer?
+    private(set) var isSnapshotPreviewPresented: Bool = false
 
-        var isBlockingOverlayOpen: Bool {
-            (cockpit.activeTool != .none && cockpit.activeTool != .eepEditor)
-                || selectedPick != nil
-                || isSnapshotPreviewPresented
-        }
+    var isBlockingOverlayOpen: Bool {
+        (cockpit.activeTool != .none && cockpit.activeTool != .eepEditor)
+            || selectedPick != nil
+            || isSnapshotPreviewPresented
+    }
 
-        func retryAttachment(
-            renderingStore: RenderingSettingsStore,
-            teleportStore: TeleportStore,
-            lifecycleStore: SessionLifecycleStore,
-            commerceStore: CommerceInventoryStore,
-            aoStore: ClientAoStore,
-            aoAdapter: ClientAoSessionAdapter
-        ) {
-            lifecycleState.resetForRetry()
-            initErrorMessage = nil
-            attachIfNeeded(
+    func retryAttachment(
+        renderingStore: RenderingSettingsStore,
+        teleportStore: TeleportStore,
+        lifecycleStore: SessionLifecycleStore,
+        commerceStore: CommerceInventoryStore,
+        aoStore: ClientAoStore,
+        aoAdapter: ClientAoSessionAdapter
+    ) {
+        lifecycleState.resetForRetry()
+        initErrorMessage = nil
+        attachIfNeeded(
+            renderingStore: renderingStore,
+            teleportStore: teleportStore,
+            lifecycleStore: lifecycleStore,
+            commerceStore: commerceStore,
+            aoStore: aoStore,
+            aoAdapter: aoAdapter
+        )
+    }
+
+    func attachIfNeeded(
+        renderingStore: RenderingSettingsStore,
+        teleportStore: TeleportStore,
+        lifecycleStore: SessionLifecycleStore,
+        commerceStore: CommerceInventoryStore,
+        aoStore: ClientAoStore,
+        aoAdapter: ClientAoSessionAdapter
+    ) {
+        if boundRenderingStore === renderingStore && lifecycleState.isResolved {
+            boundTeleportStore = teleportStore
+            boundLifecycleStore = lifecycleStore
+            boundCommerceStore = commerceStore
+            engine?.textureFetchSource = commerceStore.textureFetchSource
+            engine?.meshSupply = renderingStore.waterPrimMeshSupply
+            syncFromStore(
                 renderingStore: renderingStore,
                 teleportStore: teleportStore,
                 lifecycleStore: lifecycleStore,
@@ -64,85 +90,43 @@
                 aoStore: aoStore,
                 aoAdapter: aoAdapter
             )
+            return
         }
+        detach()
+        boundRenderingStore = renderingStore
+        boundTeleportStore = teleportStore
+        boundLifecycleStore = lifecycleStore
+        boundCommerceStore = commerceStore
 
-        func attachIfNeeded(
-            renderingStore: RenderingSettingsStore,
-            teleportStore: TeleportStore,
-            lifecycleStore: SessionLifecycleStore,
-            commerceStore: CommerceInventoryStore,
-            aoStore: ClientAoStore,
-            aoAdapter: ClientAoSessionAdapter
-        ) {
-            if boundRenderingStore === renderingStore && lifecycleState.isResolved {
-                boundTeleportStore = teleportStore
-                boundLifecycleStore = lifecycleStore
-                boundCommerceStore = commerceStore
-                engine?.textureFetchSource = commerceStore.textureFetchSource
-                engine?.meshSupply = renderingStore.waterPrimMeshSupply
-                syncFromStore(
-                    renderingStore: renderingStore,
-                    teleportStore: teleportStore,
-                    lifecycleStore: lifecycleStore,
-                    commerceStore: commerceStore,
-                    aoStore: aoStore,
-                    aoAdapter: aoAdapter
-                )
-                return
-            }
-            detach()
-            boundRenderingStore = renderingStore
-            boundTeleportStore = teleportStore
-            boundLifecycleStore = lifecycleStore
-            boundCommerceStore = commerceStore
+        let focus = WorldInputFocusController(input: renderingStore.worldInputController)
+        focus.worldActive = true
+        self.focusController = focus
 
-            let focus = WorldInputFocusController(input: renderingStore.worldInputController)
-            focus.worldActive = true
-            self.focusController = focus
+        let capability = RenderBackendProbe.detectMetalCapability()
+        let selection = WorldRenderBackendResolver.resolve(
+            requested: renderingStore.renderBackend,
+            capability: capability
+        )
 
-            let capability = RenderBackendProbe.detectMetalCapability()
-            let selection = WorldRenderBackendResolver.resolve(
-                requested: renderingStore.renderBackend,
-                capability: capability
-            )
+        let createdEngine: any WorldRenderEngine
+        let resolvedStatus: RenderBackendStatus
 
-            let createdEngine: any WorldRenderEngine
-            let resolvedStatus: RenderBackendStatus
-
-            #if os(iOS)
-                if selection.backend == .metal {
-                    do {
-                        createdEngine = try FilamentWorldRenderEngine(requireMetal3: true)
-                        resolvedStatus = selection.status
-                    } catch let filamentError {
-                        // Automatic fallback to Reduced Metal (MetalWorldRenderEngine) with honest banner.
-                        let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
-                            requested: renderingStore.renderBackend,
-                            capability: capability,
-                            error: filamentError
-                        )
-                        do {
-                            createdEngine = try MetalWorldRenderEngine(requestedBackend: .metalReduced)
-                            resolvedStatus = fallbackStatus
-                        } catch {
-                            let reason = fallbackStatus.fallbackReason ?? error.localizedDescription
-                            renderingStore.updateRenderBackendStatus(fallbackStatus)
-                            self.engine = nil
-                            self.initErrorMessage = reason
-                            self.lifecycleState.markFailed(reason)
-                            return
-                        }
-                    }
-                } else {
+        #if os(iOS)
+            if selection.backend == .metal {
+                do {
+                    createdEngine = try FilamentWorldRenderEngine(requireMetal3: true)
+                    resolvedStatus = selection.status
+                } catch let filamentError {
+                    // Automatic fallback to Reduced Metal (MetalWorldRenderEngine) with honest banner.
+                    let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
+                        requested: renderingStore.renderBackend,
+                        capability: capability,
+                        error: filamentError
+                    )
                     do {
                         createdEngine = try MetalWorldRenderEngine(requestedBackend: .metalReduced)
-                        resolvedStatus = selection.status
+                        resolvedStatus = fallbackStatus
                     } catch {
-                        let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
-                            requested: renderingStore.renderBackend,
-                            capability: capability,
-                            error: error
-                        )
                         let reason = fallbackStatus.fallbackReason ?? error.localizedDescription
                         renderingStore.updateRenderBackendStatus(fallbackStatus)
                         self.engine = nil
@@ -151,7 +135,7 @@
                         return
                     }
                 }
-            #else
+            } else {
                 do {
                     createdEngine = try MetalWorldRenderEngine(requestedBackend: .metalReduced)
                     resolvedStatus = selection.status
@@ -168,448 +152,347 @@
                     self.lifecycleState.markFailed(reason)
                     return
                 }
-            #endif
+            }
+        #else
+            do {
+                createdEngine = try MetalWorldRenderEngine(requestedBackend: .metalReduced)
+                resolvedStatus = selection.status
+            } catch {
+                let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
+                    requested: renderingStore.renderBackend,
+                    capability: capability,
+                    error: error
+                )
+                let reason = fallbackStatus.fallbackReason ?? error.localizedDescription
+                renderingStore.updateRenderBackendStatus(fallbackStatus)
+                self.engine = nil
+                self.initErrorMessage = reason
+                self.lifecycleState.markFailed(reason)
+                return
+            }
+        #endif
 
-            createdEngine.avatarYaw = renderingStore.movementBodyYaw
-            createdEngine.hoverHeight = renderingStore.quickPrefsHoverHeight
-            createdEngine.isFlying = renderingStore.quickPrefsIsFlying
-            createdEngine.textureFetchSource = commerceStore.textureFetchSource
-            createdEngine.meshSupply = renderingStore.waterPrimMeshSupply
-            if let baseEngine = createdEngine as? BaseWorldRenderEngine {
-                baseEngine.locomotionProvider = { [weak renderingStore] in
-                    renderingStore?.movementLocomotion ?? .neutral
-                }
-                baseEngine.onCoupledAvatarYawChanged = { [weak renderingStore] yaw in
-                    DispatchQueue.main.async {
-                        renderingStore?.noteCameraCoupledAvatarYaw(yaw)
-                    }
-                }
-                baseEngine.onFpsSample = { [weak renderingStore] fps in
-                    DispatchQueue.main.async {
-                        renderingStore?.feedAdaptiveFpsSample(fps)
-                    }
-                }
-                baseEngine.onCameraAnnouncement = { announcement in
-                    DispatchQueue.main.async {
-                        UIAccessibility.post(notification: .announcement, argument: announcement)
-                    }
+        createdEngine.avatarYaw = renderingStore.movementBodyYaw
+        createdEngine.hoverHeight = renderingStore.quickPrefsHoverHeight
+        createdEngine.isFlying = renderingStore.quickPrefsIsFlying
+        createdEngine.textureFetchSource = commerceStore.textureFetchSource
+        createdEngine.meshSupply = renderingStore.waterPrimMeshSupply
+        createdEngine.applyGraphicsSettings(renderingStore.graphicsRenderPreferences.toSnapshot())
+        if let baseEngine = createdEngine as? BaseWorldRenderEngine {
+            baseEngine.locomotionProvider = { [weak renderingStore] in
+                renderingStore?.movementLocomotion ?? .neutral
+            }
+            baseEngine.onCoupledAvatarYawChanged = { [weak renderingStore] yaw in
+                DispatchQueue.main.async {
+                    renderingStore?.noteCameraCoupledAvatarYaw(yaw)
                 }
             }
-
-            self.engine = createdEngine
-            self.initErrorMessage = nil
-            self.lifecycleState.markReady()
-
-            renderingStore.updateRenderBackendStatus(resolvedStatus)
-            renderingStore.onMovementOrbitYaw = { [weak createdEngine] radians in
-                createdEngine?.orbitByYaw(radians)
+            baseEngine.onFpsSample = { [weak renderingStore] fps in
+                DispatchQueue.main.async {
+                    renderingStore?.feedAdaptiveFpsSample(fps)
+                }
             }
-            renderingStore.startMovementDispatch()
-            createdEngine.start()
-            syncFromStore(
+            baseEngine.onCameraAnnouncement = { announcement in
+                DispatchQueue.main.async {
+                    LinkpointAccessibilityAnnouncer.announcePolite(announcement)
+                }
+            }
+        }
+
+        self.engine = createdEngine
+        self.initErrorMessage = nil
+        self.lifecycleState.markReady()
+
+        renderingStore.updateRenderBackendStatus(resolvedStatus)
+        renderingStore.onMovementOrbitYaw = { [weak createdEngine] radians in
+            createdEngine?.orbitByYaw(radians)
+        }
+        renderingStore.startMovementDispatch()
+        createdEngine.start()
+        syncFromStore(
+            renderingStore: renderingStore,
+            teleportStore: teleportStore,
+            lifecycleStore: lifecycleStore,
+            commerceStore: commerceStore,
+            aoStore: aoStore,
+            aoAdapter: aoAdapter
+        )
+        startSceneSyncTimer()
+    }
+
+    func detach() {
+        stopSceneSyncTimer()
+        isSnapshotPreviewPresented = false
+        focusController?.worldActive = false
+        focusController?.overlayOpen = false
+        focusController = nil
+
+        if let renderingStore = boundRenderingStore {
+            renderingStore.onMovementOrbitYaw = nil
+            renderingStore.stopMovementDispatch()
+        }
+        boundRenderingStore = nil
+        boundTeleportStore = nil
+        boundLifecycleStore = nil
+        boundCommerceStore = nil
+
+        engine?.tearDown()
+        engine = nil
+        initErrorMessage = nil
+        lifecycleState.resetForRetry()
+    }
+
+    func handleScenePhase(_ phase: ScenePhase) {
+        switch phase {
+        case .active:
+            engine?.resumeFromBackground()
+            startSceneSyncTimer()
+        case .inactive, .background:
+            stopSceneSyncTimer()
+            engine?.pauseForBackground()
+        @unknown default:
+            stopSceneSyncTimer()
+            engine?.pauseForBackground()
+        }
+    }
+
+    func syncFromStore(
+        renderingStore: RenderingSettingsStore,
+        teleportStore: TeleportStore,
+        lifecycleStore: SessionLifecycleStore,
+        commerceStore: CommerceInventoryStore,
+        aoStore: ClientAoStore,
+        aoAdapter: ClientAoSessionAdapter
+    ) {
+        bottomEnd.isFlying = renderingStore.quickPrefsIsFlying
+        bottomEnd.localHoverHeight = renderingStore.quickPrefsHoverHeight
+        if let engine {
+            engine.isFlying = renderingStore.quickPrefsIsFlying
+            engine.hoverHeight = renderingStore.quickPrefsHoverHeight
+            engine.applyGraphicsSettings(renderingStore.graphicsRenderPreferences.toSnapshot())
+            syncLiveScene(
                 renderingStore: renderingStore,
                 teleportStore: teleportStore,
-                lifecycleStore: lifecycleStore,
-                commerceStore: commerceStore,
-                aoStore: aoStore,
-                aoAdapter: aoAdapter
+                lifecycleStore: lifecycleStore
             )
-            startSceneSyncTimer()
-        }
-
-        func detach() {
-            stopSceneSyncTimer()
-            isSnapshotPreviewPresented = false
-            focusController?.worldActive = false
-            focusController?.overlayOpen = false
-            focusController = nil
-
-            if let renderingStore = boundRenderingStore {
-                renderingStore.onMovementOrbitYaw = nil
-                renderingStore.stopMovementDispatch()
-            }
-            boundRenderingStore = nil
-            boundTeleportStore = nil
-            boundLifecycleStore = nil
-            boundCommerceStore = nil
-
-            engine?.tearDown()
-            engine = nil
-            initErrorMessage = nil
-            lifecycleState.resetForRetry()
-        }
-
-        func handleScenePhase(_ phase: ScenePhase) {
-            switch phase {
-            case .active:
-                engine?.resumeFromBackground()
-                startSceneSyncTimer()
-            case .inactive, .background:
-                stopSceneSyncTimer()
-                engine?.pauseForBackground()
-            @unknown default:
-                stopSceneSyncTimer()
-                engine?.pauseForBackground()
-            }
-        }
-
-        func syncFromStore(
-            renderingStore: RenderingSettingsStore,
-            teleportStore: TeleportStore,
-            lifecycleStore: SessionLifecycleStore,
-            commerceStore: CommerceInventoryStore,
-            aoStore: ClientAoStore,
-            aoAdapter: ClientAoSessionAdapter
-        ) {
-            bottomEnd.isFlying = renderingStore.quickPrefsIsFlying
-            bottomEnd.localHoverHeight = renderingStore.quickPrefsHoverHeight
-            if let engine {
-                engine.isFlying = renderingStore.quickPrefsIsFlying
-                engine.hoverHeight = renderingStore.quickPrefsHoverHeight
-                syncLiveScene(
-                    renderingStore: renderingStore,
-                    teleportStore: teleportStore,
-                    lifecycleStore: lifecycleStore
-                )
-                bottomEnd.wornHuds = engine.hudLayout.wornHuds
-                bottomEnd.displayedHudId = engine.hudLayout.displayedHudId
-                cockpit.cameraModeLabel = engine.cameraState.mode.label
-            }
-            cockpit.isSeated = renderingStore.movementLocomotion.isSeated
-            cockpit.aoEnabled = aoStore.profile.enabled
-            cockpit.aoSlotShortLabel = aoAdapter.runtime.detectedSlot.shortLabel
-            cockpit.buildStudioAvailable = (selectedPick?.localId ?? 0) > 0
-            cockpit.poserAvailable = true
-            cockpit.rlvaEnabled = commerceStore.rlvaRestrictions.enabled
-            cockpit.rlvaRestrictionCount = WorldViewportActionCoordinator
-                .rlvaAuditSnapshot(from: commerceStore.rlvaRestrictions)
-                .totalRestrictionCount
-            cockpit.rlvaCanSetEnvironment = commerceStore.rlvaRestrictions.canSetEnvironment()
-            focusController?.overlayOpen = isBlockingOverlayOpen
-        }
-
-        func setSnapshotPreviewPresented(_ presented: Bool) {
-            isSnapshotPreviewPresented = presented
-            let blocking = isBlockingOverlayOpen
-            focusController?.overlayOpen = blocking
-            if !presented {
-                focusController?.textInputFocused = false
-                if !blocking {
-                    focusController?.noteOverlayClosed()
-                }
-            }
-        }
-
-        func syncLiveScene(
-            renderingStore: RenderingSettingsStore,
-            teleportStore: TeleportStore,
-            lifecycleStore: SessionLifecycleStore
-        ) {
-            guard let engine else { return }
-            let heights = teleportStore.currentRegionTerrainHeights
-            if lifecycleStore.hasLiveSession {
-                let snapshot = renderingStore.fetchLiveSceneSnapshot(terrainHeights: heights)
-                    ?? WorldLiveSceneSnapshot(
-                        isConnected: true,
-                        prims: [],
-                        wornHuds: [],
-                        terrainHeights: heights,
-                        waterState: WorldWaterSurfaceState(settings: renderingStore.currentWaterFogSettings)
-                    )
-                engine.syncLiveScene(snapshot)
-            } else if engine.hasLiveSceneSnapshot {
-                engine.syncLiveScene(
-                    WorldLiveSceneSnapshot(
-                        isConnected: false,
-                        prims: [],
-                        wornHuds: [],
-                        terrainHeights: heights,
-                        waterState: WorldWaterSurfaceState(settings: renderingStore.currentWaterFogSettings)
-                    )
-                )
-            }
             bottomEnd.wornHuds = engine.hudLayout.wornHuds
             bottomEnd.displayedHudId = engine.hudLayout.displayedHudId
+            cockpit.cameraModeLabel = engine.cameraState.mode.label
         }
+        cockpit.isSeated = renderingStore.movementLocomotion.isSeated
+        cockpit.aoEnabled = aoStore.profile.enabled
+        cockpit.aoSlotShortLabel = aoAdapter.runtime.detectedSlot.shortLabel
+        cockpit.buildStudioAvailable = (selectedPick?.localId ?? 0) > 0
+        cockpit.poserAvailable = true
+        cockpit.rlvaEnabled = commerceStore.rlvaRestrictions.enabled
+        cockpit.rlvaRestrictionCount = WorldViewportActionCoordinator
+            .rlvaAuditSnapshot(from: commerceStore.rlvaRestrictions)
+            .totalRestrictionCount
+        cockpit.rlvaCanSetEnvironment = commerceStore.rlvaRestrictions.canSetEnvironment()
+        focusController?.overlayOpen = isBlockingOverlayOpen
+    }
 
-        private func startSceneSyncTimer() {
-            stopSceneSyncTimer()
-            sceneSyncTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
-                Task { @MainActor [weak self] in
-                    guard let self,
-                          let renderingStore = self.boundRenderingStore,
-                          let teleportStore = self.boundTeleportStore,
-                          let lifecycleStore = self.boundLifecycleStore
-                    else { return }
-                    self.syncLiveScene(
-                        renderingStore: renderingStore,
-                        teleportStore: teleportStore,
-                        lifecycleStore: lifecycleStore
-                    )
-                }
-            }
-        }
-
-        private func stopSceneSyncTimer() {
-            sceneSyncTimer?.invalidate()
-            sceneSyncTimer = nil
-        }
-
-        func handlePick(_ pick: WorldPickResult?) {
-            selectedPick = pick
-            if pick != nil {
-                cockpit.closeTool()
-            }
-            focusController?.overlayOpen = isBlockingOverlayOpen
-        }
-
-        func dismissPick() {
-            selectedPick = nil
-            let blocking = isBlockingOverlayOpen
-            focusController?.overlayOpen = blocking
+    func setSnapshotPreviewPresented(_ presented: Bool) {
+        isSnapshotPreviewPresented = presented
+        let blocking = isBlockingOverlayOpen
+        focusController?.overlayOpen = blocking
+        if !presented {
+            focusController?.textInputFocused = false
             if !blocking {
                 focusController?.noteOverlayClosed()
             }
         }
     }
 
-    // MARK: - Shared World Viewport Host View
+    func syncLiveScene(
+        renderingStore: RenderingSettingsStore,
+        teleportStore: TeleportStore,
+        lifecycleStore: SessionLifecycleStore
+    ) {
+        guard let engine else { return }
+        let heights = teleportStore.currentRegionTerrainHeights
+        if lifecycleStore.hasLiveSession {
+            let snapshot = renderingStore.fetchLiveSceneSnapshot(terrainHeights: heights)
+                ?? WorldLiveSceneSnapshot(
+                    isConnected: true,
+                    prims: [],
+                    wornHuds: [],
+                    terrainHeights: heights,
+                    waterState: WorldWaterSurfaceState(settings: renderingStore.currentWaterFogSettings)
+                )
+            engine.syncLiveScene(snapshot)
+        } else if engine.hasLiveSceneSnapshot {
+            engine.syncLiveScene(
+                WorldLiveSceneSnapshot(
+                    isConnected: false,
+                    prims: [],
+                    wornHuds: [],
+                    terrainHeights: heights,
+                    waterState: WorldWaterSurfaceState(settings: renderingStore.currentWaterFogSettings)
+                )
+            )
+        }
+        bottomEnd.wornHuds = engine.hudLayout.wornHuds
+        bottomEnd.displayedHudId = engine.hudLayout.displayedHudId
+        renderingStore.noteViewportTelemetry(
+            cameraEye: engine.cameraPose.eye,
+            diagnostics: engine.diagnosticsSnapshot,
+            selectedLocalId: selectedPick?.localId
+        )
+        if renderingStore.showLodDebug {
+            renderingStore.refreshLodDebugSnapshot()
+        }
+    }
 
-    /// Shared 3D world viewport host mounted in `DockedSessionHost`,
-    /// `ConnectedView`, and `AppContentDispatcherView`, keyed by
-    /// `renderingSettingsStore.renderBackend` so switching backends cleanly tears down and
-    /// recreates the engine.
-    struct WorldViewportHostView: View {
-        @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
-        @Environment(TeleportStore.self) private var teleportStore
-        @Environment(SessionLifecycleStore.self) private var lifecycleStore
-        @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
-        @Environment(CameraDirectorStore.self) private var cameraDirectorStore
-        @EnvironmentObject private var clientAoStore: ClientAoStore
-        @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
-        @Environment(\.scenePhase) private var scenePhase
-        @Environment(\.openWorldAreaSearch) private var openWorldAreaSearch
-        @Environment(\.onWorldZenModeChanged) private var onWorldZenModeChanged
+    private func startSceneSyncTimer() {
+        stopSceneSyncTimer()
+        sceneSyncTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self,
+                      let renderingStore = self.boundRenderingStore,
+                      let teleportStore = self.boundTeleportStore,
+                      let lifecycleStore = self.boundLifecycleStore
+                else { return }
+                self.syncLiveScene(
+                    renderingStore: renderingStore,
+                    teleportStore: teleportStore,
+                    lifecycleStore: lifecycleStore
+                )
+            }
+        }
+    }
 
-        @StateObject private var controller = WorldViewportHostController()
-        @State private var showingGesturesSheet = false
-        @State private var showingCameraSheet = false
-        @State private var showingRlvaAuditSheet = false
-        @State private var showingDiagnosticsSheet = false
-        @State private var inspectedObject: TextModeObject?
-        @State private var paymentTarget: PaymentTarget?
-        @State private var showingGraphicsSettingsSheet = false
-        @State private var showingAreaSearchSheet = false
-        @State private var showingPoserSheet = false
-        @State private var buildStudioTarget: BuildStudioTarget?
+    private func stopSceneSyncTimer() {
+        sceneSyncTimer?.invalidate()
+        sceneSyncTimer = nil
+    }
+
+    func handlePick(_ pick: WorldPickResult?) {
+        selectedPick = pick
+        if pick != nil {
+            cockpit.closeTool()
+        }
+        focusController?.overlayOpen = isBlockingOverlayOpen
+        if let renderingStore = boundRenderingStore, let engine {
+            renderingStore.noteViewportTelemetry(
+                cameraEye: engine.cameraPose.eye,
+                diagnostics: engine.diagnosticsSnapshot,
+                selectedLocalId: pick?.localId
+            )
+            if renderingStore.showLodDebug {
+                renderingStore.refreshLodDebugSnapshot()
+            }
+        }
+    }
+
+    func dismissPick() {
+        selectedPick = nil
+        let blocking = isBlockingOverlayOpen
+        focusController?.overlayOpen = blocking
+        if !blocking {
+            focusController?.noteOverlayClosed()
+        }
+        if let renderingStore = boundRenderingStore, let engine {
+            renderingStore.noteViewportTelemetry(
+                cameraEye: engine.cameraPose.eye,
+                diagnostics: engine.diagnosticsSnapshot,
+                selectedLocalId: nil
+            )
+            if renderingStore.showLodDebug {
+                renderingStore.refreshLodDebugSnapshot()
+            }
+        }
+    }
+}
+
+// MARK: - Shared World Viewport Host View
+
+/// Shared 3D world viewport host mounted in `DockedSessionHost`,
+/// `ConnectedView`, and `AppContentDispatcherView`, keyed by
+/// `renderingSettingsStore.renderBackend` so switching backends cleanly tears down and
+/// recreates the engine.
+struct WorldViewportHostView: View {
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(CameraDirectorStore.self) private var cameraDirectorStore
+    @EnvironmentObject private var clientAoStore: ClientAoStore
+    @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.locale) private var locale
+    @Environment(\.openWorldAreaSearch) private var openWorldAreaSearch
+    @Environment(\.onWorldZenModeChanged) private var onWorldZenModeChanged
+    #if os(visionOS)
+        @Environment(\.openImmersiveSpace) private var openImmersiveSpace
+        @Environment(\.dismissImmersiveSpace) private var dismissImmersiveSpace
+        @State private var isImmersiveSpaceOpen = false
+        @State private var isTogglingImmersiveSpace = false
+    #endif
+
+    @StateObject private var controller = WorldViewportHostController()
+    @State private var showingGesturesSheet = false
+    @State private var showingCameraSheet = false
+    @State private var showingRlvaAuditSheet = false
+    @State private var showingDiagnosticsSheet = false
+    @State private var inspectedObject: TextModeObject?
+    @State private var paymentTarget: PaymentTarget?
+    @State private var showingGraphicsSettingsSheet = false
+    @State private var showingAreaSearchSheet = false
+    @State private var showingPoserSheet = false
+    @State private var buildStudioTarget: BuildStudioTarget?
+    @State private var suppressHudForSnapshotCapture = false
+    #if canImport(UIKit)
         @State private var showingSnapshotPreviewSheet = false
         @State private var capturedSnapshotImage: UIImage?
         @State private var hideHudBeforeSnapshotCapture = false
-        @State private var suppressHudForSnapshotCapture = false
         @State private var viewportCaptureAnchor = SnapshotViewportCaptureBox()
+    #endif
 
-        var onOpenGraphicsSettings: (() -> Void)?
-        var onOpenVoiceControls: (() -> Void)?
-        var cockpitDocked: Bool = false
-        var reopenPane: SplitCockpitHeaderPolicy.Pane?
-        var onReopenSplitPane: ((SplitCockpitHeaderPolicy.Pane) -> Void)?
-        var onOpenAreaSearch: (() -> Void)?
-        var onZenModeChanged: ((Bool) -> Void)?
-        var showChatBar: Bool = true
-        var bottomClearance: CGFloat?
+    private var isSnapshotPreviewPresented: Bool {
+        #if canImport(UIKit)
+            showingSnapshotPreviewSheet
+        #else
+            false
+        #endif
+    }
 
-        private var isChatBarVisible: Bool {
-            showChatBar && !controller.cockpit.zenMode && !suppressHudForSnapshotCapture
+    var onOpenGraphicsSettings: (() -> Void)?
+    var onOpenVoiceControls: (() -> Void)?
+    var cockpitDocked: Bool = false
+    var reopenPane: SplitCockpitHeaderPolicy.Pane?
+    var onReopenSplitPane: ((SplitCockpitHeaderPolicy.Pane) -> Void)?
+    var onOpenAreaSearch: (() -> Void)?
+    var onZenModeChanged: ((Bool) -> Void)?
+    var showChatBar: Bool = true
+    var bottomClearance: CGFloat?
+
+    private var isChatBarVisible: Bool {
+        showChatBar && !controller.cockpit.zenMode && !suppressHudForSnapshotCapture
+    }
+
+    private var effectiveBottomClearance: CGFloat {
+        if let bottomClearance {
+            return bottomClearance
         }
+        return isChatBarVisible
+            ? WorldDrawerGeometry.bottomClearanceWithChatBar
+            : WorldDrawerGeometry.bottomClearanceWithoutChatBar
+    }
 
-        private var effectiveBottomClearance: CGFloat {
-            if let bottomClearance {
-                return bottomClearance
-            }
-            return isChatBarVisible
-                ? WorldDrawerGeometry.bottomClearanceWithChatBar
-                : WorldDrawerGeometry.bottomClearanceWithoutChatBar
-        }
+    var body: some View {
+        ZStack {
+            // 1. Live MetalKit 3D viewport + accessible WorldSurfaceView
+            viewportLayer
 
-        var body: some View {
-            ZStack {
-                // 1. Live MetalKit 3D viewport + accessible WorldSurfaceView
-                viewportLayer
-
-                // 2. HUD overlays inside safe-area bounds (temporarily hidden when Hide HUD before capture is active)
-                if !suppressHudForSnapshotCapture {
-                    hudOverlayLayer
-                }
-            }
-            .accessibilityIdentifier("world_viewport_host")
-            .onAppear {
-                controller.attachIfNeeded(
-                    renderingStore: renderingSettingsStore,
-                    teleportStore: teleportStore,
-                    lifecycleStore: lifecycleStore,
-                    commerceStore: commerceInventoryStore,
-                    aoStore: clientAoStore,
-                    aoAdapter: clientAoAdapter
-                )
-                syncEepConnectionState()
-                renderingSettingsStore.bindViewportPhotoToolActions(
-                    onOpenEepStudio: {
-                        syncEepConnectionState()
-                        controller.cockpit.zenMode = false
-                        if controller.cockpit.canOpenEepEditor {
-                            controller.selectedPick = nil
-                            controller.cockpit.activeTool = .eepEditor
-                        }
-                    },
-                    onCaptureSnapshot: {
-                        handleToolsMenuItem(.photo)
-                    }
-                )
-                onZenModeChanged?(controller.cockpit.zenMode)
-                onWorldZenModeChanged?(controller.cockpit.zenMode)
-            }
-            .onDisappear {
-                renderingSettingsStore.clearViewportPhotoToolActions()
-                onZenModeChanged?(false)
-                onWorldZenModeChanged?(false)
-                controller.detach()
-            }
-            .onChange(of: controller.cockpit.zenMode) { _, isZen in
-                onZenModeChanged?(isZen)
-                onWorldZenModeChanged?(isZen)
-            }
-            .onChange(of: lifecycleStore.state) { _, _ in
-                syncEepConnectionState()
-            }
-            .onChange(of: scenePhase) { _, phase in
-                controller.handleScenePhase(phase)
-            }
-            .onChange(of: renderingSettingsStore.quickPrefsIsFlying) { _, _ in
-                syncHostFromStores()
-            }
-            .onChange(of: renderingSettingsStore.quickPrefsHoverHeight) { _, _ in
-                syncHostFromStores()
-            }
-            .onChange(of: renderingSettingsStore.movementLocomotion) { _, _ in
-                syncHostFromStores()
-            }
-            .onChange(of: renderingSettingsStore.waterPrimDrawCount) { _, _ in
-                controller.syncLiveScene(
-                    renderingStore: renderingSettingsStore,
-                    teleportStore: teleportStore,
-                    lifecycleStore: lifecycleStore
-                )
-            }
-            .onChange(of: teleportStore.currentRegionTerrainHeights) { _, _ in
-                controller.syncLiveScene(
-                    renderingStore: renderingSettingsStore,
-                    teleportStore: teleportStore,
-                    lifecycleStore: lifecycleStore
-                )
-            }
-            .onChange(of: lifecycleStore.state) { _, _ in
-                controller.syncLiveScene(
-                    renderingStore: renderingSettingsStore,
-                    teleportStore: teleportStore,
-                    lifecycleStore: lifecycleStore
-                )
-            }
-            .onChange(of: clientAoStore.profile.enabled) { _, _ in
-                syncHostFromStores()
-            }
-            .onChange(of: clientAoAdapter.runtime.detectedSlot) { _, _ in
-                syncHostFromStores()
-            }
-            .onChange(of: commerceInventoryStore.rlvaRestrictions) { _, _ in
-                syncHostFromStores()
-                syncEepConnectionState()
-            }
-            .onChange(of: cameraDirectorStore.cameraState?.mode) { _, nextMode in
-                guard let nextMode else { return }
-                let rigMode = WorldViewportActionCoordinator.cameraRigMode(from: nextMode)
-                controller.engine?.setCameraMode(rigMode)
-                controller.cockpit.cameraModeLabel = rigMode.label
-            }
-            .onChange(of: controller.cockpit.activeTool) { _, nextTool in
-                if nextTool != .none {
-                    controller.selectedPick = nil
-                }
-                let blocking = (nextTool != .none && nextTool != .eepEditor)
-                    || controller.selectedPick != nil
-                    || controller.isSnapshotPreviewPresented
-                controller.focusController?.overlayOpen = blocking
-                if !blocking {
-                    controller.focusController?.noteOverlayClosed()
-                }
-            }
-            .onChange(of: showingSnapshotPreviewSheet) { _, isPresented in
-                controller.setSnapshotPreviewPresented(isPresented)
-                if !isPresented {
-                    capturedSnapshotImage = nil
-                }
-            }
-            .sheet(isPresented: $showingGesturesSheet) {
-                GesturesView()
-            }
-            .sheet(isPresented: $showingCameraSheet) {
-                CameraView()
-            }
-            .sheet(isPresented: $showingRlvaAuditSheet) {
-                RlvaAuditSheetView()
-            }
-            .sheet(isPresented: $showingDiagnosticsSheet) {
-                DiagnosticsSummaryView(regionName: activeRegionName)
-            }
-            .sheet(item: $inspectedObject) { object in
-                ObjectInteractionSheetView(object: object)
-            }
-            .sheet(item: $paymentTarget) { target in
-                LindenPaymentView(target: target, onDismiss: { paymentTarget = nil })
-            }
-            .sheet(isPresented: $showingGraphicsSettingsSheet) {
-                GraphicsSettingsView()
-            }
-            .sheet(isPresented: $showingAreaSearchSheet) {
-                DockedAreaSearchPanelHost(onClose: { showingAreaSearchSheet = false })
-                    .linkpointScreenSurface()
-            }
-            .sheet(isPresented: $showingPoserSheet) {
-                DockedPoserPanelHost(onClose: { showingPoserSheet = false })
-                    .linkpointScreenSurface()
-            }
-            .sheet(item: $buildStudioTarget) { target in
-                BuildStudioSheetView(target: target)
-            }
-            .sheet(isPresented: $showingSnapshotPreviewSheet) {
-                SnapshotPreviewSheetView(
-                    capturedImage: $capturedSnapshotImage,
-                    hideHudBeforeCapture: $hideHudBeforeSnapshotCapture,
-                    isConnected: isSessionConnected,
-                    uploadCapabilityURL: commerceInventoryStore.uploadCapabilityUrl,
-                    onRetake: { hideHud in
-                        await captureFrozenViewportFrame(hideHud: hideHud)
-                    },
-                    onTextInputFocusChanged: { focused in
-                        controller.focusController?.textInputFocused = focused
-                    }
-                )
+            // 2. HUD overlays inside safe-area bounds (temporarily hidden when Hide HUD before capture is active)
+            if !suppressHudForSnapshotCapture {
+                hudOverlayLayer
             }
         }
-
-        private var isSessionConnected: Bool {
-            if case .connected = lifecycleStore.state { return true }
-            return false
-        }
-
-        private var activeRegionName: String {
-            if case .connected(let session) = lifecycleStore.state {
-                return session.regionName ?? ""
-            }
-            return ""
-        }
-
-        private func syncHostFromStores() {
-            controller.syncFromStore(
+        .accessibilityIdentifier("world_viewport_host")
+        .onAppear {
+            controller.attachIfNeeded(
                 renderingStore: renderingSettingsStore,
                 teleportStore: teleportStore,
                 lifecycleStore: lifecycleStore,
@@ -617,437 +500,631 @@
                 aoStore: clientAoStore,
                 aoAdapter: clientAoAdapter
             )
+            syncEepConnectionState()
+            renderingSettingsStore.bindViewportPhotoToolActions(
+                onOpenEepStudio: {
+                    syncEepConnectionState()
+                    controller.cockpit.zenMode = false
+                    if controller.cockpit.canOpenEepEditor {
+                        controller.selectedPick = nil
+                        controller.cockpit.activeTool = .eepEditor
+                    }
+                },
+                onCaptureSnapshot: {
+                    handleToolsMenuItem(.photo)
+                }
+            )
+            onZenModeChanged?(controller.cockpit.zenMode)
+            onWorldZenModeChanged?(controller.cockpit.zenMode)
         }
-
-        private func openGraphicsSettings() {
-            if let onOpenGraphicsSettings {
-                onOpenGraphicsSettings()
-            } else {
-                showingGraphicsSettingsSheet = true
+        .onDisappear {
+            renderingSettingsStore.clearViewportPhotoToolActions()
+            onZenModeChanged?(false)
+            onWorldZenModeChanged?(false)
+            controller.detach()
+        }
+        .onChange(of: controller.cockpit.zenMode) { _, isZen in
+            onZenModeChanged?(isZen)
+            onWorldZenModeChanged?(isZen)
+        }
+        .onChange(of: lifecycleStore.state) { _, _ in
+            syncEepConnectionState()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            controller.handleScenePhase(phase)
+        }
+        .onChange(of: renderingSettingsStore.quickPrefsIsFlying) { _, _ in
+            syncHostFromStores()
+        }
+        .onChange(of: renderingSettingsStore.quickPrefsHoverHeight) { _, _ in
+            syncHostFromStores()
+        }
+        .onChange(of: renderingSettingsStore.movementLocomotion) { _, _ in
+            syncHostFromStores()
+        }
+        .onChange(of: renderingSettingsStore.graphicsRenderPreferences) { _, _ in
+            syncHostFromStores()
+        }
+        .onChange(of: renderingSettingsStore.showLodDebug) { _, isEnabled in
+            if isEnabled {
+                renderingSettingsStore.refreshLodDebugSnapshot()
             }
         }
+        .onChange(of: renderingSettingsStore.waterPrimDrawCount) { _, _ in
+            controller.syncLiveScene(
+                renderingStore: renderingSettingsStore,
+                teleportStore: teleportStore,
+                lifecycleStore: lifecycleStore
+            )
+        }
+        .onChange(of: teleportStore.currentRegionTerrainHeights) { _, _ in
+            controller.syncLiveScene(
+                renderingStore: renderingSettingsStore,
+                teleportStore: teleportStore,
+                lifecycleStore: lifecycleStore
+            )
+        }
+        .onChange(of: lifecycleStore.state) { _, _ in
+            controller.syncLiveScene(
+                renderingStore: renderingSettingsStore,
+                teleportStore: teleportStore,
+                lifecycleStore: lifecycleStore
+            )
+        }
+        .onChange(of: clientAoStore.profile.enabled) { _, _ in
+            syncHostFromStores()
+        }
+        .onChange(of: clientAoAdapter.runtime.detectedSlot) { _, _ in
+            syncHostFromStores()
+        }
+        .onChange(of: commerceInventoryStore.rlvaRestrictions) { _, _ in
+            syncHostFromStores()
+            syncEepConnectionState()
+        }
+        .onChange(of: cameraDirectorStore.cameraState?.mode) { _, nextMode in
+            guard let nextMode else { return }
+            let rigMode = WorldViewportActionCoordinator.cameraRigMode(from: nextMode)
+            controller.engine?.setCameraMode(rigMode)
+            controller.cockpit.cameraModeLabel = rigMode.label
+        }
+        .onChange(of: controller.cockpit.activeTool) { _, nextTool in
+            if nextTool != .none {
+                controller.selectedPick = nil
+            }
+            let blocking = (nextTool != .none && nextTool != .eepEditor)
+                || controller.selectedPick != nil
+                || controller.isSnapshotPreviewPresented
+            controller.focusController?.overlayOpen = blocking
+            if !blocking {
+                controller.focusController?.noteOverlayClosed()
+            }
+        }
+        .sheet(isPresented: $showingGesturesSheet) {
+            GesturesView()
+        }
+        .sheet(isPresented: $showingCameraSheet) {
+            CameraView()
+        }
+        .sheet(isPresented: $showingRlvaAuditSheet) {
+            RlvaAuditSheetView()
+        }
+        .sheet(isPresented: $showingDiagnosticsSheet) {
+            DiagnosticsSummaryView(regionName: activeRegionName)
+        }
+        .sheet(item: $inspectedObject) { object in
+            ObjectInteractionSheetView(object: object)
+        }
+        .sheet(item: $paymentTarget) { target in
+            LindenPaymentView(target: target, onDismiss: { paymentTarget = nil })
+        }
+        .sheet(isPresented: $showingGraphicsSettingsSheet) {
+            GraphicsSettingsView()
+        }
+        .sheet(isPresented: $showingAreaSearchSheet) {
+            DockedAreaSearchPanelHost(onClose: { showingAreaSearchSheet = false })
+                .linkpointScreenSurface()
+        }
+        .sheet(isPresented: $showingPoserSheet) {
+            DockedPoserPanelHost(onClose: { showingPoserSheet = false })
+                .linkpointScreenSurface()
+        }
+        .sheet(item: $buildStudioTarget) { target in
+            BuildStudioSheetView(target: target)
+        }
+        #if canImport(UIKit)
+        .onChange(of: showingSnapshotPreviewSheet) { _, isPresented in
+            controller.setSnapshotPreviewPresented(isPresented)
+            if !isPresented {
+                capturedSnapshotImage = nil
+            }
+        }
+        .sheet(isPresented: $showingSnapshotPreviewSheet) {
+            SnapshotPreviewSheetView(
+                capturedImage: $capturedSnapshotImage,
+                hideHudBeforeCapture: $hideHudBeforeSnapshotCapture,
+                isConnected: isSessionConnected,
+                uploadCapabilityURL: commerceInventoryStore.uploadCapabilityUrl,
+                onRetake: { hideHud in
+                    await captureFrozenViewportFrame(hideHud: hideHud)
+                },
+                onTextInputFocusChanged: { focused in
+                    controller.focusController?.textInputFocused = focused
+                }
+            )
+        }
+        #endif
+    }
 
-        @ViewBuilder
-        private var viewportLayer: some View {
-            switch controller.lifecycleState {
-            case .ready:
-                if let engine = controller.engine, let focus = controller.focusController {
-                    MetalWorldViewportRepresentable(
-                        engine: engine,
-                        focusController: focus,
-                        onPickResult: { pick in
-                            if controller.cockpit.quickTouchEnabled, let pick {
-                                commerceInventoryStore.touchObject(
-                                    localId: pick.localId,
-                                    face: pick.face,
-                                    uv: (pick.uv.x, pick.uv.y),
-                                    st: (pick.st.x, pick.st.y)
-                                )
-                            } else {
-                                controller.handlePick(pick)
-                            }
-                        },
-                        onActivateHudPrim: { localId in
+    private var isSessionConnected: Bool {
+        if case .connected = lifecycleStore.state { return true }
+        return false
+    }
+
+    private var activeRegionName: String {
+        if case .connected(let session) = lifecycleStore.state {
+            return session.regionName ?? ""
+        }
+        return ""
+    }
+
+    private func syncHostFromStores() {
+        controller.syncFromStore(
+            renderingStore: renderingSettingsStore,
+            teleportStore: teleportStore,
+            lifecycleStore: lifecycleStore,
+            commerceStore: commerceInventoryStore,
+            aoStore: clientAoStore,
+            aoAdapter: clientAoAdapter
+        )
+    }
+
+    private func openGraphicsSettings() {
+        if let onOpenGraphicsSettings {
+            onOpenGraphicsSettings()
+        } else {
+            showingGraphicsSettingsSheet = true
+        }
+    }
+
+    @ViewBuilder
+    private var viewportLayer: some View {
+        switch controller.lifecycleState {
+        case .ready:
+            if let engine = controller.engine, let focus = controller.focusController {
+                MetalWorldViewportRepresentable(
+                    engine: engine,
+                    focusController: focus,
+                    onPickResult: { pick in
+                        if controller.cockpit.quickTouchEnabled, let pick {
                             commerceInventoryStore.touchObject(
-                                localId: localId,
-                                face: 0,
-                                uv: (0.5, 0.5),
-                                st: (0.5, 0.5)
-                            )
-                        }
-                    )
-                    .ignoresSafeArea()
-                    .background {
-                        SnapshotViewportCaptureAnchor(box: viewportCaptureAnchor)
-                    }
-                } else {
-                    initializingViewportFallback
-                }
-            case .initializing:
-                initializingViewportFallback
-            case .failed(let reason):
-                failedViewportFallback(reason: reason)
-            }
-        }
-
-        private var initializingViewportFallback: some View {
-            ZStack {
-                Color.black
-                    .ignoresSafeArea()
-                VStack(spacing: 12) {
-                    ProgressView()
-                        .tint(.white)
-                        .linkpointLoadingStatus("Initializing Metal 3D viewport")
-                        .accessibilityIdentifier("world_viewport_initializing_progress")
-                    Text("Initializing Metal 3D viewport…")
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 24)
-                }
-            }
-            .environment(\.colorScheme, .dark)
-            .accessibilityIdentifier("world_viewport_initializing")
-        }
-
-        private func failedViewportFallback(reason: String) -> some View {
-            ZStack {
-                Color.black
-                    .ignoresSafeArea()
-                VStack(spacing: 12) {
-                    Image(systemName: "cube.transparent")
-                        .linkpointFont(.largeTitle)
-                        .foregroundStyle(.secondary)
-                    Text("3D Viewport Unavailable")
-                        .linkpointFont(.headline)
-                        .foregroundStyle(.primary)
-                    Text(reason)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 24)
-                        .accessibilityIdentifier("world_viewport_error_reason")
-                    HStack(spacing: 12) {
-                        Button("Retry") {
-                            controller.retryAttachment(
-                                renderingStore: renderingSettingsStore,
-                                teleportStore: teleportStore,
-                                lifecycleStore: lifecycleStore,
-                                commerceStore: commerceInventoryStore,
-                                aoStore: clientAoStore,
-                                aoAdapter: clientAoAdapter
-                            )
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .frame(minHeight: 48)
-                        .accessibilityIdentifier("world_viewport_retry_button")
-
-                        Button("Open Graphics Settings") {
-                            openGraphicsSettings()
-                        }
-                        .buttonStyle(.bordered)
-                        .frame(minHeight: 48)
-                        .accessibilityIdentifier("world_viewport_open_graphics_settings_button")
-                    }
-                    .padding(.top, 4)
-                }
-                .padding(.horizontal, 24)
-            }
-            .environment(\.colorScheme, .dark)
-            .accessibilityIdentifier("world_viewport_failed")
-        }
-
-        @ViewBuilder
-        private var hudOverlayLayer: some View {
-            ZStack {
-                // Top bar: Essentials cockpit (hidden in Zen) + Zen toggle (always reachable TopEnd)
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(alignment: .top, spacing: 8) {
-                        if !controller.cockpit.zenMode {
-                            WorldEssentialsCockpit(
-                                state: $controller.cockpit,
-                                onOpenVoiceControls: onOpenVoiceControls,
-                                onStandUp: {
-                                    commerceInventoryStore.standUp()
-                                    (controller.engine as? BaseWorldRenderEngine)?.clearSitCameraForSceneReconnect()
-                                    renderingSettingsStore.movementLocomotion.isSeated = false
-                                    controller.cockpit.isSeated = false
-                                }
+                                localId: pick.localId,
+                                face: pick.face,
+                                uv: (pick.uv.x, pick.uv.y),
+                                st: (pick.st.x, pick.st.y)
                             )
                         } else {
-                            Spacer(minLength: 0)
+                            controller.handlePick(pick)
                         }
-
-                        if !controller.cockpit.zenMode,
-                           let reopenPlan = SplitCockpitHeaderPolicy.reopenPlan(
-                               cockpitDocked: cockpitDocked,
-                               collapsed: reopenPane != nil
-                           ),
-                           let onReopenSplitPane {
-                            Button {
-                                onReopenSplitPane(reopenPane ?? .chat)
-                            } label: {
-                                Label(reopenPlan.label, systemImage: "sidebar.right")
-                                    .linkpointFont(.caption.weight(.semibold))
-                                    .padding(.horizontal, 10)
-                                    .frame(minWidth: reopenPlan.minTouchTargetPt, minHeight: reopenPlan.minTouchTargetPt)
-                            }
-                            .buttonStyle(.bordered)
-                            .accessibilityLabel(reopenPlan.accessibilityLabel)
-                            .accessibilityIdentifier("world_cockpit_reopen_button")
-                        }
-
-                        WorldZenToggle(
-                            zenMode: $controller.cockpit.zenMode,
-                            onToggleZen: {
-                                if controller.cockpit.zenMode {
-                                    controller.cockpit.closeTool()
-                                    controller.dismissPick()
-                                    controller.focusController?.textInputFocused = false
-                                }
-                            }
+                    },
+                    onActivateHudPrim: { localId in
+                        commerceInventoryStore.touchObject(
+                            localId: localId,
+                            face: 0,
+                            uv: (0.5, 0.5),
+                            st: (0.5, 0.5)
                         )
                     }
-                    .padding(.top, 8)
-                    .padding(.horizontal, 8)
+                )
+                .ignoresSafeArea()
+                .background {
+                    snapshotCaptureBackground
+                }
+            } else {
+                initializingViewportFallback
+            }
+        case .initializing:
+            initializingViewportFallback
+        case .failed(let reason):
+            failedViewportFallback(reason: reason)
+        }
+    }
 
-                    if !controller.cockpit.zenMode && renderingSettingsStore.renderBackendStatus.showFallbackBanner {
-                        renderFallbackBanner
-                            .padding(.horizontal, 10)
+    @ViewBuilder
+    private var snapshotCaptureBackground: some View {
+        #if canImport(UIKit)
+            SnapshotViewportCaptureAnchor(box: viewportCaptureAnchor)
+        #else
+            EmptyView()
+        #endif
+    }
+
+    private var initializingViewportFallback: some View {
+        ZStack {
+            Color.black
+                .ignoresSafeArea()
+            VStack(spacing: 12) {
+                ProgressView()
+                    .tint(.white)
+                    .linkpointLoadingStatus("Initializing Metal 3D viewport")
+                    .accessibilityIdentifier("world_viewport_initializing_progress")
+                Text("Initializing Metal 3D viewport…")
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24)
+            }
+        }
+        .environment(\.colorScheme, .dark)
+        .accessibilityIdentifier("world_viewport_initializing")
+    }
+
+    private func failedViewportFallback(reason: String) -> some View {
+        ZStack {
+            Color.black
+                .ignoresSafeArea()
+            VStack(spacing: 12) {
+                Image(systemName: "cube.transparent")
+                    .linkpointFont(.largeTitle)
+                    .foregroundStyle(.secondary)
+                Text("3D Viewport Unavailable")
+                    .linkpointFont(.headline)
+                    .foregroundStyle(.primary)
+                Text(reason)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24)
+                    .accessibilityIdentifier("world_viewport_error_reason")
+                HStack(spacing: 12) {
+                    Button("Retry") {
+                        controller.retryAttachment(
+                            renderingStore: renderingSettingsStore,
+                            teleportStore: teleportStore,
+                            lifecycleStore: lifecycleStore,
+                            commerceStore: commerceInventoryStore,
+                            aoStore: clientAoStore,
+                            aoAdapter: clientAoAdapter
+                        )
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .frame(minHeight: 48)
+                    .accessibilityIdentifier("world_viewport_retry_button")
+
+                    Button("Open Graphics Settings") {
+                        openGraphicsSettings()
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: 48)
+                    .accessibilityIdentifier("world_viewport_open_graphics_settings_button")
+                }
+                .padding(.top, 4)
+            }
+            .padding(.horizontal, 24)
+        }
+        .environment(\.colorScheme, .dark)
+        .accessibilityIdentifier("world_viewport_failed")
+    }
+
+    @ViewBuilder
+    private var hudOverlayLayer: some View {
+        ZStack {
+            // Top bar: Essentials cockpit (hidden in Zen) + Zen toggle (always reachable TopEnd)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .top, spacing: 8) {
+                    if !controller.cockpit.zenMode {
+                        WorldEssentialsCockpit(
+                            state: $controller.cockpit,
+                            onOpenVoiceControls: onOpenVoiceControls,
+                            onStandUp: {
+                                commerceInventoryStore.standUp()
+                                (controller.engine as? BaseWorldRenderEngine)?.clearSitCameraForSceneReconnect()
+                                renderingSettingsStore.movementLocomotion.isSeated = false
+                                controller.cockpit.isSeated = false
+                            }
+                        )
+                    } else {
+                        Spacer(minLength: 0)
                     }
 
+                    if !controller.cockpit.zenMode,
+                       let reopenPlan = SplitCockpitHeaderPolicy.reopenPlan(
+                           cockpitDocked: cockpitDocked,
+                           collapsed: reopenPane != nil
+                       ),
+                       let onReopenSplitPane {
+                        Button {
+                            onReopenSplitPane(reopenPane ?? .chat)
+                        } label: {
+                            Label(reopenPlan.label, systemImage: "sidebar.right")
+                                .linkpointFont(.caption.weight(.semibold))
+                                .padding(.horizontal, 10)
+                                .frame(minWidth: reopenPlan.minTouchTargetPt, minHeight: reopenPlan.minTouchTargetPt)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel(reopenPlan.accessibilityLabel)
+                        .accessibilityIdentifier("world_cockpit_reopen_button")
+                    }
+
+                    #if os(visionOS)
+                        visionOsImmersiveToggleButton
+                    #endif
+
+                    WorldZenToggle(
+                        zenMode: $controller.cockpit.zenMode,
+                        onToggleZen: {
+                            if controller.cockpit.zenMode {
+                                controller.cockpit.closeTool()
+                                controller.dismissPick()
+                                controller.focusController?.textInputFocused = false
+                            }
+                        }
+                    )
+                }
+                .padding(.top, 8)
+                .padding(.horizontal, 8)
+
+                if !controller.cockpit.zenMode && renderingSettingsStore.renderBackendStatus.showFallbackBanner {
+                    renderFallbackBanner
+                        .padding(.horizontal, 10)
+                }
+
+                Spacer(minLength: 0)
+            }
+
+            // TopStart drawers (Quick-Prefs, AO, World Tools) — hidden in Zen or while pick is open
+            if !controller.cockpit.zenMode {
+                VStack {
+                    HStack {
+                        WorldDrawerMount(
+                            cockpit: $controller.cockpit,
+                            aoStore: clientAoStore,
+                            aoAdapter: clientAoAdapter,
+                            isPickOpen: controller.selectedPick != nil,
+                            bottomClearance: effectiveBottomClearance,
+                            supportedItems: WorldToolsMenu.hostSupportedItems,
+                            onSelectToolItem: handleToolsMenuItem,
+                            onCycleCameraMode: {
+                                let currentRigMode = controller.engine?.cameraState.mode ?? .follow
+                                let result = cameraDirectorStore.cycleCameraMode(from: currentRigMode)
+                                controller.engine?.setCameraMode(result.rigMode)
+                                controller.cockpit.cameraModeLabel = result.hudLabel
+                            },
+                            onToggleQuickTouch: {
+                                controller.cockpit.quickTouchEnabled.toggle()
+                            }
+                        )
+                        Spacer(minLength: 0)
+                    }
                     Spacer(minLength: 0)
                 }
 
-                // TopStart drawers (Quick-Prefs, AO, World Tools) — hidden in Zen or while pick is open
-                if !controller.cockpit.zenMode {
-                    VStack {
-                        HStack {
-                            WorldDrawerMount(
-                                cockpit: $controller.cockpit,
-                                aoStore: clientAoStore,
-                                aoAdapter: clientAoAdapter,
-                                isPickOpen: controller.selectedPick != nil,
-                                bottomClearance: effectiveBottomClearance,
-                                supportedItems: WorldToolsMenu.hostSupportedItems,
-                                onSelectToolItem: handleToolsMenuItem,
-                                onCycleCameraMode: {
-                                    let currentRigMode = controller.engine?.cameraState.mode ?? .follow
-                                    let result = cameraDirectorStore.cycleCameraMode(from: currentRigMode)
-                                    controller.engine?.setCameraMode(result.rigMode)
-                                    controller.cockpit.cameraModeLabel = result.hudLabel
-                                },
-                                onToggleQuickTouch: {
-                                    controller.cockpit.quickTouchEnabled.toggle()
-                                }
-                            )
-                            Spacer(minLength: 0)
-                        }
+                // Trailing-edge EEP Environment Studio side drawer — hidden in Zen or while pick is open
+                VStack {
+                    HStack {
                         Spacer(minLength: 0)
-                    }
-
-                    // Trailing-edge EEP Environment Studio side drawer — hidden in Zen or while pick is open
-                    VStack {
-                        HStack {
-                            Spacer(minLength: 0)
-                            WorldTrailingDrawerMount(
-                                cockpit: $controller.cockpit,
-                                eepSession: $controller.eepSession,
-                                worldInput: renderingSettingsStore.worldInputController,
-                                isPickOpen: controller.selectedPick != nil,
-                                bottomClearance: effectiveBottomClearance,
-                                onPreviewLocal: { payload in
-                                    renderingSettingsStore.applyEepLocalPreview(payload)
-                                },
-                                onRevert: {
-                                    renderingSettingsStore.clearEepLocalPreview()
-                                    controller.eepSession.revert(to: currentRegionEnvironmentSnapshot)
-                                },
-                                onApplyToGrid: { scope, _ in
-                                    let scopeLabel = (scope == .parcel) ? "Parcel" : "Region"
-                                    controller.eepSession.failGridApply(
-                                        scope: scope,
-                                        message: "\(scopeLabel) apply is unavailable in this build. Local preview and saved presets remain active."
-                                    )
-                                },
-                                onSaveAsset: { draftSnapshot in
-                                    do {
-                                        let saved = try renderingSettingsStore.saveEepPreset(from: draftSnapshot)
-                                        controller.eepSession.errorMessage = nil
-                                        controller.eepSession.statusMessage =
-                                            "Saved \(saved.target.label) preset \"\(saved.name)\" locally"
-                                    } catch {
-                                        controller.eepSession.statusMessage = nil
-                                        controller.eepSession.errorMessage =
-                                            "Could not save preset locally: \(error.localizedDescription)"
-                                    }
-                                },
-                                savedPresets: renderingSettingsStore.eepPresets,
-                                onApplyPreset: { preset in
-                                    _ = renderingSettingsStore.applyEepPreset(
-                                        preset,
-                                        to: &controller.eepSession
-                                    )
-                                },
-                                onDeletePreset: { preset in
-                                    do {
-                                        let removed = try renderingSettingsStore.deleteEepPreset(id: preset.id)
-                                        controller.eepSession.errorMessage = nil
-                                        controller.eepSession.statusMessage =
-                                            "Deleted \(removed.target.label) preset \"\(removed.name)\""
-                                    } catch {
-                                        controller.eepSession.statusMessage = nil
-                                        controller.eepSession.errorMessage =
-                                            "Could not delete preset: \(error.localizedDescription)"
-                                    }
-                                }
-                            )
-                        }
-                        Spacer(minLength: 0)
-                    }
-                }
-
-                // Selected object pick banner (hides drawers while open)
-                if let pick = controller.selectedPick, !controller.cockpit.zenMode {
-                    VStack {
-                        Spacer(minLength: 0)
-                        pickActionCard(for: pick)
-                            .padding(.horizontal, 16)
-                            .padding(.bottom, effectiveBottomClearance + 64)
-                    }
-                }
-
-                // Bottom controls: Movement pad (BottomStart) + Cam/Hover/Fly/HUD cluster (BottomEnd)
-                if !controller.cockpit.zenMode {
-                    VStack {
-                        Spacer(minLength: 0)
-                        HStack(alignment: .bottom, spacing: 8) {
-                            WorldMovementPad(
-                                bottomClearance: effectiveBottomClearance,
-                                hardwareInputActive: renderingSettingsStore.worldInputController.axes.hardwareActive,
-                                joystickHorizontalMode: MovementPreferences.horizontalMode()
-                            )
-                            Spacer(minLength: 0)
-                            WorldBottomEndCluster(
-                                state: $controller.bottomEnd,
-                                actions: bottomEndActions
-                            )
-                            .padding(.bottom, max(effectiveBottomClearance - 12, 0))
-                        }
-                    }
-                }
-
-                // Bottom-center local chat bar (hidden in Zen or snapshot capture)
-                if isChatBarVisible {
-                    VStack {
-                        Spacer(minLength: 0)
-                        WorldChatBar(
-                            onTextInputFocusChanged: { focused in
-                                controller.focusController?.textInputFocused = focused
+                        WorldTrailingDrawerMount(
+                            cockpit: $controller.cockpit,
+                            eepSession: $controller.eepSession,
+                            worldInput: renderingSettingsStore.worldInputController,
+                            isPickOpen: controller.selectedPick != nil,
+                            bottomClearance: effectiveBottomClearance,
+                            onPreviewLocal: { payload in
+                                renderingSettingsStore.applyEepLocalPreview(payload)
                             },
-                            onMessageSent: {
-                                controller.focusController?.requestViewportFocus(clearTextInput: true)
+                            onRevert: {
+                                renderingSettingsStore.clearEepLocalPreview()
+                                controller.eepSession.revert(to: currentRegionEnvironmentSnapshot)
+                            },
+                            onApplyToGrid: { scope, _ in
+                                let scopeLabel = (scope == .parcel) ? "Parcel" : "Region"
+                                controller.eepSession.failGridApply(
+                                    scope: scope,
+                                    message: "\(scopeLabel) apply is unavailable in this build. Local preview and saved presets remain active."
+                                )
+                            },
+                            onSaveAsset: { draftSnapshot in
+                                do {
+                                    let saved = try renderingSettingsStore.saveEepPreset(from: draftSnapshot)
+                                    controller.eepSession.errorMessage = nil
+                                    controller.eepSession.statusMessage =
+                                        "Saved \(saved.target.label) preset \"\(saved.name)\" locally"
+                                } catch {
+                                    controller.eepSession.statusMessage = nil
+                                    controller.eepSession.errorMessage =
+                                        "Could not save preset locally: \(error.localizedDescription)"
+                                }
+                            },
+                            savedPresets: renderingSettingsStore.eepPresets,
+                            onApplyPreset: { preset in
+                                _ = renderingSettingsStore.applyEepPreset(
+                                    preset,
+                                    to: &controller.eepSession
+                                )
+                            },
+                            onDeletePreset: { preset in
+                                do {
+                                    let removed = try renderingSettingsStore.deleteEepPreset(id: preset.id)
+                                    controller.eepSession.errorMessage = nil
+                                    controller.eepSession.statusMessage =
+                                        "Deleted \(removed.target.label) preset \"\(removed.name)\""
+                                } catch {
+                                    controller.eepSession.statusMessage = nil
+                                    controller.eepSession.errorMessage =
+                                        "Could not delete preset: \(error.localizedDescription)"
+                                }
                             }
                         )
-                        .padding(.horizontal, 12)
-                        .padding(.bottom, 8)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+
+            // Selected object pick banner (hides drawers while open)
+            if let pick = controller.selectedPick, !controller.cockpit.zenMode {
+                VStack {
+                    Spacer(minLength: 0)
+                    pickActionCard(for: pick)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, effectiveBottomClearance + 64)
+                }
+            }
+
+            // Bottom controls: Movement pad (BottomStart) + Cam/Hover/Fly/HUD cluster (BottomEnd)
+            if !controller.cockpit.zenMode {
+                VStack {
+                    Spacer(minLength: 0)
+                    HStack(alignment: .bottom, spacing: 8) {
+                        WorldMovementPad(
+                            bottomClearance: effectiveBottomClearance,
+                            hardwareInputActive: renderingSettingsStore.worldInputController.axes.hardwareActive,
+                            joystickHorizontalMode: MovementPreferences.horizontalMode()
+                        )
+                        Spacer(minLength: 0)
+                        WorldBottomEndCluster(
+                            state: $controller.bottomEnd,
+                            actions: bottomEndActions
+                        )
+                        .padding(.bottom, max(effectiveBottomClearance - 12, 0))
                     }
                 }
             }
-        }
 
-        private var bottomEndActions: WorldBottomEndActions {
-            WorldBottomEndActions(
-                onZoomBy: { deltaMeters in
-                    controller.engine?.zoomCamera(deltaMeters: deltaMeters)
-                    if let label = controller.engine?.cameraState.mode.label {
-                        controller.cockpit.cameraModeLabel = label
-                    }
-                },
-                onSetHoverHeight: { height, syncImmediately in
-                    renderingSettingsStore.setQuickPrefsHoverHeight(height, syncImmediately: syncImmediately)
-                    controller.engine?.hoverHeight = renderingSettingsStore.quickPrefsHoverHeight
-                    controller.bottomEnd.localHoverHeight = renderingSettingsStore.quickPrefsHoverHeight
-                },
-                onToggleFly: { nextFly in
-                    renderingSettingsStore.setQuickPrefsFlying(nextFly)
-                    controller.engine?.isFlying = nextFly
-                    controller.bottomEnd.isFlying = nextFly
-                    if !nextFly {
-                        var pressed = renderingSettingsStore.movementPressedButtonsState
-                        pressed.up = false
-                        pressed.down = false
-                        renderingSettingsStore.noteMovementPadPressed(pressed)
-                    }
-                },
-                onFlyStep: { direction in
-                    renderingSettingsStore.movementTapStep(.up, direction: direction)
-                },
-                onFlyPressedChanged: { up, down in
-                    var pressed = renderingSettingsStore.movementPressedButtonsState
-                    if let up { pressed.up = up }
-                    if let down { pressed.down = down }
-                    renderingSettingsStore.noteMovementPadPressed(pressed)
-                },
-                onHudScaleBy: { delta in
-                    controller.engine?.adjustHudScale(delta: delta)
-                },
-                onResetHudLayout: {
-                    controller.engine?.resetHudLayout()
-                },
-                onSelectHud: { localId in
-                    controller.engine?.selectHud(localId: localId)
-                    controller.bottomEnd.displayedHudId = controller.engine?.hudLayout.displayedHudId
+            // Bottom-center local chat bar (hidden in Zen or snapshot capture)
+            if isChatBarVisible {
+                VStack {
+                    Spacer(minLength: 0)
+                    WorldChatBar(
+                        onTextInputFocusChanged: { focused in
+                            controller.focusController?.textInputFocused = focused
+                        },
+                        onMessageSent: {
+                            controller.focusController?.requestViewportFocus(clearTextInput: true)
+                        }
+                    )
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 8)
                 }
-            )
+            }
         }
+    }
 
-        private func handleToolsMenuItem(_ item: WorldToolsMenuItem) {
-            controller.cockpit.closeTool()
-            let context = WorldToolHostContext(
-                zenMode: controller.cockpit.zenMode,
-                pickPresent: controller.selectedPick != nil,
-                snapshotPreview: showingSnapshotPreviewSheet,
-                splitCockpitDocked: false,
-                chatBarVisible: isChatBarVisible
-            )
-            let resolution = WorldViewportActionCoordinator.resolveToolsMenuAction(
-                item: item,
-                selectedPick: controller.selectedPick,
-                canOpenEepEditor: controller.cockpit.canOpenEepEditor,
-                context: context
-            )
-            switch resolution.action {
-            case .presentSnapshotPreview:
+    private var bottomEndActions: WorldBottomEndActions {
+        WorldBottomEndActions(
+            onZoomBy: { deltaMeters in
+                controller.engine?.zoomCamera(deltaMeters: deltaMeters)
+                if let label = controller.engine?.cameraState.mode.label {
+                    controller.cockpit.cameraModeLabel = label
+                }
+            },
+            onSetHoverHeight: { height, syncImmediately in
+                renderingSettingsStore.setQuickPrefsHoverHeight(height, syncImmediately: syncImmediately)
+                controller.engine?.hoverHeight = renderingSettingsStore.quickPrefsHoverHeight
+                controller.bottomEnd.localHoverHeight = renderingSettingsStore.quickPrefsHoverHeight
+            },
+            onToggleFly: { nextFly in
+                renderingSettingsStore.setQuickPrefsFlying(nextFly)
+                controller.engine?.isFlying = nextFly
+                controller.bottomEnd.isFlying = nextFly
+                if !nextFly {
+                    var pressed = renderingSettingsStore.movementPressedButtonsState
+                    pressed.up = false
+                    pressed.down = false
+                    renderingSettingsStore.noteMovementPadPressed(pressed)
+                }
+            },
+            onFlyStep: { direction in
+                renderingSettingsStore.movementTapStep(.up, direction: direction)
+            },
+            onFlyPressedChanged: { up, down in
+                var pressed = renderingSettingsStore.movementPressedButtonsState
+                if let up { pressed.up = up }
+                if let down { pressed.down = down }
+                renderingSettingsStore.noteMovementPadPressed(pressed)
+            },
+            onHudScaleBy: { delta in
+                controller.engine?.adjustHudScale(delta: delta)
+            },
+            onResetHudLayout: {
+                controller.engine?.resetHudLayout()
+            },
+            onSelectHud: { localId in
+                controller.engine?.selectHud(localId: localId)
+                controller.bottomEnd.displayedHudId = controller.engine?.hudLayout.displayedHudId
+            }
+        )
+    }
+
+    private func handleToolsMenuItem(_ item: WorldToolsMenuItem) {
+        controller.cockpit.closeTool()
+        let context = WorldToolHostContext(
+            zenMode: controller.cockpit.zenMode,
+            pickPresent: controller.selectedPick != nil,
+            snapshotPreview: isSnapshotPreviewPresented,
+            splitCockpitDocked: false,
+            chatBarVisible: isChatBarVisible
+        )
+        let resolution = WorldViewportActionCoordinator.resolveToolsMenuAction(
+            item: item,
+            selectedPick: controller.selectedPick,
+            canOpenEepEditor: controller.cockpit.canOpenEepEditor,
+            context: context
+        )
+        switch resolution.action {
+        case .presentSnapshotPreview:
+            #if canImport(UIKit)
                 Task { @MainActor in
                     capturedSnapshotImage = await captureFrozenViewportFrame(
                         hideHud: hideHudBeforeSnapshotCapture
                     )
                     showingSnapshotPreviewSheet = true
                 }
-            case .openDockedEepEditor:
-                controller.cockpit.activeTool = .eepEditor
-            case .presentGesturesSheet:
-                showingGesturesSheet = true
-            case .presentSearchSheet:
-                switch SplitCockpitHeaderPolicy.areaSearchRoute(
-                    cockpitDocked: cockpitDocked,
-                    hasPaneOpener: onReopenSplitPane != nil
-                ) {
-                case .dockedPane(let pane):
-                    onReopenSplitPane?(pane)
-                case .moreDestination:
-                    if let onOpenAreaSearch {
-                        onOpenAreaSearch()
-                    } else if let openWorldAreaSearch {
-                        openWorldAreaSearch()
-                    } else {
-                        showingAreaSearchSheet = true
-                    }
-                }
-            case .presentCameraSheet:
-                showingCameraSheet = true
-            case .toggleQuickTouch:
-                controller.cockpit.quickTouchEnabled.toggle()
-            case .presentRlvaAuditSheet:
-                showingRlvaAuditSheet = true
-            case .presentDiagnosticsSheet:
-                showingDiagnosticsSheet = true
-            case .presentBuildStudio(let localId, let label, let initialFaceIndex):
-                if localId > 0 {
-                    buildStudioTarget = BuildStudioTarget(
-                        localId: localId,
-                        label: label,
-                        initialFaceIndex: initialFaceIndex
-                    )
-                }
-            case .presentPoserSheet:
-                showingPoserSheet = true
-            case .suspended, .unavailable:
+            #else
                 break
+            #endif
+        case .openDockedEepEditor:
+            controller.cockpit.activeTool = .eepEditor
+        case .presentGesturesSheet:
+            showingGesturesSheet = true
+        case .presentSearchSheet:
+            switch SplitCockpitHeaderPolicy.areaSearchRoute(
+                cockpitDocked: cockpitDocked,
+                hasPaneOpener: onReopenSplitPane != nil
+            ) {
+            case .dockedPane(let pane):
+                onReopenSplitPane?(pane)
+            case .moreDestination:
+                if let onOpenAreaSearch {
+                    onOpenAreaSearch()
+                } else if let openWorldAreaSearch {
+                    openWorldAreaSearch()
+                } else {
+                    showingAreaSearchSheet = true
+                }
             }
+        case .presentCameraSheet:
+            showingCameraSheet = true
+        case .toggleQuickTouch:
+            controller.cockpit.quickTouchEnabled.toggle()
+        case .presentRlvaAuditSheet:
+            showingRlvaAuditSheet = true
+        case .presentDiagnosticsSheet:
+            showingDiagnosticsSheet = true
+        case .presentBuildStudio(let localId, let label, let initialFaceIndex):
+            if localId > 0 {
+                buildStudioTarget = BuildStudioTarget(
+                    localId: localId,
+                    label: label,
+                    initialFaceIndex: initialFaceIndex
+                )
+            }
+        case .presentPoserSheet:
+            showingPoserSheet = true
+        case .suspended, .unavailable:
+            break
         }
+    }
 
+    #if canImport(UIKit)
         @MainActor
         private func captureFrozenViewportFrame(hideHud: Bool) async -> UIImage? {
             if hideHud {
@@ -1061,190 +1138,23 @@
             }
             return viewportCaptureAnchor.captureImage()
         }
+    #endif
 
-        private var currentRegionEnvironmentSnapshot: EepEnvironmentSnapshot {
-            var snapshot = controller.eepSession.draft.baseline
-            snapshot.regionName = activeRegionName.isEmpty ? nil : activeRegionName
-            snapshot.parcelLocalId = controller.eepSession.parcelLocalId
-            snapshot.parcelName = controller.eepSession.parcelName
-            return snapshot
-        }
-
-        private func syncEepConnectionState() {
-            let connected: Bool
-            let region: String?
-            if case .connected(let session) = lifecycleStore.state {
-                connected = true
-                region = session.regionName
-            } else {
-                connected = false
-                region = nil
-            }
-            controller.cockpit.isConnected = connected
-            if connected {
-                controller.eepSession.isConnected = true
-                controller.eepSession.regionName = region
-                controller.eepSession.rlvaEnabled = controller.cockpit.rlvaEnabled
-                controller.eepSession.rlvaCanSetEnvironment = controller.cockpit.rlvaCanSetEnvironment
-                controller.cockpit.closeEepEditorIfRestricted()
-            } else {
-                controller.cockpit.closeEepEditorIfRestricted()
-                renderingSettingsStore.clearEepLocalPreview()
-                controller.eepSession.resetForDisconnectOrLogout()
-            }
-        }
-
-        private var renderFallbackBanner: some View {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(renderingSettingsStore.renderBackendStatus.fallbackReason ?? "Running on Reduced Metal.")
-                    .linkpointFont(.footnote)
-                    .foregroundStyle(.primary)
-                HStack(spacing: 12) {
-                    Button("Dismiss") { renderingSettingsStore.dismissRenderFallbackNotice() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .frame(minHeight: 48)
-                        .accessibilityIdentifier("render_fallback_dismiss_button")
-                    Button("Open Graphics Settings") {
-                        renderingSettingsStore.dismissRenderFallbackNotice()
-                        openGraphicsSettings()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .frame(minHeight: 48)
-                    .accessibilityIdentifier("render_fallback_settings_button")
-                }
-            }
-            .padding(10)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
-            .accessibilityIdentifier("render_fallback_banner")
-        }
-
-        private func pickActionCard(for pick: WorldPickResult) -> some View {
-            let resolved = WorldPickActionResolver.resolve(
-                pick: pick,
-                nearbyObjects: commerceInventoryStore.nearbyObjects()
-            )
-            let resolvedPayTarget = WorldViewportActionCoordinator.paymentTarget(for: pick)
-                ?? resolved.paymentTarget
-            let resolvedInspectObject = pick.fullId != nil
-                ? WorldViewportActionCoordinator.inspectObject(for: pick)
-                : resolved.object
-            let canSit = WorldViewportActionCoordinator.canSit(on: pick) && !resolved.isAvatar
-
-            return VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(pick.label)
-                            .linkpointFont(.headline)
-                            .linkpointHeading(.h2)
-                            .lineLimit(1)
-                        Text(
-                            resolved.isAvatar
-                                ? String(format: "Avatar · %.1f m away", pick.distanceMeters)
-                                : String(format: "%.1f m away", pick.distanceMeters)
-                        )
-                        .linkpointFont(.caption)
-                        .foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 0)
-                    Button(action: { controller.dismissPick() }, label: {
-                        Image(systemName: "xmark")
-                    })
-                    .buttonStyle(.bordered)
-                    .frame(minWidth: 48, minHeight: 48)
-                    .accessibilityLabel("Close object selection")
-                    .accessibilityIdentifier("world_pick_close_button")
-                }
-
-                LazyVGrid(
-                    columns: [GridItem(.adaptive(minimum: 96), spacing: 8)],
-                    alignment: .leading,
-                    spacing: 8
-                ) {
-                    if resolved.showTouch {
-                        Button {
-                            commerceInventoryStore.touchObject(
-                                localId: pick.localId,
-                                face: pick.face,
-                                uv: (pick.uv.x, pick.uv.y),
-                                st: (pick.st.x, pick.st.y)
-                            )
-                        } label: {
-                            Label("Touch", systemImage: "hand.tap.fill")
-                                .frame(maxWidth: .infinity, minHeight: 48)
+    #if os(visionOS)
+        private var visionOsImmersiveToggleButton: some View {
+            Button {
+                Task { @MainActor in
+                    guard !isTogglingImmersiveSpace else { return }
+                    isTogglingImmersiveSpace = true
+                    defer { isTogglingImmersiveSpace = false }
+                    if isImmersiveSpaceOpen {
+                        await dismissImmersiveSpace()
+                        isImmersiveSpaceOpen = false
+                    } else {
+                        let result = await openImmersiveSpace(id: LinkpointXrSpace.immersiveSpaceId)
+                        if case .opened = result {
+                            isImmersiveSpaceOpen = true
                         }
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityLabel("Touch \(pick.label)")
-                        .accessibilityIdentifier("world_pick_touch_button")
-                    }
-
-                    Button {
-                        let accepted = commerceInventoryStore.sitOnObject(
-                            objectId: pick.fullId,
-                            localId: pick.localId
-                        )
-                        if accepted {
-                            renderingSettingsStore.movementLocomotion.isSeated = true
-                            controller.cockpit.isSeated = true
-                            controller.dismissPick()
-                        }
-                    } label: {
-                        Label("Sit", systemImage: "figure.seated.side")
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(!canSit)
-                    .accessibilityLabel("Sit on \(pick.label)")
-                    .accessibilityHint(
-                        canSit
-                            ? "Sits your avatar on the selected object."
-                            : "Sitting is only available on in-world objects."
-                    )
-                    .accessibilityIdentifier("world_pick_sit_button")
-
-                    Button {
-                        if let resolvedPayTarget {
-                            paymentTarget = resolvedPayTarget
-                        }
-                    } label: {
-                        Label("Pay", systemImage: "dollarsign.circle.fill")
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(resolvedPayTarget == nil)
-                    .accessibilityLabel(resolved.isAvatar ? "Pay resident \(pick.label)" : "Pay object \(pick.label)")
-                    .accessibilityHint(
-                        resolvedPayTarget == nil
-                            ? "Payment is unavailable because this object has no UUID yet."
-                            : "Opens the two-step Linden Dollar payment sheet."
-                    )
-                    .accessibilityIdentifier("world_pick_pay_button")
-
-                    Button {
-                        inspectedObject = resolvedInspectObject
-                    } label: {
-                        Label("Inspect", systemImage: "info.circle.fill")
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityLabel("Inspect \(pick.label)")
-                    .accessibilityIdentifier("world_pick_inspect_button")
-
-                    if resolved.showBuild {
-                        Button {
-                            buildStudioTarget = BuildStudioTarget(
-                                localId: pick.localId,
-                                label: pick.label,
-                                initialFaceIndex: pick.face
-                            )
-                        } label: {
-                            Label("Build", systemImage: "hammer.fill")
-                                .frame(maxWidth: .infinity, minHeight: 48)
-                        }
-                        .buttonStyle(.bordered)
-                        .accessibilityLabel("Inspect in Build Studio")
-                        .accessibilityIdentifier("world_pick_build_button")
                     }
 
                     Button {
@@ -1281,16 +1191,222 @@
                     .accessibilityLabel("Permanently blacklist \(pick.label)")
                     .accessibilityIdentifier("world_pick_derender_perm_button")
                 }
+            } label: {
+                Label(
+                    LocalizedStrings.resolve(
+                        L10nKey(
+                            rawValue: isImmersiveSpaceOpen
+                                ? "shell_xr_return_to_window"
+                                : "shell_xr_spatial_world"
+                        ),
+                        locale: locale
+                    ),
+                    systemImage: isImmersiveSpaceOpen ? "visionpro.slash" : "visionpro"
+                )
+                .frame(minHeight: 48)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-            .accessibilityIdentifier("world_pick_card")
+            .buttonStyle(.borderedProminent)
+            .disabled(isTogglingImmersiveSpace)
+            .accessibilityIdentifier("world_visionos_immersive_toggle")
+        }
+    #endif
+
+    private var currentRegionEnvironmentSnapshot: EepEnvironmentSnapshot {
+        var snapshot = controller.eepSession.draft.baseline
+        snapshot.regionName = activeRegionName.isEmpty ? nil : activeRegionName
+        snapshot.parcelLocalId = controller.eepSession.parcelLocalId
+        snapshot.parcelName = controller.eepSession.parcelName
+        return snapshot
+    }
+
+    private func syncEepConnectionState() {
+        let connected: Bool
+        let region: String?
+        if case .connected(let session) = lifecycleStore.state {
+            connected = true
+            region = session.regionName
+        } else {
+            connected = false
+            region = nil
+        }
+        controller.cockpit.isConnected = connected
+        if connected {
+            controller.eepSession.isConnected = true
+            controller.eepSession.regionName = region
+            controller.eepSession.rlvaEnabled = controller.cockpit.rlvaEnabled
+            controller.eepSession.rlvaCanSetEnvironment = controller.cockpit.rlvaCanSetEnvironment
+            controller.cockpit.closeEepEditorIfRestricted()
+        } else {
+            controller.cockpit.closeEepEditorIfRestricted()
+            renderingSettingsStore.clearEepLocalPreview()
+            controller.eepSession.resetForDisconnectOrLogout()
         }
     }
 
-    // MARK: - Viewport Frame Capture Anchor
+    private var renderFallbackBanner: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(renderingSettingsStore.renderBackendStatus.fallbackReason ?? "Running on Reduced Metal.")
+                .linkpointFont(.footnote)
+                .foregroundStyle(.primary)
+            HStack(spacing: 12) {
+                Button("Dismiss") { renderingSettingsStore.dismissRenderFallbackNotice() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .frame(minHeight: 48)
+                    .accessibilityIdentifier("render_fallback_dismiss_button")
+                Button("Open Graphics Settings") {
+                    renderingSettingsStore.dismissRenderFallbackNotice()
+                    openGraphicsSettings()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .frame(minHeight: 48)
+                .accessibilityIdentifier("render_fallback_settings_button")
+            }
+        }
+        .padding(10)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .accessibilityIdentifier("render_fallback_banner")
+    }
 
+    private func pickActionCard(for pick: WorldPickResult) -> some View {
+        let resolved = WorldPickActionResolver.resolve(
+            pick: pick,
+            nearbyObjects: commerceInventoryStore.nearbyObjects()
+        )
+        let resolvedPayTarget = WorldViewportActionCoordinator.paymentTarget(for: pick)
+            ?? resolved.paymentTarget
+        let resolvedInspectObject = pick.fullId != nil
+            ? WorldViewportActionCoordinator.inspectObject(for: pick)
+            : resolved.object
+        let canSit = WorldViewportActionCoordinator.canSit(on: pick) && !resolved.isAvatar
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(pick.label)
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h2)
+                        .lineLimit(1)
+                    Text(
+                        resolved.isAvatar
+                            ? String(format: "Avatar · %.1f m away", pick.distanceMeters)
+                            : String(format: "%.1f m away", pick.distanceMeters)
+                    )
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Button(action: { controller.dismissPick() }, label: {
+                    Image(systemName: "xmark")
+                })
+                .buttonStyle(.bordered)
+                .frame(minWidth: 48, minHeight: 48)
+                .accessibilityLabel("Close object selection")
+                .accessibilityIdentifier("world_pick_close_button")
+            }
+
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: 96), spacing: 8)],
+                alignment: .leading,
+                spacing: 8
+            ) {
+                if resolved.showTouch {
+                    Button {
+                        commerceInventoryStore.touchObject(
+                            localId: pick.localId,
+                            face: pick.face,
+                            uv: (pick.uv.x, pick.uv.y),
+                            st: (pick.st.x, pick.st.y)
+                        )
+                    } label: {
+                        Label("Touch", systemImage: "hand.tap.fill")
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityLabel("Touch \(pick.label)")
+                    .accessibilityIdentifier("world_pick_touch_button")
+                }
+
+                Button {
+                    let accepted = commerceInventoryStore.sitOnObject(
+                        objectId: pick.fullId,
+                        localId: pick.localId
+                    )
+                    if accepted {
+                        renderingSettingsStore.movementLocomotion.isSeated = true
+                        controller.cockpit.isSeated = true
+                        controller.dismissPick()
+                    }
+                } label: {
+                    Label("Sit", systemImage: "figure.seated.side")
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                }
+                .buttonStyle(.bordered)
+                .disabled(!canSit)
+                .accessibilityLabel("Sit on \(pick.label)")
+                .accessibilityHint(
+                    canSit
+                        ? "Sits your avatar on the selected object."
+                        : "Sitting is only available on in-world objects."
+                )
+                .accessibilityIdentifier("world_pick_sit_button")
+
+                Button {
+                    if let resolvedPayTarget {
+                        paymentTarget = resolvedPayTarget
+                    }
+                } label: {
+                    Label("Pay", systemImage: "dollarsign.circle.fill")
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                }
+                .buttonStyle(.bordered)
+                .disabled(resolvedPayTarget == nil)
+                .accessibilityLabel(resolved.isAvatar ? "Pay resident \(pick.label)" : "Pay object \(pick.label)")
+                .accessibilityHint(
+                    resolvedPayTarget == nil
+                        ? "Payment is unavailable because this object has no UUID yet."
+                        : "Opens the two-step Linden Dollar payment sheet."
+                )
+                .accessibilityIdentifier("world_pick_pay_button")
+
+                Button {
+                    inspectedObject = resolvedInspectObject
+                } label: {
+                    Label("Inspect", systemImage: "info.circle.fill")
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Inspect \(pick.label)")
+                .accessibilityIdentifier("world_pick_inspect_button")
+
+                if resolved.showBuild {
+                    Button {
+                        buildStudioTarget = BuildStudioTarget(
+                            localId: pick.localId,
+                            label: pick.label,
+                            initialFaceIndex: pick.face
+                        )
+                    } label: {
+                        Label("Build", systemImage: "hammer.fill")
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("Inspect in Build Studio")
+                    .accessibilityIdentifier("world_pick_build_button")
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .accessibilityIdentifier("world_pick_card")
+    }
+}
+
+// MARK: - Viewport Frame Capture Anchor
+
+#if canImport(UIKit)
     /// Holds a weak reference to the viewport anchor `UIView` so Phototools can
     /// freeze the hosting `UIViewController`'s viewport bounds without capturing
     /// presented modal sheets or surrounding docked chrome, and without modifying

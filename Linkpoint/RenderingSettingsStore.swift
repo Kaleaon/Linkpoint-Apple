@@ -6,6 +6,7 @@
 
 import Foundation
 import Observation
+import simd
 import SwiftUI
 
 /// The outcome of a Language settings Apply (D-LANG-3): persisted and applied
@@ -50,9 +51,11 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         assetBlacklistStore.clearTemporary()
     }
 
-    /// Latest live scene diagnostics snapshot published by the Filament Metal viewport
-    /// (`FilamentMetalRenderEngine` / `FilamentMetalHostView`) via `SceneDiagnostics.buildSnapshot`.
+    /// Latest live scene diagnostics snapshot published by the active 3D viewport
+    /// (`WorldViewportHostView` / `FilamentWorldRenderEngine`) via `SceneDiagnostics.buildSnapshot`.
     private(set) var sceneDiagnostics: SceneDiagnosticsSnapshot?
+    @ObservationIgnored private var latestViewportCameraEye: SIMD3<Float> = SIMD3<Float>(128, 128, 25)
+    @ObservationIgnored private var selectedViewportObjectLocalId: Int64?
     @ObservationIgnored let adaptiveQualitySession = AdaptiveQualitySession()
     private(set) var adaptiveQualityStatus: String = "Adaptive quality off"
 
@@ -618,7 +621,110 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         ))
     }
 
-    func refreshLodDebugSnapshot() {}
+    /// Pure-Swift LOD histogram breakdown of drawn non-HUD objects within `drawDistance`.
+    struct LodHistogramCounts: Equatable {
+        let lowest: Int
+        let low: Int
+        let medium: Int
+        let highLod: Int
+    }
+
+    /// Computes live LOD detail counts across `sceneStore` relative to `cameraEye`.
+    /// Returns `nil` before any live scene objects or diagnostics have arrived.
+    func computeLodHistogram(cameraEye: SIMD3<Float>? = nil) -> LodHistogramCounts? {
+        guard sceneStore.objectCount > 0 || sceneDiagnostics != nil else {
+            return nil
+        }
+        let eye = cameraEye ?? latestViewportCameraEye
+        let maxDistance = Float(drawDistance)
+        var lowest = 0
+        var low = 0
+        var medium = 0
+        var highLod = 0
+        for obj in sceneStore.allObjects() {
+            if obj.isHud { continue }
+            let worldPos = sceneStore.worldTransform(localId: obj.localId)?.position ?? obj.position
+            let distance = simd_length(worldPos - eye)
+            if distance > maxDistance { continue }
+            let radius = MeshLod.meshRadius(
+                scaleX: obj.scale.x,
+                scaleY: obj.scale.y,
+                scaleZ: obj.scale.z
+            )
+            let detail = MeshLod.selectDetail(
+                distance: distance,
+                radius: radius,
+                lodFactor: lodFactor
+            )
+            switch detail {
+            case 0: lowest += 1
+            case 1: low += 1
+            case 2: medium += 1
+            default: highLod += 1
+            }
+        }
+        return LodHistogramCounts(
+            lowest: lowest,
+            low: low,
+            medium: medium,
+            highLod: highLod
+        )
+    }
+
+    /// Records the latest viewport camera eye, diagnostics snapshot, and selected object ID
+    /// for `refreshLodDebugSnapshot()`.
+    func noteViewportTelemetry(
+        cameraEye: SIMD3<Float>,
+        diagnostics: SceneDiagnosticsSnapshot,
+        selectedLocalId: Int64?
+    ) {
+        latestViewportCameraEye = cameraEye
+        selectedViewportObjectLocalId = selectedLocalId
+        sceneDiagnostics = diagnostics
+    }
+
+    func refreshLodDebugSnapshot() {
+        #if canImport(UIKit)
+            guard let counts = computeLodHistogram() else {
+                lodDebugSnapshot = nil
+                return
+            }
+            var selectedReadout: LodSelectedObject?
+            if let selectedId = selectedViewportObjectLocalId,
+               let obj = sceneStore.object(localId: selectedId) {
+                let worldPos = sceneStore.worldTransform(localId: obj.localId)?.position ?? obj.position
+                let distance = simd_length(worldPos - latestViewportCameraEye)
+                let radius = MeshLod.meshRadius(
+                    scaleX: obj.scale.x,
+                    scaleY: obj.scale.y,
+                    scaleZ: obj.scale.z
+                )
+                let factor = max(lodFactor, MeshLod.minLodFactor)
+                let detail = MeshLod.selectDetail(
+                    distance: distance,
+                    radius: radius,
+                    lodFactor: factor
+                )
+                let tanValue: Float? = distance > 0 ? (factor * radius) / distance : nil
+                selectedReadout = LodSelectedObject(
+                    detail: detail,
+                    distance: distance,
+                    radius: radius,
+                    tan: tanValue,
+                    lodFactor: factor
+                )
+            }
+            lodDebugSnapshot = LodDebugSnapshot(
+                histogram: LodHistogram(
+                    lowest: counts.lowest,
+                    low: counts.low,
+                    medium: counts.medium,
+                    highLod: counts.highLod
+                ),
+                selected: selectedReadout
+            )
+        #endif
+    }
 
     #if canImport(UIKit)
         func noteLodDebugSnapshot(_ snapshot: LodDebugSnapshot) {
@@ -1797,6 +1903,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         #endif
         sceneStore.clear()
         sceneDiagnostics = nil
+        latestViewportCameraEye = SIMD3<Float>(128, 128, 25)
+        selectedViewportObjectLocalId = nil
         cacheSessionGeneration &+= 1
         cacheOperationsCoordinator.cancelPending()
         cacheAccount = nil

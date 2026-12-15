@@ -1138,7 +1138,7 @@ struct AccessibleHoldOrToggleAction: Equatable {
     }
 }
 
-#if canImport(SwiftUI) && canImport(UIKit)
+#if canImport(SwiftUI)
 
     // MARK: - Live-region announcements (D90.2)
 
@@ -1148,16 +1148,18 @@ struct AccessibleHoldOrToggleAction: Equatable {
     /// critical errors and conflicts interrupt immediately. Blank or
     /// whitespace-only strings never post a notification.
     enum LinkpointAccessibilityAnnouncer {
-        static func attributedAnnouncement(
-            for payload: AccessibilityAnnouncementPayload
-        ) -> NSAttributedString {
-            NSAttributedString(
-                string: payload.text,
-                attributes: [
-                    .accessibilitySpeechQueueAnnouncement: payload.queueBehindSpeech,
-                ]
-            )
-        }
+        #if canImport(UIKit)
+            static func attributedAnnouncement(
+                for payload: AccessibilityAnnouncementPayload
+            ) -> NSAttributedString {
+                NSAttributedString(
+                    string: payload.text,
+                    attributes: [
+                        .accessibilitySpeechQueueAnnouncement: payload.queueBehindSpeech,
+                    ]
+                )
+            }
+        #endif
 
         static func announce(
             _ text: String, priority: LinkpointAnnouncementPriority
@@ -1165,8 +1167,19 @@ struct AccessibleHoldOrToggleAction: Equatable {
             guard let payload = AccessibleControlsDefaults.announcementPayload(
                 text, priority: priority
             ) else { return }
-            let attributed = attributedAnnouncement(for: payload)
-            UIAccessibility.post(notification: .announcement, argument: attributed)
+            #if canImport(UIKit)
+                let attributed = attributedAnnouncement(for: payload)
+                UIAccessibility.post(notification: .announcement, argument: attributed)
+            #else
+                switch payload.priority {
+                case .polite:
+                    AccessibilityNotification.Announcement(payload.text).post()
+                case .assertive:
+                    var attributed = AttributedString(payload.text)
+                    attributed.accessibilitySpeechAnnouncementPriority = .high
+                    AccessibilityNotification.Announcement(attributed).post()
+                }
+            #endif
         }
 
         static func announcePolite(_ text: String) {
@@ -2536,7 +2549,7 @@ struct AccessibleHoldOrToggleAction: Equatable {
                     )
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(LinkpointFocusableButtonStyle())
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilityLabel)
             .accessibilityAddTraits(.isButton)
@@ -2558,7 +2571,7 @@ struct AccessibleHoldOrToggleAction: Equatable {
 
 #endif
 
-#if canImport(SwiftUI) && canImport(UIKit)
+#if canImport(SwiftUI)
 
     /// Accessible >= 44pt filter / preset chip conveying selection via
     /// non-color cues (checkmark icon, bold text, heavier border) plus
@@ -2629,14 +2642,22 @@ struct AccessibleHoldOrToggleAction: Equatable {
                 )
                 .overlay {
                     RoundedRectangle(cornerRadius: 10)
-                        .stroke(isSelected ? tint : Color(.separator), lineWidth: isSelected ? 2 : 1)
+                        .stroke(isSelected ? tint : separatorBorderColor, lineWidth: isSelected ? 2 : 1)
                 }
                 .contentShape(RoundedRectangle(cornerRadius: 10))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: 10))
             .accessibilityElement(children: .combine)
             .accessibilityLabel(spokenLabel)
             .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        }
+
+        private var separatorBorderColor: Color {
+            #if canImport(UIKit)
+                Color(.separator)
+            #else
+                theme.scheme.outlineVariant.color
+            #endif
         }
     }
 
@@ -2664,7 +2685,7 @@ struct AccessibleHoldOrToggleAction: Equatable {
 
         var body: some View {
             Button {
-                UIPasteboard.general.string = valueToCopy
+                PlatformBridge.copyToClipboard(valueToCopy)
                 copied = true
                 LinkpointAccessibilityAnnouncer.announcePolite(
                     AccessibleControlsDefaults.copyButtonAnnouncement(subject: subject)
@@ -2786,15 +2807,19 @@ struct AccessibleHoldOrToggleAction: Equatable {
         let onDismiss: () -> Void
 
         func body(content: Content) -> some View {
-            content.toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done") {
-                        onDismiss()
+            #if canImport(UIKit)
+                content.toolbar {
+                    ToolbarItemGroup(placement: .keyboard) {
+                        Spacer()
+                        Button("Done") {
+                            onDismiss()
+                        }
+                        .accessibilityIdentifier("keyboard_done_button")
                     }
-                    .accessibilityIdentifier("keyboard_done_button")
                 }
-            }
+            #else
+                content
+            #endif
         }
     }
 
@@ -2836,7 +2861,7 @@ struct AccessibleHoldOrToggleAction: Equatable {
 
         var body: some View {
             Button {
-                UIPasteboard.general.string = valueToCopy
+                PlatformBridge.copyToClipboard(valueToCopy)
                 resetTask?.cancel()
                 let generation = copyState.markCopied()
                 LinkpointAccessibilityAnnouncer.announcePolite(announcementText)
@@ -2907,268 +2932,6 @@ struct AccessibleHoldOrToggleAction: Equatable {
         }
     }
 
-#endif
-
-#if canImport(SwiftUI) && !canImport(UIKit)
-    import SwiftUI
-
-    // MARK: - Live-region announcements (non-UIKit fallback)
-
-    /// Non-UIKit twin of `LinkpointAccessibilityAnnouncer` so shared SwiftUI
-    /// controls (`AccessibleDirectionalPanBar`, `accessibleHoldOrToggleAction`)
-    /// compile and post announcements cleanly under macOS SwiftPM builds.
-    enum LinkpointAccessibilityAnnouncer {
-        static func announce(
-            _ text: String,
-            priority: LinkpointAnnouncementPriority
-        ) {
-            guard let payload = AccessibleControlsDefaults.announcementPayload(
-                text, priority: priority
-            ) else { return }
-            switch payload.priority {
-            case .polite:
-                AccessibilityNotification.Announcement(payload.text).post()
-            case .assertive:
-                var attributed = AttributedString(payload.text)
-                attributed.accessibilitySpeechAnnouncementPriority = .high
-                AccessibilityNotification.Announcement(attributed).post()
-            }
-        }
-
-        static func announcePolite(_ text: String) {
-            announce(text, priority: .polite)
-        }
-
-        static func announceAssertive(_ text: String) {
-            announce(text, priority: .assertive)
-        }
-    }
-
-//
-    // The UIKit section above defines linkpointPoliteStatus /
-    // linkpointAssertiveAlert via UIAccessibility. SwiftPM-included
-    // files (e.g. SharedChatComponents) call those helpers, so the
-    // macOS SwiftPM build (no UIKit) needs the same surface. This
-    // fallback posts through SwiftUI's cross-platform
-    // AccessibilityNotification.Announcement (macOS 14+ / iOS 17+),
-    // reusing the same pure payload/dedupe resolution as UIKit.
-    // Assertive announcements carry .high speech priority; polite
-    // announcements post at default priority.
-
-    private struct LinkpointLiveRegionModifier: ViewModifier {
-        let announcement: String?
-        let priority: LinkpointAnnouncementPriority
-        @State private var lastAnnounced: String?
-
-        private func emitIfNeeded(_ raw: String?) {
-            let resolution = AccessibleControlsDefaults.resolveLiveRegionAnnouncement(
-                raw,
-                priority: priority,
-                lastAnnounced: lastAnnounced
-            )
-            lastAnnounced = resolution.nextLastAnnounced
-            guard let payload = resolution.payload else { return }
-            switch payload.priority {
-            case .polite:
-                AccessibilityNotification.Announcement(payload.text).post()
-            case .assertive:
-                var attributed = AttributedString(payload.text)
-                attributed.accessibilitySpeechAnnouncementPriority = .high
-                AccessibilityNotification.Announcement(attributed).post()
-            }
-        }
-
-        func body(content: Content) -> some View {
-            content
-                .onAppear {
-                    emitIfNeeded(announcement)
-                }
-                .onChange(of: announcement ?? "") { _, newValue in
-                    emitIfNeeded(newValue)
-                }
-        }
-    }
-
-    extension View {
-        func linkpointPoliteStatus(_ announcement: String? = nil) -> some View {
-            modifier(LinkpointLiveRegionModifier(
-                announcement: announcement, priority: .polite
-            ))
-        }
-
-        func linkpointAssertiveAlert(_ announcement: String? = nil) -> some View {
-            modifier(LinkpointLiveRegionModifier(
-                announcement: announcement, priority: .assertive
-            ))
-        }
-
-        /// Semantic section or panel heading (WCAG 2.2 SC 1.3.1, 2.4.6, 4.1.2).
-        /// Non-UIKit twin of the UIKit-section helper above: SwiftPM-included
-        /// files (FocusRingPolicy) call it on macOS, where the UIKit section
-        /// is compiled out. Always pairs `.accessibilityAddTraits(.isHeader)`
-        /// with `.accessibilityHeading(level)`.
-        func linkpointHeading(_ level: AccessibilityHeadingLevel = .h2) -> some View {
-            self
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityHeading(level)
-        }
-
-        /// Indeterminate loading status (non-UIKit twin for macOS / SwiftPM builds).
-        func linkpointLoadingStatus(_ description: String) -> some View {
-            self
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel(description)
-                .accessibilityValue("Loading")
-                .accessibilityAddTraits(.updatesFrequently)
-                .linkpointPoliteStatus(description)
-        }
-    }
-
-    /// Compact indeterminate loading row (non-UIKit twin for macOS / SwiftPM builds).
-    struct AccessibleLoadingRow: View {
-        let message: String
-        let font: LinkpointTextStyle
-
-        init(_ message: String, font: LinkpointTextStyle = .body) {
-            self.message = message
-            self.font = font
-        }
-
-        var body: some View {
-            HStack(spacing: 8) {
-                ProgressView()
-                    .accessibilityHidden(true)
-                Text(message)
-                    .linkpointFont(font)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .linkpointLoadingStatus(message)
-        }
-    }
-
-    /// Centered indeterminate loading state (non-UIKit twin for macOS / SwiftPM builds).
-    struct AccessibleLoadingStateView: View {
-        let message: String
-        let font: LinkpointTextStyle
-        let controlSize: ControlSize
-        let spacing: CGFloat
-
-        init(
-            _ message: String,
-            font: LinkpointTextStyle = .subheadline,
-            controlSize: ControlSize = .regular,
-            spacing: CGFloat = 10
-        ) {
-            self.message = message
-            self.font = font
-            self.controlSize = controlSize
-            self.spacing = spacing
-        }
-
-        var body: some View {
-            VStack(spacing: spacing) {
-                ProgressView()
-                    .controlSize(controlSize)
-                    .accessibilityHidden(true)
-                Text(message)
-                    .linkpointFont(font)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
-            .linkpointLoadingStatus(message)
-        }
-    }
-
-    /// Accessible determinate progress bar (non-UIKit twin for macOS / SwiftPM builds).
-    struct AccessibleDeterminateProgressView: View {
-        let label: String
-        let value: Double
-        let total: Double
-        let valueText: String?
-        let announce: Bool
-        let announcementStepPercent: Int
-        @State private var lastAnnouncedBucket: Int?
-        @State private var activeAnnouncement: String?
-
-        init(
-            label: String,
-            value: Double,
-            total: Double = 1.0,
-            valueText: String? = nil,
-            announce: Bool = false,
-            announcementStepPercent: Int = 25
-        ) {
-            self.label = label
-            self.value = value
-            self.total = total
-            self.valueText = valueText
-            self.announce = announce
-            self.announcementStepPercent = announcementStepPercent
-        }
-
-        private var safeTotal: Double {
-            total.isFinite && total > 0 ? total : 1.0
-        }
-
-        private var clampedValue: Double {
-            guard value.isFinite else { return 0.0 }
-            return min(max(value, 0.0), safeTotal)
-        }
-
-        private var accessibilityValueText: String {
-            if let valueText {
-                let trimmed = valueText.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !trimmed.isEmpty {
-                    return trimmed
-                }
-            }
-            return AccessibleControlsDefaults.formatDeterminateProgressPercent(
-                value: clampedValue,
-                total: safeTotal
-            )
-        }
-
-        private func updateAnnouncementIfNeeded() {
-            guard announce else { return }
-            let resolution = AccessibleControlsDefaults.resolveProgressAnnouncement(
-                label: label,
-                value: clampedValue,
-                total: safeTotal,
-                stepPercent: announcementStepPercent,
-                valueDescription: valueText,
-                lastAnnouncedBucket: lastAnnouncedBucket
-            )
-            lastAnnouncedBucket = resolution.nextBucket
-            if let next = resolution.announcement {
-                activeAnnouncement = next
-            }
-        }
-
-        @ViewBuilder
-        var body: some View {
-            let progressBar = ProgressView(value: clampedValue, total: safeTotal)
-                .accessibilityLabel(label)
-                .accessibilityValue(accessibilityValueText)
-                .accessibilityAddTraits(.updatesFrequently)
-
-            if announce {
-                progressBar
-                    .onAppear {
-                        updateAnnouncementIfNeeded()
-                    }
-                    .onChange(of: clampedValue) { _, _ in
-                        updateAnnouncementIfNeeded()
-                    }
-                    .onChange(of: safeTotal) { _, _ in
-                        updateAnnouncementIfNeeded()
-                    }
-                    .linkpointPoliteStatus(activeAnnouncement)
-            } else {
-                progressBar
-            }
-        }
-    }
 #endif
 
 #if canImport(SwiftUI)

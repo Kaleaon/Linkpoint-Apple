@@ -67,7 +67,7 @@ final class AccessibleTextFieldAuditTests: XCTestCase {
             "TextField(\"/lua say \\\"Hello\\\"\", text: $commandLine)",
         ],
         "MessagesView.swift": [
-            "TextField(\"Message \\(partnerName)\", text: $text)",
+            ".chatMessagesComposerPlaceholder,",
         ],
         "ScriptDialogView.swift": [
             "TextField(L10n.Shell.ScriptDialog.yourReply.key, text: $text)",
@@ -102,8 +102,12 @@ final class AccessibleTextFieldAuditTests: XCTestCase {
             "TextField(L10n.Shell.Inventory.filterDestinationFolders.key, text: $searchQuery)",
         ],
         "OutfitsView.swift": [
-            "TextField(\"Outfit name\", text: $newOutfitName)",
-            "TextField(\"Outfit name\", text: $renameOutfitText)",
+            "text: $newOutfitName",
+            "text: $renameOutfitText",
+        ],
+        // Localization scanner marker literal (not a SwiftUI TextField call)
+        "LocalizationCatalogPolicy.swift": [
+            "Array(\"TextField(\\\"\")",
         ],
         // Custom-header fields with persistent visible labels or single-input SLurl bar
         "EepEditorDrawerView.swift": [
