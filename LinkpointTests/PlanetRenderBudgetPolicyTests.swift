@@ -1,15 +1,14 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Mirror cycle 597: planet render budgets, trim, pacing, and
 /// Metal pre-flight (Android PR #798 translated to iOS).
 final class PlanetRenderBudgetPolicyTests: XCTestCase {
-
     private typealias Policy = PlanetRenderBudgetPolicy
 
     func testConstrainedProfile() {
@@ -38,11 +37,13 @@ final class PlanetRenderBudgetPolicyTests: XCTestCase {
             XCTAssertEqual(
                 normal.resolution.minScale,
                 WorldRenderOptimization.defaultDynamicResMinScale,
-                accuracy: 1e-4)
+                accuracy: 1e-4
+            )
             XCTAssertEqual(normal.resolution.maxScale, 1.0, accuracy: 1e-4)
 
             let pre = Policy.resolveProfile(
-                deviceTier: tier, thermalTier: .preThrottle)
+                deviceTier: tier, thermalTier: .preThrottle
+            )
             XCTAssertTrue(pre.antiAliasingEnabled)
             XCTAssertTrue(pre.temporalDitheringEnabled)
             XCTAssertFalse(pre.capTo30Fps)
@@ -50,21 +51,25 @@ final class PlanetRenderBudgetPolicyTests: XCTestCase {
             XCTAssertTrue(pre.resolution.capOptionalPostFx)
 
             let throttled = Policy.resolveProfile(
-                deviceTier: tier, thermalTier: .throttled)
+                deviceTier: tier, thermalTier: .throttled
+            )
             XCTAssertFalse(throttled.antiAliasingEnabled)
             XCTAssertFalse(throttled.temporalDitheringEnabled)
             XCTAssertTrue(throttled.capTo30Fps)
             XCTAssertEqual(
                 throttled.resolution.minScale,
                 WorldRenderOptimization.batterySaverMinResScale,
-                accuracy: 1e-4)
+                accuracy: 1e-4
+            )
             XCTAssertEqual(
                 throttled.resolution.maxScale,
                 WorldRenderOptimization.batterySaverMaxResScale,
-                accuracy: 1e-4)
+                accuracy: 1e-4
+            )
 
             let lowPower = Policy.resolveProfile(
-                deviceTier: tier, lowPowerModeEnabled: true)
+                deviceTier: tier, lowPowerModeEnabled: true
+            )
             XCTAssertTrue(lowPower.capTo30Fps)
             XCTAssertTrue(lowPower.antiAliasingEnabled)
             XCTAssertEqual(lowPower.resolution.minScale, 0.50, accuracy: 1e-4)
@@ -74,7 +79,8 @@ final class PlanetRenderBudgetPolicyTests: XCTestCase {
 
     func testPictureInPictureProfileAndPrecedence() {
         let pip = Policy.resolveProfile(
-            deviceTier: .highEnd, pictureInPicture: true)
+            deviceTier: .highEnd, pictureInPicture: true
+        )
         XCTAssertTrue(pip.capTo30Fps)
         XCTAssertEqual(pip.resolution.minScale, 0.50, accuracy: 1e-4)
         XCTAssertEqual(pip.resolution.maxScale, 0.65, accuracy: 1e-4)
@@ -82,7 +88,8 @@ final class PlanetRenderBudgetPolicyTests: XCTestCase {
         // PiP outranks Low Power / throttled resolution caps.
         let pipThrottled = Policy.resolveProfile(
             deviceTier: .standard, lowPowerModeEnabled: true,
-            thermalTier: .throttled, pictureInPicture: true)
+            thermalTier: .throttled, pictureInPicture: true
+        )
         XCTAssertEqual(pipThrottled.resolution.maxScale, 0.65, accuracy: 1e-4)
         XCTAssertFalse(pipThrottled.antiAliasingEnabled)
     }
@@ -105,23 +112,32 @@ final class PlanetRenderBudgetPolicyTests: XCTestCase {
         XCTAssertEqual(
             Policy.resolveMeshResolution(
                 band: .midOrAbove, powerConstrained: false,
-                deviceTier: .constrained).terrain, 24)
+                deviceTier: .constrained
+            ).terrain, 24
+        )
         XCTAssertEqual(
             Policy.resolveMeshResolution(
                 band: .low, powerConstrained: false,
-                deviceTier: .highEnd).terrain, 24)
+                deviceTier: .highEnd
+            ).terrain, 24
+        )
         XCTAssertEqual(
             Policy.resolveMeshResolution(
                 band: .midOrAbove, powerConstrained: true,
-                deviceTier: .standard).sea, 16)
+                deviceTier: .standard
+            ).sea, 16
+        )
         let lowMid = Policy.resolveMeshResolution(
-            band: .lowMid, powerConstrained: false, deviceTier: .standard)
+            band: .lowMid, powerConstrained: false, deviceTier: .standard
+        )
         XCTAssertEqual(lowMid.terrain, 36)
         XCTAssertEqual(lowMid.sea, 24)
         XCTAssertEqual(
             Policy.resolveMeshResolution(
                 band: .midOrAbove, powerConstrained: false,
-                deviceTier: .highEnd).terrain, 48)
+                deviceTier: .highEnd
+            ).terrain, 48
+        )
     }
 
     func testAntiAliasingGateCoversFxaaTaaMsaa() {
@@ -142,11 +158,12 @@ final class PlanetRenderBudgetPolicyTests: XCTestCase {
         let step: Int64 = 16_666_667
         var rendered = 0
         var last: Int64 = 0
-        for tick in 0..<60 {
+        for tick in 0 ..< 60 {
             let frame = 1_000_000_000 + Int64(tick) * step
             if Policy.shouldRenderFrame(
                 profile: capped, frameTimeNanos: frame,
-                lastRenderedFrameNanos: last) {
+                lastRenderedFrameNanos: last
+            ) {
                 rendered += 1
                 last = frame
             }
@@ -155,34 +172,45 @@ final class PlanetRenderBudgetPolicyTests: XCTestCase {
         let uncapped = Policy.resolveProfile(deviceTier: .highEnd)
         XCTAssertTrue(Policy.shouldRenderFrame(
             profile: uncapped, frameTimeNanos: 1_000_000_000 + step,
-            lastRenderedFrameNanos: 1_000_000_000))
+            lastRenderedFrameNanos: 1_000_000_000
+        ))
         // Cubemap capture bypasses the cap; clock jumps render.
         XCTAssertTrue(Policy.shouldRenderFrame(
             profile: capped, frameTimeNanos: 1_000_000_000 + step,
             lastRenderedFrameNanos: 1_000_000_000,
-            capturingCubemap: true))
+            capturingCubemap: true
+        ))
         XCTAssertTrue(Policy.shouldRenderFrame(
             profile: capped, frameTimeNanos: 5,
-            lastRenderedFrameNanos: 1_000_000_000))
+            lastRenderedFrameNanos: 1_000_000_000
+        ))
     }
 
     func testTrimTierFractionsAndSignalMapping() {
         XCTAssertEqual(
-            PlanetMemoryTrimTier.moderate.gpuTextureBudgetFraction, 0.75)
+            PlanetMemoryTrimTier.moderate.gpuTextureBudgetFraction, 0.75
+        )
         XCTAssertEqual(
-            PlanetMemoryTrimTier.normal.gpuTextureBudgetFraction, 0.50)
+            PlanetMemoryTrimTier.normal.gpuTextureBudgetFraction, 0.50
+        )
         XCTAssertEqual(
-            PlanetMemoryTrimTier.aggressive.gpuTextureBudgetFraction, 0.0)
+            PlanetMemoryTrimTier.aggressive.gpuTextureBudgetFraction, 0.0
+        )
         XCTAssertTrue(PlanetMemoryTrimTier.aggressive.isAggressive)
         XCTAssertFalse(PlanetMemoryTrimTier.normal.isAggressive)
         XCTAssertEqual(
             PlanetMemoryTrimTier.tier(
-                memoryWarning: true, sceneBackgrounded: true), .aggressive)
+                memoryWarning: true, sceneBackgrounded: true
+            ), .aggressive
+        )
         XCTAssertEqual(
             PlanetMemoryTrimTier.tier(
-                memoryWarning: false, sceneBackgrounded: true), .normal)
+                memoryWarning: false, sceneBackgrounded: true
+            ), .normal
+        )
         XCTAssertNil(PlanetMemoryTrimTier.tier(
-            memoryWarning: false, sceneBackgrounded: false))
+            memoryWarning: false, sceneBackgrounded: false
+        ))
     }
 
     func testPendingTrimCoalescesToMostSevere() {
@@ -201,15 +229,19 @@ final class PlanetRenderBudgetPolicyTests: XCTestCase {
 
     func testTrimDrainPlan() {
         XCTAssertNil(PlanetTrimPolicy.drainPlan(
-            pending: nil, started: true, destroyed: false))
+            pending: nil, started: true, destroyed: false
+        ))
         XCTAssertNil(PlanetTrimPolicy.drainPlan(
-            pending: .aggressive, started: false, destroyed: true))
+            pending: .aggressive, started: false, destroyed: true
+        ))
         let running = PlanetTrimPolicy.drainPlan(
-            pending: .normal, started: true, destroyed: false)
+            pending: .normal, started: true, destroyed: false
+        )
         XCTAssertEqual(running?.trimMaterialCachesAggressively, false)
         XCTAssertEqual(running?.flushAndWait, false)
         let stopped = PlanetTrimPolicy.drainPlan(
-            pending: .aggressive, started: false, destroyed: false)
+            pending: .aggressive, started: false, destroyed: false
+        )
         XCTAssertEqual(stopped?.trimMaterialCachesAggressively, true)
         XCTAssertEqual(stopped?.flushAndWait, true)
     }
@@ -225,13 +257,17 @@ final class PlanetRenderBudgetPolicyTests: XCTestCase {
         // Registering the planet renderer must not evict Second Life.
         XCTAssertEqual(
             registry.trimRecipients,
-            [ObjectIdentifier(planet), ObjectIdentifier(sl)])
+            [ObjectIdentifier(planet), ObjectIdentifier(sl)]
+        )
         XCTAssertEqual(
             registry.gpuCacheInvalidationTarget(
-                flushTextures: true, flushGeometry: false),
-            ObjectIdentifier(sl))
+                flushTextures: true, flushGeometry: false
+            ),
+            ObjectIdentifier(sl)
+        )
         XCTAssertNil(registry.gpuCacheInvalidationTarget(
-            flushTextures: false, flushGeometry: false))
+            flushTextures: false, flushGeometry: false
+        ))
         // Unregistering a non-current identity is a no-op.
         registry.unregister(kind: .planet, id: ObjectIdentifier(other))
         XCTAssertEqual(registry.planetID, ObjectIdentifier(planet))
@@ -240,19 +276,22 @@ final class PlanetRenderBudgetPolicyTests: XCTestCase {
         registry.unregister(kind: .secondLife, id: ObjectIdentifier(sl))
         XCTAssertTrue(registry.trimRecipients.isEmpty)
         XCTAssertNil(registry.gpuCacheInvalidationTarget(
-            flushTextures: true, flushGeometry: true))
+            flushTextures: true, flushGeometry: true
+        ))
     }
 
     func testPreFlightMetalParameters() {
         let ok = PlanetPreFlightPolicy.evaluate(
-            metalSupported: true, filamentInitFailed: false)
+            metalSupported: true, filamentInitFailed: false
+        )
         XCTAssertTrue(ok.isSupported)
         XCTAssertTrue(ok.mayInitializeNativeGraphics)
         XCTAssertTrue(ok.mayConstructRenderer)
         XCTAssertFalse(ok.showsRequirementNotice)
 
         let noMetal = PlanetPreFlightPolicy.evaluate(
-            metalSupported: false, filamentInitFailed: false)
+            metalSupported: false, filamentInitFailed: false
+        )
         XCTAssertEqual(noMetal.blockReason, .metalUnavailable)
         XCTAssertFalse(noMetal.mayInitializeNativeGraphics)
         XCTAssertFalse(noMetal.mayConstructRenderer)
@@ -262,7 +301,8 @@ final class PlanetRenderBudgetPolicyTests: XCTestCase {
 
         // A known init failure is never masked by Metal support.
         let initFailed = PlanetPreFlightPolicy.evaluate(
-            metalSupported: true, filamentInitFailed: true)
+            metalSupported: true, filamentInitFailed: true
+        )
         XCTAssertEqual(initFailed.blockReason, .filamentInitFailed)
         XCTAssertFalse(initFailed.isSupported)
         XCTAssertTrue(initFailed.leaveControlEnabled)
