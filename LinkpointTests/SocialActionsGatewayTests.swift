@@ -284,11 +284,13 @@ final class SocialActionsGatewayTests: XCTestCase {
         let marker = MinimapMarker(
             id: avatarId.uuidString,
             name: "Nearby Pal",
+            kind: .other,
             x: 130,
             y: 132,
             z: 25,
-            kind: .other,
-            distanceMetres: 5
+            distanceMetres: 5,
+            altitudeMark: .none,
+            isLeader: false
         )
         let resident = RadarResident(marker: marker)
         let availability = teleportStore.radarActionAvailability(
@@ -298,8 +300,8 @@ final class SocialActionsGatewayTests: XCTestCase {
         )
         XCTAssertTrue(availability.profileLookupSupported)
         XCTAssertTrue(availability.avatarMuteSupported)
-        XCTAssertTrue(availability.isEnabled(.profile))
-        XCTAssertTrue(availability.isEnabled(.mute))
+        XCTAssertTrue(availability.isEnabled(RadarActionKind.profile))
+        XCTAssertTrue(availability.isEnabled(RadarActionKind.mute))
 
         var profileCalledFor: UUID?
         teleportStore.onRequestResidentProfile = { id, _ in
