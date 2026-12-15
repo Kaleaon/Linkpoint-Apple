@@ -96,7 +96,6 @@ enum SessionModalDestination: Identifiable, Equatable {
     case lindenPayment(PaymentTarget)
     case webLink(NotificationRecord)
     case scriptDialog(id: String)
-    case residentProfilePrompt(ResidentProfile)
     case notificationDrawer
 
     var id: String {
@@ -129,8 +128,6 @@ enum SessionModalDestination: Identifiable, Equatable {
             return "prompt_web_link_\(record.id)"
         case .scriptDialog(let dialogId):
             return "prompt_script_dialog_\(dialogId)"
-        case .residentProfilePrompt(let profile):
-            return "prompt_resident_profile_\(profile.id)"
         case .notificationDrawer:
             return "prompt_notification_drawer"
         }
@@ -147,10 +144,8 @@ enum SessionModalDestination: Identifiable, Equatable {
             return 2
         case .scriptDialog:
             return 3
-        case .residentProfilePrompt:
-            return 4
         case .notificationDrawer:
-            return 5
+            return 4
         case .accountHub, .residentProfile, .messages, .gridSearch,
              .areaSearch, .outfits, .voiceControls, .tool, .hub, .unavailable:
             return nil
@@ -169,9 +164,9 @@ enum SessionModalDestination: Identifiable, Equatable {
 ///   and promotes it inside `handleDismiss()` once UIKit finishes dismissal.
 /// - `enqueuePrompt(_:)` queues background system prompts in deterministic
 ///   priority order (script debit caution > Linden payment > web link >
-///   script dialog > resident profile prompt > notification drawer) when a
-///   sheet is active or dismissing, and promotes the highest-priority prompt
-///   in `handleDismiss()` when no `pendingTransition` is waiting.
+///   script dialog > notification drawer) when a sheet is active or dismissing,
+///   and promotes the highest-priority prompt in `handleDismiss()` when no
+///   `pendingTransition` is waiting.
 @MainActor
 @Observable
 final class SessionModalCoordinator {

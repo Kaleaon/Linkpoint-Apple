@@ -28,8 +28,6 @@ duck; non-owner abandon clearing active state; LOSS keeping
 owner/listener armed for stray GAIN (park + explicit recovery,
 stale generations dropped).
 
-Catch-up: G-520-1 live wiring (AvAudioSessionCoordinator feeds
-arbiter events, applies actions/descriptors, parcel player
-duck/pause, mic mirror into voice UI, UIBackgroundModes audit);
-G-520-2 Appetize verdict. Policy only, no live wiring claimed.
-UNVERIFIED-ON-APPLE (no Xcode).
+Catch-up:
+- G-520-1 (pure-Swift voice audio focus wiring): **CLOSED** — `AudioFocusArbiter` and `.duckOthers` are wired in `AvAudioSessionCoordinator.swift` (requestVoice, voiceActivationDenied, endVoice, interruptionBegan/Ended, routeOldDeviceUnavailable/routeNewDeviceAvailable, explicitRecovery) and `AudioFocusPolicy.reconciledMicrophoneMuted` is wired in `SessionBridge.swift` across interruptions, route changes, mute toggle, and PTT.
+- Remaining follow-up: parcel music/media stream ducking (`duckParcelStreams`/`pauseParcelStreams`) remains deferred until real parcel audio playback is backed by `linkpoint-base` (not wired to stub players); G-520-2 Appetize verdict.

@@ -41,6 +41,10 @@ import Foundation
         /// begins (`true`) or ends (`false`).
         var onInterruptionChanged: (@MainActor (Bool) -> Void)?
 
+        /// Called on the main actor when `AudioFocusArbiter` suspends (`true`)
+        /// or resumes (`false`) voice audio focus.
+        var onFocusSuspensionChanged: (@MainActor (Bool) -> Void)?
+
         /// Called on the main actor when the audio route changes (e.g.
         /// Bluetooth headset connected/disconnected).
         var onRouteChanged: (@MainActor (AVAudioSession.RouteChangeReason) -> Void)?
@@ -49,6 +53,12 @@ import Foundation
         /// activates (`true`) or deactivates (`false`) the `AVAudioSession`, so
         /// `IosWebRtcVoiceEngine` can forward to `RTCAudioSession`.
         var onAudioSessionActivationChanged: ((Bool, AVAudioSession) -> Void)?
+
+        /// True while `AudioFocusArbiter` has suspended voice capture due to an
+        /// interruption, route device loss, or denied activation.
+        var isVoiceAudioSuspended: Bool {
+            focusCore.voiceSuspended
+        }
 
         /// Called on the main actor when `AudioFocusArbiter` updates parcel
         /// media playback state (`.gained`, `.ducked`, `.paused`).
@@ -76,6 +86,7 @@ import Foundation
             focusCore.onMicrophoneSuspensionChanged = { [weak self] suspended in
                 Task { @MainActor [weak self] in
                     self?.onMicrophoneSuspensionChanged?(suspended)
+                    self?.onFocusSuspensionChanged?(suspended)
                 }
             }
         }
@@ -222,6 +233,15 @@ import Foundation
             )
         }
 
+        /// Explicitly attempts to recover voice audio focus after a route loss,
+        /// denied activation, or interruption without `shouldResume`.
+        @discardableResult
+        func requestExplicitVoiceRecovery() -> Bool {
+            ensureSessionSavedAndObserversInstalled()
+            focusCore.explicitRecovery()
+            return !focusCore.voiceSuspended
+        }
+
         // MARK: - AudioSessionFocusBackend
 
         func activateVoiceSession(managedByCallKit: Bool) -> Bool {
@@ -270,6 +290,10 @@ import Foundation
             savedState = nil
             removeNotificationObserversLocked()
             lock.unlock()
+
+            Task { @MainActor [weak self] in
+                self?.onFocusSuspensionChanged?(false)
+            }
 
             let session = AVAudioSession.sharedInstance()
             if let previous {
@@ -446,8 +470,21 @@ import Foundation
         /// Called on the main actor when an audio interruption begins (`true`) or ends (`false`).
         var onInterruptionChanged: (@MainActor (Bool) -> Void)?
 
+        /// Called on the main actor when `AudioFocusArbiter` suspends (`true`) or resumes (`false`) voice focus.
+        var onFocusSuspensionChanged: (@MainActor (Bool) -> Void)?
+
         /// Called on the main actor when the CoreAudio hardware configuration changes.
         var onRouteChanged: (@MainActor (RouteChangeReason) -> Void)?
+
+        var isVoiceAudioSuspended: Bool {
+            focusCore.voiceSuspended
+        }
+
+        @discardableResult
+        func requestExplicitVoiceRecovery() -> Bool {
+            focusCore.explicitRecovery()
+            return !focusCore.voiceSuspended
+        }
 
         /// Called on the main actor when `AudioFocusArbiter` updates parcel media state.
         var onMediaAudioStateChanged: (@MainActor (MediaAudioState, AudioSuspensionReason) -> Void)?
@@ -473,6 +510,7 @@ import Foundation
             focusCore.onMicrophoneSuspensionChanged = { [weak self] suspended in
                 Task { @MainActor [weak self] in
                     self?.onMicrophoneSuspensionChanged?(suspended)
+                    self?.onFocusSuspensionChanged?(suspended)
                 }
             }
         }

@@ -85,7 +85,7 @@ private struct LinkpointAccessibilityEnvironmentBridge<Content: View>: View {
 struct LinkpointApp: App {
     @State private var bridge = SessionBridge()
     @State private var xrSessionController = XrSessionController(probe: XrRuntimeProbeFactory.makeDefault())
-    @StateObject private var navigationCoordinator = NavigationCoordinator()
+    @State private var navigationCoordinator = NavigationCoordinator()
     /// D261 client-side AO (mirror cycle 339, fork (b)): the
     /// per-account profile store + the live session adapter.
     /// App-level so the sheet, the world view, and the login
@@ -108,9 +108,9 @@ struct LinkpointApp: App {
                     .environment(bridge.cameraDirectorStore)
                     .environment(bridge.commerceInventoryStore)
                     .environment(bridge.renderingSettingsStore)
+                    .environment(navigationCoordinator)
                     .environment(bridge.parcelAudioPlayer)
                     .environmentObject(bridge.launchModals)
-                    .environmentObject(navigationCoordinator)
                     .environmentObject(clientAoStore)
                     .environmentObject(clientAoAdapter)
                     .onAppear {
@@ -645,7 +645,7 @@ struct SessionShellContainer<Content: View>: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
-    @EnvironmentObject private var navigationCoordinator: NavigationCoordinator
+    @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @EnvironmentObject private var clientAoStore: ClientAoStore
     @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
     @Environment(\.linkpointTheme) private var theme
@@ -817,32 +817,6 @@ struct SessionShellContainer<Content: View>: View {
                     }
                 }
             }
-            .onChange(of: socialChatStore.residentProfileTarget, initial: true) { _, profile in
-                if let profile {
-                    modalCoordinator.dismissIfActive { modal in
-                        if case .residentProfilePrompt(let active) = modal {
-                            return active.id != profile.id
-                        }
-                        return false
-                    }
-                    modalCoordinator.removeQueuedPrompts { modal in
-                        if case .residentProfilePrompt(let queued) = modal {
-                            return queued.id != profile.id
-                        }
-                        return false
-                    }
-                    modalCoordinator.enqueuePrompt(.residentProfilePrompt(profile))
-                } else {
-                    modalCoordinator.removeQueuedPrompts {
-                        if case .residentProfilePrompt = $0 { return true }
-                        return false
-                    }
-                    modalCoordinator.dismissIfActive {
-                        if case .residentProfilePrompt = $0 { return true }
-                        return false
-                    }
-                }
-            }
             .onChange(of: socialChatStore.showingNotificationDrawer, initial: true) { _, showing in
                 if showing {
                     modalCoordinator.enqueuePrompt(.notificationDrawer)
@@ -880,10 +854,11 @@ struct SessionShellContainer<Content: View>: View {
                     .environment(commerceInventoryStore)
                     .environment(renderingSettingsStore)
                     .environment(modalCoordinator)
-                    .environmentObject(navigationCoordinator)
+                    .environment(navigationCoordinator)
                     .environmentObject(clientAoStore)
                     .environmentObject(clientAoAdapter)
             }
+            .paidGroupInviteConfirmationSheet(inDrawer: false)
             .alert(
                 "Teleport to SLurl?",
                 isPresented: Binding(
@@ -929,10 +904,6 @@ struct SessionShellContainer<Content: View>: View {
         case .scriptDialog(let dialogId):
             if let dialog = socialChatStore.scriptDialogs.first, dialog.id == dialogId {
                 socialChatStore.dismissScriptDialog(dialog)
-            }
-        case .residentProfilePrompt(let profile):
-            if socialChatStore.residentProfileTarget?.id == profile.id {
-                socialChatStore.residentProfileTarget = nil
             }
         case .notificationDrawer:
             if socialChatStore.showingNotificationDrawer {
@@ -1032,8 +1003,6 @@ struct SessionShellContainer<Content: View>: View {
             if socialChatStore.scriptDialogs.first != nil {
                 ScriptDialogView()
             }
-        case .residentProfilePrompt(let profile):
-            ResidentProfileView(profile: profile)
         case .notificationDrawer:
             NotificationCenterDrawerView()
         }
@@ -1295,8 +1264,8 @@ struct DockedSessionHost: View {
             "people": DockedPanelBuilder(ownsNavigationStack: false) {
                 AnyView(FriendsScreenView().linkpointScreenSurface())
             },
-            "friends": DockedPanelBuilder(ownsNavigationStack: true) {
-                AnyView(FriendsView().linkpointScreenSurface())
+            "friends": DockedPanelBuilder(ownsNavigationStack: false) {
+                AnyView(FriendsScreenView().linkpointScreenSurface())
             },
             "groups": DockedPanelBuilder(ownsNavigationStack: true) {
                 AnyView(GroupChatView().linkpointScreenSurface())
@@ -1341,7 +1310,7 @@ struct DockedSessionHost: View {
                 AnyView(DockedAreaSearchPanelHost().linkpointScreenSurface())
             },
             "blacklist": DockedPanelBuilder(ownsNavigationStack: true) {
-                AnyView(OmnifilterSettingsView().linkpointScreenSurface())
+                AnyView(AssetBlacklistManagerView(session: session).linkpointScreenSurface())
             },
             "animation_override": DockedPanelBuilder(ownsNavigationStack: true) {
                 AnyView(DockedClientAoPanelHost().linkpointScreenSurface())
@@ -1415,7 +1384,7 @@ private struct SessionToolSheetDestinationView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
-    @EnvironmentObject private var navigationCoordinator: NavigationCoordinator
+    @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @EnvironmentObject private var clientAoStore: ClientAoStore
     @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
 
@@ -1425,14 +1394,14 @@ private struct SessionToolSheetDestinationView: View {
             MacroConsoleView()
         case .textMode:
             TextModeView()
-                .environmentObject(navigationCoordinator)
+                .environment(navigationCoordinator)
         case .gestures:
             GesturesView()
         case .quickPrefs:
             QuickPrefsView()
         case .minimap:
             MapTabView()
-                .environmentObject(navigationCoordinator)
+                .environment(navigationCoordinator)
         case .camera:
             CameraView()
         case .director:
@@ -1569,7 +1538,7 @@ struct SessionShellHost: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(SessionModalCoordinator.self) private var modalCoordinator
-    @EnvironmentObject private var navigationCoordinator: NavigationCoordinator
+    @Environment(NavigationCoordinator.self) private var navigationCoordinator
 
     @State private var selectedTab: DesignPackTab = .chat
     @State private var isKeyboardVisible = false
@@ -2126,5 +2095,116 @@ struct UnavailableFeatureSheetView: View {
             }
         }
         .accessibilityIdentifier("unavailable_destination_sheet")
+    }
+}
+
+/// Live Asset Blacklist manager wired to `SessionBridge.assetBlacklistStore`
+/// and `AssetBlacklistPolicy` (mirror cycle 529).
+struct AssetBlacklistManagerView: View {
+    @ObservedObject var session: SessionBridge
+
+    @State private var scope: AssetBlacklistScope = .all
+    @State private var selectedType: AssetBlacklistType?
+    @State private var searchQuery: String = ""
+
+    private var filteredRows: [(entry: AssetBlacklistEntry, isPermanent: Bool)] {
+        AssetBlacklistPolicy.filter(
+            session.assetBlacklistSnapshot,
+            scope: scope,
+            type: selectedType,
+            query: searchQuery
+        )
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Picker("Scope", selection: $scope) {
+                        Text("All").tag(AssetBlacklistScope.all)
+                        Text("Temporary").tag(AssetBlacklistScope.temporary)
+                        Text("Permanent").tag(AssetBlacklistScope.permanent)
+                    }
+                    .pickerStyle(.segmented)
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            typeFilterChip(title: "All Types", type: nil)
+                            ForEach(AssetBlacklistType.allCases, id: \.self) { type in
+                                typeFilterChip(title: type.label, type: type)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+
+                Section {
+                    if filteredRows.isEmpty {
+                        ContentUnavailableView(
+                            "No Derendered Assets",
+                            systemImage: "eye.slash",
+                            description: Text("Derendered objects and avatars appear here.")
+                        )
+                    } else {
+                        ForEach(filteredRows, id: \.entry.id) { row in
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(row.entry.name.isEmpty ? row.entry.id.uuidString : row.entry.name)
+                                        .linkpointFont(.body.weight(.medium))
+                                        .lineLimit(1)
+                                    HStack(spacing: 6) {
+                                        Text(row.entry.type.label)
+                                        Text(row.isPermanent ? "Permanent" : "Temporary")
+                                        if !row.entry.regionName.isEmpty {
+                                            Text(row.entry.regionName)
+                                        }
+                                    }
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                }
+                                Spacer(minLength: 8)
+                                Button("Restore") {
+                                    _ = session.restoreBlacklistedAsset(id: row.entry.id)
+                                }
+                                .buttonStyle(.bordered)
+                                .frame(minHeight: 48)
+                                .accessibilityIdentifier("asset_blacklist_restore_\(row.entry.id.uuidString)")
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Derendered (\(filteredRows.count))")
+                }
+
+                Section {
+                    NavigationLink("Chat & Content Omnifilter") {
+                        OmnifilterSettingsView()
+                    }
+                }
+            }
+            .searchable(text: $searchQuery, prompt: "Filter by name, UUID, or region")
+            .navigationTitle("Asset Blacklist")
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Clear Temporary") {
+                        _ = session.clearTemporaryBlacklist()
+                    }
+                    .disabled(session.assetBlacklistSnapshot.temporaryEntries.isEmpty)
+                    .accessibilityIdentifier("asset_blacklist_clear_temporary_button")
+                }
+            }
+        }
+        .accessibilityIdentifier("asset_blacklist_manager_view")
+    }
+
+    private func typeFilterChip(title: String, type: AssetBlacklistType?) -> some View {
+        let isSelected = selectedType == type
+        return Button(title) {
+            selectedType = type
+        }
+        .buttonStyle(.bordered)
+        .tint(isSelected ? .accentColor : .secondary)
+        .frame(minHeight: 44)
     }
 }

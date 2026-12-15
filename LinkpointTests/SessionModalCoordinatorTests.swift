@@ -43,17 +43,6 @@ final class SessionModalCoordinatorTests: XCTestCase {
         )
     }
 
-    private func makeResidentProfile(name: String = "Jane Resident") -> ResidentProfile {
-        ResidentProfile(
-            id: UUID(),
-            displayName: name,
-            isFriend: true,
-            isOnline: true,
-            distanceMeters: 12.0,
-            sharedGroups: ["Builders"]
-        )
-    }
-
     // MARK: - Immediate presentation & transition handoff
 
     func testPresentWhenIdleSetsActiveModalImmediately() {
@@ -139,7 +128,6 @@ final class SessionModalCoordinatorTests: XCTestCase {
         coordinator.present(.gridSearch)
 
         let drawer: SessionModalDestination = .notificationDrawer
-        let profilePrompt: SessionModalDestination = .residentProfilePrompt(makeResidentProfile())
         let dialog: SessionModalDestination = .scriptDialog(id: "dialog-1")
         let webLink: SessionModalDestination = .webLink(makeWebLink())
         let payment: SessionModalDestination = .lindenPayment(makePaymentTarget())
@@ -147,7 +135,6 @@ final class SessionModalCoordinatorTests: XCTestCase {
 
         // Enqueue in reverse priority order
         coordinator.enqueuePrompt(drawer)
-        coordinator.enqueuePrompt(profilePrompt)
         coordinator.enqueuePrompt(dialog)
         coordinator.enqueuePrompt(webLink)
         coordinator.enqueuePrompt(payment)
@@ -157,7 +144,7 @@ final class SessionModalCoordinatorTests: XCTestCase {
         XCTAssertEqual(coordinator.activeModal, .gridSearch)
         XCTAssertEqual(
             coordinator.promptQueue,
-            [caution, payment, webLink, dialog, profilePrompt, drawer]
+            [caution, payment, webLink, dialog, drawer]
         )
 
         // Dismissing each sheet promotes the next highest-priority prompt
@@ -179,10 +166,6 @@ final class SessionModalCoordinatorTests: XCTestCase {
 
         coordinator.dismiss()
         XCTAssertEqual(coordinator.handleDismiss(), dialog)
-        XCTAssertEqual(coordinator.activeModal, profilePrompt)
-
-        coordinator.dismiss()
-        XCTAssertEqual(coordinator.handleDismiss(), profilePrompt)
         XCTAssertEqual(coordinator.activeModal, drawer)
 
         coordinator.dismiss()
