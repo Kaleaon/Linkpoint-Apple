@@ -42,7 +42,6 @@ Dynamic Type, voice flows collected conditionally on host
 presence, overflow voice item beside the inline button,
 source-string contract tests.
 
-Catch-up: G-548-1 live wiring (docked cockpit pane view +
-badges, reopen chip, header voice button/menu/sheet, PipBoy
-footer + Win95 menu text in the shells), G-548-2
-Xcode/Appetize. Base untouched (U-67).
+Catch-up:
+- G-548-1 (pure-Swift split cockpit & header wiring): **CLOSED** — `SplitCockpitHeaderPolicy` and `AdaptiveSplitCockpitGeometry` are wired into `AppContentDispatcher.swift` (10-pane docked split cockpit on width >= 840 pt, Chat/People unread badges, collapse/reopen 48 pt controls, live header voice status button/overflow/sheet), `WorldViewportHostView.swift` (reopen chip and `areaSearchRoute`), `ThemedToolChrome.swift` (decorative trailing badge slot + `accessibilityValue`), and `DesignPackShells.swift` (voice header plan, PipBoy wide-screen telemetry footer visibility, and Win95 flexing menu-bar text).
+- Remaining follow-up: G-548-2 Xcode/Appetize visual verification. Base untouched (U-67).

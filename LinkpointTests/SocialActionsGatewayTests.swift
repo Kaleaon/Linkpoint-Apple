@@ -130,7 +130,6 @@ final class SocialActionsGatewayTests: XCTestCase {
 
         // Terminate Friendship removes friend locally and calls gateway
         store.applyFriends([FriendRow(id: friendId, name: "Alice", online: true, rightsGiven: 3, rightsHas: 1)])
-        store.applyFriendsList([FriendEntry(id: friendId, name: "Alice", isOnline: true)])
         XCTAssertTrue(store.isFriend(friendId))
 
         let removeRes = store.terminateFriendship(friendId: friendId, name: "Alice")
@@ -152,9 +151,6 @@ final class SocialActionsGatewayTests: XCTestCase {
         store.bindSession(gridKey: "agni", name: "Me Resident", agentId: me.uuidString, displayName: "Me")
         store.applyFriends([
             FriendRow(id: friendId, name: "Bob", online: true, rightsGiven: 1, rightsHas: 1),
-        ])
-        store.applyFriendsList([
-            FriendEntry(id: friendId, name: "Bob", isOnline: true),
         ])
 
         // Build Low 321 ChangeUserRights packet where we granted Online | Map | Modify (7)
