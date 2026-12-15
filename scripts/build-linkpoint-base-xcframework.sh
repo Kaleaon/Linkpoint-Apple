@@ -259,16 +259,26 @@ if [ -f "$MOVEMENT_SIT_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
 fi
 
 # Apply staged visionOS Kotlin/Native targets patch (xrosArm64, xrosSimulatorArm64)
-# if upstream linkpoint-base has not landed them yet (idempotent).
+# if upstream linkpoint-base has not landed them yet (idempotent) — ONLY when
+# an xros/visionOS slice was actually requested. The pinned Kotlin (2.4.21)
+# does not resolve xrosArm64/xrosSimulatorArm64 in the base build script, so
+# applying this patch unconditionally broke Gradle script compilation for
+# EVERY XCFramework job (simulator, iphoneos, macOS included — Appetize
+# 49630145716), not just the visionOS one. iOS/macOS slices must not carry
+# visionOS targets they never build.
 VISIONOS_PATCH="$REPO_ROOT/docs/linkpoint-base-visionos-targets.patch"
 BUILD_GRADLE_KTS="$BASE/build.gradle.kts"
-if [ -f "$VISIONOS_PATCH" ] && [ -f "$BUILD_GRADLE_KTS" ]; then
-  if ! grep -q "xrosSimulatorArm64" "$BUILD_GRADLE_KTS"; then
-    echo "Applying staged visionOS targets patch to $BASE"
-    git -C "$BASE" apply --check "$VISIONOS_PATCH"
-    git -C "$BASE" apply "$VISIONOS_PATCH"
-  fi
-fi
+case " ${LINKPOINT_BASE_SLICES:-} " in
+  *" xros"*|*" visionos"*)
+    if [ -f "$VISIONOS_PATCH" ] && [ -f "$BUILD_GRADLE_KTS" ]; then
+      if ! grep -q "xrosSimulatorArm64" "$BUILD_GRADLE_KTS"; then
+        echo "Applying staged visionOS targets patch to $BASE"
+        git -C "$BASE" apply --check "$VISIONOS_PATCH"
+        git -C "$BASE" apply "$VISIONOS_PATCH"
+      fi
+    fi
+    ;;
+esac
 
 # Kotlin/Native framework tasks. Release is used so neither Appetize nor device
 # builds link a -Onone debug core.

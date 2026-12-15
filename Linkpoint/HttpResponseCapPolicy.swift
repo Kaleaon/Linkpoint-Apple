@@ -945,8 +945,7 @@ extension URLSession {
             task.delegate = collector
         #endif
         return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation {
-                (continuation: CheckedContinuation<(Data, URLResponse), Error>) in
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<(Data, URLResponse), Error>) in
                 collector.start(continuation: continuation)
                 collector.startWatchdog(task: task)
                 task.resume()
