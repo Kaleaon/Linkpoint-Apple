@@ -250,7 +250,7 @@ final class SessionModalCoordinatorTests: XCTestCase {
             displayName: "Resident Test"
         )
 
-        XCTAssertEqual(target, ResidentProfileTarget(id: selfId, name: "Resident Test", loadState: .loading))
+        XCTAssertEqual(target, ResidentProfileTarget(id: selfId, name: "Resident Test", loadState: .unavailable("Not connected to Second Life.")))
         XCTAssertEqual(socialChatStore.profileTarget, target)
         XCTAssertNil(coordinator.activeModal, "AccountHubSheet must dismiss before ResidentProfileSheet presents")
         XCTAssertEqual(coordinator.pendingTransition, target.map { .residentProfile($0) })
@@ -273,7 +273,7 @@ final class SessionModalCoordinatorTests: XCTestCase {
             displayName: "More Hub User"
         )
 
-        XCTAssertEqual(target, ResidentProfileTarget(id: selfId, name: "More Hub User", loadState: .loading))
+        XCTAssertEqual(target, ResidentProfileTarget(id: selfId, name: "More Hub User", loadState: .unavailable("Not connected to Second Life.")))
         XCTAssertEqual(coordinator.activeModal, target.map { .residentProfile($0) })
         XCTAssertNil(coordinator.pendingTransition)
         XCTAssertNotEqual(coordinator.activeModal, .hub(.accountsAndLogs))
