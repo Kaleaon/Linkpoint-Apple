@@ -445,6 +445,8 @@
 		C595595595595460 /* UnifiedHudPresentationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C595595595595461 /* UnifiedHudPresentationPolicy.swift */; };
 		C596596596596460 /* GridWebDataStorePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C596596596596461 /* GridWebDataStorePolicy.swift */; };
 		C597597597597460 /* PlanetRenderBudgetPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C597597597597461 /* PlanetRenderBudgetPolicy.swift */; };
+		C598598598598460 /* EffectsBudgetPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C598598598598461 /* EffectsBudgetPolicy.swift */; };
+		C599599599599460 /* CanonicalCatalogOrderPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C599599599599461 /* CanonicalCatalogOrderPolicy.swift */; };
 		C619619619619460 /* LoginDraftRestorePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C619619619619461 /* LoginDraftRestorePolicy.swift */; };
 		D9A101A101A10460 /* InventoryCapabilityUploadClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A101A101A10461 /* InventoryCapabilityUploadClient.swift */; };
 		C522522522522460 /* BuyLandCovenantPurchaseErrorPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C522522522522461 /* BuyLandCovenantPurchaseErrorPolicy.swift */; };
@@ -519,6 +521,8 @@
 		C595595595595462 /* UnifiedHudPresentationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C595595595595463 /* UnifiedHudPresentationPolicyTests.swift */; };
 		C596596596596462 /* GridWebDataStorePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C596596596596463 /* GridWebDataStorePolicyTests.swift */; };
 		C597597597597462 /* PlanetRenderBudgetPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C597597597597463 /* PlanetRenderBudgetPolicyTests.swift */; };
+		C598598598598462 /* EffectsBudgetPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C598598598598463 /* EffectsBudgetPolicyTests.swift */; };
+		C599599599599462 /* CanonicalCatalogOrderPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C599599599599463 /* CanonicalCatalogOrderPolicyTests.swift */; };
 		C619619619619462 /* LoginDraftRestorePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C619619619619463 /* LoginDraftRestorePolicyTests.swift */; };
 		D9A101A101A10462 /* InventoryCapabilityUploadTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A101A101A10463 /* InventoryCapabilityUploadTests.swift */; };
 		C522522522522462 /* BuyLandCovenantPurchaseErrorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C522522522522463 /* BuyLandCovenantPurchaseErrorPolicyTests.swift */; };
@@ -1199,6 +1203,8 @@
 		C595595595595461 /* UnifiedHudPresentationPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedHudPresentationPolicy.swift; sourceTree = "<group>"; };
 		C596596596596461 /* GridWebDataStorePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridWebDataStorePolicy.swift; sourceTree = "<group>"; };
 		C597597597597461 /* PlanetRenderBudgetPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanetRenderBudgetPolicy.swift; sourceTree = "<group>"; };
+		C598598598598461 /* EffectsBudgetPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EffectsBudgetPolicy.swift; sourceTree = "<group>"; };
+		C599599599599461 /* CanonicalCatalogOrderPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanonicalCatalogOrderPolicy.swift; sourceTree = "<group>"; };
 		C619619619619461 /* LoginDraftRestorePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginDraftRestorePolicy.swift; sourceTree = "<group>"; };
 		D9A101A101A10461 /* InventoryCapabilityUploadClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryCapabilityUploadClient.swift; sourceTree = "<group>"; };
 		C522522522522461 /* BuyLandCovenantPurchaseErrorPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyLandCovenantPurchaseErrorPolicy.swift; sourceTree = "<group>"; };
@@ -1273,6 +1279,8 @@
 		C595595595595463 /* UnifiedHudPresentationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedHudPresentationPolicyTests.swift; sourceTree = "<group>"; };
 		C596596596596463 /* GridWebDataStorePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridWebDataStorePolicyTests.swift; sourceTree = "<group>"; };
 		C597597597597463 /* PlanetRenderBudgetPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanetRenderBudgetPolicyTests.swift; sourceTree = "<group>"; };
+		C598598598598463 /* EffectsBudgetPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EffectsBudgetPolicyTests.swift; sourceTree = "<group>"; };
+		C599599599599463 /* CanonicalCatalogOrderPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanonicalCatalogOrderPolicyTests.swift; sourceTree = "<group>"; };
 		C619619619619463 /* LoginDraftRestorePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginDraftRestorePolicyTests.swift; sourceTree = "<group>"; };
 		D9A101A101A10463 /* InventoryCapabilityUploadTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryCapabilityUploadTests.swift; sourceTree = "<group>"; };
 		C522522522522463 /* BuyLandCovenantPurchaseErrorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyLandCovenantPurchaseErrorPolicyTests.swift; sourceTree = "<group>"; };
@@ -1759,6 +1767,8 @@
 				C595595595595461 /* UnifiedHudPresentationPolicy.swift */,
 				C596596596596461 /* GridWebDataStorePolicy.swift */,
 				C597597597597461 /* PlanetRenderBudgetPolicy.swift */,
+				C598598598598461 /* EffectsBudgetPolicy.swift */,
+				C599599599599461 /* CanonicalCatalogOrderPolicy.swift */,
 				C619619619619461 /* LoginDraftRestorePolicy.swift */,
 				D9A101A101A10461 /* InventoryCapabilityUploadClient.swift */,
 				C522522522522461 /* BuyLandCovenantPurchaseErrorPolicy.swift */,
@@ -2188,6 +2198,8 @@
 				C595595595595463 /* UnifiedHudPresentationPolicyTests.swift */,
 				C596596596596463 /* GridWebDataStorePolicyTests.swift */,
 				C597597597597463 /* PlanetRenderBudgetPolicyTests.swift */,
+				C598598598598463 /* EffectsBudgetPolicyTests.swift */,
+				C599599599599463 /* CanonicalCatalogOrderPolicyTests.swift */,
 				C619619619619463 /* LoginDraftRestorePolicyTests.swift */,
 				D9A101A101A10463 /* InventoryCapabilityUploadTests.swift */,
 				C522522522522463 /* BuyLandCovenantPurchaseErrorPolicyTests.swift */,
@@ -2614,6 +2626,8 @@
 				C595595595595460 /* UnifiedHudPresentationPolicy.swift in Sources */,
 				C596596596596460 /* GridWebDataStorePolicy.swift in Sources */,
 				C597597597597460 /* PlanetRenderBudgetPolicy.swift in Sources */,
+				C598598598598460 /* EffectsBudgetPolicy.swift in Sources */,
+				C599599599599460 /* CanonicalCatalogOrderPolicy.swift in Sources */,
 				C619619619619460 /* LoginDraftRestorePolicy.swift in Sources */,
 				D9A101A101A10460 /* InventoryCapabilityUploadClient.swift in Sources */,
 				C522522522522460 /* BuyLandCovenantPurchaseErrorPolicy.swift in Sources */,
@@ -3022,6 +3036,8 @@
 				C595595595595462 /* UnifiedHudPresentationPolicyTests.swift in Sources */,
 				C596596596596462 /* GridWebDataStorePolicyTests.swift in Sources */,
 				C597597597597462 /* PlanetRenderBudgetPolicyTests.swift in Sources */,
+				C598598598598462 /* EffectsBudgetPolicyTests.swift in Sources */,
+				C599599599599462 /* CanonicalCatalogOrderPolicyTests.swift in Sources */,
 				C619619619619462 /* LoginDraftRestorePolicyTests.swift in Sources */,
 				D9A101A101A10462 /* InventoryCapabilityUploadTests.swift in Sources */,
 				C522522522522462 /* BuyLandCovenantPurchaseErrorPolicyTests.swift in Sources */,
