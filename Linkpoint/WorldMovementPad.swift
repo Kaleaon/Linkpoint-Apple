@@ -156,9 +156,9 @@ struct WorldDPadColumn: View {
                 }
                 .buttonStyle(.bordered)
                 .tint(renderingSettingsStore.quickPrefsAlwaysRun ? .accentColor : nil)
-                .accessibilityLabel("Run")
+                .accessibilityLabel(L10n.Shell.WorldControls.run.key)
                 .accessibilityValue(renderingSettingsStore.quickPrefsAlwaysRun ? "On" : "Off")
-                .accessibilityHint("Double-tap to toggle running speed.")
+                .accessibilityHint(L10n.Shell.WorldControls.runToggleHint.key)
                 .accessibilityAddTraits(renderingSettingsStore.quickPrefsAlwaysRun ? .isSelected : [])
                 .accessibilityIdentifier("world_run_toggle")
                 WorldPadButton(

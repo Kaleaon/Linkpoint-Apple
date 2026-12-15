@@ -49,7 +49,7 @@ final class AccessibleTextFieldAuditTests: XCTestCase {
     private static let rawFieldAllowlist: [String: [String]] = [
         // Single-input chat / IM / console composer bars
         "AppContentDispatcher.swift": [
-            "TextField(\"Message \\(resident.displayName)…\", text: $imText)",
+            "L10n.Shell.Radar.messagePlaceholder.formatted(",
         ],
         "ChatComposer.swift": [
             "TextField(speechRange.placeholder, text: $text, onCommit: submit)",
@@ -57,14 +57,14 @@ final class AccessibleTextFieldAuditTests: XCTestCase {
         ],
         "ChatScreenView.swift": [
             "TextField(placeholderText, text: $draft)",
-            "TextField(\"Channel number (e.g. 0, 1, -42)\", text: $customChannelText)",
+            "TextField(L10n.Shell.Chat.channelNumberPlaceholder.key, text: $customChannelText)",
         ],
         "DockedPanelHostViews.swift": [
-            "TextField(\"Filter by local ID, UUID, or type\", text: $queryText)",
-            "TextField(\"Enter console command\", text: $commandLine)",
+            "TextField(L10n.Shell.Docked.areaFilterPlaceholder.key, text: $queryText)",
+            "TextField(L10n.Shell.Docked.enterConsoleCommand.key, text: $commandLine)",
         ],
         "MacroConsoleView.swift": [
-            "TextField(\"/lua say \\\"Hello\\\"\", text: $commandLine)",
+            "TextField(L10n.Shell.Macro.commandPlaceholder.key, text: $commandLine)",
         ],
         "MessagesView.swift": [
             ".chatMessagesComposerPlaceholder,",
@@ -102,8 +102,8 @@ final class AccessibleTextFieldAuditTests: XCTestCase {
             "TextField(L10n.Shell.Inventory.filterDestinationFolders.key, text: $searchQuery)",
         ],
         "OutfitsView.swift": [
-            "text: $newOutfitName",
-            "text: $renameOutfitText",
+            "TextField(L10n.Shell.Outfits.outfitName.key, text: $newOutfitName)",
+            "TextField(L10n.Shell.Outfits.outfitName.key, text: $renameOutfitText)",
         ],
         // Localization scanner marker literal (not a SwiftUI TextField call)
         "LocalizationCatalogPolicy.swift": [

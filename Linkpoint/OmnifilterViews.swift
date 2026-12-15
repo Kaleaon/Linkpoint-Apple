@@ -60,6 +60,14 @@ struct OmnifilterSettingsView: View {
         case rules = "Rules"
         case filterLog = "Filter log"
         case chatCommands = "Chat commands"
+
+        var labelKey: L10nKey {
+            switch self {
+            case .rules: return L10n.Shell.Omnifilter.tabRules
+            case .filterLog: return L10n.Shell.Omnifilter.tabFilterLog
+            case .chatCommands: return L10n.Shell.Omnifilter.tabChatCommands
+            }
+        }
     }
 
     /// The editor's action choice. The core model has no single
@@ -71,6 +79,14 @@ struct OmnifilterSettingsView: View {
         case chatReplace = "Chat Replace"
         case buttonReply = "Button Reply"
         case textReply = "Text Box Reply"
+
+        var labelKey: L10nKey {
+            switch self {
+            case .chatReplace: return L10n.Shell.Omnifilter.actionChatReplace
+            case .buttonReply: return L10n.Shell.Omnifilter.actionButtonReply
+            case .textReply: return L10n.Shell.Omnifilter.actionTextReply
+            }
+        }
     }
 
     var body: some View {
@@ -100,11 +116,11 @@ struct OmnifilterSettingsView: View {
                 .accessibilityIdentifier("omnifilter_mute_list_sync_note")
             }
             Picker(L10n.Shell.Omnifilter.section.key, selection: $tab) {
-                ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                ForEach(Tab.allCases, id: \.self) { Text($0.labelKey.key).tag($0) }
             }
             .pickerStyle(.segmented)
             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-            .accessibilityLabel("Message rules section")
+            .accessibilityLabel(L10n.Shell.Omnifilter.sectionA11y.key)
             .padding()
             switch tab {
             case .rules: rulesTab
@@ -114,7 +130,11 @@ struct OmnifilterSettingsView: View {
         }
         .linkpointFormSurface()
         .linkpointFont(.body)
-        .navigationTitle(showMuteListSyncNote ? "Blocked & Message Rules" : "Message Rules")
+        .navigationTitle(
+            showMuteListSyncNote
+                ? L10n.Shell.Omnifilter.blockedAndMessageRulesTitle.key
+                : L10n.Shell.Omnifilter.messageRulesTitle.key
+        )
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if !embeddedInNavigationStack {
@@ -205,11 +225,11 @@ struct OmnifilterSettingsView: View {
                     Button(L10n.Shell.Omnifilter.addSet.key) {
                         let name = newSetName.trimmingCharacters(in: .whitespaces)
                         guard !name.isEmpty else {
-                            errorText = "A rule set needs a name."
+                            errorText = L10n.Shell.Omnifilter.ruleSetNeedsName.localized(in: locale)
                             return
                         }
                         guard !draft.ruleSets.contains(where: { $0.name == name }) else {
-                            errorText = "A rule set named '\(name)' already exists."
+                            errorText = L10n.Shell.Omnifilter.ruleSetAlreadyExists.formatted(in: locale, values: ["name": name])
                             return
                         }
                         var copy = draft
@@ -225,12 +245,12 @@ struct OmnifilterSettingsView: View {
                 }
                 if draft.selectedRuleSet != OmnifilterPreferences.defaultSetName {
                     let setName = draft.selectedRuleSet
-                    Button("Delete set '\(setName)'", role: .destructive) {
+                    Button(L10n.Shell.Omnifilter.deleteSetButton.formatted(in: locale, values: ["name": setName]), role: .destructive) {
                         pendingDestructiveAction = PendingDestructiveAction(
-                            title: "Delete rule set '\(setName)'?",
-                            message: "This permanently deletes the rule set '\(setName)' and every rule inside it.",
-                            confirmLabel: "Delete set",
-                            confirmAccessibilityLabel: "Delete rule set \(setName)",
+                            title: L10n.Shell.Omnifilter.deleteSetTitle.formatted(in: locale, values: ["name": setName]),
+                            message: L10n.Shell.Omnifilter.deleteSetMessage.formatted(in: locale, values: ["name": setName]),
+                            confirmLabel: L10n.Shell.Omnifilter.deleteSetConfirm.localized(in: locale),
+                            confirmAccessibilityLabel: L10n.Shell.Omnifilter.deleteSetConfirmA11y.formatted(in: locale, values: ["name": setName]),
                             onConfirm: {
                                 guard var copy = self.draft else { return }
                                 copy = copy.withoutRuleSet(setName)
@@ -249,7 +269,7 @@ struct OmnifilterSettingsView: View {
                 }
             }
         } header: {
-            Text(LocalizedStringKey("shell.omnifilter.rule_set"))
+            Text(L10n.Shell.Omnifilter.ruleSetHeader.key)
                 .accessibilityAddTraits(.isHeader)
         }
     }
@@ -275,7 +295,7 @@ struct OmnifilterSettingsView: View {
                                     socialChatStore.updateOmnifilterPreferences(copy)
                                 }
                             ),
-                            accessibilityLabel: "Enable rule \(rule.displayName)"
+                            accessibilityLabel: L10n.Shell.Omnifilter.enableRuleA11y.formatted(in: locale, values: ["name": rule.displayName])
                         )
                         Button {
                             selectedRuleName = rule.name
@@ -297,21 +317,21 @@ struct OmnifilterSettingsView: View {
                         .buttonStyle(.plain)
                         .accessibilityElement(children: .combine)
                         .accessibilityAddTraits(selectedRuleName == rule.name ? [.isButton, .isSelected] : .isButton)
-                        .accessibilityHint("Edits this message rule")
+                        .accessibilityHint(L10n.Shell.Omnifilter.editsMessageRuleHint.key)
                         Spacer()
                         if rule.order > 0 {
                             Button(L10n.Shell.Common.up.key) { moveRule(rule, by: -1) }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
                                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                                .accessibilityLabel("Move rule \(rule.displayName) up")
+                                .accessibilityLabel(L10n.Shell.Omnifilter.moveRuleUpA11y.formatted(in: locale, values: ["name": rule.displayName]))
                         }
                         if rule.order < rules.count - 1 {
                             Button(L10n.Shell.Common.down.key) { moveRule(rule, by: 1) }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
                                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                                .accessibilityLabel("Move rule \(rule.displayName) down")
+                                .accessibilityLabel(L10n.Shell.Omnifilter.moveRuleDownA11y.formatted(in: locale, values: ["name": rule.displayName]))
                         }
                     }
                 }
@@ -325,12 +345,12 @@ struct OmnifilterSettingsView: View {
                 }
                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 if let selected = selectedRuleName, !selected.isEmpty {
-                    Button("Delete rule '\(selected)'", role: .destructive) {
+                    Button(L10n.Shell.Omnifilter.deleteRuleButton.formatted(in: locale, values: ["name": selected]), role: .destructive) {
                         pendingDestructiveAction = PendingDestructiveAction(
-                            title: "Delete rule '\(selected)'?",
-                            message: "This removes rule '\(selected)' from the active rule set.",
-                            confirmLabel: "Delete rule",
-                            confirmAccessibilityLabel: "Delete rule \(selected)",
+                            title: L10n.Shell.Omnifilter.deleteRuleTitle.formatted(in: locale, values: ["name": selected]),
+                            message: L10n.Shell.Omnifilter.deleteRuleMessage.formatted(in: locale, values: ["name": selected]),
+                            confirmLabel: L10n.Shell.Omnifilter.deleteRuleConfirm.localized(in: locale),
+                            confirmAccessibilityLabel: L10n.Shell.Omnifilter.deleteRuleConfirmA11y.formatted(in: locale, values: ["name": selected]),
                             onConfirm: {
                                 guard var updated = self.draft else { return }
                                 var set = updated.selected()
@@ -447,7 +467,7 @@ struct OmnifilterSettingsView: View {
                     set: { ruleDraft?.senderCaseInsensitive = !$0 }
                 ),
                 summary: L10n.Shell.Omnifilter.regexMatchesTheWholeSender.localized(in: locale),
-                accessibilityLabelOverride: "Sender case sensitive"
+                accessibilityLabelOverride: L10n.Shell.Omnifilter.senderCaseSensitiveA11y.localized(in: locale)
             )
             // Content — content regex is a partial/search match (K-U65-4).
             AccessibleLabeledTextField(
@@ -470,7 +490,7 @@ struct OmnifilterSettingsView: View {
                     set: { ruleDraft?.contentCaseInsensitive = !$0 }
                 ),
                 summary: L10n.Shell.Omnifilter.regexMatchesAnywhereInThe.localized(in: locale),
-                accessibilityLabelOverride: "Content case sensitive"
+                accessibilityLabelOverride: L10n.Shell.Omnifilter.contentCaseSensitiveA11y.localized(in: locale)
             )
             AccessibleLabeledTextField(
                 L10n.Shell.Omnifilter.regionExactEmptyAny.key,
@@ -518,7 +538,7 @@ struct OmnifilterSettingsView: View {
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
             Picker(L10n.Shell.Omnifilter.action.key, selection: $ruleAction) {
-                ForEach(RuleAction.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                ForEach(RuleAction.allCases, id: \.self) { Text($0.labelKey.key).tag($0) }
             }
             switch ruleAction {
             case .chatReplace:
@@ -579,7 +599,7 @@ struct OmnifilterSettingsView: View {
             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
             .disabled(!(ruleDraft?.isOwnerValid ?? false))
         } header: {
-            Text(LocalizedStringKey("shell.omnifilter.edit_rule"))
+            Text(L10n.Shell.Omnifilter.editRuleHeader.key)
                 .accessibilityAddTraits(.isHeader)
         }
     }
@@ -587,7 +607,7 @@ struct OmnifilterSettingsView: View {
     private func saveRuleDraft() {
         guard var draft, var rule = ruleDraft else { return }
         guard rule.isOwnerValid else {
-            errorText = "Owner must be a UUID or empty."
+            errorText = L10n.Shell.Omnifilter.ownerMustBeAUuid.localized(in: locale)
             return
         }
         // The chosen action owns its field; the other two are
@@ -632,10 +652,10 @@ struct OmnifilterSettingsView: View {
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
             if let draft {
-                Button("Export '\(draft.selectedRuleSet)' as notecard text") {
+                Button(L10n.Shell.Omnifilter.exportRuleSetButton.formatted(in: locale, values: ["name": draft.selectedRuleSet])) {
                     exportBody = socialChatStore.exportOmnifilterRuleSet(name: draft.selectedRuleSet)
                     if exportBody == nil {
-                        errorText = "No rule set named '\(draft.selectedRuleSet)'."
+                        errorText = L10n.Shell.Omnifilter.noRuleSetNamed.formatted(in: locale, values: ["name": draft.selectedRuleSet])
                     }
                 }
                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
@@ -645,8 +665,8 @@ struct OmnifilterSettingsView: View {
                         .linkpointFont(.caption)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
-                        .accessibilityLabel("Exported notecard text")
-                    ShareLink("Share notecard text", item: exportBody)
+                        .accessibilityLabel(L10n.Shell.Omnifilter.exportedNotecardA11y.key)
+                    ShareLink(L10n.Shell.Omnifilter.shareNotecardText.key, item: exportBody)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 }
             }
@@ -659,11 +679,11 @@ struct OmnifilterSettingsView: View {
                 .linkpointFont(.caption)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
-                .accessibilityLabel("Notecard text to import")
+                .accessibilityLabel(L10n.Shell.Omnifilter.notecardTextToImportA11y.key)
             Button(L10n.Shell.Omnifilter.importNotecard.key) {
                 let name = importName.trimmingCharacters(in: .whitespaces)
                 guard !name.isEmpty else {
-                    errorText = "Name the rule set to import as."
+                    errorText = L10n.Shell.Omnifilter.nameRuleSetToImport.localized(in: locale)
                     return
                 }
                 socialChatStore.importOmnifilterRuleSet(name: name, body: importBody) { result in
@@ -681,7 +701,7 @@ struct OmnifilterSettingsView: View {
             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
             .disabled(importName.trimmingCharacters(in: .whitespaces).isEmpty || importBody.isEmpty)
         } header: {
-            Text(LocalizedStringKey("shell.omnifilter.import_export"))
+            Text(L10n.Shell.Omnifilter.importExportHeader.key)
                 .accessibilityAddTraits(.isHeader)
         }
     }
@@ -696,13 +716,13 @@ struct OmnifilterSettingsView: View {
                     .foregroundStyle(.secondary)
                 Button(L10n.Shell.Common.refresh.key) { socialChatStore.refreshFilterLog() }
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    .accessibilityLabel("Refresh filter log")
+                    .accessibilityLabel(L10n.Shell.Omnifilter.refreshFilterLogA11y.key)
                 Button(L10n.Shell.Omnifilter.clearLog.key, role: .destructive) {
                     pendingDestructiveAction = PendingDestructiveAction(
-                        title: "Clear filter log?",
-                        message: "This removes all logged filter actions from this session's audit trail.",
-                        confirmLabel: "Clear log",
-                        confirmAccessibilityLabel: "Clear filter log",
+                        title: L10n.Shell.Omnifilter.clearFilterLogTitle.localized(in: locale),
+                        message: L10n.Shell.Omnifilter.clearFilterLogMessage.localized(in: locale),
+                        confirmLabel: L10n.Shell.Omnifilter.clearLog.localized(in: locale),
+                        confirmAccessibilityLabel: L10n.Shell.Omnifilter.clearLog.localized(in: locale),
                         onConfirm: {
                             socialChatStore.clearFilterLog()
                         }
@@ -729,7 +749,7 @@ struct OmnifilterSettingsView: View {
                     .accessibilityElement(children: .combine)
                 }
             } header: {
-                Text(LocalizedStringKey("shell.omnifilter.entries_newest_last_200_max"))
+                Text(L10n.Shell.Omnifilter.entriesHeader.key)
                     .accessibilityAddTraits(.isHeader)
             }
         }
@@ -773,7 +793,8 @@ struct OmnifilterSettingsView: View {
                                 .monospaced()
                             Spacer()
                             Text(cmdLineDraft.word(for: command) == command.defaultWord
-                                ? command.rawValue : "renamed: \(cmdLineDraft.word(for: command))")
+                                ? command.rawValue
+                                : L10n.Shell.Omnifilter.renamedWord.formatted(in: locale, values: ["word": cmdLineDraft.word(for: command)]))
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -784,7 +805,7 @@ struct OmnifilterSettingsView: View {
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             } header: {
-                Text(LocalizedStringKey("shell.omnifilter.words_shipped_defaults_firestorm_7"))
+                Text(L10n.Shell.Omnifilter.wordsHeader.key)
                     .accessibilityAddTraits(.isHeader)
             }
             Section {
@@ -792,7 +813,7 @@ struct OmnifilterSettingsView: View {
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             } header: {
-                Text(LocalizedStringKey("shell.omnifilter.not_in_v1"))
+                Text(L10n.Shell.Omnifilter.notInV1Header.key)
                     .accessibilityAddTraits(.isHeader)
             }
         }
