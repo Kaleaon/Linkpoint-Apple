@@ -16,7 +16,6 @@ enum PeopleSegment: String, CaseIterable, Identifiable {
 }
 
 struct FriendsScreenView: View {
-
     @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(VoiceStore.self) private var voiceStore

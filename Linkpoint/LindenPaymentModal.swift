@@ -685,8 +685,8 @@ private extension Array {
                                             locale: locale
                                         )
                                     )
-                                        .linkpointFont(.caption)
-                                        .foregroundStyle(.secondary)
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
                                     Text(recipientName)
                                         .linkpointFont(.headline)
                                         .lineLimit(2)

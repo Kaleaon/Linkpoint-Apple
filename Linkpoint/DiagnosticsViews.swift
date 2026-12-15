@@ -20,7 +20,6 @@ import SwiftUI
 #endif
 
 struct BugReportsView: View {
-
     @Environment(\.locale) private var locale
     var embeddedInNavigationStack: Bool = false
     @Environment(SessionLifecycleStore.self) private var lifecycleStore

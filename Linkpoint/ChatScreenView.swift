@@ -422,7 +422,6 @@ private struct LocalChatTranscriptView: View {
 }
 
 private struct LocalChatRowView: View {
-
     @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.linkpointTheme) private var theme

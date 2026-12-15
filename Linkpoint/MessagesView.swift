@@ -242,7 +242,6 @@ private struct ImConversationListView: View {
 }
 
 private struct ImThreadDetailView: View {
-
     @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore

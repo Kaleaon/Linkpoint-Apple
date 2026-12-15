@@ -9,7 +9,6 @@
 import SwiftUI
 
 struct ResidentProfileView: View {
-
     @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(VoiceStore.self) private var voiceStore

@@ -677,7 +677,7 @@ private struct OutfitActionSheetView: View {
                             AppLocalization.string("settings_outfit_bom_dialogs_rename_outfit", locale: locale),
                             systemImage: "pencil"
                         )
-                            .frame(minHeight: 44)
+                        .frame(minHeight: 44)
                     }
                     .accessibilityIdentifier("outfits_sheet_rename")
 
@@ -688,7 +688,7 @@ private struct OutfitActionSheetView: View {
                             AppLocalization.string("outfits.action.delete_outfit", locale: locale),
                             systemImage: "trash"
                         )
-                            .frame(minHeight: 44)
+                        .frame(minHeight: 44)
                     }
                     .accessibilityIdentifier("outfits_sheet_delete")
                 }
