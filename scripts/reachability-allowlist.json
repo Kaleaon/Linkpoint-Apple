@@ -1,6 +1,6 @@
 {
   "entry": "Linkpoint/LinkpointApp.swift",
-  "max_deferred_files": 94,
+  "max_deferred_files": 96,
   "deferred_files": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -56,6 +56,11 @@
       "owner_wave": "wave-3-world-state",
       "reason_category": "test_contract",
       "dependency": "Catalog tooling and XCTest enforce canonical UTF-8 key order with duplicate/empty rejection for Localizable.xcstrings through this policy (cycle 599)"
+    },
+    "Linkpoint/CheckedChipFlowErrorPolicy.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "reason_category": "ui_wiring_pending",
+      "dependency": "Area-search/radar chip surfaces apply VoiceOver selected trait, radar header consumes flow plan, ScriptDialogView shows byte counter + inline over-limit error and gates Submit, localisation key in Localizable.xcstrings (cycle 600)"
     },
     "Linkpoint/ConsumedSeedHandoverPolicy.swift": {
       "owner_wave": "wave-3-networking",
@@ -261,6 +266,11 @@
       "owner_wave": "wave-3-shell-chrome",
       "reason_category": "ui_wiring_pending",
       "dependency": "Split Notifications and Connection settings panels with drawer shortcut (cycle 545)"
+    },
+    "Linkpoint/OfflinePresenceOrderingPolicy.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "reason_category": "ui_wiring_pending",
+      "dependency": "Session connect resets presence to Online, shell surfaces pending-reapply banner (44pt) and reapplies saved Away/Busy explicitly, offline-IM routing suppresses auto-reply/auto-decline for historical origin (cycle 601)"
     },
     "Linkpoint/ParentFramePolicy.swift": {
       "owner_wave": "wave-3-rendering",
