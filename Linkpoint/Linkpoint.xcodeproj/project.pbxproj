@@ -200,6 +200,8 @@
 		D113100000000018 /* AccountUserDefaults.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11310000000001C /* AccountUserDefaults.swift */; };
 		A1B2C3D4E5F6B701 /* ReliabilityPrimitives.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B702 /* ReliabilityPrimitives.swift */; };
 		A1B2C3D4E5F6F30C /* SharedChatComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F30D /* SharedChatComponents.swift */; };
+		C4A7F1E2093B48D100000001 /* ChatInputValidationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4A7F1E2093B48D100000002 /* ChatInputValidationPolicy.swift */; };
+		C4A7F1E2093B48D100000003 /* PaidGroupInviteConfirmationSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4A7F1E2093B48D100000004 /* PaidGroupInviteConfirmationSheet.swift */; };
 		A1B2C3D4E5F60402 /* AppLifecycleCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60403 /* AppLifecycleCoordinator.swift */; };
 		A1B2C3D4E5F6040A /* LoginTransportSecurity.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6040B /* LoginTransportSecurity.swift */; };
 		A1B2C3D4E5F60410 /* MapTileLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60411 /* MapTileLoader.swift */; };
@@ -686,6 +688,7 @@
 		A1B2C3D4E5F6F302 /* DockedPanelWiringAuditTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F303 /* DockedPanelWiringAuditTests.swift */; };
 		D5CA1E000000000000000001 /* DisplayScaleAuditTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5CA1E000000000000000002 /* DisplayScaleAuditTests.swift */; };
 		A1B2C3D4E5F603FA /* LocalChatAndMessagesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603FB /* LocalChatAndMessagesTests.swift */; };
+		C4A7F1E2093B48D100000005 /* ChatFeedbackAndPaidOfferTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4A7F1E2093B48D100000006 /* ChatFeedbackAndPaidOfferTests.swift */; };
 		D113100000000028 /* SessionPromptRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000029 /* SessionPromptRouter.swift */; };
 		A1B2C3D4E5F60400 /* SessionPromptAndGraphicsReconciliationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60401 /* SessionPromptAndGraphicsReconciliationTests.swift */; };
 		D11310000000002B /* AccountFileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11310000000002D /* AccountFileStore.swift */; };
@@ -961,6 +964,8 @@
 		D11310000000001C /* AccountUserDefaults.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountUserDefaults.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B702 /* ReliabilityPrimitives.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReliabilityPrimitives.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F30D /* SharedChatComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedChatComponents.swift; sourceTree = "<group>"; };
+		C4A7F1E2093B48D100000002 /* ChatInputValidationPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatInputValidationPolicy.swift; sourceTree = "<group>"; };
+		C4A7F1E2093B48D100000004 /* PaidGroupInviteConfirmationSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaidGroupInviteConfirmationSheet.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60403 /* AppLifecycleCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLifecycleCoordinator.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6040B /* LoginTransportSecurity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginTransportSecurity.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60411 /* MapTileLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapTileLoader.swift; sourceTree = "<group>"; };
@@ -1449,6 +1454,7 @@
 		A1B2C3D4E5F6F303 /* DockedPanelWiringAuditTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockedPanelWiringAuditTests.swift; sourceTree = "<group>"; };
 		D5CA1E000000000000000002 /* DisplayScaleAuditTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayScaleAuditTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603FB /* LocalChatAndMessagesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalChatAndMessagesTests.swift; sourceTree = "<group>"; };
+		C4A7F1E2093B48D100000006 /* ChatFeedbackAndPaidOfferTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatFeedbackAndPaidOfferTests.swift; sourceTree = "<group>"; };
 		D113100000000029 /* SessionPromptRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionPromptRouter.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60401 /* SessionPromptAndGraphicsReconciliationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionPromptAndGraphicsReconciliationTests.swift; sourceTree = "<group>"; };
 		D11310000000002D /* AccountFileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountFileStore.swift; sourceTree = "<group>"; };
@@ -1804,6 +1810,8 @@
 				D11310000000001C /* AccountUserDefaults.swift */,
 				A1B2C3D4E5F6B702 /* ReliabilityPrimitives.swift */,
 				A1B2C3D4E5F6F30D /* SharedChatComponents.swift */,
+				C4A7F1E2093B48D100000002 /* ChatInputValidationPolicy.swift */,
+				C4A7F1E2093B48D100000004 /* PaidGroupInviteConfirmationSheet.swift */,
 				A1B2C3D4E5F60403 /* AppLifecycleCoordinator.swift */,
 				A1B2C3D4E5F6040B /* LoginTransportSecurity.swift */,
 				A1B2C3D4E5F60411 /* MapTileLoader.swift */,
@@ -2275,6 +2283,7 @@
 				A1B2C3D4E5F602B7 /* VirtualTouchJoystickTests.swift */,
 				D113100000000033 /* WrappingFlowLayoutTests.swift */,
 				A1B2C3D4E5F603FB /* LocalChatAndMessagesTests.swift */,
+				C4A7F1E2093B48D100000006 /* ChatFeedbackAndPaidOfferTests.swift */,
 				D11310000000002F /* AccountFileStoreTests.swift */,
 				A1B2C3D4E5F60425 /* LaunchModalAndLoginValidationTests.swift */,
 				A1B2C3D4E5F6042B /* WorldRenderEngineTests.swift */,
@@ -2665,6 +2674,8 @@
 				D113100000000018 /* AccountUserDefaults.swift in Sources */,
 				A1B2C3D4E5F6B701 /* ReliabilityPrimitives.swift in Sources */,
 				A1B2C3D4E5F6F30C /* SharedChatComponents.swift in Sources */,
+				C4A7F1E2093B48D100000001 /* ChatInputValidationPolicy.swift in Sources */,
+				C4A7F1E2093B48D100000003 /* PaidGroupInviteConfirmationSheet.swift in Sources */,
 				A1B2C3D4E5F60402 /* AppLifecycleCoordinator.swift in Sources */,
 				A1B2C3D4E5F6040A /* LoginTransportSecurity.swift in Sources */,
 				A1B2C3D4E5F60410 /* MapTileLoader.swift in Sources */,
@@ -3117,6 +3128,7 @@
 				A1B2C3D4E5F67007 /* VoiceEngineIntegrationTests.swift in Sources */,
 				D113100000000032 /* WrappingFlowLayoutTests.swift in Sources */,
 				A1B2C3D4E5F603FA /* LocalChatAndMessagesTests.swift in Sources */,
+				C4A7F1E2093B48D100000005 /* ChatFeedbackAndPaidOfferTests.swift in Sources */,
 				D11310000000002E /* AccountFileStoreTests.swift in Sources */,
 				A1B2C3D4E5F60424 /* LaunchModalAndLoginValidationTests.swift in Sources */,
 				A1B2C3D4E5F6042A /* WorldRenderEngineTests.swift in Sources */,

@@ -686,6 +686,7 @@ struct SessionShellContainer<Content: View>: View {
             )) {
                 NotificationCenterDrawerView()
                     .environment(socialChatStore)
+                    .environment(commerceInventoryStore)
             }
             .sheet(item: Binding(
                 get: { socialChatStore.profileTarget },
@@ -722,6 +723,7 @@ struct SessionShellContainer<Content: View>: View {
             )) { target in
                 LindenPaymentView(target: target, onDismiss: { commerceInventoryStore.dismissPaymentModal() })
             }
+            .paidGroupInviteConfirmationSheet(inDrawer: false)
             .alert(
                 "Teleport to SLurl?",
                 isPresented: Binding(

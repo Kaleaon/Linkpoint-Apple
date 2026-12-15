@@ -23,6 +23,8 @@ final class SocialChatStore {
     private(set) var groupChatEntries: [GroupChatEntry] = []
     private(set) var groupTarget: GroupTarget?
     private(set) var groupSnoozes: [UUID: Int64] = [:]
+    private(set) var resolvedGroupNames: [UUID: String] = [:]
+    var pendingPaidOfferConfirmation: PendingOfferRow?
 
     // MARK: - Chat Modernisation (mirror cycle 139)
 
@@ -205,6 +207,11 @@ final class SocialChatStore {
 
     func applyGroupMemberships(_ rows: [GroupMembership]) {
         groupMemberships = rows
+        for row in rows {
+            if let clean = GroupInviteNameResolver.sanitizedGroupName(row.name) {
+                resolvedGroupNames[row.id] = clean
+            }
+        }
     }
 
     func applyGroupChatSessions(_ rows: [GroupChatSessionRow]) {
@@ -213,6 +220,11 @@ final class SocialChatStore {
 
     func applyGroupNotices(_ rows: [GroupNoticeRow]) {
         groupNotices = rows
+        for notice in rows where resolvedGroupNames[notice.groupId] == nil {
+            if let clean = GroupInviteNameResolver.sanitizedGroupName(notice.groupName) {
+                resolvedGroupNames[notice.groupId] = clean
+            }
+        }
     }
 
     func applyGroupChatInvites(_ rows: [GroupChatInviteRow]) {
@@ -234,6 +246,10 @@ final class SocialChatStore {
         }
         pendingTeleportRequests = remainingRequests
         pendingOffers = filteredCore + remainingRequests
+        if let pending = pendingPaidOfferConfirmation,
+           !pendingOffers.contains(where: { $0.id == pending.id }) {
+            pendingPaidOfferConfirmation = nil
+        }
     }
 
     func applyLocalChatEntries(_ rows: [LocalChatEntry]) {
@@ -410,6 +426,8 @@ final class SocialChatStore {
         groupNotices = []
         groupChatInvites = []
         pendingOffers = []
+        pendingPaidOfferConfirmation = nil
+        resolvedGroupNames = [:]
         pendingTeleportRequests = []
         groupChatEntries = []
         groupTarget = nil
@@ -459,7 +477,66 @@ final class SocialChatStore {
         onAnswerGroupNoticeAttachment?(notice, accept)
     }
 
+    /// Records a resolved group name from `CommerceInventoryStore` callbacks
+    /// or future bridge group-profile RPC wiring.
+    func noteResolvedGroupName(groupId: UUID, name: String) {
+        guard let clean = GroupInviteNameResolver.sanitizedGroupName(name) else { return }
+        resolvedGroupNames[groupId] = clean
+    }
+
+    /// Resolves a group's display name in priority order:
+    /// 1. Current `groupMemberships`
+    /// 2. Cached `resolvedGroupNames` (from memberships, `CommerceInventoryStore`
+    ///    callbacks, or `noteResolvedGroupName`)
+    /// 3. Received `groupNotices`
+    /// 4. Parsed group name from `inviteText`
+    /// 5. `"Invited group"` fallback (never a dash placeholder).
+    func resolveGroupName(for groupId: UUID, inviteText: String? = nil) -> String {
+        if let memberName = GroupInviteNameResolver.sanitizedGroupName(
+            groupMemberships.first(where: { $0.id == groupId })?.name
+        ) {
+            return memberName
+        }
+        if let cachedName = GroupInviteNameResolver.sanitizedGroupName(resolvedGroupNames[groupId]) {
+            return cachedName
+        }
+        if let noticeName = GroupInviteNameResolver.sanitizedGroupName(
+            groupNotices.first(where: { $0.groupId == groupId })?.groupName
+        ) {
+            return noticeName
+        }
+        if let parsedName = GroupInviteNameResolver.parseGroupName(fromInviteText: inviteText) {
+            return parsedName
+        }
+        return GroupInviteNameResolver.fallbackGroupName
+    }
+
+    /// Routes free offers directly to `acceptPendingOffer(_:)` and gates paid
+    /// `.groupInvite` offers (`fee > 0`) behind `pendingPaidOfferConfirmation`.
+    func requestAcceptPendingOffer(_ offer: PendingOfferRow) {
+        if case .groupInvite(_, _, _, _, let fee, _, _, _) = offer, fee > 0 {
+            pendingPaidOfferConfirmation = offer
+            return
+        }
+        acceptPendingOffer(offer)
+    }
+
+    /// Confirms the currently staged paid group invite and submits acceptance.
+    func confirmPendingPaidOffer() {
+        guard let offer = pendingPaidOfferConfirmation else { return }
+        pendingPaidOfferConfirmation = nil
+        acceptPendingOffer(offer)
+    }
+
+    /// Cancels the currently staged paid group invite confirmation without accepting.
+    func cancelPendingPaidOffer() {
+        pendingPaidOfferConfirmation = nil
+    }
+
     func acceptPendingOffer(_ offer: PendingOfferRow) {
+        if pendingPaidOfferConfirmation?.id == offer.id {
+            pendingPaidOfferConfirmation = nil
+        }
         if case .teleportRequest(let id, let fromId, let fromName, let text) = offer {
             let request = TeleportRequestOffer(id: id, fromName: fromName, text: text, fromId: fromId)
             if request.accept() == .sendLure {
@@ -475,6 +552,9 @@ final class SocialChatStore {
     }
 
     func declinePendingOffer(_ offer: PendingOfferRow) {
+        if pendingPaidOfferConfirmation?.id == offer.id {
+            pendingPaidOfferConfirmation = nil
+        }
         if case .teleportRequest(let id, let fromId, let fromName, let text) = offer {
             let request = TeleportRequestOffer(id: id, fromName: fromName, text: text, fromId: fromId)
             if request.refuse() == .noPacket {
@@ -995,6 +1075,7 @@ final class SocialChatStore {
         notificationDoNotDisturb = false
         showingNotificationDrawer = false
         pendingWebLinkModal = nil
+        pendingPaidOfferConfirmation = nil
         pendingScriptPermissions = []
         typingPeers = []
     }
@@ -1043,7 +1124,6 @@ final class SocialChatStore {
 
     func syncLiveOffersAndDialogsToNotifications(nowMs: Int64) {
         var changed = false
-        let groupNamesById = Dictionary(uniqueKeysWithValues: groupMemberships.map { ($0.id, $0.name) })
         for offer in pendingOffers {
             let ref = offer.id.uuidString
             guard recordedOfferNotificationIds.insert(ref).inserted else { continue }
@@ -1070,11 +1150,12 @@ final class SocialChatStore {
                     fromName: fromName, text: text, senderId: fromId.uuidString,
                     assetTypeLabel: assetTypeLabel(for: assetType), isTaskOffer: fromTask
                 )
-            case .groupInvite(_, let fromId, let fromName, let text, let fee, _, _, _):
+            case .groupInvite(_, let groupId, let fromName, let text, let fee, _, _, _):
                 record = NotificationCenterPolicy.offerRecord(
                     offerId: ref, nowMs: nowMs, kind: .groupInvitation,
-                    fromName: fromName, text: text, senderId: fromId.uuidString,
-                    groupName: groupNamesById[fromId] ?? fromName, membershipFee: fee
+                    fromName: fromName, text: text, senderId: groupId.uuidString,
+                    groupName: resolveGroupName(for: groupId, inviteText: text),
+                    membershipFee: fee
                 )
             }
             notifications = NotificationCenterPolicy.add(record, to: notifications)
