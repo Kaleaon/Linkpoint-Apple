@@ -234,7 +234,7 @@ final class WorldToolsAndMuteListTests: XCTestCase {
 
         var rezzed = false
         var deleteCalled = false
-        store.onRezInventoryItem = { _, completion in
+        store.onRezInventoryItem = { _, _, completion in
             rezzed = true
             completion(nil)
         }
@@ -331,7 +331,7 @@ final class WorldToolsAndMuteListTests: XCTestCase {
 
         var rezzed = false
         var deletedLocalId: Int64?
-        store.onRezInventoryItem = { _, completion in
+        store.onRezInventoryItem = { _, _, completion in
             rezzed = true
             completion(nil)
         }
@@ -362,9 +362,10 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         await store.unpackBoxItemAsync(item: boxItem)
 
         XCTAssertEqual(deletedLocalId, 9002)
-        if case .done(let name, _, let copiedCount) = store.unpackProgress {
+        if case .done(let name, let summary) = store.unpackProgress {
             XCTAssertEqual(name, "Verified Outfit Box")
-            XCTAssertEqual(copiedCount, 1)
+            XCTAssertEqual(summary, SafeUnpackPolicy.verifiedSummary(
+                confirmed: 1, copied: 1, boxName: "Verified Outfit Box"))
         } else {
             XCTFail("Expected .done state when copy confirmed, got \(store.unpackProgress)")
         }
