@@ -36359,6 +36359,46 @@
           }
         }
       }
+    },
+    "notif_action_reply": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reply"
+          }
+        }
+      }
+    },
+    "notif_direct_reply_you": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You"
+          }
+        }
+      }
+    },
+    "notif_direct_reply_disconnected_text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not send reply while disconnected. Tap to reconnect."
+          }
+        }
+      }
+    },
+    "notif_direct_reply_disconnected_action": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnect"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

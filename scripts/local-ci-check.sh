@@ -117,10 +117,11 @@ if ! command -v python3 >/dev/null 2>&1; then
 fi
 python3 scripts/check-theme-typography.py
 
-echo "== [4/6] Verifying Xcode project manifest parity and policy reachability"
+echo "== [4/6] Verifying Xcode project manifest parity and Swift/policy reachability"
 python3 scripts/check-pbxproj-manifest.py
+python3 scripts/check-reachability.py
 python3 scripts/check-policy-reachability.py
-echo "OK: Xcode project manifest and policy reachability checks passed."
+echo "OK: Xcode project manifest and reachability checks passed."
 
 echo "== [5/6] Checking Swift toolchain and running swift build"
 if ! command -v swift >/dev/null 2>&1; then

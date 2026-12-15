@@ -1049,7 +1049,7 @@ struct DockedSessionHost: View {
                 AnyView(DockedAreaSearchPanelHost().linkpointScreenSurface())
             },
             "blacklist": DockedPanelBuilder(ownsNavigationStack: true) {
-                AnyView(OmnifilterSettingsView().linkpointScreenSurface())
+                AnyView(AssetBlacklistManagerView(session: session).linkpointScreenSurface())
             },
             "animation_override": DockedPanelBuilder(ownsNavigationStack: true) {
                 AnyView(DockedClientAoPanelHost().linkpointScreenSurface())
@@ -1933,5 +1933,116 @@ struct UnavailableFeatureSheetView: View {
             }
         }
         .accessibilityIdentifier("unavailable_destination_sheet")
+    }
+}
+
+/// Live Asset Blacklist manager wired to `SessionBridge.assetBlacklistStore`
+/// and `AssetBlacklistPolicy` (mirror cycle 529).
+struct AssetBlacklistManagerView: View {
+    @ObservedObject var session: SessionBridge
+
+    @State private var scope: AssetBlacklistScope = .all
+    @State private var selectedType: AssetBlacklistType?
+    @State private var searchQuery: String = ""
+
+    private var filteredRows: [(entry: AssetBlacklistEntry, isPermanent: Bool)] {
+        AssetBlacklistPolicy.filter(
+            session.assetBlacklistSnapshot,
+            scope: scope,
+            type: selectedType,
+            query: searchQuery
+        )
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Picker("Scope", selection: $scope) {
+                        Text("All").tag(AssetBlacklistScope.all)
+                        Text("Temporary").tag(AssetBlacklistScope.temporary)
+                        Text("Permanent").tag(AssetBlacklistScope.permanent)
+                    }
+                    .pickerStyle(.segmented)
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            typeFilterChip(title: "All Types", type: nil)
+                            ForEach(AssetBlacklistType.allCases, id: \.self) { type in
+                                typeFilterChip(title: type.label, type: type)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+
+                Section {
+                    if filteredRows.isEmpty {
+                        ContentUnavailableView(
+                            "No Derendered Assets",
+                            systemImage: "eye.slash",
+                            description: Text("Derendered objects and avatars appear here.")
+                        )
+                    } else {
+                        ForEach(filteredRows, id: \.entry.id) { row in
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(row.entry.name.isEmpty ? row.entry.id.uuidString : row.entry.name)
+                                        .linkpointFont(.body.weight(.medium))
+                                        .lineLimit(1)
+                                    HStack(spacing: 6) {
+                                        Text(row.entry.type.label)
+                                        Text(row.isPermanent ? "Permanent" : "Temporary")
+                                        if !row.entry.regionName.isEmpty {
+                                            Text(row.entry.regionName)
+                                        }
+                                    }
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                }
+                                Spacer(minLength: 8)
+                                Button("Restore") {
+                                    _ = session.restoreBlacklistedAsset(id: row.entry.id)
+                                }
+                                .buttonStyle(.bordered)
+                                .frame(minHeight: 48)
+                                .accessibilityIdentifier("asset_blacklist_restore_\(row.entry.id.uuidString)")
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Derendered (\(filteredRows.count))")
+                }
+
+                Section {
+                    NavigationLink("Chat & Content Omnifilter") {
+                        OmnifilterSettingsView()
+                    }
+                }
+            }
+            .searchable(text: $searchQuery, prompt: "Filter by name, UUID, or region")
+            .navigationTitle("Asset Blacklist")
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Clear Temporary") {
+                        _ = session.clearTemporaryBlacklist()
+                    }
+                    .disabled(session.assetBlacklistSnapshot.temporaryEntries.isEmpty)
+                    .accessibilityIdentifier("asset_blacklist_clear_temporary_button")
+                }
+            }
+        }
+        .accessibilityIdentifier("asset_blacklist_manager_view")
+    }
+
+    private func typeFilterChip(title: String, type: AssetBlacklistType?) -> some View {
+        let isSelected = selectedType == type
+        return Button(title) {
+            selectedType = type
+        }
+        .buttonStyle(.bordered)
+        .tint(isSelected ? .accentColor : .secondary)
+        .frame(minHeight: 44)
     }
 }

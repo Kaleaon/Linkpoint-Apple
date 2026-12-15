@@ -42,7 +42,6 @@
 import Foundation
 
 enum UnifiedHudPresentationPolicy {
-
     // MARK: Native SL HUD projection
 
     /// 1.0 SL HUD metre spans the full viewport height
@@ -131,7 +130,8 @@ enum UnifiedHudPresentationPolicy {
             let h = Vec3(
                 x: min(abs(p.halfExtents.x), maxExtentCoord),
                 y: min(abs(p.halfExtents.y), maxExtentCoord),
-                z: min(abs(p.halfExtents.z), maxExtentCoord))
+                z: min(abs(p.halfExtents.z), maxExtentCoord)
+            )
             let pLo = Vec3(x: clampCoord(c.x - h.x),
                            y: clampCoord(c.y - h.y),
                            z: clampCoord(c.z - h.z))
@@ -238,13 +238,14 @@ enum UnifiedHudPresentationPolicy {
         let anchor = anchorViewPosition(
             anchorY: anchorY, anchorZ: anchorZ, aspect: aspect,
             paddingH: paddingH, paddingTop: paddingTop,
-            paddingBottom: paddingBottom)
+            paddingBottom: paddingBottom
+        )
         return [
-            0, 0, -depthScale, 0,          // x basis -> (0, 0, -depth)
-            -s, 0, 0, 0,                   // y basis -> (-s, 0, 0)
-            0, s, 0, 0,                    // z basis -> (0, s, 0)
+            0, 0, -depthScale, 0, // x basis -> (0, 0, -depth)
+            -s, 0, 0, 0, // y basis -> (-s, 0, 0)
+            0, s, 0, 0, // z basis -> (0, s, 0)
             -offH + anchor.x, offV + anchor.y,
-            depthScale * minX + zOff, 1,   // translation
+            depthScale * minX + zOff, 1, // translation
         ]
     }
 
@@ -253,7 +254,8 @@ enum UnifiedHudPresentationPolicy {
         return Vec3(
             x: m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12],
             y: m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13],
-            z: m[2] * p.x + m[6] * p.y + m[10] * p.z + m[14])
+            z: m[2] * p.x + m[6] * p.y + m[10] * p.z + m[14]
+        )
     }
 
     /// Inverse of fitMatrix for touch picking: NDC point to the
@@ -275,7 +277,8 @@ enum UnifiedHudPresentationPolicy {
         let anchor = anchorViewPosition(
             anchorY: anchorY, anchorZ: anchorZ, aspect: aspect,
             paddingH: paddingH, paddingTop: paddingTop,
-            paddingBottom: paddingBottom)
+            paddingBottom: paddingBottom
+        )
         let y = -(viewX - anchor.x + offH) / s
         let z = (viewY - anchor.y - offV) / s
         let minX = extents.min.x.isFinite ? clampCoord(extents.min.x) : 0
@@ -335,7 +338,8 @@ enum UnifiedHudPresentationPolicy {
             generation &+= 1
             let token = SuppressionToken(
                 generation: generation, visibleIds: visibleIds,
-                activeEditHudId: activeEditHudId)
+                activeEditHudId: activeEditHudId
+            )
             visibleIds = []
             activeEditHudId = nil
             liveTokenGeneration = generation
@@ -424,7 +428,8 @@ enum UnifiedHudPresentationPolicy {
             for p in prims where p.hudId == hudId {
                 if out.count >= maxHoverLabels { return out }
                 let text = p.text.trimmingCharacters(
-                    in: .whitespacesAndNewlines)
+                    in: .whitespacesAndNewlines
+                )
                 if text.isEmpty || p.isWaterMarker { continue }
                 guard p.textAlpha.isFinite, p.textAlpha > 0,
                       p.position.isFinite, p.halfExtents.isFinite
@@ -466,7 +471,8 @@ enum UnifiedHudPresentationPolicy {
                     screenX: min(max((minPx + maxPx) * 0.5, 0),
                                  viewportWidth),
                     screenY: min(max(minPy - gap, topInset),
-                                 viewportHeight)))
+                                 viewportHeight)
+                ))
             }
         }
         return out
@@ -504,7 +510,8 @@ enum UnifiedHudPresentationPolicy {
             for face in member.appliesToFaces where face >= 0 {
                 out.append(TexAnimStep(
                     localId: member.localId, faceIndex: face,
-                    isolationKey: "hud-texanim-\(member.localId)-\(face)"))
+                    isolationKey: "hud-texanim-\(member.localId)-\(face)"
+                ))
             }
         }
         return out
