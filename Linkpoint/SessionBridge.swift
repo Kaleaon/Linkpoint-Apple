@@ -625,16 +625,15 @@ final class SessionBridge {
             ?? LinkpointBaseParcelAdminGateway(
                 sessionProvider: { anchor.bridge?.session }
             )
-        let resolvedProfile: any ResidentProfileGateway = residentProfileGateway
-            ?? LiveAgentProfileGateway(
-                capabilityUrlProvider: { anchor.bridge?.lifecycleStore.capabilities["AgentProfile"] },
-                endpointPolicyProvider: { anchor.bridge?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly },
-                hasSessionProvider: { anchor.bridge?.session != nil },
-                hasUdpFallbackProvider: { anchor.bridge?.session != nil },
-                udpFallback: { avatarId in
-                    await anchor.bridge?.fetchCoreUdpResidentProfile(avatarId: avatarId)
-                }
-            )
+        let httpProfileGateway = LiveAgentProfileGateway(
+            capabilityUrlProvider: { anchor.bridge?.lifecycleStore.capabilities["AgentProfile"] },
+            endpointPolicyProvider: { anchor.bridge?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly },
+            hasSessionProvider: { anchor.bridge?.session != nil },
+            hasUdpFallbackProvider: { anchor.bridge?.session != nil },
+            udpFallback: { avatarId in
+                await anchor.bridge?.fetchCoreUdpResidentProfile(avatarId: avatarId)
+            }
+        )
 
         self.directoryGateway = resolvedDirectory
         self.parcelAdminGateway = resolvedParcelAdmin
@@ -652,8 +651,9 @@ final class SessionBridge {
             audioSessionCoordinator: audioSessionCoordinator
         )
 
-        self.socialChatStore.residentProfileGateway = resolvedProfile
         anchor.bridge = self
+        self.socialChatStore.residentProfileGateway = residentProfileGateway
+            ?? LiveResidentProfileGateway(bridge: self, agentProfileFallback: httpProfileGateway)
 
         wireStoreCallbacks()
         self.parcelAudioPlayer.attach(
@@ -2662,6 +2662,7 @@ final class SessionBridge {
                         allowInsecureHTTP: allowInsecureHTTP
                     )
                     self.commerceInventoryStore.refreshLindenBalance()
+                    self.socialChatStore.requestMuteList()
 
                     // Run saved automation script once per login.
                     if let script = self.socialChatStore.loadAutomationScriptText(),
@@ -6829,6 +6830,314 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
             }
         }
         return array
+    }
+
+    // MARK: - Live Resident Profile & Social Actions Bridge Helpers
+
+    fileprivate func fetchLiveResidentProfile(
+        id: UUID,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails>) -> Void
+    ) {
+        guard let session,
+              let coreId = Uuid.companion.parse(text: id.uuidString) else {
+            completion(.failed("Not connected to Second Life."))
+            return
+        }
+        Task { @MainActor in
+            do {
+                let properties = try await session.requestProfile(avatarId: coreId)
+                let stored = session.profileStore.profileOf(id: coreId)
+                let resolvedProperties = properties ?? stored?.properties
+
+                var corePicks: [linkpoint_base.ProfilePick] = stored?.picks ?? []
+                if corePicks.isEmpty {
+                    corePicks = await (try? session.requestPicks(avatarId: coreId)) ?? []
+                }
+
+                var picks: [ResidentProfilePick] = []
+                for pick in corePicks.prefix(12) {
+                    guard let pickUuid = UUID(uuidString: "\(pick.id)") else { continue }
+                    let detail = try? await session.requestPickDetail(creatorId: coreId, pickId: pick.id)
+                    let snapshotUuid = detail.flatMap { UUID(uuidString: "\($0.snapshotId)") }
+                    picks.append(ResidentProfilePick(
+                        id: pickUuid,
+                        name: detail?.name.isEmpty == false ? (detail?.name ?? pick.name) : pick.name,
+                        description: detail?.desc ?? "",
+                        simName: detail?.simName ?? "",
+                        snapshotId: snapshotUuid == ResidentProfile.nilUUID ? nil : snapshotUuid
+                    ))
+                }
+
+                let groups: [ResidentProfileGroup] = (stored?.groups ?? []).compactMap { group in
+                    guard let groupUuid = UUID(uuidString: "\(group.groupId)") else { return nil }
+                    let insigniaUuid = UUID(uuidString: "\(group.groupInsigniaId)")
+                    return ResidentProfileGroup(
+                        id: groupUuid,
+                        name: group.groupName,
+                        title: group.groupTitle,
+                        insigniaId: insigniaUuid == ResidentProfile.nilUUID ? nil : insigniaUuid
+                    )
+                }
+
+                guard let props = resolvedProperties else {
+                    completion(.failed("No profile data was returned by this region."))
+                    return
+                }
+
+                let partnerUuid = props.partnerId.flatMap { UUID(uuidString: "\($0)") }
+                let imageUuid = UUID(uuidString: "\(props.imageId)")
+                let flImageUuid = UUID(uuidString: "\(props.flImageId)")
+                let details = ResidentProfileDetails(
+                    bio: props.about.isEmpty ? nil : props.about,
+                    firstLifeBio: props.flAbout.isEmpty ? nil : props.flAbout,
+                    bornOn: props.bornOn.isEmpty ? nil : props.bornOn,
+                    partnerId: partnerUuid == ResidentProfile.nilUUID ? nil : partnerUuid,
+                    profileUrl: props.profileUrl.isEmpty ? nil : props.profileUrl,
+                    imageId: imageUuid == ResidentProfile.nilUUID ? nil : imageUuid,
+                    firstLifeImageId: flImageUuid == ResidentProfile.nilUUID ? nil : flImageUuid,
+                    picks: picks,
+                    groups: groups,
+                    allowPublish: (props.flags & 0x01) != 0
+                )
+                completion(.live(details))
+            } catch {
+                completion(.failed("Could not load profile: \(error.localizedDescription)"))
+            }
+        }
+    }
+
+    fileprivate func updateLiveOwnProfile(
+        agentId: UUID,
+        draft: ResidentProfileEditDraft,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails?>) -> Void
+    ) {
+        guard session != nil else {
+            completion(.failed("Not connected to Second Life."))
+            return
+        }
+        guard let capBase = lifecycleStore.capabilities["AgentProfile"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+            !capBase.isEmpty else {
+            completion(.unsupported("This region does not offer the AgentProfile capability for profile editing."))
+            return
+        }
+        let trimmedBase = capBase.hasSuffix("/") ? String(capBase.dropLast()) : capBase
+        guard let url = URL(string: "\(trimmedBase)/\(agentId.uuidString.lowercased())") else {
+            completion(.failed("The AgentProfile capability URL is invalid."))
+            return
+        }
+        let bodyString = AgentProfileUpdateCodec.encodeLlsdXml(draft)
+        guard let bodyData = bodyString.data(using: .utf8) else {
+            completion(.failed("Could not encode profile update."))
+            return
+        }
+
+        Task { @MainActor in
+            var request = URLRequest(url: url)
+            request.httpMethod = "PUT"
+            request.setValue("application/llsd+xml", forHTTPHeaderField: "Content-Type")
+            request.setValue("application/llsd+xml", forHTTPHeaderField: "Accept")
+            request.httpBody = bodyData
+
+            let config = URLSessionConfiguration.ephemeral
+            config.timeoutIntervalForRequest = 30
+            let urlSession = URLSession(configuration: config)
+            do {
+                let (_, response) = try await urlSession.data(for: request)
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                guard (200 ... 299).contains(status) else {
+                    completion(.failed("Could not save profile (HTTP \(status))."))
+                    return
+                }
+                self.fetchLiveResidentProfile(id: agentId) { refreshOutcome in
+                    switch refreshOutcome {
+                    case .live(let refreshed):
+                        completion(.live(refreshed))
+                    case .unsupported, .failed:
+                        completion(.live(nil))
+                    }
+                }
+            } catch {
+                completion(.failed("Could not save profile: \(error.localizedDescription)"))
+            }
+        }
+    }
+
+    fileprivate func sendLiveFriendRequest(toId: UUID, message: String) -> SocialProfileGatewayOutcome<Void> {
+        guard let session, let coreId = Uuid.companion.parse(text: toId.uuidString) else {
+            return .failed("Not connected to Second Life.")
+        }
+        session.sendFriendRequest(toId: coreId, message: message)
+        return .live(())
+    }
+
+    fileprivate func removeLiveFriend(friendId: UUID) -> SocialProfileGatewayOutcome<Void> {
+        guard let session, let coreId = Uuid.companion.parse(text: friendId.uuidString) else {
+            return .failed("Not connected to Second Life.")
+        }
+        session.removeFriend(friendId: coreId)
+        return .live(())
+    }
+
+    fileprivate func offerLiveTeleport(toId: UUID, message: String) -> SocialProfileGatewayOutcome<Void> {
+        guard let session, let coreId = Uuid.companion.parse(text: toId.uuidString) else {
+            return .failed("Not connected to Second Life.")
+        }
+        session.offerTeleport(toId: coreId, message: message)
+        return .live(())
+    }
+
+    fileprivate func requestLiveMuteList() -> SocialProfileGatewayOutcome<Void> {
+        guard let session else {
+            return .failed("Not connected to Second Life.")
+        }
+        session.requestMuteList()
+        return .live(())
+    }
+
+    fileprivate func muteLiveResident(id: UUID, name: String) -> SocialProfileGatewayOutcome<Void> {
+        guard let session, let coreId = Uuid.companion.parse(text: id.uuidString) else {
+            return .failed("Not connected to Second Life.")
+        }
+        session.addMute(type: .resident, id: coreId, name: name, flags: Int32(0xF))
+        return .live(())
+    }
+
+    fileprivate func unmuteLiveResident(id: UUID, name: String) -> SocialProfileGatewayOutcome<Void> {
+        guard let session, let coreId = Uuid.companion.parse(text: id.uuidString) else {
+            return .failed("Not connected to Second Life.")
+        }
+        session.removeMute(id: coreId, name: name)
+        return .live(())
+    }
+}
+
+/// Live `ResidentProfileGateway` backed by `SessionBridge` and `linkpoint_base`,
+/// with `LiveAgentProfileGateway` HTTP/LLSD fallback.
+private final class LiveResidentProfileGateway: ResidentProfileGateway {
+    private weak var bridge: SessionBridge?
+    private let agentProfileFallback: LiveAgentProfileGateway
+
+    init(bridge: SessionBridge, agentProfileFallback: LiveAgentProfileGateway) {
+        self.bridge = bridge
+        self.agentProfileFallback = agentProfileFallback
+    }
+
+    var capabilityStatus: CapabilityAvailability { .available }
+
+    func fetchProfile(avatarId: UUID, hasSession: Bool) async -> ResidentProfileFetchOutcome {
+        await agentProfileFallback.fetchProfile(avatarId: avatarId, hasSession: hasSession)
+    }
+
+    func fetchProfile(
+        id: UUID,
+        hasSession: Bool,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails>) -> Void
+    ) {
+        guard hasSession else {
+            completion(.failed("Not connected to Second Life."))
+            return
+        }
+        Task { @MainActor [weak bridge, agentProfileFallback] in
+            guard let bridge else {
+                completion(.failed("Not connected to Second Life."))
+                return
+            }
+            bridge.fetchLiveResidentProfile(id: id) { outcome in
+                switch outcome {
+                case .live:
+                    completion(outcome)
+                case .unsupported, .failed:
+                    agentProfileFallback.fetchProfile(id: id, hasSession: hasSession, completion: completion)
+                }
+            }
+        }
+    }
+
+    func updateOwnProfile(
+        agentId: UUID,
+        draft: ResidentProfileEditDraft,
+        hasSession: Bool,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails?>) -> Void
+    ) {
+        guard hasSession else {
+            completion(.failed("Not connected to Second Life."))
+            return
+        }
+        Task { @MainActor [weak bridge] in
+            guard let bridge else {
+                completion(.failed("Not connected to Second Life."))
+                return
+            }
+            bridge.updateLiveOwnProfile(agentId: agentId, draft: draft, completion: completion)
+        }
+    }
+
+    func sendFriendRequest(
+        toId: UUID,
+        message: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void> {
+        guard hasSession else { return .failed("Not connected to Second Life.") }
+        return MainActor.assumeIsolated {
+            guard let bridge else { return .failed("Not connected to Second Life.") }
+            return bridge.sendLiveFriendRequest(toId: toId, message: message)
+        }
+    }
+
+    func removeFriend(
+        friendId: UUID,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void> {
+        guard hasSession else { return .failed("Not connected to Second Life.") }
+        return MainActor.assumeIsolated {
+            guard let bridge else { return .failed("Not connected to Second Life.") }
+            return bridge.removeLiveFriend(friendId: friendId)
+        }
+    }
+
+    func offerTeleport(
+        toId: UUID,
+        message: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void> {
+        guard hasSession else { return .failed("Not connected to Second Life.") }
+        return MainActor.assumeIsolated {
+            guard let bridge else { return .failed("Not connected to Second Life.") }
+            return bridge.offerLiveTeleport(toId: toId, message: message)
+        }
+    }
+
+    func requestMuteList(hasSession: Bool) -> SocialProfileGatewayOutcome<Void> {
+        guard hasSession else { return .failed("Not connected to Second Life.") }
+        return MainActor.assumeIsolated {
+            guard let bridge else { return .failed("Not connected to Second Life.") }
+            return bridge.requestLiveMuteList()
+        }
+    }
+
+    func muteResident(
+        id: UUID,
+        name: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void> {
+        guard hasSession else { return .failed("Not connected to Second Life.") }
+        return MainActor.assumeIsolated {
+            guard let bridge else { return .failed("Not connected to Second Life.") }
+            return bridge.muteLiveResident(id: id, name: name)
+        }
+    }
+
+    func unmuteResident(
+        id: UUID,
+        name: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void> {
+        guard hasSession else { return .failed("Not connected to Second Life.") }
+        return MainActor.assumeIsolated {
+            guard let bridge else { return .failed("Not connected to Second Life.") }
+            return bridge.unmuteLiveResident(id: id, name: name)
+        }
     }
 }
 
