@@ -172,11 +172,11 @@ final class MotionAndShadowSharedControlsPolicyTests: XCTestCase {
             "MotionInterpolationView must apply .accessibilityAddTraits(.isHeader) to both section headers"
         )
         XCTAssertTrue(
-            motionViewBody.contains("Text(\"MOTION SMOOTHING\")\n                    .accessibilityAddTraits(.isHeader)"),
+            motionViewBody.contains("Text(LocalizedStringKey(\"shell.motion.motion_smoothing\"))\n                    .accessibilityAddTraits(.isHeader)"),
             "MOTION SMOOTHING header must carry .accessibilityAddTraits(.isHeader)"
         )
         XCTAssertTrue(
-            motionViewBody.contains("Text(\"RENDER LOOP\")\n                    .accessibilityAddTraits(.isHeader)"),
+            motionViewBody.contains("Text(LocalizedStringKey(\"shell.motion.render_loop\"))\n                    .accessibilityAddTraits(.isHeader)"),
             "RENDER LOOP header must carry .accessibilityAddTraits(.isHeader)"
         )
 
@@ -228,7 +228,7 @@ final class MotionAndShadowSharedControlsPolicyTests: XCTestCase {
         let graphicsSource = try readLinkpointFile("GraphicsSettingsView.swift")
 
         XCTAssertTrue(
-            graphicsSource.contains("Text(\"Lighting & Shadows\")\n                    .accessibilityAddTraits(.isHeader)"),
+            graphicsSource.contains("Text(LocalizedStringKey(\"settings.graphics.lighting_shadows\"))\n                    .accessibilityAddTraits(.isHeader)"),
             "GraphicsSettingsView Lighting & Shadows header must keep .accessibilityAddTraits(.isHeader)"
         )
         XCTAssertTrue(
