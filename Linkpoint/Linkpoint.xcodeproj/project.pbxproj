@@ -440,6 +440,7 @@
 		C591591591591460 /* RlvaRunSitLockPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C591591591591461 /* RlvaRunSitLockPolicy.swift */; };
 		C592592592592460 /* SurfaceInfoTouchPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C592592592592461 /* SurfaceInfoTouchPolicy.swift */; };
 		C593593593593460 /* NotecardEmbeddedItemsPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C593593593593461 /* NotecardEmbeddedItemsPolicy.swift */; };
+		C594594594594460 /* ScaledSceneMetalTargetPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C594594594594461 /* ScaledSceneMetalTargetPolicy.swift */; };
 		C619619619619460 /* LoginDraftRestorePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C619619619619461 /* LoginDraftRestorePolicy.swift */; };
 		D9A101A101A10460 /* InventoryCapabilityUploadClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A101A101A10461 /* InventoryCapabilityUploadClient.swift */; };
 		C522522522522460 /* BuyLandCovenantPurchaseErrorPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C522522522522461 /* BuyLandCovenantPurchaseErrorPolicy.swift */; };
@@ -509,6 +510,7 @@
 		C591591591591462 /* RlvaRunSitLockPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C591591591591463 /* RlvaRunSitLockPolicyTests.swift */; };
 		C592592592592462 /* SurfaceInfoTouchPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C592592592592463 /* SurfaceInfoTouchPolicyTests.swift */; };
 		C593593593593462 /* NotecardEmbeddedItemsPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C593593593593463 /* NotecardEmbeddedItemsPolicyTests.swift */; };
+		C594594594594462 /* ScaledSceneMetalTargetPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C594594594594463 /* ScaledSceneMetalTargetPolicyTests.swift */; };
 		C619619619619462 /* LoginDraftRestorePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C619619619619463 /* LoginDraftRestorePolicyTests.swift */; };
 		D9A101A101A10462 /* InventoryCapabilityUploadTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A101A101A10463 /* InventoryCapabilityUploadTests.swift */; };
 		C522522522522462 /* BuyLandCovenantPurchaseErrorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C522522522522463 /* BuyLandCovenantPurchaseErrorPolicyTests.swift */; };
@@ -1183,6 +1185,7 @@
 		C591591591591461 /* RlvaRunSitLockPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RlvaRunSitLockPolicy.swift; sourceTree = "<group>"; };
 		C592592592592461 /* SurfaceInfoTouchPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SurfaceInfoTouchPolicy.swift; sourceTree = "<group>"; };
 		C593593593593461 /* NotecardEmbeddedItemsPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotecardEmbeddedItemsPolicy.swift; sourceTree = "<group>"; };
+		C594594594594461 /* ScaledSceneMetalTargetPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScaledSceneMetalTargetPolicy.swift; sourceTree = "<group>"; };
 		C619619619619461 /* LoginDraftRestorePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginDraftRestorePolicy.swift; sourceTree = "<group>"; };
 		D9A101A101A10461 /* InventoryCapabilityUploadClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryCapabilityUploadClient.swift; sourceTree = "<group>"; };
 		C522522522522461 /* BuyLandCovenantPurchaseErrorPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyLandCovenantPurchaseErrorPolicy.swift; sourceTree = "<group>"; };
@@ -1252,6 +1255,7 @@
 		C591591591591463 /* RlvaRunSitLockPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RlvaRunSitLockPolicyTests.swift; sourceTree = "<group>"; };
 		C592592592592463 /* SurfaceInfoTouchPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SurfaceInfoTouchPolicyTests.swift; sourceTree = "<group>"; };
 		C593593593593463 /* NotecardEmbeddedItemsPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotecardEmbeddedItemsPolicyTests.swift; sourceTree = "<group>"; };
+		C594594594594463 /* ScaledSceneMetalTargetPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScaledSceneMetalTargetPolicyTests.swift; sourceTree = "<group>"; };
 		C619619619619463 /* LoginDraftRestorePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginDraftRestorePolicyTests.swift; sourceTree = "<group>"; };
 		D9A101A101A10463 /* InventoryCapabilityUploadTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryCapabilityUploadTests.swift; sourceTree = "<group>"; };
 		C522522522522463 /* BuyLandCovenantPurchaseErrorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyLandCovenantPurchaseErrorPolicyTests.swift; sourceTree = "<group>"; };
@@ -1733,6 +1737,7 @@
 				C591591591591461 /* RlvaRunSitLockPolicy.swift */,
 				C592592592592461 /* SurfaceInfoTouchPolicy.swift */,
 				C593593593593461 /* NotecardEmbeddedItemsPolicy.swift */,
+				C594594594594461 /* ScaledSceneMetalTargetPolicy.swift */,
 				C619619619619461 /* LoginDraftRestorePolicy.swift */,
 				D9A101A101A10461 /* InventoryCapabilityUploadClient.swift */,
 				C522522522522461 /* BuyLandCovenantPurchaseErrorPolicy.swift */,
@@ -2155,6 +2160,7 @@
 				C591591591591463 /* RlvaRunSitLockPolicyTests.swift */,
 				C592592592592463 /* SurfaceInfoTouchPolicyTests.swift */,
 				C593593593593463 /* NotecardEmbeddedItemsPolicyTests.swift */,
+				C594594594594463 /* ScaledSceneMetalTargetPolicyTests.swift */,
 				C619619619619463 /* LoginDraftRestorePolicyTests.swift */,
 				D9A101A101A10463 /* InventoryCapabilityUploadTests.swift */,
 				C522522522522463 /* BuyLandCovenantPurchaseErrorPolicyTests.swift */,
@@ -2577,6 +2583,7 @@
 				C591591591591460 /* RlvaRunSitLockPolicy.swift in Sources */,
 				C592592592592460 /* SurfaceInfoTouchPolicy.swift in Sources */,
 				C593593593593460 /* NotecardEmbeddedItemsPolicy.swift in Sources */,
+				C594594594594460 /* ScaledSceneMetalTargetPolicy.swift in Sources */,
 				C619619619619460 /* LoginDraftRestorePolicy.swift in Sources */,
 				D9A101A101A10460 /* InventoryCapabilityUploadClient.swift in Sources */,
 				C522522522522460 /* BuyLandCovenantPurchaseErrorPolicy.swift in Sources */,
@@ -2978,6 +2985,7 @@
 				C591591591591462 /* RlvaRunSitLockPolicyTests.swift in Sources */,
 				C592592592592462 /* SurfaceInfoTouchPolicyTests.swift in Sources */,
 				C593593593593462 /* NotecardEmbeddedItemsPolicyTests.swift in Sources */,
+				C594594594594462 /* ScaledSceneMetalTargetPolicyTests.swift in Sources */,
 				C619619619619462 /* LoginDraftRestorePolicyTests.swift in Sources */,
 				D9A101A101A10462 /* InventoryCapabilityUploadTests.swift in Sources */,
 				C522522522522462 /* BuyLandCovenantPurchaseErrorPolicyTests.swift in Sources */,
