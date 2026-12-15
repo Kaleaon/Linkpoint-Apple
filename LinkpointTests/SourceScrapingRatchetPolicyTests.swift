@@ -1,5 +1,5 @@
-import XCTest
 @testable import Linkpoint
+import XCTest
 
 // Mirror cycle 603 (iOS): contract tests for the
 // #776 source-scraping ratchet. These assert the
@@ -17,10 +17,12 @@ final class SourceScrapingRatchetPolicyTests: XCTestCase {
         XCTAssertEqual(Policy.scanScope, "**/*.swift")
         XCTAssertEqual(
             Policy.allowlistPath,
-            "tools/ci/source_scraping_test_allowlist.txt")
+            "tools/ci/source_scraping_test_allowlist.txt"
+        )
         XCTAssertEqual(
             Policy.checkerPath,
-            "tools/ci/check_source_scraping_tests.py")
+            "tools/ci/check_source_scraping_tests.py"
+        )
     }
 
     func testBaselinePinnedAtCycle603() {
@@ -40,7 +42,8 @@ final class SourceScrapingRatchetPolicyTests: XCTestCase {
     func testExactCeilingPasses() {
         let verdict = Policy.verdict(
             actual: 17, ceiling: 17,
-            previousCeiling: 17, hasPrevious: true)
+            previousCeiling: 17, hasPrevious: true
+        )
         XCTAssertEqual(verdict, .exact)
         XCTAssertTrue(Policy.passes(verdict))
     }
@@ -48,7 +51,8 @@ final class SourceScrapingRatchetPolicyTests: XCTestCase {
     func testCleanUnlistedNonScraperPasses() {
         let verdict = Policy.verdict(
             actual: nil, ceiling: nil,
-            previousCeiling: nil, hasPrevious: false)
+            previousCeiling: nil, hasPrevious: false
+        )
         XCTAssertEqual(verdict, .clean)
         XCTAssertTrue(Policy.passes(verdict))
     }
@@ -56,7 +60,8 @@ final class SourceScrapingRatchetPolicyTests: XCTestCase {
     func testOverCeilingFails() {
         let verdict = Policy.verdict(
             actual: 18, ceiling: 17,
-            previousCeiling: 17, hasPrevious: true)
+            previousCeiling: 17, hasPrevious: true
+        )
         XCTAssertEqual(verdict, .overCeiling)
         XCTAssertFalse(Policy.passes(verdict))
     }
@@ -64,7 +69,8 @@ final class SourceScrapingRatchetPolicyTests: XCTestCase {
     func testSlackMustAutoLower() {
         let verdict = Policy.verdict(
             actual: 12, ceiling: 17,
-            previousCeiling: 17, hasPrevious: true)
+            previousCeiling: 17, hasPrevious: true
+        )
         XCTAssertEqual(verdict, .slackMustLower(to: 12))
         XCTAssertFalse(Policy.passes(verdict))
     }
@@ -74,18 +80,21 @@ final class SourceScrapingRatchetPolicyTests: XCTestCase {
             Policy.verdict(actual: 0, ceiling: 17,
                            previousCeiling: 17,
                            hasPrevious: true),
-            .staleRemoveEntry)
+            .staleRemoveEntry
+        )
         XCTAssertEqual(
             Policy.verdict(actual: nil, ceiling: 17,
                            previousCeiling: 17,
                            hasPrevious: true),
-            .staleRemoveEntry)
+            .staleRemoveEntry
+        )
     }
 
     func testUnlistedScraperFails() {
         let verdict = Policy.verdict(
             actual: 3, ceiling: nil,
-            previousCeiling: nil, hasPrevious: false)
+            previousCeiling: nil, hasPrevious: false
+        )
         XCTAssertEqual(verdict, .unlisted)
         XCTAssertFalse(Policy.passes(verdict))
     }
@@ -96,7 +105,8 @@ final class SourceScrapingRatchetPolicyTests: XCTestCase {
         // allowlist. No regenerate-to-green.
         let verdict = Policy.verdict(
             actual: 5, ceiling: 5,
-            previousCeiling: nil, hasPrevious: true)
+            previousCeiling: nil, hasPrevious: true
+        )
         XCTAssertEqual(verdict, .newEntryForbidden)
         XCTAssertFalse(Policy.passes(verdict))
     }
@@ -104,7 +114,8 @@ final class SourceScrapingRatchetPolicyTests: XCTestCase {
     func testRaisedCeilingFailsEvenIfExact() {
         let verdict = Policy.verdict(
             actual: 20, ceiling: 20,
-            previousCeiling: 17, hasPrevious: true)
+            previousCeiling: 17, hasPrevious: true
+        )
         XCTAssertEqual(verdict, .increaseForbidden)
         XCTAssertFalse(Policy.passes(verdict))
     }
@@ -112,7 +123,8 @@ final class SourceScrapingRatchetPolicyTests: XCTestCase {
     func testLoweredCeilingWithMatchingActualPasses() {
         let verdict = Policy.verdict(
             actual: 12, ceiling: 12,
-            previousCeiling: 17, hasPrevious: true)
+            previousCeiling: 17, hasPrevious: true
+        )
         XCTAssertEqual(verdict, .exact)
         XCTAssertTrue(Policy.passes(verdict))
     }
@@ -124,7 +136,8 @@ final class SourceScrapingRatchetPolicyTests: XCTestCase {
         let verdict = Policy.verdict(
             actual: nil, ceiling: nil,
             previousCeiling: nil, hasPrevious: false,
-            checkerPresent: false)
+            checkerPresent: false
+        )
         XCTAssertEqual(verdict, .checkerMissingFailClosed)
         XCTAssertFalse(Policy.passes(verdict))
     }
@@ -133,7 +146,8 @@ final class SourceScrapingRatchetPolicyTests: XCTestCase {
         let verdict = Policy.verdict(
             actual: 17, ceiling: 17,
             previousCeiling: 17, hasPrevious: true,
-            entryCount: 2)
+            entryCount: 2
+        )
         XCTAssertEqual(verdict, .duplicateEntry)
         XCTAssertFalse(Policy.passes(verdict))
     }
