@@ -1,6 +1,6 @@
 {
   "entry": "Linkpoint/LinkpointApp.swift",
-  "max_deferred_files": 88,
+  "max_deferred_files": 89,
   "deferred_files": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -321,6 +321,11 @@
       "owner_wave": "wave-3-shell-chrome",
       "reason_category": "ui_wiring_pending",
       "dependency": "Safe list row layout contract across dynamic-type views"
+    },
+    "Linkpoint/ScaledSceneMetalTargetPolicy.swift": {
+      "owner_wave": "wave-3-rendering",
+      "reason_category": "ui_wiring_pending",
+      "dependency": "Metal/Filament renderer scaled-scene target allocation/composite, frame governor thermal/GPU caps, graphics settings dynamic-resolution capability and applied-scale telemetry consume scaled scene policy (cycle 594)"
     },
     "Linkpoint/SceneDirtyMotionPolicy.swift": {
       "owner_wave": "wave-3-rendering",
