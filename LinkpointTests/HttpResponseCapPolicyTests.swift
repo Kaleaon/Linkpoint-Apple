@@ -88,11 +88,23 @@ private final class BoundedHTTPMockURLProtocol: URLProtocol {
         // (chunked/exact-cap tests). Declared-length
         // stubs therefore send one body byte: that
         // exercises the delegate's declared-length
-        // rejection on response delivery, before the
-        // body is consumed or loading finishes. Pure
-        // headers-only delivery is the real stack's
-        // delegate contract; URLProtocol cannot prove
-        // it, and this stub does not claim to.
+        // rejection on response delivery. One byte
+        // alone still did not flush (Appetize
+        // 49608765501 at ba6bfece: declared-200
+        // CancellationError, declared-500 -1001, while
+        // chunked/exact-cap delivered): CFNetwork's
+        // URLProtocol client coalesces a response whose
+        // declared length exceeds the delivered bytes
+        // until loading finishes. Declared-length stubs
+        // therefore also finish loading; the delegate
+        // must still reject in didReceive response,
+        // before any data or completion is consumed --
+        // without the declared check these loads would
+        // succeed with one byte and the tests fail.
+        // Pure headers-only / pre-finish delivery is
+        // the real stack's delegate contract;
+        // URLProtocol cannot prove it, and this stub
+        // does not claim to.
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self, !self.isStopped else { return }
             self.client?.urlProtocol(
@@ -431,7 +443,7 @@ final class HttpResponseCapPolicyTests: XCTestCase {
                 // verdict, not a streaming one.
                 chunks: [Data([0x41])],
                 sendBody: true,
-                finishLoading: false
+                finishLoading: true
             )
         )
         defer { BoundedHTTPMockURLProtocol.unregister(url: url) }
@@ -485,7 +497,7 @@ final class HttpResponseCapPolicyTests: XCTestCase {
                 headers: ["Content-Length": "\(oversizedErrorLength)"],
                 chunks: [Data([0x45])],
                 sendBody: true,
-                finishLoading: false
+                finishLoading: true
             )
         )
         defer { BoundedHTTPMockURLProtocol.unregister(url: declaredUrl) }
