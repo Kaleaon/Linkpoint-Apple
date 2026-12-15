@@ -7853,13 +7853,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Move {count} selected item to Trash?"
+                  "value": "Move %lld selected item to Trash?"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Move {count} selected items to Trash?"
+                  "value": "Move %lld selected items to Trash?"
                 }
               }
             }
@@ -7871,13 +7871,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Déplacer {count} objet sélectionné vers la corbeille ?"
+                  "value": "Déplacer %lld objet sélectionné vers la corbeille ?"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Déplacer {count} objets sélectionnés vers la corbeille ?"
+                  "value": "Déplacer %lld objets sélectionnés vers la corbeille ?"
                 }
               }
             }
@@ -7889,7 +7889,7 @@
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "選択した{count}件のアイテムをゴミ箱に移動しますか？"
+                  "value": "選択した%lld件のアイテムをゴミ箱に移動しますか？"
                 }
               }
             }
@@ -8046,13 +8046,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Share {count} Item"
+                  "value": "Share %lld Item"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Share {count} Items"
+                  "value": "Share %lld Items"
                 }
               }
             }
@@ -8064,13 +8064,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Partager {count} objet"
+                  "value": "Partager %lld objet"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Partager {count} objets"
+                  "value": "Partager %lld objets"
                 }
               }
             }
@@ -8082,7 +8082,7 @@
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "{count}件のアイテムを共有"
+                  "value": "%lld件のアイテムを共有"
                 }
               }
             }

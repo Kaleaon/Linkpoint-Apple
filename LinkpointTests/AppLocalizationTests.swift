@@ -361,6 +361,8 @@ final class AppLocalizationTests: XCTestCase {
         }
         let dailyDriverPluralKeys: [AppLocalization.CoreKey] = [
             .inventoryBulkDeleteConfirm,
+            .inventoryBulkMoveToTrashConfirm,
+            .inventoryBulkShareTitle,
             .inventorySearchUnloadedFoldersA11y,
             .inventoryBulkSelectedCount,
             .inventoryRecentUnloadedFoldersNotice,
@@ -390,6 +392,48 @@ final class AppLocalizationTests: XCTestCase {
                 }
             }
         }
+    }
+
+    func testEveryPluralVariantCarriesNumericalSpecifier() throws {
+        // Xcode cannot infer a format specifier for a plural
+        // string group with no numerical specifier and fails
+        // the catalog compile (Appetize 49635637348:
+        // inventory.bulk.share_title and
+        // inventory.bulk.move_to_trash_confirm used {count}).
+        // Every plural variant must carry %lld, which
+        // AppLocalization.plural formats; {placeholder}
+        // substitution is for stringUnit templates only.
+        let root = try loadCatalog()
+        guard let strings = root["strings"] as? [String: [String: Any]] else {
+            XCTFail("Missing strings dictionary")
+            return
+        }
+        var checked = 0
+        for (key, entry) in strings {
+            guard let locs = entry["localizations"] as? [String: [String: Any]] else {
+                continue
+            }
+            for (lang, loc) in locs {
+                guard let variations = loc["variations"] as? [String: Any],
+                      let plural = variations["plural"] as? [String: Any] else {
+                    continue
+                }
+                for (category, variantObj) in plural {
+                    guard let variant = variantObj as? [String: Any],
+                          let unit = variant["stringUnit"] as? [String: Any],
+                          let value = unit["value"] as? String else {
+                        XCTFail("Malformed plural \(key) [\(lang).\(category)]")
+                        continue
+                    }
+                    checked += 1
+                    XCTAssertTrue(
+                        value.contains("%lld"),
+                        "Plural variant \(key) [\(lang).\(category)] must contain %lld"
+                    )
+                }
+            }
+        }
+        XCTAssertGreaterThan(checked, 0)
     }
 
     func testSystemDefaultRowLabelHasBalancedParentheses() {
