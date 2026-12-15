@@ -101,17 +101,14 @@ final class VoiceParityWiringTests: XCTestCase {
             groupName: "Builders"
         )
         _ = coordinator.beginJoin(
-            spec: .multiagent(
-                channelUri: "sip:group@voice.example",
-                channelCredentials: "secret-cred"
-            ),
+            spec: .multiagent,
             gridKey: "agni",
             groupTarget: target
         )
 
         XCTAssertEqual(coordinator.activeGroupTarget, target)
         XCTAssertFalse(coordinator.spatialJoinDesired)
-        XCTAssertEqual(coordinator.onRegionEntered(), .keepMultiagent)
+        XCTAssertEqual(coordinator.onRegionEntered(), .preserveMultiagent)
         XCTAssertEqual(coordinator.activeGroupTarget, target)
     }
 }
