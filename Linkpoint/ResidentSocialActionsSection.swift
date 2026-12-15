@@ -2,8 +2,8 @@
 // for resident social actions (Offer Teleport, Request Teleport, Add/Remove
 // Friend, Friend Permissions, and Mute/Unmute).
 //
-// Embedded in ResidentProfileSheet, ResidentProfileView, FriendsScreenView,
-// FriendsView, and AppContentDispatcher.RadarResidentActionSheet.
+// Embedded in ResidentProfileSheet, FriendsScreenView,
+// and AppContentDispatcher.RadarResidentActionSheet.
 
 import SwiftUI
 

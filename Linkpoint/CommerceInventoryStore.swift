@@ -341,6 +341,7 @@ final class CommerceInventoryStore {
 
     // Session action callbacks (wired by SessionBridge)
     @ObservationIgnored var onRequestBalanceRefresh: (() -> Void)?
+    @ObservationIgnored var onGroupNameResolved: ((UUID, String) -> Void)?
     @ObservationIgnored var onRequestObjectPayPrice: ((UUID) -> PaymentPayPriceOutcome)?
     @ObservationIgnored var onPayResident: ((UUID, Int, String) -> Void)?
     @ObservationIgnored var onPayObject: ((UUID, Int, String) -> Void)?
@@ -546,6 +547,7 @@ final class CommerceInventoryStore {
 
     func noteGroupName(groupId: UUID, name: String) {
         groupNames[groupId] = name
+        onGroupNameResolved?(groupId, name)
     }
 
     func submitConfirmedPayment(

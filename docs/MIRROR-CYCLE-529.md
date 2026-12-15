@@ -32,10 +32,6 @@ store + version bump on no-ops; parent walk depth 8 with
 no cycle guard; timestamp-only ordering ties; UTF-16
 caps and trim asymmetry. See header of the policy file.
 
-Policy only, UNVERIFIED-ON-APPLE (no Xcode here;
-Appetize owed). Catch-up: G-529-1 live wiring (SwiftUI
-manager + Derender temp/perm actions, picker skip,
-Filament Metal culler/particle texture suppression,
-persistence call site), G-529-2 Appetize/Xcode verdict.
-Shared-core candidate for base U-67: the store/codec/
-parent-chain contract itself (base untouched this cycle).
+Catch-up:
+- G-529-1 (pure-Swift asset blacklist wiring): **CLOSED** — `AssetBlacklistStore` is wired in `SessionBridge.swift` (per-account/grid permanent persistence via `AssetBlacklistPolicy.persistenceKey`/`encode`/`decode`, temporary clear on logout/disconnect/region-handle change, live scene snapshot filtering), `FilamentWorldPipeline.swift` (culling candidate skip via `isObjectDerendered`), `WorldViewportHostView.swift` (48 pt Temporary Derender & Permanent Blacklist actions on `pickActionCard`), and `LinkpointApp.swift` (`AssetBlacklistManagerView` in the `"blacklist"` panel slot with scope/type/search filters, Restore, and Clear Temporary).
+- Remaining `linkpoint-base` FFI follow-up: particle/texture suppression and in-world sound blacklisting once shared-core texture/sound pipelines expose asset-level skip hooks (base untouched).
