@@ -454,6 +454,11 @@
 
         // MARK: - UNUserNotificationCenterDelegate (Fallback Actions)
 
+        /// Optional handler invoked for notification responses whose category is not
+        /// `incomingCallCategoryIdentifier` (e.g. `ChatDirectReplyPolicy` inline replies).
+        /// Return `true` when the handler takes ownership of calling `completionHandler`.
+        var onUnhandledNotificationResponse: ((UNNotificationResponse, @escaping () -> Void) -> Bool)?
+
         func userNotificationCenter(
             _ center: UNUserNotificationCenter,
             willPresent notification: UNNotification,
@@ -469,6 +474,9 @@
         ) {
             let content = response.notification.request.content
             guard content.categoryIdentifier == Self.incomingCallCategoryIdentifier else {
+                if onUnhandledNotificationResponse?(response, completionHandler) == true {
+                    return
+                }
                 completionHandler()
                 return
             }
@@ -705,6 +713,9 @@
         var onDeclineInvite: (@MainActor (IncomingVoiceCall482) -> Void)?
         var onMuteChanged: (@MainActor (Bool) -> Void)?
         var onEndCall: (@MainActor () -> Void)?
+        #if canImport(UserNotifications)
+            var onUnhandledNotificationResponse: ((UNNotificationResponse, @escaping () -> Void) -> Bool)?
+        #endif
         var onRingingStateChanged: (@MainActor (IncomingVoiceCall482?) -> Void)?
 
         var hasActiveOrRingingCall: Bool {

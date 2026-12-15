@@ -101,6 +101,8 @@ final class FilamentWorldPipeline {
         isMouselook: Bool = false,
         waterHiddenLocalIds: Set<Int64> = [],
         jellyDolledIds: Set<Int64> = [],
+        assetBlacklistStore: AssetBlacklistStore? = nil,
+        selfAvatarId: UUID? = nil,
         maxGpuTextureUploadsPerFrame: Int = 4,
         uploadTextureToGpu: (PriorityTextureLoadQueue.Request, SharedTextureEntry) -> Bool
     ) -> FilamentWorldPipelineStepOutput {
@@ -117,7 +119,7 @@ final class FilamentWorldPipeline {
         gpuTextures.beginFrame()
 
         let currentVersion = sceneStore.version
-        let culling: SceneCullingResult
+        let rawCulling: SceneCullingResult
         let usedBackgroundPrep: Bool
 
         if !requiresSyncCullOnResume,
@@ -129,10 +131,10 @@ final class FilamentWorldPipeline {
                filter: filter,
                selfLocalId: selfLocalId
            ) {
-            culling = prepared
+            rawCulling = prepared
             usedBackgroundPrep = true
         } else {
-            culling = SharedSceneCuller.collectCandidates(
+            rawCulling = SharedSceneCuller.collectCandidates(
                 index: sceneStore,
                 camera: camera,
                 drawDistanceMeters: drawDistanceMeters,
@@ -145,6 +147,61 @@ final class FilamentWorldPipeline {
             )
             usedBackgroundPrep = false
             requiresSyncCullOnResume = false
+        }
+
+        let culling: SceneCullingResult
+        if let assetBlacklistStore, !assetBlacklistStore.snapshot.objectAndAvatarIds.isEmpty {
+            var filteredCandidates: [SceneDrawCandidate] = []
+            filteredCandidates.reserveCapacity(rawCulling.candidates.count)
+            var removedCount = 0
+            var removedAvatars = 0
+            var removedAttachments = 0
+            var culledAvatarIds = rawCulling.culledAvatarIds
+            let parentLookup: (UInt64) -> AssetBlacklistNode? = { [sceneStore] parentLocalId in
+                guard let parent = sceneStore.object(localId: Int64(bitPattern: parentLocalId)) else {
+                    return nil
+                }
+                return AssetBlacklistNode(
+                    localId: UInt64(bitPattern: parent.localId),
+                    fullId: parent.fullId,
+                    parentId: parent.parentId.map { UInt64(bitPattern: $0) } ?? 0,
+                    isAvatar: parent.isAvatar
+                )
+            }
+            for candidate in rawCulling.candidates {
+                let obj = candidate.object
+                let node = AssetBlacklistNode(
+                    localId: UInt64(bitPattern: obj.localId),
+                    fullId: obj.fullId,
+                    parentId: obj.parentId.map { UInt64(bitPattern: $0) } ?? 0,
+                    isAvatar: obj.isAvatar
+                )
+                if assetBlacklistStore.isObjectDerendered(
+                    node,
+                    parentLookup: parentLookup,
+                    selfAvatarId: selfAvatarId
+                ) {
+                    removedCount += 1
+                    if obj.isAvatar {
+                        removedAvatars += 1
+                        culledAvatarIds.insert(obj.localId)
+                    }
+                    if candidate.attachRoot != nil {
+                        removedAttachments += 1
+                    }
+                    continue
+                }
+                filteredCandidates.append(candidate)
+            }
+            culling = SceneCullingResult(
+                candidates: filteredCandidates,
+                avatarsCount: max(0, rawCulling.avatarsCount - removedAvatars),
+                attachmentsCount: max(0, rawCulling.attachmentsCount - removedAttachments),
+                culledCount: rawCulling.culledCount + removedCount,
+                culledAvatarIds: culledAvatarIds
+            )
+        } else {
+            culling = rawCulling
         }
 
         // Offload the next frame's frustum cull & priority sort to BackgroundFramePrepWorker.

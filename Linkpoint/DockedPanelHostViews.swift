@@ -156,7 +156,7 @@ struct DockedTeleportPanelHost: View {
     let session: ConnectedSession
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
-    @EnvironmentObject private var navigationCoordinator: NavigationCoordinator
+    @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @State private var statusMessage: String?
 
     var body: some View {

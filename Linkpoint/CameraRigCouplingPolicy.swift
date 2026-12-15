@@ -189,6 +189,21 @@ struct CameraRigCouplingState: Equatable {
     var freeOffset = CameraRigOffset.zero
     /// Relative yaw kept in coupled follow (0 = directly behind head).
     var lockedYawOffset: Float = 0
+    /// Session-only simulator sit camera override (cycle 549, PR #403).
+    var sitOverride: SitCameraTransitionPolicy.Override?
+    /// Last VoiceOver announcement emitted by a sit-camera transition.
+    private(set) var lastSitCameraAnnouncement: String?
+
+    static func == (lhs: CameraRigCouplingState, rhs: CameraRigCouplingState) -> Bool {
+        lhs._mode == rhs._mode
+            && lhs.yaw == rhs.yaw
+            && lhs.pitch == rhs.pitch
+            && lhs.distance == rhs.distance
+            && lhs.hasFocusTarget == rhs.hasFocusTarget
+            && lhs.freeOffset == rhs.freeOffset
+            && lhs.lockedYawOffset == rhs.lockedYawOffset
+            && lhs.sitOverride == rhs.sitOverride
+    }
 
     /// Raw init: mode+pitch are stored verbatim (no boundary
     /// conversion), for persisted/bookmark restore.
@@ -197,7 +212,8 @@ struct CameraRigCouplingState: Equatable {
          distance: Float = CameraRigCouplingPolicy.defaultDistance,
          hasFocusTarget: Bool = false,
          freeOffset: CameraRigOffset = .zero,
-         lockedYawOffset: Float = 0) {
+         lockedYawOffset: Float = 0,
+         sitOverride: SitCameraTransitionPolicy.Override? = nil) {
         _mode = mode
         self.yaw = yaw
         self.pitch = pitch
@@ -205,12 +221,66 @@ struct CameraRigCouplingState: Equatable {
         self.hasFocusTarget = hasFocusTarget
         self.freeOffset = freeOffset
         self.lockedYawOffset = lockedYawOffset
+        self.sitOverride = sitOverride
+    }
+
+    @discardableResult
+    mutating func applySitCamera(
+        eyeOffset: CameraVec3,
+        atOffset: CameraVec3,
+        forceMouselook: Bool
+    ) -> SitCameraTransitionPolicy.InstallOutcome {
+        let outcome = SitCameraTransitionPolicy.install(
+            eyeOffset: eyeOffset,
+            atOffset: atOffset,
+            forceMouselook: forceMouselook
+        )
+        switch outcome {
+        case .installed(let override):
+            sitOverride = override
+            mode = .follow
+        case .forcedMouselook:
+            sitOverride = nil
+            mode = .mouselook
+        case .cleared:
+            sitOverride = nil
+        case .rejectedNonFinite:
+            break
+        }
+        return outcome
+    }
+
+    mutating func updateSitCameraFrame(origin: CameraVec3?, rotation: CameraQuat?) {
+        sitOverride = SitCameraTransitionPolicy.updateFrame(
+            sitOverride,
+            origin: origin,
+            rotation: rotation
+        )
+    }
+
+    mutating func clearSitCameraForSceneReconnect() {
+        sitOverride = SitCameraTransitionPolicy.overrideAfterSceneReconnect()
+    }
+
+    @discardableResult
+    private mutating func clearSitOverride(
+        for transition: SitCameraTransitionPolicy.Transition
+    ) -> SitCameraTransitionPolicy.Outcome {
+        let outcome = SitCameraTransitionPolicy.apply(
+            transition,
+            currentMode: mode,
+            override: sitOverride
+        )
+        sitOverride = outcome.override
+        lastSitCameraAnnouncement = outcome.announcement
+        return outcome
     }
 
     /// Positive deltaPitch tilts the look direction up in every
     /// mode; stored pitch therefore moves opposite outside
     /// mouselook. Non-finite components are ignored, not stored.
     mutating func orbit(deltaYaw: Float, deltaPitch: Float) {
+        clearSitOverride(for: .orbitDrag)
         if deltaYaw.isFinite {
             yaw = CameraRigCouplingPolicy.wrapAngle(yaw + deltaYaw)
         }
@@ -225,6 +295,7 @@ struct CameraRigCouplingState: Equatable {
     mutating func handleTouchDrag(deltaX: Float, deltaY: Float) {
         if deltaX == 0 && deltaY == 0 { return }
         if mode == .cameraPan {
+            clearSitOverride(for: .panDrag)
             let panScale = min(max(distance * 0.0022, 0.006), 0.09)
             let deltaRight = -deltaX * panScale
             let deltaUp = deltaY * panScale
@@ -241,6 +312,7 @@ struct CameraRigCouplingState: Equatable {
     }
 
     mutating func zoom(deltaMeters: Float) {
+        clearSitOverride(for: .pinchZoom)
         if mode == .mouselook {
             if deltaMeters > 0.2 {
                 mode = .follow
@@ -260,6 +332,7 @@ struct CameraRigCouplingState: Equatable {
     }
 
     mutating func enterMovementFollow(avatarYaw: Float) {
+        clearSitOverride(for: .enterMovementFollow)
         mode = .follow
         hasFocusTarget = false
         freeOffset = .zero
@@ -268,12 +341,14 @@ struct CameraRigCouplingState: Equatable {
     }
 
     mutating func enterCameraOnlyOrbit() {
+        clearSitOverride(for: .enterCameraOnlyOrbit)
         mode = .freeOrbit
         hasFocusTarget = false
         freeOffset = .zero
     }
 
     mutating func enterCameraOnlyPan() {
+        clearSitOverride(for: .enterCameraOnlyPan)
         if mode != .cameraPan {
             mode = .cameraPan
             hasFocusTarget = false
@@ -282,6 +357,7 @@ struct CameraRigCouplingState: Equatable {
     }
 
     mutating func toggleMouselook() {
+        clearSitOverride(for: .toggleMouselook)
         if mode == .mouselook {
             mode = .follow
             lockedYawOffset = 0
@@ -299,6 +375,7 @@ struct CameraRigCouplingState: Equatable {
     /// Cycle order after 96331384: follow -> freeOrbit -> cameraPan
     /// -> mouselook -> follow (mouselook no longer second).
     mutating func cycleMode(avatarYaw: Float? = nil) {
+        clearSitOverride(for: .cycleMode)
         switch mode {
         case .follow: mode = .freeOrbit
         case .freeOrbit: mode = .cameraPan
@@ -314,6 +391,7 @@ struct CameraRigCouplingState: Equatable {
     }
 
     mutating func snapToPreset(_ preset: CameraSnapPreset, avatarYaw: Float) {
+        clearSitOverride(for: .snapToPreset(preset))
         hasFocusTarget = false
         freeOffset = .zero
         if preset.decouplesAvatar {
@@ -331,6 +409,7 @@ struct CameraRigCouplingState: Equatable {
     }
 
     mutating func snapToCustomAngle(_ angle: CameraSnapAngle, avatarYaw: Float) {
+        clearSitOverride(for: .snapToCustomAngle(angle))
         hasFocusTarget = false
         freeOffset = .zero
         if angle.decouplesAvatar {
@@ -365,6 +444,7 @@ struct CameraRigCouplingState: Equatable {
     /// setter); right/up basis matches handleTouchDrag's pan.
     mutating func pan(deltaRight: Float, deltaUp: Float) {
         guard deltaRight.isFinite, deltaUp.isFinite else { return }
+        clearSitOverride(for: .panDrag)
         if mode != .cameraPan {
             mode = .cameraPan
             freeOffset = .zero
@@ -386,11 +466,20 @@ struct CameraRigCouplingState: Equatable {
         hasFocusTarget = other.hasFocusTarget
         freeOffset = other.freeOffset
         lockedYawOffset = other.lockedYawOffset
+        sitOverride = other.sitOverride
     }
 
     /// Raw persisted-pose restore (applyBookmark analogue).
     mutating func restoreRawPose(mode: CameraRigMode, yaw: Float,
                                  pitch: Float, distance: Float) {
+        let bookmarkMode: CameraBookmarkMode
+        switch mode {
+        case .follow: bookmarkMode = .orbit
+        case .mouselook: bookmarkMode = .mouselook
+        case .freeOrbit: bookmarkMode = .focus
+        case .cameraPan: bookmarkMode = .freePan
+        }
+        clearSitOverride(for: .applyBookmark(bookmarkMode))
         _mode = mode
         self.yaw = yaw
         self.pitch = pitch
@@ -404,6 +493,7 @@ struct CameraRigCouplingState: Equatable {
     }
 
     mutating func resetToDefault(avatarYaw: Float? = nil) {
+        clearSitOverride(for: .enterMovementFollow)
         mode = .follow
         hasFocusTarget = false
         freeOffset = .zero

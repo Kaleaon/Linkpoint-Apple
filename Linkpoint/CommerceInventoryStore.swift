@@ -353,6 +353,7 @@ final class CommerceInventoryStore {
 
     // Session action callbacks (wired by SessionBridge)
     @ObservationIgnored var onRequestBalanceRefresh: (() -> Void)?
+    @ObservationIgnored var onGroupNameResolved: ((UUID, String) -> Void)?
     @ObservationIgnored var onRequestObjectPayPrice: ((UUID) -> PaymentPayPriceOutcome)?
     @ObservationIgnored var onRequestObjectPayPriceAsync: ((UUID) async -> PaymentPayPriceOutcome)?
     @ObservationIgnored var onPayResident: ((UUID, Int, String) -> Void)?
@@ -725,6 +726,7 @@ final class CommerceInventoryStore {
         if !latestTransactionRecords.isEmpty {
             rebuildPaymentNoticesFromLedger()
         }
+        onGroupNameResolved?(groupId, name)
     }
 
     func submitConfirmedPayment(

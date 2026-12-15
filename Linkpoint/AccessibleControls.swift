@@ -1230,11 +1230,7 @@ struct AccessibleHoldOrToggleAction: Equatable {
                 announcement: announcement, priority: .assertive
             ))
         }
-    }
-#endif
 
-#if canImport(SwiftUI)
-    extension View {
         /// Indeterminate loading status: one combined element
         /// carrying the loading description, spoken politely when
         /// it appears — the trunk's LinkpointLoadingState semantics
@@ -1570,6 +1566,7 @@ struct AccessibleHoldOrToggleAction: Equatable {
             }
         }
     }
+
 #endif
 
 #if canImport(SwiftUI)
@@ -3003,6 +3000,173 @@ struct AccessibleHoldOrToggleAction: Equatable {
             modifier(LinkpointLiveRegionModifier(
                 announcement: announcement, priority: .assertive
             ))
+        }
+
+        /// Semantic section or panel heading (WCAG 2.2 SC 1.3.1, 2.4.6, 4.1.2).
+        /// Non-UIKit twin of the UIKit-section helper above: SwiftPM-included
+        /// files (FocusRingPolicy) call it on macOS, where the UIKit section
+        /// is compiled out. Always pairs `.accessibilityAddTraits(.isHeader)`
+        /// with `.accessibilityHeading(level)`.
+        func linkpointHeading(_ level: AccessibilityHeadingLevel = .h2) -> some View {
+            self
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityHeading(level)
+        }
+
+        /// Indeterminate loading status (non-UIKit twin for macOS / SwiftPM builds).
+        func linkpointLoadingStatus(_ description: String) -> some View {
+            self
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(description)
+                .accessibilityValue("Loading")
+                .accessibilityAddTraits(.updatesFrequently)
+                .linkpointPoliteStatus(description)
+        }
+    }
+
+    /// Compact indeterminate loading row (non-UIKit twin for macOS / SwiftPM builds).
+    struct AccessibleLoadingRow: View {
+        let message: String
+        let font: LinkpointTextStyle
+
+        init(_ message: String, font: LinkpointTextStyle = .body) {
+            self.message = message
+            self.font = font
+        }
+
+        var body: some View {
+            HStack(spacing: 8) {
+                ProgressView()
+                    .accessibilityHidden(true)
+                Text(message)
+                    .linkpointFont(font)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .linkpointLoadingStatus(message)
+        }
+    }
+
+    /// Centered indeterminate loading state (non-UIKit twin for macOS / SwiftPM builds).
+    struct AccessibleLoadingStateView: View {
+        let message: String
+        let font: LinkpointTextStyle
+        let controlSize: ControlSize
+        let spacing: CGFloat
+
+        init(
+            _ message: String,
+            font: LinkpointTextStyle = .subheadline,
+            controlSize: ControlSize = .regular,
+            spacing: CGFloat = 10
+        ) {
+            self.message = message
+            self.font = font
+            self.controlSize = controlSize
+            self.spacing = spacing
+        }
+
+        var body: some View {
+            VStack(spacing: spacing) {
+                ProgressView()
+                    .controlSize(controlSize)
+                    .accessibilityHidden(true)
+                Text(message)
+                    .linkpointFont(font)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            .linkpointLoadingStatus(message)
+        }
+    }
+
+    /// Accessible determinate progress bar (non-UIKit twin for macOS / SwiftPM builds).
+    struct AccessibleDeterminateProgressView: View {
+        let label: String
+        let value: Double
+        let total: Double
+        let valueText: String?
+        let announce: Bool
+        let announcementStepPercent: Int
+        @State private var lastAnnouncedBucket: Int?
+        @State private var activeAnnouncement: String?
+
+        init(
+            label: String,
+            value: Double,
+            total: Double = 1.0,
+            valueText: String? = nil,
+            announce: Bool = false,
+            announcementStepPercent: Int = 25
+        ) {
+            self.label = label
+            self.value = value
+            self.total = total
+            self.valueText = valueText
+            self.announce = announce
+            self.announcementStepPercent = announcementStepPercent
+        }
+
+        private var safeTotal: Double {
+            total.isFinite && total > 0 ? total : 1.0
+        }
+
+        private var clampedValue: Double {
+            guard value.isFinite else { return 0.0 }
+            return min(max(value, 0.0), safeTotal)
+        }
+
+        private var accessibilityValueText: String {
+            if let valueText {
+                let trimmed = valueText.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty {
+                    return trimmed
+                }
+            }
+            return AccessibleControlsDefaults.formatDeterminateProgressPercent(
+                value: clampedValue,
+                total: safeTotal
+            )
+        }
+
+        private func updateAnnouncementIfNeeded() {
+            guard announce else { return }
+            let resolution = AccessibleControlsDefaults.resolveProgressAnnouncement(
+                label: label,
+                value: clampedValue,
+                total: safeTotal,
+                stepPercent: announcementStepPercent,
+                valueDescription: valueText,
+                lastAnnouncedBucket: lastAnnouncedBucket
+            )
+            lastAnnouncedBucket = resolution.nextBucket
+            if let next = resolution.announcement {
+                activeAnnouncement = next
+            }
+        }
+
+        @ViewBuilder
+        var body: some View {
+            let progressBar = ProgressView(value: clampedValue, total: safeTotal)
+                .accessibilityLabel(label)
+                .accessibilityValue(accessibilityValueText)
+                .accessibilityAddTraits(.updatesFrequently)
+
+            if announce {
+                progressBar
+                    .onAppear {
+                        updateAnnouncementIfNeeded()
+                    }
+                    .onChange(of: clampedValue) { _, _ in
+                        updateAnnouncementIfNeeded()
+                    }
+                    .onChange(of: safeTotal) { _, _ in
+                        updateAnnouncementIfNeeded()
+                    }
+                    .linkpointPoliteStatus(activeAnnouncement)
+            } else {
+                progressBar
+            }
         }
     }
 #endif
