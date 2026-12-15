@@ -87,6 +87,20 @@ typedef NS_ENUM(NSInteger, LPFilamentSamplerMode) {
     LPFilamentSamplerModeClampLinear = 1,
 };
 
+typedef NS_ENUM(NSInteger, LPFilamentSsaoQuality) {
+    LPFilamentSsaoQualityOff = 0,
+    LPFilamentSsaoQualityLow = 1,
+    LPFilamentSsaoQualityMedium = 2,
+    LPFilamentSsaoQualityHigh = 3,
+};
+
+typedef NS_ENUM(NSInteger, LPFilamentAntiAliasingMode) {
+    LPFilamentAntiAliasingModeNone = 0,
+    LPFilamentAntiAliasingModeFXAA = 1,
+    LPFilamentAntiAliasingModeTAA = 2,
+    LPFilamentAntiAliasingModeMSAA4x = 3,
+};
+
 // MARK: - Filament Metal Engine Bridge
 
 @interface LPFilamentMetalBridge : NSObject
@@ -151,6 +165,9 @@ typedef NS_ENUM(NSInteger, LPFilamentSamplerMode) {
                        antiAliasingMode:(uint8_t)antiAliasingMode
                              ssrEnabled:(BOOL)ssrEnabled
                                  onView:(LPFilamentView *)view;
+- (void)setAmbientOcclusionQuality:(LPFilamentSsaoQuality)quality onView:(LPFilamentView *)view;
+- (void)setScreenSpaceReflectionsEnabled:(BOOL)enabled onView:(LPFilamentView *)view;
+- (void)setAntiAliasingMode:(LPFilamentAntiAliasingMode)mode onView:(LPFilamentView *)view;
 
 // MARK: Camera
 

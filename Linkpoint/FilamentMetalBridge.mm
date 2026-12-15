@@ -597,6 +597,85 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
     view.native->setScreenSpaceReflectionsOptions(ssr);
 }
 
+- (void)setAmbientOcclusionQuality:(LPFilamentSsaoQuality)quality onView:(LPFilamentView *)view {
+    if (!_engine || _destroyed || !view.native) {
+        return;
+    }
+    AmbientOcclusionOptions opts;
+    switch (quality) {
+        case LPFilamentSsaoQualityOff:
+            opts.enabled = false;
+            break;
+        case LPFilamentSsaoQualityLow:
+            opts.enabled = true;
+            opts.quality = QualityLevel::LOW;
+            opts.lowPassFilter = QualityLevel::LOW;
+            opts.upsampling = QualityLevel::LOW;
+            opts.resolution = 0.5f;
+            break;
+        case LPFilamentSsaoQualityMedium:
+            opts.enabled = true;
+            opts.quality = QualityLevel::MEDIUM;
+            opts.lowPassFilter = QualityLevel::MEDIUM;
+            opts.upsampling = QualityLevel::LOW;
+            opts.resolution = 0.5f;
+            break;
+        case LPFilamentSsaoQualityHigh:
+            opts.enabled = true;
+            opts.quality = QualityLevel::HIGH;
+            opts.lowPassFilter = QualityLevel::HIGH;
+            opts.upsampling = QualityLevel::HIGH;
+            opts.resolution = 1.0f;
+            break;
+    }
+    view.native->setAmbientOcclusionOptions(opts);
+}
+
+- (void)setScreenSpaceReflectionsEnabled:(BOOL)enabled onView:(LPFilamentView *)view {
+    if (!_engine || _destroyed || !view.native) {
+        return;
+    }
+    ScreenSpaceReflectionsOptions opts;
+    opts.enabled = (enabled == YES);
+    view.native->setScreenSpaceReflectionsOptions(opts);
+}
+
+- (void)setAntiAliasingMode:(LPFilamentAntiAliasingMode)mode onView:(LPFilamentView *)view {
+    if (!_engine || _destroyed || !view.native) {
+        return;
+    }
+    TemporalAntiAliasingOptions taa;
+    MultiSampleAntiAliasingOptions msaa;
+    switch (mode) {
+        case LPFilamentAntiAliasingModeNone:
+            view.native->setAntiAliasing(AntiAliasing::NONE);
+            taa.enabled = false;
+            msaa.enabled = false;
+            msaa.sampleCount = 1;
+            break;
+        case LPFilamentAntiAliasingModeFXAA:
+            view.native->setAntiAliasing(AntiAliasing::FXAA);
+            taa.enabled = false;
+            msaa.enabled = false;
+            msaa.sampleCount = 1;
+            break;
+        case LPFilamentAntiAliasingModeTAA:
+            view.native->setAntiAliasing(AntiAliasing::NONE);
+            taa.enabled = true;
+            msaa.enabled = false;
+            msaa.sampleCount = 1;
+            break;
+        case LPFilamentAntiAliasingModeMSAA4x:
+            view.native->setAntiAliasing(AntiAliasing::NONE);
+            taa.enabled = false;
+            msaa.enabled = true;
+            msaa.sampleCount = 4;
+            break;
+    }
+    view.native->setTemporalAntiAliasingOptions(taa);
+    view.native->setMultiSampleAntiAliasingOptions(msaa);
+}
+
 // MARK: Camera
 
 - (nullable LPFilamentCamera *)createCameraForEntity:(LPFilamentEntity *)entity {

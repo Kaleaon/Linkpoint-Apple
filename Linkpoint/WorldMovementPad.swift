@@ -115,185 +115,182 @@ struct WorldPadButton: View {
     }
 }
 
-#if canImport(UIKit)
+// MARK: - DPad column (touch translation of Android's DPad)
 
-    // MARK: - DPad column (touch translation of Android's DPad)
+/// The DPad column (Android `world_dpad`): Forward on top,
+/// Turn Left / Turn Right in the middle row, Back at the bottom.
+/// Pressed state flows to the bridge (the cycle-346 dispatch
+/// loop's `movementPressedButtons` feed); tap steps flow to the
+/// bridge's `movementTapStep` (350 ms, 0.28 rad turn orbit —
+/// the `MovementDispatchLoop.tapStep` defaults).
+struct WorldDPadColumn: View {
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
 
-    /// The DPad column (Android `world_dpad`): Forward on top,
-    /// Turn Left / Turn Right in the middle row, Back at the bottom.
-    /// Pressed state flows to the bridge (the cycle-346 dispatch
-    /// loop's `movementPressedButtons` feed); tap steps flow to the
-    /// bridge's `movementTapStep` (350 ms, 0.28 rad turn orbit —
-    /// the `MovementDispatchLoop.tapStep` defaults).
-    struct WorldDPadColumn: View {
-        @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @State private var pressed = MovementPressedButtons.none
 
-        @State private var pressed = MovementPressedButtons.none
-
-        var body: some View {
-            VStack(spacing: 4) {
+    var body: some View {
+        VStack(spacing: 4) {
+            WorldPadButton(
+                label: "Forward",
+                systemImage: "chevron.up",
+                accessibilityId: "world_move_forward",
+                onPressedChanged: { setPressed(forward: $0) },
+                onTapStep: { renderingSettingsStore.movementTapStep(.forward, direction: 1) }
+            )
+            HStack(spacing: 4) {
                 WorldPadButton(
-                    label: "Forward",
-                    systemImage: "chevron.up",
-                    accessibilityId: "world_move_forward",
-                    onPressedChanged: { setPressed(forward: $0) },
-                    onTapStep: { renderingSettingsStore.movementTapStep(.forward, direction: 1) }
+                    label: "Turn Left",
+                    systemImage: "chevron.left",
+                    accessibilityId: "world_turn_left",
+                    onPressedChanged: { setPressed(turnLeft: $0) },
+                    onTapStep: { renderingSettingsStore.movementTapStep(.turn, direction: 1) }
                 )
-                HStack(spacing: 4) {
-                    WorldPadButton(
-                        label: "Turn Left",
-                        systemImage: "chevron.left",
-                        accessibilityId: "world_turn_left",
-                        onPressedChanged: { setPressed(turnLeft: $0) },
-                        onTapStep: { renderingSettingsStore.movementTapStep(.turn, direction: 1) }
-                    )
-                    Button {
-                        let next = !renderingSettingsStore.quickPrefsAlwaysRun
-                        renderingSettingsStore.setQuickPrefsAlwaysRun(next)
-                        LinkpointAccessibilityAnnouncer.announcePolite(next ? "Run on" : "Run off")
-                    } label: {
-                        Image(systemName: renderingSettingsStore.quickPrefsAlwaysRun ? "figure.run" : "figure.walk")
-                            .linkpointFont(.title3)
-                            .frame(width: 48, height: 48)
+                Button {
+                    let next = !renderingSettingsStore.quickPrefsAlwaysRun
+                    renderingSettingsStore.setQuickPrefsAlwaysRun(next)
+                    LinkpointAccessibilityAnnouncer.announcePolite(next ? "Run on" : "Run off")
+                } label: {
+                    Image(systemName: renderingSettingsStore.quickPrefsAlwaysRun ? "figure.run" : "figure.walk")
+                        .linkpointFont(.title3)
+                        .frame(width: 48, height: 48)
+                }
+                .buttonStyle(.bordered)
+                .tint(renderingSettingsStore.quickPrefsAlwaysRun ? .accentColor : nil)
+                .accessibilityLabel("Run")
+                .accessibilityValue(renderingSettingsStore.quickPrefsAlwaysRun ? "On" : "Off")
+                .accessibilityHint("Double-tap to toggle running speed.")
+                .accessibilityAddTraits(renderingSettingsStore.quickPrefsAlwaysRun ? .isSelected : [])
+                .accessibilityIdentifier("world_run_toggle")
+                WorldPadButton(
+                    label: "Turn Right",
+                    systemImage: "chevron.right",
+                    accessibilityId: "world_turn_right",
+                    onPressedChanged: { setPressed(turnRight: $0) },
+                    onTapStep: { renderingSettingsStore.movementTapStep(.turn, direction: -1) }
+                )
+            }
+            HStack(spacing: 4) {
+                WorldPadButton(
+                    label: "Strafe Left",
+                    systemImage: "arrow.left.to.line",
+                    accessibilityId: "world_strafe_left",
+                    onPressedChanged: { setPressed(strafeLeft: $0) },
+                    onTapStep: { renderingSettingsStore.movementTapStep(.strafe, direction: 1) }
+                )
+                WorldPadButton(
+                    label: "Back",
+                    systemImage: "chevron.down",
+                    accessibilityId: "world_move_back",
+                    onPressedChanged: { setPressed(backward: $0) },
+                    onTapStep: { renderingSettingsStore.movementTapStep(.forward, direction: -1) }
+                )
+                WorldPadButton(
+                    label: "Strafe Right",
+                    systemImage: "arrow.right.to.line",
+                    accessibilityId: "world_strafe_right",
+                    onPressedChanged: { setPressed(strafeRight: $0) },
+                    onTapStep: { renderingSettingsStore.movementTapStep(.strafe, direction: -1) }
+                )
+            }
+        }
+        .accessibilityIdentifier("world_dpad")
+        .onChange(of: pressed) { _, newPressed in
+            renderingSettingsStore.noteMovementPadPressed(newPressed)
+        }
+    }
+
+    private func setPressed(
+        forward: Bool? = nil,
+        backward: Bool? = nil,
+        turnLeft: Bool? = nil,
+        turnRight: Bool? = nil,
+        strafeLeft: Bool? = nil,
+        strafeRight: Bool? = nil
+    ) {
+        if let forward { pressed.forward = forward }
+        if let backward { pressed.backward = backward }
+        if let turnLeft { pressed.turnLeft = turnLeft }
+        if let turnRight { pressed.turnRight = turnRight }
+        if let strafeLeft { pressed.strafeLeft = strafeLeft }
+        if let strafeRight { pressed.strafeRight = strafeRight }
+    }
+}
+
+// MARK: - The pad (W6)
+
+/// The W6 movement pad: BottomStart, 12 pt padding, JOYSTICK
+/// style mounts the 136 pt virtual touch joystick, otherwise
+/// the DPad column. The corner toggle swaps styles and resets
+/// the joystick to NEUTRAL on EVERY change (D347-9 — the
+/// §10.5 stale-stick fix, enforced in
+/// `SessionBridge.setMovementControlStyle`). The pad dims to
+/// 0.45 while hardware input is active (Android `padAlpha`).
+/// The host places this view BottomStart; the future world
+/// view owns that placement and the chat-bar clearance.
+struct WorldMovementPad: View {
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+
+    /// Bottom clearance: 70 pt while the chat bar is visible,
+    /// 16 pt when hidden (Android `hudBottomClearance`).
+    var bottomClearance: CGFloat = WorldDrawerGeometry.bottomClearanceWithChatBar
+    /// Hardware input active (keyboard / gamepad): the pad dims.
+    /// The world view reads `worldInputController.axes.
+    /// hardwareActive` and passes it in.
+    var hardwareInputActive: Bool = false
+    /// Joystick horizontal mode (Android
+    /// `joystickHorizontalMode`, staged-338 store). TURN default.
+    var joystickHorizontalMode: JoystickHorizontalMode = .turn
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            if renderingSettingsStore.movementControlStyle == .joystick {
+                VirtualTouchJoystick(
+                    horizontalMode: joystickHorizontalMode,
+                    onStateChanged: { renderingSettingsStore.setMovementJoystick($0) },
+                    onStep: { channel, direction in
+                        renderingSettingsStore.movementTapStep(channel, direction: direction)
+                    },
+                    onSwitchToDPad: {
+                        renderingSettingsStore.setMovementControlStyle(.dpad)
                     }
-                    .buttonStyle(.bordered)
-                    .tint(renderingSettingsStore.quickPrefsAlwaysRun ? .accentColor : nil)
-                    .accessibilityLabel("Run")
-                    .accessibilityValue(renderingSettingsStore.quickPrefsAlwaysRun ? "On" : "Off")
-                    .accessibilityHint("Double-tap to toggle running speed.")
-                    .accessibilityAddTraits(renderingSettingsStore.quickPrefsAlwaysRun ? .isSelected : [])
-                    .accessibilityIdentifier("world_run_toggle")
-                    WorldPadButton(
-                        label: "Turn Right",
-                        systemImage: "chevron.right",
-                        accessibilityId: "world_turn_right",
-                        onPressedChanged: { setPressed(turnRight: $0) },
-                        onTapStep: { renderingSettingsStore.movementTapStep(.turn, direction: -1) }
-                    )
-                }
-                HStack(spacing: 4) {
-                    WorldPadButton(
-                        label: "Strafe Left",
-                        systemImage: "arrow.left.to.line",
-                        accessibilityId: "world_strafe_left",
-                        onPressedChanged: { setPressed(strafeLeft: $0) },
-                        onTapStep: { renderingSettingsStore.movementTapStep(.strafe, direction: 1) }
-                    )
-                    WorldPadButton(
-                        label: "Back",
-                        systemImage: "chevron.down",
-                        accessibilityId: "world_move_back",
-                        onPressedChanged: { setPressed(backward: $0) },
-                        onTapStep: { renderingSettingsStore.movementTapStep(.forward, direction: -1) }
-                    )
-                    WorldPadButton(
-                        label: "Strafe Right",
-                        systemImage: "arrow.right.to.line",
-                        accessibilityId: "world_strafe_right",
-                        onPressedChanged: { setPressed(strafeRight: $0) },
-                        onTapStep: { renderingSettingsStore.movementTapStep(.strafe, direction: -1) }
-                    )
-                }
-            }
-            .accessibilityIdentifier("world_dpad")
-            .onChange(of: pressed) { _, newPressed in
-                renderingSettingsStore.noteMovementPadPressed(newPressed)
-            }
-        }
-
-        private func setPressed(
-            forward: Bool? = nil,
-            backward: Bool? = nil,
-            turnLeft: Bool? = nil,
-            turnRight: Bool? = nil,
-            strafeLeft: Bool? = nil,
-            strafeRight: Bool? = nil
-        ) {
-            if let forward { pressed.forward = forward }
-            if let backward { pressed.backward = backward }
-            if let turnLeft { pressed.turnLeft = turnLeft }
-            if let turnRight { pressed.turnRight = turnRight }
-            if let strafeLeft { pressed.strafeLeft = strafeLeft }
-            if let strafeRight { pressed.strafeRight = strafeRight }
-        }
-    }
-
-    // MARK: - The pad (W6)
-
-    /// The W6 movement pad: BottomStart, 12 pt padding, JOYSTICK
-    /// style mounts the 136 pt virtual touch joystick, otherwise
-    /// the DPad column. The corner toggle swaps styles and resets
-    /// the joystick to NEUTRAL on EVERY change (D347-9 — the
-    /// §10.5 stale-stick fix, enforced in
-    /// `SessionBridge.setMovementControlStyle`). The pad dims to
-    /// 0.45 while hardware input is active (Android `padAlpha`).
-    /// The host places this view BottomStart; the future world
-    /// view owns that placement and the chat-bar clearance.
-    struct WorldMovementPad: View {
-        @Environment(\.linkpointTheme) private var theme
-        @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
-
-        /// Bottom clearance: 70 pt while the chat bar is visible,
-        /// 16 pt when hidden (Android `hudBottomClearance`).
-        var bottomClearance: CGFloat = WorldDrawerGeometry.bottomClearanceWithChatBar
-        /// Hardware input active (keyboard / gamepad): the pad dims.
-        /// The world view reads `worldInputController.axes.
-        /// hardwareActive` and passes it in.
-        var hardwareInputActive: Bool = false
-        /// Joystick horizontal mode (Android
-        /// `joystickHorizontalMode`, staged-338 store). TURN default.
-        var joystickHorizontalMode: JoystickHorizontalMode = .turn
-
-        var body: some View {
-            ZStack(alignment: .topTrailing) {
-                if renderingSettingsStore.movementControlStyle == .joystick {
-                    VirtualTouchJoystick(
-                        horizontalMode: joystickHorizontalMode,
-                        onStateChanged: { renderingSettingsStore.setMovementJoystick($0) },
-                        onStep: { channel, direction in
-                            renderingSettingsStore.movementTapStep(channel, direction: direction)
-                        },
-                        onSwitchToDPad: {
-                            renderingSettingsStore.setMovementControlStyle(.dpad)
-                        }
-                    )
-                    // Epoch bump recreates the joystick (fresh knob,
-                    // centred) — the visible half of the §10.5 fix:
-                    // a style change from QuickPrefs recentres the
-                    // pad even though this view did not initiate it.
-                    // The disappearing view emits `.neutral` itself.
-                    .id(renderingSettingsStore.movementJoystickResetEpoch)
-                } else {
-                    WorldDPadColumn()
-                }
-                // Corner toggle: Gamepad icon while on the D-Pad
-                // (switch to touch joystick), D-Pad icon while on
-                // the joystick (switch to D-Pad).
-                ThemedHudIconButton(
-                    systemImage: renderingSettingsStore.movementControlStyle == .joystick
-                        ? WorldHudSymbols.switchToDPad : WorldHudSymbols.switchToJoystick,
-                    accessibilityLabel: renderingSettingsStore.movementControlStyle == .joystick
-                        ? "Switch to D-Pad" : "Switch to Touch Joystick",
-                    accessibilityId: "world_movement_style_toggle",
-                    iconSize: 18,
-                    onTap: toggleStyle
                 )
+                // Epoch bump recreates the joystick (fresh knob,
+                // centred) — the visible half of the §10.5 fix:
+                // a style change from QuickPrefs recentres the
+                // pad even though this view did not initiate it.
+                // The disappearing view emits `.neutral` itself.
+                .id(renderingSettingsStore.movementJoystickResetEpoch)
+            } else {
+                WorldDPadColumn()
             }
-            .padding(12)
-            .padding(.bottom, bottomClearance - 12)
-            .tint(theme.scheme.primary.color)
-            .opacity(hardwareInputActive ? 0.45 : 1)
+            // Corner toggle: Gamepad icon while on the D-Pad
+            // (switch to touch joystick), D-Pad icon while on
+            // the joystick (switch to D-Pad).
+            ThemedHudIconButton(
+                systemImage: renderingSettingsStore.movementControlStyle == .joystick
+                    ? WorldHudSymbols.switchToDPad : WorldHudSymbols.switchToJoystick,
+                accessibilityLabel: renderingSettingsStore.movementControlStyle == .joystick
+                    ? "Switch to D-Pad" : "Switch to Touch Joystick",
+                accessibilityId: "world_movement_style_toggle",
+                iconSize: 18,
+                onTap: toggleStyle
+            )
         }
-
-        /// Swap styles. The bridge call is the choke point: it
-        /// persists the style, resets the joystick state to
-        /// NEUTRAL (controller fold + dispatch feed), and bumps
-        /// the reset epoch — on EVERY change, whichever screen
-        /// asked. A same-style call is a no-op (D347-10).
-        private func toggleStyle() {
-            let next: MovementControlStyle =
-                renderingSettingsStore.movementControlStyle == .joystick ? .dpad : .joystick
-            renderingSettingsStore.setMovementControlStyle(next)
-        }
+        .padding(12)
+        .padding(.bottom, bottomClearance - 12)
+        .tint(theme.scheme.primary.color)
+        .opacity(hardwareInputActive ? 0.45 : 1)
     }
-#endif
+
+    /// Swap styles. The bridge call is the choke point: it
+    /// persists the style, resets the joystick state to
+    /// NEUTRAL (controller fold + dispatch feed), and bumps
+    /// the reset epoch — on EVERY change, whichever screen
+    /// asked. A same-style call is a no-op (D347-10).
+    private func toggleStyle() {
+        let next: MovementControlStyle =
+            renderingSettingsStore.movementControlStyle == .joystick ? .dpad : .joystick
+        renderingSettingsStore.setMovementControlStyle(next)
+    }
+}

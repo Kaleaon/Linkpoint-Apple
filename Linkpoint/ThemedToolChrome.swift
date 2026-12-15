@@ -99,17 +99,30 @@ struct ChromeCornerRadii: Equatable {
     }
 }
 
-/// Type-erased `Shape` so chrome can pick Rectangle /
-/// RoundedRectangle / UnevenRoundedRectangle / Capsule at runtime.
-struct AnyChromeShape: Shape {
-    private let pathBuilder: (CGRect) -> Path
+/// Type-erased `InsettableShape` so chrome can pick Rectangle /
+/// RoundedRectangle / UnevenRoundedRectangle / Capsule at runtime
+/// and pass the shape into inset focus rings (`strokeBorder`).
+struct AnyChromeShape: InsettableShape {
+    private let pathBuilder: (CGRect, CGFloat) -> Path
+    private var insetAmount: CGFloat = 0
 
-    init<S: Shape>(_ shape: S) {
-        pathBuilder = shape.path(in:)
+    init<S: InsettableShape>(_ shape: S) {
+        pathBuilder = { rect, inset in
+            shape.inset(by: inset).path(in: rect)
+        }
+    }
+
+    private init(pathBuilder: @escaping (CGRect, CGFloat) -> Path, insetAmount: CGFloat) {
+        self.pathBuilder = pathBuilder
+        self.insetAmount = insetAmount
     }
 
     func path(in rect: CGRect) -> Path {
-        pathBuilder(rect)
+        pathBuilder(rect, insetAmount)
+    }
+
+    func inset(by amount: CGFloat) -> AnyChromeShape {
+        AnyChromeShape(pathBuilder: pathBuilder, insetAmount: insetAmount + amount)
     }
 }
 
@@ -642,6 +655,8 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.linkpointTextScale) private var textScale
     @State private var measuredWidth: CGFloat = 0
+    @FocusState private var isHeaderFocused: Bool
+    @AccessibilityFocusState private var isHeaderAccessibilityFocused: Bool
 
     private var pack: LayoutPack { theme.layout }
     private var scheme: LinkpointScheme { theme.scheme }
@@ -708,6 +723,9 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
             radius: ThemedToolChromeGeometry.panelIsElevated(navChrome: pack.navChrome) ? 8 : 0,
             x: 0, y: 4
         )
+        .onAppear {
+            isHeaderAccessibilityFocused = true
+        }
     }
 
     // MARK: Header pieces
@@ -735,7 +753,7 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
                             .frame(minWidth: ReflowOverflowPolicy.minTouchTarget,
                                    minHeight: ReflowOverflowPolicy.minTouchTarget)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(LinkpointFocusableButtonStyle())
                     .disabled(!action.isEnabled)
                     .accessibilityIdentifier(action.identifier)
                 }
@@ -784,13 +802,21 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
     }
 
     private func titleText(_ text: String, style: LinkpointTextStyle, weight: Font.Weight = .regular, tracking: CGFloat = 0) -> some View {
-        Text(text)
+        let headerFocused = FocusRingPolicy.resolvedHeaderFocus(
+            keyboardFocused: isHeaderFocused,
+            accessibilityFocused: isHeaderAccessibilityFocused
+        )
+        return Text(text)
             .linkpointFont(style)
             .fontWeight(weight)
             .tracking(tracking)
             .foregroundStyle(header.foreground.color)
             .lineLimit(ReflowOverflowPolicy.titleLineLimit)
-            .accessibilityAddTraits(.isHeader)
+            .focusable()
+            .focusEffectDisabled()
+            .focused($isHeaderFocused)
+            .accessibilityFocused($isHeaderAccessibilityFocused)
+            .linkpointFocusableHeader(isFocused: headerFocused)
     }
 
     private func subtitleText(_ text: String, style: LinkpointTextStyle = .caption, color: Color? = nil, uppercase: Bool = false) -> some View {
@@ -1294,11 +1320,16 @@ struct ThemedHudChip: View {
     var accessibilityId: String
     var onTap: () -> Void
 
+    @Environment(\.linkpointTheme) private var theme
     @State private var tapCount = 0
 
     private var isActive: Bool { selected ?? active }
 
     var body: some View {
+        let shape = ThemedToolChromeGeometry.hudChipCornerRadii(
+            navChrome: theme.layout.navChrome,
+            pack: theme.layout
+        ).shape()
         Button {
             tapCount += 1
             onTap()
@@ -1311,7 +1342,7 @@ struct ThemedHudChip: View {
                 badgePlan: badgePlan
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LinkpointFocusableButtonStyle(shape: shape))
         .accessibilityIdentifier(accessibilityId)
         .accessibilityValue(badgePlan?.accessibilityValue ?? "")
         .accessibilityAddTraits(selected == nil ? [] : (isActive ? [.isSelected] : []))
@@ -1377,7 +1408,7 @@ struct ThemedHudIconButton: View {
                 }
                 .clipShape(shape)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LinkpointFocusableButtonStyle(shape: shape))
         .accessibilityLabel(accessibilityLabel)
         .accessibilityIdentifier(accessibilityId)
         .accessibilityAddTraits(selected == nil ? [] : (isActive ? [.isSelected] : []))

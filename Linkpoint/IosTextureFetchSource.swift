@@ -1,14 +1,9 @@
-// Linkpoint for iOS — Concrete iOS TextureFetchSource (J2K decode) & Filament Metal Uploader.
+// Linkpoint for iOS — Concrete iOS TextureFetchSource (ImageIO J2K decode).
 //
 // Implements `TextureFetchSource` (`SharedTextureStreamer.swift:L79-L107`) using
 // native iOS ImageIO / CoreGraphics (`CGImageSourceCreateWithData`), which
 // natively decodes Second Life JPEG 2000 (`.j2k` / `.jp2`) codestreams into
 // RGBA8 `PooledTextureData` without third-party wrappers.
-//
-// `FilamentTextureUploader` drains `SharedTextureStreamer.readyForGpuQueue` on
-// the Metal render thread using Filament 1.81's level-0 + `generateMipmaps`
-// 2D upload path and 9-arg per-face cubemap upload path (`zoffset = face, depth = 1`),
-// updating `GpuTextureStore` accounting and destroying evicted GPU textures.
 
 import CoreGraphics
 import Foundation
