@@ -1,11 +1,11 @@
 import Foundation
+import simd
+import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
     @testable import Linkpoint
 #endif
-import simd
-import XCTest
 
 final class PolicyWiringIntegrationTests: XCTestCase {
     func testFilamentWorldPipelineSkipsBlacklistedObjectsAndDescendants() {

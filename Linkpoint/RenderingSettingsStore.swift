@@ -49,6 +49,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     func clearTemporaryDerenderedAssets() -> Bool {
         assetBlacklistStore.clearTemporary()
     }
+
     /// Latest live scene diagnostics snapshot published by the Filament Metal viewport
     /// (`FilamentMetalRenderEngine` / `FilamentMetalHostView`) via `SceneDiagnostics.buildSnapshot`.
     private(set) var sceneDiagnostics: SceneDiagnosticsSnapshot?
