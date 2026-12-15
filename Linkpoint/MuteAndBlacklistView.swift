@@ -17,6 +17,7 @@ struct MuteAndBlacklistView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     @State private var selectedTab: MuteAndBlacklistTab = .muted
     @State private var searchQuery = ""
@@ -145,7 +146,7 @@ struct MuteAndBlacklistView: View {
                     pendingUnmuteEntry = nil
                 }
             } message: { entry in
-                Text("Remove \"\(entry.displayName)\" from your server mute list?")
+                Text(AppLocalization.string("mutelist.remove_confirm", locale: locale, placeholders: ["name": entry.displayName]))
             }
             .alert("Clear Temporary Derenders?", isPresented: $showingClearTemporaryConfirm) {
                 Button("Clear Temporary", role: .destructive) {
@@ -198,7 +199,7 @@ struct MuteAndBlacklistView: View {
                 .disabled(socialChatStore.muteListLoading || !socialChatStore.muteCapabilities.muteListSync)
             }
         } header: {
-            Text("Server Mute List (\(filteredMutes.count))")
+            Text(AppLocalization.string("mutelist.server_list_count", locale: locale, placeholders: ["count": "\(filteredMutes.count)"]))
                 .accessibilityAddTraits(.isHeader)
         }
 
@@ -268,7 +269,7 @@ struct MuteAndBlacklistView: View {
                 .accessibilityIdentifier("blacklist_clear_temporary_button")
             }
         } header: {
-            Text("Local Asset Blacklist (\(filteredBlacklist.count))")
+            Text(AppLocalization.string("mutelist.local_blacklist_count", locale: locale, placeholders: ["count": "\(filteredBlacklist.count)"]))
                 .accessibilityAddTraits(.isHeader)
         } footer: {
             Text(L10n.Shell.AssetBlacklist.sessionDerendersFooter.key)

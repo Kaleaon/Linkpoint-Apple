@@ -797,13 +797,13 @@ private struct PendingOfferBodyView: View {
                     .lineLimit(3)
             }
         case .lure(_, _, let fromName, let text):
-            Text("\(fromName.isEmpty ? "—" : fromName): teleport offer\(text.isEmpty ? "" : " — \(text)")")
+            Text(AppLocalization.string("offers.teleport_offer_from", locale: locale, placeholders: ["name": fromName.isEmpty ? "—" : fromName, "suffix": text.isEmpty ? "" : " — \(text)"]))
                 .linkpointFont(.body)
         case .teleportRequest(_, _, let fromName, let text):
-            Text("\(fromName.isEmpty ? "—" : fromName): teleport request\(text.isEmpty ? "" : " — \(text)")")
+            Text(AppLocalization.string("offers.teleport_request_from", locale: locale, placeholders: ["name": fromName.isEmpty ? "—" : fromName, "suffix": text.isEmpty ? "" : " — \(text)"]))
                 .linkpointFont(.body)
         case .friend(_, _, let fromName, let text):
-            Text("\(fromName.isEmpty ? "—" : fromName): friend request\(text.isEmpty ? "" : " — \(text)")")
+            Text(AppLocalization.string("offers.friend_request_from", locale: locale, placeholders: ["name": fromName.isEmpty ? "—" : fromName, "suffix": text.isEmpty ? "" : " — \(text)"]))
                 .linkpointFont(.body)
         }
     }

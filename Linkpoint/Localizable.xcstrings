@@ -12683,6 +12683,52 @@
         }
       }
     },
+    "mutelist.local_blacklist_count": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local Asset Blacklist ({count})"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste noire locale des assets ({count})"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ローカルアセットブラックリスト（{count}）"
+          }
+        }
+      }
+    },
+    "mutelist.remove_confirm": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove \"{name}\" from your server mute list?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retirer « {name} » de votre liste de sourdine serveur ?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「{name}」をサーバーミュートリストから削除しますか？"
+          }
+        }
+      }
+    },
     "mutelist.search_blocked": {
       "localizations": {
         "en": {
@@ -12723,6 +12769,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "名前またはUUIDでブロック中の対象を検索…"
+          }
+        }
+      }
+    },
+    "mutelist.server_list_count": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server Mute List ({count})"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste de sourdine serveur ({count})"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サーバーミュートリスト（{count}）"
           }
         }
       }
@@ -13348,6 +13417,29 @@
         }
       }
     },
+    "offers.friend_request_from": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name}: friend request{suffix}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name} : demande d'ami{suffix}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name}：フレンドリクエスト{suffix}"
+          }
+        }
+      }
+    },
     "offers.from_sender": {
       "extractionState": "manual",
       "localizations": {
@@ -13390,6 +13482,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "{name} からの招待"
+          }
+        }
+      }
+    },
+    "offers.teleport_offer_from": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name}: teleport offer{suffix}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name} : offre de téléportation{suffix}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name}：テレポートのオファー{suffix}"
+          }
+        }
+      }
+    },
+    "offers.teleport_request_from": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name}: teleport request{suffix}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name} : demande de téléportation{suffix}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name}：テレポートのリクエスト{suffix}"
           }
         }
       }
@@ -14892,6 +15030,29 @@
         }
       }
     },
+    "parcel.no_entries_in_list": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No entries in {tab} list."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune entrée dans la liste {tab}."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{tab} リストに項目がありません。"
+          }
+        }
+      }
+    },
     "parcel.parcel_capacity": {
       "localizations": {
         "en": {
@@ -15841,7 +16002,53 @@
         }
       }
     },
-      "profile.first_life": {
+      "profile.born_on": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Born {date}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Né(e) le {date}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "誕生：{date}"
+          }
+        }
+      }
+    },
+    "profile.distance_away": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· {distance} m away"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· à {distance} m"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· {distance} m 先"
+          }
+        }
+      }
+    },
+    "profile.first_life": {
         "localizations": {
           "en": {
             "stringUnit": {
@@ -57201,6 +57408,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "写真に保存中…"
+          }
+        }
+      }
+    },
+    "snapshot.sl_j2k_dimensions": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SL J2K: {width}×{height}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SL J2K : {width}×{height}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SL J2K：{width}×{height}"
           }
         }
       }

@@ -24,6 +24,7 @@ struct ResidentProfileSheet: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     let initialTarget: ResidentProfileTarget
 
@@ -227,7 +228,7 @@ struct ResidentProfileSheet: View {
                     statusLine
 
                     if let bornOn = profile.bornOn, !bornOn.isEmpty {
-                        Text("Born \(bornOn)")
+                        Text(AppLocalization.string("profile.born_on", locale: locale, placeholders: ["date": bornOn]))
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -263,7 +264,7 @@ struct ResidentProfileSheet: View {
                     .fontWeight(.semibold)
                     .foregroundStyle(Color.red)
             } else if let distance = matchingNearby?.distanceMetres ?? profile.distanceMeters {
-                Text("· \(Int(distance.rounded())) m away")
+                Text(AppLocalization.string("profile.distance_away", locale: locale, placeholders: ["distance": "\(Int(distance.rounded()))"]))
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }

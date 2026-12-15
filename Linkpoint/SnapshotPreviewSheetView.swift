@@ -477,7 +477,7 @@
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 8)
-                    Text("SL J2K: \(state.uploadDimensions.width)×\(state.uploadDimensions.height)")
+                    Text(AppLocalization.string("snapshot.sl_j2k_dimensions", locale: locale, placeholders: ["width": "\(state.uploadDimensions.width)", "height": "\(state.uploadDimensions.height)"]))
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }

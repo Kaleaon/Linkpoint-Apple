@@ -722,7 +722,7 @@ private struct ParcelAccessListSheetView: View {
 
                 Section {
                     if activeEntries.isEmpty {
-                        Text("No entries in \(selectedTab.rawValue.lowercased()) list.")
+                        Text(AppLocalization.string("parcel.no_entries_in_list", locale: locale, placeholders: ["tab": selectedTab.rawValue.lowercased()]))
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                     } else {
