@@ -112,6 +112,9 @@ enum InventoryGiveDenial: Equatable {
     case inTrash
 }
 
+/// Compatibility alias retained for `CommerceInventoryStore` and tests.
+typealias InventoryGiveDenyReason = InventoryGiveDenial
+
 /// The Give decision the sheet renders and the base verb enforces.
 enum InventoryGiveDecision: Equatable {
     case allowed(requiresNoCopyConfirm: Bool, removesLocalCopyAfterConfirmedSend: Bool)

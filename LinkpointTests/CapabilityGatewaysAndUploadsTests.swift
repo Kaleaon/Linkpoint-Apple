@@ -472,16 +472,16 @@ final class CapabilityGatewaysAndUploadsTests: XCTestCase {
             dataLoader: { _ in (Data(xml.utf8), 200) }
         )
 
-        store.openResidentProfile(id: avatarId, fallbackName: "Alice Resident")
-        XCTAssertEqual(store.residentProfileTarget?.loadState, .loading)
+        store.openProfile(id: avatarId, name: "Alice Resident")
+        XCTAssertEqual(store.profileTarget?.loadState, .loading)
 
-        for _ in 0 ..< 20 where store.residentProfileTarget?.loadState == .loading {
-            try? await Task.sleep(nanoseconds: 10_000_000)
+        for _ in 0 ..< 20 where store.profileTarget?.loadState == .loading {
+            try? await Task.sleep(for: .milliseconds(10))
         }
-        XCTAssertEqual(store.residentProfileTarget?.loadState, .loaded)
-        XCTAssertEqual(store.residentProfileTarget?.bio, "Live grid bio")
-        XCTAssertEqual(store.residentProfileTarget?.bornOn, "2021-03-15")
-        XCTAssertEqual(store.residentProfileTarget?.sharedGroups, ["Linkpoint Testers"])
+        XCTAssertEqual(store.profileTarget?.loadState, .loaded)
+        XCTAssertEqual(store.profileTarget?.bio, "Live grid bio")
+        XCTAssertEqual(store.profileTarget?.bornOn, "2021-03-15")
+        XCTAssertEqual(store.profileTarget?.fetchedGroups, ["Linkpoint Testers"])
     }
 
     // MARK: - Live UDP Gateways, Pay Price & Movement Wire State
