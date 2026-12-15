@@ -1,6 +1,6 @@
 {
   "entry": "Linkpoint/LinkpointApp.swift",
-  "max_deferred_files": 91,
+  "max_deferred_files": 92,
   "deferred_files": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -266,6 +266,11 @@
       "owner_wave": "wave-3-rendering",
       "reason_category": "ffi_blocked",
       "dependency": "iOS AVPictureInPictureController world viewport integration"
+    },
+    "Linkpoint/PlanetRenderBudgetPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "reason_category": "ui_wiring_pending",
+      "dependency": "Planet renderer wiring applies device-tier mesh/AA/resolution budgets, CADisplayLink 30 FPS pacing, memory-warning trim drain and Metal pre-flight from this policy (cycle 597)"
     },
     "Linkpoint/PredictivePreloadOffloadPolicy.swift": {
       "owner_wave": "wave-3-rendering",
