@@ -32,7 +32,7 @@ final class HudOverlayLayoutPolicyTests: XCTestCase {
 
     func testPresetsExactAndMatching() {
         XCTAssertEqual(
-            HudOverlayLayoutSettings.default.matchingPreset(), .none
+            HudOverlayLayoutSettings.default.matchingPreset(), HudOverlayPaddingPreset.none
         )
         let comfortable = HudOverlayLayoutSettings(
             globalScale: 1.25, horizontalPadding: 0,
@@ -199,7 +199,7 @@ final class HudOverlayLayoutPolicyTests: XCTestCase {
         let presetPlan = HudOverlayLayoutPolicy.controlsPlan(
             settings: .default, reduceMotion: false
         )
-        XCTAssertEqual(presetPlan.activePreset, .none)
+        XCTAssertEqual(presetPlan.activePreset, HudOverlayPaddingPreset.none)
         XCTAssertFalse(presetPlan.showsCustomBadge)
         XCTAssertFalse(presetPlan.resetEnabled)
         XCTAssertTrue(presetPlan.previewAnimated)

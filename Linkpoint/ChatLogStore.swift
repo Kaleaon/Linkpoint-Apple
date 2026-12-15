@@ -55,6 +55,9 @@ import Foundation
 #if canImport(CoreTransferable)
     import CoreTransferable
 #endif
+#if canImport(UniformTypeIdentifiers)
+    import UniformTypeIdentifiers
+#endif
 
 /// One persisted local-chat, direct-IM, or group-chat transcript line.
 /// Field-for-field the Android `ChatLogRecord`.
@@ -536,6 +539,9 @@ enum ChatLogPreferences {
         }
 
         static var transferRepresentation: some TransferRepresentation {
+            DataRepresentation(exportedContentType: .plainText) { item in
+                Data(item.exportPlainText().utf8)
+            }
             ProxyRepresentation(exporting: { item in
                 item.exportPlainText()
             })
