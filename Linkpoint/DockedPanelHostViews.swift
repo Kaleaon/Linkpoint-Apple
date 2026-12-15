@@ -987,17 +987,17 @@ struct DockedPhotoToolsPanelHost: View {
                 )
             }
             #if canImport(UIKit)
-                .sheet(isPresented: $showingSnapshotSheet) {
-                    SnapshotPreviewSheetView(
-                        capturedImage: $capturedSnapshotImage,
-                        hideHudBeforeCapture: $hideHudBeforeSnapshotCapture,
-                        isConnected: isSessionConnected,
-                        uploadCapabilityURL: commerceInventoryStore.uploadCapabilityUrl,
-                        onRetake: { _ in
-                            captureActiveWindowImage()
-                        }
-                    )
-                }
+            .sheet(isPresented: $showingSnapshotSheet) {
+                SnapshotPreviewSheetView(
+                    capturedImage: $capturedSnapshotImage,
+                    hideHudBeforeCapture: $hideHudBeforeSnapshotCapture,
+                    isConnected: isSessionConnected,
+                    uploadCapabilityURL: commerceInventoryStore.uploadCapabilityUrl,
+                    onRetake: { _ in
+                        captureActiveWindowImage()
+                    }
+                )
+            }
             #endif
         }
     }
