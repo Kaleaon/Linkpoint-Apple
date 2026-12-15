@@ -85,7 +85,7 @@ private struct LinkpointAccessibilityEnvironmentBridge<Content: View>: View {
 struct LinkpointApp: App {
     @State private var bridge = SessionBridge()
     @State private var xrSessionController = XrSessionController(probe: XrRuntimeProbeFactory.makeDefault())
-    @StateObject private var navigationCoordinator = NavigationCoordinator()
+    @State private var navigationCoordinator = NavigationCoordinator()
     /// D261 client-side AO (mirror cycle 339, fork (b)): the
     /// per-account profile store + the live session adapter.
     /// App-level so the sheet, the world view, and the login
@@ -108,9 +108,9 @@ struct LinkpointApp: App {
                     .environment(bridge.cameraDirectorStore)
                     .environment(bridge.commerceInventoryStore)
                     .environment(bridge.renderingSettingsStore)
+                    .environment(navigationCoordinator)
                     .environment(bridge.parcelAudioPlayer)
                     .environmentObject(bridge.launchModals)
-                    .environmentObject(navigationCoordinator)
                     .environmentObject(clientAoStore)
                     .environmentObject(clientAoAdapter)
                     .onAppear {
@@ -639,7 +639,7 @@ struct SessionShellContainer<Content: View>: View {
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
-    @EnvironmentObject private var navigationCoordinator: NavigationCoordinator
+    @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @Environment(\.linkpointTheme) private var theme
     let onOpenGroupTarget: () -> Void
     @ViewBuilder let content: () -> Content
@@ -1174,7 +1174,7 @@ private struct SessionToolSheetDestinationView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
-    @EnvironmentObject private var navigationCoordinator: NavigationCoordinator
+    @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @EnvironmentObject private var clientAoStore: ClientAoStore
     @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
 
@@ -1184,14 +1184,14 @@ private struct SessionToolSheetDestinationView: View {
             MacroConsoleView()
         case .textMode:
             TextModeView()
-                .environmentObject(navigationCoordinator)
+                .environment(navigationCoordinator)
         case .gestures:
             GesturesView()
         case .quickPrefs:
             QuickPrefsView()
         case .minimap:
             MapTabView()
-                .environmentObject(navigationCoordinator)
+                .environment(navigationCoordinator)
         case .camera:
             CameraView()
         case .director:
@@ -1356,7 +1356,7 @@ struct SessionShellHost: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
-    @EnvironmentObject private var navigationCoordinator: NavigationCoordinator
+    @Environment(NavigationCoordinator.self) private var navigationCoordinator
 
     @State private var selectedTab: DesignPackTab = .chat
     @State private var presentedSheet: SessionPresentedSheet?
