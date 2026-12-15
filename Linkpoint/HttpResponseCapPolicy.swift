@@ -302,6 +302,37 @@ enum HttpResponseCapPolicy {
         }
     }
 
+    /// Declared length for the upfront check. URLSession's
+    /// expectedContentLength is -1 for URLProtocol-supplied
+    /// responses even when a Content-Length header is present
+    /// (the Appetize declared-length timeouts: the check saw
+    /// -1, passed, and the stalled body hung), so fall back
+    /// to the header for identity-encoded responses. Encoded
+    /// bodies keep -1: a compressed declared length is not
+    /// the decoded length the cap governs, and streaming
+    /// enforcement still applies to them.
+    static func declaredLength(
+        expectedContentLength: Int64,
+        contentLengthHeader: String?,
+        contentEncodingHeader: String?
+    ) -> Int64 {
+        if expectedContentLength >= 0 {
+            return expectedContentLength
+        }
+        let encoding = contentEncodingHeader?
+            .trimmingCharacters(in: .whitespaces).lowercased()
+        guard encoding == nil || encoding == "identity" else {
+            return -1
+        }
+        guard let header = contentLengthHeader?
+            .trimmingCharacters(in: .whitespaces),
+            let parsed = Int64(header), parsed >= 0
+        else {
+            return -1
+        }
+        return parsed
+    }
+
     /// Initial buffer capacity: never pre-allocate an
     /// untrusted declared length (Android readBoundedBytes).
     static func initialCapacity(declaredLength: Int64, limit: Int) -> Int {
@@ -667,8 +698,16 @@ private final class BoundedDataDelegate: NSObject, URLSessionDataDelegate, @unch
                 status: status,
                 maxResponseBytes: maxResponseBytes
             )
+            let httpResponse = response as? HTTPURLResponse
+            let declaredLength = HttpResponseCapPolicy.declaredLength(
+                expectedContentLength: response.expectedContentLength,
+                contentLengthHeader: httpResponse?
+                    .value(forHTTPHeaderField: "Content-Length"),
+                contentEncodingHeader: httpResponse?
+                    .value(forHTTPHeaderField: "Content-Encoding")
+            )
             try HttpResponseCapPolicy.checkDeclaredLength(
-                response.expectedContentLength,
+                declaredLength,
                 limit: effectiveLimit
             )
             lock.lock()
@@ -677,7 +716,7 @@ private final class BoundedDataDelegate: NSObject, URLSessionDataDelegate, @unch
             total = 0
             buffer = Data(
                 capacity: HttpResponseCapPolicy.initialCapacity(
-                    declaredLength: response.expectedContentLength,
+                    declaredLength: declaredLength,
                     limit: effectiveLimit
                 )
             )
