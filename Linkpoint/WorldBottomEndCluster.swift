@@ -167,6 +167,53 @@ struct WorldBottomEndState: Equatable {
     }
 }
 
+// MARK: - Hover slider draft sync (pure, testable)
+
+/// Synchronizes the hover-height slider draft with `state.localHoverHeight`
+/// so minus/plus/reset taps and external state updates move the slider thumb
+/// immediately without interrupting an active drag.
+struct WorldHoverDraftSync: Equatable {
+    var draft: Double = 0
+    var isEditing: Bool = false
+
+    static func clamped(_ meters: Float) -> Float {
+        min(max(meters, WorldCameraConstants.hoverMinMeters), WorldCameraConstants.hoverMaxMeters)
+    }
+
+    static func snapped(_ draft: Double) -> Float {
+        var value = clamped(Float(draft))
+        if abs(value) < WorldCameraConstants.hoverSnapMeters {
+            value = 0
+        }
+        return value
+    }
+
+    mutating func syncFromState(_ localHoverHeight: Float) {
+        guard !isEditing else { return }
+        draft = Double(Self.clamped(localHoverHeight))
+    }
+
+    mutating func applyStep(delta: Float, from localHoverHeight: Float) -> Float {
+        let next = Self.clamped(localHoverHeight + delta)
+        isEditing = false
+        draft = Double(next)
+        return next
+    }
+
+    mutating func applyReset() -> Float {
+        isEditing = false
+        draft = 0
+        return 0
+    }
+
+    mutating func commitDrag() -> Float {
+        isEditing = false
+        let snappedValue = Self.snapped(draft)
+        draft = Double(snappedValue)
+        return snappedValue
+    }
+}
+
 // MARK: - Actions (host callbacks — the renderer verbs live here)
 
 /// Everything the cluster asks the world view / renderer to do.
@@ -214,12 +261,14 @@ struct WorldBottomEndActions {
 /// the host places it BottomEnd with the chat-bar clearance.
 struct WorldBottomEndCluster: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
     @Binding var state: WorldBottomEndState
     var actions: WorldBottomEndActions = WorldBottomEndActions()
 
-    /// Hover slider draft (the staged-344 pattern): the slider
-    /// binds to the draft and commits on edit end.
-    @State private var hoverDraft: Double = 0
+    /// Hover slider draft + active drag state (the staged-344 pattern):
+    /// the slider binds to the draft, commits on edit end, and stays in sync
+    /// with stepper/reset taps and external `state.localHoverHeight` changes.
+    @State private var hoverDraftSync = WorldHoverDraftSync()
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
@@ -243,27 +292,24 @@ struct WorldBottomEndCluster: View {
 
     private var hudScaleRow: some View {
         HStack(spacing: 6) {
-            Button(action: { actions.onHudScaleBy(-WorldCameraConstants.hudScaleStep) }, label: {
-                Image(systemName: "minus")
-            })
-            .buttonStyle(.bordered)
-            .frame(minWidth: 48, minHeight: 48)
-            .accessibilityLabel("Decrease HUD scale")
-            .accessibilityIdentifier("world_hud_scale_down")
-            Button(action: { actions.onHudScaleBy(WorldCameraConstants.hudScaleStep) }, label: {
-                Image(systemName: "plus")
-            })
-            .buttonStyle(.bordered)
-            .frame(minWidth: 48, minHeight: 48)
-            .accessibilityLabel("Increase HUD scale")
-            .accessibilityIdentifier("world_hud_scale_up")
-            Button(action: actions.onResetHudLayout) {
-                Image(systemName: "crop")
-            }
-            .buttonStyle(.bordered)
-            .frame(minWidth: 48, minHeight: 48)
-            .accessibilityLabel("Reset HUD scale and position")
-            .accessibilityIdentifier("world_hud_reset_layout")
+            ThemedHudIconButton(
+                systemImage: "minus",
+                accessibilityLabel: "Decrease HUD scale",
+                accessibilityId: "world_hud_scale_down",
+                onTap: { actions.onHudScaleBy(-WorldCameraConstants.hudScaleStep) }
+            )
+            ThemedHudIconButton(
+                systemImage: "plus",
+                accessibilityLabel: "Increase HUD scale",
+                accessibilityId: "world_hud_scale_up",
+                onTap: { actions.onHudScaleBy(WorldCameraConstants.hudScaleStep) }
+            )
+            ThemedHudIconButton(
+                systemImage: "crop",
+                accessibilityLabel: "Reset HUD scale and position",
+                accessibilityId: "world_hud_reset_layout",
+                onTap: actions.onResetHudLayout
+            )
         }
     }
 
@@ -272,28 +318,26 @@ struct WorldBottomEndCluster: View {
     private var camExpandedArea: some View {
         VStack(alignment: .trailing, spacing: 6) {
             HStack(spacing: 6) {
-                Button(action: { state.toggleHoverPopover() }, label: {
-                    Text(state.hoverChipLabel)
-                })
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .tint(state.hoverChipSelected ? .accentColor : nil)
+                ThemedHudChip(
+                    label: state.hoverChipLabel,
+                    active: state.hoverChipSelected,
+                    selected: state.hoverChipSelected,
+                    accessibilityId: "world_hover_chip",
+                    onTap: { state.toggleHoverPopover() }
+                )
                 .frame(minHeight: 48)
-                .accessibilityIdentifier("world_hover_chip")
-                Button(action: { actions.onZoomBy(WorldCameraConstants.zoomStepMeters) }, label: {
-                    Image(systemName: "magnifyingglass")
-                })
-                .buttonStyle(.bordered)
-                .frame(minWidth: 48, minHeight: 48)
-                .accessibilityLabel("Zoom out")
-                .accessibilityIdentifier("world_zoom_out")
-                Button(action: { actions.onZoomBy(-WorldCameraConstants.zoomStepMeters) }, label: {
-                    Image(systemName: "magnifyingglass.circle")
-                })
-                .buttonStyle(.bordered)
-                .frame(minWidth: 48, minHeight: 48)
-                .accessibilityLabel("Zoom in")
-                .accessibilityIdentifier("world_zoom_in")
+                ThemedHudIconButton(
+                    systemImage: WorldHudSymbols.zoomOut,
+                    accessibilityLabel: "Zoom out",
+                    accessibilityId: "world_zoom_out",
+                    onTap: { actions.onZoomBy(WorldCameraConstants.zoomStepMeters) }
+                )
+                ThemedHudIconButton(
+                    systemImage: WorldHudSymbols.zoomIn,
+                    accessibilityLabel: "Zoom in",
+                    accessibilityId: "world_zoom_in",
+                    onTap: { actions.onZoomBy(-WorldCameraConstants.zoomStepMeters) }
+                )
             }
             if state.hoverPopoverShown {
                 hoverPopover
@@ -302,86 +346,115 @@ struct WorldBottomEndCluster: View {
     }
 
     private var hoverPopover: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let pack = theme.layout
+        let scheme = theme.scheme
+        let radii = ThemedToolChromeGeometry.panelCornerRadii(navChrome: pack.navChrome, pack: pack)
+        let shape = radii.shape()
+        let fill = ThemedToolChromeGeometry.panelContainerFill(navChrome: pack.navChrome, scheme: scheme)
+        let border = ThemedToolChromeGeometry.panelBorder(
+            navChrome: pack.navChrome,
+            accent: scheme.primary,
+            scheme: scheme
+        ) ?? ChromeBorder(width: max(pack.borderWidth, 1), rgb: scheme.outlineVariant, alpha: 0.75)
+        let foreground = ColorContrast.ensureMinContrast(fg: scheme.onSurface, bg: fill.rgb).color
+        return VStack(alignment: .leading, spacing: 6) {
             HStack {
                 #if canImport(UIKit)
                     Text(String(format: "Hover Height · %+.2f m", state.localHoverHeight))
                         .linkpointFont(.headline)
+                        .foregroundStyle(foreground)
                         .linkpointHeading(.h2)
                 #else
                     Text(String(format: "Hover Height · %+.2f m", state.localHoverHeight))
                         .linkpointFont(.headline)
+                        .foregroundStyle(foreground)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityHeading(.h2)
                 #endif
                 Spacer()
-                Button(action: { state.closeHoverPopover() }, label: {
-                    Image(systemName: "xmark")
-                })
-                .buttonStyle(.bordered)
-                .frame(minWidth: 48, minHeight: 48)
-                .accessibilityLabel("Close hover height")
-                .accessibilityIdentifier("world_hover_close")
+                ThemedHudIconButton(
+                    systemImage: "xmark",
+                    accessibilityLabel: "Close hover height",
+                    accessibilityId: "world_hover_close",
+                    onTap: { state.closeHoverPopover() }
+                )
             }
             AccessibleLabeledSlider(
                 label: "Hover Height",
                 value: Binding(
-                    get: { hoverDraft },
-                    set: { hoverDraft = $0 }
+                    get: { hoverDraftSync.draft },
+                    set: { hoverDraftSync.draft = $0 }
                 ),
                 range: Double(WorldCameraConstants.hoverMinMeters) ... Double(WorldCameraConstants.hoverMaxMeters),
                 accessibilityIdentifier: "world_hover_slider",
                 onEditingChanged: { editing in
+                    hoverDraftSync.isEditing = editing
                     if !editing {
                         commitHoverDraft()
                     }
                 },
                 formatValue: { AccessibleControlsDefaults.formatSignedMeters($0) }
             )
-            .onAppear { hoverDraft = Double(state.localHoverHeight) }
+            .onAppear { hoverDraftSync.syncFromState(state.localHoverHeight) }
+            .onChange(of: state.localHoverHeight) { _, newValue in
+                hoverDraftSync.syncFromState(newValue)
+            }
             HStack {
-                Button(action: {
-                    actions.onSetHoverHeight(state.localHoverHeight - WorldCameraConstants.hoverStepMeters, true)
-                }, label: {
-                    Image(systemName: "minus")
-                })
-                .buttonStyle(.bordered)
-                .frame(minWidth: 48, minHeight: 48)
-                .accessibilityLabel("Decrease hover height")
-                .accessibilityIdentifier("world_hover_minus")
+                ThemedHudIconButton(
+                    systemImage: "minus",
+                    accessibilityLabel: "Decrease hover height",
+                    accessibilityId: "world_hover_minus",
+                    onTap: {
+                        let next = hoverDraftSync.applyStep(
+                            delta: -WorldCameraConstants.hoverStepMeters,
+                            from: state.localHoverHeight
+                        )
+                        state.localHoverHeight = next
+                        actions.onSetHoverHeight(next, true)
+                    }
+                )
                 Spacer()
-                Button(action: {
-                    actions.onSetHoverHeight(0, true)
-                }, label: {
-                    Text(L10n.Shell.Common.reset.key)
-                })
-                .buttonStyle(.bordered)
+                ThemedHudChip(
+                    label: L10n.Shell.Common.reset.localized(in: locale),
+                    accessibilityId: "world_hover_reset",
+                    onTap: {
+                        let next = hoverDraftSync.applyReset()
+                        state.localHoverHeight = next
+                        actions.onSetHoverHeight(next, true)
+                    }
+                )
                 .frame(minHeight: 48)
-                .accessibilityIdentifier("world_hover_reset")
                 Spacer()
-                Button(action: {
-                    actions.onSetHoverHeight(state.localHoverHeight + WorldCameraConstants.hoverStepMeters, true)
-                }, label: {
-                    Image(systemName: "plus")
-                })
-                .buttonStyle(.bordered)
-                .frame(minWidth: 48, minHeight: 48)
-                .accessibilityLabel("Increase hover height")
-                .accessibilityIdentifier("world_hover_plus")
+                ThemedHudIconButton(
+                    systemImage: "plus",
+                    accessibilityLabel: "Increase hover height",
+                    accessibilityId: "world_hover_plus",
+                    onTap: {
+                        let next = hoverDraftSync.applyStep(
+                            delta: WorldCameraConstants.hoverStepMeters,
+                            from: state.localHoverHeight
+                        )
+                        state.localHoverHeight = next
+                        actions.onSetHoverHeight(next, true)
+                    }
+                )
             }
         }
+        .foregroundStyle(foreground)
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .frame(minWidth: 240, maxWidth: 300)
-        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .background(shape.fill(fill.color))
+        .overlay(shape.stroke(border.color, lineWidth: border.width))
+        .clipShape(shape)
         .accessibilityIdentifier("world_hover_popover")
     }
 
     /// Commit the slider draft: snap |v| < 0.015 to 0
     /// (Android slider + staged-344 T6), then set.
     private func commitHoverDraft() {
-        var snapped = Float(hoverDraft)
-        if abs(snapped) < WorldCameraConstants.hoverSnapMeters { snapped = 0 }
+        let snapped = hoverDraftSync.commitDrag()
+        state.localHoverHeight = snapped
         actions.onSetHoverHeight(snapped, false)
     }
 
@@ -410,22 +483,23 @@ struct WorldBottomEndCluster: View {
 
     private var bottomRow: some View {
         HStack(spacing: 6) {
-            Button(action: { state.toggleCam() }, label: {
-                Label(L10n.Shell.World.cam.key, systemImage: "video.fill")
-            })
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .tint(state.camChipSelected ? .accentColor : nil)
+            ThemedHudChip(
+                label: L10n.Shell.World.cam.localized(in: locale),
+                systemImage: WorldHudSymbols.camera,
+                active: state.camChipSelected,
+                selected: state.camChipSelected,
+                accessibilityId: "world_cam_controls_toggle",
+                onTap: { state.toggleCam() }
+            )
             .frame(minHeight: 48)
-            .accessibilityIdentifier("world_cam_controls_toggle")
-            Button(action: { actions.onToggleFly(!state.isFlying) }, label: {
-                Text(L10n.Shell.World.fly.key)
-            })
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .tint(state.isFlying ? .accentColor : nil)
+            ThemedHudChip(
+                label: L10n.Shell.World.fly.localized(in: locale),
+                active: state.isFlying,
+                selected: state.isFlying,
+                accessibilityId: "world_fly_chip",
+                onTap: { actions.onToggleFly(!state.isFlying) }
+            )
             .frame(minHeight: 48)
-            .accessibilityIdentifier("world_fly_chip")
             if state.hudChipVisible {
                 hudChip
             }
@@ -443,12 +517,13 @@ struct WorldBottomEndCluster: View {
                 Text(L10n.Shell.Common.none.key)
             })
         } label: {
-            Text("HUD")
-                .frame(minHeight: 48)
+            ThemedHudChipLabel(
+                label: "HUD",
+                active: state.displayedHudId != nil,
+                minHeight: 48
+            )
         }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
-        .tint(state.displayedHudId != nil ? .accentColor : nil)
+        .buttonStyle(.plain)
         .accessibilityIdentifier("world_hud_button")
     }
 }

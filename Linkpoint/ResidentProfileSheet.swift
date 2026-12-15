@@ -14,6 +14,7 @@ import SwiftUI
 struct ResidentProfileSheet: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(VoiceStore.self) private var voiceStore
     @Environment(\.dismiss) private var dismiss
 
     let target: ResidentProfileTarget
@@ -49,7 +50,11 @@ struct ResidentProfileSheet: View {
             return "Your account"
         }
         if let friend = matchingFriend {
-            return friend.online ? "Friend · Online" : "Friend · Offline"
+            let online = target.isOnlineOverride ?? friend.online
+            return online ? "Friend · Online" : "Friend · Offline"
+        }
+        if let online = target.isOnlineOverride {
+            return online ? "Online" : "Offline"
         }
         return "Not on friends list"
     }
@@ -68,9 +73,23 @@ struct ResidentProfileSheet: View {
     }
 
     private var bioLoadState: ResidentProfileLoadState {
-        lifecycleStore.hasLiveSession
+        if target.loadState != .pendingBaseVerb {
+            return target.loadState
+        }
+        return lifecycleStore.hasLiveSession
             ? .pendingBaseVerb
             : .unavailable("Not connected to Second Life.")
+    }
+
+    private var displayedGroupNames: [String] {
+        var names = sharedGroups.map { $0.name.isEmpty ? $0.id.uuidString : $0.name }
+        var seen = Set(names.map { $0.lowercased() })
+        for groupName in target.fetchedGroups where !groupName.isEmpty {
+            if seen.insert(groupName.lowercased()).inserted {
+                names.append(groupName)
+            }
+        }
+        return names
     }
 
     private var sharedGroups: [GroupMembership] {
@@ -130,6 +149,9 @@ struct ResidentProfileSheet: View {
                     .padding(.vertical, 4)
 
                     LabeledContent("Friend status", value: friendStatusText)
+                    if let bornOn = target.bornOn, !bornOn.isEmpty {
+                        LabeledContent("Born On", value: bornOn)
+                    }
                     LabeledContent("Distance", value: distanceText)
                 }
 
@@ -148,6 +170,20 @@ struct ResidentProfileSheet: View {
                         .buttonStyle(.borderedProminent)
                         .accessibilityLabel("Message \(resolvedName)")
                         .accessibilityIdentifier("resident_profile_message_button")
+
+                        Button {
+                            let id = target.id
+                            let name = resolvedName
+                            socialChatStore.dismissProfile()
+                            dismiss()
+                            voiceStore.callResident(agentId: id, residentName: name)
+                        } label: {
+                            Label("Call \(resolvedName)", systemImage: "phone.fill")
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(voiceStore.voiceConnecting || !voiceStore.voiceAvailability.permitsJoin)
+                        .accessibilityIdentifier("resident_profile_call_button")
 
                         #if canImport(UIKit)
                             ResidentSocialActionsSection(
@@ -173,40 +209,51 @@ struct ResidentProfileSheet: View {
                     .accessibilityIdentifier("profile_copy_uuid_button")
                 }
 
-                Section(isSelf ? "Groups (\(sharedGroups.count))" : "Shared Groups (\(sharedGroups.count))") {
-                    if sharedGroups.isEmpty {
+                Section(isSelf ? "Groups (\(displayedGroupNames.count))" : "Shared Groups (\(displayedGroupNames.count))") {
+                    if displayedGroupNames.isEmpty {
                         Text(isSelf
                             ? "No group memberships loaded yet."
                             : "No shared group activity observed in this session.")
                             .foregroundStyle(.secondary)
                     } else {
-                        ForEach(sharedGroups) { group in
-                            Text(group.name.isEmpty ? group.id.uuidString : group.name)
+                        ForEach(displayedGroupNames, id: \.self) { groupName in
+                            Text(groupName)
                         }
                     }
                 }
 
                 Section("Grid Profile Bio") {
                     VStack(alignment: .leading, spacing: 4) {
-                        switch bioLoadState {
-                        case .pendingBaseVerb:
-                            Text("Unavailable")
-                                .fontWeight(.semibold)
-                                .foregroundStyle(.secondary)
-                            Text("Grid profile bio fields (Born, About, Partner, First Life) are not fetched on iOS yet.")
+                        if let bio = target.bio, !bio.isEmpty {
+                            Text(bio)
                                 .linkpointFont(.subheadline)
-                                .foregroundStyle(.secondary)
-                        case .loaded:
-                            Text("No bio set on this resident's profile.")
-                                .linkpointFont(.subheadline)
-                                .foregroundStyle(.secondary)
-                        case .unavailable(let reason):
-                            Text("Unavailable")
-                                .fontWeight(.semibold)
-                                .foregroundStyle(.secondary)
-                            Text(reason)
-                                .linkpointFont(.subheadline)
-                                .foregroundStyle(.secondary)
+                        } else {
+                            switch bioLoadState {
+                            case .loading:
+                                #if canImport(UIKit)
+                                    AccessibleLoadingRow("Loading resident profile…", font: .footnote)
+                                #else
+                                    ProgressView("Loading resident profile…")
+                                #endif
+                            case .pendingBaseVerb:
+                                Text("Unavailable")
+                                    .fontWeight(.semibold)
+                                    .foregroundStyle(.secondary)
+                                Text("Grid profile bio fields (Born, About, Partner, First Life) are not fetched on iOS yet.")
+                                    .linkpointFont(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            case .loaded:
+                                Text("No bio set on this resident's profile.")
+                                    .linkpointFont(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            case .unavailable(let reason):
+                                Text("Unavailable")
+                                    .fontWeight(.semibold)
+                                    .foregroundStyle(.secondary)
+                                Text(reason)
+                                    .linkpointFont(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                     }
                     .padding(.vertical, 4)

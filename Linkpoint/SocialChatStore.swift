@@ -95,6 +95,10 @@ final class SocialChatStore {
 
     // Account bindings & chat-log state
     private(set) var hasActiveSession: Bool = false
+    @ObservationIgnored private(set) var capabilities: [String: String] = [:]
+    @ObservationIgnored private(set) var endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly
+    @ObservationIgnored var residentProfileGateway: (any ResidentProfileGateway)?
+    @ObservationIgnored private var residentProfileFetchTask: Task<Void, Never>?
     @ObservationIgnored private var groupSnoozeAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var chatLogAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var lastRecordedChatId: Int64 = Int64.min
@@ -134,7 +138,11 @@ final class SocialChatStore {
         @ObservationIgnored var onDismissScriptDialog: ((ScriptDialog) -> Void)?
     #endif
 
-    init(muteDefaults: UserDefaults = .standard) {
+    init(
+        chatLogStore: ChatLogStore? = ChatLogStore.appStore(),
+        muteDefaults: UserDefaults = .standard
+    ) {
+        self.chatLogStore = chatLogStore
         self.muteStore = ResidentMuteStore(defaults: muteDefaults)
         let storedPresence = PresenceStore.load()
         self.presenceConfig = PresenceConfig(
@@ -409,6 +417,8 @@ final class SocialChatStore {
         friendsList = []
         nearbyResidents = []
         imTarget = nil
+        residentProfileFetchTask?.cancel()
+        residentProfileFetchTask = nil
         profileTarget = nil
         detachedImPartners = []
         nearbyAvatarNames = []
@@ -428,7 +438,7 @@ final class SocialChatStore {
         #endif
     }
 
-    @ObservationIgnored private let chatLogStore = ChatLogStore.appStore()
+    @ObservationIgnored private let chatLogStore: ChatLogStore?
 
     func openGroupChat(groupId: UUID) {
         let groupName = groupMemberships.first(where: { $0.id == groupId })?.name ?? "Group"
@@ -541,15 +551,64 @@ final class SocialChatStore {
         imTargetPartner = nil
     }
 
-    /// Present `ResidentProfileSheet` for the given resident.
+    /// Present `ResidentProfileSheet` for the given resident and kick off
+    /// a live `AgentProfile` / UDP profile fetch when a gateway is wired.
     func openProfile(id: UUID, name: String) {
-        profileTarget = ResidentProfileTarget(id: id, name: name)
+        residentProfileFetchTask?.cancel()
+        residentProfileFetchTask = nil
+
+        guard hasActiveSession else {
+            profileTarget = ResidentProfileTarget(
+                id: id,
+                name: name,
+                loadState: .unavailable("Not connected to Second Life.")
+            )
+            return
+        }
+
+        guard let gateway = residentProfileGateway else {
+            profileTarget = ResidentProfileTarget(
+                id: id,
+                name: name,
+                loadState: .pendingBaseVerb
+            )
+            return
+        }
+
+        profileTarget = ResidentProfileTarget(
+            id: id,
+            name: name,
+            loadState: .loading
+        )
+
+        residentProfileFetchTask = Task { @MainActor [weak self] in
+            let outcome = await gateway.fetchProfile(avatarId: id, hasSession: true)
+            guard let self, !Task.isCancelled, self.profileTarget?.id == id else { return }
+            switch outcome {
+            case .loaded(let payload):
+                self.profileTarget = ResidentProfileTarget(
+                    id: id,
+                    name: name,
+                    bio: payload.bio,
+                    bornOn: payload.bornOn,
+                    fetchedGroups: payload.groups,
+                    isOnlineOverride: payload.isOnline,
+                    loadState: .loaded
+                )
+            case .unavailable(let reason):
+                self.profileTarget = ResidentProfileTarget(
+                    id: id,
+                    name: name,
+                    loadState: .unavailable(reason)
+                )
+            }
+        }
     }
 
     /// Present `ResidentProfileSheet` for the currently signed-in resident.
     func openMyProfile(id: UUID?, name: String?) {
         guard let id else { return }
-        profileTarget = ResidentProfileTarget(
+        openProfile(
             id: id,
             name: (name?.isEmpty == false ? name : nil) ?? "Resident"
         )
@@ -557,6 +616,8 @@ final class SocialChatStore {
 
     /// Dismiss `ResidentProfileSheet`.
     func dismissProfile() {
+        residentProfileFetchTask?.cancel()
+        residentProfileFetchTask = nil
         profileTarget = nil
     }
 
@@ -614,14 +675,14 @@ final class SocialChatStore {
         ChatLogPreferences.setEnabled(enabled)
     }
 
-    func loadChatLogs() -> [ChatLogRecord] {
+    func loadChatLogs() async -> [ChatLogRecord] {
         guard let key = chatLogAccountKey, let store = chatLogStore else { return [] }
-        return store.loadAll(accountKey: key)
+        return await store.loadAllAsync(accountKey: key)
     }
 
-    func clearChatLogs() {
+    func clearChatLogs() async {
         guard let key = chatLogAccountKey, let store = chatLogStore else { return }
-        store.clear(accountKey: key)
+        await store.clearAsync(accountKey: key)
     }
 
     private func recordChatLogEntries(_ records: [ChatLogRecord]) {
@@ -632,7 +693,7 @@ final class SocialChatStore {
             lastRecordedChatId = max(lastRecordedChatId, record.timestampMs)
         }
         if !fresh.isEmpty {
-            store.appendBatch(accountKey: key, records: fresh)
+            store.enqueueAppendBatch(accountKey: key, records: fresh)
         }
     }
 
@@ -817,7 +878,11 @@ final class SocialChatStore {
             guard let handler = onAnswerScriptDialogText else {
                 return .refused("Not connected")
             }
-            return handler(dialog, text)
+            let outcome = handler(dialog, text)
+            if case .sent = outcome {
+                scriptDialogs.removeAll { $0.id == dialog.id }
+            }
+            return outcome
         }
 
         func dismissScriptDialog(_ dialog: ScriptDialog) {
@@ -826,7 +891,15 @@ final class SocialChatStore {
         }
     #endif
 
-    // MARK: - Social Suite Helpers (Typing, Unread, Notification Center)
+    // MARK: - Social Suite Helpers (Capabilities, Typing, Unread, Notification Center)
+
+    func applyCapabilities(_ caps: [String: String]) {
+        capabilities = caps
+    }
+
+    func applyEndpointSecurityPolicy(_ policy: EndpointSecurityPolicy) {
+        endpointSecurityPolicy = policy
+    }
 
     func markGroupRead(groupId: UUID) {
         groupUnreadCounts[groupId] = 0
@@ -874,6 +947,22 @@ final class SocialChatStore {
 
     var notificationBadgeLabel: String? {
         NotificationCenterPolicy.badgeLabel(unread: unreadNotificationCount)
+    }
+
+    /// iOS notification category identifier for inline direct-reply actions (Mirror Cycle 532).
+    func directReplyCategoryIdentifier(for target: ChatDirectReplyTarget) -> String {
+        target.isGroup ? ChatDirectReplyPolicy.categoryGroupChat : ChatDirectReplyPolicy.categoryPrivateIm
+    }
+
+    /// Resolves reconnect action when a user taps a disconnected inline-reply failure notification.
+    func directReplyReconnectDecision(
+        state: ChatDirectReplyConnectionState,
+        reconnect: Bool
+    ) -> ChatDirectReplyReconnectDecision {
+        chatDirectReplyReconnectDecision(
+            state: state,
+            reconnect: reconnect
+        )
     }
 
     var hasCautionNotification: Bool {

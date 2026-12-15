@@ -1,5 +1,8 @@
 import Foundation
 import XCTest
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
 #if canImport(Observation)
     import Observation
 #endif
@@ -673,6 +676,151 @@ final class DiagnosticsAndShellTests: XCTestCase {
             isTestHarness: true, autoUploadEnabled: true,
             endpoint: validEndpoint, authKey: validKey
         ))
+    }
+
+    func testValidatedEndpointURLRejectsPrivateHttpsLiteralsAndReleaseLoopback() {
+        let privateHttpsEndpoints = [
+            "https://192.168.1.1/ingest",
+            "https://169.254.169.254/ingest",
+            "https://10.0.0.1/ingest",
+            "https://172.16.0.1/ingest",
+            "https://100.64.0.1/ingest",
+            "https://[fd00::1]/ingest",
+            "https://[fe80::1]/ingest",
+            "https://[::ffff:192.168.1.1]/ingest",
+            "https://127.0.0.2/ingest",
+        ]
+        for endpoint in privateHttpsEndpoints {
+            XCTAssertNil(
+                DiagnosticsSettings.validatedEndpointURL(from: endpoint),
+                "Expected validatedEndpointURL to reject non-public HTTPS literal: \(endpoint)"
+            )
+            XCTAssertFalse(
+                AutoBugReporter.isValidEndpoint(endpoint),
+                "Expected isValidEndpoint to reject non-public HTTPS literal: \(endpoint)"
+            )
+        }
+
+        // Loopback targets are allowed only when allowLoopback is enabled (DEBUG builds).
+        let loopbackEndpoints = [
+            "http://127.0.0.1:8787/report",
+            "http://localhost:8787/report",
+            "http://[::1]:8787/report",
+            "https://127.0.0.1:8787/report",
+        ]
+        for endpoint in loopbackEndpoints {
+            XCTAssertNotNil(
+                DiagnosticsSettings.validatedEndpointURL(from: endpoint, allowLoopback: true),
+                "Expected loopback endpoint to be accepted when allowLoopback is true: \(endpoint)"
+            )
+            XCTAssertNil(
+                DiagnosticsSettings.validatedEndpointURL(from: endpoint, allowLoopback: false),
+                "Expected loopback endpoint to be rejected when allowLoopback is false: \(endpoint)"
+            )
+        }
+
+        // Public HTTPS collector remains accepted under release-strict validation.
+        XCTAssertNotNil(
+            DiagnosticsSettings.validatedEndpointURL(
+                from: "https://linkpoint-reports.vercel.app/report",
+                allowLoopback: false
+            )
+        )
+    }
+
+    func testUploadRequestScopesBearerAuthToDefaultCollectorOrigin() throws {
+        let defaultEndpoint = "https://collector.example.com/ingest"
+        let authKey = "lp_secret_collector_key"
+        let body = Data("{\"id\":\"r-1\"}".utf8)
+
+        // Exact origin match (including case normalization and explicit default HTTPS port 443) attaches Bearer auth.
+        let matchingURL = try XCTUnwrap(URL(string: "https://COLLECTOR.EXAMPLE.COM:443/v2/ingest"))
+        XCTAssertTrue(
+            DiagnosticsSettings.matchesDefaultCollectorOrigin(matchingURL, defaultEndpoint: defaultEndpoint)
+        )
+        let matchingRequest = DiagnosticsReporter.makeUploadRequest(
+            url: matchingURL,
+            body: body,
+            defaultEndpoint: defaultEndpoint,
+            authKey: authKey
+        )
+        XCTAssertEqual(matchingRequest.value(forHTTPHeaderField: "Authorization"), "Bearer \(authKey)")
+        XCTAssertEqual(matchingRequest.value(forHTTPHeaderField: "Content-Type"), "application/json")
+        XCTAssertEqual(matchingRequest.httpMethod, "POST")
+
+        // Different host, different port, loopback override, or empty defaultEndpoint must omit Authorization.
+        let mismatchedTargets = [
+            "https://attacker.example.com/ingest",
+            "https://collector.example.com:8443/ingest",
+            "http://127.0.0.1:8787/ingest",
+            "http://localhost:8787/ingest",
+        ]
+        for rawTarget in mismatchedTargets {
+            let targetURL = try XCTUnwrap(URL(string: rawTarget))
+            XCTAssertFalse(
+                DiagnosticsSettings.matchesDefaultCollectorOrigin(targetURL, defaultEndpoint: defaultEndpoint),
+                "Expected origin mismatch for \(rawTarget)"
+            )
+            let request = DiagnosticsReporter.makeUploadRequest(
+                url: targetURL,
+                body: body,
+                defaultEndpoint: defaultEndpoint,
+                authKey: authKey
+            )
+            XCTAssertNil(
+                request.value(forHTTPHeaderField: "Authorization"),
+                "Expected Authorization header to be omitted for non-default origin: \(rawTarget)"
+            )
+        }
+
+        // Empty defaultEndpoint must never attach Authorization.
+        XCTAssertFalse(
+            DiagnosticsSettings.matchesDefaultCollectorOrigin(matchingURL, defaultEndpoint: "")
+        )
+        let emptyDefaultRequest = DiagnosticsReporter.makeUploadRequest(
+            url: matchingURL,
+            body: body,
+            defaultEndpoint: "",
+            authKey: authKey
+        )
+        XCTAssertNil(emptyDefaultRequest.value(forHTTPHeaderField: "Authorization"))
+    }
+
+    func testDiagnosticsRedirectBlockingDelegateBlocksRedirects() throws {
+        let delegate = DiagnosticsRedirectBlockingDelegate()
+        let session = URLSession(configuration: .ephemeral, delegate: delegate, delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+
+        let originURL = try XCTUnwrap(URL(string: "https://collector.example.com/ingest"))
+        let redirectURL = try XCTUnwrap(URL(string: "https://attacker.example.com/steal"))
+        var redirectedRequest = URLRequest(url: redirectURL)
+        redirectedRequest.httpMethod = "POST"
+        redirectedRequest.setValue("Bearer lp_secret_collector_key", forHTTPHeaderField: "Authorization")
+
+        let task = session.dataTask(with: originURL)
+        defer { task.cancel() }
+
+        for statusCode in [301, 302, 303, 307, 308] {
+            let response = try XCTUnwrap(HTTPURLResponse(
+                url: originURL,
+                statusCode: statusCode,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Location": redirectURL.absoluteString]
+            ))
+            var resolvedRequest: URLRequest? = redirectedRequest
+            var callbackInvoked = false
+            delegate.urlSession(
+                session,
+                task: task,
+                willPerformHTTPRedirection: response,
+                newRequest: redirectedRequest
+            ) { nextRequest in
+                callbackInvoked = true
+                resolvedRequest = nextRequest
+            }
+            XCTAssertTrue(callbackInvoked, "Expected redirect callback to be invoked for HTTP \(statusCode)")
+            XCTAssertNil(resolvedRequest, "Expected HTTP \(statusCode) redirect to be blocked")
+        }
     }
 
     // MARK: - TeleportSession & AccessibilityRemap
@@ -1576,6 +1724,34 @@ final class DiagnosticsAndShellTests: XCTestCase {
         // VoiceOver polite announcements for ToS toggle changes.
         XCTAssertTrue(LoginGatingPolicy.tosAnnouncement(accepted: true, gridLabel: "Second Life").contains("accepted"))
         XCTAssertTrue(LoginGatingPolicy.tosAnnouncement(accepted: false, gridLabel: "Second Life").contains("disabled"))
+
+        // Invalid custom start URL disables login and returns plain-language guidance.
+        let invalidCustomStartInput = LoginFormValidator.Input(
+            isWorking: false,
+            avatarName: "Ada Resident",
+            password: "secret",
+            tosAccepted: true,
+            customStartMode: true,
+            customStartInput: "not://valid/slurl",
+            selectedDestination: nil
+        )
+        XCTAssertFalse(LoginGatingPolicy.canSubmit(invalidCustomStartInput))
+        let customStartReason = LoginGatingPolicy.disabledReason(for: invalidCustomStartInput)
+        XCTAssertNotNil(customStartReason)
+        XCTAssertTrue(customStartReason?.localizedCaseInsensitiveContains("custom start") == true)
+
+        let validDest = SlurlParser.parse("Ahern/128/128/30")
+        let validCustomStartInput = LoginFormValidator.Input(
+            isWorking: false,
+            avatarName: "Ada Resident",
+            password: "secret",
+            tosAccepted: true,
+            customStartMode: true,
+            customStartInput: "Ahern/128/128/30",
+            selectedDestination: validDest
+        )
+        XCTAssertTrue(LoginGatingPolicy.canSubmit(validCustomStartInput))
+        XCTAssertNil(LoginGatingPolicy.disabledReason(for: validCustomStartInput))
     }
 
     func testManagedWebSheetStateTransitionsAndErrorClearing() {
@@ -2266,12 +2442,152 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertFalse(canAttemptLogin(phase: .connected, hasActiveSession: true))
     }
 
-    func testEffectiveLoginMfaTokenOnlyForNeedsMfaPhase() {
-        XCTAssertEqual(effectiveLoginMfaToken(phase: .needsMfa, mfaToken: "123456"), "123456")
-        XCTAssertEqual(effectiveLoginMfaToken(phase: .idle, mfaToken: "123456"), "")
-        XCTAssertEqual(effectiveLoginMfaToken(phase: .failed, mfaToken: "123456"), "")
+    func testEffectiveLoginMfaTokenSanitizesAndGatesByPhase() {
+        XCTAssertEqual(
+            effectiveLoginMfaToken(phase: .needsMfa, mfaToken: " 12\u{00A0}34-56\u{2014}78 "),
+            "12345678"
+        )
+        XCTAssertEqual(
+            effectiveLoginMfaToken(phase: .idle, mfaToken: "AB12-CD34\u{202F}EF56"),
+            "AB12CD34EF56"
+        )
+        XCTAssertEqual(
+            effectiveLoginMfaToken(phase: .failed, mfaToken: " 987 654 "),
+            "987654"
+        )
+        XCTAssertEqual(
+            effectiveLoginMfaToken(phase: .idle, mfaToken: String(repeating: "x", count: 40)).count,
+            32
+        )
         XCTAssertEqual(effectiveLoginMfaToken(phase: .working, mfaToken: "123456"), "")
         XCTAssertEqual(effectiveLoginMfaToken(phase: .connected, mfaToken: "123456"), "")
+    }
+
+    // MARK: - Shared accessible pan math & hold-or-toggle state machine (WCAG 2.2 SC 2.5.7 / 4.1.2 / 1.1.1)
+
+    func testAccessibleWorldMapPanViewportDirectionsAndClamping() {
+        let start = WorldMapViewport(centerGridX: 1000.5, centerGridY: 1000.5, tileSize: 112)
+
+        let north = AccessibleControlsDefaults.worldMapPanViewport(start, direction: .north)
+        XCTAssertEqual(north.centerGridX, 1000.5, accuracy: 1e-4)
+        XCTAssertEqual(north.centerGridY, 1001.5, accuracy: 1e-4)
+        XCTAssertEqual(north.tileSize, 112, accuracy: 1e-4)
+
+        let south = AccessibleControlsDefaults.worldMapPanViewport(start, direction: .south)
+        XCTAssertEqual(south.centerGridX, 1000.5, accuracy: 1e-4)
+        XCTAssertEqual(south.centerGridY, 999.5, accuracy: 1e-4)
+
+        let east = AccessibleControlsDefaults.worldMapPanViewport(start, direction: .east)
+        XCTAssertEqual(east.centerGridX, 1001.5, accuracy: 1e-4)
+        XCTAssertEqual(east.centerGridY, 1000.5, accuracy: 1e-4)
+
+        let west = AccessibleControlsDefaults.worldMapPanViewport(start, direction: .west)
+        XCTAssertEqual(west.centerGridX, 999.5, accuracy: 1e-4)
+        XCTAssertEqual(west.centerGridY, 1000.5, accuracy: 1e-4)
+
+        // Clamps at grid origin and upper bound.
+        let origin = WorldMapViewport(centerGridX: 0, centerGridY: 0)
+        XCTAssertEqual(AccessibleControlsDefaults.worldMapPanViewport(origin, direction: .west).centerGridX, 0)
+        XCTAssertEqual(AccessibleControlsDefaults.worldMapPanViewport(origin, direction: .south).centerGridY, 0)
+
+        let maxCorner = WorldMapViewport(centerGridX: 65535, centerGridY: 65535)
+        XCTAssertEqual(AccessibleControlsDefaults.worldMapPanViewport(maxCorner, direction: .east).centerGridX, 65535)
+        XCTAssertEqual(AccessibleControlsDefaults.worldMapPanViewport(maxCorner, direction: .north).centerGridY, 65535)
+    }
+
+    func testAccessibleTexturePanOffsetClampingAndZoomReset() {
+        let step = AccessibleControlsDefaults.defaultTexturePanStep
+        let north = AccessibleControlsDefaults.texturePanOffset(zoom: 2.0, currentPan: .zero, direction: .north)
+        XCTAssertEqual(north, CGSize(width: 0, height: step))
+
+        let south = AccessibleControlsDefaults.texturePanOffset(zoom: 2.0, currentPan: .zero, direction: .south)
+        XCTAssertEqual(south, CGSize(width: 0, height: -step))
+
+        let east = AccessibleControlsDefaults.texturePanOffset(zoom: 2.0, currentPan: .zero, direction: .east)
+        XCTAssertEqual(east, CGSize(width: -step, height: 0))
+
+        let west = AccessibleControlsDefaults.texturePanOffset(zoom: 2.0, currentPan: .zero, direction: .west)
+        XCTAssertEqual(west, CGSize(width: step, height: 0))
+
+        // Clamps at TexturePixelConversion's ±360 pt pan boundary.
+        let clampedNorth = AccessibleControlsDefaults.texturePanOffset(
+            zoom: 4.0,
+            currentPan: CGSize(width: 0, height: 340),
+            direction: .north
+        )
+        XCTAssertEqual(clampedNorth, CGSize(width: 0, height: 360))
+
+        // Resets to zero when zoom is <= 1.01.
+        let at1x = AccessibleControlsDefaults.texturePanOffset(
+            zoom: 1.0,
+            currentPan: CGSize(width: 40, height: 40),
+            direction: .east
+        )
+        XCTAssertEqual(at1x, .zero)
+
+        // Descriptive texture preview label (WCAG 2.2 SC 1.1.1 / G94).
+        XCTAssertEqual(
+            AccessibleControlsDefaults.texturePreviewAccessibilityLabel(
+                name: "Brick Wall",
+                width: 512,
+                height: 512,
+                hasAlpha: true,
+                zoom: 2.0
+            ),
+            "Brick Wall texture preview, 512 × 512px · RGBA (alpha), zoom 2.00x"
+        )
+        XCTAssertEqual(
+            AccessibleControlsDefaults.texturePreviewAccessibilityLabel(
+                name: "   ",
+                width: 256,
+                height: 128,
+                hasAlpha: false,
+                zoom: 1.0
+            ),
+            "Texture texture preview, 256 × 128px · RGB opaque, zoom 1.00x"
+        )
+    }
+
+    func testAccessibleHoldOrToggleActionStateTransitions() {
+        var action = AccessibleHoldOrToggleAction()
+        XCTAssertFalse(action.isActive)
+        XCTAssertFalse(action.isLatchedByToggle)
+        XCTAssertFalse(action.isHolding)
+
+        // 1. Touch press-and-hold (>= 220 ms): active on press, inactive on lift.
+        XCTAssertTrue(action.pressBegan(nowMs: 1_000))
+        XCTAssertTrue(action.isActive)
+        XCTAssertTrue(action.isHolding)
+        XCTAssertFalse(action.pressEnded(nowMs: 1_220))
+        XCTAssertFalse(action.isActive)
+        XCTAssertFalse(action.isLatchedByToggle)
+        XCTAssertFalse(action.isHolding)
+
+        // 2. Single quick tap (< 220 ms): latches active on lift; second tap turns off.
+        XCTAssertTrue(action.pressBegan(nowMs: 2_000))
+        XCTAssertTrue(action.pressEnded(nowMs: 2_080))
+        XCTAssertTrue(action.isActive)
+        XCTAssertTrue(action.isLatchedByToggle)
+
+        XCTAssertTrue(action.pressBegan(nowMs: 3_000))
+        XCTAssertFalse(action.pressEnded(nowMs: 3_060))
+        XCTAssertFalse(action.isActive)
+        XCTAssertFalse(action.isLatchedByToggle)
+
+        // 3. VoiceOver / Switch Control toggle() flips cleanly on and off.
+        XCTAssertTrue(action.toggle())
+        XCTAssertTrue(action.isActive)
+        XCTAssertTrue(action.isLatchedByToggle)
+        XCTAssertFalse(action.toggle())
+        XCTAssertFalse(action.isActive)
+        XCTAssertFalse(action.isLatchedByToggle)
+
+        // 4. External mute clears a latched state.
+        XCTAssertTrue(action.toggle())
+        action.syncExternal(isActive: false)
+        XCTAssertFalse(action.isActive)
+        XCTAssertFalse(action.isLatchedByToggle)
+        XCTAssertFalse(action.isHolding)
     }
 
     // MARK: - Async Diagnostics Refresh, Coalescing & Durability

@@ -5,21 +5,13 @@
       "owner_wave": "wave-3-world-state",
       "dependency": "linkpoint-base U-67 live coarse agent position stream"
     },
-    "Linkpoint/AppearanceBakeCasPolicy.swift": {
-      "owner_wave": "wave-3-inventory-appearance",
-      "dependency": "linkpoint-base U-67 AgentWearablesRequest and legacy appearance bake coordinator (cycle 536)"
-    },
-    "Linkpoint/AppearanceWire148Policy.swift": {
-      "owner_wave": "wave-3-inventory-appearance",
-      "dependency": "linkpoint-base U-67 AgentSetAppearance / COF wire packets"
-    },
     "Linkpoint/AppLanguagePillPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "dependency": "login pill + picker sheet + Settings panel SwiftUI consume app-language policy; environment locale/layout-direction injection, UserDefaults persistence, localisation keys, CFBundleLocalizations (cycle 568)"
     },
-    "Linkpoint/AssetBlacklistPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "dependency": "Temporary and permanent object/avatar derender blacklist store and manager (cycle 529)"
+    "Linkpoint/AppearanceBakeCasPolicy.swift": {
+      "owner_wave": "wave-3-inventory-appearance",
+      "dependency": "linkpoint-base U-67 AgentWearablesRequest and legacy appearance bake coordinator (cycle 536)"
     },
     "Linkpoint/AsyncStateFeedbackPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -41,10 +33,6 @@
       "owner_wave": "wave-3-commerce-land",
       "dependency": "linkpoint-base U-67 parcel covenant fetch and Buy Land flow"
     },
-    "Linkpoint/ChatDirectReplyPolicy.swift": {
-      "owner_wave": "wave-2-social-chat",
-      "dependency": "iOS UNTextInputNotificationAction inline direct-reply handler for IM and group chat (cycle 532)"
-    },
     "Linkpoint/ConsumedSeedHandoverPolicy.swift": {
       "owner_wave": "wave-3-networking",
       "dependency": "linkpoint-base seed capability handover lifecycle hook"
@@ -60,10 +48,6 @@
     "Linkpoint/DnsRebindingPinPolicy.swift": {
       "owner_wave": "wave-3-security-release",
       "dependency": "linkpoint-base raw TCP/TLS socket DNS-pinning transport"
-    },
-    "Linkpoint/DockedTierOnePanels.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "dependency": "Legacy tier-one docked panel views superseded by DockedPanelHostViews (PR #120)"
     },
     "Linkpoint/DockedViewportPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
@@ -105,10 +89,6 @@
       "owner_wave": "wave-3-rendering",
       "dependency": "Filament Metal glTF PBR shadow caster pass"
     },
-    "Linkpoint/GpuSkinningPolicy.swift": {
-      "owner_wave": "wave-3-animation-rendering",
-      "dependency": "Filament Metal GPU vertex skinning palette upload"
-    },
     "Linkpoint/GyroCameraController.swift": {
       "owner_wave": "wave-3-world-state",
       "dependency": "QuickPrefs gyro toggle/sensitivity, HUD recenter placement, live camera-rig delta dispatch and scenePhase hookup (cycle 561)"
@@ -121,18 +101,6 @@
       "owner_wave": "wave-3-shell-chrome",
       "dependency": "World viewport hold-action and keyboard joystick accessibility controls"
     },
-    "Linkpoint/HudMeasuredSlotPolicy.swift": {
-      "owner_wave": "wave-3-world-hud",
-      "dependency": "Measured GeometryReader HUD layout slots and compact phone controls (cycle 528)"
-    },
-    "Linkpoint/HudSlotCoordinatorPolicy.swift": {
-      "owner_wave": "wave-3-world-hud",
-      "dependency": "In-world HUD attachment rendering surface"
-    },
-    "Linkpoint/IceRestartReconnectPolicy.swift": {
-      "owner_wave": "wave-3-voice-audio",
-      "dependency": "WebRTC ICE-restart renegotiation and grid-aware voice reconnect loop (cycle 546)"
-    },
     "Linkpoint/InventoryFetchFallbackPolicy.swift": {
       "owner_wave": "wave-3-inventory-appearance",
       "dependency": "linkpoint-base U-67 AISv3 / UDP inventory fetch fallback"
@@ -140,10 +108,6 @@
     "Linkpoint/InventoryGiveConsolidationPolicy.swift": {
       "owner_wave": "wave-3-inventory-appearance",
       "dependency": "give/properties sheet consume canonical give plan + sole-owner action catalogue, base give verb dispatch and localized copied-UUID strings (cycle 562)"
-    },
-    "Linkpoint/InventoryMultiSelectBulkPolicy.swift": {
-      "owner_wave": "wave-3-inventory-appearance",
-      "dependency": "Inventory multi-select mode and sequential bulk actions policy (cycle 547)"
     },
     "Linkpoint/InventoryParentBatchSortPolicy.swift": {
       "owner_wave": "wave-3-inventory-appearance",
@@ -213,13 +177,21 @@
       "owner_wave": "wave-3-world-state",
       "dependency": "base session bridge feeds RLVa restriction keys into run/sit lock gates (@alwaysrun/@temprun/@sitground/@sittp), movement masking, sit distance decisions and touch UI lock states (cycle 591)"
     },
+    "Linkpoint/SurfaceInfoTouchPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "dependency": "base session bridge builds GrabSurfaceInfo from pinned SurfaceInfo wire order (UV/ST/FaceIndex/Position/Normal/Binormal), TE UV transform and pick surface frame for ObjectGrab/Update/DeGrab touch (cycle 592)"
+    },
+    "Linkpoint/NotecardEmbeddedItemsPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "dependency": "session bridge/commerce store fetch parsed notecard block, editor carries item-bound EditContext + preserved notice, save resolves supplied/load-existing fail-closed before UpdateNotecardAgentInventory upload (cycle 593)"
+    },
+    "Linkpoint/LoginDraftRestorePolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "dependency": "session host holds in-memory login draft + LoginView seed/sync/clear, restored start destination, language pill accessibility label (cycle 619)"
+    },
     "Linkpoint/LocalWorldGroundedTerrainPolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "dependency": "iOS LocalWorldSession tangent move + base heightAt sampler run grounded terrain snap per scene tick (cycle 580)"
-    },
-    "Linkpoint/LocalizationCatalogPolicy.swift": {
-      "owner_wave": "wave-3-localization",
-      "dependency": "Build-time Localizable.xcstrings completeness contract"
     },
     "Linkpoint/LocalizationRestoration486Policy.swift": {
       "owner_wave": "wave-3-localization",
@@ -248,10 +220,6 @@
     "Linkpoint/NotificationsConnectionSettingsPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "dependency": "Split Notifications and Connection settings panels with drawer shortcut (cycle 545)"
-    },
-    "Linkpoint/OverlayAlertAccessibilityPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "dependency": "Overlay pane VoiceOver semantics and alert toast live regions (cycle 539)"
     },
     "Linkpoint/ParentFramePolicy.swift": {
       "owner_wave": "wave-3-rendering",
@@ -333,10 +301,6 @@
       "owner_wave": "wave-3-networking",
       "dependency": "Connection-state simulator control gating and safe UI action boundary (cycle 542)"
     },
-    "Linkpoint/SitCameraTransitionPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "dependency": "Live sit/stand camera transition wiring in the world viewport (cycle 549)"
-    },
     "Linkpoint/SitLatchPauseHandoverPolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "dependency": "Monotonic sit-latch clock, AgentPause parity, and handover coalescing (cycle 533)"
@@ -373,17 +337,9 @@
       "owner_wave": "wave-3-security-release",
       "dependency": "Release Info.plist version metadata check"
     },
-    "Linkpoint/VoiceControllerMirrorPolicy.swift": {
-      "owner_wave": "wave-3-voice-audio",
-      "dependency": "VoiceController mirror-collector race guard (cycle 527)"
-    },
     "Linkpoint/VoiceDetachPolicy.swift": {
       "owner_wave": "wave-3-voice-audio",
       "dependency": "VoiceController synchronous detachActiveSession lifecycle guard (cycle 537)"
-    },
-    "Linkpoint/WearableCodecPolicy.swift": {
-      "owner_wave": "wave-3-inventory-appearance",
-      "dependency": "Canonical LLWearable v22 codec and avatar_lad.xml slider bounds (cycle 530)"
     },
     "Linkpoint/WearableLinkFetchPolicy.swift": {
       "owner_wave": "wave-3-inventory-appearance",
@@ -392,14 +348,6 @@
     "Linkpoint/WearableUdpPersistencePolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "dependency": "base/session wearable save dispatch, SwiftUI save sheet, sandbox cache and COF sync consume wearable UDP persistence policy (cycle 566)"
-    },
-    "Linkpoint/WorldChatBarGeometry.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "dependency": "Floating world-viewport quick chat bar overlay"
-    },
-    "Linkpoint/WorldToolHostPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "dependency": "Dockable viewport and flat modal sheet split for world tools (cycle 534)"
     },
     "Linkpoint/XmlSupportPolicy.swift": {
       "owner_wave": "wave-3-networking",

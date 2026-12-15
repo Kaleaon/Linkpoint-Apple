@@ -212,6 +212,10 @@ struct InventorySnapshot: Equatable {
     let loaded: Set<UUID>
     private let childrenByParent: [UUID: [InventoryFolderInfo]]
     private let cachedTrashFolderId: UUID?
+    private let cachedCurrentOutfitFolderId: UUID?
+    private let cachedMyOutfitsFolderId: UUID?
+    private let itemById: [UUID: InventoryItemInfo]
+    private let cachedPolicyInventory: WearableResolutionPolicy.Inventory
 
     init(rootId: UUID? = nil,
          folders: [UUID: InventoryFolderInfo] = [:],
@@ -223,6 +227,8 @@ struct InventorySnapshot: Equatable {
         self.loaded = loaded
         var byParent: [UUID: [InventoryFolderInfo]] = [:]
         var trashId: UUID?
+        var currentOutfitId: UUID?
+        var myOutfitsId: UUID?
         for folder in folders.values {
             if let parentId = folder.parentId {
                 byParent[parentId, default: []].append(folder)
@@ -230,9 +236,36 @@ struct InventorySnapshot: Equatable {
             if trashId == nil && folder.typeDefault == 14 {
                 trashId = folder.id
             }
+            if currentOutfitId == nil && folder.typeDefault == AgentWearablesFoundationPolicy.ftCurrentOutfit {
+                currentOutfitId = folder.id
+            }
+            if myOutfitsId == nil && folder.typeDefault == AgentWearablesFoundationPolicy.ftMyOutfits {
+                myOutfitsId = folder.id
+            }
         }
         self.childrenByParent = byParent
         self.cachedTrashFolderId = trashId
+        self.cachedCurrentOutfitFolderId = currentOutfitId
+        self.cachedMyOutfitsFolderId = myOutfitsId
+
+        let sortedFolderIds = items.keys.sorted { $0.uuidString < $1.uuidString }
+        let totalItemCount = items.values.reduce(0) { $0 + $1.count }
+        var flattenedPolicyItems: [WearableResolutionPolicy.Item] = []
+        flattenedPolicyItems.reserveCapacity(totalItemCount)
+        var byId: [UUID: InventoryItemInfo] = [:]
+        byId.reserveCapacity(totalItemCount)
+        for folderId in sortedFolderIds {
+            if let list = items[folderId] {
+                for item in list {
+                    flattenedPolicyItems.append(item.toWearablePolicyItem())
+                    if byId[item.id] == nil {
+                        byId[item.id] = item
+                    }
+                }
+            }
+        }
+        self.itemById = byId
+        self.cachedPolicyInventory = WearableResolutionPolicy.Inventory(items: flattenedPolicyItems)
     }
 
     static func == (lhs: InventorySnapshot, rhs: InventorySnapshot) -> Bool {
@@ -309,13 +342,13 @@ struct InventorySnapshot: Equatable {
     /// Returns the Current Outfit system folder (`FT_CURRENT_OUTFIT = 46`),
     /// if present in the folder skeleton.
     func currentOutfitFolderId() -> UUID? {
-        folders.values.first { $0.typeDefault == AgentWearablesFoundationPolicy.ftCurrentOutfit }?.id
+        cachedCurrentOutfitFolderId
     }
 
     /// Returns the My Outfits system folder (`FT_MY_OUTFITS = 48`),
     /// if present in the folder skeleton.
     func myOutfitsFolderId() -> UUID? {
-        folders.values.first { $0.typeDefault == AgentWearablesFoundationPolicy.ftMyOutfits }?.id
+        cachedMyOutfitsFolderId
     }
 
     /// Returns the Body Parts system folder (`FT_BODYPART = 13`),
@@ -326,38 +359,21 @@ struct InventorySnapshot: Equatable {
 
     /// Looks up an `InventoryItemInfo` by item UUID across all loaded folders.
     func findItem(id: UUID) -> InventoryItemInfo? {
-        for list in items.values {
-            if let match = list.first(where: { $0.id == id }) {
-                return match
-            }
-        }
-        return nil
+        itemById[id]
     }
 
     /// Builds a deterministically ordered `WearableResolutionPolicy.Inventory`
     /// across all loaded folders so `AT_LINK` chains resolve consistently.
     func toWearablePolicyInventory() -> WearableResolutionPolicy.Inventory {
-        let sortedFolderIds = items.keys.sorted { $0.uuidString < $1.uuidString }
-        var flattened: [WearableResolutionPolicy.Item] = []
-        for folderId in sortedFolderIds {
-            if let list = items[folderId] {
-                flattened.append(contentsOf: list.map { $0.toWearablePolicyItem() })
-            }
-        }
-        return WearableResolutionPolicy.Inventory(items: flattened)
+        cachedPolicyInventory
     }
 
     /// Follows `AT_LINK` (24) chains across loaded folders using
     /// `WearableResolutionPolicy.Inventory.resolveItem(_:)`.
     func resolveLinkedItem(_ item: InventoryItemInfo) -> InventoryItemInfo {
-        let resolved = toWearablePolicyInventory().resolveItem(item.toWearablePolicyItem())
+        let resolved = cachedPolicyInventory.resolveItem(item.toWearablePolicyItem())
         if resolved.id == item.id { return item }
-        for list in items.values {
-            if let match = list.first(where: { $0.id == resolved.id }) {
-                return match
-            }
-        }
-        return item
+        return itemById[resolved.id] ?? item
     }
 
     /// Follows `AT_LINK` (24) chains and returns the target UUID even
@@ -958,6 +974,57 @@ enum InventoryActionLogic {
     }
 }
 
+/// Pure visibility rules for `InventoryActionSheetView` rows.
+/// Centralises store capability gating, Empty Trash deduplication,
+/// and object Attach/Add deduplication so `LinkpointCore` unit tests
+/// can verify every action-sheet combination without UIKit.
+struct InventoryActionSheetVisibility: Equatable {
+    let showsEditNotecard: Bool
+    let showsUnpackBox: Bool
+    let showsAddAttachment: Bool
+    let showsRezInWorld: Bool
+    let emptyTrashRowCount: Int
+
+    var showsEmptyTrash: Bool { emptyTrashRowCount > 0 }
+
+    static func evaluate(
+        target: InventoryTarget,
+        capabilities: InventoryActionCapabilities,
+        showsWearableAttachRow: Bool,
+        supportsPurgeInventoryFolder: Bool,
+        supportsNotecardEditing: Bool,
+        supportsBoxUnpacking: Bool
+    ) -> InventoryActionSheetVisibility {
+        switch target {
+        case .folder:
+            let canEmptyTrash = capabilities.canEmptyTrashWithConfirm && supportsPurgeInventoryFolder
+            return InventoryActionSheetVisibility(
+                showsEditNotecard: false,
+                showsUnpackBox: false,
+                showsAddAttachment: false,
+                showsRezInWorld: false,
+                emptyTrashRowCount: canEmptyTrash ? 1 : 0
+            )
+        case .item(let item):
+            let showsEditNotecard = item.assetType == InventoryActionLogic.assetNotecard
+                && supportsNotecardEditing
+            let showsUnpackBox = item.assetType == InventoryActionLogic.assetObject
+                && supportsBoxUnpacking
+            let showsAddAttachment = capabilities.canWearOrAttach
+                && item.assetType != InventoryActionLogic.assetClothing
+                && item.assetType != InventoryActionLogic.assetBodyPart
+                && !showsWearableAttachRow
+            return InventoryActionSheetVisibility(
+                showsEditNotecard: showsEditNotecard,
+                showsUnpackBox: showsUnpackBox,
+                showsAddAttachment: showsAddAttachment,
+                showsRezInWorld: capabilities.canRezInWorld,
+                emptyTrashRowCount: 0
+            )
+        }
+    }
+}
+
 // MARK: - Multi-select bulk organisation & deep search logic
 
 /// Pure, testable selection state for bulk inventory actions (Move to
@@ -1262,14 +1329,47 @@ enum InventoryDeepSearchLogic {
 /// never skews byte offsets).
 enum NotecardParser {
     private static let headerPrefix: [UInt8] = Array("Linden text version ".utf8)
+    private static let embeddedItemsPrefix: [UInt8] = Array("LLEmbeddedItems ".utf8)
+    private static let countPrefix: [UInt8] = Array("count ".utf8)
     private static let textLengthMarker: [UInt8] = Array("Text length ".utf8)
 
-    static func extractBodyText(_ assetBytes: [UInt8]) -> String {
-        if assetBytes.isEmpty { return "" }
+    /// Parsed notecard preserving the raw `LLEmbeddedItems`
+    /// block verbatim so text edits never drop embedded
+    /// inventory items (Android PR #806, mirror cycle 593).
+    /// `embeddedSectionPresent` distinguishes "no embedded
+    /// section" from "section present but unreadable", so a
+    /// save can fail closed instead of stripping unknown
+    /// embedded content.
+    struct ParsedNotecard: Equatable, Sendable {
+        var bodyText: String
+        var embeddedItemsBlock: [UInt8]?
+        var embeddedItemCount: Int
+        var embeddedSectionPresent: Bool
+
+        init(
+            bodyText: String,
+            embeddedItemsBlock: [UInt8]? = nil,
+            embeddedItemCount: Int = 0,
+            embeddedSectionPresent: Bool = false
+        ) {
+            self.bodyText = bodyText
+            self.embeddedItemsBlock = embeddedItemsBlock
+            self.embeddedItemCount = embeddedItemCount
+            self.embeddedSectionPresent = embeddedSectionPresent
+        }
+    }
+
+    static func parse(_ assetBytes: [UInt8]) -> ParsedNotecard {
+        if assetBytes.isEmpty { return ParsedNotecard(bodyText: "") }
         let startOffset = skipUtf8Bom(assetBytes)
         let headerStart = skipHorizontalWhitespace(assetBytes, from: startOffset, to: assetBytes.count)
         if !startsWithAt(assetBytes, offset: headerStart, prefix: headerPrefix) {
-            return decodeCleanUtf8(assetBytes, offset: startOffset, length: assetBytes.count - startOffset)
+            return ParsedNotecard(
+                bodyText: decodeCleanUtf8(
+                    assetBytes, offset: startOffset,
+                    length: assetBytes.count - startOffset
+                )
+            )
         }
 
         // Scan line-by-line in raw bytes for the outer `Text length
@@ -1277,6 +1377,11 @@ enum NotecardParser {
         // names or body text never skews byte offsets.
         var cursor = startOffset
         var braceDepth = 0
+        var embeddedStart = -1
+        var embeddedEnd = -1
+        var embeddedCount = 0
+        var inEmbeddedBlock = false
+        var embeddedBlockOpened = false
         while cursor < assetBytes.count {
             let lineEnd = indexOfByte(assetBytes, 0x0A, from: cursor)
             let contentEnd: Int
@@ -1300,8 +1405,40 @@ enum NotecardParser {
                 if let byteLength = Int(lengthStr), lineEnd != -1 {
                     let bodyStart = lineEnd + 1
                     let safeLen = max(0, byteLength).clamped(to: 0 ... (assetBytes.count - bodyStart))
-                    return decodeCleanUtf8(assetBytes, offset: bodyStart, length: safeLen)
+                    let embeddedBlock: [UInt8]? =
+                        embeddedStart >= 0 && embeddedEnd > embeddedStart
+                            ? Array(assetBytes[embeddedStart ..< embeddedEnd])
+                            : nil
+                    return ParsedNotecard(
+                        bodyText: decodeCleanUtf8(
+                            assetBytes, offset: bodyStart, length: safeLen
+                        ),
+                        embeddedItemsBlock: embeddedBlock,
+                        embeddedItemCount: embeddedBlock != nil ? embeddedCount : 0,
+                        embeddedSectionPresent: embeddedStart >= 0
+                    )
                 }
+            } else if braceDepth == 1 && !inEmbeddedBlock
+                && embeddedStart == -1
+                && startsWithAt(
+                    assetBytes, offset: trimmedStart,
+                    prefix: embeddedItemsPrefix, limit: contentEnd
+                ) {
+                embeddedStart = trimmedStart
+                inEmbeddedBlock = true
+                embeddedBlockOpened = false
+            } else if inEmbeddedBlock && embeddedBlockOpened
+                && braceDepth == 2
+                && startsWithAt(
+                    assetBytes, offset: trimmedStart,
+                    prefix: countPrefix, limit: contentEnd
+                ) {
+                let countStart = trimmedStart + countPrefix.count
+                let countStr = String(
+                    decoding: Array(assetBytes[countStart ..< contentEnd]),
+                    as: UTF8.self
+                ).trimmingCharacters(in: .whitespaces)
+                embeddedCount = max(0, Int(countStr) ?? 0)
             }
 
             // Track `{` and `}` depth on header lines prior to
@@ -1309,29 +1446,65 @@ enum NotecardParser {
             for i in trimmedStart ..< contentEnd {
                 if assetBytes[i] == 0x7B { // "{"
                     braceDepth += 1
+                    if inEmbeddedBlock && !embeddedBlockOpened
+                        && braceDepth == 2 {
+                        embeddedBlockOpened = true
+                    }
                 } else if assetBytes[i] == 0x7D { // "}"
                     if braceDepth > 0 { braceDepth -= 1 }
+                    if inEmbeddedBlock && embeddedBlockOpened
+                        && braceDepth == 1 {
+                        embeddedEnd = i + 1
+                        inEmbeddedBlock = false
+                    }
                 }
             }
             if lineEnd == -1 { break }
             cursor = lineEnd + 1
         }
 
-        return decodeCleanUtf8(assetBytes, offset: startOffset, length: assetBytes.count - startOffset)
+        let embeddedBlock: [UInt8]? =
+            embeddedStart >= 0 && embeddedEnd > embeddedStart
+                ? Array(assetBytes[embeddedStart ..< embeddedEnd])
+                : nil
+        return ParsedNotecard(
+            bodyText: decodeCleanUtf8(
+                assetBytes, offset: startOffset,
+                length: assetBytes.count - startOffset
+            ),
+            embeddedItemsBlock: embeddedBlock,
+            embeddedItemCount: embeddedBlock != nil ? embeddedCount : 0,
+            embeddedSectionPresent: embeddedStart >= 0
+        )
+    }
+
+    static func extractBodyText(_ assetBytes: [UInt8]) -> String {
+        parse(assetBytes).bodyText
     }
 
     /// Encodes a plain UTF-8 string into a standard
-    /// `Linden text version 2` notecard payload.
-    static func encodeLindenNotecard(_ bodyText: String) -> [UInt8] {
+    /// `Linden text version 2` notecard payload. When
+    /// `embeddedItemsBlock` is non-empty its raw bytes are
+    /// written verbatim before `Text length` instead of an
+    /// empty `count 0` block (Android PR #806).
+    static func encodeLindenNotecard(
+        _ bodyText: String, embeddedItemsBlock: [UInt8]? = nil
+    ) -> [UInt8] {
         let utf8Body = Array(bodyText.utf8)
-        var header = "Linden text version 2\n"
-        header += "{\n"
-        header += "LLEmbeddedItems version 1\n"
-        header += "{\n"
-        header += "count 0\n"
-        header += "}\n"
-        header += "Text length \(utf8Body.count)\n"
-        return Array(header.utf8) + utf8Body + Array("\n}\n".utf8)
+        let prefix = Array("Linden text version 2\n{\n".utf8)
+        let embedded: [UInt8]
+        if let embeddedItemsBlock, !embeddedItemsBlock.isEmpty {
+            embedded = embeddedItemsBlock.last == 0x0A
+                ? embeddedItemsBlock
+                : embeddedItemsBlock + [0x0A]
+        } else {
+            embedded = Array(
+                "LLEmbeddedItems version 1\n{\ncount 0\n}\n".utf8
+            )
+        }
+        let textLengthLine = Array("Text length \(utf8Body.count)\n".utf8)
+        return prefix + embedded + textLengthLine + utf8Body
+            + Array("\n}\n".utf8)
     }
 
     /// Extracts distinct SLurl destinations embedded inside

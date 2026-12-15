@@ -141,6 +141,29 @@ struct ImTarget: Equatable {
 struct ResidentProfileTarget: Identifiable, Equatable {
     let id: UUID
     let name: String
+    let bio: String?
+    let bornOn: String?
+    let fetchedGroups: [String]
+    let isOnlineOverride: Bool?
+    let loadState: ResidentProfileLoadState
+
+    init(
+        id: UUID,
+        name: String,
+        bio: String? = nil,
+        bornOn: String? = nil,
+        fetchedGroups: [String] = [],
+        isOnlineOverride: Bool? = nil,
+        loadState: ResidentProfileLoadState = .pendingBaseVerb
+    ) {
+        self.id = id
+        self.name = name
+        self.bio = bio
+        self.bornOn = bornOn
+        self.fetchedGroups = fetchedGroups
+        self.isOnlineOverride = isOnlineOverride
+        self.loadState = loadState
+    }
 }
 
 /// One partner-grouped 1:1 IM conversation summary for `MessagesView`.

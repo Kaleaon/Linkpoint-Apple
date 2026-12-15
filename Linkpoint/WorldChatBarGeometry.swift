@@ -79,6 +79,15 @@ enum WorldChatRange: String, CaseIterable, Equatable {
         case .whisper: return .say
         }
     }
+
+    /// Maps the viewport bar range to `SocialChatStore.sendChatLine` speech range.
+    var speechRange: LocalChatSpeechRange {
+        switch self {
+        case .say: return .say
+        case .shout: return .shout
+        case .whisper: return .whisper
+        }
+    }
 }
 
 /// The pure NavChrome geometry for the world chat bar
@@ -99,6 +108,8 @@ enum WorldChatBarGeometry {
 
     // MARK: Feed constants
 
+    /// Maximum bar width at bottom-center (Android `WorldScreen.kt:2078-2085`).
+    static let maxWidth: CGFloat = 680
     /// The mini-feed shows the last 12 LOCAL / OBJECT_IM /
     /// SYSTEM lines, muted senders filtered
     /// (WorldChatBar.kt:411–421).
@@ -111,6 +122,27 @@ enum WorldChatBarGeometry {
     /// Feed header row background: surfaceContainerHighest
     /// at 0.35 alpha (WorldChatBar.kt, mini-feed header).
     static let feedHeaderBackgroundAlpha = 0.35
+
+    /// Returns the most recent `limit` nearby chat lines in chronological order.
+    static func recentEntries(
+        from entries: [LocalChatEntry],
+        limit: Int = recentLineLimit
+    ) -> [LocalChatEntry] {
+        guard limit > 0, !entries.isEmpty else { return [] }
+        if entries.count <= limit {
+            return entries
+        }
+        return Array(entries.suffix(limit))
+    }
+
+    /// Resolves a readable sender prefix for a mini-feed row.
+    static func displaySender(for entry: LocalChatEntry) -> String {
+        let trimmed = entry.fromName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            return trimmed
+        }
+        return entry.kind == .system ? "System" : "Nearby"
+    }
 
     // MARK: Bar shape (WorldChatBar.kt:426–440)
 

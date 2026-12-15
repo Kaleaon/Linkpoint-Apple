@@ -8,14 +8,15 @@ import Foundation
 
 extension SoundAudioSettings {
     /// Effective `AVPlayer.volume` in `[0.0, 1.0]` for parcel audio streams.
-    /// Returns `0.0` when `mainMuted` or `parcelMuted` is enabled; otherwise scales
-    /// `mainVolume * parcelStreamVolume * mediaState.volumeScale` after clamping.
+    /// Returns `0.0` when `mainMuted`, `!parcelStreamEnabled`, or `parcelMuted`
+    /// is set; otherwise scales `mainVolume * parcelStreamVolume * mediaState.volumeScale`
+    /// after clamping.
     func effectiveParcelStreamVolume(
         mediaState: MediaAudioState = .gained,
         parcelMuted: Bool = false
     ) -> Float {
         let safe = clamped()
-        if safe.mainMuted || parcelMuted {
+        if safe.mainMuted || !safe.parcelStreamEnabled || parcelMuted {
             return 0.0
         }
         let focusScale = mediaState.volumeScale.isFinite
