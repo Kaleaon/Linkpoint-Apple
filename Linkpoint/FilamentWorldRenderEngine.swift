@@ -748,7 +748,7 @@
             case .none: aaMode = .none
             case .fxaa: aaMode = .FXAA
             case .taa: aaMode = .TAA
-            case .msaa4x: aaMode = .MSAA4x
+            case .msaa4x: aaMode = .msaa4x
             }
             bridge.setAntiAliasingMode(aaMode, on: mainView)
         }
@@ -1189,7 +1189,7 @@
                     } else {
                         applyRigidMaterialParameters(
                             on: mi,
-                            appearance: WorldPrimFaceAppearance(color: prim.color, textureId: prim.defaultTextureId),
+                            appearance: WorldPrimFaceAppearance(textureId: prim.defaultTextureId, color: prim.color),
                             texture: tex,
                             isUnlit: false
                         )

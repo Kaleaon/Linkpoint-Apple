@@ -734,6 +734,7 @@ private struct ParcelAccessListSheetView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(\.locale) private var locale
 
     @State private var selectedTab: AccessTab = .allowed
     @State private var newResidentUuid = ""
