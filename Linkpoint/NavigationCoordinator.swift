@@ -8,7 +8,7 @@
 // while driving the live `SessionBridge` on iOS.
 
 import Foundation
-import SwiftUI
+import Observation
 
 // MARK: - Group join policy model (retained for NavigationCoordinator tests)
 
@@ -93,50 +93,51 @@ struct NavigationTeleportError: Error, Equatable {
 /// Central `@MainActor` coordinator owning typed navigation state for
 /// map, minimap, radar, directory search, autopilot, and teleports.
 @MainActor
-final class NavigationCoordinator: ObservableObject {
+@Observable
+final class NavigationCoordinator {
     // MARK: Teleport state
 
-    @Published private(set) var teleportSession: TeleportSessionState?
-    @Published private(set) var teleportHistory = TeleportHistoryState()
-    @Published var lastNavigationNotice: String?
+    private(set) var teleportSession: TeleportSessionState?
+    private(set) var teleportHistory = TeleportHistoryState()
+    var lastNavigationNotice: String?
 
     var canGoBack: Bool { teleportHistory.canGoBack }
     var canGoForward: Bool { teleportHistory.canGoForward }
 
     // MARK: Map & tile state
 
-    @Published var worldMapViewport = WorldMapViewport(centerGridX: 1000.5, centerGridY: 1000.5)
-    @Published private(set) var mapBlocks: [String: MapSearchTeleportPolicy.MapBlock] = [:]
-    @Published var selectedMapTap: MapTapResult?
-    @Published private(set) var mapServerURL: String?
+    var worldMapViewport = WorldMapViewport(centerGridX: 1000.5, centerGridY: 1000.5)
+    private(set) var mapBlocks: [String: MapSearchTeleportPolicy.MapBlock] = [:]
+    var selectedMapTap: MapTapResult?
+    private(set) var mapServerURL: String?
     let tileLoader: MapTileLoader
 
     // MARK: Inspector notices
 
-    @Published var inspectorError: String?
+    var inspectorError: String?
 
     // MARK: Radar & Auto-Pilot
 
-    @Published private(set) var autoPilotState: AutoPilotState = .idle
-    @Published var showRadarMapBackdrop: Bool = true
-    @Published var selectedRadarAvatar: RadarNearbyAvatar?
-    private(set) var autoPilotEngine = AutoPilotEngine()
+    private(set) var autoPilotState: AutoPilotState = .idle
+    var showRadarMapBackdrop: Bool = true
+    var selectedRadarAvatar: RadarNearbyAvatar?
+    @ObservationIgnored private(set) var autoPilotEngine = AutoPilotEngine()
 
     // MARK: Landmark reconciliation (defect #1)
 
-    @Published private(set) var landmarkReconciler = RadarLandmarkReconciler()
+    private(set) var landmarkReconciler = RadarLandmarkReconciler()
 
     // MARK: Internal state
 
-    private let teleportStore: TeleportSessionStore
-    private let worldMapTileDebounceNanoseconds: UInt64
-    private var driver: NavigationSessionDriver?
-    private var pendingHistoryTransition: TeleportHistoryTransition?
-    private var teleportObservationTask: Task<Void, Never>?
-    private var autoPilotTask: Task<Void, Never>?
-    private var worldMapTileDebounceTask: Task<Void, Never>?
-    private(set) var isForegroundActive: Bool = true
-    private var isMapOrRadarVisible: Bool = false
+    @ObservationIgnored private let teleportStore: TeleportSessionStore
+    @ObservationIgnored private let worldMapTileDebounceNanoseconds: UInt64
+    @ObservationIgnored private var driver: NavigationSessionDriver?
+    @ObservationIgnored private var pendingHistoryTransition: TeleportHistoryTransition?
+    @ObservationIgnored private var teleportObservationTask: Task<Void, Never>?
+    @ObservationIgnored private var autoPilotTask: Task<Void, Never>?
+    @ObservationIgnored private var worldMapTileDebounceTask: Task<Void, Never>?
+    @ObservationIgnored private(set) var isForegroundActive: Bool = true
+    @ObservationIgnored private var isMapOrRadarVisible: Bool = false
 
     init(
         driver: NavigationSessionDriver? = nil,
@@ -690,7 +691,7 @@ final class NavigationCoordinator: ObservableObject {
             label: avatar.name ?? "Resident",
             from: myPos
         )
-        autoPilotState = autoPilotEngine.state
+        setAutoPilotStateIfChanged(autoPilotEngine.state)
         startAutoPilotLoopIfNeeded()
     }
 
@@ -707,7 +708,7 @@ final class NavigationCoordinator: ObservableObject {
             from: myPos
         )
         if ok {
-            autoPilotState = autoPilotEngine.state
+            setAutoPilotStateIfChanged(autoPilotEngine.state)
             lastNavigationNotice = "Following \(avatar.name ?? "Resident")"
             startAutoPilotLoopIfNeeded()
         } else {
@@ -727,7 +728,7 @@ final class NavigationCoordinator: ObservableObject {
 
     func stopAutoPilot() {
         autoPilotEngine.stop()
-        autoPilotState = .idle
+        setAutoPilotStateIfChanged(.idle)
         stopAutoPilotLoop()
         driver?.dispatchAutoPilotMovement(AutoPilotMovement())
     }
@@ -736,7 +737,7 @@ final class NavigationCoordinator: ObservableObject {
         guard autoPilotState != .idle else { return }
         autoPilotEngine.noteManualMovement(forward: forward, strafe: strafe, up: up, turn: turn)
         if autoPilotEngine.state == .idle {
-            autoPilotState = .idle
+            setAutoPilotStateIfChanged(.idle)
             stopAutoPilotLoop()
         }
     }
@@ -760,7 +761,7 @@ final class NavigationCoordinator: ObservableObject {
             targetPosition: targetPos,
             latestTargetName: latestName
         )
-        autoPilotState = autoPilotEngine.state
+        setAutoPilotStateIfChanged(autoPilotEngine.state)
         switch outcome {
         case .idle:
             stopAutoPilotLoop()
@@ -772,6 +773,12 @@ final class NavigationCoordinator: ObservableObject {
             stopAutoPilotLoop()
         }
         return outcome
+    }
+
+    private func setAutoPilotStateIfChanged(_ nextState: AutoPilotState) {
+        if autoPilotState != nextState {
+            autoPilotState = nextState
+        }
     }
 
     private func startAutoPilotLoopIfNeeded() {

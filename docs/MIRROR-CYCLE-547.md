@@ -42,7 +42,6 @@ folder/item id collisions dispatched twice, wear/detach
 errors recorded as result.toString(), toggle() silently
 entering the mode.
 
-Catch-up: G-547-1 live wiring (InventoryView Select
-toolbar toggle + long-press entry, checkbox rows, bulk
-bar, confirmation/pickers, bridge bulk verbs with
-progress), G-547-2 Xcode/Appetize. Base untouched (U-67).
+Catch-up:
+- G-547-1 (pure-Swift inventory multi-select wiring): **CLOSED** — `InventoryMultiSelectBulkPolicy` is wired in `InventoryView.swift` using `CommerceInventoryStore` and `WearablesController` (Select toggle + long-press entry, 48 pt targets, `bulkCapabilities` intersection, `bulkBarPlan` with Select All/Clear/inline progress/protected hint, Move destination validation, single Trash confirmation, sequential `ExecutionPlan` with 50 ms UDP fallback throttle, Wear/Add and Detach, `afterBulkResult` keeping failed IDs selected, and summary banner).
+- Remaining `linkpoint-base` FFI follow-up: bulk Share stays capability-gated behind `CommerceInventoryStore.supportsGiveInventoryItem` until `linkpoint-base` exposes `giveInventoryItem` (base untouched); G-547-2 Xcode/Appetize.

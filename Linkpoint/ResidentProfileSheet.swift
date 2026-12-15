@@ -7,6 +7,9 @@
 // scope.
 
 import SwiftUI
+#if canImport(UIKit)
+    import UIKit
+#endif
 
 struct ResidentProfileSheet: View {
     @Environment(SocialChatStore.self) private var socialChatStore
@@ -15,6 +18,7 @@ struct ResidentProfileSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let target: ResidentProfileTarget
+    @State private var copiedId = false
 
     private var isSelf: Bool {
         lifecycleStore.selfId == target.id
@@ -46,7 +50,11 @@ struct ResidentProfileSheet: View {
             return "Your account"
         }
         if let friend = matchingFriend {
-            return friend.online ? "Friend · Online" : "Friend · Offline"
+            let online = target.isOnlineOverride ?? friend.online
+            return online ? "Friend · Online" : "Friend · Offline"
+        }
+        if let online = target.isOnlineOverride {
+            return online ? "Online" : "Offline"
         }
         return "Not on friends list"
     }
@@ -62,6 +70,26 @@ struct ResidentProfileSheet: View {
             return "Nearby in current region"
         }
         return "Not currently nearby"
+    }
+
+    private var bioLoadState: ResidentProfileLoadState {
+        if target.loadState != .pendingBaseVerb {
+            return target.loadState
+        }
+        return lifecycleStore.hasLiveSession
+            ? .pendingBaseVerb
+            : .unavailable("Not connected to Second Life.")
+    }
+
+    private var displayedGroupNames: [String] {
+        var names = sharedGroups.map { $0.name.isEmpty ? $0.id.uuidString : $0.name }
+        var seen = Set(names.map { $0.lowercased() })
+        for groupName in target.fetchedGroups where !groupName.isEmpty {
+            if seen.insert(groupName.lowercased()).inserted {
+                names.append(groupName)
+            }
+        }
+        return names
     }
 
     private var sharedGroups: [GroupMembership] {
@@ -84,30 +112,46 @@ struct ResidentProfileSheet: View {
         NavigationStack {
             List {
                 Section("Resident") {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(spacing: 8) {
-                            Text(resolvedName)
+                    HStack(spacing: 14) {
+                        ZStack {
+                            Circle()
+                                .fill(Color.accentColor.opacity(0.18))
+                                .frame(width: 56, height: 56)
+                            Text(initials(for: resolvedName))
                                 .linkpointFont(.title3)
-                                .fontWeight(.semibold)
-                            if isSelf {
-                                Text(LocalizedStringKey("profile.badge.you"))
-                                    .linkpointFont(.caption)
-                                    .fontWeight(.semibold)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(Color.accentColor.opacity(0.2))
-                                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                            }
+                                .fontWeight(.bold)
+                                .foregroundStyle(Color.accentColor)
                         }
-                        Text(target.id.uuidString)
-                            .linkpointFont(.caption, design: .monospaced)
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
-                            .accessibilityLabel("Resident UUID \(target.id.uuidString)")
+                        .accessibilityHidden(true)
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 8) {
+                                Text(resolvedName)
+                                    .linkpointFont(.title3)
+                                    .fontWeight(.semibold)
+                                if isSelf {
+                                    Text(LocalizedStringKey("profile.badge.you"))
+                                        .linkpointFont(.caption)
+                                        .fontWeight(.semibold)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(Color.accentColor.opacity(0.2))
+                                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                                }
+                            }
+                            Text(target.id.uuidString.lowercased())
+                                .linkpointFont(.caption, design: .monospaced)
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                                .accessibilityLabel("Resident UUID \(target.id.uuidString)")
+                        }
                     }
                     .padding(.vertical, 4)
 
                     LabeledContent("Friend status", value: friendStatusText)
+                    if let bornOn = target.bornOn, !bornOn.isEmpty {
+                        LabeledContent("Born On", value: bornOn)
+                    }
                     LabeledContent("Distance", value: distanceText)
                 }
 
@@ -151,27 +195,66 @@ struct ResidentProfileSheet: View {
                     }
                 }
 
-                Section(isSelf ? "Groups (\(sharedGroups.count))" : "Shared Groups (\(sharedGroups.count))") {
-                    if sharedGroups.isEmpty {
+                Section("Actions") {
+                    Button {
+                        copyResidentUuid()
+                    } label: {
+                        Label(
+                            copiedId ? "Resident UUID Copied" : "Copy Resident UUID",
+                            systemImage: copiedId ? "checkmark" : "doc.on.doc"
+                        )
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    }
+                    .accessibilityLabel(copiedId ? "Resident UUID Copied" : "Copy Resident UUID")
+                    .accessibilityIdentifier("profile_copy_uuid_button")
+                }
+
+                Section(isSelf ? "Groups (\(displayedGroupNames.count))" : "Shared Groups (\(displayedGroupNames.count))") {
+                    if displayedGroupNames.isEmpty {
                         Text(isSelf
                             ? "No group memberships loaded yet."
                             : "No shared group activity observed in this session.")
                             .foregroundStyle(.secondary)
                     } else {
-                        ForEach(sharedGroups) { group in
-                            Text(group.name.isEmpty ? group.id.uuidString : group.name)
+                        ForEach(displayedGroupNames, id: \.self) { groupName in
+                            Text(groupName)
                         }
                     }
                 }
 
                 Section("Grid Profile Bio") {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(LocalizedStringKey("common.unavailable"))
-                            .fontWeight(.semibold)
-                            .foregroundStyle(.secondary)
-                        Text(LocalizedStringKey("profile.sheet.bio_unavailable"))
-                            .linkpointFont(.subheadline)
-                            .foregroundStyle(.secondary)
+                        if let bio = target.bio, !bio.isEmpty {
+                            Text(bio)
+                                .linkpointFont(.subheadline)
+                        } else {
+                            switch bioLoadState {
+                            case .loading:
+                                #if canImport(UIKit)
+                                    AccessibleLoadingRow("Loading resident profile…", font: .footnote)
+                                #else
+                                    ProgressView("Loading resident profile…")
+                                #endif
+                            case .pendingBaseVerb:
+                                Text(LocalizedStringKey("common.unavailable"))
+                                    .fontWeight(.semibold)
+                                    .foregroundStyle(.secondary)
+                                Text(LocalizedStringKey("profile.sheet.bio_unavailable"))
+                                    .linkpointFont(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            case .loaded:
+                                Text(LocalizedStringKey("profile.bio.empty"))
+                                    .linkpointFont(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            case .unavailable(let reason):
+                                Text(LocalizedStringKey("common.unavailable"))
+                                    .fontWeight(.semibold)
+                                    .foregroundStyle(.secondary)
+                                Text(reason)
+                                    .linkpointFont(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
                     }
                     .padding(.vertical, 4)
                     .accessibilityIdentifier("resident_profile_bio_unavailable")
@@ -191,5 +274,24 @@ struct ResidentProfileSheet: View {
             }
         }
         .accessibilityIdentifier("resident_profile_sheet")
+    }
+
+    private func copyResidentUuid() {
+        let uuidString = target.id.uuidString.lowercased()
+        #if canImport(UIKit)
+            UIPasteboard.general.string = uuidString
+        #else
+            PlatformBridge.copyToClipboard(uuidString)
+        #endif
+        copiedId = true
+    }
+
+    private func initials(for name: String) -> String {
+        let parts = name.split(whereSeparator: { $0.isWhitespace })
+        if parts.isEmpty { return "?" }
+        if parts.count == 1 { return String(parts[0].prefix(2)).uppercased() }
+        let first = parts[0].prefix(1)
+        let second = parts[1].prefix(1)
+        return "\(first)\(second)".uppercased()
     }
 }

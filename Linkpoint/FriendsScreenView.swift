@@ -1,10 +1,11 @@
-// Linkpoint for iOS — People tab (`FriendsScreenView`, Requirement 4).
+// Linkpoint for iOS — Unified People / Friends directory (`FriendsScreenView`).
 //
-// Replaces the `.people` fallback to `GroupChatView` in
-// `AppContentDispatcher.swift` with typed Friends (Online / Offline)
-// and Nearby resident lists backed by `SessionBridge.friendsList` and
-// `SessionBridge.nearbyAvatars`. Tapping any resident opens
-// `ResidentProfileView`; the message button launches a 1-to-1 IM.
+// Displays typed Friends (Online / Offline) and Nearby resident lists
+// backed by `SocialChatStore.friendsList` and
+// `SocialChatStore.nearbyResidents` with case-insensitive `FriendsDirectory`
+// filtering, nearby Friend badges, and 2-second live refreshes. Tapping
+// any resident opens `ResidentProfileSheet`; the message button launches
+// a 1-to-1 IM.
 
 import SwiftUI
 
@@ -17,42 +18,68 @@ enum PeopleSegment: String, CaseIterable, Identifiable {
 
 struct FriendsScreenView: View {
     @Environment(\.locale) private var locale
+    var embeddedInNavigationStack: Bool = true
+    var showsNotificationBell: Bool = true
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(TeleportStore.self) private var teleportStore
     @Environment(VoiceStore.self) private var voiceStore
     @State private var segment: PeopleSegment = .friends
     @State private var searchText = ""
 
-    private var filteredFriends: [FriendEntry] {
-        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return socialChatStore.friendEntries }
-        return socialChatStore.friendEntries.filter { $0.displayName.localizedCaseInsensitiveContains(q) }
+    private var filteredFriends: [FriendRow] {
+        FriendsDirectory.filterFriends(socialChatStore.friendsList, query: searchText)
     }
 
-    private var onlineFriends: [FriendEntry] {
-        filteredFriends.filter(\.isOnline)
+    private var onlineFriends: [FriendRow] {
+        filteredFriends.filter(\.online)
     }
 
-    private var offlineFriends: [FriendEntry] {
-        filteredFriends.filter { !$0.isOnline }
+    private var offlineFriends: [FriendRow] {
+        filteredFriends.filter { !$0.online }
     }
 
-    private var filteredNearby: [NearbyResidentEntry] {
-        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return socialChatStore.nearbyAvatars }
-        return socialChatStore.nearbyAvatars.filter { $0.displayName.localizedCaseInsensitiveContains(q) }
+    private var filteredNearby: [NearbyResidentRow] {
+        FriendsDirectory.filterNearby(socialChatStore.nearbyResidents, query: searchText)
     }
 
     var body: some View {
+        Group {
+            if embeddedInNavigationStack {
+                friendsContent
+            } else {
+                NavigationStack {
+                    friendsContent
+                        .navigationTitle("People")
+                        .navigationBarTitleDisplayMode(.inline)
+                }
+            }
+        }
+        .accessibilityIdentifier("friends_screen_view")
+        .onAppear {
+            refreshFeeds()
+        }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled else { break }
+                refreshFeeds()
+            }
+        }
+    }
+
+    private var friendsContent: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Picker("People Section", selection: $segment) {
-                    Text(AppLocalization.string("people.segment.friends_count", locale: locale, placeholders: ["count": "\(socialChatStore.friendEntries.count)"])).tag(PeopleSegment.friends)
-                    Text(AppLocalization.string("people.segment.nearby_count", locale: locale, placeholders: ["count": "\(socialChatStore.nearbyAvatars.count)"])).tag(PeopleSegment.nearby)
+                    Text(AppLocalization.string("people.segment.friends_count", locale: locale, placeholders: ["count": "\(socialChatStore.friendsList.count)"])).tag(PeopleSegment.friends)
+                    Text(AppLocalization.string("people.segment.nearby_count", locale: locale, placeholders: ["count": "\(socialChatStore.nearbyResidents.count)"])).tag(PeopleSegment.nearby)
                 }
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("people_segment_picker")
 
-                NotificationBellButton()
+                if showsNotificationBell {
+                    NotificationBellButton()
+                }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -64,7 +91,16 @@ struct FriendsScreenView: View {
                 TextField("Filter residents…", text: $searchText)
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
                     .accessibilityIdentifier("people_search_field")
+                if !searchText.isEmpty {
+                    Button("Clear") {
+                        searchText = ""
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: 44)
+                    .accessibilityLabel("Clear search")
+                }
             }
             .padding(.horizontal, 12)
             .padding(.bottom, 8)
@@ -78,16 +114,12 @@ struct FriendsScreenView: View {
                 nearbyListView
             }
         }
-        .accessibilityIdentifier("friends_screen_view")
-        .onAppear {
-            socialChatStore.refreshGroupChat()
-        }
     }
 
     private var friendsListView: some View {
         List {
             if filteredFriends.isEmpty {
-                Text(socialChatStore.friendEntries.isEmpty
+                Text(socialChatStore.friendsList.isEmpty
                     ? "No friends reported by the grid yet."
                     : "No friends match \"\(searchText)\".")
                     .foregroundStyle(.secondary)
@@ -112,25 +144,115 @@ struct FriendsScreenView: View {
         .listStyle(.plain)
         .accessibilityIdentifier("friends_list")
         .refreshable {
-            socialChatStore.refreshGroupChat()
+            refreshFeeds()
         }
     }
 
-    private func friendRow(_ friend: FriendEntry) -> some View {
-        HStack(spacing: 12) {
+    private func friendRow(_ friend: FriendRow) -> some View {
+        let displayName = friend.name.isEmpty ? "Resident" : friend.name
+        return HStack(spacing: 12) {
             Button {
-                socialChatStore.openResidentProfile(id: friend.id, fallbackName: friend.displayName)
+                socialChatStore.openProfile(id: friend.id, name: displayName)
             } label: {
                 HStack(spacing: 10) {
                     Circle()
-                        .fill(friend.isOnline ? Color.green : Color.secondary.opacity(0.4))
+                        .fill(friend.online ? Color.green : Color.secondary.opacity(0.4))
                         .frame(width: 10, height: 10)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(friend.displayName)
+                        Text(displayName)
                             .fontWeight(.semibold)
                             .foregroundStyle(.primary)
-                        Text(friend.isOnline ? "Online" : "Offline")
+                            .lineLimit(1)
+                        Text(friend.online ? "Online" : "Offline")
+                            .linkpointFont(.caption)
+                            .foregroundStyle(friend.online ? Color.green : Color.secondary)
+                    }
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+                .frame(minHeight: 48)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(displayName), \(friend.online ? "Online" : "Offline"). Open profile.")
+
+            Button {
+                voiceStore.callResident(agentId: friend.id, residentName: displayName)
+            } label: {
+                Image(systemName: "phone.fill")
+                    .frame(minWidth: 48, minHeight: 48)
+            }
+            .buttonStyle(.bordered)
+            .disabled(voiceStore.voiceConnecting || !voiceStore.voiceAvailability.permitsJoin)
+            .accessibilityIdentifier("friend_call_button_\(friend.id.uuidString)")
+            .accessibilityLabel("Call \(displayName)")
+
+            Button {
+                socialChatStore.openIm(partnerId: friend.id, partnerName: displayName)
+            } label: {
+                Image(systemName: "message.fill")
+                    .frame(minWidth: 48, minHeight: 48)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("friend_im_button_\(friend.id.uuidString)")
+            .accessibilityLabel("Message \(displayName)")
+
+            ResidentSocialQuickMenu(
+                residentId: friend.id,
+                residentName: displayName
+            )
+        }
+        .accessibilityIdentifier("friend_row_\(friend.id.uuidString)")
+    }
+
+    private var nearbyListView: some View {
+        List {
+            if filteredNearby.isEmpty {
+                Text(socialChatStore.nearbyResidents.isEmpty
+                    ? "No nearby avatars reported in this region yet."
+                    : "No nearby avatars match \"\(searchText)\".")
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 8)
+            } else {
+                ForEach(filteredNearby) { resident in
+                    nearbyRow(resident)
+                }
+            }
+        }
+        .listStyle(.plain)
+        .accessibilityIdentifier("nearby_list")
+        .refreshable {
+            refreshFeeds()
+        }
+    }
+
+    private func nearbyRow(_ resident: NearbyResidentRow) -> some View {
+        let displayName = resident.name.isEmpty ? "Resident" : resident.name
+        let distanceLabel = formattedDistance(resident.distanceMetres)
+        return HStack(spacing: 12) {
+            Button {
+                socialChatStore.openProfile(id: resident.id, name: displayName)
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: resident.isFriend ? "person.fill.checkmark" : "person.fill")
+                        .foregroundStyle(resident.isFriend ? Color.accentColor : Color.secondary)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(displayName)
+                                .fontWeight(.semibold)
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                            if resident.isFriend {
+                                Text(LocalizedStringKey("radar.badge.friend"))
+                                    .linkpointFont(.caption2)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(Color.accentColor.opacity(0.18))
+                                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                            }
+                        }
+                        Text(AppLocalization.string("people.distance_value", locale: locale, placeholders: ["distance": distanceLabel]))
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -140,105 +262,46 @@ struct FriendsScreenView: View {
                 .frame(minHeight: 48)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(friend.displayName), \(friend.isOnline ? "Online" : "Offline"). Open profile.")
+            .accessibilityLabel("\(displayName), \(distanceLabel). Open profile.")
 
             Button {
-                voiceStore.callResident(agentId: friend.id, residentName: friend.displayName)
+                voiceStore.callResident(agentId: resident.id, residentName: displayName)
             } label: {
                 Image(systemName: "phone.fill")
                     .frame(minWidth: 48, minHeight: 48)
             }
             .buttonStyle(.bordered)
             .disabled(voiceStore.voiceConnecting || !voiceStore.voiceAvailability.permitsJoin)
-            .accessibilityIdentifier("friend_call_button_\(friend.id.uuidString)")
-            .accessibilityLabel("Call \(friend.displayName)")
+            .accessibilityIdentifier("nearby_call_button_\(resident.id.uuidString)")
+            .accessibilityLabel("Call \(displayName)")
 
             Button {
-                socialChatStore.openImConversation(partnerId: friend.id, partnerName: friend.displayName)
+                socialChatStore.openIm(partnerId: resident.id, partnerName: displayName)
             } label: {
                 Image(systemName: "message.fill")
                     .frame(minWidth: 48, minHeight: 48)
             }
             .buttonStyle(.bordered)
-            .accessibilityIdentifier("friend_im_button_\(friend.id.uuidString)")
-            .accessibilityLabel("Message \(friend.displayName)")
+            .accessibilityIdentifier("nearby_im_button_\(resident.id.uuidString)")
+            .accessibilityLabel("Message \(displayName)")
 
             ResidentSocialQuickMenu(
-                residentId: friend.id,
-                residentName: friend.displayName
+                residentId: resident.id,
+                residentName: displayName
             )
         }
-        .accessibilityIdentifier("friend_row_\(friend.id.uuidString)")
+        .accessibilityIdentifier("nearby_row_\(resident.id.uuidString)")
     }
 
-    private var nearbyListView: some View {
-        List {
-            if filteredNearby.isEmpty {
-                Text(socialChatStore.nearbyAvatars.isEmpty
-                    ? "No nearby avatars reported in this region yet."
-                    : "No nearby avatars match \"\(searchText)\".")
-                    .foregroundStyle(.secondary)
-                    .padding(.vertical, 8)
-            } else {
-                ForEach(filteredNearby) { resident in
-                    HStack(spacing: 12) {
-                        Button {
-                            socialChatStore.openResidentProfile(id: resident.id, fallbackName: resident.displayName)
-                        } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: "person.fill")
-                                    .foregroundStyle(Color.accentColor)
-                                    .accessibilityHidden(true)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(resident.displayName)
-                                        .fontWeight(.semibold)
-                                        .foregroundStyle(.primary)
-                                    Text(AppLocalization.string("people.distance_value", locale: locale, placeholders: ["distance": resident.distanceLabel]))
-                                        .linkpointFont(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                            }
-                            .contentShape(Rectangle())
-                            .frame(minHeight: 48)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("\(resident.displayName), \(resident.distanceLabel). Open profile.")
-
-                        Button {
-                            voiceStore.callResident(agentId: resident.id, residentName: resident.displayName)
-                        } label: {
-                            Image(systemName: "phone.fill")
-                                .frame(minWidth: 48, minHeight: 48)
-                        }
-                        .buttonStyle(.bordered)
-                        .disabled(voiceStore.voiceConnecting || !voiceStore.voiceAvailability.permitsJoin)
-                        .accessibilityIdentifier("nearby_call_button_\(resident.id.uuidString)")
-                        .accessibilityLabel("Call \(resident.displayName)")
-
-                        Button {
-                            socialChatStore.openImConversation(partnerId: resident.id, partnerName: resident.displayName)
-                        } label: {
-                            Image(systemName: "message.fill")
-                                .frame(minWidth: 48, minHeight: 48)
-                        }
-                        .buttonStyle(.bordered)
-                        .accessibilityIdentifier("nearby_im_button_\(resident.id.uuidString)")
-                        .accessibilityLabel("Message \(resident.displayName)")
-
-                        ResidentSocialQuickMenu(
-                            residentId: resident.id,
-                            residentName: resident.displayName
-                        )
-                    }
-                    .accessibilityIdentifier("nearby_row_\(resident.id.uuidString)")
-                }
-            }
+    private func formattedDistance(_ distanceMetres: Double?) -> String {
+        guard let distance = distanceMetres, distance.isFinite, distance >= 0 else {
+            return "—"
         }
-        .listStyle(.plain)
-        .accessibilityIdentifier("nearby_list")
-        .refreshable {
-            socialChatStore.refreshGroupChat()
-        }
+        return "\(Int(distance.rounded())) m"
+    }
+
+    private func refreshFeeds() {
+        socialChatStore.refreshGroupChat()
+        teleportStore.refreshMinimap()
     }
 }

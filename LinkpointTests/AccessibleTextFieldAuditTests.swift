@@ -85,9 +85,6 @@ final class AccessibleTextFieldAuditTests: XCTestCase {
         "FriendsScreenView.swift": [
             "TextField(\"Filter residents…\", text: $searchText)",
         ],
-        "FriendsView.swift": [
-            "TextField(\"Search friends and nearby…\", text: $searchQuery)",
-        ],
         "GridSearchView.swift": [
             "TextField(selectedTab.placeholder, text: $queryText)",
         ],

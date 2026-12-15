@@ -1,0 +1,189 @@
+// XCTest goldens for UnifiedHudPresentationPolicy.swift (mirror
+// cycle 595 iOS leg; Android PR #842 merge e9ac03e4). Behaviour
+// tests only. UNVERIFIED-ON-APPLE: no Xcode on the Linux VM.
+
+import Foundation
+import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
+
+final class UnifiedHudPresentationPolicyTests: XCTestCase {
+    typealias P = UnifiedHudPresentationPolicy
+
+    func testNativeScaleIgnoresBoundsAndClampsUserScale() {
+        XCTAssertEqual(P.nativeScale(userScale: 1), 2)
+        XCTAssertEqual(P.nativeScale(userScale: 0.5), 1)
+        XCTAssertEqual(P.nativeScale(userScale: 0), 0.1, accuracy: 1e-9)
+        XCTAssertEqual(P.nativeScale(userScale: 100), 20)
+        XCTAssertEqual(P.nativeScale(userScale: .nan), 2)
+        XCTAssertEqual(P.nativeScale(userScale: .infinity), 2)
+    }
+
+    func testExtentsExcludeNonFiniteAndClampExtreme() {
+        let result = P.extents(placements: [
+            P.PrimPlacement(localId: 1,
+                            position: P.Vec3(x: 0, y: 0.25, z: 0),
+                            scale: P.Vec3(x: 0.1, y: 0.5, z: 0.5),
+                            halfExtents: P.Vec3(x: 0.05, y: 0.25, z: 0.25)),
+            P.PrimPlacement(localId: 2,
+                            position: P.Vec3(x: .nan, y: 0, z: 0),
+                            scale: P.Vec3(x: 1, y: 1, z: 1),
+                            halfExtents: P.Vec3(x: 0.5, y: 0.5, z: 0.5)),
+            P.PrimPlacement(localId: 3,
+                            position: P.Vec3(x: 0, y: 500, z: 0),
+                            scale: P.Vec3(x: 1, y: -2, z: 1),
+                            halfExtents: P.Vec3(x: 0.5, y: 0.5, z: 0.5)),
+        ])
+        XCTAssertEqual(result.excludedCount, 1)
+        XCTAssertEqual(result.clampedCount, 1)
+        XCTAssertEqual(result.extents?.max.y, 64)
+        XCTAssertEqual(result.extents?.min.y, 0)
+        XCTAssertEqual(P.clampScaleMagnitude(-2), 0)
+        XCTAssertNil(P.extents(placements: []).extents)
+    }
+
+    func testAnchorPaddingAndClamps() {
+        // No padding reduces to (-anchorY * aspect, anchorZ).
+        var a = P.anchorViewPosition(anchorY: 1, anchorZ: -1, aspect: 2)
+        XCTAssertEqual(a.x, -2)
+        XCTAssertEqual(a.y, -1)
+        a = P.anchorViewPosition(anchorY: 1, anchorZ: 1, aspect: 2,
+                                 paddingH: 0.1, paddingTop: 0.2)
+        XCTAssertEqual(a.x, -1.8, accuracy: 1e-9)
+        XCTAssertEqual(a.y, 0.8, accuracy: 1e-9)
+        // Out-of-range and non-finite anchors clamp, never explode.
+        a = P.anchorViewPosition(anchorY: 99, anchorZ: .nan, aspect: .nan)
+        XCTAssertEqual(a.x, -1)
+        XCTAssertEqual(a.y, 0)
+        // Safe-area fractions clamp to the 0.35 edge cap.
+        let pad = P.edgePadding(safeAreaTop: 47, safeAreaBottom: 34,
+                                safeAreaLeading: 0, safeAreaTrailing: 0,
+                                viewportWidth: 390, viewportHeight: 844)
+        XCTAssertEqual(pad.top, 47.0 / 844.0, accuracy: 1e-9)
+        XCTAssertEqual(pad.horizontal, 0)
+    }
+
+    func testFitMatrixPreservesRootPositionAndPickInverts() {
+        // Root at y=0.25 (llSetPos slide): native projection keeps
+        // it, bounds normalisation would have centred it away.
+        let extents = P.Extents(min: P.Vec3(x: -0.05, y: 0, z: -0.25),
+                                max: P.Vec3(x: 0.05, y: 0.5, z: 0.25))
+        let m = P.fitMatrix(extents: extents, userScale: 1,
+                            offsetH: 0, offsetV: 0,
+                            anchorY: 0, anchorZ: 0, aspect: 1)
+        let root = P.project(P.Vec3(x: 0, y: 0.25, z: 0), matrix: m)
+        XCTAssertEqual(root.x, -0.5, accuracy: 1e-9)
+        XCTAssertEqual(root.y, 0, accuracy: 1e-9)
+        // Depth slab: front face (min x) at z 0, back compressed.
+        let front = P.project(P.Vec3(x: -0.05, y: 0, z: 0), matrix: m)
+        XCTAssertEqual(front.z, 0, accuracy: 1e-9)
+        // Pick at the root's NDC returns the root y/z.
+        let ray = P.pickRay(ndcX: root.x, ndcY: root.y,
+                            extents: extents, userScale: 1,
+                            offsetH: 0, offsetV: 0,
+                            anchorY: 0, anchorZ: 0, aspect: 1)
+        XCTAssertEqual(ray.origin.y, 0.25, accuracy: 1e-9)
+        XCTAssertEqual(ray.origin.z, 0, accuracy: 1e-9)
+        XCTAssertEqual(ray.direction, P.Vec3(x: 1, y: 0, z: 0))
+    }
+
+    func testSuppressionRestoreExactAndNilActiveStaysNil() {
+        var state = P.VisibilityState()
+        state.setVisible(710, true)
+        state.setVisible(711, true)
+        state.setVisible(712, true)
+        state.setVisible(711, false)
+        let token = state.suppressAllTemporarily()
+        XCTAssertEqual(state.visibleIds, [])
+        XCTAssertEqual(state.manuallyHiddenIds, [711])
+        // No active edit was set; restore must not invent one.
+        XCTAssertEqual(state.restore(token, wornIds: [710, 711, 712]),
+                       .restored(visibleIds: [710, 712],
+                                 activeEditHudId: nil))
+        // Token is single-use.
+        XCTAssertEqual(state.restore(token, wornIds: nil), .stale)
+    }
+
+    func testSuppressionWornFilterAndStaleOnUserChange() {
+        var state = P.VisibilityState()
+        state.setVisible(1, true)
+        state.setVisible(2, true)
+        state.setActiveEdit(2)
+        let token = state.suppressAllTemporarily()
+        // Empty worn set = nothing worn: restore nothing.
+        XCTAssertEqual(state.restore(token, wornIds: []),
+                       .restored(visibleIds: [], activeEditHudId: nil))
+
+        var state2 = P.VisibilityState()
+        state2.setVisible(1, true)
+        let token2 = state2.suppressAllTemporarily()
+        state2.setVisible(3, true) // user change during capture
+        XCTAssertEqual(state2.restore(token2, wornIds: nil), .stale)
+        XCTAssertEqual(state2.visibleIds, [3])
+
+        var state3 = P.VisibilityState()
+        state3.setVisible(1, true)
+        let token3 = state3.suppressAllTemporarily()
+        state3.invalidateSuppressionForBackground()
+        XCTAssertEqual(state3.restore(token3, wornIds: nil), .stale)
+    }
+
+    func testHoverLabelsFilterOrderAndSafeArea() {
+        let extents = P.Extents(min: P.Vec3(x: 0, y: -0.25, z: -0.25),
+                                max: P.Vec3(x: 0, y: 0.25, z: 0.25))
+        let m = P.fitMatrix(extents: extents, userScale: 1,
+                            offsetH: 0, offsetV: 0,
+                            anchorY: 0, anchorZ: 0, aspect: 1)
+        func prim(_ id: UInt64, _ hud: UInt64, _ text: String,
+                  alpha: Double = 1, water: Bool = false) -> P.HoverPrim {
+            P.HoverPrim(localId: id, hudId: hud, position: .zero,
+                        halfExtents: P.Vec3(x: 0, y: 0.25, z: 0.25),
+                        text: text, textAlpha: alpha, isWaterMarker: water)
+        }
+        let labels = P.hoverLabels(
+            prims: [prim(1, 10, "back"), prim(2, 11, "front"),
+                    prim(3, 11, "  "), prim(4, 11, "ghost", alpha: 0),
+                    prim(5, 11, "water", water: true)],
+            hudOrder: [10, 11], matrixForHud: { _ in m },
+            viewportWidth: 400, viewportHeight: 400, safeAreaTop: 47
+        )
+        XCTAssertEqual(labels.map(\.text), ["front", "back"])
+        // Prim top edge is y=100pt; label sits above it, in safe area.
+        XCTAssertEqual(labels[0].screenY, 96, accuracy: 1e-9)
+        XCTAssertEqual(labels[0].screenX, 200, accuracy: 1e-9)
+    }
+
+    func testTexAnimStepsRederivedAndDeduped() {
+        let members = [
+            P.TexAnimMember(localId: 7, animEnabled: true,
+                            appliesToFaces: [0, 2, -1]),
+            P.TexAnimMember(localId: 7, animEnabled: true,
+                            appliesToFaces: [0]),
+            P.TexAnimMember(localId: 8, animEnabled: false,
+                            appliesToFaces: [0]),
+        ]
+        let steps = P.texAnimSteps(members: members, elapsedSeconds: 1.5)
+        XCTAssertEqual(steps.map(\.faceIndex), [0, 2])
+        XCTAssertEqual(steps[0].isolationKey, "hud-texanim-7-0")
+        XCTAssertTrue(P.texAnimSteps(members: members,
+                                     elapsedSeconds: .nan).isEmpty)
+        XCTAssertTrue(P.texAnimSteps(members: members,
+                                     elapsedSeconds: -1).isEmpty)
+    }
+
+    func testStereoGuardBlocksAllHudTouch() {
+        XCTAssertEqual(P.touchRoute(stereoPreviewEnabled: true,
+                                    visibleHudCount: 3),
+                       .fallThroughToWorld)
+        XCTAssertEqual(P.touchRoute(stereoPreviewEnabled: false,
+                                    visibleHudCount: 3), .hud)
+        XCTAssertEqual(P.touchRoute(stereoPreviewEnabled: false,
+                                    visibleHudCount: 0), .noVisibleHud)
+        XCTAssertEqual(P.touchRoute(stereoPreviewEnabled: true,
+                                    visibleHudCount: 0,
+                                    diagnosticPick: true), .hud)
+    }
+}

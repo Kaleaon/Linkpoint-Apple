@@ -161,7 +161,7 @@ struct RadarScreenView: View {
         @Environment(SocialChatStore.self) private var socialChatStore
         @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
         @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
-        @EnvironmentObject private var navigation: NavigationCoordinator
+        @Environment(NavigationCoordinator.self) private var navigation
         @Environment(\.linkpointTheme) private var theme
         @Environment(\.scenePhase) private var scenePhase
         @State private var pollTimer: Timer?
@@ -196,6 +196,7 @@ struct RadarScreenView: View {
         }
 
         var body: some View {
+            @Bindable var navigation = navigation
             let snapshot = teleportStore.minimapSnapshot
             let residents = snapshot.map(RadarScreenModel.residents(from:)) ?? []
             ScrollView {
@@ -347,7 +348,7 @@ struct RadarScreenView: View {
                             guard let uuid = resident.uuid else {
                                 return .disabled(reason: "Resident ID is unavailable for profile lookup.")
                             }
-                            socialChatStore.openResidentProfile(id: uuid, fallbackName: resident.displayName)
+                            socialChatStore.openProfile(id: uuid, name: resident.displayName)
                             activeModal = nil
                             return .requestedProfile(agentId: uuid)
                         },
@@ -1318,7 +1319,7 @@ extension EnvironmentValues {
         @Environment(SocialChatStore.self) private var socialChatStore
         @Environment(SessionLifecycleStore.self) private var lifecycleStore
         @Environment(VoiceStore.self) private var voiceStore
-        @EnvironmentObject private var navigation: NavigationCoordinator
+        @Environment(NavigationCoordinator.self) private var navigation
 
         var layout: LayoutPack
         var radar: RadarMountInputs = RadarMountInputs()
@@ -1486,13 +1487,6 @@ extension EnvironmentValues {
             }
             .sheet(isPresented: $showingMessagesSheet) {
                 MessagesView()
-                    .linkpointScreenSurface()
-            }
-            .sheet(item: Binding(
-                get: { socialChatStore.profileTarget },
-                set: { target in if target == nil { socialChatStore.dismissProfile() } }
-            )) { target in
-                ResidentProfileSheet(target: target)
                     .linkpointScreenSurface()
             }
             .sheet(isPresented: $showingOutfits) {

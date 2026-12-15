@@ -700,7 +700,7 @@ struct PendingOffersBannerView: View {
                 PendingOfferBodyView(offer: first)
                 HStack(spacing: 10) {
                     Button(first.acceptLabel) {
-                        socialChatStore.acceptPendingOffer(first)
+                        socialChatStore.requestAcceptPendingOffer(first)
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
@@ -729,8 +729,8 @@ struct PendingOffersBannerView: View {
             let sender = fromName.isEmpty ? "Unknown" : fromName
             let item = text.isEmpty ? assetTypeLabel(for: assetType) : text
             return "\(offer.badgeTitle) from \(sender): \(item)"
-        case .groupInvite(_, let groupId, let fromName, _, _, _, _, _):
-            let groupName = socialChatStore.groupMemberships.first { $0.id == groupId }?.name ?? "a group"
+        case .groupInvite(_, let groupId, let fromName, let text, _, _, _, _):
+            let groupName = socialChatStore.resolveGroupName(for: groupId, inviteText: text)
             let sender = fromName.isEmpty ? "Unknown" : fromName
             return "\(offer.badgeTitle) to \(groupName) from \(sender)"
         case .lure(_, _, let fromName, let text):
@@ -775,10 +775,7 @@ private struct PendingOfferBodyView: View {
                     .foregroundStyle(.secondary)
             }
         case .groupInvite(_, let groupId, let fromName, let text, _, _, _, _):
-            // The invited group's resolved name, or "—" when the
-            // membership list does not know it yet — the trunk's
-            // rule (its resolveGroupNameOrNull falls back to "—").
-            Text(socialChatStore.groupMemberships.first { $0.id == groupId }?.name ?? "—")
+            Text(socialChatStore.resolveGroupName(for: groupId, inviteText: text))
                 .linkpointFont(.headline)
                 .fontWeight(.bold)
                 .linkpointHeading(.h3)
