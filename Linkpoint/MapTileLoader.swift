@@ -9,7 +9,7 @@
 // disappear or when the app leaves `.active`.
 
 import Foundation
-import SwiftUI
+import Observation
 #if canImport(UIKit)
     import UIKit
 #elseif canImport(AppKit)
@@ -26,7 +26,8 @@ enum MapTileEntry: Equatable {
 /// concurrency, center-first prioritization, viewport-scoped cancellation, and
 /// a separate bounded negative cache for failed tiles.
 @MainActor
-final class MapTileLoader: ObservableObject {
+@Observable
+final class MapTileLoader {
     typealias TileFetcher = @Sendable (URL) async throws -> Data
 
     static let defaultMaxEntries = 256
@@ -49,20 +50,20 @@ final class MapTileLoader: ObservableObject {
 
     /// Incremented whenever a tile finishes loading (or on clear) so SwiftUI
     /// views re-render newly arrived tiles without redundant redraws on cancel.
-    @Published private(set) var revision: Int = 0
+    private(set) var revision: Int = 0
 
     let maxConcurrentFetches: Int
 
-    private let cache: MapTileLRUCache<MapTileEntry>
-    private let failedCache: MapTileLRUCache<Bool>
-    private let sessionHolder: EndpointPolicySessionHolder
-    private let customFetcher: TileFetcher?
-    private var inFlight: [String: ActiveTask] = [:]
-    private var pendingQueue: [PendingTile] = []
-    private var pendingKeys: Set<String> = []
-    private var nextTaskID: UInt64 = 0
-    private var nextPendingSequence: UInt64 = 0
-    private(set) var isPaused: Bool = false
+    @ObservationIgnored private let cache: MapTileLRUCache<MapTileEntry>
+    @ObservationIgnored private let failedCache: MapTileLRUCache<Bool>
+    @ObservationIgnored private let sessionHolder: EndpointPolicySessionHolder
+    @ObservationIgnored private let customFetcher: TileFetcher?
+    @ObservationIgnored private var inFlight: [String: ActiveTask] = [:]
+    @ObservationIgnored private var pendingQueue: [PendingTile] = []
+    @ObservationIgnored private var pendingKeys: Set<String> = []
+    @ObservationIgnored private var nextTaskID: UInt64 = 0
+    @ObservationIgnored private var nextPendingSequence: UInt64 = 0
+    @ObservationIgnored private(set) var isPaused: Bool = false
 
     var endpointSecurityPolicy: EndpointSecurityPolicy {
         sessionHolder.currentPolicy
