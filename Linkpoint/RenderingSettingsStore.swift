@@ -1406,6 +1406,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored var onManualMovement: ((Int, Int, Int, Int) -> Void)?
     /// Hook notified when movement supplies a verified body heading yaw.
     @ObservationIgnored var onVerifiedHeadingYaw: ((Float) -> Void)?
+    /// Hook invoked from `WorldViewportHostView` object pick card to temporarily or permanently derender an object/avatar.
+    @ObservationIgnored var onDerenderObject: ((Int64, String, Bool, Bool) -> Bool)?
     /// Hook forwarding resolved movement control state to `ViewerSession.setMovement`.
     /// Returns `true` when dispatched to an active grid session.
     @ObservationIgnored var onSetCoreMovement: ((MovementControlState) -> Bool)?

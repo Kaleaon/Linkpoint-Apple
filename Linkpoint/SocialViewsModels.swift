@@ -1,6 +1,6 @@
 // Linkpoint for iOS — pure-Swift social view models and helpers.
 //
-// Shared by LocalChatView, MessagesView, FriendsView,
+// Shared by LocalChatView, MessagesView, FriendsScreenView,
 // ResidentProfileSheet, and SessionBridge, and compiled into
 // LinkpointCore so SwiftPM unit tests exercise local mention
 // filtering, IM partner grouping, and Friends/Nearby search + sort
@@ -68,7 +68,7 @@ struct NearbyResidentRow: Identifiable, Equatable {
     let isFriend: Bool
 }
 
-/// Pure-Swift search and sort helpers for `FriendsView`.
+/// Pure-Swift search and sort helpers for `FriendsScreenView`.
 enum FriendsDirectory {
     /// Sort friends with online residents first, then case-insensitive
     /// by name, then UUID for deterministic ordering.
@@ -141,6 +141,68 @@ struct ImTarget: Equatable {
 struct ResidentProfileTarget: Identifiable, Equatable {
     let id: UUID
     let name: String
+    let bio: String?
+    let firstLifeBio: String?
+    let bornOn: String?
+    let partnerId: UUID?
+    let profileUrl: String?
+    let imageId: UUID?
+    let firstLifeImageId: UUID?
+    let picks: [ResidentProfilePick]
+    let groups: [ResidentProfileGroup]
+    let fetchedGroups: [String]
+    let allowPublish: Bool
+    let isFriend: Bool
+    let isOnlineOverride: Bool?
+    let distanceMeters: Double?
+    let isMuted: Bool
+    let isSelf: Bool
+    let loadState: ResidentProfileLoadState
+
+    var hasValidUUID: Bool { id != ResidentProfile.nilUUID }
+    var displayName: String { name.isEmpty ? id.uuidString : name }
+
+    init(
+        id: UUID,
+        name: String,
+        bio: String? = nil,
+        firstLifeBio: String? = nil,
+        bornOn: String? = nil,
+        partnerId: UUID? = nil,
+        profileUrl: String? = nil,
+        imageId: UUID? = nil,
+        firstLifeImageId: UUID? = nil,
+        picks: [ResidentProfilePick] = [],
+        groups: [ResidentProfileGroup] = [],
+        fetchedGroups: [String] = [],
+        allowPublish: Bool = false,
+        isFriend: Bool = false,
+        isOnlineOverride: Bool? = nil,
+        distanceMeters: Double? = nil,
+        isMuted: Bool = false,
+        isSelf: Bool = false,
+        loadState: ResidentProfileLoadState = .pendingBaseVerb
+    ) {
+        self.id = id
+        self.name = name
+        self.bio = bio
+        self.firstLifeBio = firstLifeBio
+        self.bornOn = bornOn
+        self.partnerId = partnerId
+        self.profileUrl = profileUrl
+        self.imageId = imageId
+        self.firstLifeImageId = firstLifeImageId
+        self.picks = picks
+        self.groups = groups
+        self.fetchedGroups = fetchedGroups
+        self.allowPublish = allowPublish
+        self.isFriend = isFriend
+        self.isOnlineOverride = isOnlineOverride
+        self.distanceMeters = distanceMeters
+        self.isMuted = isMuted
+        self.isSelf = isSelf
+        self.loadState = loadState
+    }
 }
 
 /// One partner-grouped 1:1 IM conversation summary for `MessagesView`.

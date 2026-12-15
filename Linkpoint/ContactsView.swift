@@ -222,7 +222,7 @@ struct ContactsView: View {
             if let residentId = entry.residentId {
                 HStack(spacing: 8) {
                     Button {
-                        socialChatStore.openResidentProfile(id: residentId, fallbackName: entry.displayName)
+                        socialChatStore.openProfile(id: residentId, name: entry.displayName)
                         dismiss()
                     } label: {
                         Label("Profile", systemImage: "person.crop.circle")

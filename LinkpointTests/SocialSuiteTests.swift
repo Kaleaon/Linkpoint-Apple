@@ -502,9 +502,9 @@ final class SocialSuiteTests: XCTestCase {
         store.residentProfileGateway = gateway
 
         // Disconnected open must not fabricate profile data.
-        store.openResidentProfile(id: targetId, fallbackName: "Target Resident")
-        XCTAssertEqual(store.residentProfileTarget?.loadState, .unavailable("Not connected to Second Life."))
-        XCTAssertNil(store.residentProfileTarget?.bio)
+        store.openProfile(id: targetId, name: "Target Resident")
+        XCTAssertEqual(store.profileTarget?.loadState, .unavailable("Not connected to Second Life."))
+        XCTAssertNil(store.profileTarget?.bio)
         XCTAssertTrue(gateway.fetchedIds.isEmpty)
 
         // Bind an active session and open the profile again.
@@ -515,22 +515,22 @@ final class SocialSuiteTests: XCTestCase {
             displayName: "Self Resident"
         )
         store.applyFriends([FriendRow(id: targetId, name: "Target Resident", online: true)])
-        store.openResidentProfile(id: targetId, fallbackName: "Target Resident")
+        store.openProfile(id: targetId, name: "Target Resident")
         await Task.yield()
 
         XCTAssertEqual(gateway.fetchedIds, [targetId])
-        XCTAssertEqual(store.residentProfileTarget?.loadState, .loaded)
-        XCTAssertEqual(store.residentProfileTarget?.bio, "Live fetched bio")
-        XCTAssertEqual(store.residentProfileTarget?.bornOn, "2020-01-15")
-        XCTAssertTrue(store.residentProfileTarget?.isFriend == true)
+        XCTAssertEqual(store.profileTarget?.loadState, .loaded)
+        XCTAssertEqual(store.profileTarget?.bio, "Live fetched bio")
+        XCTAssertEqual(store.profileTarget?.bornOn, "2020-01-15")
+        XCTAssertTrue(store.profileTarget?.isFriend == true)
 
         // Unknown name lookup uses nilUUID instead of a fabricated random UUID.
-        store.openResidentProfile(named: "Unknown Person")
-        XCTAssertEqual(store.residentProfileTarget?.id, ResidentProfile.nilUUID)
-        XCTAssertEqual(store.residentProfileTarget?.hasValidUUID, false)
+        store.openProfile(named: "Unknown Person")
+        XCTAssertEqual(store.profileTarget?.id, ResidentProfile.nilUUID)
+        XCTAssertEqual(store.profileTarget?.hasValidUUID, false)
 
         // Social verbs route through the gateway and update local store state.
-        store.openResidentProfile(id: targetId, fallbackName: "Target Resident")
+        store.openProfile(id: targetId, name: "Target Resident")
         assertLiveOutcome(store.sendFriendRequest(toId: targetId, message: "Hi"))
         XCTAssertEqual(gateway.friendRequests, [targetId])
 
@@ -539,15 +539,15 @@ final class SocialSuiteTests: XCTestCase {
 
         assertLiveOutcome(store.muteResident(id: targetId, name: "Target Resident"))
         XCTAssertTrue(store.mutedResidentIds.contains(targetId))
-        XCTAssertEqual(store.residentProfileTarget?.isMuted, true)
+        XCTAssertEqual(store.profileTarget?.isMuted, true)
 
         assertLiveOutcome(store.unmuteResident(id: targetId, name: "Target Resident"))
         XCTAssertFalse(store.mutedResidentIds.contains(targetId))
-        XCTAssertEqual(store.residentProfileTarget?.isMuted, false)
+        XCTAssertEqual(store.profileTarget?.isMuted, false)
 
         assertLiveOutcome(store.removeFriend(friendId: targetId))
         XCTAssertFalse(store.friendsList.contains(where: { $0.id == targetId }))
-        XCTAssertEqual(store.residentProfileTarget?.isFriend, false)
+        XCTAssertEqual(store.profileTarget?.isFriend, false)
 
         // Self-profile edit updates cached profile details.
         let editExp = expectation(description: "updateOwnProfile")

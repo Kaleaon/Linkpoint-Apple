@@ -14,6 +14,9 @@
 
 import CoreGraphics
 import SwiftUI
+#if canImport(UIKit)
+    import UIKit
+#endif
 
 struct ResidentProfileSheet: View {
     @Environment(SocialChatStore.self) private var socialChatStore
@@ -22,25 +25,25 @@ struct ResidentProfileSheet: View {
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(\.dismiss) private var dismiss
 
-    let initialProfile: ResidentProfile
+    let initialTarget: ResidentProfileTarget
 
     @State private var copiedId = false
     @State private var actionBanner: String?
     @State private var actionBannerIsError = false
     @State private var showingEditSheet = false
 
-    init(profile: ResidentProfile) {
-        self.initialProfile = profile
+    init(target: ResidentProfileTarget) {
+        self.initialTarget = target
     }
 
-    /// Reads live profile updates from `socialChatStore.residentProfileTarget`
+    /// Reads live profile updates from `socialChatStore.profileTarget`
     /// while keeping the initial snapshot as a fallback when hosted in a
     /// docked panel.
-    private var profile: ResidentProfile {
-        if let active = socialChatStore.residentProfileTarget, active.id == initialProfile.id {
+    private var profile: ResidentProfileTarget {
+        if let active = socialChatStore.profileTarget, active.id == initialTarget.id {
             return active
         }
-        return initialProfile
+        return initialTarget
     }
 
     private var isSelf: Bool {
@@ -57,7 +60,7 @@ struct ResidentProfileSheet: View {
     }
 
     private var isOnline: Bool? {
-        matchingFriend?.online ?? profile.isOnline
+        profile.isOnlineOverride ?? matchingFriend?.online
     }
 
     private var matchingNearby: NearbyResidentRow? {
@@ -100,8 +103,8 @@ struct ResidentProfileSheet: View {
         if !profile.groups.isEmpty {
             return profile.groups.map { $0.name.isEmpty ? $0.id.uuidString : $0.name }
         }
-        if !profile.sharedGroups.isEmpty {
-            return profile.sharedGroups
+        if !profile.fetchedGroups.isEmpty {
+            return profile.fetchedGroups
         }
         if isSelf {
             return socialChatStore.groupMemberships.map { $0.name.isEmpty ? $0.id.uuidString : $0.name }
@@ -145,7 +148,7 @@ struct ResidentProfileSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") {
-                        socialChatStore.dismissResidentProfile()
+                        socialChatStore.dismissProfile()
                         dismiss()
                     }
                     .frame(minHeight: 44)
@@ -184,7 +187,7 @@ struct ResidentProfileSheet: View {
             }
             .onAppear {
                 if profile.hasValidUUID && profile.loadState == .loading {
-                    socialChatStore.refreshResidentProfile(id: profile.id, fallbackName: resolvedName)
+                    socialChatStore.refreshProfile(id: profile.id, fallbackName: resolvedName)
                 }
             }
         }
@@ -284,7 +287,7 @@ struct ResidentProfileSheet: View {
                 Button {
                     let id = profile.id
                     let name = resolvedName
-                    socialChatStore.dismissResidentProfile()
+                    socialChatStore.dismissProfile()
                     dismiss()
                     socialChatStore.openIm(partnerId: id, partnerName: name)
                 } label: {
@@ -298,7 +301,7 @@ struct ResidentProfileSheet: View {
                 Button {
                     let id = profile.id
                     let name = resolvedName
-                    socialChatStore.dismissResidentProfile()
+                    socialChatStore.dismissProfile()
                     dismiss()
                     voiceStore.callResident(agentId: id, residentName: name)
                 } label: {
@@ -311,7 +314,7 @@ struct ResidentProfileSheet: View {
 
                 Button {
                     let target = PaymentTarget.resident(id: profile.id, name: resolvedName)
-                    socialChatStore.dismissResidentProfile()
+                    socialChatStore.dismissProfile()
                     dismiss()
                     commerceInventoryStore.openPaymentModal(target)
                 } label: {
@@ -332,8 +335,7 @@ struct ResidentProfileSheet: View {
 
             if profile.hasValidUUID {
                 Button {
-                    PlatformBridge.copyToClipboard(profile.id.uuidString.lowercased())
-                    copiedId = true
+                    copyResidentUuid()
                 } label: {
                     Label(
                         copiedId ? "Resident UUID Copied" : "Copy Resident UUID",
@@ -479,6 +481,16 @@ struct ResidentProfileSheet: View {
     }
 
     // MARK: - Helpers
+
+    private func copyResidentUuid() {
+        let uuidString = profile.id.uuidString.lowercased()
+        #if canImport(UIKit)
+            UIPasteboard.general.string = uuidString
+        #else
+            PlatformBridge.copyToClipboard(uuidString)
+        #endif
+        copiedId = true
+    }
 
     private func initials(for name: String) -> String {
         let parts = name.split(whereSeparator: { $0.isWhitespace })

@@ -30,37 +30,35 @@ struct DockedClientAoPanelHost: View {
 // MARK: - Resident Profile (`profile`)
 
 /// Docked host for `ResidentProfileSheet`. Shows the active
-/// `socialChatStore.residentProfileTarget` when set, otherwise the signed-in
+/// `socialChatStore.profileTarget` when set, otherwise the signed-in
 /// resident's own profile.
 struct DockedResidentProfilePanelHost: View {
     let session: ConnectedSession
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
 
-    private var resolvedProfile: ResidentProfile? {
-        if let active = socialChatStore.residentProfileTarget {
+    private var resolvedTarget: ResidentProfileTarget? {
+        if let active = socialChatStore.profileTarget {
             return active
         }
         if let selfId = lifecycleStore.selfId {
-            return ResidentProfile(
+            return ResidentProfileTarget(
                 id: selfId,
-                displayName: lifecycleStore.signedInDisplayName ?? session.displayName,
-                isFriend: false,
-                isOnline: true,
+                name: lifecycleStore.signedInDisplayName ?? session.displayName,
+                fetchedGroups: socialChatStore.groupMemberships.map(\.name),
+                isOnlineOverride: true,
                 distanceMeters: 0,
-                sharedGroups: socialChatStore.groupMemberships.map(\.name),
                 isSelf: true,
                 loadState: .loading
             )
         }
         if let parsed = UUID(uuidString: session.agentId) {
-            return ResidentProfile(
+            return ResidentProfileTarget(
                 id: parsed,
-                displayName: session.displayName,
-                isFriend: false,
-                isOnline: true,
+                name: session.displayName,
+                fetchedGroups: socialChatStore.groupMemberships.map(\.name),
+                isOnlineOverride: true,
                 distanceMeters: 0,
-                sharedGroups: socialChatStore.groupMemberships.map(\.name),
                 isSelf: true,
                 loadState: .loading
             )
@@ -69,8 +67,8 @@ struct DockedResidentProfilePanelHost: View {
     }
 
     var body: some View {
-        if let profile = resolvedProfile {
-            ResidentProfileSheet(profile: profile)
+        if let target = resolvedTarget {
+            ResidentProfileSheet(target: target)
         } else {
             NavigationStack {
                 List {
@@ -171,7 +169,7 @@ struct DockedTeleportPanelHost: View {
     let session: ConnectedSession
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
-    @EnvironmentObject private var navigationCoordinator: NavigationCoordinator
+    @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @State private var statusMessage: String?
 
     var body: some View {
