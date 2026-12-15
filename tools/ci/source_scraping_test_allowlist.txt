@@ -1,0 +1,45 @@
+# Allowlist of legacy Swift files that read production .swift
+# source from disk (String/Data contentsOf, FileHandle,
+# FileManager contents(atPath:)) and assert on its text.
+# Mirror cycle 603 (Android PR #776 translated to iOS;
+# macOS c602, Windows c601).
+#
+# Do NOT add new files or raise ceilings here, and never
+# regenerate this file from the tree -- there is no
+# --write-allowlist mode, by design. Write pure policy +
+# XCTest behavioural checks instead. Ceilings must equal
+# the actual scraping-check count exactly: when a file's count
+# drops, lower its ceiling in the same change; when it reaches
+# zero, remove the entry. Duplicate entries are an error, not
+# merged. Enforced by tools/ci/check_source_scraping_tests.py
+# (pass --previous-allowlist <merge-base copy> in CI to also
+# reject new entries and raised ceilings as upward
+# re-baselines; a missing checker or allowlist fails closed).
+#
+# Baseline at cycle 603 (parent 14d840cc, 729 .swift files,
+# 62 disk-read candidates analysed at that parent): 19
+# scrapers, all in LinkpointTests, 421 scraping checks, zero
+# in the Linkpoint app target. In-memory seam policies that
+# receive source strings as parameters are not scrapers and
+# never belong here.
+#
+# Format: <repo-relative-path> <max_scraping_checks>
+LinkpointTests/AccessibilityMotionTests.swift 17
+LinkpointTests/AccessibleHeadingAuditTests.swift 41
+LinkpointTests/AccessibleLoadingAuditTests.swift 29
+LinkpointTests/AccessibleTextFieldAuditTests.swift 28
+LinkpointTests/AppContentDispatcherTests.swift 8
+LinkpointTests/AppLocalizationTests.swift 9
+LinkpointTests/BuildManifestIntegrityPolicyTests.swift 6
+LinkpointTests/DesignPackShellsTests.swift 7
+LinkpointTests/DisplayScaleAuditTests.swift 6
+LinkpointTests/DockedPanelWiringAuditTests.swift 45
+LinkpointTests/LocalizationCatalogPolicyTests.swift 32
+LinkpointTests/LoginLocalizationTests.swift 20
+LinkpointTests/MotionAndShadowSharedControlsPolicyTests.swift 40
+LinkpointTests/ParcelAudioPolicyTests.swift 15
+LinkpointTests/ThemedSurfaceTypographyTests.swift 4
+LinkpointTests/TouchTargetPolicyTests.swift 50
+LinkpointTests/UiCopyHygieneTests.swift 11
+LinkpointTests/UiFontScaleTests.swift 8
+LinkpointTests/VoiceMixerAndAudioSettingsTests.swift 45
