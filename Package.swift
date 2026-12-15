@@ -136,6 +136,7 @@ let package = Package(
                 "ParcelAudioPlayerController.swift",
                 "ParcelAudioStreamCoordinator.swift",
                 "ParcelInfoView.swift",
+                "ResidentProfileSheet.swift",
                 "ResidentSocialActionsSection.swift",
                 "RlvaAuditSheetView.swift",
                 "SavedAccountsSheet.swift",

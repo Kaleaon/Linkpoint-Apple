@@ -65,7 +65,7 @@ struct InventoryView: View {
     // exactly as the trunk's inventoryLoadAttempt does.
     @State private var inventoryLoadAttempt = 0
     @State private var canRetryInventoryLoad = false
-    @StateObject private var actionErrorFeedback = ActionErrorFeedbackState()
+    @State private var actionErrorFeedback = ActionErrorFeedbackState()
     // Mirror cycle 463 (#117B): Refresh bypasses the loaded
     // guard (Android forceRefreshNonce / lastHandledRefreshNonce).
     @State private var forceRefreshNonce = 0
@@ -2651,7 +2651,7 @@ private struct InventoryAttachmentPickerSheet: View {
 
 private struct InventoryWearablesNoticeBanner: View {
     @Environment(\.locale) private var locale
-    @ObservedObject var controller: WearablesController
+    var controller: WearablesController
 
     var body: some View {
         if let notice = controller.lastNotice {

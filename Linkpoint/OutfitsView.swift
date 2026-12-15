@@ -20,7 +20,7 @@ struct OutfitsView: View {
 private struct OutfitsContentView: View {
     @Environment(\.locale) private var locale
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
-    @ObservedObject var controller: WearablesController
+    var controller: WearablesController
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 

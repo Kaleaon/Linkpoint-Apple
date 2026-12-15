@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 /// Mirror cycle 180 — Android PR #23 ("Add on-device local region
 /// simulator", merge b9b7629c, parents e70ddb41 + 1b814082):
@@ -493,8 +494,9 @@ struct LocalRegionSettings {
 /// `.stopped`, and the panel's Run toggle stays disabled
 /// with the reason on screen — never a Hosting state
 /// without a listening socket behind it.
-final class LocalRegionRuntime: ObservableObject {
-    @Published private(set) var status: LocalRegionStatus = .stopped
+@Observable
+final class LocalRegionRuntime {
+    private(set) var status: LocalRegionStatus = .stopped
     var settings = LocalRegionSettings()
 
     /// The login URL this device will host on once the

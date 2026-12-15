@@ -36,9 +36,24 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         requested: .default,
         capability: RenderBackendProbe.detectMetalCapability()
     )
+    static let experimentalFilamentEngineDefaultsKey = "linkpoint.experimentalFilamentEngine"
+
+    /// Explicit opt-in flag keeping `FilamentWorldRenderEngine` selectable during
+    /// Phase 2 parity work while Phase 1 defaults to `MetalWorldRenderEngine`.
+    private(set) var experimentalFilamentEngineEnabled: Bool = UserDefaults.standard.bool(
+        forKey: RenderingSettingsStore.experimentalFilamentEngineDefaultsKey
+    )
+
+    func setExperimentalFilamentEngineEnabled(_ enabled: Bool) {
+        experimentalFilamentEngineEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: Self.experimentalFilamentEngineDefaultsKey)
+    }
+
     /// Native iOS `SceneStore` conforming to `SceneCullIndex`, populated from
-    /// active region object updates and queried by the Filament Metal renderer.
+    /// active region object updates and queried by `SharedSceneCuller` and LOD debug.
     @ObservationIgnored let sceneStore = SceneStore()
+    /// Latest camera eye position reported by `WorldViewportHostController` for LOD histograms.
+    @ObservationIgnored private(set) var latestCameraPosition = SIMD3<Float>(128, 128, 22)
     /// Session and persisted object/avatar derender blacklist store (Mirror Cycle 529).
     @ObservationIgnored let assetBlacklistStore = AssetBlacklistStore()
 
@@ -621,6 +636,11 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         ))
     }
 
+    func noteLatestCameraPosition(_ position: SIMD3<Float>) {
+        latestCameraPosition = position
+        latestViewportCameraEye = position
+    }
+
     /// Pure-Swift LOD histogram breakdown of drawn non-HUD objects within `drawDistance`.
     struct LodHistogramCounts: Equatable {
         let lowest: Int
@@ -636,38 +656,16 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             return nil
         }
         let eye = cameraEye ?? latestViewportCameraEye
-        let maxDistance = Float(drawDistance)
-        var lowest = 0
-        var low = 0
-        var medium = 0
-        var highLod = 0
-        for obj in sceneStore.allObjects() {
-            if obj.isHud { continue }
-            let worldPos = sceneStore.worldTransform(localId: obj.localId)?.position ?? obj.position
-            let distance = simd_length(worldPos - eye)
-            if distance > maxDistance { continue }
-            let radius = MeshLod.meshRadius(
-                scaleX: obj.scale.x,
-                scaleY: obj.scale.y,
-                scaleZ: obj.scale.z
-            )
-            let detail = MeshLod.selectDetail(
-                distance: distance,
-                radius: radius,
-                lodFactor: lodFactor
-            )
-            switch detail {
-            case 0: lowest += 1
-            case 1: low += 1
-            case 2: medium += 1
-            default: highLod += 1
-            }
-        }
+        let counts = sceneStore.computeLodHistogram(
+            cameraPosition: eye,
+            drawDistance: Float(drawDistance),
+            lodFactor: lodFactor
+        )
         return LodHistogramCounts(
-            lowest: lowest,
-            low: low,
-            medium: medium,
-            highLod: highLod
+            lowest: counts.lowest,
+            low: counts.low,
+            medium: counts.medium,
+            highLod: counts.highLod
         )
     }
 
@@ -679,6 +677,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         selectedLocalId: Int64?
     ) {
         latestViewportCameraEye = cameraEye
+        latestCameraPosition = cameraEye
         selectedViewportObjectLocalId = selectedLocalId
         sceneDiagnostics = diagnostics
     }
@@ -1924,6 +1923,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             lodDebugSnapshot = nil
         #endif
         sceneStore.clear()
+        latestCameraPosition = SIMD3<Float>(128, 128, 22)
         sceneDiagnostics = nil
         latestViewportCameraEye = SIMD3<Float>(128, 128, 25)
         selectedViewportObjectLocalId = nil

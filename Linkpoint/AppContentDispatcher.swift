@@ -1208,7 +1208,7 @@ extension EnvironmentValues {
 
     private struct WorldControlHostContent: View {
         @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
-        @ObservedObject var inputController: WorldInputController
+        var inputController: WorldInputController
         @State private var horizontalMode: JoystickHorizontalMode = MovementPreferences.horizontalMode()
 
         private var axes: WorldInputAxes { inputController.axes }

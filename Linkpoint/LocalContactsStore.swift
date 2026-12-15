@@ -155,3 +155,87 @@ final class LocalContactsStore {
         }
     }
 }
+
+/// Unified contact row combining live Second Life friend presence with
+/// optional on-device notes and SLurl bookmarks from `LocalContactsStore`.
+struct ContactDirectoryEntry: Identifiable, Equatable {
+    let id: String
+    let displayName: String
+    let residentId: UUID?
+    let isFriend: Bool
+    let isOnline: Bool
+    let localContact: LocalContact?
+
+    var notes: String { localContact?.notes ?? "" }
+    var slurl: String { localContact?.slurl ?? "" }
+    var validSlurlURL: URL? { localContact?.validSlurlURL }
+}
+
+/// Pure-Swift merger and filter for `ContactsView`, unifying synced grid
+/// friends with local contacts without modifying `UserDefaults` storage.
+enum ContactsDirectoryMerger {
+    static func merge(
+        friends: [FriendRow],
+        localContacts: [LocalContact],
+        query: String = ""
+    ) -> [ContactDirectoryEntry] {
+        var remainingLocals = localContacts
+        var merged: [ContactDirectoryEntry] = []
+
+        for friend in friends {
+            let localIndex = remainingLocals.firstIndex { local in
+                if let parsed = local.parsedResidentUUID {
+                    return parsed == friend.id
+                }
+                return local.name.caseInsensitiveCompare(friend.name) == .orderedSame
+            }
+            let matchedLocal: LocalContact? = localIndex.map { remainingLocals.remove(at: $0) }
+            let resolvedName = friend.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? (matchedLocal?.name ?? friend.id.uuidString)
+                : friend.name
+            merged.append(ContactDirectoryEntry(
+                id: "friend-\(friend.id.uuidString.lowercased())",
+                displayName: resolvedName,
+                residentId: friend.id,
+                isFriend: true,
+                isOnline: friend.online,
+                localContact: matchedLocal
+            ))
+        }
+
+        for local in remainingLocals {
+            merged.append(ContactDirectoryEntry(
+                id: "local-\(local.id.uuidString.lowercased())",
+                displayName: local.name,
+                residentId: local.parsedResidentUUID,
+                isFriend: false,
+                isOnline: false,
+                localContact: local
+            ))
+        }
+
+        let sorted = merged.sorted { lhs, rhs in
+            if lhs.isFriend != rhs.isFriend {
+                return lhs.isFriend && !rhs.isFriend
+            }
+            if lhs.isFriend && lhs.isOnline != rhs.isOnline {
+                return lhs.isOnline && !rhs.isOnline
+            }
+            let nameOrder = lhs.displayName.localizedCaseInsensitiveCompare(rhs.displayName)
+            if nameOrder != .orderedSame {
+                return nameOrder == .orderedAscending
+            }
+            return lhs.id < rhs.id
+        }
+
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return sorted }
+        let needle = trimmed.lowercased()
+        return sorted.filter { entry in
+            entry.displayName.lowercased().contains(needle)
+                || (entry.residentId?.uuidString.lowercased().contains(needle) ?? false)
+                || entry.notes.lowercased().contains(needle)
+                || entry.slurl.lowercased().contains(needle)
+        }
+    }
+}

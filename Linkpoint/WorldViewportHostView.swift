@@ -12,6 +12,7 @@
 // Multiplatform host view (`iOS`, `macOS`, `visionOS`); UIKit-only snapshot
 // capture helpers remain guarded with `#if canImport(UIKit)`.
 
+import Observation
 import SwiftUI
 #if canImport(UIKit)
     import UIKit
@@ -20,27 +21,28 @@ import SwiftUI
 // MARK: - Host Controller (owns engine lifecycle & HUD state)
 
 @MainActor
-final class WorldViewportHostController: ObservableObject {
-    @Published var cockpit = WorldCockpitState()
-    @Published var bottomEnd = WorldBottomEndState()
-    @Published var eepSession = EepEditorSessionState()
-    @Published var selectedPick: WorldPickResult? {
+@Observable
+final class WorldViewportHostController {
+    var cockpit = WorldCockpitState()
+    var bottomEnd = WorldBottomEndState()
+    var eepSession = EepEditorSessionState()
+    var selectedPick: WorldPickResult? {
         didSet {
             cockpit.buildStudioAvailable = (selectedPick?.localId ?? 0) > 0
         }
     }
 
-    @Published var initErrorMessage: String?
-    @Published private(set) var lifecycleState: ViewportLifecycleState = .initializing
+    var initErrorMessage: String?
+    private(set) var lifecycleState: ViewportLifecycleState = .initializing
 
-    private(set) var engine: (any WorldRenderEngine)?
-    private(set) var focusController: WorldInputFocusController?
-    private weak var boundRenderingStore: RenderingSettingsStore?
-    private weak var boundTeleportStore: TeleportStore?
-    private weak var boundLifecycleStore: SessionLifecycleStore?
-    private weak var boundCommerceStore: CommerceInventoryStore?
-    private var sceneSyncTimer: Timer?
-    private(set) var isSnapshotPreviewPresented: Bool = false
+    @ObservationIgnored private(set) var engine: (any WorldRenderEngine)?
+    @ObservationIgnored private(set) var focusController: WorldInputFocusController?
+    @ObservationIgnored private weak var boundRenderingStore: RenderingSettingsStore?
+    @ObservationIgnored private weak var boundTeleportStore: TeleportStore?
+    @ObservationIgnored private weak var boundLifecycleStore: SessionLifecycleStore?
+    @ObservationIgnored private weak var boundCommerceStore: CommerceInventoryStore?
+    @ObservationIgnored private var sceneSyncTimer: Timer?
+    @ObservationIgnored private(set) var isSnapshotPreviewPresented: Bool = false
 
     var isBlockingOverlayOpen: Bool {
         (cockpit.activeTool != .none && cockpit.activeTool != .eepEditor)
@@ -112,7 +114,7 @@ final class WorldViewportHostController: ObservableObject {
         let resolvedStatus: RenderBackendStatus
 
         #if os(iOS)
-            if selection.backend == .metal {
+            if selection.backend == .metal && renderingStore.experimentalFilamentEngineEnabled {
                 do {
                     createdEngine = try FilamentWorldRenderEngine(requireMetal3: true)
                     resolvedStatus = selection.status
@@ -137,7 +139,7 @@ final class WorldViewportHostController: ObservableObject {
                 }
             } else {
                 do {
-                    createdEngine = try MetalWorldRenderEngine(requestedBackend: .metalReduced)
+                    createdEngine = try MetalWorldRenderEngine(requestedBackend: selection.backend)
                     resolvedStatus = selection.status
                 } catch {
                     let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
@@ -417,8 +419,8 @@ struct WorldViewportHostView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(CameraDirectorStore.self) private var cameraDirectorStore
-    @EnvironmentObject private var clientAoStore: ClientAoStore
-    @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
+    @Environment(ClientAoStore.self) private var clientAoStore
+    @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
     @Environment(\.openWorldAreaSearch) private var openWorldAreaSearch
@@ -430,7 +432,7 @@ struct WorldViewportHostView: View {
         @State private var isTogglingImmersiveSpace = false
     #endif
 
-    @StateObject private var controller = WorldViewportHostController()
+    @State private var controller = WorldViewportHostController()
     @State private var showingGesturesSheet = false
     @State private var showingCameraSheet = false
     @State private var showingRlvaAuditSheet = false
@@ -804,6 +806,7 @@ struct WorldViewportHostView: View {
 
     @ViewBuilder
     private var hudOverlayLayer: some View {
+        @Bindable var controller = controller
         ZStack {
             // Top bar: Essentials cockpit (hidden in Zen) + Zen toggle (always reachable TopEnd)
             VStack(alignment: .leading, spacing: 8) {
@@ -1474,6 +1477,47 @@ struct WorldViewportHostView: View {
 
         func updateUIView(_ uiView: UIView, context: Context) {
             box.anchorView = uiView
+        }
+    }
+#elseif canImport(SwiftUI)
+    import SwiftUI
+
+    /// Non-UIKit fallback host for `WorldViewportHostView` so shared SwiftUI
+    /// shells compile cleanly on macOS without referencing retired viewports.
+    struct WorldViewportHostView: View {
+        var onOpenGraphicsSettings: (() -> Void)?
+        var onOpenVoiceControls: (() -> Void)?
+        var onOpenAreaSearch: (() -> Void)?
+        var onZenModeChanged: ((Bool) -> Void)?
+
+        var body: some View {
+            ZStack {
+                Color.black
+                    .ignoresSafeArea()
+                VStack(spacing: 12) {
+                    Image(systemName: "cube.transparent")
+                        .linkpointFont(.largeTitle)
+                        .foregroundStyle(.secondary)
+                    Text("3D Viewport Unavailable")
+                        .linkpointFont(.headline)
+                        .foregroundStyle(.primary)
+                    Text("Metal 3D viewport is currently available on iOS.")
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 24)
+                    if let onOpenGraphicsSettings {
+                        Button("Open Graphics Settings") {
+                            onOpenGraphicsSettings()
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: 48)
+                    }
+                }
+                .padding(.horizontal, 24)
+            }
+            .environment(\.colorScheme, .dark)
+            .accessibilityIdentifier("world_viewport_host")
         }
     }
 #endif

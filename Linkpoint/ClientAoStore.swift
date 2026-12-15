@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import SwiftUI
 
 // MARK: - Client-side AO store (D261) — iOS shell side
@@ -161,23 +162,24 @@ enum ClientAoFile {
 /// signed out it holds the viewer defaults and writes
 /// nothing. Every mutation saves immediately.
 @MainActor
-final class ClientAoStore: ObservableObject {
-    @Published private(set) var profile: ClientAoProfile
+@Observable
+final class ClientAoStore {
+    private(set) var profile: ClientAoProfile
 
     /// The account this profile belongs to (full display
     /// name) — the file directory, so two accounts on
     /// one device keep separate AO profiles.
-    private(set) var account: String?
+    @ObservationIgnored private(set) var account: String?
 
     /// The last load / save failure, in plain words, or
     /// nil when the last action succeeded. The sheet
     /// shows this; it never shows a stack trace. A
     /// missing file is not a failure — it means a fresh
     /// account.
-    @Published private(set) var lastError: String?
+    private(set) var lastError: String?
 
-    private let store: AccountFileStore
-    private let fileManager: FileManager
+    @ObservationIgnored private let store: AccountFileStore
+    @ObservationIgnored private let fileManager: FileManager
 
     init(
         account: String? = nil,
