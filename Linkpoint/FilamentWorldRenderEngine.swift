@@ -122,6 +122,10 @@
 
     /// Native Filament v1.81.0 Metal implementation of `WorldRenderEngine`.
     final class FilamentWorldRenderEngine: BaseWorldRenderEngine {
+        /// Filament Metal GPU skinning bone budget (`GpuSkinningPolicy.filamentMaxBones`).
+        static let maxSkinnedBones: Int = GpuSkinningPolicy.filamentMaxBones
+        static let defaultSkinnedMaskCutoff: Float = GpuSkinningPolicy.defaultMaskCutoff
+
         enum InitError: LocalizedError {
             case metal3Unsupported
             case bridgeCreationFailed(String)

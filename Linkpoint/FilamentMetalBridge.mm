@@ -552,6 +552,51 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
     view.native->setDynamicResolutionOptions(opts);
 }
 
+- (void)configureViewEffectsSsaoQuality:(uint8_t)ssaoQuality
+                       antiAliasingMode:(uint8_t)antiAliasingMode
+                             ssrEnabled:(BOOL)ssrEnabled
+                                 onView:(LPFilamentView *)view {
+    if (!_engine || _destroyed || !view.native) {
+        return;
+    }
+
+    View::AmbientOcclusionOptions ao{};
+    ao.enabled = ssaoQuality > 0;
+    if (ssaoQuality == 1) {
+        ao.quality = View::QualityLevel::LOW;
+        ao.lowPassFilter = View::QualityLevel::LOW;
+        ao.upsampling = View::QualityLevel::LOW;
+        ao.resolution = 0.5f;
+    } else if (ssaoQuality == 2) {
+        ao.quality = View::QualityLevel::MEDIUM;
+        ao.lowPassFilter = View::QualityLevel::MEDIUM;
+        ao.upsampling = View::QualityLevel::LOW;
+        ao.resolution = 0.5f;
+    } else if (ssaoQuality >= 3) {
+        ao.quality = View::QualityLevel::HIGH;
+        ao.lowPassFilter = View::QualityLevel::HIGH;
+        ao.upsampling = View::QualityLevel::HIGH;
+        ao.resolution = 1.0f;
+    }
+    view.native->setAmbientOcclusionOptions(ao);
+
+    // 0 = none, 1 = fxaa, 2 = taa, 3 = msaa_4x
+    view.native->setAntiAliasing(antiAliasingMode == 1 ? View::AntiAliasing::FXAA : View::AntiAliasing::NONE);
+
+    View::TemporalAntiAliasingOptions taa{};
+    taa.enabled = (antiAliasingMode == 2);
+    view.native->setTemporalAntiAliasingOptions(taa);
+
+    View::MultiSampleAntiAliasingOptions msaa{};
+    msaa.enabled = (antiAliasingMode == 3);
+    msaa.sampleCount = (antiAliasingMode == 3) ? 4 : 1;
+    view.native->setMultiSampleAntiAliasingOptions(msaa);
+
+    View::ScreenSpaceReflectionsOptions ssr{};
+    ssr.enabled = (ssrEnabled == YES);
+    view.native->setScreenSpaceReflectionsOptions(ssr);
+}
+
 // MARK: Camera
 
 - (nullable LPFilamentCamera *)createCameraForEntity:(LPFilamentEntity *)entity {

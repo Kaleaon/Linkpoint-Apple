@@ -77,6 +77,8 @@ xcodebuild \
   CODE_SIGN_IDENTITY="" \
   ARCHS=arm64 \
   ONLY_ACTIVE_ARCH=YES \
+  BUG_REPORT_ENDPOINT="${BUG_REPORT_ENDPOINT:-}" \
+  BUG_REPORT_KEY="${BUG_REPORT_KEY:-}" \
   build
 
 APP="$DERIVED/Build/Products/Debug-iphonesimulator/Linkpoint.app"

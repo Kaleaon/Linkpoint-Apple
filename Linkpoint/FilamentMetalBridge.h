@@ -145,6 +145,12 @@ typedef NS_ENUM(NSInteger, LPFilamentSamplerMode) {
 - (void)setBloomEnabled:(BOOL)enabled strength:(float)strength levels:(uint8_t)levels highlight:(float)highlight onView:(LPFilamentView *)view;
 - (void)setFogEnabled:(BOOL)enabled distance:(float)distance density:(float)density color:(simd_float3)color iblColor:(BOOL)iblColor onView:(LPFilamentView *)view;
 - (void)setDynamicResolutionEnabled:(BOOL)enabled minScale:(float)minScale maxScale:(float)maxScale onView:(LPFilamentView *)view;
+/// Configure SSAO quality (0=off, 1=low, 2=medium, 3=high), anti-aliasing mode
+/// (0=none, 1=fxaa, 2=taa, 3=msaa_4x), and screen-space reflections on `view`.
+- (void)configureViewEffectsSsaoQuality:(uint8_t)ssaoQuality
+                       antiAliasingMode:(uint8_t)antiAliasingMode
+                             ssrEnabled:(BOOL)ssrEnabled
+                                 onView:(LPFilamentView *)view;
 
 // MARK: Camera
 

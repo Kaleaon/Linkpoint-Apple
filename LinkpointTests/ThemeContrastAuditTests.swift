@@ -12,6 +12,7 @@
 //    so `.preferredColorScheme(extra.isLight ? .light : .dark)` stays aligned
 //    with the resolved theme surface.
 
+import SwiftUI
 import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
@@ -104,5 +105,195 @@ final class ThemeContrastAuditTests: XCTestCase {
                 )
             }
         }
+    }
+
+    func testHighContrastMeetsWcagAAATextAndChromeAcrossAllPalettesAndLayouts() {
+        XCTAssertEqual(ColorContrast.wcagAAAText, 7.0)
+        XCTAssertEqual(ColorContrast.wcagHighContrastChrome, 4.5)
+        for palette in Palettes.all {
+            for layout in LayoutPacks.all {
+                let theme = LinkpointTheme.resolve(
+                    paletteKey: palette.key,
+                    layoutKey: layout.key,
+                    highContrast: true
+                )
+                XCTAssertTrue(theme.highContrast)
+                XCTAssertGreaterThanOrEqual(
+                    theme.effectiveCardBorderWidth,
+                    2.0,
+                    "effectiveCardBorderWidth failed for \(palette.key) + \(layout.key)"
+                )
+
+                let textTokens: [(String, LinkpointRGB)] = [
+                    ("onBackground", theme.scheme.onBackground),
+                    ("onSurface", theme.scheme.onSurface),
+                    ("onSurfaceVariant", theme.scheme.onSurfaceVariant),
+                    ("primary", theme.scheme.primary),
+                    ("secondary", theme.scheme.secondary),
+                    ("tertiary", theme.scheme.tertiary),
+                    ("error", theme.scheme.error),
+                ]
+                for (name, token) in textTokens {
+                    let vsBg = ColorContrast.contrastRatio(token, theme.scheme.background)
+                    let vsSurf = ColorContrast.contrastRatio(token, theme.scheme.surface)
+                    XCTAssertGreaterThanOrEqual(
+                        vsBg,
+                        ColorContrast.wcagAAAText,
+                        "High-contrast \(name) vs background failed for \(palette.key) + \(layout.key): \(vsBg)"
+                    )
+                    XCTAssertGreaterThanOrEqual(
+                        vsSurf,
+                        ColorContrast.wcagAAAText,
+                        "High-contrast \(name) vs surface failed for \(palette.key) + \(layout.key): \(vsSurf)"
+                    )
+                }
+
+                let outvVsBg = ColorContrast.contrastRatio(theme.scheme.outlineVariant, theme.scheme.background)
+                let outvVsSurf = ColorContrast.contrastRatio(theme.scheme.outlineVariant, theme.scheme.surface)
+                XCTAssertGreaterThanOrEqual(
+                    outvVsBg,
+                    ColorContrast.wcagHighContrastChrome,
+                    "High-contrast outlineVariant vs background failed for \(palette.key) + \(layout.key): \(outvVsBg)"
+                )
+                XCTAssertGreaterThanOrEqual(
+                    outvVsSurf,
+                    ColorContrast.wcagHighContrastChrome,
+                    "High-contrast outlineVariant vs surface failed for \(palette.key) + \(layout.key): \(outvVsSurf)"
+                )
+
+                let capsuleBg = theme.tintedCapsuleBackground(for: theme.scheme.primary)
+                let capsuleFg = theme.tintedCapsuleForeground(for: theme.scheme.primary)
+                let capsuleRatio = ColorContrast.contrastRatio(capsuleFg, capsuleBg)
+                XCTAssertGreaterThanOrEqual(
+                    capsuleRatio,
+                    ColorContrast.wcagAAAText,
+                    "High-contrast tintedCapsuleForeground failed for \(palette.key) + \(layout.key): \(capsuleRatio)"
+                )
+            }
+        }
+    }
+
+    func testLinkpointThemeCacheInvalidatesOnHighContrastChange() {
+        var cache = LinkpointThemeCache(
+            paletteKey: "clean_slate",
+            layoutKey: "polished",
+            glassEffectsEnabled: true,
+            highContrast: false
+        )
+        XCTAssertEqual(cache.resolveCount, 1)
+        XCTAssertFalse(cache.theme.highContrast)
+
+        _ = cache.resolve(
+            paletteKey: "clean_slate",
+            layoutKey: "polished",
+            glassEffectsEnabled: true,
+            highContrast: false
+        )
+        XCTAssertEqual(cache.resolveCount, 1)
+
+        let boosted = cache.resolve(
+            paletteKey: "clean_slate",
+            layoutKey: "polished",
+            glassEffectsEnabled: true,
+            highContrast: true
+        )
+        XCTAssertEqual(cache.resolveCount, 2)
+        XCTAssertTrue(boosted.highContrast)
+    }
+
+    @MainActor
+    func testRenderingSettingsStoreRefreshesThemeOnHighContrastChanges() {
+        let store = RenderingSettingsStore()
+        XCTAssertFalse(store.effectiveHighContrast)
+        XCTAssertFalse(store.appearanceTheme.highContrast)
+
+        store.setSystemHighContrast(true)
+        XCTAssertTrue(store.effectiveHighContrast)
+        XCTAssertTrue(store.appearanceTheme.highContrast)
+
+        store.setSystemHighContrast(false)
+        XCTAssertFalse(store.effectiveHighContrast)
+        XCTAssertFalse(store.appearanceTheme.highContrast)
+
+        let outcome = store.applyAccessibilitySettings(
+            AccessibilitySettingsValue(highContrast: true)
+        )
+        XCTAssertEqual(outcome, .saved)
+        XCTAssertTrue(store.effectiveHighContrast)
+        XCTAssertTrue(store.appearanceTheme.highContrast)
+
+        _ = store.applyAccessibilitySettings(
+            AccessibilitySettingsValue(highContrast: false)
+        )
+        XCTAssertFalse(store.effectiveHighContrast)
+        XCTAssertFalse(store.appearanceTheme.highContrast)
+    }
+
+    func testAccessibilityCueColorsClampContrastAndHostList() {
+        let darkSurface = LinkpointRGB(hex: 0xFF101A1C)
+        let lightSurface = LinkpointRGB(hex: 0xFFF7F8FA)
+        let fallback = LinkpointRGB(hex: 0xFF6CFF9A)
+
+        for cue: AccessibilityCue in [.chatOther, .chatSelf, .chatObject, .speaking, .voiceLevel] {
+            XCTAssertNil(AccessibilityCueColors.rgb(for: cue, preset: .off))
+            for preset: AccessibilityColourblindPreset in [.protan, .deutan, .tritan] {
+                XCTAssertNotNil(AccessibilityCueColors.rgb(for: cue, preset: preset))
+                for surface in [darkSurface, lightSurface] {
+                    let aaColor = AccessibilityCueColors.resolvedRGB(
+                        for: cue,
+                        preset: preset,
+                        fallback: fallback,
+                        against: surface,
+                        highContrast: false
+                    )
+                    XCTAssertGreaterThanOrEqual(
+                        ColorContrast.contrastRatio(aaColor, surface),
+                        ColorContrast.wcagAAText
+                    )
+                    let aaaColor = AccessibilityCueColors.resolvedRGB(
+                        for: cue,
+                        preset: preset,
+                        fallback: fallback,
+                        against: surface,
+                        highContrast: true
+                    )
+                    XCTAssertGreaterThanOrEqual(
+                        ColorContrast.contrastRatio(aaaColor, surface),
+                        ColorContrast.wcagAAAText
+                    )
+                }
+            }
+        }
+
+        for expectedCue: AccessibilityCue in [
+            .minimap, .radarFriend, .radarStranger,
+            .chatOther, .chatSelf, .chatObject,
+            .speaking, .voiceLevel,
+        ] {
+            XCTAssertTrue(
+                AccessibilityCueColors.m2CuesWithIOSHost.contains(expectedCue),
+                "Missing \(expectedCue) from m2CuesWithIOSHost"
+            )
+        }
+    }
+
+    func testAccessibilityEnvironmentKeysAndEffectiveHighContrast() {
+        XCTAssertFalse(AccessibilitySettingsValue.effectiveHighContrast(inApp: false, systemIncreasedContrast: false))
+        XCTAssertTrue(AccessibilitySettingsValue.effectiveHighContrast(inApp: true, systemIncreasedContrast: false))
+        XCTAssertTrue(AccessibilitySettingsValue.effectiveHighContrast(inApp: false, systemIncreasedContrast: true))
+        XCTAssertTrue(AccessibilitySettingsValue.effectiveHighContrast(inApp: true, systemIncreasedContrast: true))
+
+        var env = EnvironmentValues()
+        XCTAssertFalse(env.linkpointHighContrast)
+        XCTAssertEqual(env.linkpointColourblindPreset, .off)
+        XCTAssertFalse(env.linkpointDifferentiateWithoutColor)
+
+        env.linkpointHighContrast = true
+        env.linkpointColourblindPreset = .deutan
+        env.linkpointDifferentiateWithoutColor = true
+
+        XCTAssertTrue(env.linkpointHighContrast)
+        XCTAssertEqual(env.linkpointColourblindPreset, .deutan)
+        XCTAssertTrue(env.linkpointDifferentiateWithoutColor)
     }
 }

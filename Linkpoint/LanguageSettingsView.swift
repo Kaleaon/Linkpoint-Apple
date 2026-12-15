@@ -300,8 +300,6 @@ struct LanguageSettingsView: View {
             return L10n.Shell.Language.pushNoCap.localized(in: locale)
         case .failed:
             return L10n.Shell.Language.pushFailed.localized(in: locale)
-        case .pendingBase:
-            return L10n.Shell.Language.pushPendingBase.localized(in: locale)
         case .noSession:
             return L10n.Shell.Language.pushNoSession.localized(in: locale)
         }

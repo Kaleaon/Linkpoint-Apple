@@ -59,6 +59,7 @@ struct AccessibilitySettingsView: View {
     /// Apply.
     @State private var stagedTextScale: AccessibilityTextScale = .system
     @State private var stagedColourblind: AccessibilityColourblindPreset = .off
+    @State private var stagedHighContrast = false
     @State private var stagedReduceMotion = false
     /// Whether Apply resets the active preset's field of
     /// view to Standard (60°). Staged, not immediate.
@@ -77,6 +78,7 @@ struct AccessibilitySettingsView: View {
     private var hasStagedChange: Bool {
         stagedTextScale != renderingSettingsStore.accessibilitySettings.textScale
             || stagedColourblind != renderingSettingsStore.accessibilitySettings.colourblind
+            || stagedHighContrast != renderingSettingsStore.accessibilitySettings.highContrast
             || stagedReduceMotion != renderingSettingsStore.accessibilitySettings.reduceMotion
             || stagedResetFovToStandard
     }
@@ -140,10 +142,8 @@ struct AccessibilitySettingsView: View {
             Section {
                 AccessibleSwitchRow(
                     title: L10n.Shell.Accessibility.highContrast.localized(in: locale),
-                    isOn: .constant(false),
-                    summary: L10n.Shell.Accessibility.highContrastThemeArrivesWith.localized(in: locale),
-                    enabled: false,
-                    accessibilityLabelOverride: "High contrast (unavailable)"
+                    isOn: $stagedHighContrast,
+                    summary: L10n.Shell.Accessibility.highContrastThemeArrivesWith.localized(in: locale)
                 )
             } header: {
                 Text(L10n.Shell.Accessibility.highContrast.key)
@@ -254,6 +254,7 @@ struct AccessibilitySettingsView: View {
     private func seedStaged() {
         stagedTextScale = renderingSettingsStore.accessibilitySettings.textScale
         stagedColourblind = renderingSettingsStore.accessibilitySettings.colourblind
+        stagedHighContrast = renderingSettingsStore.accessibilitySettings.highContrast
         stagedReduceMotion = renderingSettingsStore.accessibilitySettings.reduceMotion
     }
 
@@ -266,7 +267,7 @@ struct AccessibilitySettingsView: View {
         let staged = AccessibilitySettingsValue(
             textScale: stagedTextScale,
             colourblind: stagedColourblind,
-            highContrast: renderingSettingsStore.accessibilitySettings.highContrast,
+            highContrast: stagedHighContrast,
             reduceMotion: stagedReduceMotion,
             captionsMode: .unavailable
         )
