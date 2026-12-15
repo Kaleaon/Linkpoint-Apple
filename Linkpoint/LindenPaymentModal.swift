@@ -443,10 +443,153 @@ struct PaymentNotice: Identifiable {
     }
 }
 
+/// Grid-scoped live L$ transfer policy.
+///
+/// OpenSim and local/test grids allow confirmed L$ transfers by default so
+/// users can test and use in-world commerce immediately. Live Second Life
+/// grids (`agni` and `aditi`) remain gated behind an explicit maintainer
+/// compile flag (`LINKPOINT_ENABLE_LIVE_LINDEN_TRANSFERS`) until approved.
+enum LindenTransferGridPolicy {
+    static let restrictedGridKeys: Set<String> = [
+        "agni",
+        "aditi",
+        "secondlife",
+        "secondlife-main",
+        "secondlife-beta",
+    ]
+
+    /// Compile-time maintainer gate for Agni and Aditi live L$ transfers.
+    static var defaultMaintainerLiveTransfersEnabled: Bool {
+        #if LINKPOINT_ENABLE_LIVE_LINDEN_TRANSFERS
+            return true
+        #else
+            return false
+        #endif
+    }
+
+    /// Returns `true` when `gridKey` identifies a maintainer-restricted live
+    /// Second Life grid (`agni` / `aditi`) or is unknown/empty (fail-closed).
+    static func isMaintainerRestrictedGrid(_ gridKey: String?) -> Bool {
+        guard let raw = gridKey?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              !raw.isEmpty else {
+            return true
+        }
+        if restrictedGridKeys.contains(raw) {
+            return true
+        }
+        return raw.contains("agni") || raw.contains("aditi")
+    }
+
+    /// Returns `true` when confirmed L$ transfers may transmit packets on
+    /// `gridKey`. OpenSim and test grids are enabled by default; Agni and Aditi
+    /// require `maintainerFlagEnabled == true`.
+    static func allowsLiveTransfer(
+        gridKey: String?,
+        maintainerFlagEnabled: Bool = defaultMaintainerLiveTransfersEnabled
+    ) -> Bool {
+        if isMaintainerRestrictedGrid(gridKey) {
+            return maintainerFlagEnabled
+        }
+        return true
+    }
+}
+
+/// Pure-Swift snapshot of a `MoneyBalanceReply` / `TransactionHistoryEntry`
+/// row used to build `PaymentNotice` items deterministically across
+/// `SessionBridge` and `LinkpointCore` unit tests.
+struct PaymentTransactionRecord: Equatable {
+    let id: Int64
+    let incoming: Bool
+    let success: Bool
+    let amount: Int
+    let transactionType: Int
+    let counterpartId: UUID?
+    let counterpartIsGroup: Bool
+    let itemDescription: String
+    let balanceAfter: Int?
+    let timestampMs: Int64
+}
+
+/// Maps session `MoneyBalanceReply` transaction ledger records into
+/// `PaymentNotice` rows for `BalanceAndPaymentsView`.
+enum PaymentNoticeMapper {
+    static func map(
+        records: [PaymentTransactionRecord],
+        knownAgentNames: [UUID: String] = [:],
+        groupNames: [UUID: String] = [:],
+        membershipNames: [UUID: String] = [:],
+        objectNames: [UUID: String] = [:]
+    ) -> [PaymentNotice] {
+        let nilId = GroupOwnedObjectOwnerResolver.nilUUID
+        return records.map { record in
+            let resolvedCounterpartId: UUID? = if let id = record.counterpartId, id != nilId {
+                id
+            } else {
+                nil
+            }
+            let isPayObject = record.transactionType == PaymentValidator.transPayObject
+            let isResidentTarget = !isPayObject && !record.counterpartIsGroup
+            let direction: PaymentDirection = if resolvedCounterpartId == nil {
+                .system
+            } else {
+                record.incoming ? .incoming : .outgoing
+            }
+            let status: PaymentStatus = if !record.success {
+                .failed
+            } else if record.incoming {
+                .received
+            } else {
+                .confirmed
+            }
+
+            let trimmedDesc = record.itemDescription.trimmingCharacters(in: .whitespacesAndNewlines)
+            let resolvedName: String = {
+                guard let id = resolvedCounterpartId else {
+                    return trimmedDesc
+                }
+                if record.counterpartIsGroup {
+                    if let groupName = GroupOwnedObjectOwnerResolver.resolveGroupNameOrNull(
+                        groupId: id,
+                        groupNames: groupNames,
+                        membershipNames: membershipNames
+                    ) {
+                        return GroupOwnedObjectOwnerResolver.groupDisplayName(groupName)
+                    }
+                    return trimmedDesc.isEmpty ? GroupOwnedObjectOwnerResolver.groupOwnedFallbackLabel : trimmedDesc
+                }
+                if isPayObject {
+                    if let objName = objectNames[id], !objName.isEmpty {
+                        return objName
+                    }
+                    return trimmedDesc
+                }
+                if let agentName = knownAgentNames[id], !agentName.isEmpty {
+                    return agentName
+                }
+                return trimmedDesc
+            }()
+
+            return PaymentNotice(
+                id: record.id,
+                direction: direction,
+                status: status,
+                targetId: resolvedCounterpartId,
+                targetName: resolvedName,
+                isResident: isResidentTarget,
+                ownerName: nil,
+                amount: abs(record.amount),
+                description: trimmedDesc,
+                simulatorMessage: record.success ? "" : trimmedDesc,
+                balanceAfter: record.balanceAfter,
+                timestampMs: record.timestampMs
+            )
+        }
+    }
+}
+
 /// Outcome of `SessionBridge.submitConfirmedPayment`. The
-/// `.transferGated` case is the iOS-shell addition (D77.5): the
-/// trunk sends on confirm, but this shell's live transfers are
-/// Joe-gated — a valid draft is held and nothing is sent.
+/// `.transferGated` case holds confirmed drafts on restricted grids
+/// (Agni / Aditi without the maintainer release flag) without sending packets.
 enum PaymentSubmissionResult {
     case sent(notice: PaymentNotice)
     case rejected(reason: PaymentValidationResult)
@@ -629,6 +772,7 @@ private extension Array {
         @State private var customInput = ""
         @State private var paymentNote = ""
         @State private var submitError: String?
+        @State private var loadTask: Task<Void, Never>?
         @FocusState private var focusedField: PaymentField?
 
         private enum PaymentField {
@@ -818,6 +962,10 @@ private extension Array {
                 }
             }
             .onAppear { load() }
+            .onDisappear {
+                loadTask?.cancel()
+                loadTask = nil
+            }
             .onChange(of: retryToken) { _, _ in load() }
             .onChange(of: target) { _, _ in
                 step = .entry
@@ -1012,6 +1160,7 @@ private extension Array {
         }
 
         private func load() {
+            loadTask?.cancel()
             commerceInventoryStore.refreshLindenBalance()
             switch target {
             case .resident:
@@ -1020,17 +1169,24 @@ private extension Array {
             case .inWorldObject:
                 loadingPayPrice = true
                 payPricePresentation = nil
-                let outcome = commerceInventoryStore.requestObjectPayPrice(objectId: target.targetId, ownerId: target.ownerId)
-                let presentation = LindenPaymentModalDefaults.payPricePresentation(for: outcome)
-                payPricePresentation = presentation
-                loadingPayPrice = false
-                switch presentation {
-                case .loaded(let reply):
-                    payPrice = reply
-                    customInput = LindenPaymentModalDefaults.initialCustomInput(isResident: false, payPrice: reply)
-                    selectedPreset = nil
-                case .unavailable, .loadFailed:
-                    payPrice = nil
+                let requestedTarget = target
+                loadTask = Task { @MainActor in
+                    let outcome = await commerceInventoryStore.requestObjectPayPrice(
+                        objectId: requestedTarget.targetId,
+                        ownerId: requestedTarget.ownerId
+                    )
+                    guard !Task.isCancelled, target == requestedTarget else { return }
+                    let presentation = LindenPaymentModalDefaults.payPricePresentation(for: outcome)
+                    payPricePresentation = presentation
+                    loadingPayPrice = false
+                    switch presentation {
+                    case .loaded(let reply):
+                        payPrice = reply
+                        customInput = LindenPaymentModalDefaults.initialCustomInput(isResident: false, payPrice: reply)
+                        selectedPreset = nil
+                    case .unavailable, .loadFailed:
+                        payPrice = nil
+                    }
                 }
             }
         }

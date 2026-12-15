@@ -254,6 +254,8 @@ struct ObjectInteractionSheetView: View {
     @State private var copyBusy = false
     @State private var showingBuySheet = false
     @State private var paymentTarget: PaymentTarget?
+    @State private var saleMetadata: ObjectSaleMetadata?
+    @State private var loadingMetadata = false
     @State private var contentsStatusMessage: String?
     @State private var actionFeedback: String?
     @State private var pendingRemoveItem: ShoppingTaskItem?
@@ -265,12 +267,61 @@ struct ObjectInteractionSheetView: View {
             ?? object.worldMetadata
     }
 
+    private var objectUUID: UUID? {
+        guard let fullId = object.fullId else { return nil }
+        return UUID(uuidString: fullId)
+    }
+
     private var objectTitle: String {
-        effectiveMetadata.displayName
+        let resolved = saleMetadata?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return resolved.isEmpty ? effectiveMetadata.displayName : resolved
     }
 
     private var capabilities: LinkpointBaseCapabilities {
         commerceInventoryStore.baseCapabilities
+    }
+
+    private var resolvedSaleType: Int {
+        if let saleMetadata {
+            return saleMetadata.saleType
+        }
+        return effectiveMetadata.isForSale ? effectiveMetadata.saleType : 0
+    }
+
+    private var resolvedSaleTypeLabel: String {
+        ObjectBuySheetLogic.saleTypeLabel(for: resolvedSaleType)
+    }
+
+    private var resolvedSalePrice: Int {
+        if let saleMetadata {
+            return saleMetadata.salePrice
+        }
+        return effectiveMetadata.salePrice
+    }
+
+    private var resolvedIsForSale: Bool {
+        ObjectBuySheetLogic.isForSale(saleType: resolvedSaleType)
+    }
+
+    private var resolvedDescriptionText: String {
+        let liveDescription = saleMetadata?.description.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return liveDescription.isEmpty ? effectiveMetadata.descriptionText : liveDescription
+    }
+
+    private var resolvedOwnerLabel: String? {
+        if let objectUUID {
+            let target = PaymentTarget.objectTarget(
+                id: objectUUID,
+                name: objectTitle,
+                localId: object.localId,
+                knownOwnerId: saleMetadata?.ownerId ?? effectiveMetadata.ownerId,
+                objectOwnerId: saleMetadata?.groupId
+            )
+            if let resolved = commerceInventoryStore.paymentOwnerName(for: target), !resolved.isEmpty {
+                return resolved
+            }
+        }
+        return effectiveMetadata.ownerName
     }
 
     var body: some View {
@@ -283,12 +334,12 @@ struct ObjectInteractionSheetView: View {
                         LabeledContent("Object UUID", value: fullId)
                     }
                     LabeledContent("Kind", value: object.isAvatar ? "Avatar" : (object.isAnimeshRoot ? "Animesh" : "In-World Object"))
-                    if !effectiveMetadata.descriptionText.isEmpty {
+                    if !resolvedDescriptionText.isEmpty {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Description")
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
-                            Text(effectiveMetadata.descriptionText)
+                            Text(resolvedDescriptionText)
                                 .linkpointFont(.body)
                                 .textSelection(.enabled)
                         }
@@ -297,14 +348,23 @@ struct ObjectInteractionSheetView: View {
                     if let creator = effectiveMetadata.creatorName, !creator.isEmpty {
                         LabeledContent("Creator", value: creator)
                     }
-                    if let owner = effectiveMetadata.ownerName, !owner.isEmpty {
-                        LabeledContent("Owner", value: owner)
+                    if let ownerLabel = resolvedOwnerLabel, !ownerLabel.isEmpty {
+                        LabeledContent("Owner", value: ownerLabel)
                     }
-                    if effectiveMetadata.isForSale {
+                    if let saleMetadata {
+                        LabeledContent(
+                            "Sale",
+                            value: saleMetadata.isForSale
+                                ? "\(saleMetadata.saleTypeLabel) · \(ObjectBuySheetLogic.priceFormatted(price: ObjectBuySheetLogic.clampedPrice(saleMetadata.salePrice)))"
+                                : saleMetadata.saleTypeLabel
+                        )
+                    } else if effectiveMetadata.isForSale {
                         LabeledContent(
                             "For Sale",
                             value: "\(effectiveMetadata.saleTypeLabel) · \(ObjectBuySheetLogic.priceFormatted(price: effectiveMetadata.salePrice))"
                         )
+                    } else if loadingMetadata {
+                        LabeledContent("Sale", value: "Loading…")
                     }
                     LabeledContent("Your Balance", value: ObjectBuySheetLogic.balanceFormatted(balance: commerceInventoryStore.lindenBalance))
                 } header: {
@@ -330,8 +390,8 @@ struct ObjectInteractionSheetView: View {
                             .frame(maxWidth: .infinity, minHeight: 48)
                         }
 
-                        Button(effectiveMetadata.isForSale
-                            ? "Buy \(ObjectBuySheetLogic.priceFormatted(price: effectiveMetadata.salePrice))…"
+                        Button(resolvedIsForSale
+                            ? "Buy \(ObjectBuySheetLogic.priceFormatted(price: ObjectBuySheetLogic.clampedPrice(resolvedSalePrice)))…"
                             : "Purchase Preview…") {
                                 showingBuySheet = true
                             }
@@ -340,11 +400,19 @@ struct ObjectInteractionSheetView: View {
                             .accessibilityIdentifier("object_interaction_buy_preview")
                     }
 
-                    if let fullId = object.fullId, let uuid = UUID(uuidString: fullId) {
+                    if let uuid = objectUUID {
                         Button("Pay L$…") {
-                            paymentTarget = object.isAvatar
-                                ? .resident(id: uuid, name: objectTitle)
-                                : .inWorldObject(id: uuid, name: objectTitle, localId: object.localId, ownerId: effectiveMetadata.ownerId)
+                            if object.isAvatar {
+                                paymentTarget = .resident(id: uuid, name: objectTitle)
+                            } else {
+                                paymentTarget = PaymentTarget.objectTarget(
+                                    id: uuid,
+                                    name: objectTitle,
+                                    localId: object.localId,
+                                    knownOwnerId: saleMetadata?.ownerId ?? effectiveMetadata.ownerId,
+                                    objectOwnerId: saleMetadata?.groupId
+                                )
+                            }
                         }
                         .buttonStyle(.bordered)
                         .frame(maxWidth: .infinity, minHeight: 48)
@@ -453,7 +521,7 @@ struct ObjectInteractionSheetView: View {
                 }
             }
             .task(id: object.localId) {
-                commerceInventoryStore.refreshLindenBalance()
+                await refreshObjectMetadata()
                 if capabilities.objectProperties {
                     metadata = await commerceInventoryStore.inspectObject(localId: object.localId)
                 }
@@ -461,8 +529,7 @@ struct ObjectInteractionSheetView: View {
                     taskItems = await commerceInventoryStore.loadTaskInventory(localId: object.localId) ?? []
                     contentsStatusMessage = nil
                 } else {
-                    taskItems = []
-                    contentsStatusMessage = "Viewing and editing object contents is not available in this build yet."
+                    await refreshTaskContents()
                 }
             }
             .alert(
@@ -502,19 +569,36 @@ struct ObjectInteractionSheetView: View {
             .sheet(isPresented: $showingBuySheet) {
                 ObjectBuySheetView(
                     objectName: objectTitle,
-                    saleType: effectiveMetadata.isForSale ? effectiveMetadata.saleType : 2,
-                    saleTypeLabel: effectiveMetadata.isForSale ? effectiveMetadata.saleTypeLabel : "Copy",
-                    salePrice: effectiveMetadata.salePrice,
+                    saleType: resolvedSaleType,
+                    saleTypeLabel: resolvedSaleTypeLabel,
+                    salePrice: resolvedSalePrice,
                     balance: commerceInventoryStore.lindenBalance,
                     contents: taskItems,
                     onAppearRequest: {
                         commerceInventoryStore.refreshLindenBalance()
+                        Task {
+                            await refreshObjectMetadata()
+                            if capabilities.taskInventory {
+                                taskItems = await commerceInventoryStore.loadTaskInventory(localId: object.localId) ?? []
+                            } else {
+                                await refreshTaskContents()
+                            }
+                        }
                     },
                     onConfirmBuy: {
-                        await commerceInventoryStore.buyObject(
+                        if let objectUUID {
+                            return await commerceInventoryStore.buyObject(
+                                objectId: objectUUID,
+                                localId: object.localId,
+                                saleType: resolvedSaleType,
+                                salePrice: resolvedSalePrice,
+                                objectName: objectTitle
+                            )
+                        }
+                        return await commerceInventoryStore.buyObject(
                             localId: object.localId,
-                            saleType: effectiveMetadata.isForSale ? effectiveMetadata.saleType : 2,
-                            salePrice: effectiveMetadata.salePrice
+                            saleType: resolvedSaleType,
+                            salePrice: resolvedSalePrice
                         )
                     },
                     onPurchased: { message in
@@ -528,6 +612,33 @@ struct ObjectInteractionSheetView: View {
             .sheet(item: $paymentTarget) { target in
                 LindenPaymentView(target: target, onDismiss: { paymentTarget = nil })
             }
+        }
+    }
+
+    @MainActor
+    private func refreshObjectMetadata() async {
+        commerceInventoryStore.refreshLindenBalance()
+        guard !object.isAvatar, let objectUUID else { return }
+        loadingMetadata = true
+        defer { loadingMetadata = false }
+        if let fetched = await commerceInventoryStore.requestObjectProperties(objectId: objectUUID) {
+            saleMetadata = fetched
+        }
+    }
+
+    @MainActor
+    private func refreshTaskContents() async {
+        guard let objectUUID else {
+            taskItems = []
+            contentsStatusMessage = "Viewing and editing object contents is not available in this build yet."
+            return
+        }
+        if let items = await commerceInventoryStore.requestTaskInventory(objectId: objectUUID) {
+            taskItems = items
+            contentsStatusMessage = items.isEmpty ? "No contained items reported for this object." : nil
+        } else {
+            taskItems = []
+            contentsStatusMessage = "Viewing and editing object contents is not available in this build yet."
         }
     }
 

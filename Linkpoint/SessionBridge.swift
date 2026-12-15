@@ -1111,6 +1111,36 @@ final class SessionBridge {
             guard let session = self?.session, let id = Uuid.companion.parse(text: objectId.uuidString) else { return }
             session.payObject(objectId: id, amount: Int32(amount), objectName: description)
         }
+        commerceInventoryStore.onRequestObjectProperties = { [weak self] objectId in
+            guard let session = self?.session,
+                  let coreId = Uuid.companion.parse(text: objectId.uuidString) else {
+                return nil
+            }
+            do {
+                let propsMap = try await session.requestObjectProperties(ids: [coreId], requestFlags: 0)
+                guard let props = propsMap[coreId] else {
+                    return nil
+                }
+                let ownerUuid = UUID(uuidString: "\(props.ownerId)")
+                let groupUuid = UUID(uuidString: "\(props.groupId)")
+                let nilId = GroupOwnedObjectOwnerResolver.nilUUID
+                if let ownerUuid, ownerUuid != nilId,
+                   let ownerCoreId = Uuid.companion.parse(text: ownerUuid.uuidString) {
+                    _ = try? await session.resolveNames(ids: [ownerCoreId])
+                }
+                return ObjectSaleMetadata(
+                    objectId: objectId,
+                    name: props.name,
+                    description: props.description_,
+                    ownerId: ownerUuid,
+                    groupId: groupUuid,
+                    saleType: Int(props.saleType),
+                    salePrice: Int(props.salePrice)
+                )
+            } catch {
+                return nil
+            }
+        }
         commerceInventoryStore.onUploadNewFileAgentInventory = { [weak self] name, description, assetType, inventoryType, folderId, data, expectedUploadCost, nextOwnerMask in
             guard let session = self?.session,
                   let coreFolderId = Uuid.companion.parse(text: folderId.uuidString) else {
@@ -5091,7 +5121,7 @@ final class SessionBridge {
             session.groups,
             as: [linkpoint_base.GroupInfo].self,
             in: flowSubscriptions
-        ) { [weak socialChatStore] groups in
+        ) { [weak socialChatStore, weak commerceInventoryStore] groups in
             let groupList: [linkpoint_base.GroupInfo] = groups ?? []
             let rows = groupList.compactMap { info -> GroupMembership? in
                 guard let id = UUID(uuidString: "\(info.id)") else { return nil }
@@ -5104,6 +5134,7 @@ final class SessionBridge {
                 )
             }
             socialChatStore?.applyGroupMemberships(rows)
+            commerceInventoryStore?.applyGroupMemberships(rows)
         }
 
         FlowBridge.collectStateFlow(
@@ -5403,13 +5434,56 @@ final class SessionBridge {
             self?.latestCoreOmnifilterSettings = settings
         }
 
-        // 6. Balance, Inventory, Capabilities StateFlows
+        // 6. Balance, Transaction History, Agent Names, Inventory, Capabilities StateFlows
         FlowBridge.collectStateFlow(
             session.balance,
             as: NSNumber.self,
             in: flowSubscriptions
         ) { [weak commerceInventoryStore] value in
             commerceInventoryStore?.applyLindenBalance(value?.intValue)
+        }
+
+        FlowBridge.collectStateFlow(
+            session.transactionHistory.entries,
+            as: [linkpoint_base.TransactionHistoryEntry].self,
+            in: flowSubscriptions
+        ) { [weak commerceInventoryStore] entries in
+            let list: [linkpoint_base.TransactionHistoryEntry] = entries ?? []
+            let records = list.enumerated().map { index, entry in
+                PaymentTransactionRecord(
+                    id: Int64(list.count - index),
+                    incoming: entry.incoming,
+                    success: entry.success,
+                    amount: Int(entry.transaction.amount),
+                    transactionType: Int(entry.transaction.transactionType),
+                    counterpartId: UUID(uuidString: "\(entry.counterpartId)"),
+                    counterpartIsGroup: entry.counterpartIsGroup,
+                    itemDescription: entry.transaction.itemDescription,
+                    balanceAfter: entry.balanceAfter?.intValue,
+                    timestampMs: entry.atEpochMs
+                )
+            }
+            commerceInventoryStore?.applyTransactionHistoryRecords(records)
+        }
+
+        FlowBridge.collectStateFlow(
+            session.nameStore.names,
+            as: [linkpoint_base.Uuid: linkpoint_base.AgentName].self,
+            in: flowSubscriptions
+        ) { [weak commerceInventoryStore] names in
+            let rawMap: [linkpoint_base.Uuid: linkpoint_base.AgentName] = names ?? [:]
+            var resolved: [UUID: String] = [:]
+            resolved.reserveCapacity(rawMap.count)
+            for (key, agentName) in rawMap {
+                guard let uuid = UUID(uuidString: "\(key)") else { continue }
+                let display = agentName.displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let full = agentName.fullName.trimmingCharacters(in: .whitespacesAndNewlines)
+                let preferred = (display?.isEmpty == false ? display : nil) ?? full
+                if !preferred.isEmpty {
+                    resolved[uuid] = preferred
+                }
+            }
+            commerceInventoryStore?.applyKnownAgentNames(resolved)
         }
 
         FlowBridge.collectStateFlow(
