@@ -9,6 +9,7 @@
     struct WorldChatBar: View {
         @Environment(SocialChatStore.self) private var socialChatStore
         @Environment(\.linkpointTheme) private var theme
+        @Environment(\.locale) private var locale
 
         @State private var draftText = ""
         @State private var range: WorldChatRange = .say
@@ -107,7 +108,7 @@
                     }
                     .buttonStyle(.plain)
                     .disabled(!canSend)
-                    .accessibilityLabel("Send local chat")
+                    .accessibilityLabel(L10n.Shell.Chat.sendLocalChatA11y.key)
                     .accessibilityIdentifier(WorldChatBarGeometry.sendTestTag)
                 }
                 .padding(.horizontal, 6)
@@ -148,8 +149,10 @@
                     .background(accent.background.color, in: Capsule())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Chat range: \(range.shortLabel)")
-            .accessibilityHint("Cycles between Say, Shout, and Whisper")
+            .accessibilityLabel(
+                L10n.Shell.Chat.chatRangeA11y.formatted(in: locale, values: ["range": range.shortLabel])
+            )
+            .accessibilityHint(L10n.Shell.Chat.chatRangeCycleHint.key)
             .accessibilityIdentifier(WorldChatBarGeometry.rangeToggleTestTag)
         }
 
@@ -161,14 +164,14 @@
         ) -> some View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
-                    Text(LocalizedStringKey("chat.nearby.title"))
+                    Text(L10n.Shell.Chat.nearbyChat.key)
                         .linkpointFont(.caption)
                         .fontWeight(.semibold)
                         .foregroundStyle(scheme.onSurface.color)
                         .accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 0)
                     if let onOpenFullChat {
-                        Button("Full Chat") {
+                        Button(L10n.Shell.Chat.fullChat.key) {
                             onOpenFullChat()
                         }
                         .linkpointFont(.caption)

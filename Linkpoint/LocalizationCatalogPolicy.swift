@@ -660,30 +660,23 @@ enum LocalizationCatalogPolicy {
 
 /// Typed render-fallback reason (guardrail part 2):
 /// model layer carries keys, never English prose.
-/// iOS note: Filament runs on Metal here, so the GLES
-/// cases are catalog parity only — no iOS call-site
-/// constructs them until/unless a GLES path exists;
-/// do not invent one.
+/// iOS runs Filament on Apple Metal only, degrading to
+/// Reduced Metal when full Filament PBR cannot start.
 enum RenderFallbackReasonPolicy: Equatable {
-    case glesVersionTooLow(major: Int, minor: Int)
     case filamentInitFailed(detail: String)
 
     var messageKey: String {
         switch self {
-        case .glesVersionTooLow:
-            return "render_fallback_gles_too_low"
         case .filamentInitFailed:
             return "render_fallback_filament_init_failed"
         }
     }
 
-    static let runningKey = "render_fallback_running_gles"
+    static let runningKey = "render_fallback_running_reduced_metal"
     static let engineNameKeys = [
         "render_engine_filament_name",
-        "render_engine_gles_name",
     ]
     static let engineSubtitleKeys = [
         "render_engine_filament_subtitle",
-        "render_engine_gles_subtitle",
     ]
 }

@@ -46,7 +46,7 @@ final class AccessibleHeadingAuditTests: XCTestCase {
     private static let nonHeadingAllowlist: [String: [String]] = [
         "DesignPackShells.swift": [
             "Text(theme.header(status.shortLabel))",
-            "Text(theme.header(tab.label))",
+            "Text(theme.header(tab.localizedLabel(in: locale)))",
             "Text(theme.header(context.subtitle))",
         ],
         "DirectorViews.swift": [
@@ -62,7 +62,7 @@ final class AccessibleHeadingAuditTests: XCTestCase {
         ],
         "MoreHubStyle.swift": [
             "Text(MoreHubStyle.residentTitle(",
-            "Text(theme.header(tile.shortTitle))",
+            "Text(theme.header(tile.localizedShortTitle(in: locale)))",
         ],
         "ShoppingSheetsViews.swift": [
             "Text(ObjectBuySheetLogic.priceFormatted(",

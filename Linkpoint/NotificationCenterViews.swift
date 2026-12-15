@@ -67,6 +67,7 @@ struct NotificationCenterDrawerView: View {
     @Environment(\.linkpointTheme) private var theme
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     var onOpenSettings: (() -> Void)?
 
@@ -82,18 +83,18 @@ struct NotificationCenterDrawerView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 AccessibleSwitchRow(
-                    title: "Do Not Disturb",
+                    title: L10n.Shell.Notifications.doNotDisturb.localized(in: locale),
                     isOn: Binding(
                         get: { socialChatStore.notificationDoNotDisturb },
                         set: { socialChatStore.setNotificationDoNotDisturb($0) }
                     ),
-                    summary: "Suppresses offer and dialog banners. Security warnings always remain visible.",
+                    summary: L10n.Shell.Notifications.dndSummary.localized(in: locale),
                     accessibilityIdentifier: "notification_dnd_toggle"
                 )
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
 
-                Picker("Notification Filter", selection: $selectedTab) {
+                Picker(L10n.Shell.Notifications.filterPicker.key, selection: $selectedTab) {
                     ForEach(tabs, id: \.self) { tab in
                         Text(tab.rawValue).tag(tab)
                     }
@@ -131,11 +132,11 @@ struct NotificationCenterDrawerView: View {
             }
             .frame(maxWidth: CGFloat(NotificationCenterPolicy.drawerMaxWidthPt))
             .linkpointScreenSurface()
-            .navigationTitle("Notifications")
+            .navigationTitle(L10n.Shell.Notifications.title.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") {
+                    Button(L10n.Common.close.key) {
                         socialChatStore.showingNotificationDrawer = false
                         dismiss()
                     }
@@ -160,12 +161,12 @@ struct NotificationCenterDrawerView: View {
                         .accessibilityLabel(NotificationsConnectionSettingsPolicy.drawerGearLabel)
                     }
                     if socialChatStore.unreadNotificationCount > 0 {
-                        Button("Mark Read") {
+                        Button(L10n.Shell.Notifications.markRead.key) {
                             socialChatStore.markAllNotificationsRead()
                         }
                         .accessibilityIdentifier("notification_mark_all_read_button")
                     }
-                    Button("Clear Read") {
+                    Button(L10n.Shell.Notifications.clearRead.key) {
                         socialChatStore.clearReadNotifications()
                     }
                     .accessibilityIdentifier("notification_clear_read_button")
@@ -233,7 +234,7 @@ private struct NotificationCardRowView: View {
                     Circle()
                         .fill(theme.scheme.primary.color)
                         .frame(width: 8, height: 8)
-                        .accessibilityLabel("Unread")
+                        .accessibilityLabel(L10n.Shell.Notifications.unreadA11y.key)
                 }
                 Text(Date(timeIntervalSince1970: TimeInterval(item.timestampMs) / 1000),
                      format: .dateTime.hour().minute())
@@ -299,24 +300,24 @@ private struct NotificationCardRowView: View {
             if let prompt = matchingPermission {
                 HStack(spacing: 8) {
                     if item.requiresCaution {
-                        Button("Deny", role: .destructive) {
+                        Button(L10n.Shell.Notifications.deny.key, role: .destructive) {
                             socialChatStore.answerScriptPermission(prompt, grant: false)
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(theme.scheme.error.color)
                         .frame(minHeight: 48)
-                        Button("Grant") {
+                        Button(L10n.Shell.Notifications.grant.key) {
                             socialChatStore.answerScriptPermission(prompt, grant: true)
                         }
                         .buttonStyle(.bordered)
                         .frame(minHeight: 48)
                     } else {
-                        Button("Grant") {
+                        Button(L10n.Shell.Notifications.grant.key) {
                             socialChatStore.answerScriptPermission(prompt, grant: true)
                         }
                         .buttonStyle(.borderedProminent)
                         .frame(minHeight: 48)
-                        Button("Deny") {
+                        Button(L10n.Shell.Notifications.deny.key) {
                             socialChatStore.answerScriptPermission(prompt, grant: false)
                         }
                         .buttonStyle(.bordered)
@@ -326,13 +327,13 @@ private struct NotificationCardRowView: View {
             }
         case .openLinkDismiss:
             HStack(spacing: 8) {
-                Button("Open Link") {
+                Button(L10n.Shell.Notifications.openLink.key) {
                     socialChatStore.markNotificationRead(id: item.id)
                     socialChatStore.pendingWebLinkModal = item
                 }
                 .buttonStyle(.borderedProminent)
                 .frame(minHeight: 48)
-                Button("Dismiss") {
+                Button(L10n.Common.dismiss.key) {
                     socialChatStore.dismissNotification(id: item.id)
                 }
                 .buttonStyle(.bordered)
@@ -346,7 +347,7 @@ private struct NotificationCardRowView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .frame(minHeight: 48)
-                    Button("Decline") {
+                    Button(L10n.Common.decline.key) {
                         socialChatStore.declinePendingOffer(offer)
                     }
                     .buttonStyle(.bordered)
@@ -355,7 +356,7 @@ private struct NotificationCardRowView: View {
             }
         case .dialogButtons, .dialogTextBox:
             HStack(spacing: 8) {
-                Button("Dismiss") {
+                Button(L10n.Common.dismiss.key) {
                     if let dialog = matchingDialog {
                         socialChatStore.dismissScriptDialog(dialog)
                     }
@@ -365,7 +366,7 @@ private struct NotificationCardRowView: View {
                 .frame(minHeight: 48)
             }
         case .dismissOnly:
-            Button("Dismiss") {
+            Button(L10n.Common.dismiss.key) {
                 socialChatStore.dismissNotification(id: item.id)
             }
             .buttonStyle(.bordered)
@@ -381,6 +382,7 @@ struct LoadUrlModalView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     let record: NotificationRecord
 
@@ -391,7 +393,7 @@ struct LoadUrlModalView: View {
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 14) {
-                Text(record.subtitle.isEmpty ? "Scripted Object" : record.subtitle)
+                Text(record.subtitle.isEmpty ? L10n.Shell.Notifications.scriptedObject.localized(in: locale) : record.subtitle)
                     .linkpointFont(.headline)
                     .linkpointHeading(.h2)
 
@@ -403,14 +405,17 @@ struct LoadUrlModalView: View {
                 switch validation {
                 case .valid(let validURL, _, let host):
                     VStack(alignment: .leading, spacing: 6) {
-                        Label("Destination: \(host)", systemImage: "safari")
-                            .linkpointFont(.subheadline)
-                            .fontWeight(.semibold)
+                        Label(
+                            L10n.Shell.Notifications.destinationHost.formatted(in: locale, values: ["host": host]),
+                            systemImage: "safari"
+                        )
+                        .linkpointFont(.subheadline)
+                        .fontWeight(.semibold)
                         Text(validURL)
                             .linkpointFont(.caption)
                             .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                             .textSelection(.enabled)
-                        Text(LocalizedStringKey("notif.external_browser_warning"))
+                        Text(L10n.Shell.Notifications.externalBrowserNotice.key)
                             .linkpointFont(.footnote)
                             .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     }
@@ -421,7 +426,7 @@ struct LoadUrlModalView: View {
                 case .rejected(let reason):
                     let rejectedFg = theme.tintedCapsuleForeground(for: theme.scheme.error, alpha: 0.12).color
                     VStack(alignment: .leading, spacing: 6) {
-                        Label("Blocked Unsafe Link", systemImage: "exclamationmark.shield.fill")
+                        Label(L10n.Shell.Notifications.blockedUnsafeLink.key, systemImage: "exclamationmark.shield.fill")
                             .linkpointFont(.subheadline)
                             .fontWeight(.bold)
                             .foregroundStyle(rejectedFg)
@@ -442,7 +447,7 @@ struct LoadUrlModalView: View {
                 Spacer()
 
                 HStack(spacing: 12) {
-                    Button("Cancel") {
+                    Button(L10n.Common.cancel.key) {
                         socialChatStore.pendingWebLinkModal = nil
                         dismiss()
                     }
@@ -450,7 +455,7 @@ struct LoadUrlModalView: View {
                     .frame(maxWidth: .infinity, minHeight: 48)
                     .accessibilityIdentifier("load_url_cancel_button")
 
-                    Button("Open Link") {
+                    Button(L10n.Shell.Notifications.openLink.key) {
                         if case .valid(let validURL, _, _) = validation,
                            let target = URL(string: validURL) {
                             openURL(target) { accepted in
@@ -473,7 +478,7 @@ struct LoadUrlModalView: View {
             }
             .padding(16)
             .linkpointScreenSurface()
-            .navigationTitle("Web Link Request")
+            .navigationTitle(L10n.Shell.Notifications.webLinkRequestTitle.key)
             .navigationBarTitleDisplayMode(.inline)
         }
         .presentationDetents([.medium])
@@ -488,6 +493,7 @@ struct ScriptDebitCautionModalView: View {
     @Environment(\.linkpointTheme) private var theme
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     let prompt: ScriptPermissionPrompt
 
@@ -510,16 +516,26 @@ struct ScriptDebitCautionModalView: View {
                     .linkpointFont(.body)
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(AppLocalization.string("script.debit.object_value", locale: locale, placeholders: ["name": prompt.objectName.isEmpty ? "Scripted Object" : prompt.objectName]))
-                        .linkpointFont(.subheadline)
-                        .fontWeight(.semibold)
-                    Text(AppLocalization.string("script.debit.owner_value", locale: locale, placeholders: ["name": prompt.objectOwner.isEmpty ? "Unknown" : prompt.objectOwner]))
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                    Text(AppLocalization.string("script.debit.requested_value", locale: locale, placeholders: ["permissions": prompt.permissionLabels.joined(separator: ", ")]))
-                        .linkpointFont(.footnote)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(cautionBoxFg)
+                    Text(L10n.Shell.Notifications.objectField.formatted(in: locale, values: [
+                        "name": prompt.objectName.isEmpty
+                            ? L10n.Shell.Notifications.scriptedObject.localized(in: locale)
+                            : prompt.objectName,
+                    ]))
+                    .linkpointFont(.subheadline)
+                    .fontWeight(.semibold)
+                    Text(L10n.Shell.Notifications.ownerField.formatted(in: locale, values: [
+                        "name": prompt.objectOwner.isEmpty
+                            ? L10n.Shell.Notifications.unknownOwner.localized(in: locale)
+                            : prompt.objectOwner,
+                    ]))
+                    .linkpointFont(.subheadline)
+                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                    Text(L10n.Shell.Notifications.requestedField.formatted(in: locale, values: [
+                        "permissions": prompt.permissionLabels.joined(separator: ", "),
+                    ]))
+                    .linkpointFont(.footnote)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(cautionBoxFg)
                 }
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -532,7 +548,7 @@ struct ScriptDebitCautionModalView: View {
                         socialChatStore.answerScriptPermission(prompt, grant: false)
                         dismiss()
                     } label: {
-                        Text(LocalizedStringKey("notif.deny_permission"))
+                        Text(L10n.Shell.Notifications.denyPermission.key)
                             .fontWeight(.bold)
                             .frame(maxWidth: .infinity, minHeight: 48)
                     }
@@ -544,7 +560,7 @@ struct ScriptDebitCautionModalView: View {
                         socialChatStore.answerScriptPermission(prompt, grant: true)
                         dismiss()
                     } label: {
-                        Text(LocalizedStringKey("shell_notification_center_grant"))
+                        Text(L10n.Shell.Notifications.grant.key)
                             .frame(maxWidth: .infinity, minHeight: 48)
                     }
                     .buttonStyle(.bordered)
@@ -553,7 +569,7 @@ struct ScriptDebitCautionModalView: View {
             }
             .padding(16)
             .linkpointScreenSurface()
-            .navigationTitle("Security Warning")
+            .navigationTitle(L10n.Shell.Notifications.securityWarningTitle.key)
             .navigationBarTitleDisplayMode(.inline)
         }
         .presentationDetents([.medium])

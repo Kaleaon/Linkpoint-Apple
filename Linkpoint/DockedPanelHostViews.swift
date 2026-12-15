@@ -76,17 +76,17 @@ struct DockedResidentProfilePanelHost: View {
             NavigationStack {
                 List {
                     Section {
-                        Text(LocalizedStringKey("docked.profile.empty_hint"))
+                        Text(L10n.Shell.Docked.selectResidentProfileHint.key)
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                     } header: {
-                        Text(LocalizedStringKey("docked.resident_profile"))
+                        Text(L10n.Shell.Docked.residentProfile.key)
                             .accessibilityAddTraits(.isHeader)
                     }
                 }
                 .linkpointFormSurface()
                 .linkpointFont(.body)
-                .navigationTitle("Profile")
+                .navigationTitle(L10n.Shell.Docked.profileTitle.key)
                 .navigationBarTitleDisplayMode(.inline)
             }
         }
@@ -99,34 +99,39 @@ struct DockedResidentProfilePanelHost: View {
 struct DockedNoticesPanelHost: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(\.locale) private var locale
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
                     if lifecycleStore.viewerNotices.isEmpty {
-                        Text(LocalizedStringKey("docked.notices.empty_alerts"))
+                        Text(L10n.Shell.Docked.noViewerAlerts.key)
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                     } else {
                         ViewerNoticeBannerView()
                     }
                 } header: {
-                    Text(LocalizedStringKey("docked.viewer_notices"))
+                    Text(L10n.Shell.Docked.viewerNotices.key)
                         .accessibilityAddTraits(.isHeader)
                 }
 
                 Section {
                     if socialChatStore.groupNotices.isEmpty {
-                        Text(LocalizedStringKey("docked.group_notices.empty"))
+                        Text(L10n.Shell.Docked.noGroupNoticesYet.key)
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(socialChatStore.groupNotices) { notice in
                             VStack(alignment: .leading, spacing: 6) {
-                                Text(notice.subject.isEmpty ? "Group Notice" : notice.subject)
-                                    .linkpointFont(.subheadline)
-                                    .fontWeight(.semibold)
+                                Text(
+                                    notice.subject.isEmpty
+                                        ? L10n.Shell.Docked.groupNotice.localized(in: locale)
+                                        : notice.subject
+                                )
+                                .linkpointFont(.subheadline)
+                                .fontWeight(.semibold)
                                 Text("\(notice.groupName) · \(notice.fromName)")
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
@@ -136,12 +141,12 @@ struct DockedNoticesPanelHost: View {
                                 }
                                 if notice.hasAttachment {
                                     HStack(spacing: 8) {
-                                        Button("Accept Attachment") {
+                                        Button(L10n.Shell.Docked.acceptAttachment.key) {
                                             socialChatStore.answerGroupNoticeAttachment(notice: notice, accept: true)
                                         }
                                         .buttonStyle(.borderedProminent)
                                         .frame(minHeight: 44)
-                                        Button("Decline") {
+                                        Button(L10n.Shell.Docked.decline.key) {
                                             socialChatStore.answerGroupNoticeAttachment(notice: notice, accept: false)
                                         }
                                         .buttonStyle(.bordered)
@@ -153,13 +158,13 @@ struct DockedNoticesPanelHost: View {
                         }
                     }
                 } header: {
-                    Text(LocalizedStringKey("docked.group_notices"))
+                    Text(L10n.Shell.Docked.groupNotices.key)
                         .accessibilityAddTraits(.isHeader)
                 }
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
-            .navigationTitle("Notices")
+            .navigationTitle(L10n.Shell.Docked.noticesTitle.key)
             .navigationBarTitleDisplayMode(.inline)
         }
     }
@@ -173,6 +178,7 @@ struct DockedTeleportPanelHost: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
+    @Environment(\.locale) private var locale
     @State private var statusMessage: String?
 
     var body: some View {
@@ -194,33 +200,43 @@ struct DockedTeleportPanelHost: View {
             NavigationStack {
                 List {
                     Section {
-                        LabeledContent("Current Region", value: teleportStore.minimapSnapshot?.regionName ?? session.regionName ?? "Unknown")
-                        LabeledContent("Session", value: lifecycleStore.hasLiveSession ? "Connected" : "Disconnected")
+                        LabeledContent(
+                            L10n.Shell.Docked.currentRegion.key,
+                            value: teleportStore.minimapSnapshot?.regionName
+                                ?? session.regionName
+                                ?? L10n.Shell.Docked.unknown.localized(in: locale)
+                        )
+                        LabeledContent(
+                            L10n.Shell.Docked.session.key,
+                            value: lifecycleStore.hasLiveSession
+                                ? L10n.Shell.Docked.connected.localized(in: locale)
+                                : L10n.Shell.Docked.disconnected.localized(in: locale)
+                        )
                     } header: {
-                        Text(LocalizedStringKey("docked.teleport_status"))
+                        Text(L10n.Shell.Docked.teleportStatus.key)
                             .accessibilityAddTraits(.isHeader)
                     }
 
                     Section {
-                        Button("Teleport Home") {
+                        Button(L10n.Shell.Docked.teleportHomeA11y.key) {
                             navigationCoordinator.teleportHome()
                             statusMessage = lifecycleStore.hasLiveSession
-                                ? "Teleporting to your Home location…"
-                                : "Teleport Home requires an active grid session."
+                                ? L10n.Shell.Docked.teleportingToHome.localized(in: locale)
+                                : L10n.Shell.Docked.teleportHomeRequiresSession.localized(in: locale)
                         }
                         .buttonStyle(.borderedProminent)
                         .frame(maxWidth: .infinity, minHeight: 48)
                         .disabled(!lifecycleStore.hasLiveSession)
 
                         HStack(spacing: 12) {
-                            Button("Back") {
+                            Button(L10n.Shell.Docked.back.key) {
                                 navigationCoordinator.teleportBack()
                             }
                             .buttonStyle(.bordered)
                             .frame(maxWidth: .infinity, minHeight: 44)
                             .disabled(!navigationCoordinator.canGoBack || !lifecycleStore.hasLiveSession)
 
-                            Button("Forward") {
+                            Button(L10n.Shell.Docked.forward.key) {
                                 navigationCoordinator.teleportForward()
                             }
                             .buttonStyle(.bordered)
@@ -228,10 +244,10 @@ struct DockedTeleportPanelHost: View {
                             .disabled(!navigationCoordinator.canGoForward || !lifecycleStore.hasLiveSession)
                         }
                     } header: {
-                        Text(LocalizedStringKey("docked.quick_actions"))
+                        Text(L10n.Shell.Docked.quickActions.key)
                             .accessibilityAddTraits(.isHeader)
                     } footer: {
-                        Text(LocalizedStringKey("docked.teleport.idle_hint"))
+                        Text(L10n.Shell.Docked.teleportProgressFooter.key)
                             .linkpointFont(.footnote)
                     }
 
@@ -246,7 +262,7 @@ struct DockedTeleportPanelHost: View {
                 }
                 .linkpointFormSurface()
                 .linkpointFont(.body)
-                .navigationTitle("Teleport")
+                .navigationTitle(L10n.Shell.Docked.teleport.key)
                 .navigationBarTitleDisplayMode(.inline)
             }
         }
@@ -264,6 +280,7 @@ struct ObjectInteractionSheetView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     @State private var metadata: WorldObjectMetadata?
     @State private var taskItems: [ShoppingTaskItem]?
@@ -401,15 +418,24 @@ struct ObjectInteractionSheetView: View {
         NavigationStack {
             List {
                 Section {
-                    LabeledContent("Name", value: objectTitle)
-                    LabeledContent("Local ID", value: "\(object.localId)")
+                    LabeledContent(L10n.Shell.Common.name.key, value: objectTitle)
+                    LabeledContent(L10n.Shell.Docked.localId.key, value: "\(object.localId)")
                     if let fullId = object.fullId, !fullId.isEmpty {
-                        LabeledContent("Object UUID", value: fullId)
+                        LabeledContent(L10n.Shell.Docked.objectUuid.key, value: fullId)
                     }
-                    LabeledContent("Kind", value: object.isAvatar ? "Avatar" : (object.isAnimeshRoot ? "Animesh" : "In-World Object"))
+                    LabeledContent(
+                        L10n.Shell.Docked.kind.key,
+                        value: object.isAvatar
+                            ? L10n.Shell.Docked.avatar.localized(in: locale)
+                            : (
+                                object.isAnimeshRoot
+                                    ? L10n.Shell.Docked.filterAnimesh.localized(in: locale)
+                                    : L10n.Shell.Docked.inWorldObject.localized(in: locale)
+                            )
+                    )
                     if !resolvedDescriptionText.isEmpty {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Description")
+                            Text(L10n.Shell.Docked.description.key)
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                             Text(resolvedDescriptionText)
@@ -419,34 +445,40 @@ struct ObjectInteractionSheetView: View {
                         .padding(.vertical, 4)
                     }
                     if let creator = effectiveMetadata.creatorName, !creator.isEmpty {
-                        LabeledContent("Creator", value: creator)
+                        LabeledContent(L10n.Shell.Docked.creator.key, value: creator)
                     }
                     if let ownerLabel = resolvedOwnerLabel, !ownerLabel.isEmpty {
-                        LabeledContent("Owner", value: ownerLabel)
+                        LabeledContent(L10n.Shell.Docked.owner.key, value: ownerLabel)
                     }
                     if let saleMetadata {
                         LabeledContent(
-                            "Sale",
+                            L10n.Shell.Docked.sale.key,
                             value: saleMetadata.isForSale
                                 ? "\(saleMetadata.saleTypeLabel) · \(ObjectBuySheetLogic.priceFormatted(price: ObjectBuySheetLogic.clampedPrice(saleMetadata.salePrice)))"
                                 : saleMetadata.saleTypeLabel
                         )
                     } else if effectiveMetadata.isForSale {
                         LabeledContent(
-                            "For Sale",
+                            L10n.Shell.Docked.forSale.key,
                             value: "\(effectiveMetadata.saleTypeLabel) · \(ObjectBuySheetLogic.priceFormatted(price: effectiveMetadata.salePrice))"
                         )
                     } else if let properties = objectProperties {
                         LabeledContent(
-                            "Sale",
+                            L10n.Shell.Docked.sale.key,
                             value: "\(properties.saleTypeLabel) · \(ObjectBuySheetLogic.priceFormatted(price: properties.salePrice))"
                         )
                     } else if loadingMetadata {
-                        LabeledContent("Sale", value: "Loading…")
+                        LabeledContent(
+                            L10n.Shell.Docked.sale.key,
+                            value: L10n.Common.loading.localized(in: locale)
+                        )
                     }
-                    LabeledContent("Your Balance", value: ObjectBuySheetLogic.balanceFormatted(balance: commerceInventoryStore.lindenBalance))
+                    LabeledContent(
+                        L10n.Shell.Docked.yourBalance.key,
+                        value: ObjectBuySheetLogic.balanceFormatted(balance: commerceInventoryStore.lindenBalance)
+                    )
                 } header: {
-                    Text(LocalizedStringKey("docked.object_details"))
+                    Text(L10n.Shell.Docked.objectDetails.key)
                         .accessibilityAddTraits(.isHeader)
                 }
 
@@ -468,16 +500,22 @@ struct ObjectInteractionSheetView: View {
                 Section {
                     if !object.isAvatar {
                         HStack(spacing: 10) {
-                            Button("Touch") {
+                            Button(L10n.Shell.Docked.touch.key) {
                                 commerceInventoryStore.touchObject(localId: object.localId)
-                                actionFeedback = "Touched \(objectTitle)."
+                                actionFeedback = L10n.Shell.Docked.touchedName.formatted(
+                                    in: locale,
+                                    values: ["name": objectTitle]
+                                )
                             }
                             .buttonStyle(.bordered)
                             .frame(maxWidth: .infinity, minHeight: 48)
 
-                            Button("Grab") {
+                            Button(L10n.Shell.Docked.grab.key) {
                                 commerceInventoryStore.grabObject(localId: object.localId)
-                                actionFeedback = "Grabbed \(objectTitle)."
+                                actionFeedback = L10n.Shell.Docked.grabbedName.formatted(
+                                    in: locale,
+                                    values: ["name": objectTitle]
+                                )
                             }
                             .buttonStyle(.bordered)
                             .frame(maxWidth: .infinity, minHeight: 48)
@@ -485,7 +523,7 @@ struct ObjectInteractionSheetView: View {
 
                         Button(resolvedIsForSale
                             ? "Buy \(ObjectBuySheetLogic.priceFormatted(price: ObjectBuySheetLogic.clampedPrice(resolvedSalePrice)))…"
-                            : "Purchase Preview…") {
+                            : L10n.Shell.Docked.purchasePreview.localized(in: locale)) {
                                 showingBuySheet = true
                             }
                             .buttonStyle(.borderedProminent)
@@ -495,7 +533,7 @@ struct ObjectInteractionSheetView: View {
                     }
 
                     if let uuid = objectUUID {
-                        Button("Pay L$…") {
+                        Button(L10n.Shell.Docked.payLindenEllipsis.key) {
                             if object.isAvatar {
                                 paymentTarget = .resident(id: uuid, name: objectTitle)
                             } else {
@@ -511,7 +549,7 @@ struct ObjectInteractionSheetView: View {
                         .buttonStyle(.bordered)
                         .frame(maxWidth: .infinity, minHeight: 48)
                         HStack(spacing: 10) {
-                            Button("Derender (Session)") {
+                            Button(L10n.Shell.Docked.derenderSession.key) {
                                 let entry = AssetBlacklistEntry(
                                     id: uuid,
                                     name: objectTitle,
@@ -527,7 +565,7 @@ struct ObjectInteractionSheetView: View {
                             .buttonStyle(.bordered)
                             .frame(maxWidth: .infinity, minHeight: 44)
 
-                            Button("Blacklist Permanently") {
+                            Button(L10n.Shell.Docked.blacklistPermanently.key) {
                                 let entry = AssetBlacklistEntry(
                                     id: uuid,
                                     name: objectTitle,
@@ -544,7 +582,7 @@ struct ObjectInteractionSheetView: View {
                             .frame(maxWidth: .infinity, minHeight: 44)
                         }
                     } else if object.isAvatar {
-                        Text(LocalizedStringKey("world.pick.pay_available_after_uuid"))
+                        Text(L10n.Shell.Docked.payLindenPendingUuid.key)
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -553,21 +591,21 @@ struct ObjectInteractionSheetView: View {
                         Button(role: .destructive) {
                             showingDeleteConfirm = true
                         } label: {
-                            Label("Delete Object", systemImage: "trash")
+                            Label(L10n.Shell.Docked.deleteObject.key, systemImage: "trash")
                                 .frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .buttonStyle(.bordered)
                         .accessibilityIdentifier("object_interaction_delete_button")
                     }
                 } header: {
-                    Text(LocalizedStringKey("common.actions"))
+                    Text(L10n.Shell.Docked.actions.key)
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
                     if object.isAvatar {
-                        Text(LocalizedStringKey("world.pick.avatar_footer"))
+                        Text(L10n.Shell.Docked.avatarPickFooter.key)
                             .linkpointFont(.footnote)
                     } else {
-                        Text(LocalizedStringKey("world.pick.object_footer"))
+                        Text(L10n.Shell.Docked.objectActionsFooter.key)
                             .linkpointFont(.footnote)
                     }
                 }
@@ -616,7 +654,7 @@ struct ObjectInteractionSheetView: View {
                     )
                     .disabled(!canMutateContents)
                 } header: {
-                    Text(LocalizedStringKey("docked.contents"))
+                    Text(L10n.Shell.Docked.contents.key)
                         .accessibilityAddTraits(.isHeader)
                 }
 
@@ -635,7 +673,7 @@ struct ObjectInteractionSheetView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                    Button(L10n.Common.close.key) { dismiss() }
                         .frame(minHeight: 44)
                 }
             }
@@ -659,25 +697,30 @@ struct ObjectInteractionSheetView: View {
                 }
             }
             .alert(
-                "Remove Task Inventory Item?",
+                L10n.Shell.Docked.removeTaskItemTitle.key,
                 isPresented: Binding(
                     get: { pendingRemoveItem != nil },
                     set: { if !$0 { pendingRemoveItem = nil } }
                 ),
                 presenting: pendingRemoveItem
             ) { item in
-                Button("Remove", role: .destructive) {
+                Button(L10n.Shell.Common.remove.key, role: .destructive) {
                     handleRemoveItem(item)
                     pendingRemoveItem = nil
                 }
-                Button("Cancel", role: .cancel) {
+                Button(L10n.Common.cancel.key, role: .cancel) {
                     pendingRemoveItem = nil
                 }
             } message: { item in
-                Text("Permanently remove \"\(item.name)\" from \(objectTitle)?")
+                Text(
+                    L10n.Shell.Docked.removeTaskItemConfirm.formatted(
+                        in: locale,
+                        values: ["item": item.name, "object": objectTitle]
+                    )
+                )
             }
-            .alert("Delete In-World Object?", isPresented: $showingDeleteConfirm) {
-                Button("Delete", role: .destructive) {
+            .alert(L10n.Shell.Docked.deleteInWorldObjectTitle.key, isPresented: $showingDeleteConfirm) {
+                Button(L10n.Shell.Common.delete.key, role: .destructive) {
                     Task {
                         let deleted = await commerceInventoryStore.deleteObject(localId: object.localId)
                         if deleted {
@@ -688,9 +731,14 @@ struct ObjectInteractionSheetView: View {
                         }
                     }
                 }
-                Button("Cancel", role: .cancel) {}
+                Button(L10n.Common.cancel.key, role: .cancel) {}
             } message: {
-                Text("Delete \"\(objectTitle)\" from the region? This cannot be undone.")
+                Text(
+                    L10n.Shell.Docked.deleteInWorldObjectConfirm.formatted(
+                        in: locale,
+                        values: ["object": objectTitle]
+                    )
+                )
             }
             .sheet(isPresented: $showingBuySheet) {
                 ObjectBuySheetView(
@@ -878,6 +926,7 @@ struct DockedObjectsPanelHost: View {
     var showsDoneButton: Bool = false
     @Environment(\.locale) private var locale
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
     @State private var objects: [TextModeObject] = []
     @State private var inspectedObject: TextModeObject?
@@ -888,7 +937,7 @@ struct DockedObjectsPanelHost: View {
             List {
                 Section {
                     if objects.isEmpty {
-                        Text(LocalizedStringKey("docked.objects.empty"))
+                        Text(L10n.Shell.Docked.noNearbyObjectsRefresh.key)
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                     } else {
@@ -904,9 +953,14 @@ struct DockedObjectsPanelHost: View {
                                             .linkpointFont(.body)
                                             .fontWeight(.semibold)
                                         if let owner = cached?.ownerName ?? object.ownerName, !owner.isEmpty {
-                                            Text("Owner: \(owner)")
-                                                .linkpointFont(.caption)
-                                                .foregroundStyle(.secondary)
+                                            Text(
+                                                L10n.Shell.Docked.ownerWithName.formatted(
+                                                    in: locale,
+                                                    values: ["name": owner]
+                                                )
+                                            )
+                                            .linkpointFont(.caption)
+                                            .foregroundStyle(.secondary)
                                         }
                                     }
                                     Spacer()
@@ -915,24 +969,24 @@ struct DockedObjectsPanelHost: View {
                                             .linkpointFont(.caption)
                                             .foregroundStyle(Color.accentColor)
                                     } else if object.isAvatar {
-                                        Text(LocalizedStringKey("docked.avatar"))
+                                        Text(L10n.Shell.Docked.avatar.key)
                                             .linkpointFont(.caption)
                                             .foregroundStyle(.secondary)
                                     } else if object.isAnimeshRoot {
-                                        Text(LocalizedStringKey("docked.animesh"))
+                                        Text(L10n.Shell.Docked.filterAnimesh.key)
                                             .linkpointFont(.caption)
                                             .foregroundStyle(.secondary)
                                     }
                                 }
                                 HStack(spacing: 8) {
-                                    Button("Touch") {
+                                    Button(L10n.Shell.Docked.touch.key) {
                                         commerceInventoryStore.touchObject(localId: object.localId)
                                         statusMessage = "Touched \(displayName)."
                                     }
                                     .buttonStyle(.bordered)
                                     .frame(minHeight: 44)
 
-                                    Button("Inspect") {
+                                    Button(L10n.Shell.Docked.inspect.key) {
                                         inspectedObject = object
                                     }
                                     .buttonStyle(.borderedProminent)
@@ -943,7 +997,7 @@ struct DockedObjectsPanelHost: View {
                         }
                     }
                 } header: {
-                    Text(LocalizedStringKey("objects.nearby_objects"))
+                    Text(L10n.Shell.Docked.nearbyObjects.key)
                         .accessibilityAddTraits(.isHeader)
                 }
 
@@ -958,22 +1012,22 @@ struct DockedObjectsPanelHost: View {
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
-            .navigationTitle("Objects")
+            .navigationTitle(L10n.Shell.Docked.filterObjects.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if showCloseButton {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") { dismiss() }
+                        Button(L10n.Common.close.key) { dismiss() }
                             .frame(minHeight: 44)
                     }
                 } else if showsDoneButton {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Done") { dismiss() }
+                        Button(L10n.Shell.Common.done.key) { dismiss() }
                             .frame(minHeight: 44)
                     }
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Refresh") {
+                    Button(L10n.Shell.Docked.refresh.key) {
                         objects = commerceInventoryStore.nearbyObjects()
                         commerceInventoryStore.refreshLindenBalance()
                     }
@@ -1001,6 +1055,7 @@ struct DockedAreaSearchPanelHost: View {
     var showsDoneButton: Bool = false
     @Environment(\.locale) private var locale
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
     @State private var queryText = ""
     @State private var kindFilter: AreaSearchKindFilter = .all
@@ -1038,7 +1093,7 @@ struct DockedAreaSearchPanelHost: View {
                     .textInputAutocapitalization(.never)
                     .disableAutocorrection(true)
 
-                    Picker("Category", selection: $kindFilter) {
+                    Picker(L10n.Shell.Docked.category.key, selection: $kindFilter) {
                         ForEach(AreaSearchKindFilter.allCases, id: \.self) { kind in
                             Text(kind.rawValue).tag(kind)
                         }
@@ -1047,25 +1102,29 @@ struct DockedAreaSearchPanelHost: View {
                     .frame(minHeight: 44)
 
                     AccessibleSwitchRow(
-                        title: "For Sale Only",
+                        title: L10n.Shell.Docked.forSaleOnly.localized(in: locale),
                         isOn: $forSaleOnly,
                         accessibilityIdentifier: "area_search_for_sale_toggle"
                     )
                 } header: {
-                    Text(LocalizedStringKey("docked.area_filter"))
+                    Text(L10n.Shell.Docked.areaFilter.key)
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
                     Text(commerceInventoryStore.baseCapabilities.objectProperties
                         ? "Searches live object names, descriptions, creators, owners, and sale status across the region."
-                        : AppLocalization.string("docked.area_filter_note", locale: locale))
+                        : L10n.Shell.Docked.areaFilterFooter.localized(in: locale))
                         .linkpointFont(.footnote)
                 }
 
                 Section {
                     if filteredObjects.isEmpty {
-                        Text(objects.isEmpty ? "No nearby objects loaded yet." : "No matching objects.")
-                            .linkpointFont(.subheadline)
-                            .foregroundStyle(.secondary)
+                        Text(
+                            objects.isEmpty
+                                ? L10n.Shell.Docked.noNearbyObjectsLoaded.key
+                                : L10n.Shell.Docked.noMatchingObjects.key
+                        )
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
                     } else {
                         ForEach(filteredObjects) { object in
                             let cached = commerceInventoryStore.objectPropertiesByLocalId[object.localId]
@@ -1081,10 +1140,15 @@ struct DockedAreaSearchPanelHost: View {
                                         Text(displayName)
                                             .linkpointFont(.body)
                                         if let ownerName, !ownerName.isEmpty {
-                                            Text("Owner: \(ownerName)")
-                                                .linkpointFont(.caption)
-                                                .foregroundStyle(.secondary)
-                                                .lineLimit(1)
+                                            Text(
+                                                L10n.Shell.Docked.ownerWithName.formatted(
+                                                    in: locale,
+                                                    values: ["name": ownerName]
+                                                )
+                                            )
+                                            .linkpointFont(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
                                         } else if let fullId = object.fullId, !fullId.isEmpty {
                                             Text(fullId)
                                                 .linkpointFont(.caption)
@@ -1098,9 +1162,17 @@ struct DockedAreaSearchPanelHost: View {
                                             .linkpointFont(.caption)
                                             .foregroundStyle(Color.accentColor)
                                     } else {
-                                        Text(object.isAvatar ? "Avatar" : (object.isAnimeshRoot ? "Animesh" : "Object"))
-                                            .linkpointFont(.caption)
-                                            .foregroundStyle(.secondary)
+                                        Text(
+                                            object.isAvatar
+                                                ? L10n.Shell.Docked.avatar.key
+                                                : (
+                                                    object.isAnimeshRoot
+                                                        ? L10n.Shell.Docked.filterAnimesh.key
+                                                        : L10n.Shell.Docked.objectKindSingle.key
+                                                )
+                                        )
+                                        .linkpointFont(.caption)
+                                        .foregroundStyle(.secondary)
                                     }
                                 }
                                 .frame(minHeight: 44)
@@ -1108,35 +1180,40 @@ struct DockedAreaSearchPanelHost: View {
                         }
                     }
                 } header: {
-                    Text(AppLocalization.string("docked.area_search.matches_count", locale: locale, placeholders: ["count": "\(filteredObjects.count)"]))
-                        .accessibilityAddTraits(.isHeader)
+                    Text(
+                        L10n.Shell.Docked.matchesCount.formatted(
+                            in: locale,
+                            values: ["count": "\(filteredObjects.count)"]
+                        )
+                    )
+                    .accessibilityAddTraits(.isHeader)
                 }
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
-            .navigationTitle("Area Search")
+            .navigationTitle(L10n.Shell.Docked.areaSearch.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if let onClose {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") {
+                        Button(L10n.Common.close.key) {
                             onClose()
                         }
                         .frame(minHeight: 48)
                     }
                 } else if showCloseButton {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") { dismiss() }
+                        Button(L10n.Common.close.key) { dismiss() }
                             .frame(minHeight: 44)
                     }
                 } else if showsDoneButton {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Done") { dismiss() }
+                        Button(L10n.Shell.Common.done.key) { dismiss() }
                             .frame(minHeight: 44)
                     }
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Refresh") {
+                    Button(L10n.Shell.Docked.refresh.key) {
                         objects = commerceInventoryStore.nearbyObjects()
                     }
                     .frame(minHeight: 44)
@@ -1162,32 +1239,48 @@ struct DockedParcelPanelHost: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(\.locale) private var locale
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    LabeledContent("Region", value: teleportStore.minimapSnapshot?.regionName ?? session.regionName ?? "Unknown")
-                    LabeledContent("Session", value: lifecycleStore.hasLiveSession ? "Connected" : "Disconnected")
-                    LabeledContent("Voice Channel", value: voiceStore.voiceChannelLabel)
-                    LabeledContent("Voice Moderator", value: voiceStore.isVoiceModerator ? "Yes" : "No")
+                    LabeledContent(
+                        L10n.Shell.Docked.region.key,
+                        value: teleportStore.minimapSnapshot?.regionName
+                            ?? session.regionName
+                            ?? L10n.Shell.Docked.unknown.localized(in: locale)
+                    )
+                    LabeledContent(
+                        L10n.Shell.Docked.session.key,
+                        value: lifecycleStore.hasLiveSession
+                            ? L10n.Shell.Docked.connected.localized(in: locale)
+                            : L10n.Shell.Docked.disconnected.localized(in: locale)
+                    )
+                    LabeledContent(L10n.Shell.Docked.voiceChannel.key, value: voiceStore.voiceChannelLabel)
+                    LabeledContent(
+                        L10n.Shell.Docked.voiceModerator.key,
+                        value: voiceStore.isVoiceModerator
+                            ? L10n.Shell.Docked.yes.localized(in: locale)
+                            : L10n.Shell.Docked.no.localized(in: locale)
+                    )
                 } header: {
-                    Text(LocalizedStringKey("docked.current_parcel_context"))
+                    Text(L10n.Shell.Docked.currentParcelContext.key)
                         .accessibilityAddTraits(.isHeader)
                 }
 
                 Section {
-                    Text(LocalizedStringKey("docked.parcel_read_only_note"))
+                    Text(L10n.Shell.Docked.parcelAdminReadOnly.key)
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                 } header: {
-                    Text(LocalizedStringKey("docked.parcel_admin"))
+                    Text(L10n.Shell.Docked.parcelAdministration.key)
                         .accessibilityAddTraits(.isHeader)
                 }
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
-            .navigationTitle("Parcel")
+            .navigationTitle(L10n.Shell.Docked.parcelTitle.key)
             .navigationBarTitleDisplayMode(.inline)
         }
     }
@@ -1199,6 +1292,7 @@ struct DockedParcelPanelHost: View {
 /// `PoseRiggedUnifyPolicy` status with honest capability gating.
 struct DockedPoserPanelHost: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(\.locale) private var locale
     @State private var statusMessage: String?
     var onClose: (() -> Void)?
 
@@ -1206,25 +1300,31 @@ struct DockedPoserPanelHost: View {
         NavigationStack {
             List {
                 Section {
-                    LabeledContent("Skinning Distance", value: "\(Int(PoseRiggedUnifyPolicy.avatarSkinDistance)) m")
-                    LabeledContent("Override Scope", value: "Self avatar only")
+                    LabeledContent(
+                        L10n.Shell.Docked.skinningDistance.key,
+                        value: "\(Int(PoseRiggedUnifyPolicy.avatarSkinDistance)) m"
+                    )
+                    LabeledContent(
+                        L10n.Shell.Docked.overrideScope.key,
+                        value: L10n.Shell.Docked.selfAvatarOnly.localized(in: locale)
+                    )
                 } header: {
-                    Text(LocalizedStringKey("docked.pose_pipeline"))
+                    Text(L10n.Shell.Docked.posePipeline.key)
                         .accessibilityAddTraits(.isHeader)
                 }
 
                 Section {
-                    Button("Stop All Animations") {
+                    Button(L10n.Shell.Docked.stopAllAnimations.key) {
                         commerceInventoryStore.stopAllAnimations()
-                        statusMessage = "Requested stop for all active avatar animations."
+                        statusMessage = L10n.Shell.Docked.stoppedAllAnimations.localized(in: locale)
                     }
                     .buttonStyle(.borderedProminent)
                     .frame(maxWidth: .infinity, minHeight: 48)
                 } header: {
-                    Text(LocalizedStringKey("docked.live_controls"))
+                    Text(L10n.Shell.Docked.liveControls.key)
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text(LocalizedStringKey("docked.pose_pipeline_note"))
+                    Text(L10n.Shell.Docked.poserUnavailableFooter.key)
                         .linkpointFont(.footnote)
                 }
 
@@ -1239,12 +1339,12 @@ struct DockedPoserPanelHost: View {
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
-            .navigationTitle("Poser")
+            .navigationTitle(L10n.Shell.Docked.poserTitle.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if let onClose {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") {
+                        Button(L10n.Common.close.key) {
                             onClose()
                         }
                         .frame(minHeight: 48)
@@ -1327,7 +1427,7 @@ struct DockedPhotoToolsPanelHost: View {
                         dismiss()
                         renderingSettingsStore.requestOpenEepEnvironmentStudio()
                     } label: {
-                        Label("Open EEP Environment Studio", systemImage: "sun.horizon")
+                        Label(L10n.Shell.Docked.openEepEnvironmentStudio.key, systemImage: "sun.horizon")
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     }
                     .disabled(!renderingSettingsStore.viewportPhotoToolsAvailable)
@@ -1340,37 +1440,40 @@ struct DockedPhotoToolsPanelHost: View {
                             renderingSettingsStore.requestCaptureViewportSnapshot()
                         }
                     } label: {
-                        Label("Capture Snapshot", systemImage: "camera")
+                        Label(L10n.Shell.Docked.captureSnapshot.key, systemImage: "camera")
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     }
                     .disabled(!renderingSettingsStore.viewportPhotoToolsAvailable)
                     .accessibilityIdentifier("photo_tools_capture_snapshot_button")
                 } header: {
-                    Text("Environment & Snapshot Tools")
+                    Text(L10n.Shell.Docked.environmentAndSnapshotTools.key)
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text("Depth-of-field sliders and grid-level EEP environment writes are pending in this build.")
+                    Text(L10n.Shell.Docked.photoToolsPendingFooter.key)
                         .linkpointFont(.footnote)
                 }
 
                 Section {
-                    LabeledContent("Render Backend", value: renderingSettingsStore.renderBackend.label)
-                    LabeledContent("Custom Camera Presets", value: "\(cameraDirectorStore.cameraPresetSettings.customs.count)")
-                    LabeledContent("Active Preset", value: cameraDirectorStore.cameraPresetSettings.activeName)
-                    LabeledContent("Director Tracks", value: "\(cameraDirectorStore.directorTrackNames.count)")
+                    LabeledContent(L10n.Shell.Docked.renderBackend.key, value: renderingSettingsStore.renderBackend.label)
                     LabeledContent(
-                        "Local Sky Preview",
+                        L10n.Shell.Docked.customCameraPresets.key,
+                        value: "\(cameraDirectorStore.cameraPresetSettings.customs.count)"
+                    )
+                    LabeledContent(L10n.Shell.Docked.activePreset.key, value: cameraDirectorStore.cameraPresetSettings.activeName)
+                    LabeledContent(L10n.Shell.Docked.directorTracks.key, value: "\(cameraDirectorStore.directorTrackNames.count)")
+                    LabeledContent(
+                        L10n.Shell.Docked.localSkyPreview.key,
                         value: renderingSettingsStore.eepLocalPreview?.assetName ?? "Region Default"
                     )
                 } header: {
-                    Text(LocalizedStringKey("docked.capture_lighting_context"))
+                    Text(L10n.Shell.Docked.captureLightingContext.key)
                         .accessibilityAddTraits(.isHeader)
                 }
                 Section {
                     Button {
                         showingCameraSheet = true
                     } label: {
-                        Label("Camera Presets", systemImage: "camera")
+                        Label(L10n.Shell.Docked.cameraPresets.key, systemImage: "camera")
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     }
                     .accessibilityIdentifier("photo_tools_open_camera")
@@ -1378,7 +1481,7 @@ struct DockedPhotoToolsPanelHost: View {
                     Button {
                         showingDirectorSheet = true
                     } label: {
-                        Label("Director Timeline", systemImage: "film")
+                        Label(L10n.Shell.Docked.directorTimeline.key, systemImage: "film")
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     }
                     .accessibilityIdentifier("photo_tools_open_director")
@@ -1388,7 +1491,7 @@ struct DockedPhotoToolsPanelHost: View {
                             capturedSnapshotImage = captureActiveWindowImage()
                             showingSnapshotSheet = true
                         } label: {
-                            Label("Capture Snapshot…", systemImage: "camera.viewfinder")
+                            Label(L10n.Shell.Docked.captureSnapshotEllipsis.key, systemImage: "camera.viewfinder")
                                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         }
                         .accessibilityIdentifier("photo_tools_capture_snapshot")
@@ -1401,7 +1504,7 @@ struct DockedPhotoToolsPanelHost: View {
                         )
                         showingEepSheet = true
                     } label: {
-                        Label("EEP Environment Studio", systemImage: "sun.horizon")
+                        Label(L10n.Shell.Docked.eepEnvironmentStudio.key, systemImage: "sun.horizon")
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     }
                     .accessibilityIdentifier("photo_tools_open_eep")
@@ -1438,7 +1541,7 @@ struct DockedPhotoToolsPanelHost: View {
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
-            .navigationTitle("Photo Tools")
+            .navigationTitle(L10n.Shell.Docked.photoToolsTitle.key)
             .navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: $showingCameraSheet) {
                 CameraView()
@@ -1446,11 +1549,11 @@ struct DockedPhotoToolsPanelHost: View {
             .sheet(isPresented: $showingDirectorSheet) {
                 NavigationStack {
                     DirectorView()
-                        .navigationTitle("Director")
+                        .navigationTitle(L10n.Shell.AppShell.director.key)
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
-                                Button("Close") { showingDirectorSheet = false }
+                                Button(L10n.Common.close.key) { showingDirectorSheet = false }
                                     .frame(minHeight: 44)
                             }
                         }
@@ -1505,11 +1608,11 @@ struct DockedMaterialEditorPanelHost: View {
         NavigationStack {
             List {
                 Section {
-                    LabeledContent("Render Backend", value: renderingSettingsStore.renderBackend.label)
-                    LabeledContent("Filament Pin", value: MaterialBundlePolicy.filamentVersion)
-                    LabeledContent("Compiled Metal Materials", value: "\(MaterialBundlePolicy.catalog.count)")
+                    LabeledContent(L10n.Shell.Docked.renderBackend.key, value: renderingSettingsStore.renderBackend.label)
+                    LabeledContent(L10n.Shell.Docked.filamentPin.key, value: MaterialBundlePolicy.filamentVersion)
+                    LabeledContent(L10n.Shell.Docked.compiledMetalMaterials.key, value: "\(MaterialBundlePolicy.catalog.count)")
                 } header: {
-                    Text(LocalizedStringKey("docked.material_pipeline"))
+                    Text(L10n.Shell.Docked.materialPipeline.key)
                         .accessibilityAddTraits(.isHeader)
                 }
 
@@ -1560,11 +1663,11 @@ struct DockedMaterialEditorPanelHost: View {
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
-            .navigationTitle("Material Editor")
+            .navigationTitle(L10n.Shell.Docked.materialEditorTitle.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Refresh") {
+                    Button(L10n.Shell.Docked.refresh.key) {
                         objects = commerceInventoryStore.nearbyObjects()
                     }
                     .frame(minHeight: 44)
@@ -1589,6 +1692,7 @@ struct DockedGridConsolePanelHost: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(\.locale) private var locale
 
     @State private var commandLine = ""
     @State private var outputLines: [String] = []
@@ -1598,25 +1702,33 @@ struct DockedGridConsolePanelHost: View {
         NavigationStack {
             List {
                 Section {
-                    LabeledContent("Region", value: session.regionName ?? "Unknown")
-                    LabeledContent("Agent", value: session.displayName)
-                    LabeledContent("Capabilities", value: "\(commerceInventoryStore.capabilities.count)")
-                    LabeledContent("Connection", value: lifecycleStore.hasLiveSession ? "Connected" : "Disconnected")
+                    LabeledContent(
+                        L10n.Shell.Docked.region.key,
+                        value: session.regionName ?? L10n.Shell.Docked.unknown.localized(in: locale)
+                    )
+                    LabeledContent(L10n.Shell.Docked.agent.key, value: session.displayName)
+                    LabeledContent(L10n.Shell.Docked.capabilities.key, value: "\(commerceInventoryStore.capabilities.count)")
+                    LabeledContent(
+                        L10n.Shell.Docked.connection.key,
+                        value: lifecycleStore.hasLiveSession
+                            ? L10n.Shell.Docked.connected.localized(in: locale)
+                            : L10n.Shell.Docked.disconnected.localized(in: locale)
+                    )
                 } header: {
-                    Text(LocalizedStringKey("docked.session_telemetry"))
+                    Text(L10n.Shell.Docked.sessionTelemetry.key)
                         .accessibilityAddTraits(.isHeader)
                 }
 
                 Section {
                     HStack(spacing: 8) {
-                        TextField("Enter console command", text: $commandLine)
+                        TextField(L10n.Shell.Docked.enterConsoleCommand.key, text: $commandLine)
                             .textInputAutocapitalization(.never)
                             .disableAutocorrection(true)
                             .submitLabel(.send)
                             .onSubmit { runCommand() }
                             .frame(minHeight: 44)
 
-                        Button("Run") {
+                        Button(L10n.Shell.Docked.run.key) {
                             runCommand()
                         }
                         .buttonStyle(.borderedProminent)
@@ -1624,13 +1736,13 @@ struct DockedGridConsolePanelHost: View {
                         .disabled(running || commandLine.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 } header: {
-                    Text(LocalizedStringKey("docked.console_input"))
+                    Text(L10n.Shell.Docked.consoleInput.key)
                         .accessibilityAddTraits(.isHeader)
                 }
 
                 Section {
                     if outputLines.isEmpty {
-                        Text(LocalizedStringKey("docked.console.empty_hint"))
+                        Text(L10n.Shell.Docked.runCommandPrompt.key)
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                     } else {
@@ -1640,13 +1752,13 @@ struct DockedGridConsolePanelHost: View {
                         }
                     }
                 } header: {
-                    Text(LocalizedStringKey("shell.macro.output"))
+                    Text(L10n.Shell.Docked.output.key)
                         .accessibilityAddTraits(.isHeader)
                 }
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
-            .navigationTitle("Grid Console")
+            .navigationTitle(L10n.Shell.Docked.gridConsoleTitle.key)
             .navigationBarTitleDisplayMode(.inline)
         }
     }
@@ -1657,6 +1769,7 @@ struct DockedGridConsolePanelHost: View {
         running = true
         outputLines.append("> \(trimmed)")
         commandLine = ""
+        let currentLocale = locale
         socialChatStore.runConsoleCommand(line: trimmed) { summary in
             running = false
             if !summary.outcomeText.isEmpty {
@@ -1664,7 +1777,9 @@ struct DockedGridConsolePanelHost: View {
             }
             outputLines.append(contentsOf: summary.logLines)
             if let error = summary.errorText, !error.isEmpty {
-                outputLines.append("Error: \(error)")
+                outputLines.append(
+                    L10n.Shell.Docked.consoleError.formatted(in: currentLocale, values: ["error": error])
+                )
             }
         }
     }

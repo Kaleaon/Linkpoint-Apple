@@ -12,6 +12,7 @@ struct SoundSettingsView: View {
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     @State private var showingVoiceMixer = false
 
     var body: some View {
@@ -22,7 +23,7 @@ struct SoundSettingsView: View {
                 settingsList
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { dismiss() }
+                            Button(L10n.Shell.Common.done.key) { dismiss() }
                         }
                     }
             }
@@ -32,38 +33,49 @@ struct SoundSettingsView: View {
     private var settingsList: some View {
         List {
             // Direct entry to VoiceMixerView
-            Section("Voice") {
+            Section(L10n.Shell.Sound.voiceSection.key) {
                 Button {
                     showingVoiceMixer = true
                 } label: {
                     HStack {
-                        Label("Open Voice Mixer", systemImage: "waveform")
+                        Label(L10n.Shell.Sound.openVoiceMixer.key, systemImage: "waveform")
                         Spacer()
-                        Text(voiceStore.voiceConnected ? voiceStore.voiceChannelLabel : "Disconnected")
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
+                        Text(
+                            voiceStore.voiceConnected
+                                ? voiceStore.voiceChannelLabel
+                                : L10n.Shell.Sound.disconnected.localized(in: locale)
+                        )
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
                     }
                 }
                 .accessibilityIdentifier("sound_settings_open_voice_mixer")
 
                 HStack {
-                    Text(LocalizedStringKey("sound.section.microphone"))
+                    Text(L10n.Shell.Sound.microphone.key)
                     Spacer()
-                    Text(voiceStore.microphoneMuted ? "Muted" : "Live")
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(voiceStore.microphoneMuted ? Color.secondary : Color.green)
+                    Text(
+                        voiceStore.microphoneMuted
+                            ? L10n.Shell.Sound.muted.key
+                            : L10n.Shell.Sound.live.key
+                    )
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(voiceStore.microphoneMuted ? Color.secondary : Color.green)
                 }
             }
 
             // Master audio toggles and volume sliders
-            Section("Master audio") {
-                AccessibleSwitchRow(title: "Mute all audio", isOn: Binding(
-                    get: { voiceStore.soundAudioSettings.mainMuted },
-                    set: { voiceStore.setMainMuted($0) }
-                ))
+            Section(L10n.Shell.Sound.masterAudio.key) {
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Sound.muteAllAudio.localized(in: locale),
+                    isOn: Binding(
+                        get: { voiceStore.soundAudioSettings.mainMuted },
+                        set: { voiceStore.setMainMuted($0) }
+                    )
+                )
 
                 AccessibleLabeledSlider(
-                    label: "Master volume",
+                    label: L10n.Shell.Sound.masterVolume.localized(in: locale),
                     value: Binding(
                         get: { voiceStore.soundAudioSettings.mainVolume },
                         set: { voiceStore.setMainVolume($0) }
@@ -75,7 +87,7 @@ struct SoundSettingsView: View {
                 )
 
                 AccessibleLabeledSlider(
-                    label: "Voice volume",
+                    label: L10n.Shell.Sound.voiceVolume.localized(in: locale),
                     value: Binding(
                         get: { voiceStore.soundAudioSettings.voiceVolume },
                         set: { voiceStore.setVoiceVolume($0) }
@@ -87,7 +99,7 @@ struct SoundSettingsView: View {
                 )
 
                 AccessibleSwitchRow(
-                    title: "Parcel music stream",
+                    title: L10n.Shell.Sound.parcelMusicStream.localized(in: locale),
                     isOn: Binding(
                         get: { voiceStore.soundAudioSettings.parcelStreamEnabled },
                         set: { enabled in
@@ -99,7 +111,7 @@ struct SoundSettingsView: View {
                 .accessibilityIdentifier("sound_settings_parcel_stream_toggle")
 
                 HStack {
-                    Text("Stream status")
+                    Text(L10n.Shell.Sound.streamStatus.key)
                     Spacer()
                     Text(parcelStreamStatusText)
                         .linkpointFont(.footnote)
@@ -107,7 +119,7 @@ struct SoundSettingsView: View {
                 }
                 .accessibilityIdentifier("sound_settings_parcel_stream_status")
                 AccessibleLabeledSlider(
-                    label: "Parcel media stream",
+                    label: L10n.Shell.Sound.parcelMediaStream.localized(in: locale),
                     value: Binding(
                         get: { voiceStore.soundAudioSettings.parcelStreamVolume },
                         set: { voiceStore.setParcelStreamVolume($0) }
@@ -120,15 +132,18 @@ struct SoundSettingsView: View {
                 )
                 .accessibilityIdentifier("sound_settings_parcel_stream_volume")
 
-                AccessibleSwitchRow(title: "Spatial ears at camera", isOn: Binding(
-                    get: { voiceStore.soundAudioSettings.earsAtCamera },
-                    set: { voiceStore.setEarsAtCamera($0) }
-                ))
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Sound.spatialEarsAtCamera.localized(in: locale),
+                    isOn: Binding(
+                        get: { voiceStore.soundAudioSettings.earsAtCamera },
+                        set: { voiceStore.setEarsAtCamera($0) }
+                    )
+                )
             }
 
             // Voice processing settings (persisted per account + mid-session track swap)
             VoiceProcessingSectionView(
-                footerText: "Settings are saved per account and applied immediately during active WebRTC voice calls."
+                footerText: L10n.Shell.Sound.voiceProcessingFooter.localized(in: locale)
             )
         }
         .linkpointFormSurface()

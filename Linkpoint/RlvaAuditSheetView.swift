@@ -10,6 +10,7 @@
     struct RlvaAuditSheetView: View {
         @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
         @Environment(\.dismiss) private var dismiss
+        @Environment(\.locale) private var locale
 
         private var snapshot: RlvaAuditSnapshot {
             WorldViewportActionCoordinator.rlvaAuditSnapshot(
@@ -21,33 +22,46 @@
             NavigationStack {
                 List {
                     Section {
-                        LabeledContent("RLVa Status", value: snapshot.enabled ? "Enabled" : "Disabled")
-                            .accessibilityIdentifier("rlva_audit_status_row")
-                        LabeledContent("Active Restrictions", value: "\(snapshot.totalRestrictionCount)")
+                        LabeledContent(
+                            L10n.Shell.Rlva.rlvaStatus.key,
+                            value: snapshot.enabled
+                                ? L10n.Shell.Common.enabled.localized(in: locale)
+                                : L10n.Shell.Common.disabled.localized(in: locale)
+                        )
+                        .accessibilityIdentifier("rlva_audit_status_row")
+                        LabeledContent(L10n.Shell.Rlva.activeRestrictions.key, value: "\(snapshot.totalRestrictionCount)")
                             .accessibilityIdentifier("rlva_audit_count_row")
-                        LabeledContent("Issuing Objects", value: "\(snapshot.objectGroups.count)")
+                        LabeledContent(L10n.Shell.Rlva.issuingObjects.key, value: "\(snapshot.objectGroups.count)")
                             .accessibilityIdentifier("rlva_audit_object_count_row")
                         if snapshot.visionSphereActive {
-                            LabeledContent("Vision Sphere", value: "Active")
-                                .accessibilityIdentifier("rlva_audit_sphere_count_row")
+                            LabeledContent(
+                                L10n.Shell.Rlva.visionSphere.key,
+                                value: L10n.Shell.Common.active.localized(in: locale)
+                            )
+                            .accessibilityIdentifier("rlva_audit_sphere_count_row")
                         }
                     } header: {
-                        Text(LocalizedStringKey("rlva.audit.overview"))
+                        Text(L10n.Shell.Rlva.overview.key)
                             .accessibilityAddTraits(.isHeader)
                     }
 
                     Section {
                         ForEach(snapshot.gates) { gate in
-                            LabeledContent(gate.label, value: gate.allowed ? "Allowed" : "Restricted")
+                            LabeledContent(
+                                gate.label,
+                                value: gate.allowed
+                                    ? L10n.Shell.Rlva.allowed.localized(in: locale)
+                                    : L10n.Shell.Rlva.restricted.localized(in: locale)
+                            )
                         }
                     } header: {
-                        Text(LocalizedStringKey("rlva.audit.capability_gates"))
+                        Text(L10n.Shell.Rlva.capabilityGates.key)
                             .accessibilityAddTraits(.isHeader)
                     }
 
                     Section {
                         if snapshot.objectGroups.isEmpty {
-                            Text(LocalizedStringKey("rlva.audit.no_active_restrictions"))
+                            Text(L10n.Shell.Rlva.noActiveRestrictions.key)
                                 .linkpointFont(.subheadline)
                                 .foregroundStyle(.secondary)
                                 .accessibilityIdentifier("rlva_audit_empty_state")
@@ -67,19 +81,19 @@
                             }
                         }
                     } header: {
-                        Text(LocalizedStringKey("rlva.audit.active_restrictions_by_object"))
+                        Text(L10n.Shell.Rlva.activeRestrictionsByObject.key)
                             .accessibilityAddTraits(.isHeader)
                     }
                 }
                 .linkpointFormSurface()
                 .linkpointFont(.body)
-                .navigationTitle("RLVa Audit")
+                .navigationTitle(L10n.Shell.Rlva.auditTitle.key)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") { dismiss() }
+                        Button(L10n.Common.close.key) { dismiss() }
                             .frame(minHeight: 48)
-                            .accessibilityLabel("Close RLVa audit")
+                            .accessibilityLabel(L10n.Shell.Rlva.closeAuditA11y.key)
                             .accessibilityIdentifier("rlva_audit_close_button")
                     }
                 }

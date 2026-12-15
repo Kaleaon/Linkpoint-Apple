@@ -27,8 +27,8 @@ final class DockedPanelWiringAuditTests: XCTestCase {
     /// Extracts every dictionary key (`"panel_id": DockedPanelBuilder`) inside
     /// `DockedSessionHost.panelBuilders(session:)`.
     private func extractPanelBuilderIds(from source: String) throws -> Set<String> {
-        guard let startRange = source.range(of: "static func panelBuilders(session: ConnectedSession)") else {
-            XCTFail("Could not find DockedSessionHost.panelBuilders(session:) in LinkpointApp.swift")
+        guard let startRange = source.range(of: "static func panelBuilders(") else {
+            XCTFail("Could not find DockedSessionHost.panelBuilders in LinkpointApp.swift")
             return []
         }
         let tail = String(source[startRange.lowerBound...])

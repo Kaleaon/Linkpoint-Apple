@@ -7,6 +7,7 @@ import SwiftUI
 
 struct ContactsView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     @Environment(\.openURL) private var openURL
     @Environment(SocialChatStore.self) private var socialChatStore
 
@@ -50,7 +51,12 @@ struct ContactsView: View {
                 } else {
                     List {
                         if !filteredFriends.isEmpty {
-                            Section("Grid Friends (\(filteredFriends.count))") {
+                            Section(
+                                L10n.Shell.Contacts.gridFriendsSection.formatted(
+                                    in: locale,
+                                    values: ["count": "\(filteredFriends.count)"]
+                                )
+                            ) {
                                 ForEach(filteredFriends) { entry in
                                     contactRow(entry)
                                 }
@@ -58,7 +64,12 @@ struct ContactsView: View {
                         }
 
                         if !filteredLocalOnly.isEmpty {
-                            Section("On-Device Contacts (\(filteredLocalOnly.count))") {
+                            Section(
+                                L10n.Shell.Contacts.onDeviceContactsSection.formatted(
+                                    in: locale,
+                                    values: ["count": "\(filteredLocalOnly.count)"]
+                                )
+                            ) {
                                 ForEach(filteredLocalOnly) { entry in
                                     contactRow(entry)
                                 }
@@ -75,19 +86,19 @@ struct ContactsView: View {
             .linkpointFont(.body)
             .navigationTitle(MoreScreen.contacts.label)
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $searchQuery, prompt: "Search friends, contacts, notes, or SLurls")
+            .searchable(text: $searchQuery, prompt: L10n.Shell.Contacts.searchPrompt.key)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
                         showingAddSheet = true
                     } label: {
-                        Label("Add Contact", systemImage: "plus")
+                        Label(L10n.Shell.Contacts.addContact.key, systemImage: "plus")
                     }
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("contacts_add_button")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button(L10n.Shell.Common.done.key) { dismiss() }
                         .frame(minHeight: 44)
                 }
             }
@@ -126,10 +137,10 @@ struct ContactsView: View {
                 .linkpointFont(44)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            Text(LocalizedStringKey("contacts.empty.title"))
+            Text(L10n.Shell.Contacts.noSavedContacts.key)
                 .linkpointFont(.title3)
                 .fontWeight(.semibold)
-            Text(LocalizedStringKey("contacts.empty.body"))
+            Text(L10n.Shell.Contacts.emptySubtitle.key)
                 .linkpointFont(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -137,7 +148,7 @@ struct ContactsView: View {
             Button {
                 showingAddSheet = true
             } label: {
-                Label("Add Contact", systemImage: "person.badge.plus")
+                Label(L10n.Shell.Contacts.addContact.key, systemImage: "person.badge.plus")
                     .frame(minHeight: 44)
             }
             .buttonStyle(.borderedProminent)
@@ -167,9 +178,13 @@ struct ContactsView: View {
                             .fontWeight(.semibold)
                             .foregroundStyle(.primary)
                         if entry.isFriend {
-                            Text(entry.isOnline ? "Online" : "Offline")
-                                .linkpointFont(.caption)
-                                .foregroundStyle(entry.isOnline ? .green : .secondary)
+                            Text(
+                                entry.isOnline
+                                    ? L10n.Shell.Contacts.onlineStatus.key
+                                    : L10n.Shell.Contacts.offlineStatus.key
+                            )
+                            .linkpointFont(.caption)
+                            .foregroundStyle(entry.isOnline ? .green : .secondary)
                         }
                     }
 
@@ -213,8 +228,14 @@ struct ContactsView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(
                     entry.localContact != nil
-                        ? "Edit local contact \(entry.displayName)"
-                        : "Add local note for \(entry.displayName)"
+                        ? L10n.Shell.Contacts.editLocalContactNameA11y.formatted(
+                            in: locale,
+                            values: ["name": entry.displayName]
+                        )
+                        : L10n.Shell.Contacts.addLocalNoteForNameA11y.formatted(
+                            in: locale,
+                            values: ["name": entry.displayName]
+                        )
                 )
                 .accessibilityIdentifier("contact_edit_\(entry.id)")
             }
@@ -225,24 +246,34 @@ struct ContactsView: View {
                         socialChatStore.openProfile(id: residentId, name: entry.displayName)
                         dismiss()
                     } label: {
-                        Label("Profile", systemImage: "person.crop.circle")
+                        Label(L10n.Screen.profile.key, systemImage: "person.crop.circle")
                             .linkpointFont(.caption)
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.bordered)
-                    .accessibilityLabel("Open profile for \(entry.displayName)")
+                    .accessibilityLabel(
+                        L10n.Shell.Contacts.openProfileForNameA11y.formatted(
+                            in: locale,
+                            values: ["name": entry.displayName]
+                        )
+                    )
                     .accessibilityIdentifier("contact_profile_\(entry.id)")
 
                     Button {
                         socialChatStore.openIm(partnerId: residentId, partnerName: entry.displayName)
                         dismiss()
                     } label: {
-                        Label("Message", systemImage: "bubble.left.and.bubble.right")
+                        Label(L10n.Shell.Contacts.messageAction.key, systemImage: "bubble.left.and.bubble.right")
                             .linkpointFont(.caption)
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.borderedProminent)
-                    .accessibilityLabel("Message \(entry.displayName)")
+                    .accessibilityLabel(
+                        L10n.Shell.Contacts.messageNameA11y.formatted(
+                            in: locale,
+                            values: ["name": entry.displayName]
+                        )
+                    )
                     .accessibilityIdentifier("contact_message_\(entry.id)")
                 }
             }
@@ -258,7 +289,7 @@ struct ContactsView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .accessibilityLabel("Open SLurl for \(entry.displayName)")
+                .accessibilityLabel(L10n.Shell.Contacts.openSlurlForNameA11y.formatted(in: locale, values: ["name": entry.displayName]))
                 .accessibilityIdentifier("contact_slurl_\(entry.id)")
             } else if !entry.slurl.isEmpty {
                 Text(entry.slurl)
@@ -311,26 +342,26 @@ private struct ContactEditorSheet: View {
             Form {
                 Section {
                     AccessibleLabeledTextField(
-                        "Resident name",
+                        L10n.Shell.Contacts.residentName.key,
                         text: $name,
                         accessibilityIdentifier: "contact_editor_name_field"
                     )
 
                     AccessibleLabeledTextField(
-                        "Resident UUID (optional)",
+                        L10n.Shell.Contacts.residentUuidOptional.key,
                         text: $residentUUID,
                         accessibilityIdentifier: "contact_editor_uuid_field"
                     )
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                 } header: {
-                    Text(LocalizedStringKey("contacts.field.resident"))
+                    Text(L10n.Shell.Contacts.residentSection.key)
                         .accessibilityAddTraits(.isHeader)
                 }
 
                 Section {
                     AccessibleLabeledTextField(
-                        "SLurl link (optional)",
+                        L10n.Shell.Contacts.slurlLinkOptional.key,
                         text: $slurl,
                         accessibilityIdentifier: "contact_editor_slurl_field"
                     )
@@ -339,31 +370,31 @@ private struct ContactEditorSheet: View {
                     .keyboardType(.URL)
 
                     AccessibleLabeledTextField(
-                        "Notes (optional)",
+                        L10n.Shell.Contacts.notesOptional.key,
                         text: $notes,
                         axis: .vertical,
                         accessibilityIdentifier: "contact_editor_notes_field"
                     )
                     .lineLimit(3 ... 8)
                 } header: {
-                    Text(LocalizedStringKey("shell.common.details"))
+                    Text(L10n.Shell.Contacts.detailsSection.key)
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text(LocalizedStringKey("contacts.local_only_footer"))
+                    Text(L10n.Shell.Contacts.localStorageFooter.key)
                         .linkpointFont(.footnote)
                 }
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
-            .navigationTitle(contact == nil ? "New Contact" : "Edit Contact")
+            .navigationTitle(contact == nil ? L10n.Shell.Contacts.newContact.key : L10n.Shell.Contacts.editContact.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button(L10n.Common.cancel.key) { dismiss() }
                         .frame(minHeight: 44)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
+                    Button(L10n.Common.save.key) {
                         onSave(name, residentUUID, notes, slurl)
                         dismiss()
                     }

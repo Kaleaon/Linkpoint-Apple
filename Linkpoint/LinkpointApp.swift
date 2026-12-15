@@ -207,13 +207,8 @@ struct LinkpointApp: App {
         #if os(macOS)
         .defaultSize(width: 1280, height: 800)
         .commands {
-            CommandMenu("World") {
-                Button(
-                    AppLocalization.string(
-                        .shellActionTeleportHome,
-                        locale: bridge.renderingSettingsStore.appLocale
-                    )
-                ) {
+            CommandMenu(L10n.Shell.AppShell.menuWorld.key) {
+                Button(L10n.Shell.AppShell.teleportHome.key) {
                     bridge.teleportStore.teleportHome()
                 }
                 .keyboardShortcut("h", modifiers: [.command, .shift])
@@ -813,6 +808,7 @@ struct SessionShellContainer<Content: View>: View {
     @Environment(ClientAoStore.self) private var clientAoStore
     @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
     @State private var modalCoordinator = SessionModalCoordinator()
     let onOpenGroupTarget: () -> Void
     @ViewBuilder let content: () -> Content
@@ -1024,18 +1020,18 @@ struct SessionShellContainer<Content: View>: View {
             }
             .paidGroupInviteConfirmationSheet(inDrawer: false)
             .alert(
-                "Teleport to SLurl?",
+                L10n.Shell.AppShell.teleportToSlurlTitle.key,
                 isPresented: Binding(
                     get: { teleportStore.pendingTeleportPrompt != nil },
                     set: { showing in if !showing { teleportStore.dismissPendingTeleport() } }
                 ),
                 presenting: teleportStore.pendingTeleportPrompt
             ) { _ in
-                Button(AppLocalization.string(.commonCancel, locale: locale), role: .cancel) {
+                Button(L10n.Common.cancel.key, role: .cancel) {
                     teleportStore.dismissPendingTeleport()
                 }
                 .accessibilityIdentifier("external_teleport_cancel")
-                Button(AppLocalization.string(.screenTeleport, locale: locale)) {
+                Button(L10n.Shell.AppShell.teleportAction.key) {
                     if let confirmed = teleportStore.consumePendingTeleportPrompt() {
                         navigationCoordinator.teleportToSlurl(confirmed)
                     }
@@ -1184,9 +1180,9 @@ struct SessionShellContainer<Content: View>: View {
     private func externalTeleportMessage(for dest: SlurlDestination) -> String {
         var parts = [dest.toDisplayLabel()]
         if let host = dest.gridHost, !host.isEmpty {
-            parts.append("Grid host: \(host)")
+            parts.append(L10n.Shell.AppShell.externalTeleportGridHost.formatted(in: locale, ["host": host]))
         }
-        parts.append("An external link requested an in-world teleport to this region and coordinates. Confirm to teleport now.")
+        parts.append(L10n.Shell.AppShell.externalTeleportConfirmBody.localized(in: locale))
         return parts.joined(separator: "\n")
     }
 }
@@ -1274,7 +1270,7 @@ struct UnifiedSettingsHubView: View {
         NavigationStack {
             ScrollViewReader { proxy in
                 List {
-                    Section("Appearance & Interface") {
+                    Section(L10n.Shell.AppShell.sectionAppearanceInterface.key) {
                         settingsRow(
                             title: "Appearance",
                             subtitle: "Themes, palettes & layout packs",
@@ -1305,7 +1301,7 @@ struct UnifiedSettingsHubView: View {
                         )
                     }
 
-                    Section("Notifications") {
+                    Section(L10n.Shell.AppShell.notificationsTitle.key) {
                         settingsRow(
                             title: "Notifications",
                             subtitle: notificationsPanelSubtitle,
@@ -1317,7 +1313,7 @@ struct UnifiedSettingsHubView: View {
                     .id(SettingsPanelKey.notifications.rawValue)
                     .accessibilityIdentifier(SettingsPanelKey.notifications.rawValue)
 
-                    Section("Connection & Background") {
+                    Section(L10n.Shell.AppShell.sectionConnectionBackground.key) {
                         settingsRow(
                             title: "Connection & Background",
                             subtitle: connectionPanelSubtitle,
@@ -1330,7 +1326,7 @@ struct UnifiedSettingsHubView: View {
                     .id(SettingsPanelKey.connection.rawValue)
                     .accessibilityIdentifier(SettingsPanelKey.connection.rawValue)
 
-                    Section("Graphics & Rendering") {
+                    Section(L10n.Shell.AppShell.sectionGraphicsRendering.key) {
                         settingsRow(
                             title: "Graphics",
                             subtitle: "Render backend, LOD, shadows, glow & motion",
@@ -1357,7 +1353,7 @@ struct UnifiedSettingsHubView: View {
                     .id(SettingsPanelKey.graphics.rawValue)
                     .accessibilityIdentifier(SettingsPanelKey.graphics.rawValue)
 
-                    Section("Controls, Voice & Privacy") {
+                    Section(L10n.Shell.AppShell.sectionControlsVoicePrivacy.key) {
                         settingsRow(
                             title: "Controls",
                             subtitle: "Movement pad, joystick & input settings",
@@ -1388,7 +1384,7 @@ struct UnifiedSettingsHubView: View {
                         )
                     }
 
-                    Section("Account & System") {
+                    Section(L10n.Shell.AppShell.sectionAccountSystem.key) {
                         settingsRow(
                             title: "Saved accounts",
                             subtitle: "Switch or remove saved logins",
@@ -1450,11 +1446,11 @@ struct UnifiedSettingsHubView: View {
                     }
                 }
             }
-            .navigationTitle("Settings")
+            .navigationTitle(L10n.Screen.settings.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
+                    Button(L10n.Shell.Common.done.key) { dismiss() }
                         .accessibilityIdentifier("settings_hub_done_button")
                 }
             }
@@ -2324,7 +2320,7 @@ private struct SessionToolHubSheetView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(AppLocalization.string(.commonDone, locale: locale)) { dismiss() }
+                    Button(L10n.Shell.Common.done.key) { dismiss() }
                 }
             }
             .sheet(item: $activeTool) { tool in
@@ -2363,7 +2359,7 @@ private struct NotificationCenterSheetView: View {
                 if !socialChatStore.supportsLiveNotificationProtocols {
                     Section {
                         Label(
-                            AppLocalization.string(.shellNotificationsLiveProtocolNotice, locale: locale),
+                            L10n.Shell.AppShell.notificationsLiveProtocolsNotice.key,
                             systemImage: "info.circle"
                         )
                         .linkpointFont(.footnote)
@@ -2372,7 +2368,7 @@ private struct NotificationCenterSheetView: View {
                 }
 
                 Section {
-                    Picker(AppLocalization.string(.commonFilter, locale: locale), selection: $selectedTab) {
+                    Picker(L10n.Shell.AppShell.notificationsFilter.key, selection: $selectedTab) {
                         Text(NotificationCenterPolicy.FilterTab.all.rawValue)
                             .tag(NotificationCenterPolicy.FilterTab.all)
                         Text(NotificationCenterPolicy.FilterTab.actionable.rawValue)
@@ -2385,7 +2381,7 @@ private struct NotificationCenterSheetView: View {
                     .pickerStyle(.segmented)
 
                     AccessibleSwitchRow(
-                        title: "Do Not Disturb",
+                        title: L10n.Shell.AppShell.doNotDisturb.localized(in: locale),
                         isOn: Binding(
                             get: { socialChatStore.notificationsDoNotDisturb },
                             set: { socialChatStore.setNotificationsDoNotDisturb($0) }
@@ -2393,13 +2389,7 @@ private struct NotificationCenterSheetView: View {
                     )
                 }
 
-                Section(
-                    AppLocalization.string(
-                        .shellNotificationsSectionCount,
-                        locale: locale,
-                        placeholders: ["count": "\(filteredItems.count)"]
-                    )
-                ) {
+                Section(L10n.Shell.AppShell.notificationsCountHeader.formatted(in: locale, ["count": "\(filteredItems.count)"])) {
                     if filteredItems.isEmpty {
                         Text(emptyCategoryMessage)
                             .linkpointFont(.subheadline)
@@ -2432,14 +2422,14 @@ private struct NotificationCenterSheetView: View {
                                 }
                                 HStack(spacing: 12) {
                                     if item.status == .unread {
-                                        Button(AppLocalization.string(.settingsMarkRead, locale: locale)) {
+                                        Button(L10n.Shell.AppShell.markRead.key) {
                                             socialChatStore.markNotificationRead(id: item.id)
                                         }
                                         .buttonStyle(.bordered)
                                         .frame(minHeight: 44)
                                     }
                                     if item.isActive {
-                                        Button(AppLocalization.string(.commonDismiss, locale: locale)) {
+                                        Button(L10n.Common.dismiss.key) {
                                             socialChatStore.dismissNotification(id: item.id)
                                         }
                                         .buttonStyle(.bordered)
@@ -2452,17 +2442,17 @@ private struct NotificationCenterSheetView: View {
                     }
                 }
             }
-            .navigationTitle(AppLocalization.string(.shellNotificationsTitle, locale: locale))
+            .navigationTitle(L10n.Shell.AppShell.notificationsTitle.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(AppLocalization.string(.shellNotificationsMarkAllRead, locale: locale)) {
+                    Button(L10n.Shell.AppShell.markAllRead.key) {
                         socialChatStore.markAllNotificationsRead()
                     }
                     .disabled(socialChatStore.unreadNotificationCount == 0)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(AppLocalization.string(.commonDone, locale: locale)) { dismiss() }
+                    Button(L10n.Shell.Common.done.key) { dismiss() }
                 }
             }
         }
@@ -2504,7 +2494,7 @@ struct UnavailableFeatureSheetView: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
                 Spacer()
-                Button(AppLocalization.string(.commonDone, locale: locale)) { dismiss() }
+                Button(L10n.Shell.Common.done.key) { dismiss() }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .frame(maxWidth: .infinity, minHeight: 44)
@@ -2513,10 +2503,10 @@ struct UnavailableFeatureSheetView: View {
             }
             .padding(.vertical, 24)
             .linkpointScreenSurface()
-            .navigationTitle(AppLocalization.string(.shellNotAvailableYet, locale: locale))
+            .navigationTitle(L10n.Shell.AppShell.notAvailableYetTitle.key)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(AppLocalization.string(.commonDone, locale: locale)) { dismiss() }
+                    Button(L10n.Shell.Common.done.key) { dismiss() }
                 }
             }
         }
@@ -2549,17 +2539,17 @@ struct AssetBlacklistManagerView: View {
         NavigationStack {
             List {
                 Section {
-                    Picker(AppLocalization.string(.shellBlacklistScope, locale: locale), selection: $scope) {
-                        Text(AppLocalization.string(.commonAll, locale: locale)).tag(AssetBlacklistScope.all)
-                        Text(AppLocalization.string(.shellBlacklistTemporary, locale: locale)).tag(AssetBlacklistScope.temporary)
-                        Text(AppLocalization.string(.shellBlacklistPermanent, locale: locale)).tag(AssetBlacklistScope.permanent)
+                    Picker(L10n.Shell.AssetBlacklist.scope.key, selection: $scope) {
+                        Text(L10n.Shell.AssetBlacklist.all.key).tag(AssetBlacklistScope.all)
+                        Text(L10n.Shell.AssetBlacklist.temporary.key).tag(AssetBlacklistScope.temporary)
+                        Text(L10n.Shell.AssetBlacklist.permanent.key).tag(AssetBlacklistScope.permanent)
                     }
                     .pickerStyle(.segmented)
 
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             typeFilterChip(
-                                title: AppLocalization.string(.shellBlacklistAllTypes, locale: locale),
+                                title: L10n.Shell.AssetBlacklist.allTypes.localized(in: locale),
                                 type: nil
                             )
                             ForEach(AssetBlacklistType.allCases, id: \.self) { type in
@@ -2573,11 +2563,9 @@ struct AssetBlacklistManagerView: View {
                 Section {
                     if filteredRows.isEmpty {
                         ContentUnavailableView(
-                            AppLocalization.string(.shellBlacklistEmptyTitle, locale: locale),
+                            L10n.Shell.AssetBlacklist.noDerenderedAssets.key,
                             systemImage: "eye.slash",
-                            description: Text(
-                                AppLocalization.string(.shellBlacklistEmptyDescription, locale: locale)
-                            )
+                            description: Text(L10n.Shell.AssetBlacklist.derenderedEmptyDescription.key)
                         )
                     } else {
                         ForEach(filteredRows, id: \.entry.id) { row in
@@ -2589,10 +2577,9 @@ struct AssetBlacklistManagerView: View {
                                     HStack(spacing: 6) {
                                         Text(row.entry.type.label)
                                         Text(
-                                            AppLocalization.string(
-                                                row.isPermanent ? .shellBlacklistPermanent : .shellBlacklistTemporary,
-                                                locale: locale
-                                            )
+                                            row.isPermanent
+                                                ? L10n.Shell.AssetBlacklist.permanent.key
+                                                : L10n.Shell.AssetBlacklist.temporary.key
                                         )
                                         if !row.entry.regionName.isEmpty {
                                             Text(row.entry.regionName)
@@ -2603,7 +2590,7 @@ struct AssetBlacklistManagerView: View {
                                     .lineLimit(1)
                                 }
                                 Spacer(minLength: 8)
-                                Button(AppLocalization.string(.shellBlacklistRestore, locale: locale)) {
+                                Button(L10n.Shell.AssetBlacklist.restore.key) {
                                     _ = session.restoreBlacklistedAsset(id: row.entry.id)
                                 }
                                 .buttonStyle(.bordered)
@@ -2614,28 +2601,24 @@ struct AssetBlacklistManagerView: View {
                     }
                 } header: {
                     Text(
-                        AppLocalization.string(
-                            .shellBlacklistDerenderedCount,
-                            locale: locale,
-                            placeholders: ["count": "\(filteredRows.count)"]
+                        L10n.Shell.AssetBlacklist.derenderedCount.formatted(
+                            in: locale,
+                            values: ["count": "\(filteredRows.count)"]
                         )
                     )
                 }
 
                 Section {
-                    NavigationLink(AppLocalization.string(.shellBlacklistOmnifilter, locale: locale)) {
+                    NavigationLink(L10n.Shell.AssetBlacklist.chatAndContentOmnifilter.key) {
                         OmnifilterSettingsView()
                     }
                 }
             }
-            .searchable(
-                text: $searchQuery,
-                prompt: AppLocalization.string(.shellBlacklistSearchPrompt, locale: locale)
-            )
-            .navigationTitle(AppLocalization.string(.shellBlacklistTitle, locale: locale))
+            .searchable(text: $searchQuery, prompt: L10n.Shell.AssetBlacklist.searchPrompt.key)
+            .navigationTitle(L10n.Shell.AssetBlacklist.title.key)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    Button(AppLocalization.string(.shellBlacklistClearTemporary, locale: locale)) {
+                    Button(L10n.Shell.AssetBlacklist.clearTemporary.key) {
                         _ = session.clearTemporaryBlacklist()
                     }
                     .disabled(session.assetBlacklistSnapshot.temporaryEntries.isEmpty)

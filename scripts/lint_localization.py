@@ -10,9 +10,15 @@ Enforces:
    exists in `Linkpoint/Localizable.xcstrings` without duplicates.
 3. Every `L10n.<Path>` / `LocalizedStrings.<Path>` key reference in
    `Linkpoint/*.swift` resolves to a defined constant in `LocalizedStrings.swift`.
-4. Every dotted key (all core keys and `shell.*` keys) in
+4. Every key (100% of entries, dotted and non-dotted) in
    `Linkpoint/Localizable.xcstrings` has non-empty `en`, `fr`, and `ja`
    translations with matching `{placeholder}` variables.
+5. No catalog translation contains disallowed non-Apple platform terminology
+   (`Android`, `Android Keystore`, `OpenGL ES`, `GLES`) outside the explicit
+   3-key explanatory allowlist.
+6. No SwiftUI view file outside `scripts/localization-view-allowlist.json`
+   contains hardcoded English UI literals, and the allowlist contains no
+   stale entries.
 """
 
 from __future__ import annotations
@@ -33,6 +39,25 @@ L10N_REF_RE = re.compile(
     r"\b(?:L10n|LocalizedStrings)\.([A-Z][A-Za-z0-9_]*(?:\.(?:`[A-Za-z_][A-Za-z0-9_]*`|[A-Za-z_][A-Za-z0-9_]*))+)"
 )
 HELPER_MEMBERS = {"key", "rawValue", "localized", "formatted"}
+
+DISALLOWED_PLATFORM_TERM_RE = re.compile(
+    r"\b(?:Android\s+Keystore|Android|OpenGL\s+ES|GLES)\b",
+    re.IGNORECASE,
+)
+PLATFORM_TERMINOLOGY_ALLOWLIST = frozenset(
+    {
+        "shell.ao.this_is_the_d261_client",
+        "shell.graphics.switch_between_full_metal_filament",
+        "shell.local_region.hosting_runs_only_while_the",
+    }
+)
+
+UI_LITERAL_RE = re.compile(
+    r"""(?:\b(?:Text|Button|Label|Section|TextField|SecureField|Picker|Toggle|LabeledContent|GroupBox|NavigationLink|Stepper|Menu|DisclosureGroup|CommandMenu|AccessibleSwitchRow|AccessibleInlineToggle|AccessibleLabeledSlider|UnavailableCapabilityRow)\s*\(\s*|\.(?:navigationTitle|accessibilityLabel|accessibilityHint|alert|confirmationDialog|help)\s*\(\s*)(?:(?:title|label|prompt)\s*:\s*)?"((?:[^"\\]|\\.)+)" """.strip(),
+    re.MULTILINE | re.DOTALL,
+)
+SWIFT_INTERP_RE = re.compile(r"\\\([^)]*\)")
+ENGLISH_WORD_RE = re.compile(r"[A-Za-z]{2,}")
 
 
 def strip_comments_preserving_lines(source: str) -> str:
@@ -170,6 +195,22 @@ def line_number_at(text: str, offset: int) -> int:
     return text.count("\n", 0, offset) + 1
 
 
+def find_hardcoded_ui_literals(source: str) -> list[tuple[int, str]]:
+    """Return (line_no, literal) pairs for hardcoded English SwiftUI UI strings."""
+    no_comments = strip_comments_preserving_lines(source)
+    hits: list[tuple[int, str]] = []
+    for match in UI_LITERAL_RE.finditer(no_comments):
+        val = match.group(1)
+        static_part = SWIFT_INTERP_RE.sub(" ", val)
+        if not ENGLISH_WORD_RE.search(static_part):
+            continue
+        if " " not in val and ("." in val or "_" in val) and val == val.lower():
+            continue
+        line_no = line_number_at(source, match.start())
+        hits.append((line_no, val))
+    return hits
+
+
 def lint(repo_root: Path) -> list[str]:
     errors: list[str] = []
     linkpoint_dir = repo_root / "Linkpoint"
@@ -216,10 +257,9 @@ def lint(repo_root: Path) -> list[str]:
                 f"LocalizedStrings.swift:{line_no}: key '{raw_key}' not found in Localizable.xcstrings"
             )
 
-    # 2. Check translation parity across en, fr, ja for all dotted keys and all typed keys.
-    keys_to_check = sorted(
-        {k for k in strings_table if "." in k} | seen_keys
-    )
+    # 2. Check translation parity across en, fr, ja for 100% of catalog keys
+    #    and enforce platform terminology hygiene.
+    keys_to_check = sorted(strings_table.keys())
     for key in keys_to_check:
         entry = strings_table.get(key)
         if not isinstance(entry, dict):
@@ -265,6 +305,13 @@ def lint(repo_root: Path) -> list[str]:
                     errors.append(
                         f"Localizable.xcstrings: key '{key}' ({loc}) uses '%@' instead of '{{var}}' placeholder"
                     )
+                if key not in PLATFORM_TERMINOLOGY_ALLOWLIST:
+                    term_match = DISALLOWED_PLATFORM_TERM_RE.search(value)
+                    if term_match:
+                        errors.append(
+                            f"Localizable.xcstrings: key '{key}' ({loc}) contains disallowed "
+                            f"platform terminology '{term_match.group(0)}'"
+                        )
             placeholders_by_locale[loc] = loc_placeholders
         if len(placeholders_by_locale) == len(REQUIRED_LOCALES):
             en_ph = placeholders_by_locale["en"]
@@ -322,6 +369,53 @@ def lint(repo_root: Path) -> list[str]:
                     f"{swift_path.relative_to(repo_root)}:{line_no}: "
                     f"unknown localization constant 'L10n.{ref_path}'"
                 )
+
+    # 4. Ratchet check: reject hardcoded English UI literals in migrated or new SwiftUI views.
+    allowlist_path = repo_root / "scripts" / "localization-view-allowlist.json"
+    if not allowlist_path.is_file():
+        errors.append(f"Missing SwiftUI view allowlist: {allowlist_path}")
+    else:
+        try:
+            allowlist_doc = json.loads(allowlist_path.read_text(encoding="utf-8"))
+            allowlisted_list = allowlist_doc.get("allowlistedViews")
+            if not isinstance(allowlisted_list, list) or not all(
+                isinstance(item, str) for item in allowlisted_list
+            ):
+                errors.append(
+                    f"Invalid 'allowlistedViews' array in {allowlist_path.relative_to(repo_root)}"
+                )
+                allowlisted_views: set[str] = set()
+            else:
+                allowlisted_views = set(allowlisted_list)
+        except json.JSONDecodeError as exc:
+            errors.append(f"Invalid JSON in {allowlist_path.relative_to(repo_root)}: {exc}")
+            allowlisted_views = set()
+
+        swift_files_by_name = {p.name: p for p in swift_files}
+        for fname in sorted(allowlisted_views):
+            if fname not in swift_files_by_name:
+                errors.append(
+                    f"{allowlist_path.relative_to(repo_root)}: stale entry '{fname}' "
+                    "(file does not exist in Linkpoint/)"
+                )
+
+        for swift_path in swift_files:
+            source = swift_path.read_text(encoding="utf-8")
+            if ": View" not in source and "import SwiftUI" not in source:
+                continue
+            hits = find_hardcoded_ui_literals(source)
+            if swift_path.name in allowlisted_views:
+                if not hits:
+                    errors.append(
+                        f"{allowlist_path.relative_to(repo_root)}: stale entry '{swift_path.name}' "
+                        "(view has 0 hardcoded English UI literals — remove it from the allowlist)"
+                    )
+            else:
+                for line_no, literal in hits:
+                    errors.append(
+                        f"{swift_path.relative_to(repo_root)}:{line_no}: "
+                        f"hardcoded English UI literal \"{literal}\" — migrate to L10n.<Key>"
+                    )
 
     return errors
 

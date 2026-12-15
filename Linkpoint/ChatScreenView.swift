@@ -19,6 +19,14 @@ enum ChatScreenSegment: String, CaseIterable, Identifiable {
     case groups = "Groups"
 
     var id: String { rawValue }
+
+    var labelKey: L10nKey {
+        switch self {
+        case .local: return L10n.Shell.Chat.segmentLocal
+        case .messages: return L10n.Shell.Chat.segmentMessages
+        case .groups: return L10n.Shell.Chat.segmentGroups
+        }
+    }
 }
 
 struct ChatScreenView: View {
@@ -30,9 +38,9 @@ struct ChatScreenView: View {
     var body: some View {
         VStack(spacing: 0) {
             headerBar
-            Picker("Chat Section", selection: $selectedSegment) {
+            Picker(L10n.Shell.Chat.sectionPicker.key, selection: $selectedSegment) {
                 ForEach(ChatScreenSegment.allCases) { segment in
-                    Text(segment.rawValue).tag(segment)
+                    Text(segment.labelKey.key).tag(segment)
                 }
             }
             .pickerStyle(.segmented)
@@ -82,13 +90,13 @@ struct ChatScreenView: View {
             Button {
                 showingChatLogs = true
             } label: {
-                Label("Logs", systemImage: "doc.text.magnifyingglass")
+                Label(L10n.Shell.Chat.logsButton.key, systemImage: "doc.text.magnifyingglass")
                     .linkpointFont(.subheadline)
             }
             .buttonStyle(.bordered)
             .frame(minHeight: 48)
             .accessibilityIdentifier("chat_screen_logs_button")
-            .accessibilityLabel("Chat logs")
+            .accessibilityLabel(L10n.Shell.Chat.logsA11y.key)
 
             NotificationBellButton()
         }
@@ -102,6 +110,7 @@ struct ChatScreenView: View {
 private struct LocalChatPaneView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(\.locale) private var locale
     @State private var draft = ""
     @State private var chatMode: LocalChatMode = .say
     @State private var channel: Int32 = 0
@@ -142,7 +151,7 @@ private struct LocalChatPaneView: View {
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                             .frame(minHeight: 44)
-                            .accessibilityLabel("Mention \(name)")
+                            .accessibilityLabel(L10n.Shell.Chat.mentionNameA11y.formatted(in: locale, values: ["name": name]))
                         }
                     }
                     .padding(.horizontal, 12)
@@ -169,19 +178,25 @@ private struct LocalChatPaneView: View {
                     .buttonStyle(.bordered)
                     .frame(minHeight: 48)
                     .accessibilityIdentifier("local_chat_mode_menu")
-                    .accessibilityLabel("Chat range: \(chatMode.label), \(chatMode.rangeDescription)")
+                    .accessibilityLabel(L10n.Shell.Chat.modeRangeA11y.formatted(in: locale, values: [
+                        "label": chatMode.label,
+                        "range": chatMode.rangeDescription,
+                    ]))
 
                     Button {
                         customChannelText = String(channel)
                         showingChannelPopover = true
                     } label: {
-                        Label("Ch \(channel)", systemImage: "number")
-                            .linkpointFont(.subheadline)
+                        Label(
+                            L10n.Shell.Chat.channelShort.formatted(in: locale, values: ["channel": "\(channel)"]),
+                            systemImage: "number"
+                        )
+                        .linkpointFont(.subheadline)
                     }
                     .buttonStyle(.bordered)
                     .frame(minHeight: 48)
                     .accessibilityIdentifier("local_chat_channel_button")
-                    .accessibilityLabel("Chat channel \(channel)")
+                    .accessibilityLabel(L10n.Shell.Chat.channelA11y.formatted(in: locale, values: ["channel": "\(channel)"]))
                     .popover(isPresented: $showingChannelPopover) {
                         ChannelSelectorSheet(
                             channel: $channel,
@@ -194,14 +209,14 @@ private struct LocalChatPaneView: View {
                         draft = LocalChatInputParser.applyEmotePrefix(to: draft)
                         composerFocused = true
                     } label: {
-                        Text(LocalizedStringKey("chat.command.me"))
+                        Text(verbatim: "/me")
                             .linkpointFont(.subheadline)
                             .fontWeight(.semibold)
                     }
                     .buttonStyle(.bordered)
                     .frame(minWidth: 48, minHeight: 48)
                     .accessibilityIdentifier("local_chat_emote_button")
-                    .accessibilityLabel("Insert emote prefix slash me")
+                    .accessibilityLabel(L10n.Shell.Chat.emotePrefixA11y.key)
                 }
                 .padding(.horizontal, 12)
             }
@@ -217,16 +232,16 @@ private struct LocalChatPaneView: View {
                     .submitLabel(.send)
                     .onSubmit { submit() }
                     .accessibilityIdentifier("local_chat_input_field")
-                    .accessibilityLabel("Local chat message")
-                    .accessibilityHint("Type a message, /me emote, /shout, /whisper, /channel, /lua macro, or command.")
+                    .accessibilityLabel(L10n.Shell.Chat.localMessageA11y.key)
+                    .accessibilityHint(L10n.Shell.Chat.localMessageHint.key)
 
-                Button("Send") { submit() }
+                Button(L10n.Common.send.key) { submit() }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .frame(minWidth: 64, minHeight: 48)
                     .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .accessibilityIdentifier("local_chat_send_button")
-                    .accessibilityLabel("Send local chat message")
+                    .accessibilityLabel(L10n.Shell.Chat.sendLocalMessageA11y.key)
             }
             .padding(.horizontal, 12)
 
@@ -242,9 +257,12 @@ private struct LocalChatPaneView: View {
 
     private var placeholderText: String {
         if channel != 0 {
-            return "\(chatMode.label) on channel \(channel)…"
+            return L10n.Shell.Chat.placeholderOnChannel.formatted(in: locale, values: [
+                "mode": chatMode.label,
+                "channel": "\(channel)",
+            ])
         }
-        return "\(chatMode.label) to nearby chat…"
+        return L10n.Shell.Chat.placeholderNearby.formatted(in: locale, values: ["mode": chatMode.label])
     }
 
     private func submit() {
@@ -258,13 +276,13 @@ private struct LocalChatPaneView: View {
             case .consumed:
                 draft = ""
                 composerFocused = false
-                lastOutcome = "Command ran — see local chat for output."
+                lastOutcome = L10n.Shell.Chat.outcomeCommandRan.localized(in: locale)
             case .macro:
                 draft = ""
                 composerFocused = false
-                lastOutcome = "Macro ran — see Automation console."
+                lastOutcome = L10n.Shell.Chat.outcomeMacroRan.localized(in: locale)
             case .notConnected:
-                lastOutcome = "Not connected to Second Life."
+                lastOutcome = L10n.Shell.Chat.outcomeNotConnected.localized(in: locale)
             case .empty:
                 break
             }
@@ -311,7 +329,7 @@ private struct ChannelSelectorSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Quick Channels") {
+                Section(L10n.Shell.Chat.quickChannels.key) {
                     HStack(spacing: 8) {
                         ForEach(quickChannels, id: \.self) { ch in
                             Button("\(ch)") {
@@ -324,8 +342,8 @@ private struct ChannelSelectorSheet: View {
                         }
                     }
                 }
-                Section("Custom Channel") {
-                    TextField("Channel number (e.g. 0, 1, -42)", text: $customChannelText)
+                Section(L10n.Shell.Chat.customChannel.key) {
+                    TextField(L10n.Shell.Chat.channelNumberPlaceholder.key, text: $customChannelText)
                         .keyboardType(.numbersAndPunctuation)
                         .frame(minHeight: 44)
                         .accessibilityIdentifier("local_chat_custom_channel_field")
@@ -335,7 +353,7 @@ private struct ChannelSelectorSheet: View {
                             .foregroundStyle(.red)
                             .accessibilityIdentifier("local_chat_channel_validation_error")
                     }
-                    Button("Apply Channel") {
+                    Button(L10n.Shell.Chat.applyChannel.key) {
                         if let parsed = parsedCustomChannel {
                             channel = parsed
                             onDismiss()
@@ -347,11 +365,11 @@ private struct ChannelSelectorSheet: View {
                     .accessibilityIdentifier("local_chat_apply_channel_button")
                 }
             }
-            .navigationTitle("Chat Channel")
+            .navigationTitle(L10n.Shell.Chat.chatChannelTitle.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { onDismiss() }
+                    Button(L10n.Common.close.key) { onDismiss() }
                 }
             }
         }
@@ -376,7 +394,7 @@ private struct LocalChatTranscriptView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 6) {
                     if lines.isEmpty {
-                        Text(LocalizedStringKey("chat.screen.empty_hint"))
+                        Text(L10n.Shell.Chat.nearbyEmptyState.key)
                             .foregroundStyle(.secondary)
                             .padding(14)
                     } else {
@@ -465,12 +483,17 @@ private struct LocalChatRowView: View {
     @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     @Environment(\.linkpointHighContrast) private var highContrast
     let line: LocalChatEntry
     let links: [InlineChatLinkSpan]
     let onTapLink: (InlineChatLinkSpan) -> Void
+
+    private var senderDisplayName: String {
+        line.fromName.isEmpty ? L10n.Shell.Chat.residentFallback.localized(in: locale) : line.fromName
+    }
 
     private var effectiveHighContrast: Bool {
         highContrast || theme.highContrast
@@ -524,15 +547,15 @@ private struct LocalChatRowView: View {
                     Button {
                         openProfile(for: line)
                     } label: {
-                        Text(line.fromName.isEmpty ? "Resident" : line.fromName)
+                        Text(senderDisplayName)
                             .fontWeight(.bold)
                             .foregroundStyle(senderColor)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Open profile for \(line.fromName.isEmpty ? "Resident" : line.fromName)")
+                    .accessibilityLabel(L10n.Shell.Chat.openProfileForNameA11y.formatted(in: locale, values: ["name": senderDisplayName]))
 
                     if line.kind == .objectIm {
-                        Text(LocalizedStringKey("payment.modal.object"))
+                        Text(L10n.Shell.Chat.objectBadge.key)
                             .linkpointFont(.caption2)
                             .foregroundStyle(objectBadgeColor)
                             .padding(.horizontal, 5)
@@ -554,13 +577,13 @@ private struct LocalChatRowView: View {
                     Button {
                         openProfile(for: line)
                     } label: {
-                        Text(AppLocalization.string("chat.mentioned_you", locale: locale, placeholders: ["name": line.fromName]))
+                        Text(L10n.Shell.Chat.mentionedYou.formatted(in: locale, values: ["name": line.fromName]))
                             .linkpointFont(.caption)
                             .fontWeight(.bold)
                             .foregroundStyle(Color.accentColor)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("\(line.fromName) mentioned you. Tap to open profile.")
+                    .accessibilityLabel(L10n.Shell.Chat.mentionedYouA11y.formatted(in: locale, values: ["name": line.fromName]))
                 }
 
                 if !links.isEmpty {
