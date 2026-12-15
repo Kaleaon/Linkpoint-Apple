@@ -1,0 +1,580 @@
+// CapabilityGatewaysAndUploadsTests.swift — Unit tests for native Swift
+// HTTP/LLSD capability gateways (`NewFileAgentInventory`, `ViewerAsset`,
+// `AgentProfile`), UDP fallback & live gateway contracts, pay-price queries,
+// and movement wire-state transitions.
+
+import Foundation
+import XCTest
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
+
+private final class MockTextureFetchSource: TextureFetchSource {
+    var maxDimension: Int = 512
+    var observeFullCalls: [UUID] = []
+    var shouldAccept = true
+    var autoComplete = false
+
+    func peek(id: UUID) -> PooledTextureData? { nil }
+    func peekMip(id: UUID) -> PooledTextureData? { nil }
+    func hasAny(id: UUID) -> Bool { false }
+    func release(id: UUID) {}
+    func releaseMip(id: UUID) {}
+    func clearAll() {}
+
+    @discardableResult
+    func observeFullAsync(
+        id: UUID,
+        targetMaxDimension: Int,
+        highPriority: Bool,
+        onReady: @escaping (PooledTextureData) -> Void,
+        onFailed: @escaping () -> Void
+    ) -> Bool {
+        _ = (targetMaxDimension, highPriority)
+        observeFullCalls.append(id)
+        guard shouldAccept else { return false }
+        if autoComplete {
+            onReady(PooledTextureData(
+                width: 4,
+                height: 4,
+                hasAlpha: false,
+                levels: [Data(count: 64)],
+                isPreviewMip: false,
+                targetMaxDimension: 64
+            ))
+        }
+        return true
+    }
+
+    @discardableResult
+    func observeMipAsync(
+        id: UUID,
+        targetMaxDimension: Int,
+        onReady: @escaping (PooledTextureData) -> Void,
+        onFailed: @escaping () -> Void
+    ) -> Bool {
+        _ = (id, targetMaxDimension, onReady, onFailed)
+        return false
+    }
+}
+
+final class CapabilityGatewaysAndUploadsTests: XCTestCase {
+    // MARK: - NewFileAgentInventory LLSD Codec & Client
+
+    func testNewFileAgentInventoryCodecEncodesAllAssetTypes() {
+        let folderId = UUID(uuidString: "11111111-2222-3333-4444-555555555555")!
+        let pairs: [(String, String, Int)] = [
+            ("texture", "texture", 10),
+            ("mesh", "mesh", 10),
+            ("animation", "animation", 10),
+            ("sound", "sound", 10),
+            ("material", "material", 0),
+            ("lsltext", "script", 0),
+            ("notecard", "notecard", 0),
+        ]
+        for (assetType, inventoryType, cost) in pairs {
+            let req = NewFileAgentInventoryQuoteRequest(
+                folderId: folderId,
+                name: "Test <Asset> & Co",
+                description: "Desc \"quoted\"",
+                assetType: assetType,
+                inventoryType: inventoryType,
+                expectedUploadCost: cost
+            )
+            let xml = String(decoding: NewFileAgentInventoryLlsdCodec.encodeQuoteRequest(req), as: UTF8.self)
+            XCTAssertTrue(xml.contains("<key>asset_type</key><string>\(assetType)</string>"))
+            XCTAssertTrue(xml.contains("<key>inventory_type</key><string>\(inventoryType)</string>"))
+            XCTAssertTrue(xml.contains("<key>expected_upload_cost</key><integer>\(cost)</integer>"))
+            XCTAssertTrue(xml.contains("<key>folder_id</key><uuid>\(folderId.uuidString.lowercased())</uuid>"))
+            XCTAssertTrue(xml.contains("Test &lt;Asset&gt; &amp; Co"))
+        }
+    }
+
+    func testNewFileAgentInventoryClientTwoStepUploadSuccess() async throws {
+        let expectedAssetId = UUID(uuidString: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")!
+        let expectedItemId = UUID(uuidString: "99999999-8888-7777-6666-555555555555")!
+        let uploaderUrl = "https://sim.example.com/cap/upload-once-123"
+        var recordedURLs: [String] = []
+        var recordedBodies: [Data] = []
+
+        let client = NewFileAgentInventoryClient(transport: { request in
+            recordedURLs.append(request.url?.absoluteString ?? "")
+            recordedBodies.append(request.httpBody ?? Data())
+            if recordedURLs.count == 1 {
+                let quoteXml = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <llsd><map>
+                    <key>state</key><string>upload</string>
+                    <key>uploader</key><string>\(uploaderUrl)</string>
+                    <key>upload_price</key><integer>10</integer>
+                </map></llsd>
+                """
+                return (Data(quoteXml.utf8), 200)
+            } else {
+                let confirmXml = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <llsd><map>
+                    <key>state</key><string>complete</string>
+                    <key>new_asset</key><uuid>\(expectedAssetId.uuidString.lowercased())</uuid>
+                    <key>new_inventory_item</key><uuid>\(expectedItemId.uuidString.lowercased())</uuid>
+                </map></llsd>
+                """
+                return (Data(confirmXml.utf8), 200)
+            }
+        })
+
+        let payload = Data([0x01, 0x02, 0x03, 0x04])
+        let confirm = try await client.upload(
+            capabilityUrl: "https://sim.example.com/cap/new-file-agent-inventory",
+            request: NewFileAgentInventoryQuoteRequest(
+                folderId: UUID(),
+                name: "Wall Texture",
+                description: "Brick",
+                assetType: "texture",
+                inventoryType: "texture"
+            ),
+            bytes: payload,
+            endpointPolicy: .publicOnly
+        )
+        XCTAssertEqual(confirm.assetId, expectedAssetId)
+        XCTAssertEqual(confirm.inventoryItemId, expectedItemId)
+        XCTAssertEqual(recordedURLs, [
+            "https://sim.example.com/cap/new-file-agent-inventory",
+            uploaderUrl,
+        ])
+        XCTAssertEqual(recordedBodies.last, payload)
+    }
+
+    func testNewFileAgentInventoryClientEnforcesEndpointSecurityPolicy() async {
+        let client = NewFileAgentInventoryClient(transport: { _ in
+            XCTFail("Transport must not be called for blocked endpoint")
+            return (Data(), 200)
+        })
+        do {
+            _ = try await client.upload(
+                capabilityUrl: "http://127.0.0.1:9000/cap/new-file",
+                request: NewFileAgentInventoryQuoteRequest(
+                    folderId: UUID(),
+                    name: "Blocked",
+                    description: "",
+                    assetType: "notecard",
+                    inventoryType: "notecard",
+                    expectedUploadCost: 0
+                ),
+                bytes: Data("hello".utf8),
+                endpointPolicy: .publicOnly
+            )
+            XCTFail("Expected EndpointSecurityPolicy rejection")
+        } catch let error as AssetUploadBridgeError {
+            if case .blockedBySecurityPolicy = error {
+                // expected
+            } else {
+                XCTFail("Unexpected error: \(error)")
+            }
+        } catch {
+            XCTFail("Unexpected error type: \(error)")
+        }
+    }
+
+    func testNewFileAgentInventoryClientReportsHttpAndServerErrors() async {
+        let httpErrorClient = NewFileAgentInventoryClient(transport: { _ in
+            (Data(), 503)
+        })
+        do {
+            _ = try await httpErrorClient.requestQuote(
+                capabilityUrl: "https://sim.example.com/cap/upload",
+                request: NewFileAgentInventoryQuoteRequest(
+                    folderId: UUID(),
+                    name: "Sound",
+                    description: "",
+                    assetType: "sound",
+                    inventoryType: "sound"
+                )
+            )
+            XCTFail("Expected HTTP 503 error")
+        } catch let error as AssetUploadBridgeError {
+            XCTAssertEqual(error, .httpStatus(503))
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        let serverErrorClient = NewFileAgentInventoryClient(transport: { _ in
+            let xml = """
+            <llsd><map>
+                <key>state</key><string>error</string>
+                <key>message</key><string>Insufficient funds</string>
+            </map></llsd>
+            """
+            return (Data(xml.utf8), 200)
+        })
+        do {
+            _ = try await serverErrorClient.requestQuote(
+                capabilityUrl: "https://sim.example.com/cap/upload",
+                request: NewFileAgentInventoryQuoteRequest(
+                    folderId: UUID(),
+                    name: "Mesh",
+                    description: "",
+                    assetType: "mesh",
+                    inventoryType: "mesh"
+                )
+            )
+            XCTFail("Expected server error")
+        } catch let error as AssetUploadBridgeError {
+            XCTAssertEqual(error, .serverError("Insufficient funds"))
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+    }
+
+    @MainActor
+    func testCommerceInventoryStoreUploadNewFileAgentInventoryLiveAndOffline() async throws {
+        let expectedId = UUID()
+        let client = NewFileAgentInventoryClient(transport: { request in
+            if request.url?.absoluteString.contains("quote") == true {
+                let xml = """
+                <llsd><map>
+                    <key>state</key><string>upload</string>
+                    <key>uploader</key><string>https://sim.example.com/cap/put</string>
+                    <key>upload_price</key><integer>0</integer>
+                </map></llsd>
+                """
+                return (Data(xml.utf8), 200)
+            }
+            let xml = """
+            <llsd><map>
+                <key>state</key><string>complete</string>
+                <key>new_asset</key><uuid>\(expectedId.uuidString.lowercased())</uuid>
+            </map></llsd>
+            """
+            return (Data(xml.utf8), 200)
+        })
+        let store = CommerceInventoryStore(uploadClient: client)
+
+        // Offline fails with .noSession
+        do {
+            _ = try await store.uploadNewFileAgentInventory(
+                name: "Note",
+                description: "",
+                assetType: "notecard",
+                inventoryType: "notecard",
+                expectedUploadCost: 0
+            )
+            XCTFail("Expected .noSession")
+        } catch let error as AssetUploadBridgeError {
+            XCTAssertEqual(error, .noSession)
+        }
+
+        // Connected without capability fails with .noUploadCapability
+        store.bindSession(gridKey: "agni", name: "Test Resident")
+        do {
+            _ = try await store.uploadNewFileAgentInventory(
+                name: "Note",
+                description: "",
+                assetType: "notecard",
+                inventoryType: "notecard",
+                expectedUploadCost: 0
+            )
+            XCTFail("Expected .noUploadCapability")
+        } catch let error as AssetUploadBridgeError {
+            XCTAssertEqual(error, .noUploadCapability)
+        }
+
+        // Connected with capability uploads live over HTTP/LLSD
+        store.applyCapabilities(["NewFileAgentInventory": "https://sim.example.com/cap/quote"])
+        let uploadedId = try await store.uploadNewFileAgentInventory(
+            name: "Note",
+            description: "Desc",
+            assetType: "notecard",
+            inventoryType: "notecard",
+            expectedUploadCost: 0,
+            bytes: Data("Hello SL".utf8)
+        )
+        XCTAssertEqual(uploadedId, expectedId)
+    }
+
+    // MARK: - LiveViewerAssetStreamingGateway
+
+    func testLiveViewerAssetStreamingGatewayNegotiatesCapabilityAndRespectsNoAssetFetch() {
+        let mockSource = MockTextureFetchSource()
+        var viewerAssetCap: String? = "https://sim.example.com/cap/viewer-asset"
+        var hasSession = true
+        var policy: EndpointSecurityPolicy = .publicOnly
+
+        let gateway = LiveViewerAssetStreamingGateway(
+            textureFetchSource: mockSource,
+            capabilityUrlProvider: { viewerAssetCap },
+            endpointPolicyProvider: { policy },
+            hasSessionProvider: { hasSession }
+        )
+
+        XCTAssertEqual(gateway.capabilityStatus, .available)
+        XCTAssertTrue(gateway.capabilities.onDemand)
+        XCTAssertEqual(gateway.requestStreamingTick(hasSession: true), .ticked)
+        XCTAssertEqual(gateway.requestStreamingTick(hasSession: false), .noSession)
+
+        // Invalid UUID
+        XCTAssertEqual(gateway.fetchTextureNow(id: "not-a-uuid", noAssetFetch: false, hasSession: true), .invalidArgument)
+
+        // Respects noAssetFetch
+        let texId = UUID()
+        XCTAssertEqual(gateway.fetchTextureNow(id: texId.uuidString, noAssetFetch: true, hasSession: true), .gateOn)
+        XCTAssertTrue(mockSource.observeFullCalls.isEmpty)
+
+        // Live fetch + idempotent in-flight deduplication
+        XCTAssertEqual(gateway.fetchTextureNow(id: texId.uuidString, noAssetFetch: false, hasSession: true), .queued)
+        XCTAssertEqual(gateway.fetchTextureNow(id: texId.uuidString, noAssetFetch: false, hasSession: true), .queued)
+        XCTAssertEqual(mockSource.observeFullCalls.count, 1)
+
+        // Blocked by EndpointSecurityPolicy under .publicOnly
+        viewerAssetCap = "http://127.0.0.1:9000/cap/viewer-asset"
+        XCTAssertEqual(gateway.capabilityStatus, .unavailable)
+        XCTAssertEqual(gateway.capabilities, .noneLive)
+        XCTAssertEqual(gateway.fetchTextureNow(id: UUID().uuidString, noAssetFetch: false, hasSession: true), .unsupported)
+
+        // Allowed when local policy is enabled
+        policy = .allowLocal
+        XCTAssertEqual(gateway.capabilityStatus, .available)
+
+        // Missing capability / offline
+        viewerAssetCap = nil
+        XCTAssertEqual(gateway.capabilityStatus, .unavailable)
+        hasSession = false
+        XCTAssertEqual(gateway.capabilityStatus, .unavailable)
+    }
+
+    // MARK: - AgentProfile LLSD Codec & LiveAgentProfileGateway
+
+    func testAgentProfileLlsdCodecParsesProfileAndRejectsMismatchedId() {
+        let avatarId = UUID(uuidString: "12345678-1234-1234-1234-123456789abc")!
+        let xml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <llsd><map>
+            <key>id</key><uuid>\(avatarId.uuidString.lowercased())</uuid>
+            <key>sl_about_text</key><string>Builder and scripter.</string>
+            <key>fl_about_text</key><string>First life bio.</string>
+            <key>member_since</key><date>2018-05-14T00:00:00Z</date>
+            <key>online</key><boolean>true</boolean>
+            <key>groups</key><array>
+                <map>
+                    <key>id</key><uuid>00000000-0000-0000-0000-000000000001</uuid>
+                    <key>name</key><string>Builders Guild</string>
+                </map>
+                <map>
+                    <key>id</key><uuid>00000000-0000-0000-0000-000000000002</uuid>
+                    <key>name</key><string>Scripters United</string>
+                </map>
+            </array>
+        </map></llsd>
+        """
+        let parsed = AgentProfileLlsdCodec.parse(data: Data(xml.utf8), expectedId: avatarId)
+        XCTAssertEqual(parsed?.id, avatarId)
+        XCTAssertEqual(parsed?.bio, "Builder and scripter.")
+        XCTAssertEqual(parsed?.firstLifeBio, "First life bio.")
+        XCTAssertEqual(parsed?.bornOn, "2018-05-14")
+        XCTAssertEqual(parsed?.isOnline, true)
+        XCTAssertEqual(parsed?.groups, ["Builders Guild", "Scripters United"])
+
+        // Mismatched avatar ID is rejected
+        XCTAssertNil(AgentProfileLlsdCodec.parse(data: Data(xml.utf8), expectedId: UUID()))
+    }
+
+    func testLiveAgentProfileGatewayHttpSuccessAndOpenSimUdpFallback() async {
+        let avatarId = UUID()
+        let xml = """
+        <llsd><map>
+            <key>id</key><uuid>\(avatarId.uuidString.lowercased())</uuid>
+            <key>sl_about_text</key><string>HTTP Bio</string>
+            <key>member_since</key><date>2020-01-02T12:00:00Z</date>
+            <key>groups</key><array><map><key>name</key><string>Grid Explorers</string></map></array>
+        </map></llsd>
+        """
+        let httpGateway = LiveAgentProfileGateway(
+            capabilityUrlProvider: { "https://sim.example.com/cap/agent-profile" },
+            hasSessionProvider: { true },
+            dataLoader: { request in
+                XCTAssertEqual(request.value(forHTTPHeaderField: "Accept"), "application/llsd+xml")
+                return (Data(xml.utf8), 200)
+            }
+        )
+        XCTAssertEqual(httpGateway.capabilityStatus, .available)
+        let httpOutcome = await httpGateway.fetchProfile(avatarId: avatarId, hasSession: true)
+        XCTAssertEqual(
+            httpOutcome,
+            .loaded(ResidentProfilePayload(
+                id: avatarId,
+                bio: "HTTP Bio",
+                firstLifeBio: nil,
+                bornOn: "2020-01-02",
+                isOnline: nil,
+                groups: ["Grid Explorers"]
+            ))
+        )
+
+        // OpenSimulator fallback when AgentProfile capability is absent
+        let udpPayload = ResidentProfilePayload(
+            id: avatarId,
+            bio: "OpenSim UDP Bio",
+            firstLifeBio: nil,
+            bornOn: "2019-07-04",
+            isOnline: true,
+            groups: []
+        )
+        let udpGateway = LiveAgentProfileGateway(
+            capabilityUrlProvider: { nil },
+            hasSessionProvider: { true },
+            hasUdpFallbackProvider: { true },
+            udpFallback: { _ in udpPayload }
+        )
+        XCTAssertEqual(udpGateway.capabilityStatus, .available)
+        let udpOutcome = await udpGateway.fetchProfile(avatarId: avatarId, hasSession: true)
+        XCTAssertEqual(udpOutcome, .loaded(udpPayload))
+
+        // Unavailable when neither HTTP nor UDP succeeds
+        let unavailableGateway = LiveAgentProfileGateway(
+            capabilityUrlProvider: { nil },
+            hasSessionProvider: { true },
+            hasUdpFallbackProvider: { false }
+        )
+        XCTAssertEqual(unavailableGateway.capabilityStatus, .unavailable)
+        let unavailableOutcome = await unavailableGateway.fetchProfile(avatarId: avatarId, hasSession: true)
+        if case .unavailable = unavailableOutcome {
+            // expected
+        } else {
+            XCTFail("Expected .unavailable when no capability or UDP fallback exists")
+        }
+
+        // Offline state
+        let offlineOutcome = await httpGateway.fetchProfile(avatarId: avatarId, hasSession: false)
+        XCTAssertEqual(offlineOutcome, .unavailable("Not connected to Second Life."))
+    }
+
+    @MainActor
+    func testSocialChatStoreOpenResidentProfileTransitionsToLoaded() async {
+        let avatarId = UUID()
+        let xml = """
+        <llsd><map>
+            <key>id</key><uuid>\(avatarId.uuidString.lowercased())</uuid>
+            <key>sl_about_text</key><string>Live grid bio</string>
+            <key>member_since</key><date>2021-03-15T00:00:00Z</date>
+            <key>groups</key><array><map><key>name</key><string>Linkpoint Testers</string></map></array>
+        </map></llsd>
+        """
+        let store = SocialChatStore()
+        store.bindSession(gridKey: "agni", name: "Self Resident")
+        store.residentProfileGateway = LiveAgentProfileGateway(
+            capabilityUrlProvider: { "https://sim.example.com/cap/agent-profile" },
+            hasSessionProvider: { true },
+            dataLoader: { _ in (Data(xml.utf8), 200) }
+        )
+
+        store.openResidentProfile(id: avatarId, fallbackName: "Alice Resident")
+        XCTAssertEqual(store.residentProfileTarget?.loadState, .loading)
+
+        for _ in 0 ..< 20 where store.residentProfileTarget?.loadState == .loading {
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertEqual(store.residentProfileTarget?.loadState, .loaded)
+        XCTAssertEqual(store.residentProfileTarget?.bio, "Live grid bio")
+        XCTAssertEqual(store.residentProfileTarget?.bornOn, "2021-03-15")
+        XCTAssertEqual(store.residentProfileTarget?.sharedGroups, ["Linkpoint Testers"])
+    }
+
+    // MARK: - Live UDP Gateways, Pay Price & Movement Wire State
+
+    func testLiveRecordingConsentMotionAndDirectoryGateways() {
+        var connected = true
+        let consentGateway = LiveRecordingConsentGateway(
+            hasSessionProvider: { connected },
+            pushHandler: { _ in true },
+            nearbyHandler: { [] }
+        )
+        XCTAssertEqual(consentGateway.capabilityStatus, .available)
+        XCTAssertEqual(consentGateway.pushRecordingConsent(true, hasSession: true), .pushed)
+        XCTAssertEqual(consentGateway.pushRecordingConsent(true, hasSession: false), .noSession)
+
+        let motionGateway = LiveMotionInterpolationGateway(
+            hasSessionProvider: { connected },
+            tickHandler: { true }
+        )
+        XCTAssertEqual(motionGateway.capabilityStatus, .available)
+        XCTAssertTrue(motionGateway.isAvailable)
+        XCTAssertEqual(motionGateway.requestMotionTick(hasSession: true), .ticked)
+        XCTAssertEqual(motionGateway.requestMotionTick(hasSession: false), .noSession)
+
+        let dirGateway = LiveDirectorySearchGateway(
+            hasSessionProvider: { connected },
+            searchHandler: { _, query, completion in
+                completion(.live(GridSearchResultsPage(
+                    people: [GridSearchPersonResult(id: "1", displayName: query)]
+                )))
+            },
+            joinGroupHandler: { _, completion in completion(.live(true)) },
+            activateGroupTagHandler: { _, completion in completion(.live(true)) }
+        )
+        XCTAssertEqual(dirGateway.capabilityStatus, .available)
+        var searchResult: DirectoryGatewayOutcome<GridSearchResultsPage>?
+        dirGateway.searchDirectory(tab: .people, query: "Alice", hasSession: true) { searchResult = $0 }
+        if case .live(let page) = searchResult {
+            XCTAssertEqual(page.people.first?.displayName, "Alice")
+        } else {
+            XCTFail("Expected .live directory page")
+        }
+
+        connected = false
+        XCTAssertEqual(consentGateway.capabilityStatus, .unavailable)
+        XCTAssertEqual(motionGateway.capabilityStatus, .unavailable)
+        XCTAssertEqual(dirGateway.capabilityStatus, .unavailable)
+    }
+
+    @MainActor
+    func testPayPriceQueryUnblockedWhileUnwiredTransferFailsClosed() {
+        let store = CommerceInventoryStore()
+        store.bindSession(gridKey: "agni", name: "Test Resident")
+        let objectId = UUID()
+        let expected = ObjectPayPrice(objectId: objectId, defaultPayPrice: 10, rawButtons: [5, 10, 25, 50])
+        store.onRequestObjectPayPrice = { id in
+            XCTAssertEqual(id, objectId)
+            return .loaded(expected)
+        }
+
+        XCTAssertEqual(store.requestObjectPayPrice(objectId: objectId, ownerId: nil), .loaded(expected))
+
+        store.applyLindenBalance(500)
+        let submit = store.submitConfirmedPayment(
+            target: .inWorldObject(id: objectId, name: "Vendor", localId: 1, ownerId: nil),
+            amount: 10,
+            isResident: false,
+            ownerName: "Owner",
+            description: "Tip",
+            usingCustomInput: false,
+            payPrice: expected
+        )
+        if case .disconnected = submit {
+            // expected fail-closed behavior when onPayObject is not wired
+        } else {
+            XCTFail("Expected .disconnected when onPayObject is unwired, got \(submit)")
+        }
+    }
+
+    @MainActor
+    func testRenderingSettingsStoreMovementTransitionsWireStateToReady() {
+        let store = RenderingSettingsStore()
+        var received: MovementControlState?
+        store.onSetCoreMovement = { state in
+            received = state
+            return true
+        }
+        store.bindSession(gridKey: "agni", name: "Test Resident")
+        XCTAssertEqual(store.movementWireState, .ready)
+
+        let state = MovementControlState(forward: 1, strafe: 0, up: 0, turn: 1, yaw: 0.5, fly: false, fast: true, mouselook: true, fromAutoPilot: false)
+        store.setMovement(state)
+        XCTAssertEqual(store.movementWireState, .ready)
+        XCTAssertEqual(received, state)
+    }
+}

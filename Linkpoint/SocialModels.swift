@@ -417,6 +417,8 @@ public enum ResidentProfileLoadState: Equatable, Sendable {
     /// Local facts (name, friend/online, nearby distance) are shown;
     /// simulator-fetched bio/picks await the `linkpoint-base` profile verb.
     case pendingBaseVerb
+    /// Profile details are currently being fetched over `AgentProfile` or UDP.
+    case loading
     /// Simulator profile details were returned by the bridge.
     case loaded
     /// Profile fetch could not run (e.g. disconnected or timeout).
@@ -478,6 +480,7 @@ public struct ResidentProfileDetails: Equatable, Sendable {
     public let picks: [ResidentProfilePick]
     public let groups: [ResidentProfileGroup]
     public let allowPublish: Bool
+    public let isOnline: Bool?
 
     public init(
         bio: String? = nil,
@@ -489,7 +492,8 @@ public struct ResidentProfileDetails: Equatable, Sendable {
         firstLifeImageId: UUID? = nil,
         picks: [ResidentProfilePick] = [],
         groups: [ResidentProfileGroup] = [],
-        allowPublish: Bool = true
+        allowPublish: Bool = true,
+        isOnline: Bool? = nil
     ) {
         self.bio = bio
         self.firstLifeBio = firstLifeBio
@@ -501,6 +505,7 @@ public struct ResidentProfileDetails: Equatable, Sendable {
         self.picks = picks
         self.groups = groups
         self.allowPublish = allowPublish
+        self.isOnline = isOnline
     }
 }
 
@@ -647,6 +652,7 @@ public enum ResidentProfileBuilder {
         nearby: [NearbyResidentEntry],
         sharedGroups: [String] = [],
         bio: String? = nil,
+        bornOn: String? = nil,
         details: ResidentProfileDetails? = nil,
         isMuted: Bool = false,
         isSelf: Bool = false,
@@ -667,12 +673,12 @@ public enum ResidentProfileBuilder {
             id: id,
             displayName: name,
             isFriend: friend != nil,
-            isOnline: friend?.isOnline,
+            isOnline: details?.isOnline ?? friend?.isOnline,
             distanceMeters: nearbyAvatar?.distanceMeters,
             sharedGroups: resolvedGroupNames,
             bio: details?.bio ?? bio,
             firstLifeBio: details?.firstLifeBio,
-            bornOn: details?.bornOn,
+            bornOn: details?.bornOn ?? bornOn,
             partnerId: details?.partnerId,
             profileUrl: details?.profileUrl,
             imageId: details?.imageId,

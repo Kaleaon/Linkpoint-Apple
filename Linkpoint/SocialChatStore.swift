@@ -99,6 +99,9 @@ final class SocialChatStore {
 
     // Account bindings & chat-log state
     private(set) var hasActiveSession: Bool = false
+    @ObservationIgnored private(set) var capabilities: [String: String] = [:]
+    @ObservationIgnored private(set) var endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly
+    @ObservationIgnored private var residentProfileFetchTask: Task<Void, Never>?
     @ObservationIgnored private var groupSnoozeAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var chatLogAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var lastRecordedChatId: Int64 = Int64.min
@@ -859,6 +862,14 @@ final class SocialChatStore {
 
     // MARK: - Social Suite Helpers (Profiles, Mute List, Typing, Unread, Notification Center)
 
+    func applyCapabilities(_ caps: [String: String]) {
+        capabilities = caps
+    }
+
+    func applyEndpointSecurityPolicy(_ policy: EndpointSecurityPolicy) {
+        endpointSecurityPolicy = policy
+    }
+
     func applyMutedResidents(_ entries: [MutedResidentEntry], loaded: Bool = true) {
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
         let records = entries.map { MutedResidentRecord(id: $0.id, name: $0.name, mutedAtMs: nowMs) }
@@ -1168,6 +1179,8 @@ final class SocialChatStore {
     }
 
     func dismissResidentProfile() {
+        residentProfileFetchTask?.cancel()
+        residentProfileFetchTask = nil
         residentProfileTarget = nil
     }
 
@@ -1222,6 +1235,22 @@ final class SocialChatStore {
 
     var notificationBadgeLabel: String? {
         NotificationCenterPolicy.badgeLabel(unread: unreadNotificationCount)
+    }
+
+    /// iOS notification category identifier for inline direct-reply actions (Mirror Cycle 532).
+    func directReplyCategoryIdentifier(for target: ChatDirectReplyTarget) -> String {
+        target.isGroup ? ChatDirectReplyPolicy.categoryGroupChat : ChatDirectReplyPolicy.categoryPrivateIm
+    }
+
+    /// Resolves reconnect action when a user taps a disconnected inline-reply failure notification.
+    func directReplyReconnectDecision(
+        state: ChatDirectReplyConnectionState,
+        reconnect: Bool
+    ) -> ChatDirectReplyReconnectDecision {
+        chatDirectReplyReconnectDecision(
+            state: state,
+            reconnect: reconnect
+        )
     }
 
     var hasCautionNotification: Bool {

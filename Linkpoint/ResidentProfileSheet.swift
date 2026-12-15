@@ -19,6 +19,7 @@ struct ResidentProfileSheet: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(VoiceStore.self) private var voiceStore
     @Environment(\.dismiss) private var dismiss
 
     let initialProfile: ResidentProfile
@@ -293,6 +294,20 @@ struct ResidentProfileSheet: View {
                 .buttonStyle(.borderedProminent)
                 .accessibilityLabel("Message \(resolvedName)")
                 .accessibilityIdentifier("resident_profile_message_button")
+
+                Button {
+                    let id = profile.id
+                    let name = resolvedName
+                    socialChatStore.dismissResidentProfile()
+                    dismiss()
+                    voiceStore.callResident(agentId: id, residentName: name)
+                } label: {
+                    Label("Call \(resolvedName)", systemImage: "phone.fill")
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                }
+                .buttonStyle(.bordered)
+                .disabled(voiceStore.voiceConnecting || !voiceStore.voiceAvailability.permitsJoin)
+                .accessibilityIdentifier("resident_profile_call_button")
 
                 Button {
                     let target = PaymentTarget.resident(id: profile.id, name: resolvedName)

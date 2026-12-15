@@ -10,6 +10,12 @@
 // `.pendingBase` status without fabricating grid state or frame ticks.
 
 import Foundation
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
+#if canImport(FoundationXML)
+    import FoundationXML
+#endif
 
 /// Honest availability status reported by a protocol-typed capability
 /// gateway.
@@ -212,57 +218,6 @@ enum SocialProfileGatewayOutcome<Value> {
     case failed(String)
 }
 
-/// Protocol-typed gateway for resident profile fetching (`AgentProfile` cap /
-/// `AvatarPropertiesRequest` UDP fallback), self-profile editing, friend
-/// add/remove, teleport lure offers, and server mute-list sync.
-protocol ResidentProfileGateway {
-    var capabilityStatus: CapabilityAvailability { get }
-
-    func fetchProfile(
-        id: UUID,
-        hasSession: Bool,
-        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails>) -> Void
-    )
-
-    func updateOwnProfile(
-        agentId: UUID,
-        draft: ResidentProfileEditDraft,
-        hasSession: Bool,
-        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails?>) -> Void
-    )
-
-    func sendFriendRequest(
-        toId: UUID,
-        message: String,
-        hasSession: Bool
-    ) -> SocialProfileGatewayOutcome<Void>
-
-    func removeFriend(
-        friendId: UUID,
-        hasSession: Bool
-    ) -> SocialProfileGatewayOutcome<Void>
-
-    func offerTeleport(
-        toId: UUID,
-        message: String,
-        hasSession: Bool
-    ) -> SocialProfileGatewayOutcome<Void>
-
-    func requestMuteList(hasSession: Bool) -> SocialProfileGatewayOutcome<Void>
-
-    func muteResident(
-        id: UUID,
-        name: String,
-        hasSession: Bool
-    ) -> SocialProfileGatewayOutcome<Void>
-
-    func unmuteResident(
-        id: UUID,
-        name: String,
-        hasSession: Bool
-    ) -> SocialProfileGatewayOutcome<Void>
-}
-
 /// Default gateway used in pure-Swift tests or before `SessionBridge` wires
 /// the live `linkpoint_base` implementation.
 struct PendingBaseResidentProfileGateway: ResidentProfileGateway {
@@ -359,5 +314,691 @@ struct PendingBaseResidentProfileGateway: ResidentProfileGateway {
             return .failed("Not connected to Second Life.")
         }
         return .unsupported("Unmuting residents requires an active grid connection.")
+    }
+}
+
+// MARK: - Live Capability-Negotiated Gateways
+
+/// Live U-67 gateway backed by `linkpoint-base` recording-consent session verbs.
+struct LiveRecordingConsentGateway: RecordingConsentGateway {
+    private let hasSessionProvider: () -> Bool
+    private let pushHandler: (Bool) -> Bool
+    private let nearbyHandler: () -> [NearbyAvatarConsent]
+
+    init(
+        hasSessionProvider: @escaping () -> Bool,
+        pushHandler: @escaping (Bool) -> Bool,
+        nearbyHandler: @escaping () -> [NearbyAvatarConsent]
+    ) {
+        self.hasSessionProvider = hasSessionProvider
+        self.pushHandler = pushHandler
+        self.nearbyHandler = nearbyHandler
+    }
+
+    var capabilityStatus: CapabilityAvailability {
+        hasSessionProvider() ? .available : .unavailable
+    }
+
+    func pushRecordingConsent(_ consent: Bool, hasSession: Bool) -> RecordingConsentPushResult {
+        guard hasSession else { return .noSession }
+        return pushHandler(consent) ? .pushed : .pendingBase
+    }
+
+    func nearbyRecordingConsent(hasSession: Bool) -> [NearbyAvatarConsent] {
+        guard hasSession else { return [] }
+        return nearbyHandler()
+    }
+}
+
+/// Live U-68 gateway backed by `linkpoint-base` per-frame `motionTick`.
+struct LiveMotionInterpolationGateway: MotionInterpolationGateway {
+    private let hasSessionProvider: () -> Bool
+    private let tickHandler: () -> Bool
+
+    init(
+        hasSessionProvider: @escaping () -> Bool,
+        tickHandler: @escaping () -> Bool
+    ) {
+        self.hasSessionProvider = hasSessionProvider
+        self.tickHandler = tickHandler
+    }
+
+    var capabilityStatus: CapabilityAvailability {
+        hasSessionProvider() ? .available : .unavailable
+    }
+
+    var isAvailable: Bool {
+        hasSessionProvider()
+    }
+
+    func requestMotionTick(hasSession: Bool) -> MotionTickResult {
+        guard hasSession else { return .noSession }
+        return tickHandler() ? .ticked : .pendingBase
+    }
+}
+
+/// Native Swift U-69 gateway wrapping `TextureFetchSource` (e.g.
+/// `ViewerAssetTextureFetchSource`) and advertising `.available` whenever
+/// the region exposes a policy-compliant `ViewerAsset` capability URL.
+final class LiveViewerAssetStreamingGateway: AssetStreamingGateway {
+    private let textureFetchSource: any TextureFetchSource
+    private let capabilityUrlProvider: () -> String?
+    private let endpointPolicyProvider: () -> EndpointSecurityPolicy
+    private let hasSessionProvider: () -> Bool
+    private let defaultTargetMaxDimension: Int
+
+    private let lock = NSLock()
+    private var inFlightIds: Set<UUID> = []
+
+    init(
+        textureFetchSource: any TextureFetchSource,
+        capabilityUrlProvider: @escaping () -> String?,
+        endpointPolicyProvider: @escaping () -> EndpointSecurityPolicy = { .publicOnly },
+        hasSessionProvider: @escaping () -> Bool,
+        defaultTargetMaxDimension: Int = 1024
+    ) {
+        self.textureFetchSource = textureFetchSource
+        self.capabilityUrlProvider = capabilityUrlProvider
+        self.endpointPolicyProvider = endpointPolicyProvider
+        self.hasSessionProvider = hasSessionProvider
+        self.defaultTargetMaxDimension = max(defaultTargetMaxDimension, 64)
+    }
+
+    private func validatedViewerAssetURL() -> URL? {
+        guard let raw = capabilityUrlProvider()?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty else {
+            return nil
+        }
+        let policy = endpointPolicyProvider()
+        guard let url = try? policy.validateUrl(raw) else { return nil }
+        if !policy.allowsLocal && url.scheme?.lowercased() != "https" {
+            return nil
+        }
+        return url
+    }
+
+    var capabilityStatus: CapabilityAvailability {
+        guard hasSessionProvider(), validatedViewerAssetURL() != nil else {
+            return .unavailable
+        }
+        return .available
+    }
+
+    var capabilities: StreamingCapabilities {
+        guard capabilityStatus == .available else { return .noneLive }
+        return StreamingCapabilities(onDemand: true)
+    }
+
+    func requestStreamingTick(hasSession: Bool) -> StreamingTickResult {
+        guard hasSession else { return .noSession }
+        return validatedViewerAssetURL() != nil ? .ticked : .pendingBase
+    }
+
+    func fetchTextureNow(id: String, noAssetFetch: Bool, hasSession: Bool) -> OnDemandFetchResult {
+        let trimmed = id.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let uuid = UUID(uuidString: trimmed) else {
+            return .invalidArgument
+        }
+        guard !noAssetFetch else { return .gateOn }
+        guard hasSession, validatedViewerAssetURL() != nil else {
+            return .unsupported
+        }
+
+        lock.lock()
+        if inFlightIds.contains(uuid) {
+            lock.unlock()
+            return .queued
+        }
+        inFlightIds.insert(uuid)
+        lock.unlock()
+
+        let started = textureFetchSource.observeFullAsync(
+            id: uuid,
+            targetMaxDimension: defaultTargetMaxDimension,
+            highPriority: true,
+            onReady: { [weak self] _ in
+                self?.clearInFlight(uuid)
+            },
+            onFailed: { [weak self] in
+                self?.clearInFlight(uuid)
+            }
+        )
+        if !started {
+            clearInFlight(uuid)
+            return .unsupported
+        }
+        return .queued
+    }
+
+    private func clearInFlight(_ id: UUID) {
+        lock.lock()
+        inFlightIds.remove(id)
+        lock.unlock()
+    }
+}
+
+/// Live directory search and group enrollment gateway backed by `linkpoint-base`
+/// UDP session verbs (`searchPeople`, `searchPlaces`, `searchEvents`, `joinGroup`,
+/// `activateGroup`).
+struct LiveDirectorySearchGateway: DirectorySearchGateway {
+    private let hasSessionProvider: () -> Bool
+    private let searchHandler: (GridSearchTab, String, @escaping (DirectoryGatewayOutcome<GridSearchResultsPage>) -> Void) -> Void
+    private let joinGroupHandler: (UUID, @escaping (DirectoryGatewayOutcome<Bool>) -> Void) -> Void
+    private let activateGroupTagHandler: (UUID, @escaping (DirectoryGatewayOutcome<Bool>) -> Void) -> Void
+
+    init(
+        hasSessionProvider: @escaping () -> Bool,
+        searchHandler: @escaping (GridSearchTab, String, @escaping (DirectoryGatewayOutcome<GridSearchResultsPage>) -> Void) -> Void,
+        joinGroupHandler: @escaping (UUID, @escaping (DirectoryGatewayOutcome<Bool>) -> Void) -> Void,
+        activateGroupTagHandler: @escaping (UUID, @escaping (DirectoryGatewayOutcome<Bool>) -> Void) -> Void
+    ) {
+        self.hasSessionProvider = hasSessionProvider
+        self.searchHandler = searchHandler
+        self.joinGroupHandler = joinGroupHandler
+        self.activateGroupTagHandler = activateGroupTagHandler
+    }
+
+    var capabilityStatus: CapabilityAvailability {
+        hasSessionProvider() ? .available : .unavailable
+    }
+
+    func searchDirectory(
+        tab: GridSearchTab,
+        query: String,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchResultsPage>) -> Void
+    ) {
+        guard hasSession else {
+            completion(.failed("Not connected to grid"))
+            return
+        }
+        searchHandler(tab, query, completion)
+    }
+
+    func joinGroup(
+        groupId: UUID,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<Bool>) -> Void
+    ) {
+        guard hasSession else {
+            completion(.failed("Not connected to grid"))
+            return
+        }
+        joinGroupHandler(groupId, completion)
+    }
+
+    func activateGroupTag(
+        groupId: UUID,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<Bool>) -> Void
+    ) {
+        guard hasSession else {
+            completion(.failed("Not connected to grid"))
+            return
+        }
+        activateGroupTagHandler(groupId, completion)
+    }
+}
+
+// MARK: - Resident Profile Gateway (AgentProfile HTTP/LLSD + OpenSim UDP Fallback)
+
+/// Parsed grid-fetched resident profile payload returned by `ResidentProfileGateway`.
+struct ResidentProfilePayload: Equatable, Sendable {
+    let id: UUID
+    let bio: String?
+    let firstLifeBio: String?
+    let bornOn: String?
+    let isOnline: Bool?
+    let groups: [String]
+}
+
+/// Outcome returned by `ResidentProfileGateway.fetchProfile`.
+enum ResidentProfileFetchOutcome: Equatable, Sendable {
+    case loaded(ResidentProfilePayload)
+    case unavailable(String)
+}
+
+/// Protocol-typed gateway for resident profiles and social verbs:
+/// queries the Second Life `AgentProfile` HTTP/LLSD capability when advertised
+/// (with `linkpoint-base` UDP `AvatarPropertiesRequest` fallback on OpenSimulator),
+/// and exposes self-profile editing, friend add/remove, teleport lure offers,
+/// and server mute-list sync.
+protocol ResidentProfileGateway {
+    var capabilityStatus: CapabilityAvailability { get }
+
+    func fetchProfile(avatarId: UUID, hasSession: Bool) async -> ResidentProfileFetchOutcome
+
+    func fetchProfile(
+        id: UUID,
+        hasSession: Bool,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails>) -> Void
+    )
+
+    func updateOwnProfile(
+        agentId: UUID,
+        draft: ResidentProfileEditDraft,
+        hasSession: Bool,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails?>) -> Void
+    )
+
+    func sendFriendRequest(
+        toId: UUID,
+        message: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void>
+
+    func removeFriend(
+        friendId: UUID,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void>
+
+    func offerTeleport(
+        toId: UUID,
+        message: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void>
+
+    func requestMuteList(hasSession: Bool) -> SocialProfileGatewayOutcome<Void>
+
+    func muteResident(
+        id: UUID,
+        name: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void>
+
+    func unmuteResident(
+        id: UUID,
+        name: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void>
+}
+
+extension ResidentProfileGateway {
+    func fetchProfile(avatarId: UUID, hasSession: Bool) async -> ResidentProfileFetchOutcome {
+        await withCheckedContinuation { continuation in
+            fetchProfile(id: avatarId, hasSession: hasSession) { outcome in
+                switch outcome {
+                case .live(let details):
+                    continuation.resume(returning: .loaded(ResidentProfilePayload(
+                        id: avatarId,
+                        bio: details.bio,
+                        firstLifeBio: details.firstLifeBio,
+                        bornOn: details.bornOn,
+                        isOnline: details.isOnline,
+                        groups: details.groups.map(\.name).filter { !$0.isEmpty }
+                    )))
+                case .unsupported(let reason), .failed(let reason):
+                    continuation.resume(returning: .unavailable(reason))
+                }
+            }
+        }
+    }
+
+    func updateOwnProfile(
+        agentId: UUID,
+        draft: ResidentProfileEditDraft,
+        hasSession: Bool,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails?>) -> Void
+    ) {
+        _ = (agentId, draft)
+        guard hasSession else {
+            completion(.failed("Not connected to Second Life."))
+            return
+        }
+        completion(.unsupported("Profile editing is not available on this gateway."))
+    }
+
+    func sendFriendRequest(
+        toId: UUID,
+        message: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void> {
+        _ = (toId, message)
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Friend requests are not available on this gateway.")
+    }
+
+    func removeFriend(
+        friendId: UUID,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void> {
+        _ = friendId
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Removing friends is not available on this gateway.")
+    }
+
+    func offerTeleport(
+        toId: UUID,
+        message: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void> {
+        _ = (toId, message)
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Teleport offers are not available on this gateway.")
+    }
+
+    func requestMuteList(hasSession: Bool) -> SocialProfileGatewayOutcome<Void> {
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Mute list sync is not available on this gateway.")
+    }
+
+    func muteResident(
+        id: UUID,
+        name: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void> {
+        _ = (id, name)
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Muting residents is not available on this gateway.")
+    }
+
+    func unmuteResident(
+        id: UUID,
+        name: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void> {
+        _ = (id, name)
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Unmuting residents is not available on this gateway.")
+    }
+}
+
+/// Pure-Swift LLSD XML parser for the Second Life `AgentProfile` capability.
+enum AgentProfileLlsdCodec {
+    static let acceptHeader = "application/llsd+xml"
+
+    static func buildProfileURL(capabilityUrl: String, avatarId: UUID) -> URL? {
+        let trimmed = capabilityUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let base = trimmed.hasSuffix("/") ? String(trimmed.dropLast()) : trimmed
+        return URL(string: "\(base)/\(avatarId.uuidString.lowercased())")
+    }
+
+    static func parse(data: Data, expectedId: UUID) -> ResidentProfilePayload? {
+        let delegate = AgentProfileLlsdParserDelegate()
+        let parser = XMLParser(data: data)
+        parser.shouldResolveExternalEntities = false
+        parser.delegate = delegate
+        guard parser.parse(), delegate.foundRootMap else { return nil }
+        guard let rawId = delegate.topLevel["id"],
+              let parsedId = UUID(uuidString: rawId),
+              parsedId == expectedId else {
+            return nil
+        }
+
+        let bio = delegate.topLevel["sl_about_text"].flatMap { value in
+            value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : value
+        }
+        let firstLifeBio = delegate.topLevel["fl_about_text"].flatMap { value in
+            value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : value
+        }
+        let bornOn: String? = delegate.topLevel["member_since"].flatMap { raw in
+            let datePart = raw.components(separatedBy: "T").first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return datePart.isEmpty ? nil : datePart
+        }
+        let isOnline: Bool? = delegate.topLevel["online"].flatMap { raw in
+            switch raw.lowercased() {
+            case "true", "1": return true
+            case "false", "0": return false
+            default: return nil
+            }
+        }
+        return ResidentProfilePayload(
+            id: parsedId,
+            bio: bio,
+            firstLifeBio: firstLifeBio,
+            bornOn: bornOn,
+            isOnline: isOnline,
+            groups: delegate.groupNames
+        )
+    }
+}
+
+private final class AgentProfileLlsdParserDelegate: NSObject, XMLParserDelegate {
+    private static let scalarTags: Set<String> = [
+        "string", "integer", "real", "uuid", "uri", "boolean", "date",
+    ]
+
+    var foundRootMap = false
+    var topLevel: [String: String] = [:]
+    var groupNames: [String] = []
+
+    private var mapDepth = 0
+    private var inGroupsArray = false
+    private var currentTopKey: String?
+    private var currentGroupKey: String?
+    private var capturingKey = false
+    private var capturingValue = false
+    private var buffer = ""
+
+    func parser(
+        _ parser: XMLParser,
+        didStartElement elementName: String,
+        namespaceURI: String?,
+        qualifiedName qName: String?,
+        attributes attributeDict: [String: String] = [:]
+    ) {
+        let tag = elementName.lowercased()
+        if tag == "map" {
+            mapDepth += 1
+            if mapDepth == 1 {
+                foundRootMap = true
+            }
+            return
+        }
+        if tag == "array", mapDepth == 1, currentTopKey == "groups" {
+            inGroupsArray = true
+            currentTopKey = nil
+            return
+        }
+        if mapDepth == 1 {
+            if tag == "key" {
+                capturingKey = true
+                buffer = ""
+            } else if Self.scalarTags.contains(tag), currentTopKey != nil {
+                capturingValue = true
+                buffer = ""
+            } else if tag == "undef", let key = currentTopKey {
+                topLevel[key] = ""
+                currentTopKey = nil
+            }
+        } else if mapDepth == 2, inGroupsArray {
+            if tag == "key" {
+                capturingKey = true
+                buffer = ""
+            } else if Self.scalarTags.contains(tag), currentGroupKey != nil {
+                capturingValue = true
+                buffer = ""
+            } else if tag == "undef" {
+                currentGroupKey = nil
+            }
+        }
+    }
+
+    func parser(_ parser: XMLParser, foundCharacters string: String) {
+        if capturingKey || capturingValue {
+            buffer.append(string)
+        }
+    }
+
+    func parser(
+        _ parser: XMLParser,
+        didEndElement elementName: String,
+        namespaceURI: String?,
+        qualifiedName qName: String?
+    ) {
+        let tag = elementName.lowercased()
+        if tag == "map" {
+            if mapDepth == 2, inGroupsArray {
+                currentGroupKey = nil
+            }
+            mapDepth = max(0, mapDepth - 1)
+            return
+        }
+        if tag == "array", inGroupsArray, mapDepth == 1 {
+            inGroupsArray = false
+            return
+        }
+        if mapDepth == 1 {
+            if tag == "key", capturingKey {
+                currentTopKey = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
+                capturingKey = false
+                buffer = ""
+            } else if Self.scalarTags.contains(tag), capturingValue {
+                if let key = currentTopKey {
+                    topLevel[key] = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+                capturingValue = false
+                currentTopKey = nil
+                buffer = ""
+            }
+        } else if mapDepth == 2, inGroupsArray {
+            if tag == "key", capturingKey {
+                currentGroupKey = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
+                capturingKey = false
+                buffer = ""
+            } else if Self.scalarTags.contains(tag), capturingValue {
+                if currentGroupKey == "name" {
+                    let name = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !name.isEmpty {
+                        groupNames.append(name)
+                    }
+                }
+                capturingValue = false
+                currentGroupKey = nil
+                buffer = ""
+            }
+        }
+    }
+}
+
+/// Capability-negotiated `ResidentProfileGateway` using Second Life's HTTP/LLSD
+/// `AgentProfile` capability first and falling back to `linkpoint-base` UDP
+/// `AvatarPropertiesRequest` on OpenSimulator grids.
+final class LiveAgentProfileGateway: ResidentProfileGateway {
+    typealias DataLoader = (URLRequest) async throws -> (Data, Int)
+    typealias UdpFallback = (UUID) async -> ResidentProfilePayload?
+
+    private let capabilityUrlProvider: () -> String?
+    private let endpointPolicyProvider: () -> EndpointSecurityPolicy
+    private let hasSessionProvider: () -> Bool
+    private let hasUdpFallbackProvider: () -> Bool
+    private let dataLoader: DataLoader
+    private let udpFallback: UdpFallback?
+
+    private static func makeEphemeralSession() -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        #if !os(Linux)
+            config.waitsForConnectivity = false
+        #endif
+        config.timeoutIntervalForRequest = 30
+        config.timeoutIntervalForResource = 60
+        return URLSession(configuration: config)
+    }
+
+    init(
+        capabilityUrlProvider: @escaping () -> String?,
+        endpointPolicyProvider: @escaping () -> EndpointSecurityPolicy = { .publicOnly },
+        hasSessionProvider: @escaping () -> Bool,
+        hasUdpFallbackProvider: @escaping () -> Bool = { false },
+        dataLoader: DataLoader? = nil,
+        udpFallback: UdpFallback? = nil
+    ) {
+        self.capabilityUrlProvider = capabilityUrlProvider
+        self.endpointPolicyProvider = endpointPolicyProvider
+        self.hasSessionProvider = hasSessionProvider
+        self.hasUdpFallbackProvider = hasUdpFallbackProvider
+        self.udpFallback = udpFallback
+        if let dataLoader {
+            self.dataLoader = dataLoader
+        } else {
+            let session = Self.makeEphemeralSession()
+            self.dataLoader = { request in
+                let (data, response) = try await session.data(for: request)
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                return (data, status)
+            }
+        }
+    }
+
+    private func validatedAgentProfileCap() -> String? {
+        guard let raw = capabilityUrlProvider()?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty else {
+            return nil
+        }
+        let policy = endpointPolicyProvider()
+        guard let url = try? policy.validateUrl(raw) else { return nil }
+        if !policy.allowsLocal && url.scheme?.lowercased() != "https" {
+            return nil
+        }
+        return raw
+    }
+
+    var capabilityStatus: CapabilityAvailability {
+        guard hasSessionProvider() else { return .unavailable }
+        if validatedAgentProfileCap() != nil || hasUdpFallbackProvider() {
+            return .available
+        }
+        return .unavailable
+    }
+
+    func fetchProfile(avatarId: UUID, hasSession: Bool) async -> ResidentProfileFetchOutcome {
+        guard hasSession else {
+            return .unavailable("Not connected to Second Life.")
+        }
+
+        if let capUrl = validatedAgentProfileCap(),
+           let url = AgentProfileLlsdCodec.buildProfileURL(capabilityUrl: capUrl, avatarId: avatarId) {
+            var request = URLRequest(url: url)
+            request.httpMethod = "GET"
+            request.setValue(AgentProfileLlsdCodec.acceptHeader, forHTTPHeaderField: "Accept")
+
+            if let (data, status) = try? await dataLoader(request),
+               (200 ... 299).contains(status),
+               let payload = AgentProfileLlsdCodec.parse(data: data, expectedId: avatarId) {
+                return .loaded(payload)
+            }
+        }
+
+        if let udpFallback, let payload = await udpFallback(avatarId) {
+            return .loaded(payload)
+        }
+
+        return .unavailable("Resident profile details are unavailable on this region.")
+    }
+
+    func fetchProfile(
+        id: UUID,
+        hasSession: Bool,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails>) -> Void
+    ) {
+        Task {
+            let outcome = await fetchProfile(avatarId: id, hasSession: hasSession)
+            switch outcome {
+            case .loaded(let payload):
+                let details = ResidentProfileDetails(
+                    bio: payload.bio,
+                    firstLifeBio: payload.firstLifeBio,
+                    bornOn: payload.bornOn,
+                    groups: payload.groups.map { ResidentProfileGroup(id: ResidentProfile.nilUUID, name: $0) },
+                    isOnline: payload.isOnline
+                )
+                completion(.live(details))
+            case .unavailable(let reason):
+                completion(.failed(reason))
+            }
+        }
     }
 }

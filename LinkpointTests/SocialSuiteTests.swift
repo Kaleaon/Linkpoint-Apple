@@ -578,7 +578,7 @@ final class SocialSuiteTests: XCTestCase {
 }
 
 private final class MockResidentProfileGateway: ResidentProfileGateway {
-    var capabilityStatus: CapabilityStatus = .live
+    var capabilityStatus: CapabilityAvailability = .available
     var nextProfile = ResidentProfileDetails()
     var fetchedIds: [UUID] = []
     var updatedDrafts: [ResidentProfileEditDraft] = []
