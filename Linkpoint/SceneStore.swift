@@ -18,6 +18,10 @@ struct SceneLodCounts: Equatable {
     var total: Int { lowest + low + medium + highLod }
 }
 
+/// Compatibility alias retained for callers migrating from the legacy
+/// `SharedSceneCuller.swift` octree wrapper onto `SceneStore`.
+typealias SceneCullOctreeIndex = SceneStore
+
 /// Thread-safe native iOS scene store for the active region.
 /// Conforms to `SceneCullIndex` (`SharedSceneCuller.swift`) so both the
 /// synchronous culler and `BackgroundFramePrepWorker` query it directly.
@@ -41,6 +45,9 @@ final class SceneStore: SceneCullIndex {
         return objects.count
     }
 
+    /// Compatibility alias for `objectCount`.
+    var size: Int { objectCount }
+
     /// Total number of avatars currently stored in the active region.
     var avatarCount: Int {
         lock.lock(); defer { lock.unlock() }
@@ -53,6 +60,11 @@ final class SceneStore: SceneCullIndex {
         upsertLocked(object)
         _version += 1
         lock.unlock()
+    }
+
+    /// Compatibility alias for `upsert(_:)`.
+    func put(_ object: SceneCullObject) {
+        upsert(object)
     }
 
     /// Upsert a batch of region objects under a single lock acquisition.
