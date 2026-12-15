@@ -773,8 +773,11 @@ final class WearablesControllerTests: XCTestCase {
         }
     }
 
-    func testBenchmarkFiftyItemSaveAndTwentyDeleteThirtyLinkReplace() async {
-        // 1. 50-item save benchmark: 1 folder create + 1 batch link call (down from 51 round trips).
+    func testFiftyItemSaveAndTwentyDeleteThirtyLinkReplaceRoundTrips() async {
+        // 1. 50-item save: 1 folder create + 1 batch link call (down from 51 round trips).
+        // Round-trip counts are asserted from transport call records, not wall clock:
+        // elapsed-time asserts flaked under CI runner load (Appetize 49616497837) while
+        // the deterministic concurrency/call-count proofs beside them held.
         let saveTransport = MockWearablesTransport()
         let callLatencyNs: UInt64 = 10_000_000 // 10 ms per network call
         saveTransport.createFolderDelayNs = callLatencyNs
@@ -801,9 +804,7 @@ final class WearablesControllerTests: XCTestCase {
         saveTransport.currentInventorySnapshot = saveSnap
 
         let saveController = WearablesController(transport: saveTransport)
-        let saveStart = DispatchTime.now().uptimeNanoseconds
         let saveResult = await saveController.saveCurrentOutfit(named: "Full 50-Item Outfit")
-        let saveElapsedMs = Double(DispatchTime.now().uptimeNanoseconds - saveStart) / 1_000_000.0
 
         XCTAssertTrue(saveResult.succeeded)
         XCTAssertEqual(saveResult.sentLinkCount, 50)
@@ -811,10 +812,10 @@ final class WearablesControllerTests: XCTestCase {
         XCTAssertEqual(saveTransport.singleCreateLinkCallCount, 0)
         XCTAssertEqual(saveTransport.batchCreateLinkCalls.count, 1)
         XCTAssertEqual(saveTransport.batchCreateLinkCalls.first?.requests.count, 50)
-        // 2 round trips (~20 ms) instead of 51 serial round trips (~510 ms).
-        XCTAssertLessThan(saveElapsedMs, 300.0, "50-item save should complete in 2 round trips, not 51 serial")
+        // 2 round trips instead of 51 serial: proven by batchCreateLinkCalls == 1 above
+        // (plus the folder create), with zero single-link calls.
 
-        // 2. 20-delete + 30-link outfit replace benchmark:
+        // 2. 20-delete + 30-link outfit replace:
         //    31 link creates (30 items + 1 base folder) drop from 31 calls to 1 batch call,
         //    and 20 deletes run in ceil(20 / 6) = 4 bounded waves.
         let replaceTransport = MockWearablesTransport()
@@ -864,9 +865,7 @@ final class WearablesControllerTests: XCTestCase {
         replaceTransport.currentInventorySnapshot = replaceSnap
 
         let replaceController = WearablesController(transport: replaceTransport)
-        let replaceStart = DispatchTime.now().uptimeNanoseconds
         let replaceOk = await replaceController.wearOutfitFolder(outfitFolder, replace: true)
-        let replaceElapsedMs = Double(DispatchTime.now().uptimeNanoseconds - replaceStart) / 1_000_000.0
 
         XCTAssertTrue(replaceOk)
         XCTAssertEqual(replaceTransport.deletedItemIds.count, 20)
@@ -878,8 +877,8 @@ final class WearablesControllerTests: XCTestCase {
             AisBatchCofSyncPolicy.roundTrips(deletes: 20, links: 31, fetchNeeded: false),
             5
         )
-        // 4 delete waves + 1 batch create = 5 round trips (~50 ms) vs 51 serial (~510 ms).
-        XCTAssertLessThan(replaceElapsedMs, 300.0, "20-delete + 31-link replace should complete in 5 waves, not 51 serial")
+        // 4 delete waves + 1 batch create = 5 round trips vs 51 serial: proven by
+        // maxConcurrentDeletes, the single 31-link batch, and roundTrips == 5 above.
     }
 
     func testRefreshOutfitsInventoryFetchesCofAndMyOutfitsConcurrently() async {
@@ -889,14 +888,13 @@ final class WearablesControllerTests: XCTestCase {
         transport.currentInventorySnapshot = snap
 
         let controller = WearablesController(transport: transport)
-        let start = DispatchTime.now().uptimeNanoseconds
         await controller.refreshOutfitsInventory()
-        let elapsedMs = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000.0
 
         XCTAssertEqual(Set(transport.fetchedFolderIds), [cofId, myOutfitsId])
         XCTAssertEqual(transport.fetchedFolderIds.count, 2)
+        // One simulated round trip, not two: proven by maxConcurrentFetches == 2
+        // (both fetches in flight together), not by elapsed wall clock.
         XCTAssertEqual(transport.maxConcurrentFetches, 2, "Current Outfit and My Outfits must be fetched concurrently")
-        XCTAssertLessThan(elapsedMs, 75.0, "Concurrent fetch should complete in one simulated round trip (~40 ms), not two (~80 ms)")
     }
 
     func testWearOutfitFolderFetchesUnloadedOutfitAndCofConcurrently() async {

@@ -606,24 +606,29 @@ final class InventoryActionsAndBulkTests: XCTestCase {
         XCTAssertEqual(failures.map(\.index), Array(0 ..< targets.count))
     }
 
-    func testBulkMutation24TargetsConcurrentBeatsSequentialLatency() async {
+    func testBulkMutation24TargetsRunConcurrentlyWithinCap() async {
+        // 24 targets span several concurrency waves. Concurrency is proven by the
+        // tracker peak, not elapsed wall clock: the previous elapsed < 0.7 * sequential
+        // assert flaked under CI runner load (Appetize 49616497837, 0.68-0.70s vs 0.588s)
+        // while the bounded-peak proof in testBulkMutationBoundsPeakConcurrency held.
         let targetCount = 24
-        let perTargetDelayNs: UInt64 = 35_000_000 // 35 ms -> 840 ms sequential, ~210 ms at 4x concurrency
+        let perTargetDelayNs: UInt64 = 35_000_000
         let targets = makeMockTargets(count: targetCount)
+        let tracker = ConcurrencyTracker()
 
-        let start = Date()
-        let failures = await InventoryBulkMutationLogic.run(targets: targets) { _ in
+        let failures = await InventoryBulkMutationLogic.run(targets: targets) { target in
+            await tracker.begin()
             try? await Task.sleep(nanoseconds: perTargetDelayNs)
+            await tracker.end(id: target.id)
             return nil
         }
-        let elapsed = Date().timeIntervalSince(start)
 
-        let sequentialDuration = Double(targetCount) * (Double(perTargetDelayNs) / 1_000_000_000.0)
+        let peak = await tracker.peak
+        let completed = await tracker.completedIds
         XCTAssertTrue(failures.isEmpty)
-        XCTAssertLessThan(
-            elapsed,
-            sequentialDuration * 0.7,
-            "Expected concurrent bulk mutation (\(elapsed)s) to finish well under sequential latency (\(sequentialDuration)s)"
-        )
+        XCTAssertEqual(completed.count, targetCount)
+        XCTAssertEqual(Set(completed), Set(targets.map(\.id)))
+        XCTAssertGreaterThanOrEqual(peak, 2, "24-target bulk mutation must overlap, not run serially")
+        XCTAssertLessThanOrEqual(peak, InventoryBulkMutationLogic.maxConcurrentMutations)
     }
 }
