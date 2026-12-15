@@ -267,44 +267,12 @@ jobs:
             exit 1
           fi
 
-      - name: Cache Filament 1.81.0 iOS XCFrameworks
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: Linkpoint-Apple/Linkpoint/Frameworks/Filament
-          key: ${{ runner.os }}-filament-ios-1.81.0-faf99a72eb07
-
-      - name: Fetch Filament 1.81.0 iOS XCFrameworks
-        working-directory: Linkpoint-Apple
-        run: sh scripts/fetch-filament-ios-xcframeworks.sh
-
       - name: Build linkpoint_base XCFramework (simulator arm64)
         working-directory: Linkpoint-Apple
         env:
           LINKPOINT_BASE_REF: ${{ steps.pin.outputs.sha }}
         # `sh` (not ./) — files landed via the GitHub API can lose their +x bit.
         run: sh scripts/build-linkpoint-base-xcframework.sh ../linkpoint-base
-
-      - name: Cache Filament 1.81.0 iOS XCFrameworks
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            Linkpoint-Apple/Linkpoint/Frameworks/filament
-            Linkpoint-Apple/Linkpoint/Frameworks/libfilament.xcframework
-            Linkpoint-Apple/Linkpoint/Frameworks/libbackend.xcframework
-            Linkpoint-Apple/Linkpoint/Frameworks/libfilabridge.xcframework
-            Linkpoint-Apple/Linkpoint/Frameworks/libfilaflat.xcframework
-            Linkpoint-Apple/Linkpoint/Frameworks/libutils.xcframework
-            Linkpoint-Apple/Linkpoint/Frameworks/libgeometry.xcframework
-            Linkpoint-Apple/Linkpoint/Frameworks/libibl-lite.xcframework
-            Linkpoint-Apple/Linkpoint/Frameworks/libshaders.xcframework
-            Linkpoint-Apple/Linkpoint/Frameworks/libsmol-v.xcframework
-            Linkpoint-Apple/Linkpoint/Frameworks/libzstd.xcframework
-            Linkpoint-Apple/Linkpoint/Frameworks/libabseil.xcframework
-          key: ${{ runner.os }}-filament-1.81.0-ios-faf99a72eb07
-
-      - name: Fetch Filament 1.81.0 iOS XCFrameworks
-        working-directory: Linkpoint-Apple
-        run: sh scripts/fetch-filament-ios.sh
 
       - name: Dump generated framework header (diagnostics)
         # The Swift shell was written against guessed Kotlin/Native export
@@ -567,16 +535,6 @@ jobs:
         run: |
           xcodebuild -version
           swift --version
-
-      - name: Cache Filament 1.81.0 iOS XCFrameworks
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: Linkpoint-Apple/Linkpoint/Frameworks/Filament
-          key: ${{ runner.os }}-filament-ios-1.81.0-faf99a72eb07
-
-      - name: Fetch Filament 1.81.0 iOS XCFrameworks
-        working-directory: Linkpoint-Apple
-        run: sh scripts/fetch-filament-ios-xcframeworks.sh
 
       - name: Build dual-slice linkpoint_base XCFramework (ios-arm64 + ios-arm64-simulator)
         working-directory: Linkpoint-Apple

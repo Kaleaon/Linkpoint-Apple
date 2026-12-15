@@ -492,4 +492,85 @@ final class FilamentMetalHostIntegrationTests: XCTestCase {
         XCTAssertTrue(fallback.showFallbackBanner)
         XCTAssertTrue(fallback.fallbackReason?.contains("Simulated Metal engine failure") == true)
     }
+
+    func testSceneStoreComputeLodHistogramBucketsAndFilters() {
+        let store = SceneStore()
+        let camera = SIMD3<Float>(0, 0, 0)
+
+        // Close large mesh -> highLod (detail 3)
+        let nearObj = SceneCullObject(
+            localId: 1,
+            fullId: UUID(),
+            isAvatar: false,
+            parentId: nil,
+            attachmentPoint: nil,
+            isHud: false,
+            position: SIMD3<Float>(2, 0, 0),
+            rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
+            scale: SIMD3<Float>(4, 4, 4),
+            sculptKind: .mesh
+        )
+        // Far small prim within drawDistance -> lowest (detail 0)
+        let farObj = SceneCullObject(
+            localId: 2,
+            fullId: UUID(),
+            isAvatar: false,
+            parentId: nil,
+            attachmentPoint: nil,
+            isHud: false,
+            position: SIMD3<Float>(100, 0, 0),
+            rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
+            scale: SIMD3<Float>(0.5, 0.5, 0.5),
+            sculptKind: .prim
+        )
+        // Beyond drawDistance -> culled
+        let culledObj = SceneCullObject(
+            localId: 3,
+            fullId: UUID(),
+            isAvatar: false,
+            parentId: nil,
+            attachmentPoint: nil,
+            isHud: false,
+            position: SIMD3<Float>(250, 0, 0),
+            rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
+            scale: SIMD3<Float>(2, 2, 2),
+            sculptKind: .prim
+        )
+        // Avatar and HUD -> excluded from mesh LOD histogram
+        let avatarObj = SceneCullObject(
+            localId: 4,
+            fullId: UUID(),
+            isAvatar: true,
+            parentId: nil,
+            attachmentPoint: nil,
+            isHud: false,
+            position: SIMD3<Float>(3, 0, 0),
+            rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
+            scale: SIMD3<Float>(0.5, 0.5, 1.8),
+            sculptKind: .prim
+        )
+        let hudObj = SceneCullObject(
+            localId: 5,
+            fullId: UUID(),
+            isAvatar: false,
+            parentId: 4,
+            attachmentPoint: 31,
+            isHud: true,
+            position: SIMD3<Float>(0, 0, 0),
+            rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
+            scale: SIMD3<Float>(0.5, 0.5, 0.5),
+            sculptKind: .prim
+        )
+
+        store.upsertBatch([nearObj, farObj, culledObj, avatarObj, hudObj])
+
+        let counts = store.computeLodHistogram(
+            cameraPosition: camera,
+            drawDistance: 128,
+            lodFactor: 1.0
+        )
+        XCTAssertEqual(counts.highLod, 1)
+        XCTAssertEqual(counts.lowest, 1)
+        XCTAssertEqual(counts.total, 2)
+    }
 }
