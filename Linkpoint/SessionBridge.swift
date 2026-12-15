@@ -464,6 +464,8 @@ final class SessionBridge {
 
     /// Clear all region objects on region change or logout.
     func clearSceneStore() {
+        lastIngestedSceneVersion = -1
+        lastIngestedSceneLocalIds.removeAll()
         renderingSettingsStore.clearSceneStore()
     }
 
@@ -5275,9 +5277,7 @@ final class SessionBridge {
                     self.sitPauseHandoverExecutor.handleNewRegionCircuit(
                         connectionState: self.currentSitPauseConnectionState()
                     )
-                    self.renderingSettingsStore.clearSceneStore()
-                    self.lastIngestedSceneVersion = -1
-                    self.lastIngestedSceneLocalIds.removeAll()
+                    self.clearSceneStore()
                     self.clearTemporaryBlacklist()
                     let action = self.voiceCoordinator.onRegionEntered()
                     if action == .leaveSpatialKeepIntent {
@@ -6344,7 +6344,7 @@ final class SessionBridge {
             let (defaultTextureId, faceAppearances) = resolveFaceAppearances(for: obj, session: session)
 
             // Worn HUD attachments on self avatar go into `wornHuds` + `hudTextureIds`.
-            if !obj.isAvatar && isHudAttachmentPoint(attachmentPoint) && isAttachedToSelf(obj: obj, selfLocalId: selfAvatarLocalId, session: session) {
+            if isHud && isAttachedToSelf(obj: obj, selfLocalId: selfAvatarLocalId, session: session) {
                 let hudLabel: String
                 if let text = hoverText, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     hudLabel = text
@@ -6472,7 +6472,11 @@ final class SessionBridge {
         }
 
         if shouldIngestScene {
-            renderingSettingsStore.ingestSceneObjects(cullObjects)
+            if cullObjects.count == 1, let only = cullObjects.first {
+                renderingSettingsStore.ingestSceneObject(only)
+            } else if !cullObjects.isEmpty {
+                renderingSettingsStore.ingestSceneObjects(cullObjects)
+            }
             let killedIds = lastIngestedSceneLocalIds.subtracting(incomingSceneLocalIds)
             for killedId in killedIds {
                 renderingSettingsStore.removeSceneObject(localId: killedId)

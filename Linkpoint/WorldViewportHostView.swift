@@ -112,7 +112,7 @@ final class WorldViewportHostController: ObservableObject {
         let resolvedStatus: RenderBackendStatus
 
         #if os(iOS)
-            if selection.backend == .metal {
+            if selection.backend == .metal && renderingStore.experimentalFilamentEngineEnabled {
                 do {
                     createdEngine = try FilamentWorldRenderEngine(requireMetal3: true)
                     resolvedStatus = selection.status
@@ -137,7 +137,7 @@ final class WorldViewportHostController: ObservableObject {
                 }
             } else {
                 do {
-                    createdEngine = try MetalWorldRenderEngine(requestedBackend: .metalReduced)
+                    createdEngine = try MetalWorldRenderEngine(requestedBackend: selection.backend)
                     resolvedStatus = selection.status
                 } catch {
                     let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
@@ -1460,6 +1460,47 @@ struct WorldViewportHostView: View {
 
         func updateUIView(_ uiView: UIView, context: Context) {
             box.anchorView = uiView
+        }
+    }
+#elseif canImport(SwiftUI)
+    import SwiftUI
+
+    /// Non-UIKit fallback host for `WorldViewportHostView` so shared SwiftUI
+    /// shells compile cleanly on macOS without referencing retired viewports.
+    struct WorldViewportHostView: View {
+        var onOpenGraphicsSettings: (() -> Void)?
+        var onOpenVoiceControls: (() -> Void)?
+        var onOpenAreaSearch: (() -> Void)?
+        var onZenModeChanged: ((Bool) -> Void)?
+
+        var body: some View {
+            ZStack {
+                Color.black
+                    .ignoresSafeArea()
+                VStack(spacing: 12) {
+                    Image(systemName: "cube.transparent")
+                        .linkpointFont(.largeTitle)
+                        .foregroundStyle(.secondary)
+                    Text("3D Viewport Unavailable")
+                        .linkpointFont(.headline)
+                        .foregroundStyle(.primary)
+                    Text("Metal 3D viewport is currently available on iOS.")
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 24)
+                    if let onOpenGraphicsSettings {
+                        Button("Open Graphics Settings") {
+                            onOpenGraphicsSettings()
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: 48)
+                    }
+                }
+                .padding(.horizontal, 24)
+            }
+            .environment(\.colorScheme, .dark)
+            .accessibilityIdentifier("world_viewport_host")
         }
     }
 #endif

@@ -198,6 +198,80 @@ final class DockedPanelWiringAuditTests: XCTestCase {
         )
     }
 
+    func testViewportsConsolidatedOnWorldViewportHostView() throws {
+        let appSource = try readLinkpointFile("LinkpointApp.swift")
+        let dispatcherSource = try readLinkpointFile("AppContentDispatcher.swift")
+        let bridgeHeader = try readLinkpointFile("FilamentMetalBridge.h")
+
+        XCTAssertTrue(
+            appSource.contains("WorldViewportHostView("),
+            "LinkpointApp.swift must mount WorldViewportHostView"
+        )
+        XCTAssertTrue(
+            dispatcherSource.contains("WorldViewportHostView("),
+            "AppContentDispatcher.swift must mount WorldViewportHostView"
+        )
+        XCTAssertFalse(
+            appSource.contains("WorldViewportView("),
+            "LinkpointApp.swift must not reference retired WorldViewportView"
+        )
+        XCTAssertFalse(
+            appSource.contains("FilamentWorldViewportView("),
+            "LinkpointApp.swift must not reference retired FilamentWorldViewportView"
+        )
+        XCTAssertFalse(
+            dispatcherSource.contains("WorldViewportView("),
+            "AppContentDispatcher.swift must not reference retired WorldViewportView"
+        )
+        XCTAssertTrue(
+            bridgeHeader.contains("@interface LPFilamentMetalBridge"),
+            "FilamentMetalBridge.h must keep LPFilamentMetalBridge"
+        )
+        XCTAssertFalse(
+            bridgeHeader.contains("@interface FilamentMetalBridge"),
+            "FilamentMetalBridge.h must not declare retired FilamentMetalBridge"
+        )
+        XCTAssertFalse(
+            bridgeHeader.contains("@interface LPFilamentMetalHostBridge"),
+            "FilamentMetalBridge.h must not declare retired LPFilamentMetalHostBridge"
+        )
+
+        let fm = FileManager.default
+        let root = repoRoot()
+        let retiredFiles = [
+            "WorldViewportView.swift",
+            "FilamentMetalRenderEngine.swift",
+            "FilamentMetalView.swift",
+        ]
+        let pbxproj = try String(
+            contentsOf: root.appendingPathComponent("Linkpoint/Linkpoint.xcodeproj/project.pbxproj"),
+            encoding: .utf8
+        )
+        for file in retiredFiles {
+            XCTAssertFalse(
+                fm.fileExists(atPath: root.appendingPathComponent("Linkpoint/\(file)").path),
+                "Retired viewport file \(file) must be removed"
+            )
+            XCTAssertFalse(
+                pbxproj.contains(file),
+                "project.pbxproj must not reference retired \(file)"
+            )
+        }
+
+        let appetizeWorkflow = try String(
+            contentsOf: root.appendingPathComponent(".github/workflows/appetize.yml"),
+            encoding: .utf8
+        )
+        XCTAssertFalse(
+            appetizeWorkflow.contains("fetch-filament-ios-xcframeworks.sh"),
+            "appetize.yml must not call redundant fetch-filament-ios-xcframeworks.sh"
+        )
+        XCTAssertFalse(
+            appetizeWorkflow.contains("fetch-filament-ios.sh"),
+            "appetize.yml must not call redundant fetch-filament-ios.sh"
+        )
+    }
+
     func testWorldToolsAndModerationPanelsMountDedicatedViews() throws {
         let appSource = try readLinkpointFile("LinkpointApp.swift")
         XCTAssertTrue(

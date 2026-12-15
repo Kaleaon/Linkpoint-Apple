@@ -1833,7 +1833,7 @@ struct SessionShellHost: View {
     /// tears down the old engine and mounts the new one cleanly.
     @ViewBuilder
     private var worldTabView: some View {
-        // Live Filament 1.81 on Metal 3D viewport, keyed by `renderingSettingsStore.renderBackend`
+        // Shared 3D world viewport host keyed by `renderingSettingsStore.renderBackend`
         // so switching between `.metal` and `.metalReduced` tears down the old
         // engine and remounts the new tier cleanly.
         WorldViewportHostView(
