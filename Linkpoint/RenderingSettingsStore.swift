@@ -239,7 +239,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     /// Provider reading the single authoritative `AutoPilotState` owned by
     /// `NavigationCoordinator`.
     @ObservationIgnored var autoPilotStateProvider: (() -> AutoPilotState)?
-    var movementWireState: MovementWireState = .ready
+    var movementWireState: MovementWireState = .pendingBaseGapB346_1
     private(set) var lastDispatchedMovement: MovementControlState?
     var movementControlStyle: MovementControlStyle = MovementPreferences.controlStyle()
     private(set) var movementJoystickResetEpoch: Int = 0
