@@ -192,6 +192,7 @@ struct GroupMembership: Identifiable, Equatable {
     let id: UUID
     let name: String
     let acceptNotices: Bool
+    /// `AgentGroupDataUpdate` / `GroupInfo` group power bitmask (`ParcelGroupPowers`).
     let powers: UInt64
 
     init(

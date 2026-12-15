@@ -1,13 +1,14 @@
-// Linkpoint for iOS — AVFAudio session coordinator for WebRTC voice.
+// Linkpoint for iOS — AVFAudio session coordinator for WebRTC voice and
+// parcel audio streams, bound to `AudioFocusArbiter` (`AudioFocusPolicy.swift`).
 //
 // Concrete implementation of `VoiceAdapterAudioSession`
 // (`WebRtcVoiceAdapter.swift:L264-L275`): saves the active
 // `AVAudioSession` category/mode/options before switching to
-// `.playAndRecord` + `.voiceChat`, and restores them idempotently on
-// teardown. Never prompts for microphone permission inside the voice
-// engine — permission requests belong to the UI/bridge layer, while
-// this coordinator exposes a read-only `hasMicrophonePermission()`
-// check for listen-only fallback (`WebRtcAdapterContract.listenOnlyWithoutMicrophone`).
+// `.playAndRecord` + `.voiceChat` (voice) or `.playback` + `.default` (parcel
+// media), ducks parcel streams to `0.2` while voice is active, pauses on audio
+// interruption or headset removal (`.oldDeviceUnavailable`), supports explicit
+// user recovery, and restores/deactivates idempotently when neither voice nor
+// parcel media is active.
 //
 // Excluded from `LinkpointCore` in `Package.swift` so `swift test`
 // stays platform-independent.
@@ -27,6 +28,8 @@ import Foundation
             let mode: AVAudioSession.Mode
             let options: AVAudioSession.CategoryOptions
         }
+
+        private static let voiceFocusOwner = "webrtc-voice"
 
         private let lock = NSLock()
         private let focusCore = AudioFocusCoordinatorCore()
@@ -68,6 +71,9 @@ import Foundation
         /// or resumes (`false`) microphone capture due to focus contention.
         var onMicrophoneSuspensionChanged: (@MainActor (Bool) -> Void)?
 
+        /// Alias callback invoked alongside `onMicrophoneSuspensionChanged`.
+        var onMicrophoneFocusSuspendedChanged: (@MainActor (Bool) -> Void)?
+
         var mediaAudioState: MediaAudioState {
             focusCore.mediaState
         }
@@ -86,6 +92,7 @@ import Foundation
             focusCore.onMicrophoneSuspensionChanged = { [weak self] suspended in
                 Task { @MainActor [weak self] in
                     self?.onMicrophoneSuspensionChanged?(suspended)
+                    self?.onMicrophoneFocusSuspendedChanged?(suspended)
                     self?.onFocusSuspensionChanged?(suspended)
                 }
             }
@@ -110,6 +117,11 @@ import Foundation
         func requestParcelAudioRecovery() {
             ensureSessionSavedAndObserversInstalled()
             focusCore.explicitRecovery()
+        }
+
+        /// Alias for `requestParcelAudioRecovery()`.
+        func requestExplicitAudioFocusRecovery() {
+            requestParcelAudioRecovery()
         }
 
         /// Releases both voice and parcel media focus, restoring saved session
@@ -389,7 +401,8 @@ import Foundation
             ) { [weak self] notification in
                 guard let self else { return }
                 guard let rawType = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
-                      let type = AVAudioSession.InterruptionType(rawValue: rawType) else {
+                      let type = AVAudioSession.InterruptionType(rawValue: rawType)
+                else {
                     return
                 }
                 if type == .began {
@@ -421,7 +434,8 @@ import Foundation
             ) { [weak self] notification in
                 guard let self else { return }
                 guard let rawReason = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
-                      let reason = AVAudioSession.RouteChangeReason(rawValue: rawReason) else {
+                      let reason = AVAudioSession.RouteChangeReason(rawValue: rawReason)
+                else {
                     return
                 }
                 switch reason {
@@ -451,8 +465,9 @@ import Foundation
         }
     }
 #else
-    /// macOS / non-AVAudioSession voice audio coordinator backed by `AVAudioEngine`
-    /// (CoreAudio host) and `AVCaptureDevice` microphone authorization checks.
+    /// macOS / non-AVAudioSession voice and parcel-media audio coordinator backed
+    /// by `AudioFocusArbiter`, `AVAudioEngine` (CoreAudio host), and
+    /// `AVCaptureDevice` microphone authorization checks.
     final class AvAudioSessionCoordinator: VoiceAdapterAudioSession, AudioSessionFocusBackend {
         enum RouteChangeReason: UInt {
             case unknown = 0
@@ -492,6 +507,9 @@ import Foundation
         /// Called on the main actor when `AudioFocusArbiter` updates mic suspension.
         var onMicrophoneSuspensionChanged: (@MainActor (Bool) -> Void)?
 
+        /// Alias callback invoked alongside `onMicrophoneSuspensionChanged`.
+        var onMicrophoneFocusSuspendedChanged: (@MainActor (Bool) -> Void)?
+
         var mediaAudioState: MediaAudioState {
             focusCore.mediaState
         }
@@ -510,6 +528,7 @@ import Foundation
             focusCore.onMicrophoneSuspensionChanged = { [weak self] suspended in
                 Task { @MainActor [weak self] in
                     self?.onMicrophoneSuspensionChanged?(suspended)
+                    self?.onMicrophoneFocusSuspendedChanged?(suspended)
                     self?.onFocusSuspensionChanged?(suspended)
                 }
             }
@@ -525,6 +544,10 @@ import Foundation
 
         func requestParcelAudioRecovery() {
             focusCore.explicitRecovery()
+        }
+
+        func requestExplicitAudioFocusRecovery() {
+            requestParcelAudioRecovery()
         }
 
         func releaseAllAudioFocus() {

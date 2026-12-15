@@ -1,8 +1,8 @@
-// ParcelInfoView.swift — Live parcel details and administration view
-// (`MoreScreen.parcel` and docked `parcel` panel) displaying live
-// `session.parcel` metadata, native `AVPlayer` parcel audio controls,
-// explicit `SFSafariViewController` handoff for validated `mediaUrl`,
-// and per-action `ParcelAdminGatingPolicy` administration.
+// ParcelInfoView.swift — Live parcel details, native `AVPlayer` parcel audio
+// controls, explicit `SFSafariViewController` handoff for validated `mediaUrl`,
+// and per-action `ParcelAdminGatingPolicy` administration (`MoreScreen.parcel`
+// and docked `parcel` panel) backed by `ParcelSaveSyncWait` and
+// `ParcelAudioPlayerController`.
 
 #if canImport(SafariServices) && canImport(UIKit)
     import SafariServices
@@ -48,13 +48,21 @@ struct ParcelInfoView: View {
         teleportStore.parcelCapabilities
     }
 
+    private var effectiveEstateOwnerId: UUID? {
+        teleportStore.estateOwnerId ?? teleportStore.currentRegionEstateOwnerId
+    }
+
+    private var effectiveIsGodlike: Bool {
+        teleportStore.isGodlike || teleportStore.isCurrentSessionGodlike
+    }
+
     private var authority: ParcelAdminAuthority {
         ParcelAdminGatingPolicy.authority(
             parcel: parcel?.adminParcel,
             selfId: lifecycleStore.selfId,
             groups: adminGroups,
-            estateOwnerId: teleportStore.estateOwnerId,
-            isGodlike: teleportStore.isGodlike
+            estateOwnerId: effectiveEstateOwnerId,
+            isGodlike: effectiveIsGodlike
         )
     }
 
@@ -64,8 +72,8 @@ struct ParcelInfoView: View {
             parcel: parcel?.adminParcel,
             selfId: lifecycleStore.selfId,
             groups: adminGroups,
-            estateOwnerId: teleportStore.estateOwnerId,
-            isGodlike: teleportStore.isGodlike
+            estateOwnerId: effectiveEstateOwnerId,
+            isGodlike: effectiveIsGodlike
         )
     }
 
@@ -370,12 +378,13 @@ struct ParcelInfoView: View {
                     adminGroups: adminGroups
                 )
             }
-            .alert(
+            .confirmationDialog(
                 returnConfirmSpec(for: pendingReturnKind)?.title ?? "Return Parcel Objects?",
                 isPresented: Binding(
                     get: { pendingReturnKind != nil },
                     set: { if !$0 { pendingReturnKind = nil } }
                 ),
+                titleVisibility: .visible,
                 presenting: pendingReturnKind
             ) { kind in
                 Button(returnConfirmSpec(for: kind)?.confirmLabel ?? "Return", role: .destructive) {
@@ -468,6 +477,17 @@ struct ParcelInfoView: View {
                 }
                 .buttonStyle(.bordered)
                 .accessibilityIdentifier("parcel_audio_mute_button")
+            }
+
+            if parcelAudioPlayer.suspensionReason != .none, parcelAudioPlayer.validatedStreamUrl != nil {
+                Button {
+                    parcelAudioPlayer.play()
+                } label: {
+                    Label("Resume Audio", systemImage: "arrow.clockwise.circle.fill")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("parcel_audio_recover_button")
             }
         }
         .padding(.vertical, 4)

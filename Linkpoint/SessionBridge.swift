@@ -560,6 +560,7 @@ final class SessionBridge {
     // MARK: - Init & Store Wiring
 
     private let directoryGateway: any DirectorySearchGateway
+    private let parcelAdminGateway: any ParcelAdminGateway
     private let gatewayAnchor: SessionGatewayAnchor
 
     private final class SessionGatewayAnchor {
@@ -576,6 +577,7 @@ final class SessionBridge {
         motionGateway: (any MotionInterpolationGateway)? = nil,
         streamingGateway: (any AssetStreamingGateway)? = nil,
         directoryGateway: (any DirectorySearchGateway)? = nil,
+        parcelAdminGateway: (any ParcelAdminGateway)? = nil,
         residentProfileGateway: (any ResidentProfileGateway)? = nil
     ) {
         installDiagnosticsCrashHandlers()
@@ -602,17 +604,12 @@ final class SessionBridge {
                 hasSessionProvider: { anchor.bridge?.session != nil }
             )
         let resolvedDirectory: any DirectorySearchGateway = directoryGateway
-            ?? LiveDirectorySearchGateway(
-                hasSessionProvider: { anchor.bridge?.session != nil },
-                searchHandler: { tab, query, completion in
-                    anchor.bridge?.performLiveDirectorySearch(tab: tab, query: query, completion: completion)
-                },
-                joinGroupHandler: { groupId, completion in
-                    anchor.bridge?.performLiveJoinGroup(groupId: groupId, completion: completion)
-                },
-                activateGroupTagHandler: { groupId, completion in
-                    anchor.bridge?.performLiveActivateGroupTag(groupId: groupId, completion: completion)
-                }
+            ?? LinkpointBaseDirectorySearchGateway(
+                sessionProvider: { anchor.bridge?.session }
+            )
+        let resolvedParcelAdmin: any ParcelAdminGateway = parcelAdminGateway
+            ?? LinkpointBaseParcelAdminGateway(
+                sessionProvider: { anchor.bridge?.session }
             )
         let resolvedProfile: any ResidentProfileGateway = residentProfileGateway
             ?? LiveAgentProfileGateway(
@@ -626,6 +623,7 @@ final class SessionBridge {
             )
 
         self.directoryGateway = resolvedDirectory
+        self.parcelAdminGateway = resolvedParcelAdmin
         self.lifecycleStore = lifecycle
         self.teleportStore = teleport
         self.voiceStore = VoiceStore(recordingConsentGateway: resolvedRecordingConsent)
@@ -904,6 +902,30 @@ final class SessionBridge {
                 }
             }
         }
+        teleportStore.saveParcelPropertiesHandler = { [weak self] request, authority in
+            guard let self else { return .failed("Session unavailable.") }
+            return self.parcelAdminGateway.updateParcelProperties(
+                request,
+                authority: authority,
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.updateParcelAccessListHandler = { [weak self] request, authority in
+            guard let self else { return .failed("Session unavailable.") }
+            return self.parcelAdminGateway.updateParcelAccessList(
+                request,
+                authority: authority,
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.returnParcelObjectsHandler = { [weak self] request, authority in
+            guard let self else { return .failed("Session unavailable.") }
+            return self.parcelAdminGateway.returnParcelObjects(
+                request,
+                authority: authority,
+                hasSession: self.session != nil
+            )
+        }
         renderingSettingsStore.onVerifiedHeadingYaw = { [weak self] bodyYaw in
             self?.teleportStore.noteVerifiedHeadingYaw(bodyYaw)
         }
@@ -1018,6 +1040,18 @@ final class SessionBridge {
         voiceStore.onApplySoundAudioSettings = { [weak self] settings in
             self?.voiceEngine?.applySoundAudioSettings(settings)
             self?.parcelAudioPlayer.applySoundAudioSettings(settings)
+        }
+        voiceStore.onPlayParcelAudio = { [weak self] in
+            self?.parcelAudioPlayer.play()
+        }
+        voiceStore.onPauseParcelAudio = { [weak self] in
+            self?.parcelAudioPlayer.pause()
+        }
+        voiceStore.onRecoverParcelAudio = { [weak self] in
+            self?.parcelAudioPlayer.play()
+        }
+        voiceStore.onStopParcelAudio = { [weak self] in
+            self?.parcelAudioPlayer.stopAndResetForLogout()
         }
         voiceStore.onReconnectVoice = { [weak self] in
             self?.scheduleIceRestart(trigger: .touchReconnectVoice)
@@ -2624,6 +2658,7 @@ final class SessionBridge {
         cancelIceRestartTasks()
         applyVoiceIntentTeardown(.explicitLogout)
         voiceCallKitCoordinator.clearForLogoutOrDisconnect()
+        audioSessionCoordinator.releaseAllAudioFocus()
         clearCoreCaches()
         session?.voice.engine = nil
         voiceEngine?.releaseFactory()
@@ -3731,6 +3766,7 @@ final class SessionBridge {
             currentScenePhase = .background
             voiceStore.applyVoiceScenePhase(.background)
             bridgeLifecycleCoordinator.recordBackground()
+            teleportStore.cancelParcelSaveWaitForBackground()
             // Always pause the 10 Hz spatial pose tick and release push-to-talk
             // when backgrounded. During an active spatial or group voice call,
             // keep WebRTC peers, CallKit, and AVAudioSession alive so voice
@@ -5013,6 +5049,14 @@ final class SessionBridge {
             }
             let mapped = region.map { Self.mapRegionInput($0) }
             teleportStore?.applyRegionInfo(mapped)
+            let estateOwnerId = region?.simOwner.flatMap { UUID(uuidString: "\($0)") }
+            let isEstateManager = region?.isEstateManager ?? false
+            let isGodlike = session.moderationContext()?.isGodlike ?? false
+            teleportStore?.applyRegionAuthority(
+                estateOwnerId: estateOwnerId,
+                isEstateManager: isEstateManager,
+                isGodlike: isGodlike
+            )
         }
 
         FlowBridge.collectStateFlow(
@@ -5025,7 +5069,8 @@ final class SessionBridge {
                 teleportStore?.applyParcelInfo(nil)
                 return
             }
-            teleportStore?.applyParcelInfo(Self.mapParcelSnapshot(parcel))
+            let snapshot = Self.mapParcelSnapshot(parcel)
+            teleportStore?.applyParcelInfo(snapshot)
             let localId = Int(parcel.localId)
             guard VoiceParityPolicy.parcelPropertiesTriggersVoiceRefresh(localId: localId) else {
                 return
@@ -5125,7 +5170,8 @@ final class SessionBridge {
             let groupList: [linkpoint_base.GroupInfo] = groups ?? []
             let rows = groupList.compactMap { info -> GroupMembership? in
                 guard let id = UUID(uuidString: "\(info.id)") else { return nil }
-                let powers = Self.dynamicUInt64Property(info as NSObject, keys: ["powers", "groupPowers"]) ?? 0
+                let powers = Self.dynamicUInt64Property(info as NSObject, keys: ["powers", "groupPowers"])
+                    ?? UInt64(bitPattern: info.powers)
                 return GroupMembership(
                     id: id,
                     name: info.name,
@@ -5661,7 +5707,7 @@ final class SessionBridge {
             ownerId: uuidProperty(["ownerId", "ownerID"]),
             groupId: uuidProperty(["groupId", "groupID"]),
             isGroupOwned: boolProperty(["isGroupOwned", "groupOwned"]),
-            area: intProperty(["area"]),
+            area: intProperty(["areaSqm", "area"]),
             flags: intProperty(["flags", "parcelFlags"]),
             musicUrl: stringProperty(["musicUrl", "musicURL"]),
             mediaUrl: stringProperty(["mediaUrl", "mediaURL"]),
