@@ -68,6 +68,8 @@ final class SocialChatStore {
     private(set) var notifications: [NotificationRecord] = []
     private(set) var notificationDoNotDisturb: Bool = false
     var showingNotificationDrawer: Bool = false
+    private(set) var pendingSettingsScrollTarget = NotificationsConnectionSettingsPolicy.ScrollTargetRequest(key: nil)
+    private(set) var openSettingsRequestCount: Int = 0
     var pendingWebLinkModal: NotificationRecord?
     private(set) var pendingScriptPermissions: [ScriptPermissionPrompt] = []
     private(set) var groupUnreadCounts: [UUID: Int] = [:]
@@ -1022,6 +1024,31 @@ final class SocialChatStore {
 
     func applyEndpointSecurityPolicy(_ policy: EndpointSecurityPolicy) {
         endpointSecurityPolicy = policy
+    }
+
+    /// Executes the ordered Cycle 545 notification drawer gear shortcut
+    /// effects (`NotificationsConnectionSettingsPolicy.drawerGearEffects()`):
+    /// close the drawer, arm the one-shot scroll target for
+    /// `settings_notifications_panel`, and request opening Settings.
+    func handleNotificationDrawerSettingsShortcut() {
+        for effect in NotificationsConnectionSettingsPolicy.drawerGearEffects() {
+            switch effect {
+            case .closeDrawer:
+                showingNotificationDrawer = false
+            case .armScrollTarget:
+                pendingSettingsScrollTarget = NotificationsConnectionSettingsPolicy.ScrollTargetRequest(
+                    key: SettingsPanelKey.notifications.rawValue
+                )
+            case .requestSettings:
+                openSettingsRequestCount &+= 1
+            case .switchToMoreDestination:
+                break
+            }
+        }
+    }
+
+    func consumePendingSettingsScrollTarget() -> SettingsPanelKey? {
+        pendingSettingsScrollTarget.consume()
     }
 
     func applyMutedResidents(_ entries: [MutedResidentEntry], loaded: Bool = true) {
