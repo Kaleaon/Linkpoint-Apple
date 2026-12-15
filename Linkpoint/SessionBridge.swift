@@ -5833,7 +5833,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
 
                 var corePicks: [linkpoint_base.ProfilePick] = stored?.picks ?? []
                 if corePicks.isEmpty {
-                    corePicks = (try? await session.requestPicks(avatarId: coreId)) ?? []
+                    corePicks = await (try? session.requestPicks(avatarId: coreId)) ?? []
                 }
 
                 var picks: [ResidentProfilePick] = []

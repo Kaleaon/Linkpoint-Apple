@@ -412,8 +412,6 @@ public enum PeopleListHelper {
 /// Load state for grid-fetched profile details (bio, born-on, photos, picks, groups).
 /// Never fabricates grid data when disconnected or when a region lacks profile data.
 public enum ResidentProfileLoadState: Equatable, Sendable {
-    /// Grid profile fetch is currently in flight.
-    case loading
     /// Local facts (name, friend/online, nearby distance) are shown;
     /// simulator-fetched bio/picks await the `linkpoint-base` profile verb.
     case pendingBaseVerb
