@@ -680,8 +680,8 @@
 		A1B2C3D4E5F60254 /* AnimSlerp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60253 /* AnimSlerp.swift */; };
 		A1B2C3D4E5F67005 /* VoiceSessionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F67006 /* VoiceSessionCoordinator.swift */; };
 		A1B2C3D4E5F67007 /* VoiceEngineIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F67008 /* VoiceEngineIntegrationTests.swift */; };
-		A1B2C3D4E5F603D9 /* WebRTC.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = D113100000000001 /* WebRTC.xcframework */; };
-		D113100000000003 /* WebRTC.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = D113100000000001 /* WebRTC.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		A1B2C3D4E5F603D9 /* WebRTC.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = D113100000000001 /* WebRTC.xcframework */; platformFilters = (ios, macos, ); };
+		D113100000000003 /* WebRTC.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = D113100000000001 /* WebRTC.xcframework */; platformFilters = (ios, macos, ); settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		A1B2C3D4E5F603DD /* AvAudioSessionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000005 /* AvAudioSessionCoordinator.swift */; };
 		C482C4110000000000000001 /* VoiceCallKitCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = C482C4110000000000000002 /* VoiceCallKitCoordinator.swift */; };
 		A1B2C3D4E5F603DF /* IosWebRtcVoiceEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000009 /* IosWebRtcVoiceEngine.swift */; };
@@ -699,8 +699,6 @@
 		D113100000000038 /* LoginValidation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000039 /* LoginValidation.swift */; };
 		D11310000000003A /* LaunchModalCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11310000000003B /* LaunchModalCoordinator.swift */; };
 		A1B2C3D4E5F60424 /* LaunchModalAndLoginValidationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60425 /* LaunchModalAndLoginValidationTests.swift */; };
-		F18100000000000000000020 /* FilamentMetalRenderEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000021 /* FilamentMetalRenderEngine.swift */; };
-		F18100000000000000000022 /* WorldViewportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000023 /* WorldViewportView.swift */; };
 		A1B2C3D4E5F6042A /* WorldRenderEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6042B /* WorldRenderEngineTests.swift */; };
 		A1B2C3D4E5F60446 /* CoreVideo.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60447 /* CoreVideo.framework */; };
 		A1B2C3D4E5F60F00 /* Outfits.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F01 /* Outfits.swift */; };
@@ -729,6 +727,10 @@
 		A1B2C3D4E5F6F218 /* LocalContactsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F219 /* LocalContactsStore.swift */; };
 		A1B2C3D4E5F6F21A /* ParcelInfoModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F21B /* ParcelInfoModel.swift */; };
 		A1B2C3D4E5F6F21C /* ParcelInfoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F21D /* ParcelInfoView.swift */; };
+		A1B2C3D4E5F6F400 /* WorldToolsBridgeModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F401 /* WorldToolsBridgeModels.swift */; };
+		A1B2C3D4E5F6F402 /* MuteListPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F403 /* MuteListPolicy.swift */; };
+		A1B2C3D4E5F6F404 /* MuteAndBlacklistView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F405 /* MuteAndBlacklistView.swift */; };
+		A1B2C3D4E5F6F406 /* WorldToolsAndMuteListTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F407 /* WorldToolsAndMuteListTests.swift */; };
 		A1B2C3D4E5F60F16 /* VoiceMixerAndAudioSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F17 /* VoiceMixerAndAudioSettingsTests.swift */; };
 		A1B2C3D4E5F6F20C /* VoiceSharedComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F20D /* VoiceSharedComponents.swift */; };
 		A1B2C3D4E5F6F900 /* PlatformBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F901 /* PlatformBridge.swift */; };
@@ -737,7 +739,6 @@
 		A1B2C3D4E5F60521 /* SceneStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60520 /* SceneStore.swift */; };
 		A1B2C3D4E5F60523 /* FilamentWorldPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60522 /* FilamentWorldPipeline.swift */; };
 		A1B2C3D4E5F60525 /* IosTextureFetchSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60524 /* IosTextureFetchSource.swift */; };
-		A1B2C3D4E5F60527 /* FilamentMetalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60526 /* FilamentMetalView.swift */; };
 		A1B2C3D4E5F60547 /* FilamentMetalHostIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60546 /* FilamentMetalHostIntegrationTests.swift */; };
 		F18100000000000000000002 /* Filament.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = F18100000000000000000001 /* Filament.xcframework */; platformFilters = (ios, ); };
 		F18100000000000000000005 /* FilamentMetalBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000004 /* FilamentMetalBridge.mm */; platformFilters = (ios, ); };
@@ -747,6 +748,7 @@
 		E35EE37CF40E61B96948B6C9 /* SocialActionsGateway.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F39C50F02A9AC3D149939D7 /* SocialActionsGateway.swift */; };
 		E1E74BD86817478128FEB2EC /* ResidentSocialActionsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9F0C9731FA8319B9FAFE8D6 /* ResidentSocialActionsSection.swift */; };
 		579916CD39E2DC35126B3FDA /* SocialActionsGatewayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB479B1B2A9E3A588EEB7B40 /* SocialActionsGatewayTests.swift */; };
+		D71000000000000000000004 /* MultiplatformBuildConfigTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D71000000000000000000003 /* MultiplatformBuildConfigTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -1426,6 +1428,8 @@
 		A1B2C3D4E5F60180 /* WaterTurbulence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaterTurbulence.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600A4 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		A1B2C3D4E5F60014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		D71000000000000000000001 /* Info-macOS.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info-macOS.plist"; sourceTree = "<group>"; };
+		D71000000000000000000002 /* Info-visionOS.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info-visionOS.plist"; sourceTree = "<group>"; };
 		A1B2C3D4E5F60021 /* Linkpoint.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Linkpoint.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/linkpoint_base.xcframework; sourceTree = "<group>"; };
 		A1B2C3D4E5F60202 /* SlurlAndMinimapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlurlAndMinimapTests.swift; sourceTree = "<group>"; };
@@ -1468,8 +1472,6 @@
 		D113100000000039 /* LoginValidation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginValidation.swift; sourceTree = "<group>"; };
 		D11310000000003B /* LaunchModalCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchModalCoordinator.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60425 /* LaunchModalAndLoginValidationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchModalAndLoginValidationTests.swift; sourceTree = "<group>"; };
-		F18100000000000000000021 /* FilamentMetalRenderEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentMetalRenderEngine.swift; sourceTree = "<group>"; };
-		F18100000000000000000023 /* WorldViewportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldViewportView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6042B /* WorldRenderEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldRenderEngineTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60447 /* CoreVideo.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreVideo.framework; path = System/Library/Frameworks/CoreVideo.framework; sourceTree = SDKROOT; };
 		A1B2C3D4E5F60F01 /* Outfits.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Outfits.swift; sourceTree = "<group>"; };
@@ -1498,6 +1500,10 @@
 		A1B2C3D4E5F6F219 /* LocalContactsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalContactsStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F21B /* ParcelInfoModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelInfoModel.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F21D /* ParcelInfoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelInfoView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F401 /* WorldToolsBridgeModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldToolsBridgeModels.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F403 /* MuteListPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MuteListPolicy.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F405 /* MuteAndBlacklistView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MuteAndBlacklistView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F407 /* WorldToolsAndMuteListTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldToolsAndMuteListTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60F17 /* VoiceMixerAndAudioSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMixerAndAudioSettingsTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F20D /* VoiceSharedComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceSharedComponents.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F901 /* PlatformBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlatformBridge.swift; sourceTree = "<group>"; };
@@ -1506,7 +1512,6 @@
 		A1B2C3D4E5F60520 /* SceneStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60522 /* FilamentWorldPipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentWorldPipeline.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60524 /* IosTextureFetchSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosTextureFetchSource.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F60526 /* FilamentMetalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentMetalView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60546 /* FilamentMetalHostIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentMetalHostIntegrationTests.swift; sourceTree = "<group>"; };
 		F18100000000000000000001 /* Filament.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/Filament.xcframework; sourceTree = "<group>"; };
 		F18100000000000000000003 /* FilamentMetalBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = FilamentMetalBridge.h; sourceTree = "<group>"; };
@@ -1518,6 +1523,7 @@
 		0F39C50F02A9AC3D149939D7 /* SocialActionsGateway.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialActionsGateway.swift; sourceTree = "<group>"; };
 		C9F0C9731FA8319B9FAFE8D6 /* ResidentSocialActionsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResidentSocialActionsSection.swift; sourceTree = "<group>"; };
 		AB479B1B2A9E3A588EEB7B40 /* SocialActionsGatewayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialActionsGatewayTests.swift; sourceTree = "<group>"; };
+		D71000000000000000000003 /* MultiplatformBuildConfigTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MultiplatformBuildConfigTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1985,6 +1991,8 @@
 				A1B2C3D4E5F6D915 /* FriendsScreenView.swift */,
 				A1B2C3D4E5F6D919 /* NotificationCenterViews.swift */,
 				A1B2C3D4E5F60014 /* Info.plist */,
+				D71000000000000000000001 /* Info-macOS.plist */,
+				D71000000000000000000002 /* Info-visionOS.plist */,
 				A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */,
 				D113100000000001 /* WebRTC.xcframework */,
 				F18100000000000000000001 /* Filament.xcframework */,
@@ -2004,16 +2012,16 @@
 				A1B2C3D4E5F6F219 /* LocalContactsStore.swift */,
 				A1B2C3D4E5F6F21B /* ParcelInfoModel.swift */,
 				A1B2C3D4E5F6F21D /* ParcelInfoView.swift */,
+				A1B2C3D4E5F6F401 /* WorldToolsBridgeModels.swift */,
+				A1B2C3D4E5F6F403 /* MuteListPolicy.swift */,
+				A1B2C3D4E5F6F405 /* MuteAndBlacklistView.swift */,
 				A1B2C3D4E5F6F901 /* PlatformBridge.swift */,
-				F18100000000000000000021 /* FilamentMetalRenderEngine.swift */,
-				F18100000000000000000023 /* WorldViewportView.swift */,
 				A1B2C3D4E5F60500 /* Metal.framework */,
 				A1B2C3D4E5F60502 /* QuartzCore.framework */,
 				A1B2C3D4E5F60447 /* CoreVideo.framework */,
 				A1B2C3D4E5F60520 /* SceneStore.swift */,
 				A1B2C3D4E5F60522 /* FilamentWorldPipeline.swift */,
 				A1B2C3D4E5F60524 /* IosTextureFetchSource.swift */,
-				A1B2C3D4E5F60526 /* FilamentMetalView.swift */,
 				F18100000000000000000003 /* FilamentMetalBridge.h */,
 				F18100000000000000000004 /* FilamentMetalBridge.mm */,
 				F18100000000000000000006 /* Linkpoint-Bridging-Header.h */,
@@ -2264,6 +2272,7 @@
 				A1B2C3D4E5F6A108 /* AccessibleTextFieldAuditTests.swift */,
 				A1B2C3D4E5F6A10A /* AccessibleLoadingAuditTests.swift */,
 				A1B2C3D4E5F6F303 /* DockedPanelWiringAuditTests.swift */,
+				A1B2C3D4E5F6F407 /* WorldToolsAndMuteListTests.swift */,
 				D5CA1E000000000000000002 /* DisplayScaleAuditTests.swift */,
 				A1B2C3D4E5F6A104 /* MotionAndShadowSharedControlsPolicyTests.swift */,
 				A1B2C3D4E5F60423 /* AppLocalizationTests.swift */,
@@ -2305,6 +2314,7 @@
 				A1B2C3D4E5F60546 /* FilamentMetalHostIntegrationTests.swift */,
 				F1810000000000000000000B /* FilamentBridgeAndPipelineTests.swift */,
 				AB479B1B2A9E3A588EEB7B40 /* SocialActionsGatewayTests.swift */,
+				D71000000000000000000003 /* MultiplatformBuildConfigTests.swift */,
 			);
 			name = LinkpointTests;
 			path = ../LinkpointTests;
@@ -2844,8 +2854,6 @@
 				D11310000000001B /* LocalChatModel.swift in Sources */,
 				A1B2C3D4E5F6F300 /* DockedPanelHostViews.swift in Sources */,
 				D11310000000002B /* AccountFileStore.swift in Sources */,
-				F18100000000000000000020 /* FilamentMetalRenderEngine.swift in Sources */,
-				F18100000000000000000022 /* WorldViewportView.swift in Sources */,
 				A1B2C3D4E5F60F00 /* Outfits.swift in Sources */,
 				A1B2C3D4E5F60F04 /* ViewerAssetTextureFetchSource.swift in Sources */,
 				A1B2C3D4E5F6D910 /* SocialModels.swift in Sources */,
@@ -2868,11 +2876,13 @@
 				A1B2C3D4E5F6F218 /* LocalContactsStore.swift in Sources */,
 				A1B2C3D4E5F6F21A /* ParcelInfoModel.swift in Sources */,
 				A1B2C3D4E5F6F21C /* ParcelInfoView.swift in Sources */,
+				A1B2C3D4E5F6F400 /* WorldToolsBridgeModels.swift in Sources */,
+				A1B2C3D4E5F6F402 /* MuteListPolicy.swift in Sources */,
+				A1B2C3D4E5F6F404 /* MuteAndBlacklistView.swift in Sources */,
 				A1B2C3D4E5F6F900 /* PlatformBridge.swift in Sources */,
 				A1B2C3D4E5F60521 /* SceneStore.swift in Sources */,
 				A1B2C3D4E5F60523 /* FilamentWorldPipeline.swift in Sources */,
 				A1B2C3D4E5F60525 /* IosTextureFetchSource.swift in Sources */,
-				A1B2C3D4E5F60527 /* FilamentMetalView.swift in Sources */,
 				F18100000000000000000005 /* FilamentMetalBridge.mm in Sources */,
 				F18100000000000000000008 /* FilamentMaterialCatalog.swift in Sources */,
 				F1810000000000000000000A /* FilamentWorldRenderEngine.swift in Sources */,
@@ -3111,6 +3121,7 @@
 				A1B2C3D4E5F6A107 /* AccessibleTextFieldAuditTests.swift in Sources */,
 				A1B2C3D4E5F6A109 /* AccessibleLoadingAuditTests.swift in Sources */,
 				A1B2C3D4E5F6F302 /* DockedPanelWiringAuditTests.swift in Sources */,
+				A1B2C3D4E5F6F406 /* WorldToolsAndMuteListTests.swift in Sources */,
 				D5CA1E000000000000000001 /* DisplayScaleAuditTests.swift in Sources */,
 				A1B2C3D4E5F6A103 /* MotionAndShadowSharedControlsPolicyTests.swift in Sources */,
 				A1B2C3D4E5F60422 /* AppLocalizationTests.swift in Sources */,
@@ -3153,6 +3164,7 @@
 				A1B2C3D4E5F60547 /* FilamentMetalHostIntegrationTests.swift in Sources */,
 				F1810000000000000000000C /* FilamentBridgeAndPipelineTests.swift in Sources */,
 				579916CD39E2DC35126B3FDA /* SocialActionsGatewayTests.swift in Sources */,
+				D71000000000000000000004 /* MultiplatformBuildConfigTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -3198,17 +3210,15 @@
 				"FRAMEWORK_SEARCH_PATHS[sdk=macosx*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/macos-arm64",
-					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/macos-arm64",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/macos-x86_64_arm64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=xros*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64",
-					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=xrsimulator*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64-simulator",
-					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64-simulator",
 				);
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -3223,6 +3233,11 @@
 				BUG_REPORT_ENDPOINT = "";
 				BUG_REPORT_KEY = "";
 				INFOPLIST_FILE = Info.plist;
+				"INFOPLIST_FILE[sdk=iphoneos*]" = Info.plist;
+				"INFOPLIST_FILE[sdk=iphonesimulator*]" = Info.plist;
+				"INFOPLIST_FILE[sdk=macosx*]" = "Info-macOS.plist";
+				"INFOPLIST_FILE[sdk=xros*]" = "Info-visionOS.plist";
+				"INFOPLIST_FILE[sdk=xrsimulator*]" = "Info-visionOS.plist";
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-lc++",
@@ -3296,17 +3311,15 @@
 				"FRAMEWORK_SEARCH_PATHS[sdk=macosx*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/macos-arm64",
-					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/macos-arm64",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/macos-x86_64_arm64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=xros*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64",
-					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=xrsimulator*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64-simulator",
-					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64-simulator",
 				);
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -3321,6 +3334,11 @@
 				BUG_REPORT_ENDPOINT = "";
 				BUG_REPORT_KEY = "";
 				INFOPLIST_FILE = Info.plist;
+				"INFOPLIST_FILE[sdk=iphoneos*]" = Info.plist;
+				"INFOPLIST_FILE[sdk=iphonesimulator*]" = Info.plist;
+				"INFOPLIST_FILE[sdk=macosx*]" = "Info-macOS.plist";
+				"INFOPLIST_FILE[sdk=xros*]" = "Info-visionOS.plist";
+				"INFOPLIST_FILE[sdk=xrsimulator*]" = "Info-visionOS.plist";
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-lc++",
@@ -3491,17 +3509,15 @@
 				"FRAMEWORK_SEARCH_PATHS[sdk=macosx*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/macos-arm64",
-					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/macos-arm64",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/macos-x86_64_arm64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=xros*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64",
-					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=xrsimulator*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64-simulator",
-					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64-simulator",
 				);
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -3553,17 +3569,15 @@
 				"FRAMEWORK_SEARCH_PATHS[sdk=macosx*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/macos-arm64",
-					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/macos-arm64",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/macos-x86_64_arm64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=xros*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64",
-					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=xrsimulator*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64-simulator",
-					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64-simulator",
 				);
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;

@@ -1,0 +1,452 @@
+// MuteAndBlacklistView.swift — Dedicated native SwiftUI view for Slice 3
+// moderation: server-synced Mute List (`MoreScreen.blocked`, docked `mute_list`)
+// and local Asset Blacklist / derender manager (docked `blacklist`).
+// Kept strictly separate from `OmnifilterSettingsView` (message rules).
+
+import SwiftUI
+
+enum MuteAndBlacklistTab: String, CaseIterable {
+    case muted = "Muted (Server)"
+    case blacklist = "Asset Blacklist"
+}
+
+struct MuteAndBlacklistView: View {
+    var initialTab: MuteAndBlacklistTab = .muted
+    var showsDoneButton: Bool = false
+
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var selectedTab: MuteAndBlacklistTab = .muted
+    @State private var searchQuery = ""
+    @State private var muteTypeFilter: MuteEntryType?
+    @State private var blacklistScope: AssetBlacklistScope = .all
+    @State private var showingAddMuteSheet = false
+    @State private var showingAddBlacklistSheet = false
+    @State private var pendingUnmuteEntry: MuteEntry?
+    @State private var showingClearTemporaryConfirm = false
+    @State private var initializedTab = false
+
+    private var filteredMutes: [MuteEntry] {
+        MuteListPolicy.filtered(
+            socialChatStore.muteList,
+            query: searchQuery,
+            typeFilter: muteTypeFilter
+        )
+    }
+
+    private var filteredBlacklist: [(entry: AssetBlacklistEntry, isPermanent: Bool)] {
+        AssetBlacklistPolicy.filter(
+            socialChatStore.assetBlacklistSnapshot,
+            scope: blacklistScope,
+            type: nil,
+            query: searchQuery
+        )
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Picker("Moderation Section", selection: $selectedTab) {
+                        ForEach(MuteAndBlacklistTab.allCases, id: \.self) { tab in
+                            Text(tab.rawValue).tag(tab)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("mute_blacklist_tab_picker")
+
+                    AccessibleLabeledTextField(
+                        "Search",
+                        text: $searchQuery,
+                        prompt: selectedTab == .muted ? "Search muted residents or objects" : "Search derendered assets",
+                        accessibilityIdentifier: "mute_blacklist_search_field"
+                    )
+                    .textInputAutocapitalization(.never)
+                    .disableAutocorrection(true)
+                }
+
+                if selectedTab == .muted {
+                    mutedSection
+                } else {
+                    blacklistSection
+                }
+            }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
+            .navigationTitle(selectedTab == .muted ? "Blocked & Muted" : "Asset Blacklist")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if showsDoneButton {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Done") { dismiss() }
+                            .frame(minHeight: 44)
+                    }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    if selectedTab == .muted {
+                        Button {
+                            showingAddMuteSheet = true
+                        } label: {
+                            Image(systemName: "plus")
+                                .frame(minWidth: 44, minHeight: 44)
+                        }
+                        .disabled(!socialChatStore.muteCapabilities.muteListSync)
+                        .accessibilityLabel("Add muted entry")
+                        .accessibilityIdentifier("mute_list_add_button")
+                    } else {
+                        Button {
+                            showingAddBlacklistSheet = true
+                        } label: {
+                            Image(systemName: "plus")
+                                .frame(minWidth: 44, minHeight: 44)
+                        }
+                        .accessibilityLabel("Add asset to blacklist")
+                        .accessibilityIdentifier("blacklist_add_button")
+                    }
+                }
+            }
+            .onAppear {
+                if !initializedTab {
+                    selectedTab = initialTab
+                    initializedTab = true
+                }
+            }
+            .task {
+                if socialChatStore.muteCapabilities.muteListSync {
+                    await socialChatStore.refreshMuteList()
+                }
+            }
+            .sheet(isPresented: $showingAddMuteSheet) {
+                AddMuteEntrySheetView()
+            }
+            .sheet(isPresented: $showingAddBlacklistSheet) {
+                AddBlacklistEntrySheetView(
+                    regionName: teleportStore.minimapSnapshot?.regionName ?? ""
+                )
+            }
+            .alert(
+                "Unmute Entry?",
+                isPresented: Binding(
+                    get: { pendingUnmuteEntry != nil },
+                    set: { if !$0 { pendingUnmuteEntry = nil } }
+                ),
+                presenting: pendingUnmuteEntry
+            ) { entry in
+                Button("Unmute", role: .destructive) {
+                    Task {
+                        _ = await socialChatStore.removeMuteEntry(entry)
+                    }
+                    pendingUnmuteEntry = nil
+                }
+                Button("Cancel", role: .cancel) {
+                    pendingUnmuteEntry = nil
+                }
+            } message: { entry in
+                Text("Remove \"\(entry.displayName)\" from your server mute list?")
+            }
+            .alert("Clear Temporary Derenders?", isPresented: $showingClearTemporaryConfirm) {
+                Button("Clear Temporary", role: .destructive) {
+                    _ = socialChatStore.clearTemporaryAssetBlacklist()
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Restore all session-temporary derendered objects and avatars?")
+            }
+        }
+        .accessibilityIdentifier("mute_and_blacklist_view")
+    }
+
+    @ViewBuilder
+    private var mutedSection: some View {
+        if !socialChatStore.muteCapabilities.muteListSync {
+            Section {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "info.circle")
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    Text("Server mute-list sync is not available in this build yet. Local Asset Blacklist derendering is active in the Asset Blacklist tab.")
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 4)
+                .accessibilityIdentifier("mute_list_pending_banner")
+            }
+        }
+
+        Section {
+            HStack {
+                Menu {
+                    Button("All Types") { muteTypeFilter = nil }
+                    ForEach(MuteEntryType.allCases, id: \.self) { type in
+                        Button(type.label) { muteTypeFilter = type }
+                    }
+                } label: {
+                    Label(muteTypeFilter?.label ?? "All Types", systemImage: "line.3.horizontal.decrease.circle")
+                        .frame(minHeight: 44)
+                }
+                Spacer()
+                Button("Refresh") {
+                    Task {
+                        await socialChatStore.refreshMuteList()
+                    }
+                }
+                .buttonStyle(.bordered)
+                .frame(minHeight: 44)
+                .disabled(socialChatStore.muteListLoading || !socialChatStore.muteCapabilities.muteListSync)
+            }
+        } header: {
+            Text("Server Mute List (\(filteredMutes.count))")
+                .accessibilityAddTraits(.isHeader)
+        }
+
+        Section {
+            if socialChatStore.muteListLoading {
+                AccessibleLoadingRow("Syncing mute list from simulator…", font: .subheadline)
+            } else if filteredMutes.isEmpty {
+                Text(socialChatStore.muteList.isEmpty
+                    ? "No muted residents or objects."
+                    : "No muted entries match your filter.")
+                    .linkpointFont(.subheadline)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(filteredMutes) { entry in
+                    HStack(spacing: 12) {
+                        Image(systemName: entry.type.sfSymbol)
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(entry.displayName)
+                                .linkpointFont(.body)
+                            Text(entry.type.label)
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Unmute", role: .destructive) {
+                            pendingUnmuteEntry = entry
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: 44)
+                        .disabled(!socialChatStore.muteCapabilities.muteListSync)
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+        }
+
+        if let status = socialChatStore.muteListStatusMessage {
+            Section {
+                Text(status)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .linkpointPoliteStatus(status)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var blacklistSection: some View {
+        Section {
+            Picker("Scope", selection: $blacklistScope) {
+                Text("All").tag(AssetBlacklistScope.all)
+                Text("Session").tag(AssetBlacklistScope.temporary)
+                Text("Permanent").tag(AssetBlacklistScope.permanent)
+            }
+            .pickerStyle(.segmented)
+            .frame(minHeight: 44)
+
+            if !socialChatStore.assetBlacklistSnapshot.temporaryEntries.isEmpty {
+                Button(role: .destructive) {
+                    showingClearTemporaryConfirm = true
+                } label: {
+                    Label("Clear Session Derenders", systemImage: "arrow.counterclockwise")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .accessibilityIdentifier("blacklist_clear_temporary_button")
+            }
+        } header: {
+            Text("Local Asset Blacklist (\(filteredBlacklist.count))")
+                .accessibilityAddTraits(.isHeader)
+        } footer: {
+            Text("Session derenders clear automatically on logout or region change. Permanent entries persist per account and grid.")
+                .linkpointFont(.footnote)
+        }
+
+        Section {
+            if filteredBlacklist.isEmpty {
+                Text(socialChatStore.assetBlacklistSnapshot.isEmpty
+                    ? "No locally derendered objects, avatars, textures, or sounds."
+                    : "No blacklisted assets match your filter.")
+                    .linkpointFont(.subheadline)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(filteredBlacklist, id: \.entry.id) { row in
+                    let entry = row.entry
+                    let isPerm = row.isPermanent
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(entry.name.isEmpty ? entry.id.uuidString : entry.name)
+                                .linkpointFont(.body)
+                            Text("\(entry.type.label) · \(isPerm ? "Permanent" : "Session")")
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Restore") {
+                            _ = socialChatStore.removeAssetBlacklistEntry(id: entry.id)
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: 44)
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+        }
+    }
+}
+
+private struct AddMuteEntrySheetView: View {
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var name = ""
+    @State private var uuidText = ""
+    @State private var type: MuteEntryType = .resident
+    @State private var submitting = false
+
+    private var resolvedUUID: UUID {
+        UUID(uuidString: uuidText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? MuteListPolicy.zeroUUID
+    }
+
+    private var canSubmit: Bool {
+        !submitting && MuteListPolicy.isValidEntry(id: resolvedUUID, name: name, type: type)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Type", selection: $type) {
+                        ForEach(MuteEntryType.allCases, id: \.self) { entryType in
+                            Text(entryType.label).tag(entryType)
+                        }
+                    }
+                    .frame(minHeight: 44)
+
+                    AccessibleLabeledTextField("Name", text: $name)
+
+                    if type != .byName {
+                        AccessibleLabeledTextField(
+                            "UUID",
+                            text: $uuidText,
+                            prompt: "UUID (optional for name-only)"
+                        )
+                        .textInputAutocapitalization(.never)
+                        .disableAutocorrection(true)
+                    }
+                } header: {
+                    Text("Mute Entry")
+                        .accessibilityAddTraits(.isHeader)
+                }
+            }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
+            .navigationTitle("Add to Mute List")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                        .frame(minHeight: 44)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Mute") {
+                        submitting = true
+                        Task {
+                            let ok = await socialChatStore.addMuteEntry(
+                                id: resolvedUUID,
+                                name: name,
+                                type: type
+                            )
+                            submitting = false
+                            if ok { dismiss() }
+                        }
+                    }
+                    .disabled(!canSubmit)
+                    .frame(minHeight: 44)
+                }
+            }
+        }
+    }
+}
+
+private struct AddBlacklistEntrySheetView: View {
+    let regionName: String
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var uuidText = ""
+    @State private var name = ""
+    @State private var type: AssetBlacklistType = .object
+    @State private var permanent = false
+
+    private var parsedUUID: UUID? {
+        UUID(uuidString: uuidText.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    AccessibleLabeledTextField("Asset or Object UUID", text: $uuidText)
+                        .textInputAutocapitalization(.never)
+                        .disableAutocorrection(true)
+                    AccessibleLabeledTextField("Label", text: $name, prompt: "Label (optional)")
+                    Picker("Asset Type", selection: $type) {
+                        ForEach(AssetBlacklistType.allCases, id: \.self) { assetType in
+                            Text(assetType.label).tag(assetType)
+                        }
+                    }
+                    .frame(minHeight: 44)
+                    AccessibleSwitchRow(
+                        title: "Persist Permanently",
+                        isOn: $permanent,
+                        accessibilityIdentifier: "blacklist_add_permanent_toggle"
+                    )
+                } header: {
+                    Text("Derender Entry")
+                        .accessibilityAddTraits(.isHeader)
+                }
+            }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
+            .navigationTitle("Add to Asset Blacklist")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                        .frame(minHeight: 44)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Derender") {
+                        guard let uuid = parsedUUID else { return }
+                        let entry = AssetBlacklistEntry(
+                            id: uuid,
+                            name: name,
+                            type: type,
+                            regionName: regionName,
+                            timestampMs: Int64(Date().timeIntervalSince1970 * 1000)
+                        )
+                        if socialChatStore.addAssetBlacklistEntry(entry, permanent: permanent) {
+                            dismiss()
+                        }
+                    }
+                    .disabled(parsedUUID == nil)
+                    .frame(minHeight: 44)
+                }
+            }
+        }
+    }
+}

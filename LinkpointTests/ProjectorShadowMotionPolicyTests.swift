@@ -174,7 +174,7 @@ final class ProjectorShadowMotionPolicyTests: XCTestCase {
 
     func testStillSceneWaitsForStaleCeiling() {
         var tracker = primedTracker()
-        for _ in 0..<29 {
+        for _ in 0 ..< 29 {
             XCTAssertFalse(redraw(tracker))
             tracker.recordFrame(
                 projectorActive: true, redrew: false,
@@ -192,7 +192,7 @@ final class ProjectorShadowMotionPolicyTests: XCTestCase {
         var tracker = primedTracker()
         tracker.markUnenumeratedSceneMotion()
         XCTAssertFalse(redraw(tracker))
-        for _ in 0..<3 {
+        for _ in 0 ..< 3 {
             tracker.recordFrame(
                 projectorActive: true, redrew: false,
                 currentPose: pose()
@@ -212,7 +212,7 @@ final class ProjectorShadowMotionPolicyTests: XCTestCase {
             kind: .avatar, transformChanged: true,
             previousInFrustum: true, currentInFrustum: true
         )
-        for _ in 0..<3 {
+        for _ in 0 ..< 3 {
             tracker.recordFrame(
                 projectorActive: true, redrew: false,
                 currentPose: pose()
@@ -220,7 +220,7 @@ final class ProjectorShadowMotionPolicyTests: XCTestCase {
         }
         XCTAssertTrue(redraw(tracker))
         XCTAssertFalse(redraw(tracker, moderateLoad: true))
-        for _ in 0..<3 {
+        for _ in 0 ..< 3 {
             tracker.recordFrame(
                 projectorActive: true, redrew: false,
                 currentPose: pose()
@@ -261,7 +261,7 @@ final class ProjectorShadowMotionPolicyTests: XCTestCase {
     func testSceneInactiveDefersAndRetainsDirty() {
         var tracker = primedTracker()
         tracker.markUnenumeratedSceneMotion()
-        for _ in 0..<3 {
+        for _ in 0 ..< 3 {
             tracker.recordFrame(
                 projectorActive: true, redrew: false,
                 currentPose: pose()

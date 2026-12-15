@@ -91,14 +91,76 @@ struct AnimeshControlAvatar: Identifiable {
     let rigResolved: Bool
 }
 
-/// One scene object as the text-mode view sees it (U-60).
+/// One scene object as the text-mode and world-tools views see it (U-60 / Slice 1).
 struct TextModeObject: Identifiable, Equatable {
     let localId: Int64
     let fullId: String?
     let isAvatar: Bool
     let isAnimeshRoot: Bool
+    let name: String?
+    let descriptionText: String?
+    let creatorId: UUID?
+    let creatorName: String?
+    let ownerId: UUID?
+    let ownerName: String?
+    let saleType: Int
+    let salePrice: Int
+    let parentId: Int64
 
     var id: Int64 { localId }
+
+    init(
+        localId: Int64,
+        fullId: String?,
+        isAvatar: Bool,
+        isAnimeshRoot: Bool,
+        name: String? = nil,
+        descriptionText: String? = nil,
+        creatorId: UUID? = nil,
+        creatorName: String? = nil,
+        ownerId: UUID? = nil,
+        ownerName: String? = nil,
+        saleType: Int = 0,
+        salePrice: Int = 0,
+        parentId: Int64 = 0
+    ) {
+        self.localId = localId
+        self.fullId = fullId
+        self.isAvatar = isAvatar
+        self.isAnimeshRoot = isAnimeshRoot
+        self.name = name
+        self.descriptionText = descriptionText
+        self.creatorId = creatorId
+        self.creatorName = creatorName
+        self.ownerId = ownerId
+        self.ownerName = ownerName
+        self.saleType = saleType
+        self.salePrice = max(0, salePrice)
+        self.parentId = parentId
+    }
+
+    var displayName: String {
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return trimmed.isEmpty ? "Object \(localId)" : trimmed
+    }
+
+    var worldMetadata: WorldObjectMetadata {
+        WorldObjectMetadata(
+            localId: localId,
+            fullId: fullId.flatMap { UUID(uuidString: $0) },
+            name: name ?? "",
+            descriptionText: descriptionText ?? "",
+            creatorId: creatorId,
+            creatorName: creatorName,
+            ownerId: ownerId,
+            ownerName: ownerName,
+            saleType: saleType,
+            salePrice: salePrice,
+            isAvatar: isAvatar,
+            isAnimeshRoot: isAnimeshRoot,
+            parentId: parentId
+        )
+    }
 }
 
 /// One landmark as the text-mode view sees it (U-60).
@@ -257,7 +319,7 @@ final class SessionLifecycleStore {
 
     private(set) var state: LoginState = .idle
     /// True while the app scene is `.active` in the foreground.
-    /// `WorldViewportView` observes this alongside `scenePhase` to stop
+    /// `WorldViewportHostView` observes this alongside `scenePhase` to stop
     /// `CADisplayLink` and retire the `CAMetalLayer` swapchain on background.
     private(set) var isSceneForegroundActive: Bool = true
     /// Plain-language disconnect notice surfaced on the login screen
