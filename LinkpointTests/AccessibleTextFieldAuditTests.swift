@@ -186,17 +186,22 @@ final class AccessibleTextFieldAuditTests: XCTestCase {
         let content = try readLinkpointFile("AccessibleControls.swift")
 
         guard let swiftUIGuardRange = content.range(of: "#if canImport(SwiftUI)\n\n    // MARK: - Accessible rows"),
-              let uikitGuardRange = content.range(
-                  of: "#if canImport(SwiftUI) && canImport(UIKit)",
+              let sectionEndRange = content.range(
+                  of: "\n#endif",
                   range: swiftUIGuardRange.upperBound ..< content.endIndex
               )
         else {
-            XCTFail("AccessibleControls.swift must contain cross-platform #if canImport(SwiftUI) section before UIKit-only section")
+            XCTFail("AccessibleControls.swift must contain a cross-platform #if canImport(SwiftUI) Accessible rows section")
             return
         }
 
         let crossPlatformSwiftUISection = String(
-            content[swiftUIGuardRange.lowerBound ..< uikitGuardRange.lowerBound]
+            content[swiftUIGuardRange.lowerBound ..< sectionEndRange.lowerBound]
+        )
+
+        XCTAssertFalse(
+            crossPlatformSwiftUISection.contains("canImport(UIKit)"),
+            "Accessible rows section must stay cross-platform (no UIKit guard)"
         )
 
         XCTAssertTrue(
