@@ -42,7 +42,15 @@ final class WorldViewportHostController {
     @ObservationIgnored private weak var boundLifecycleStore: SessionLifecycleStore?
     @ObservationIgnored private weak var boundCommerceStore: CommerceInventoryStore?
     @ObservationIgnored private var sceneSyncTimer: Timer?
-    @ObservationIgnored private(set) var isSnapshotPreviewPresented: Bool = false
+    /// Tracked (mirror cycle 617, G-616-1 audit):
+    /// presentation state feeding the computed
+    /// `isBlockingOverlayOpen`; ignored, a body
+    /// reader of either would not invalidate when
+    /// the snapshot sheet presents/dismisses (the
+    /// imperative focus updates in the setter below
+    /// masked it). Low-frequency (sheet present/
+    /// dismiss only); writes are equality-suppressed.
+    private(set) var isSnapshotPreviewPresented: Bool = false
 
     var isBlockingOverlayOpen: Bool {
         (cockpit.activeTool != .none && cockpit.activeTool != .eepEditor)
@@ -224,7 +232,9 @@ final class WorldViewportHostController {
 
     func detach() {
         stopSceneSyncTimer()
-        isSnapshotPreviewPresented = false
+        if isSnapshotPreviewPresented {
+            isSnapshotPreviewPresented = false
+        }
         focusController?.worldActive = false
         focusController?.overlayOpen = false
         focusController = nil
@@ -295,7 +305,9 @@ final class WorldViewportHostController {
     }
 
     func setSnapshotPreviewPresented(_ presented: Bool) {
-        isSnapshotPreviewPresented = presented
+        if isSnapshotPreviewPresented != presented {
+            isSnapshotPreviewPresented = presented
+        }
         let blocking = isBlockingOverlayOpen
         focusController?.overlayOpen = blocking
         if !presented {
