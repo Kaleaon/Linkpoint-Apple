@@ -1581,7 +1581,7 @@ final class SessionBridge {
                 return .disabled(reason: "Not connected to a session.")
             }
             let fallback = (name?.isEmpty == false ? name : nil) ?? agentId.uuidString
-            self.socialChatStore.openResidentProfile(id: agentId, fallbackName: fallback)
+            self.socialChatStore.openProfile(id: agentId, name: fallback)
             return .requestedProfile(agentId: agentId)
         }
         teleportStore.onMuteAvatar = { [weak self] agentId, name in
@@ -4547,16 +4547,6 @@ final class SessionBridge {
                 )
             }
             teleportStore?.applyNearbyAvatars(minimapInputs)
-            let mappedNearby: [NearbyResidentEntry] = list.compactMap { avatar in
-                guard let id = UUID(uuidString: "\(avatar.id)") else { return nil }
-                return NearbyResidentEntry(
-                    id: id,
-                    name: avatar.name ?? "",
-                    distanceMeters: avatar.distance?.doubleValue
-                )
-            }
-            socialChatStore?.applyNearbyAvatars(mappedNearby)
-            socialChatStore?.applyNearbyAvatarNames(list.compactMap { $0.name })
             let selfPosition = teleportStore?.minimapSnapshot?.selfPosition
             let nearbyRows: [NearbyResidentRow] = list.compactMap { avatar in
                 guard let id = UUID(uuidString: "\(avatar.id)") else { return nil }
@@ -4588,16 +4578,6 @@ final class SessionBridge {
         ) { [weak teleportStore, weak socialChatStore] friends in
             let list = friends ?? []
             teleportStore?.applyFriendIds(Set(list.map { $0.id.description }))
-            let mappedFriends: [FriendEntry] = list.compactMap { friend -> FriendEntry? in
-                guard let id = UUID(uuidString: "\(friend.id)") else { return nil }
-                return FriendEntry(
-                    id: id,
-                    name: friend.name ?? "",
-                    isOnline: friend.online?.boolValue ?? false
-                )
-            }
-            socialChatStore?.applyFriendsList(mappedFriends)
-            socialChatStore?.applyFriendNames(list.compactMap { $0.name })
             let friendRows: [FriendRow] = list.compactMap { friend -> FriendRow? in
                 guard let id = UUID(uuidString: "\(friend.id)") else { return nil }
                 let resolvedName = (friend.name?.isEmpty == false) ? (friend.name ?? id.uuidString) : id.uuidString

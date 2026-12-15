@@ -106,14 +106,15 @@ enum ScaledSceneMetalTargetPolicy {
         if metalTargetSupported, !targetBroken {
             return Capability(
                 dynamicResolutionEnabled: true,
-                badge: nil, unsupportedSummary: nil)
+                badge: nil, unsupportedSummary: nil
+            )
         }
         return Capability(
             dynamicResolutionEnabled: false,
             badge: "Metal",
-            unsupportedSummary:
-                "Dynamic resolution scaling requires a "
-                + "working Metal render target")
+            unsupportedSummary: "Dynamic resolution scaling requires a "
+                + "working Metal render target"
+        )
     }
 
     // MARK: Scale profile and quantization
@@ -150,9 +151,11 @@ enum ScaledSceneMetalTargetPolicy {
               profile.minScale.isFinite, profile.maxScale.isFinite
         else { return maximumScale }
         let maxScale = min(
-            max(profile.maxScale, minimumScale), maximumScale)
+            max(profile.maxScale, minimumScale), maximumScale
+        )
         let minScale = min(
-            max(profile.minScale, minimumScale), maxScale)
+            max(profile.minScale, minimumScale), maxScale
+        )
         if emaFrameTimeMs.isFinite, targetFrameTimeMs.isFinite,
            emaFrameTimeMs > 0, targetFrameTimeMs > 0,
            emaFrameTimeMs > targetFrameTimeMs * loadPressureRatio {
@@ -160,7 +163,8 @@ enum ScaledSceneMetalTargetPolicy {
             // with linear render scale.
             let loadScale = Float(
                 (Double(targetFrameTimeMs)
-                    / Double(emaFrameTimeMs)).squareRoot())
+                    / Double(emaFrameTimeMs)).squareRoot()
+            )
             return min(maxScale, min(max(loadScale, minScale), maxScale))
         }
         return maxScale
@@ -206,14 +210,15 @@ enum ScaledSceneMetalTargetPolicy {
                 profile: profile,
                 metalTargetSupported: true, targetBroken: false,
                 emaFrameTimeMs: emaFrameTimeMs,
-                targetFrameTimeMs: targetFrameTimeMs)
+                targetFrameTimeMs: targetFrameTimeMs
+            )
             let quantized = quantizeScale(rawTarget)
             if abs(quantized - activeScale) < 0.001 {
                 return activeScale
             }
             let exceedsCeiling =
                 profile.maxScale.isFinite
-                && activeScale > profile.maxScale + 0.001
+                    && activeScale > profile.maxScale + 0.001
             if !forceImmediate, !exceedsCeiling,
                abs(rawTarget - activeScale) < hysteresisBand {
                 return activeScale
@@ -262,7 +267,8 @@ enum ScaledSceneMetalTargetPolicy {
                        native)
         }
         return Dimensions(
-            width: even(nativeWidth), height: even(nativeHeight))
+            width: even(nativeWidth), height: even(nativeHeight)
+        )
     }
 
     enum ColorFormat: Equatable, Sendable {
@@ -306,7 +312,8 @@ enum ScaledSceneMetalTargetPolicy {
                 allocateBloomTargets: false,
                 allocateDofTargets: false,
                 allocateDepthTexture: false,
-                scene: nil, half: nil, failureReason: reason)
+                scene: nil, half: nil, failureReason: reason
+            )
         }
         guard wantOffscreenScene else { return none(nil) }
         guard metalTargetSupported, !targetBroken else {
@@ -332,8 +339,10 @@ enum ScaledSceneMetalTargetPolicy {
             scene: scene,
             half: Dimensions(
                 width: max(1, scene.width / 2),
-                height: max(1, scene.height / 2)),
-            failureReason: nil)
+                height: max(1, scene.height / 2)
+            ),
+            failureReason: nil
+        )
     }
 
     // MARK: Composite and lifecycle
@@ -408,14 +417,17 @@ enum ScaledSceneMetalTargetPolicy {
         switch thermal {
         case .throttling:
             return GovernorCaps(
-                drawDistanceScale: 0.60, maxRenderScale: 0.72)
+                drawDistanceScale: 0.60, maxRenderScale: 0.72
+            )
         case .elevated:
             return GovernorCaps(
-                drawDistanceScale: 0.80, maxRenderScale: 0.90)
+                drawDistanceScale: 0.80, maxRenderScale: 0.90
+            )
         case .none:
             return gpuOverloaded
                 ? GovernorCaps(
-                    drawDistanceScale: 0.80, maxRenderScale: 0.90)
+                    drawDistanceScale: 0.80, maxRenderScale: 0.90
+                )
                 : nil
         }
     }
@@ -427,6 +439,7 @@ enum ScaledSceneMetalTargetPolicy {
             return 100
         }
         return min(
-            max(Int((appliedScale * 100).rounded()), 50), 100)
+            max(Int((appliedScale * 100).rounded()), 50), 100
+        )
     }
 }

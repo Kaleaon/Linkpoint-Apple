@@ -688,11 +688,11 @@ struct SessionShellContainer<Content: View>: View {
                     .environment(socialChatStore)
             }
             .sheet(item: Binding(
-                get: { socialChatStore.residentProfileTarget },
-                set: { socialChatStore.residentProfileTarget = $0 }
-            )) { profile in
-                ResidentProfileView(profile: profile)
-                    .environment(socialChatStore)
+                get: { socialChatStore.profileTarget },
+                set: { target in if target == nil { socialChatStore.dismissProfile() } }
+            )) { target in
+                ResidentProfileSheet(target: target)
+                    .linkpointScreenSurface()
             }
             .sheet(item: Binding(
                 get: { socialChatStore.pendingWebLinkModal.map { IdentifiableNotificationRecord(record: $0) } },
@@ -951,13 +951,6 @@ struct DockedSessionHost: View {
                 window.raisePanel("chat")
             }
         }
-        .sheet(item: Binding(
-            get: { socialChatStore.profileTarget },
-            set: { target in if target == nil { socialChatStore.dismissProfile() } }
-        )) { target in
-            ResidentProfileSheet(target: target)
-                .linkpointScreenSurface()
-        }
     }
 
     /// The builders map (the `Main.kt:2892` step, iOS form):
@@ -1008,8 +1001,8 @@ struct DockedSessionHost: View {
             "people": DockedPanelBuilder(ownsNavigationStack: false) {
                 AnyView(FriendsScreenView().linkpointScreenSurface())
             },
-            "friends": DockedPanelBuilder(ownsNavigationStack: true) {
-                AnyView(FriendsView().linkpointScreenSurface())
+            "friends": DockedPanelBuilder(ownsNavigationStack: false) {
+                AnyView(FriendsScreenView().linkpointScreenSurface())
             },
             "groups": DockedPanelBuilder(ownsNavigationStack: true) {
                 AnyView(GroupChatView().linkpointScreenSurface())
