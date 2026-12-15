@@ -47,23 +47,6 @@
 
 import SwiftUI
 
-/// The outcome of one `SessionBridge.sendChatLine` call — what the
-/// composer bar reports and whether the typed text clears.
-enum ChatComposerOutcome {
-    /// The line went on the wire as chat — clear the field.
-    case sent
-    /// A CmdLine word consumed the line; the report is a local
-    /// system line in chat — clear the field.
-    case consumed
-    /// A `/lua` macro line ran — clear the field.
-    case macro
-    /// No live session (or a transport error) — the text stays for
-    /// retry.
-    case notConnected
-    /// Blank after trim — nothing happened.
-    case empty
-}
-
 /// The outcome of one `SessionBridge.importOmnifilterRuleSet` call.
 enum OmnifilterImportOutcome {
     case imported

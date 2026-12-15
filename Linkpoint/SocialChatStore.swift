@@ -6,6 +6,28 @@
 import Foundation
 import Observation
 
+/// The outcome of one `SessionBridge.sendChatLine` call — what the
+/// composer bar reports and whether the typed text clears.
+///
+/// s1339: moved here from ChatComposer.swift — Package.swift
+/// excludes that app-only file from LinkpointCore while this
+/// file is included, and the ungated sendChatLine (s1338)
+/// references this type in the SwiftPM/macOS build.
+enum ChatComposerOutcome {
+    /// The line went on the wire as chat — clear the field.
+    case sent
+    /// A CmdLine word consumed the line; the report is a local
+    /// system line in chat — clear the field.
+    case consumed
+    /// A `/lua` macro line ran — clear the field.
+    case macro
+    /// No live session (or a transport error) — the text stays for
+    /// retry.
+    case notConnected
+    /// Blank after trim — nothing happened.
+    case empty
+}
+
 @MainActor
 @Observable
 final class SocialChatStore {
