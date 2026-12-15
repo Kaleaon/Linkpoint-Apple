@@ -2280,7 +2280,9 @@ struct UnavailableFeatureSheetView: View {
 }
 
 /// Live Asset Blacklist manager wired to `SessionBridge.assetBlacklistStore`
-/// and `AssetBlacklistPolicy` (mirror cycle 529).
+/// and `AssetBlacklistPolicy` (mirror cycle 529). The snapshot
+/// read forwards to SocialChatStore's tracked property, so
+/// blacklist changes invalidate this view (cycle 616).
 struct AssetBlacklistManagerView: View {
     @Environment(\.locale) private var locale
     var session: SessionBridge

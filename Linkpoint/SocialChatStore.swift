@@ -1805,6 +1805,16 @@ final class SocialChatStore {
         return ok
     }
 
+    /// Publishes the store snapshot only when it changed, so
+    /// reload/reset with identical entries does not invalidate
+    /// views reading `assetBlacklistSnapshot` (cycle 616).
+    private func publishAssetBlacklistSnapshot() {
+        let next = assetBlacklistStore.snapshot
+        if next != assetBlacklistSnapshot {
+            assetBlacklistSnapshot = next
+        }
+    }
+
     /// Adds a temporary or permanent local asset derender entry to `AssetBlacklistStore`.
     @discardableResult
     func addAssetBlacklistEntry(_ entry: AssetBlacklistEntry, permanent: Bool) -> Bool {
@@ -1812,7 +1822,7 @@ final class SocialChatStore {
             ? assetBlacklistStore.addPermanent(entry, selfAvatarId: signedInAgentId)
             : assetBlacklistStore.addTemporary(entry, selfAvatarId: signedInAgentId)
         if added {
-            assetBlacklistSnapshot = assetBlacklistStore.snapshot
+            publishAssetBlacklistSnapshot()
             if permanent {
                 persistPermanentAssetBlacklist()
             }
@@ -1826,7 +1836,7 @@ final class SocialChatStore {
     func removeAssetBlacklistEntry(id: UUID) -> Bool {
         let removed = assetBlacklistStore.remove(id)
         if removed {
-            assetBlacklistSnapshot = assetBlacklistStore.snapshot
+            publishAssetBlacklistSnapshot()
             persistPermanentAssetBlacklist()
             onLocalDerenderChanged?(assetBlacklistSnapshot)
         }
@@ -1838,7 +1848,7 @@ final class SocialChatStore {
     func clearTemporaryAssetBlacklist() -> Bool {
         let cleared = assetBlacklistStore.clearTemporary()
         if cleared {
-            assetBlacklistSnapshot = assetBlacklistStore.snapshot
+            publishAssetBlacklistSnapshot()
             onLocalDerenderChanged?(assetBlacklistSnapshot)
         }
         return cleared
@@ -1863,7 +1873,7 @@ final class SocialChatStore {
             clearTemporary: true,
             selfAvatarId: signedInAgentId
         )
-        assetBlacklistSnapshot = assetBlacklistStore.snapshot
+        publishAssetBlacklistSnapshot()
         onLocalDerenderChanged?(assetBlacklistSnapshot)
     }
 
@@ -2188,7 +2198,7 @@ final class SocialChatStore {
         muteListStatusMessage = nil
         muteCapabilities = .none
         _ = assetBlacklistStore.clearTemporary()
-        assetBlacklistSnapshot = assetBlacklistStore.snapshot
+        publishAssetBlacklistSnapshot()
         assetBlacklistPersistenceKey = nil
         expireAndResetNotificationsOnLogout()
         chatReadCursors.reset()
