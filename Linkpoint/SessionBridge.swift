@@ -31,6 +31,9 @@ import UserNotifications
 #elseif canImport(AppKit)
     import AppKit
 #endif
+#if canImport(Network)
+    import Network
+#endif
 
 @MainActor
 final class SessionBridge {
@@ -216,6 +219,17 @@ final class SessionBridge {
     /// Wave 3: seed-capability gone supervisor and monotonic circuit ping tracker.
     private var seedGoneSupervisor = SeedGoneSupervisor()
     private var circuitPingTracker = MonotonicCircuitPingPolicy.PingScheduler(now: 0)
+    /// G-533-1: monotonic sit-latch, AgentPause parity, and handover coalescing executor.
+    private let sitPauseHandoverExecutor = SitLatchPauseHandoverExecutor(
+        clock: MachContinuousMillisecondClock()
+    )
+    private var pauseDebounceTask: Task<Void, Never>?
+    private var rebindProbeTask: Task<Void, Never>?
+    private var previousSitPauseConnectionState: SitLatchPauseHandoverPolicy.ConnectionState = .disconnected
+    #if canImport(Network)
+        private var networkPathMonitor: NWPathMonitor?
+        private let networkPathQueue = DispatchQueue(label: "app.linkpoint.viewer.network-path")
+    #endif
     #if canImport(UIKit)
         /// Single UIBackgroundTaskIdentifier owned by `backgroundController`.
         private var backgroundTaskID: UIBackgroundTaskIdentifier = .invalid
@@ -560,6 +574,7 @@ final class SessionBridge {
     // MARK: - Init & Store Wiring
 
     private let directoryGateway: any DirectorySearchGateway
+    private let parcelAdminGateway: any ParcelAdminGateway
     private let gatewayAnchor: SessionGatewayAnchor
 
     private final class SessionGatewayAnchor {
@@ -576,6 +591,7 @@ final class SessionBridge {
         motionGateway: (any MotionInterpolationGateway)? = nil,
         streamingGateway: (any AssetStreamingGateway)? = nil,
         directoryGateway: (any DirectorySearchGateway)? = nil,
+        parcelAdminGateway: (any ParcelAdminGateway)? = nil,
         residentProfileGateway: (any ResidentProfileGateway)? = nil
     ) {
         installDiagnosticsCrashHandlers()
@@ -602,17 +618,12 @@ final class SessionBridge {
                 hasSessionProvider: { anchor.bridge?.session != nil }
             )
         let resolvedDirectory: any DirectorySearchGateway = directoryGateway
-            ?? LiveDirectorySearchGateway(
-                hasSessionProvider: { anchor.bridge?.session != nil },
-                searchHandler: { tab, query, completion in
-                    anchor.bridge?.performLiveDirectorySearch(tab: tab, query: query, completion: completion)
-                },
-                joinGroupHandler: { groupId, completion in
-                    anchor.bridge?.performLiveJoinGroup(groupId: groupId, completion: completion)
-                },
-                activateGroupTagHandler: { groupId, completion in
-                    anchor.bridge?.performLiveActivateGroupTag(groupId: groupId, completion: completion)
-                }
+            ?? LinkpointBaseDirectorySearchGateway(
+                sessionProvider: { anchor.bridge?.session }
+            )
+        let resolvedParcelAdmin: any ParcelAdminGateway = parcelAdminGateway
+            ?? LinkpointBaseParcelAdminGateway(
+                sessionProvider: { anchor.bridge?.session }
             )
         let httpProfileGateway = LiveAgentProfileGateway(
             capabilityUrlProvider: { anchor.bridge?.lifecycleStore.capabilities["AgentProfile"] },
@@ -625,6 +636,7 @@ final class SessionBridge {
         )
 
         self.directoryGateway = resolvedDirectory
+        self.parcelAdminGateway = resolvedParcelAdmin
         self.lifecycleStore = lifecycle
         self.teleportStore = teleport
         self.voiceStore = VoiceStore(recordingConsentGateway: resolvedRecordingConsent)
@@ -772,6 +784,8 @@ final class SessionBridge {
         // `connectedGamepads`, `gamepadLive`, and press-to-rebind
         // capture work immediately when Settings or World opens.
         renderingSettingsStore.hardwareInputAdapter.start()
+        wireSitPauseHandoverExecutor()
+        startNetworkPathMonitor()
     }
 
     private func wireStoreCallbacks() {
@@ -904,6 +918,30 @@ final class SessionBridge {
                 }
             }
         }
+        teleportStore.saveParcelPropertiesHandler = { [weak self] request, authority in
+            guard let self else { return .failed("Session unavailable.") }
+            return self.parcelAdminGateway.updateParcelProperties(
+                request,
+                authority: authority,
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.updateParcelAccessListHandler = { [weak self] request, authority in
+            guard let self else { return .failed("Session unavailable.") }
+            return self.parcelAdminGateway.updateParcelAccessList(
+                request,
+                authority: authority,
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.returnParcelObjectsHandler = { [weak self] request, authority in
+            guard let self else { return .failed("Session unavailable.") }
+            return self.parcelAdminGateway.returnParcelObjects(
+                request,
+                authority: authority,
+                hasSession: self.session != nil
+            )
+        }
         renderingSettingsStore.onVerifiedHeadingYaw = { [weak self] bodyYaw in
             self?.teleportStore.noteVerifiedHeadingYaw(bodyYaw)
         }
@@ -1019,6 +1057,18 @@ final class SessionBridge {
             self?.voiceEngine?.applySoundAudioSettings(settings)
             self?.parcelAudioPlayer.applySoundAudioSettings(settings)
         }
+        voiceStore.onPlayParcelAudio = { [weak self] in
+            self?.parcelAudioPlayer.play()
+        }
+        voiceStore.onPauseParcelAudio = { [weak self] in
+            self?.parcelAudioPlayer.pause()
+        }
+        voiceStore.onRecoverParcelAudio = { [weak self] in
+            self?.parcelAudioPlayer.play()
+        }
+        voiceStore.onStopParcelAudio = { [weak self] in
+            self?.parcelAudioPlayer.stopAndResetForLogout()
+        }
         voiceStore.onReconnectVoice = { [weak self] in
             self?.scheduleIceRestart(trigger: .touchReconnectVoice)
         }
@@ -1110,6 +1160,36 @@ final class SessionBridge {
         commerceInventoryStore.onPayObject = { [weak self] objectId, amount, description in
             guard let session = self?.session, let id = Uuid.companion.parse(text: objectId.uuidString) else { return }
             session.payObject(objectId: id, amount: Int32(amount), objectName: description)
+        }
+        commerceInventoryStore.onRequestObjectProperties = { [weak self] objectId in
+            guard let session = self?.session,
+                  let coreId = Uuid.companion.parse(text: objectId.uuidString) else {
+                return nil
+            }
+            do {
+                let propsMap = try await session.requestObjectProperties(ids: [coreId], requestFlags: 0)
+                guard let props = propsMap[coreId] else {
+                    return nil
+                }
+                let ownerUuid = UUID(uuidString: "\(props.ownerId)")
+                let groupUuid = UUID(uuidString: "\(props.groupId)")
+                let nilId = GroupOwnedObjectOwnerResolver.nilUUID
+                if let ownerUuid, ownerUuid != nilId,
+                   let ownerCoreId = Uuid.companion.parse(text: ownerUuid.uuidString) {
+                    _ = try? await session.resolveNames(ids: [ownerCoreId])
+                }
+                return ObjectSaleMetadata(
+                    objectId: objectId,
+                    name: props.name,
+                    description: props.description_,
+                    ownerId: ownerUuid,
+                    groupId: groupUuid,
+                    saleType: Int(props.saleType),
+                    salePrice: Int(props.salePrice)
+                )
+            } catch {
+                return nil
+            }
         }
         commerceInventoryStore.onUploadNewFileAgentInventory = { [weak self] name, description, assetType, inventoryType, folderId, data, expectedUploadCost, nextOwnerMask in
             guard let session = self?.session,
@@ -1563,7 +1643,10 @@ final class SessionBridge {
             self?.session?.releaseGrab(localId: Int64(localId), surface: nil)
         }
         commerceInventoryStore.onSitOnGround = { [weak self] in
-            self?.session?.sitOnGround()
+            guard let self, let session = self.session,
+                  self.currentSitPauseConnectionState() == .connected else { return }
+            session.sitOnGround()
+            self.sitPauseHandoverExecutor.sitOnGround()
         }
         commerceInventoryStore.onSitOnObject = { [weak self] objectId, localId in
             guard let session = self?.session else { return false }
@@ -1578,7 +1661,10 @@ final class SessionBridge {
             return true
         }
         commerceInventoryStore.onStandUp = { [weak self] in
-            self?.session?.standUp()
+            guard let self, let session = self.session,
+                  self.currentSitPauseConnectionState() == .connected else { return }
+            session.standUp()
+            self.sitPauseHandoverExecutor.standUp()
         }
         commerceInventoryStore.onQueueTeleportPrompt = { [weak self] dest in
             self?.teleportStore.queueTeleportPrompt(dest)
@@ -1836,25 +1922,6 @@ final class SessionBridge {
         renderingSettingsStore.onApplyQuickCameraPreset = { [weak self] preset in
             self?.cameraDirectorStore.applyCameraPreset(preset.rawValue) ?? false
         }
-        renderingSettingsStore.onSetCoreMovement = { [weak self] state in
-            guard let self,
-                  let session = self.session,
-                  self.lifecycleStore.hasLiveSession
-            else { return false }
-            let effectiveFast = state.fast || self.renderingSettingsStore.quickPrefsAlwaysRun
-            session.setMovement(
-                forward: Int32(state.forward),
-                strafe: Int32(state.strafe),
-                up: Int32(state.up),
-                yaw: state.yaw,
-                fly: state.fly,
-                fast: effectiveFast,
-                turn: Int32(state.turn),
-                mouselook: state.mouselook,
-                fromAutoPilot: state.fromAutoPilot
-            )
-            return true
-        }
         renderingSettingsStore.onApplyCoreAnimeshSettings = { [weak self] prefs in
             self?.session?.setAnimeshSettings(settings: prefs.toBase())
         }
@@ -1875,6 +1942,27 @@ final class SessionBridge {
             session.updateAgentLanguage { ok, _ in
                 completion(ok?.boolValue == true ? .pushed : .noCap)
             }
+        }
+        renderingSettingsStore.onDispatchCoreMovement = { [weak self] state in
+            guard let self, let session = self.session,
+                  self.currentSitPauseConnectionState() == .connected else {
+                return false
+            }
+            session.setMovement(
+                forward: Int32(state.forward),
+                strafe: Int32(state.strafe),
+                up: Int32(state.up),
+                yaw: state.yaw,
+                fly: state.fly,
+                fast: state.fast || self.renderingSettingsStore.quickPrefsAlwaysRun,
+                turn: Int32(state.turn),
+                mouselook: state.mouselook,
+                fromAutoPilot: state.fromAutoPilot
+            )
+            return true
+        }
+        renderingSettingsStore.onSetCoreAlwaysRun = { [weak self] enabled in
+            self?.session?.setAlwaysRun(enabled: enabled)
         }
     }
 
@@ -2498,6 +2586,7 @@ final class SessionBridge {
                     )
                     let agentUuid = UUID(uuidString: result.agentId)
                     self.renderingSettingsStore.bindSession(gridKey: grid.key, name: name)
+                    session.setAlwaysRun(enabled: self.renderingSettingsStore.quickPrefsAlwaysRun)
                     self.cameraDirectorStore.bindSession(gridKey: grid.key, name: name)
                     self.voiceStore.bindSession(gridKey: grid.key, name: name)
                     self.teleportStore.bindSession(
@@ -2592,9 +2681,16 @@ final class SessionBridge {
     func clearLiveSessionState(nextState: LoginState = .idle) {
         flowSubscriptions.cancelAll()
         stopVoiceSpatialTick()
+        pauseDebounceTask?.cancel()
+        pauseDebounceTask = nil
+        rebindProbeTask?.cancel()
+        rebindProbeTask = nil
+        sitPauseHandoverExecutor.teardown()
+        previousSitPauseConnectionState = .disconnected
         cancelIceRestartTasks()
         applyVoiceIntentTeardown(.explicitLogout)
         voiceCallKitCoordinator.clearForLogoutOrDisconnect()
+        audioSessionCoordinator.releaseAllAudioFocus()
         clearCoreCaches()
         session?.voice.engine = nil
         voiceEngine?.releaseFactory()
@@ -3702,6 +3798,7 @@ final class SessionBridge {
             currentScenePhase = .background
             voiceStore.applyVoiceScenePhase(.background)
             bridgeLifecycleCoordinator.recordBackground()
+            teleportStore.cancelParcelSaveWaitForBackground()
             // Always pause the 10 Hz spatial pose tick and release push-to-talk
             // when backgrounded. During an active spatial or group voice call,
             // keep WebRTC peers, CallKit, and AVAudioSession alive so voice
@@ -3727,6 +3824,10 @@ final class SessionBridge {
             foregroundWatchdogTask?.cancel()
             foregroundWatchdogTask = nil
             lifecycleCoordinator.handleScenePhase(.background)
+            sitPauseHandoverExecutor.handleScenePhase(
+                .background,
+                connectionState: currentSitPauseConnectionState()
+            )
             if !hasActiveVoiceCall {
                 audioSessionCoordinator.endVoiceAudioSession()
             }
@@ -3740,6 +3841,10 @@ final class SessionBridge {
             voiceStore.applyVoiceScenePhase(.active)
             renderingSettingsStore.backgroundCacheEngine?.resume()
             let snapshot = backgroundController.consumeForegroundTransitionSnapshot()
+            sitPauseHandoverExecutor.handleScenePhase(
+                .active,
+                connectionState: currentSitPauseConnectionState()
+            )
             if case .connected(let connectedSession) = lifecycleStore.state {
                 evaluateForegroundSessionHealth(
                     connectedSession: connectedSession,
@@ -3766,6 +3871,10 @@ final class SessionBridge {
             stopVoiceSpatialTick()
             backgroundController.handleSceneActivityChanged(.inactive)
             lifecycleCoordinator.handleScenePhase(.inactive)
+            sitPauseHandoverExecutor.handleScenePhase(
+                .inactive,
+                connectionState: currentSitPauseConnectionState()
+            )
         @unknown default:
             stopVoiceSpatialTick()
             lifecycleCoordinator.handleScenePhase(AppLifecyclePhase(phase))
@@ -4121,6 +4230,148 @@ final class SessionBridge {
         case .connected, .idle, .failed, .needsMfa:
             return .disconnected
         }
+    }
+
+    private func mapSitPauseConnectionState(
+        _ raw: linkpoint_base.ConnectionState?
+    ) -> SitLatchPauseHandoverPolicy.ConnectionState {
+        guard let raw else { return .disconnected }
+        switch String(describing: raw).uppercased() {
+        case "CONNECTED": return .connected
+        case "RECONNECTING": return .reconnecting
+        case "DISCONNECTED": return .disconnected
+        case "LOGGING_OUT": return .loggingOut
+        default: return .other
+        }
+    }
+
+    private func currentSitPauseConnectionState() -> SitLatchPauseHandoverPolicy.ConnectionState {
+        if session != nil {
+            if let raw = latestCoreConnectionState {
+                return mapSitPauseConnectionState(raw)
+            }
+            if case .connected = lifecycleStore.state { return .connected }
+            if case .working = lifecycleStore.state { return .other }
+            return .disconnected
+        }
+        return .disconnected
+    }
+
+    private func wireSitPauseHandoverExecutor() {
+        sitPauseHandoverExecutor.onSendAgentUpdate = { [weak self] in
+            self?.session?.sendImmediateAgentUpdate()
+        }
+        sitPauseHandoverExecutor.onSitStateChanged = { [weak self] isSeated, isGroundSitting in
+            self?.renderingSettingsStore.applyOwnAvatarSitStatus(
+                isSeated: isSeated,
+                isGroundSitting: isGroundSitting
+            )
+        }
+        sitPauseHandoverExecutor.onArmPauseTimer = { [weak self] deadlineMs in
+            guard let self else { return }
+            self.pauseDebounceTask?.cancel()
+            let remainingMs = max(0, deadlineMs - self.sitPauseHandoverExecutor.nowMs())
+            let delayNs = UInt64(remainingMs) * 1_000_000
+            self.pauseDebounceTask = Task { @MainActor [weak self] in
+                if delayNs > 0 {
+                    try? await Task.sleep(nanoseconds: delayNs)
+                }
+                guard let self, !Task.isCancelled else { return }
+                self.pauseDebounceTask = nil
+                self.sitPauseHandoverExecutor.handlePauseTimerExpired(
+                    connectionState: self.currentSitPauseConnectionState()
+                )
+            }
+        }
+        sitPauseHandoverExecutor.onCancelPauseTimer = { [weak self] in
+            self?.pauseDebounceTask?.cancel()
+            self?.pauseDebounceTask = nil
+        }
+        sitPauseHandoverExecutor.onSendAgentPause = { [weak self] serial in
+            _ = self?.session?.sendAgentPause(serial: serial, onResult: nil)
+        }
+        sitPauseHandoverExecutor.onSendAgentResume = { [weak self] serial, confirm in
+            guard let self, let session = self.session else {
+                confirm(false)
+                return
+            }
+            _ = session.sendAgentResume(serial: serial) { ok in
+                let confirmed = ok.boolValue
+                Task { @MainActor in
+                    confirm(confirmed)
+                }
+            }
+        }
+        sitPauseHandoverExecutor.onRebindTransport = { [weak self] in
+            guard let self, let session = self.session else { return }
+            self.rebindProbeTask?.cancel()
+            let probeMs = SitLatchPauseHandoverPolicy.reconnectProbeMs
+            self.rebindProbeTask = Task { @MainActor [weak self] in
+                let answered: Bool
+                do {
+                    let result = try await session.rebindTransport(probeTimeoutMs: probeMs)
+                    answered = result.boolValue
+                } catch {
+                    answered = false
+                }
+                guard let self, !Task.isCancelled, self.session === session else { return }
+                let state = self.currentSitPauseConnectionState()
+                if answered && state == .connected {
+                    self.sitPauseHandoverExecutor.handleTransportRebound(connectionState: state)
+                }
+                self.sitPauseHandoverExecutor.handleProbeFinished(
+                    answeredOnCurrentSocket: answered,
+                    connectionState: state
+                )
+            }
+        }
+        sitPauseHandoverExecutor.onBreakProbeWait = { [weak self] in
+            self?.session?.breakRebindProbeWait()
+        }
+        sitPauseHandoverExecutor.onEnterReconnecting = { [weak self] in
+            self?.session?.enterReconnectingState()
+        }
+        sitPauseHandoverExecutor.onRestoredConnected = { [weak self] in
+            self?.session?.restoreConnectedState()
+        }
+        sitPauseHandoverExecutor.onEscalateFullReconnect = { [weak self] in
+            guard let self else { return }
+            if case .connected(let connectedSession) = self.lifecycleStore.state {
+                self.transitionToRecoverableDisconnected(
+                    connectedSession: connectedSession,
+                    reasonKey: BackgroundGraceReconnectPolicy.disconnectedNoResponseKey
+                )
+            }
+        }
+    }
+
+    private func startNetworkPathMonitor() {
+        #if canImport(Network)
+            let monitor = NWPathMonitor()
+            monitor.pathUpdateHandler = { [weak self] path in
+                let online = path.status == .satisfied
+                let interfaceID: String?
+                if let iface = path.availableInterfaces.first(where: { path.usesInterfaceType($0.type) })
+                    ?? path.availableInterfaces.first {
+                    interfaceID = "\(iface.type)-\(iface.name)"
+                } else {
+                    interfaceID = nil
+                }
+                let snapshot = NetworkHandoverRecoveryPolicy.PathSnapshot(
+                    interfaceID: interfaceID,
+                    online: online
+                )
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.sitPauseHandoverExecutor.handleNetworkPathSnapshot(
+                        snapshot,
+                        connectionState: self.currentSitPauseConnectionState()
+                    )
+                }
+            }
+            monitor.start(queue: networkPathQueue)
+            networkPathMonitor = monitor
+        #endif
     }
 
     private func beginBackgroundGraceTask() -> Bool {
@@ -4616,6 +4867,12 @@ final class SessionBridge {
     ) {
         foregroundWatchdogTask?.cancel()
         foregroundWatchdogTask = nil
+        pauseDebounceTask?.cancel()
+        pauseDebounceTask = nil
+        rebindProbeTask?.cancel()
+        rebindProbeTask = nil
+        sitPauseHandoverExecutor.teardown()
+        previousSitPauseConnectionState = .disconnected
         commerceInventoryStore.cancelAppearanceSyncForLifecycleBoundary()
         commerceInventoryStore.cancelInFlightInventoryOperationsForLifecycleBoundary()
         renderingSettingsStore.handleHoverSyncDisconnectOrBackground()
@@ -4798,8 +5055,16 @@ final class SessionBridge {
         ) { [weak self] connectionState in
             guard let self, self.session === session else { return }
             self.latestCoreConnectionState = connectionState
+            let mapped = self.mapSitPauseConnectionState(connectionState)
+            let previous = self.previousSitPauseConnectionState
+            self.previousSitPauseConnectionState = mapped
+            if previous == .reconnecting && mapped == .connected {
+                self.sitPauseHandoverExecutor.handleReconnectedToConnected()
+            }
             if connectionState == linkpoint_base.ConnectionState.disconnected {
                 self.lifecycleStore.resetNotificationPresentation()
+                self.renderingSettingsStore.resetMovementWireState()
+                self.sitPauseHandoverExecutor.teardown()
                 if case .connected(let connectedSession) = self.lifecycleStore.state {
                     self.transitionToRecoverableDisconnected(
                         connectedSession: connectedSession,
@@ -4807,6 +5072,20 @@ final class SessionBridge {
                     )
                 }
             }
+        }
+
+        // 0b. Own-avatar sit/ground-sit status StateFlow (G-533-1 sit-latch reconciliation)
+        FlowBridge.collectStateFlow(
+            session.ownAvatarSitStatus,
+            as: linkpoint_base.OwnAvatarSitStatus.self,
+            in: flowSubscriptions
+        ) { [weak self] status in
+            guard let self, self.session === session, let status else { return }
+            self.sitPauseHandoverExecutor.reconcileOwnAvatar(
+                simSeated: status.isSeated,
+                simGroundSitting: status.isGroundSitting,
+                parented: status.parented
+            )
         }
 
         // 1. VoiceController.events (SharedFlow, replay = 0) — subscribed first
@@ -4959,6 +5238,9 @@ final class SessionBridge {
             if let region {
                 let handle = region.handle
                 if let previous = self.lastObservedRegionHandle, previous != handle {
+                    self.sitPauseHandoverExecutor.handleNewRegionCircuit(
+                        connectionState: self.currentSitPauseConnectionState()
+                    )
                     self.renderingSettingsStore.clearSceneStore()
                     self.lastIngestedSceneVersion = -1
                     self.lastIngestedSceneLocalIds.removeAll()
@@ -4984,6 +5266,14 @@ final class SessionBridge {
             }
             let mapped = region.map { Self.mapRegionInput($0) }
             teleportStore?.applyRegionInfo(mapped)
+            let estateOwnerId = region?.simOwner.flatMap { UUID(uuidString: "\($0)") }
+            let isEstateManager = region?.isEstateManager ?? false
+            let isGodlike = session.moderationContext()?.isGodlike ?? false
+            teleportStore?.applyRegionAuthority(
+                estateOwnerId: estateOwnerId,
+                isEstateManager: isEstateManager,
+                isGodlike: isGodlike
+            )
         }
 
         FlowBridge.collectStateFlow(
@@ -4996,7 +5286,8 @@ final class SessionBridge {
                 teleportStore?.applyParcelInfo(nil)
                 return
             }
-            teleportStore?.applyParcelInfo(Self.mapParcelSnapshot(parcel))
+            let snapshot = Self.mapParcelSnapshot(parcel)
+            teleportStore?.applyParcelInfo(snapshot)
             let localId = Int(parcel.localId)
             guard VoiceParityPolicy.parcelPropertiesTriggersVoiceRefresh(localId: localId) else {
                 return
@@ -5092,11 +5383,12 @@ final class SessionBridge {
             session.groups,
             as: [linkpoint_base.GroupInfo].self,
             in: flowSubscriptions
-        ) { [weak socialChatStore] groups in
+        ) { [weak socialChatStore, weak commerceInventoryStore] groups in
             let groupList: [linkpoint_base.GroupInfo] = groups ?? []
             let rows = groupList.compactMap { info -> GroupMembership? in
                 guard let id = UUID(uuidString: "\(info.id)") else { return nil }
-                let powers = Self.dynamicUInt64Property(info as NSObject, keys: ["powers", "groupPowers"]) ?? 0
+                let powers = Self.dynamicUInt64Property(info as NSObject, keys: ["powers", "groupPowers"])
+                    ?? UInt64(bitPattern: info.powers)
                 return GroupMembership(
                     id: id,
                     name: info.name,
@@ -5105,6 +5397,7 @@ final class SessionBridge {
                 )
             }
             socialChatStore?.applyGroupMemberships(rows)
+            commerceInventoryStore?.applyGroupMemberships(rows)
         }
 
         FlowBridge.collectStateFlow(
@@ -5404,13 +5697,56 @@ final class SessionBridge {
             self?.latestCoreOmnifilterSettings = settings
         }
 
-        // 6. Balance, Inventory, Capabilities StateFlows
+        // 6. Balance, Transaction History, Agent Names, Inventory, Capabilities StateFlows
         FlowBridge.collectStateFlow(
             session.balance,
             as: NSNumber.self,
             in: flowSubscriptions
         ) { [weak commerceInventoryStore] value in
             commerceInventoryStore?.applyLindenBalance(value?.intValue)
+        }
+
+        FlowBridge.collectStateFlow(
+            session.transactionHistory.entries,
+            as: [linkpoint_base.TransactionHistoryEntry].self,
+            in: flowSubscriptions
+        ) { [weak commerceInventoryStore] entries in
+            let list: [linkpoint_base.TransactionHistoryEntry] = entries ?? []
+            let records = list.enumerated().map { index, entry in
+                PaymentTransactionRecord(
+                    id: Int64(list.count - index),
+                    incoming: entry.incoming,
+                    success: entry.success,
+                    amount: Int(entry.transaction.amount),
+                    transactionType: Int(entry.transaction.transactionType),
+                    counterpartId: UUID(uuidString: "\(entry.counterpartId)"),
+                    counterpartIsGroup: entry.counterpartIsGroup,
+                    itemDescription: entry.transaction.itemDescription,
+                    balanceAfter: entry.balanceAfter?.intValue,
+                    timestampMs: entry.atEpochMs
+                )
+            }
+            commerceInventoryStore?.applyTransactionHistoryRecords(records)
+        }
+
+        FlowBridge.collectStateFlow(
+            session.nameStore.names,
+            as: [linkpoint_base.Uuid: linkpoint_base.AgentName].self,
+            in: flowSubscriptions
+        ) { [weak commerceInventoryStore] names in
+            let rawMap: [linkpoint_base.Uuid: linkpoint_base.AgentName] = names ?? [:]
+            var resolved: [UUID: String] = [:]
+            resolved.reserveCapacity(rawMap.count)
+            for (key, agentName) in rawMap {
+                guard let uuid = UUID(uuidString: "\(key)") else { continue }
+                let display = agentName.displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let full = agentName.fullName.trimmingCharacters(in: .whitespacesAndNewlines)
+                let preferred = (display?.isEmpty == false ? display : nil) ?? full
+                if !preferred.isEmpty {
+                    resolved[uuid] = preferred
+                }
+            }
+            commerceInventoryStore?.applyKnownAgentNames(resolved)
         }
 
         FlowBridge.collectStateFlow(
@@ -5588,7 +5924,7 @@ final class SessionBridge {
             ownerId: uuidProperty(["ownerId", "ownerID"]),
             groupId: uuidProperty(["groupId", "groupID"]),
             isGroupOwned: boolProperty(["isGroupOwned", "groupOwned"]),
-            area: intProperty(["area"]),
+            area: intProperty(["areaSqm", "area"]),
             flags: intProperty(["flags", "parcelFlags"]),
             musicUrl: stringProperty(["musicUrl", "musicURL"]),
             mediaUrl: stringProperty(["mediaUrl", "mediaURL"]),

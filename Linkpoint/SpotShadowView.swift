@@ -115,13 +115,13 @@ struct SpotShadowMapsStatusView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Spot shadow maps in use")
+            Text(LocalizedStringKey("shell.spot_shadow.spot_shadow_maps_in_use"))
                 .linkpointFont(.headline)
                 .linkpointHeading(.h3)
             Text("\(renderingSettingsStore.spotShadowWinners.count) of \(maxSpotShadows) — up to 2 spot lights cast shadows when shadow detail is 2 or higher. Spot shadows will take effect once the 3D view is active.")
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
-            Text("Shadow slot transitions snap immediately while light intensity fades smoothly.")
+            Text(LocalizedStringKey("shell.spot_shadow.slot_changes_snap_the_viewer"))
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         }

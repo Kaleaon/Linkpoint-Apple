@@ -214,7 +214,7 @@ struct ResidentProfileSheet: View {
                             .linkpointFont(.title3)
                             .fontWeight(.bold)
                         if isSelf {
-                            Text("You")
+                            Text(LocalizedStringKey("profile.badge.you"))
                                 .linkpointFont(.caption)
                                 .fontWeight(.semibold)
                                 .padding(.horizontal, 6)
@@ -353,14 +353,9 @@ struct ResidentProfileSheet: View {
         Section("About") {
             switch profile.loadState {
             case .loading:
-                HStack(spacing: 10) {
-                    ProgressView()
-                    Text("Loading grid profile…")
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 4)
-                .accessibilityIdentifier("resident_profile_loading")
+                AccessibleLoadingRow("Loading grid profile…", font: .subheadline)
+                    .padding(.vertical, 4)
+                    .accessibilityIdentifier("resident_profile_loading")
 
             case .loaded:
                 if let bio = profile.bio, !bio.isEmpty {
@@ -368,7 +363,7 @@ struct ResidentProfileSheet: View {
                         .linkpointFont(.body)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Text("No bio set on this resident's profile.")
+                    Text(LocalizedStringKey("profile.bio.empty"))
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -597,17 +592,25 @@ private struct ResidentProfileEditorSheet: View {
                 }
 
                 Section("About (Second Life)") {
-                    TextField("Tell other residents about yourself", text: $about, axis: .vertical)
-                        .lineLimit(4 ... 10)
-                        .frame(minHeight: 44)
-                        .accessibilityIdentifier("profile_editor_about_field")
+                    AccessibleLabeledTextField(
+                        "About (Second Life)",
+                        text: $about,
+                        prompt: "Tell other residents about yourself",
+                        axis: .vertical,
+                        accessibilityIdentifier: "profile_editor_about_field"
+                    )
+                    .lineLimit(4 ... 10)
                 }
 
                 Section("First Life Notes") {
-                    TextField("Optional first-life notes", text: $firstLifeAbout, axis: .vertical)
-                        .lineLimit(3 ... 8)
-                        .frame(minHeight: 44)
-                        .accessibilityIdentifier("profile_editor_first_life_field")
+                    AccessibleLabeledTextField(
+                        "First Life Notes",
+                        text: $firstLifeAbout,
+                        prompt: "Optional first-life notes",
+                        axis: .vertical,
+                        accessibilityIdentifier: "profile_editor_first_life_field"
+                    )
+                    .lineLimit(3 ... 8)
                 }
 
                 Section("Visibility") {

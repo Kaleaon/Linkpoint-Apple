@@ -17,6 +17,7 @@
 import SwiftUI
 
 struct VoiceMixerView: View {
+    @Environment(\.locale) private var locale
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss

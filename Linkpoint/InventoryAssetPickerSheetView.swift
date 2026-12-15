@@ -10,6 +10,7 @@ import SwiftUI
 struct InventoryAssetPickerSheetView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     let assetType: Int
     let title: String
@@ -76,8 +77,11 @@ struct InventoryAssetPickerSheetView: View {
             Divider()
 
             if loadingFolder {
-                AccessibleLoadingRow("Loading folder…", font: .footnote)
-                    .padding(.horizontal, 4)
+                AccessibleLoadingRow(
+                    AppLocalization.string("inventory.picker.loading_folder", locale: locale),
+                    font: .footnote
+                )
+                .padding(.horizontal, 4)
             }
 
             if visible.folders.isEmpty && visible.items.isEmpty && !loadingFolder {

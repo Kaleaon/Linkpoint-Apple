@@ -219,7 +219,7 @@ struct GraphicsSettingsView: View {
                     }
                     .pickerStyle(.segmented)
                     .accessibilityLabel(L10n.Shell.Graphics.vSyncMode.key)
-                    Text("\(prefs.vsyncMode.summary). Live target: \(liveVSyncDecision.statusBadge) (\(livePowerLabel)).")
+                    Text(AppLocalization.string("graphics.vsync.live_target", locale: locale, placeholders: ["summary": prefs.vsyncMode.summary, "badge": liveVSyncDecision.statusBadge, "power": livePowerLabel]))
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("settings_vsync_live_summary")
@@ -317,7 +317,7 @@ struct GraphicsSettingsView: View {
 
             Section {
                 HStack {
-                    Text("Saved Graphics Presets (\(prefs.savedPresets.count)/\(SavedGraphicsPresetCodec.maxSavedPresets))")
+                    Text(AppLocalization.string("graphics.presets.saved_count", locale: locale, placeholders: ["count": "\(prefs.savedPresets.count)", "max": "\(SavedGraphicsPresetCodec.maxSavedPresets)"]))
                         .linkpointFont(.body)
                     Spacer()
                     Button(L10n.Common.save.key) {
@@ -548,14 +548,14 @@ struct GraphicsSettingsView: View {
                     accessibilityIdentifier: "settings_ssr_toggle"
                 )
             } header: {
-                Text("Lighting & Shadows")
+                Text(LocalizedStringKey("settings.graphics.lighting_shadows"))
                     .accessibilityAddTraits(.isHeader)
             } footer: {
                 if let options = renderingSettingsStore.sunShadowOptions {
                     Text("The viewer's RenderShadowDetail — 0 None, 1 Sun/Moon, 2 Sun/Moon + Projectors. Sun shadows \(renderingSettingsStore.sunShadowsActive ? "on" : "off") — 4-split map \(options.mapSize)×\(options.mapSize), fractions \(options.splitFractions.map { String(format: "%.3f", $0) }.joined(separator: ", ")). The environment dome (sky / water / clouds / stars) never casts or receives.")
                         .linkpointFont(.footnote)
                 } else {
-                    Text("The viewer's RenderShadowDetail — 0 None, 1 Sun/Moon, 2 Sun/Moon + Projectors. Sun shadows apply at the next environment sync — the 4-split map is resolved there. The environment dome (sky / water / clouds / stars) never casts or receives.")
+                    Text(LocalizedStringKey("settings.graphics.shadow_detail_footer"))
                         .linkpointFont(.footnote)
                 }
             }
@@ -701,7 +701,7 @@ struct GraphicsSettingsView: View {
                     )
                     if renderingSettingsStore.showLodDebug {
                         LodDebugOverlayView()
-                        Text("The overlay is shown here as a preview and is not attached to a live 3D view yet.")
+                        Text(LocalizedStringKey("shell.lod.the_overlay_is_shown_here"))
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -713,7 +713,7 @@ struct GraphicsSettingsView: View {
                 }
                 .accessibilityIdentifier("settings_motion_smoothing_disclosure")
             } header: {
-                Text("Advanced & Debug")
+                Text(LocalizedStringKey("settings.graphics.advanced_debug"))
                     .accessibilityAddTraits(.isHeader)
             }
 
@@ -778,10 +778,10 @@ struct GraphicsSettingsView: View {
             Text("\(MotionInterpolation.m2HonestLine) The five rows show the shipped defaults as display values only — nothing here is saved, and no settings file is written. Capability `\(MotionInterpolation.capabilityKey)`: \(renderingSettingsStore.motionInterpolationAvailable ? "available" : "not available").")
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
-            Text("Tick state: \(renderingSettingsStore.motionTickStateLabel)")
+            Text(AppLocalization.string("motion.tick_state_value", locale: locale, placeholders: ["state": renderingSettingsStore.motionTickStateLabel]))
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
-            Text("Own avatar is never predicted — it moves only on the simulator's echo. Forward extrapolation only, no snapshot buffer, no render delay.")
+            Text(LocalizedStringKey("shell.motion.own_avatar_is_never_predicted"))
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         }

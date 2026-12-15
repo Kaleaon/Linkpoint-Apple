@@ -148,7 +148,7 @@ struct VoiceModerationView: View {
                     )
                     .accessibilityIdentifier("voice_sheet_ptt_button")
             } header: {
-                Text("Spatial voice")
+                Text(LocalizedStringKey("voice.moderation.spatial_voice"))
                     .accessibilityAddTraits(.isHeader)
             }
 

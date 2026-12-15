@@ -32,6 +32,7 @@ final class VoiceStore {
     private(set) var voiceStatusMessage: String?
     private(set) var voicePeerGains: [String: Float] = [:]
     private(set) var soundAudioSettings: SoundAudioSettings = SoundAudioSettingsStore.load()
+    private(set) var parcelAudioState: ParcelAudioState = .idle
     private(set) var isVoiceModerator: Bool = false
     private(set) var voiceParticipants: [VoiceParticipantRow] = []
     private(set) var voiceProcessingSettings: VoiceProcessingSettingsValue = .default
@@ -121,6 +122,10 @@ final class VoiceStore {
     @ObservationIgnored var onSetPushToTalk: ((Bool) -> Void)?
     @ObservationIgnored var onSelfModeratorMuted: ((Bool) -> Void)?
     @ObservationIgnored var onApplySoundAudioSettings: ((SoundAudioSettings) -> Void)?
+    @ObservationIgnored var onPlayParcelAudio: (() -> Void)?
+    @ObservationIgnored var onPauseParcelAudio: (() -> Void)?
+    @ObservationIgnored var onRecoverParcelAudio: (() -> Void)?
+    @ObservationIgnored var onStopParcelAudio: (() -> Void)?
     @ObservationIgnored var onReconnectVoice: (() -> Void)?
 
     init(recordingConsentGateway: any RecordingConsentGateway = PendingBaseRecordingConsentGateway()) {
@@ -488,6 +493,28 @@ final class VoiceStore {
         updateSoundAudioSettings(next)
     }
 
+    // MARK: - Parcel Audio Playback
+
+    func applyParcelAudioState(_ next: ParcelAudioState) {
+        parcelAudioState = next
+    }
+
+    func playParcelAudio() {
+        onPlayParcelAudio?()
+    }
+
+    func pauseParcelAudio() {
+        onPauseParcelAudio?()
+    }
+
+    func recoverParcelAudio() {
+        onRecoverParcelAudio?()
+    }
+
+    func stopParcelAudio() {
+        onStopParcelAudio?()
+    }
+
     // MARK: - Voice Processing Settings (U-62)
 
     func applyVoiceProcessingSettings() {
@@ -721,5 +748,6 @@ final class VoiceStore {
         recordingConsent = RecordingConsent.defaultConsent
         nearbyRecordingConsent = []
         recordingConsentPush = .noSession
+        parcelAudioState = .idle
     }
 }

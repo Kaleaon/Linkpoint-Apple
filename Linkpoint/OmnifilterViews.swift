@@ -233,7 +233,7 @@ struct OmnifilterSettingsView: View {
                 }
             }
         } header: {
-            Text("Rule set")
+            Text(LocalizedStringKey("shell.omnifilter.rule_set"))
                 .accessibilityAddTraits(.isHeader)
         }
     }
@@ -563,7 +563,7 @@ struct OmnifilterSettingsView: View {
             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
             .disabled(!(ruleDraft?.isOwnerValid ?? false))
         } header: {
-            Text("Edit rule")
+            Text(LocalizedStringKey("shell.omnifilter.edit_rule"))
                 .accessibilityAddTraits(.isHeader)
         }
     }
@@ -665,7 +665,7 @@ struct OmnifilterSettingsView: View {
             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
             .disabled(importName.trimmingCharacters(in: .whitespaces).isEmpty || importBody.isEmpty)
         } header: {
-            Text("Import / export")
+            Text(LocalizedStringKey("shell.omnifilter.import_export"))
                 .accessibilityAddTraits(.isHeader)
         }
     }
@@ -713,7 +713,7 @@ struct OmnifilterSettingsView: View {
                     .accessibilityElement(children: .combine)
                 }
             } header: {
-                Text("Entries (newest last, 200 max)")
+                Text(LocalizedStringKey("shell.omnifilter.entries_newest_last_200_max"))
                     .accessibilityAddTraits(.isHeader)
             }
         }
@@ -768,7 +768,7 @@ struct OmnifilterSettingsView: View {
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             } header: {
-                Text("Words (shipped defaults — Firestorm 7.2.5)")
+                Text(LocalizedStringKey("shell.omnifilter.words_shipped_defaults_firestorm_7"))
                     .accessibilityAddTraits(.isHeader)
             }
             Section {
@@ -776,7 +776,7 @@ struct OmnifilterSettingsView: View {
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             } header: {
-                Text("Not in v1")
+                Text(LocalizedStringKey("shell.omnifilter.not_in_v1"))
                     .accessibilityAddTraits(.isHeader)
             }
         }

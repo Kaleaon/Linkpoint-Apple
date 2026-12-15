@@ -1002,3 +1002,201 @@ final class LiveAgentProfileGateway: ResidentProfileGateway {
         }
     }
 }
+
+// MARK: - Parcel Administration Gateway
+
+/// Authority context supplied to `ParcelAdminGateway` so every mutation is
+/// verified via `ParcelAdminGatingPolicy.canPerform` at the gateway boundary.
+struct ParcelAdminAuthorityContext: Equatable, Sendable {
+    let parcel: ParcelAdminParcel?
+    let selfId: UUID?
+    let groups: [ParcelAdminGroup]
+    let estateOwnerId: UUID?
+    let isGodlike: Bool
+
+    init(
+        parcel: ParcelAdminParcel?,
+        selfId: UUID?,
+        groups: [ParcelAdminGroup],
+        estateOwnerId: UUID? = nil,
+        isGodlike: Bool = false
+    ) {
+        self.parcel = parcel
+        self.selfId = selfId
+        self.groups = groups
+        self.estateOwnerId = estateOwnerId
+        self.isGodlike = isGodlike
+    }
+
+    func canPerform(_ action: ParcelAdminAction) -> Bool {
+        ParcelAdminGatingPolicy.canPerform(
+            action,
+            parcel: parcel,
+            selfId: selfId,
+            groups: groups,
+            estateOwnerId: estateOwnerId,
+            isGodlike: isGodlike
+        )
+    }
+}
+
+/// Request payload for `updateParcelProperties`.
+struct ParcelPropertiesUpdateRequest: Equatable, Sendable {
+    let parcelLocalId: Int
+    let name: String
+    let descriptionText: String
+    let musicUrl: String
+    let mediaUrl: String
+    let flags: Int?
+    let requiredAction: ParcelAdminAction
+
+    init(
+        parcelLocalId: Int,
+        name: String,
+        descriptionText: String,
+        musicUrl: String,
+        mediaUrl: String,
+        flags: Int? = nil,
+        requiredAction: ParcelAdminAction = .editIdentity
+    ) {
+        self.parcelLocalId = parcelLocalId
+        self.name = name
+        self.descriptionText = descriptionText
+        self.musicUrl = musicUrl
+        self.mediaUrl = mediaUrl
+        self.flags = flags
+        self.requiredAction = requiredAction
+    }
+}
+
+/// Request payload for `updateParcelAccessList`.
+struct ParcelAccessListUpdateRequest: Equatable, Sendable {
+    let parcelLocalId: Int
+    let isBanList: Bool
+    let entryIds: [UUID]
+
+    var requiredAction: ParcelAdminAction {
+        isBanList ? .manageBanned : .manageAllowed
+    }
+}
+
+/// Object return scope for `returnParcelObjects`.
+enum ParcelReturnObjectsMode: String, CaseIterable, Equatable, Sendable {
+    case nonGroup
+    case groupSet
+    case groupOwned
+
+    var requiredAction: ParcelAdminAction {
+        switch self {
+        case .nonGroup: return .returnNonGroup
+        case .groupSet: return .returnGroupSet
+        case .groupOwned: return .returnGroupOwned
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .nonGroup: return "Non-Group Objects"
+        case .groupSet: return "Group-Set Objects"
+        case .groupOwned: return "Group-Owned Objects"
+        }
+    }
+}
+
+/// Request payload for `returnParcelObjects`.
+struct ParcelReturnObjectsRequest: Equatable, Sendable {
+    let parcelLocalId: Int
+    let mode: ParcelReturnObjectsMode
+    let ownerIds: [UUID]
+
+    init(
+        parcelLocalId: Int,
+        mode: ParcelReturnObjectsMode,
+        ownerIds: [UUID] = []
+    ) {
+        self.parcelLocalId = parcelLocalId
+        self.mode = mode
+        self.ownerIds = ownerIds
+    }
+}
+
+/// Outcome returned by `ParcelAdminGateway` mutations.
+enum ParcelAdminGatewayOutcome: Equatable, Sendable {
+    case sent
+    case notAuthorized
+    case unsupported(String)
+    case failed(String)
+}
+
+/// Protocol-typed gateway for live parcel administration mutations
+/// (`updateParcelProperties`, `updateParcelAccessList`, `returnParcelObjects`).
+protocol ParcelAdminGateway {
+    var capabilityStatus: CapabilityAvailability { get }
+
+    func updateParcelProperties(
+        _ request: ParcelPropertiesUpdateRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome
+
+    func updateParcelAccessList(
+        _ request: ParcelAccessListUpdateRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome
+
+    func returnParcelObjects(
+        _ request: ParcelReturnObjectsRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome
+}
+
+/// Default parcel administration gateway when `linkpoint_base` has not yet
+/// exported parcel mutation verbs. Always enforces
+/// `ParcelAdminGatingPolicy.canPerform` before reporting `.unsupported`.
+struct PendingBaseParcelAdminGateway: ParcelAdminGateway {
+    var capabilityStatus: CapabilityAvailability { .pendingBase }
+
+    func updateParcelProperties(
+        _ request: ParcelPropertiesUpdateRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        guard authority.canPerform(request.requiredAction) else {
+            return .notAuthorized
+        }
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Parcel property updates are pending linkpoint-base support.")
+    }
+
+    func updateParcelAccessList(
+        _ request: ParcelAccessListUpdateRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        guard authority.canPerform(request.requiredAction) else {
+            return .notAuthorized
+        }
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Parcel access-list updates are pending linkpoint-base support.")
+    }
+
+    func returnParcelObjects(
+        _ request: ParcelReturnObjectsRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        guard authority.canPerform(request.mode.requiredAction) else {
+            return .notAuthorized
+        }
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Parcel object returns are pending linkpoint-base support.")
+    }
+}
