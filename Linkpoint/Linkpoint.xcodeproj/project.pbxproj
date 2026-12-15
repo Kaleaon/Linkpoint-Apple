@@ -680,8 +680,8 @@
 		A1B2C3D4E5F60254 /* AnimSlerp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60253 /* AnimSlerp.swift */; };
 		A1B2C3D4E5F67005 /* VoiceSessionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F67006 /* VoiceSessionCoordinator.swift */; };
 		A1B2C3D4E5F67007 /* VoiceEngineIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F67008 /* VoiceEngineIntegrationTests.swift */; };
-		A1B2C3D4E5F603D9 /* WebRTC.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = D113100000000001 /* WebRTC.xcframework */; };
-		D113100000000003 /* WebRTC.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = D113100000000001 /* WebRTC.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		A1B2C3D4E5F603D9 /* WebRTC.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = D113100000000001 /* WebRTC.xcframework */; platformFilters = (ios, macos, ); };
+		D113100000000003 /* WebRTC.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = D113100000000001 /* WebRTC.xcframework */; platformFilters = (ios, macos, ); settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		A1B2C3D4E5F603DD /* AvAudioSessionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000005 /* AvAudioSessionCoordinator.swift */; };
 		C482C4110000000000000001 /* VoiceCallKitCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = C482C4110000000000000002 /* VoiceCallKitCoordinator.swift */; };
 		A1B2C3D4E5F603DF /* IosWebRtcVoiceEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000009 /* IosWebRtcVoiceEngine.swift */; };
@@ -751,6 +751,7 @@
 		E35EE37CF40E61B96948B6C9 /* SocialActionsGateway.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F39C50F02A9AC3D149939D7 /* SocialActionsGateway.swift */; };
 		E1E74BD86817478128FEB2EC /* ResidentSocialActionsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9F0C9731FA8319B9FAFE8D6 /* ResidentSocialActionsSection.swift */; };
 		579916CD39E2DC35126B3FDA /* SocialActionsGatewayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB479B1B2A9E3A588EEB7B40 /* SocialActionsGatewayTests.swift */; };
+		D71000000000000000000004 /* MultiplatformBuildConfigTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D71000000000000000000003 /* MultiplatformBuildConfigTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -1430,6 +1431,8 @@
 		A1B2C3D4E5F60180 /* WaterTurbulence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaterTurbulence.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600A4 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		A1B2C3D4E5F60014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		D71000000000000000000001 /* Info-macOS.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info-macOS.plist"; sourceTree = "<group>"; };
+		D71000000000000000000002 /* Info-visionOS.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info-visionOS.plist"; sourceTree = "<group>"; };
 		A1B2C3D4E5F60021 /* Linkpoint.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Linkpoint.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/linkpoint_base.xcframework; sourceTree = "<group>"; };
 		A1B2C3D4E5F60202 /* SlurlAndMinimapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlurlAndMinimapTests.swift; sourceTree = "<group>"; };
@@ -1526,6 +1529,7 @@
 		0F39C50F02A9AC3D149939D7 /* SocialActionsGateway.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialActionsGateway.swift; sourceTree = "<group>"; };
 		C9F0C9731FA8319B9FAFE8D6 /* ResidentSocialActionsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResidentSocialActionsSection.swift; sourceTree = "<group>"; };
 		AB479B1B2A9E3A588EEB7B40 /* SocialActionsGatewayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialActionsGatewayTests.swift; sourceTree = "<group>"; };
+		D71000000000000000000003 /* MultiplatformBuildConfigTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MultiplatformBuildConfigTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1993,6 +1997,8 @@
 				A1B2C3D4E5F6D915 /* FriendsScreenView.swift */,
 				A1B2C3D4E5F6D919 /* NotificationCenterViews.swift */,
 				A1B2C3D4E5F60014 /* Info.plist */,
+				D71000000000000000000001 /* Info-macOS.plist */,
+				D71000000000000000000002 /* Info-visionOS.plist */,
 				A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */,
 				D113100000000001 /* WebRTC.xcframework */,
 				F18100000000000000000001 /* Filament.xcframework */,
@@ -2317,6 +2323,7 @@
 				A1B2C3D4E5F60546 /* FilamentMetalHostIntegrationTests.swift */,
 				F1810000000000000000000B /* FilamentBridgeAndPipelineTests.swift */,
 				AB479B1B2A9E3A588EEB7B40 /* SocialActionsGatewayTests.swift */,
+				D71000000000000000000003 /* MultiplatformBuildConfigTests.swift */,
 			);
 			name = LinkpointTests;
 			path = ../LinkpointTests;
@@ -3169,6 +3176,7 @@
 				A1B2C3D4E5F60547 /* FilamentMetalHostIntegrationTests.swift in Sources */,
 				F1810000000000000000000C /* FilamentBridgeAndPipelineTests.swift in Sources */,
 				579916CD39E2DC35126B3FDA /* SocialActionsGatewayTests.swift in Sources */,
+				D71000000000000000000004 /* MultiplatformBuildConfigTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -3214,17 +3222,15 @@
 				"FRAMEWORK_SEARCH_PATHS[sdk=macosx*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/macos-arm64",
-					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/macos-arm64",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/macos-x86_64_arm64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=xros*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64",
-					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=xrsimulator*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64-simulator",
-					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64-simulator",
 				);
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -3239,6 +3245,11 @@
 				BUG_REPORT_ENDPOINT = "";
 				BUG_REPORT_KEY = "";
 				INFOPLIST_FILE = Info.plist;
+				"INFOPLIST_FILE[sdk=iphoneos*]" = Info.plist;
+				"INFOPLIST_FILE[sdk=iphonesimulator*]" = Info.plist;
+				"INFOPLIST_FILE[sdk=macosx*]" = "Info-macOS.plist";
+				"INFOPLIST_FILE[sdk=xros*]" = "Info-visionOS.plist";
+				"INFOPLIST_FILE[sdk=xrsimulator*]" = "Info-visionOS.plist";
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-lc++",
@@ -3312,17 +3323,15 @@
 				"FRAMEWORK_SEARCH_PATHS[sdk=macosx*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/macos-arm64",
-					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/macos-arm64",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/macos-x86_64_arm64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=xros*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64",
-					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=xrsimulator*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64-simulator",
-					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64-simulator",
 				);
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -3337,6 +3346,11 @@
 				BUG_REPORT_ENDPOINT = "";
 				BUG_REPORT_KEY = "";
 				INFOPLIST_FILE = Info.plist;
+				"INFOPLIST_FILE[sdk=iphoneos*]" = Info.plist;
+				"INFOPLIST_FILE[sdk=iphonesimulator*]" = Info.plist;
+				"INFOPLIST_FILE[sdk=macosx*]" = "Info-macOS.plist";
+				"INFOPLIST_FILE[sdk=xros*]" = "Info-visionOS.plist";
+				"INFOPLIST_FILE[sdk=xrsimulator*]" = "Info-visionOS.plist";
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-lc++",
@@ -3507,17 +3521,15 @@
 				"FRAMEWORK_SEARCH_PATHS[sdk=macosx*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/macos-arm64",
-					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/macos-arm64",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/macos-x86_64_arm64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=xros*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64",
-					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=xrsimulator*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64-simulator",
-					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64-simulator",
 				);
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -3569,17 +3581,15 @@
 				"FRAMEWORK_SEARCH_PATHS[sdk=macosx*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/macos-arm64",
-					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/macos-arm64",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/macos-x86_64_arm64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=xros*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64",
-					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=xrsimulator*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64-simulator",
-					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64-simulator",
 				);
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;

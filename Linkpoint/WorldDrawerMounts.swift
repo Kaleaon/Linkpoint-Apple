@@ -77,7 +77,7 @@ enum WorldDrawerGeometry {
     static let eepDrawerMaxWidth: CGFloat = 400
 }
 
-#if canImport(UIKit)
+#if !SWIFT_PACKAGE && canImport(SwiftUI)
 
     // MARK: - The mount (W8)
 

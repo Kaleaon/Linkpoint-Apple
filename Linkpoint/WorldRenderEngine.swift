@@ -1653,6 +1653,8 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     var onCoupledAvatarYawChanged: ((Float) -> Void)?
     /// Optional callback fired whenever HUD layout or scene targets change (to invalidate a11y nodes).
     var onVirtualNodesInvalidated: (() -> Void)?
+    /// Optional callback fired whenever `scenePrims` updates (consumed by visionOS RealityKit sync).
+    var onScenePrimsUpdated: (([WorldRenderPrim]) -> Void)?
     /// Optional callback fired whenever a camera transition (e.g. sit camera) produces a VoiceOver announcement.
     var onCameraAnnouncement: ((String) -> Void)?
 
@@ -2008,6 +2010,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             hudLayout.selectHud(localId: nil)
         }
         onVirtualNodesInvalidated?()
+        onScenePrimsUpdated?(scenePrims)
     }
 
     func syncLiveScene(_ snapshot: WorldLiveSceneSnapshot) {
@@ -2044,6 +2047,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             rebuildSceneCaches()
         }
         onVirtualNodesInvalidated?()
+        onScenePrimsUpdated?(scenePrims)
     }
 
     func pickObject(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> WorldPickResult? {
