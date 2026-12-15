@@ -86,8 +86,8 @@ final class MotionAndShadowSharedControlsPolicyTests: XCTestCase {
         )
         XCTAssertTrue(
             graphicsMotionSection.contains("MotionInterpolation.m2HonestLine")
-                && graphicsMotionSection.contains("Tick state:")
-                && graphicsMotionSection.contains("Own avatar is never predicted"),
+                && graphicsMotionSection.contains("motion.tick_state_value")
+                && graphicsMotionSection.contains("shell.motion.own_avatar_is_never_predicted"),
             "GraphicsSettingsView.motionSmoothingRows must retain the three concise status lines"
         )
     }
@@ -120,7 +120,7 @@ final class MotionAndShadowSharedControlsPolicyTests: XCTestCase {
             "SpotShadowMapsStatusView must read RenderingSettingsStore from @Environment"
         )
         XCTAssertTrue(
-            statusSection.contains("Text(\"Spot shadow maps in use\")"),
+            statusSection.contains("Text(LocalizedStringKey(\"shell.spot_shadow.spot_shadow_maps_in_use\"))"),
             "SpotShadowMapsStatusView must own the spot shadow maps readout"
         )
 
@@ -153,7 +153,7 @@ final class MotionAndShadowSharedControlsPolicyTests: XCTestCase {
             "GraphicsSettingsView must rely on ShadowDetailPicker for settings_shadow_detail_picker"
         )
         XCTAssertFalse(
-            graphicsSource.contains("Text(\"Spot shadow maps in use\")"),
+            graphicsSource.contains("shell.spot_shadow.spot_shadow_maps_in_use"),
             "GraphicsSettingsView must not duplicate the Spot shadow maps readout"
         )
     }

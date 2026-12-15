@@ -323,7 +323,7 @@ final class ParcelAudioPolicyTests: XCTestCase {
 
     func testSoundSettingsAndParcelInfoViewsWireParcelAudioAndSafeMediaHandoff() throws {
         let soundSettings = try readRepoFile("Linkpoint/SoundSettingsView.swift")
-        XCTAssertTrue(soundSettings.contains("\"Parcel media stream\""))
+        XCTAssertTrue(soundSettings.contains("L10n.Shell.Sound.parcelMediaStream"))
         XCTAssertTrue(soundSettings.contains("setParcelStreamVolume"))
         XCTAssertFalse(soundSettings.contains("sound_settings_parcel_stream_unavailable"))
 

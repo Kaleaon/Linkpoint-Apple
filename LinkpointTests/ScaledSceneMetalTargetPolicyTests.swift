@@ -18,9 +18,9 @@ final class ScaledSceneMetalTargetPolicyTests: XCTestCase {
         XCTAssertTrue(ok.dynamicResolutionEnabled)
         XCTAssertNil(ok.badge)
         XCTAssertNil(ok.unsupportedSummary)
-        for broken in [true, false] {
+        for (supported, broken) in [(false, false), (true, true), (false, true)] {
             let no = P.capability(
-                metalTargetSupported: !broken, targetBroken: broken
+                metalTargetSupported: supported, targetBroken: broken
             )
             XCTAssertFalse(no.dynamicResolutionEnabled)
             XCTAssertNotNil(no.badge)
