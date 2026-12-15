@@ -64,9 +64,6 @@ MessagingStyle history rendering maps to iOS
 communication-notification / INSendMessageIntent
 donation, not attempted here.
 
-Catch-up: G-532-1 live wiring (category registration,
-UNUserNotificationCenter delegate text-input handling,
-background-task send, session peer lookup, tracked-
-conversation append + in-place re-post, reconnect deep
-link into recovery, localized strings); G-532-2
-Xcode/Appetize verdict. UNVERIFIED-ON-APPLE.
+Catch-up:
+- G-532-1 (pure-Swift direct-reply notification wiring): **CLOSED** — `ChatDirectReplyPolicy` categories (`categoryPrivateIm`, `categoryGroupChat`, `categoryDisconnected` with non-foreground `UNTextInputNotificationAction`) are registered in `SessionBridge.swift`, `BackgroundSessionController.swift` populates `categoryIdentifier` + `userInfo` extras on IM and group notifications, `VoiceCallKitCoordinator.swift` multiplexes non-CallKit `UNUserNotificationCenterDelegate` responses to `SessionBridge.handleDirectReplyNotificationResponse` (`ChatDirectReplyDispatcher`, `ChatDirectReplyConversation`, `sentUpdatePlan`, `disconnectedUpdatePlan`, `chatDirectReplyReconnectDecision`), and all 4 localization keys (`notif_action_reply`, `notif_direct_reply_you`, `notif_direct_reply_disconnected_text`, `notif_direct_reply_disconnected_action`) are added to `Linkpoint/Localizable.xcstrings`.
+- Remaining `linkpoint-base` FFI follow-up: resolving session-only IMs without `peerId` via a shared-core session-to-peer map once `linkpoint-base` exposes it; G-532-2 Xcode/Appetize verdict.

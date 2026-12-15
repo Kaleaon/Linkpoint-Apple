@@ -133,7 +133,7 @@ enum ChatComposer {
 struct ChatComposerView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SocialChatStore.self) private var socialChatStore
-    @EnvironmentObject private var navigation: NavigationCoordinator
+    @Environment(NavigationCoordinator.self) private var navigation
     @State private var text = ""
     @State private var speechRange: LocalChatSpeechRange = .say
     @State private var channelInput = "0"
