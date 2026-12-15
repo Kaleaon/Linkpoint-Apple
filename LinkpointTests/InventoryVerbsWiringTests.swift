@@ -326,7 +326,7 @@ final class InventoryVerbsWiringTests: XCTestCase {
             assetType: 6,
             description: "",
             assetId: UUID(),
-            ownerMask: InventoryStreaming.permCopy
+            ownerMask: InventoryPermissions.permCopy
         )
         let trashedItem = InventoryItemInfo(
             id: UUID(),
@@ -335,7 +335,7 @@ final class InventoryVerbsWiringTests: XCTestCase {
             assetType: 6,
             description: "",
             assetId: UUID(),
-            ownerMask: InventoryStreaming.permTransfer | InventoryStreaming.permCopy
+            ownerMask: InventoryPermissions.permTransfer | InventoryPermissions.permCopy
         )
         let linkItem = InventoryItemInfo(
             id: UUID(),
@@ -344,7 +344,7 @@ final class InventoryVerbsWiringTests: XCTestCase {
             assetType: 24,
             description: "",
             assetId: UUID(),
-            ownerMask: InventoryStreaming.permTransfer | InventoryStreaming.permCopy
+            ownerMask: InventoryPermissions.permTransfer | InventoryPermissions.permCopy
         )
         let store = makeBoundStore(itemsByFolder: [
             rootFolderId: [noTransferItem, linkItem],
@@ -383,7 +383,7 @@ final class InventoryVerbsWiringTests: XCTestCase {
             assetType: 3,
             description: "",
             assetId: UUID(),
-            ownerMask: InventoryStreaming.permCopy | InventoryStreaming.permTransfer
+            ownerMask: InventoryPermissions.permCopy | InventoryPermissions.permTransfer
         )
         let noCopyItem = InventoryItemInfo(
             id: UUID(),
@@ -392,7 +392,7 @@ final class InventoryVerbsWiringTests: XCTestCase {
             assetType: 6,
             description: "",
             assetId: UUID(),
-            ownerMask: InventoryStreaming.permTransfer
+            ownerMask: InventoryPermissions.permTransfer
         )
         let store = makeBoundStore(itemsByFolder: [rootFolderId: [copyableItem, noCopyItem]])
 

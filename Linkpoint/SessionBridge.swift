@@ -1519,6 +1519,40 @@ final class SessionBridge {
                 }
             }
         }
+        // Cycle 611 live wiring (#167): MuteAndBlacklistView's
+        // refresh/add/remove run through these handlers, which
+        // were never assigned - a capability-true build still
+        // failed every mute action as "not available". The base
+        // verbs are fire-and-forget (the protocol has no mute
+        // confirmation); the muteStore.entries collector below
+        // republishes the list and is the source of truth.
+        socialChatStore.onRequestMuteList = { [weak self] in
+            guard let self, let session = self.session else { return nil }
+            session.requestMuteList()
+            return self.socialChatStore.muteList
+        }
+        socialChatStore.onAddMuteEntry = { [weak self] entry in
+            guard let self, let session = self.session,
+                  let id = Uuid.companion.parse(text: entry.id.uuidString),
+                  let type = linkpoint_base.MuteType.companion.fromCode(
+                      code: Int32(entry.type.rawValue)
+                  )
+            else { return false }
+            session.addMute(
+                type: type,
+                id: id,
+                name: entry.name,
+                flags: Int32(entry.flags)
+            )
+            return true
+        }
+        socialChatStore.onRemoveMuteEntry = { [weak self] entry in
+            guard let self, let session = self.session,
+                  let id = Uuid.companion.parse(text: entry.id.uuidString)
+            else { return false }
+            session.removeMute(id: id, name: entry.name)
+            return true
+        }
         commerceInventoryStore.onRezzedObjectCandidates = { [weak self] in
             guard let session = self?.session else { return [] }
             return session.scene.snapshot().map { obj in
@@ -5375,6 +5409,25 @@ final class SessionBridge {
                 return MutedResidentRecord(id: id, name: entry.name, mutedAtMs: nowMs)
             }
             socialChatStore?.applyGridMuteEntries(residentMutes)
+            // Cycle 611 (#167 live wiring): publish every entry
+            // type to the mute-list surface. Previously only
+            // resident mutes reached mutedResidents and
+            // MuteAndBlacklistView's muteList stayed empty.
+            // Shell raw values are the base MuteType wire codes
+            // (byName 0, resident 1, object 2, group 3,
+            // external 4), so the mapping is exact.
+            let allEntries: [MuteEntry] = list.compactMap { entry in
+                guard let id = UUID(uuidString: "\(entry.id)") else {
+                    return nil
+                }
+                return MuteEntry(
+                    id: id,
+                    name: entry.name,
+                    type: MuteEntryType(wireValue: Int(entry.type.code)),
+                    flags: Int(entry.flags)
+                )
+            }
+            socialChatStore?.applyMuteList(allEntries)
         }
 
         // 5. Chat, Groups, GroupStore (chats / notices / invites), Offers, FilterLog, Omnifilter
