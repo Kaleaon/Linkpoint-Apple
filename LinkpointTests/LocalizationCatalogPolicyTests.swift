@@ -201,7 +201,6 @@ final class LocalizationCatalogPolicyTests: XCTestCase {
             "ViewerNoticeBannerView.swift",
             "LoginPackChrome.swift",
             "MessagesView.swift",
-            "FriendsView.swift",
             "InventoryView.swift",
             "OutfitsView.swift",
             "VoiceMixerView.swift",
@@ -211,7 +210,7 @@ final class LocalizationCatalogPolicyTests: XCTestCase {
             "DesignPackShells.swift",
             "DockedSessionWindow.swift",
         ]
-        XCTAssertEqual(migratedFiles.count, 15)
+        XCTAssertEqual(migratedFiles.count, 14)
 
         let sources: [(name: String, text: String)] = try migratedFiles.map { name in
             let text = try String(

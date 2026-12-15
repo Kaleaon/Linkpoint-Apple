@@ -189,6 +189,11 @@
                         renderingStore?.feedAdaptiveFpsSample(fps)
                     }
                 }
+                baseEngine.onCameraAnnouncement = { announcement in
+                    DispatchQueue.main.async {
+                        UIAccessibility.post(notification: .announcement, argument: announcement)
+                    }
+                }
             }
 
             self.engine = createdEngine
@@ -405,6 +410,9 @@
 
         var onOpenGraphicsSettings: (() -> Void)?
         var onOpenVoiceControls: (() -> Void)?
+        var cockpitDocked: Bool = false
+        var reopenPane: SplitCockpitHeaderPolicy.Pane?
+        var onReopenSplitPane: ((SplitCockpitHeaderPolicy.Pane) -> Void)?
         var onOpenAreaSearch: (() -> Void)?
         var onZenModeChanged: ((Bool) -> Void)?
         var showChatBar: Bool = true
@@ -655,7 +663,7 @@
                 VStack(spacing: 12) {
                     ProgressView()
                         .tint(.white)
-                        .accessibilityHidden(true)
+                        .linkpointLoadingStatus("Initializing Metal 3D viewport")
                         .accessibilityIdentifier("world_viewport_initializing_progress")
                     Text("Initializing Metal 3D viewport…")
                         .linkpointFont(.footnote)
@@ -663,7 +671,6 @@
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 24)
                 }
-                .linkpointPoliteStatus("Initializing Metal 3D viewport…")
             }
             .environment(\.colorScheme, .dark)
             .accessibilityIdentifier("world_viewport_initializing")
@@ -728,12 +735,32 @@
                                 onOpenVoiceControls: onOpenVoiceControls,
                                 onStandUp: {
                                     commerceInventoryStore.standUp()
+                                    (controller.engine as? BaseWorldRenderEngine)?.clearSitCameraForSceneReconnect()
                                     renderingSettingsStore.movementLocomotion.isSeated = false
                                     controller.cockpit.isSeated = false
                                 }
                             )
                         } else {
                             Spacer(minLength: 0)
+                        }
+
+                        if !controller.cockpit.zenMode,
+                           let reopenPlan = SplitCockpitHeaderPolicy.reopenPlan(
+                               cockpitDocked: cockpitDocked,
+                               collapsed: reopenPane != nil
+                           ),
+                           let onReopenSplitPane {
+                            Button {
+                                onReopenSplitPane(reopenPane ?? .chat)
+                            } label: {
+                                Label(reopenPlan.label, systemImage: "sidebar.right")
+                                    .linkpointFont(.caption.weight(.semibold))
+                                    .padding(.horizontal, 10)
+                                    .frame(minWidth: reopenPlan.minTouchTargetPt, minHeight: reopenPlan.minTouchTargetPt)
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityLabel(reopenPlan.accessibilityLabel)
+                            .accessibilityIdentifier("world_cockpit_reopen_button")
                         }
 
                         WorldZenToggle(
@@ -969,12 +996,20 @@
             case .presentGesturesSheet:
                 showingGesturesSheet = true
             case .presentSearchSheet:
-                if let onOpenAreaSearch {
-                    onOpenAreaSearch()
-                } else if let openWorldAreaSearch {
-                    openWorldAreaSearch()
-                } else {
-                    showingAreaSearchSheet = true
+                switch SplitCockpitHeaderPolicy.areaSearchRoute(
+                    cockpitDocked: cockpitDocked,
+                    hasPaneOpener: onReopenSplitPane != nil
+                ) {
+                case .dockedPane(let pane):
+                    onReopenSplitPane?(pane)
+                case .moreDestination:
+                    if let onOpenAreaSearch {
+                        onOpenAreaSearch()
+                    } else if let openWorldAreaSearch {
+                        openWorldAreaSearch()
+                    } else {
+                        showingAreaSearchSheet = true
+                    }
                 }
             case .presentCameraSheet:
                 showingCameraSheet = true
@@ -1197,6 +1232,40 @@
                         .accessibilityLabel("Inspect in Build Studio")
                         .accessibilityIdentifier("world_pick_build_button")
                     }
+
+                    Button {
+                        if renderingSettingsStore.onDerenderObject?(
+                            pick.localId,
+                            pick.label,
+                            pick.isAvatar,
+                            false
+                        ) == true {
+                            controller.dismissPick()
+                        }
+                    } label: {
+                        Label("Derender", systemImage: "eye.slash")
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("Temporarily derender \(pick.label)")
+                    .accessibilityIdentifier("world_pick_derender_temp_button")
+
+                    Button(role: .destructive) {
+                        if renderingSettingsStore.onDerenderObject?(
+                            pick.localId,
+                            pick.label,
+                            pick.isAvatar,
+                            true
+                        ) == true {
+                            controller.dismissPick()
+                        }
+                    } label: {
+                        Label("Blacklist", systemImage: "hand.raised.slash")
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("Permanently blacklist \(pick.label)")
+                    .accessibilityIdentifier("world_pick_derender_perm_button")
                 }
             }
             .padding(.horizontal, 12)

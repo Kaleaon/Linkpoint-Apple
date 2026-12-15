@@ -387,7 +387,6 @@ final class AppLocalizationTests: XCTestCase {
             "Linkpoint/ViewerNoticeBannerView.swift",
             "Linkpoint/LoginPackChrome.swift",
             "Linkpoint/MessagesView.swift",
-            "Linkpoint/FriendsView.swift",
             "Linkpoint/InventoryView.swift",
             "Linkpoint/OutfitsView.swift",
             "Linkpoint/VoiceMixerView.swift",

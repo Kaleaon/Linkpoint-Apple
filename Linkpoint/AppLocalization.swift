@@ -178,6 +178,18 @@ enum AppLocalization {
         case shellActionOpenGraphicsSettings = "shell.action.open_graphics_settings"
         case shellBalanceWithAmount = "shell.balance.with_amount"
         case shellBalanceUnknown = "shell.balance.unknown"
+        case shellBlacklistTitle = "shell.blacklist.title"
+        case shellBlacklistScope = "shell.blacklist.scope"
+        case shellBlacklistTemporary = "shell.blacklist.temporary"
+        case shellBlacklistPermanent = "shell.blacklist.permanent"
+        case shellBlacklistAllTypes = "shell.blacklist.all_types"
+        case shellBlacklistEmptyTitle = "shell.blacklist.empty_title"
+        case shellBlacklistEmptyDescription = "shell.blacklist.empty_description"
+        case shellBlacklistRestore = "shell.blacklist.restore"
+        case shellBlacklistDerenderedCount = "shell.blacklist.derendered_count"
+        case shellBlacklistOmnifilter = "shell.blacklist.omnifilter"
+        case shellBlacklistSearchPrompt = "shell.blacklist.search_prompt"
+        case shellBlacklistClearTemporary = "shell.blacklist.clear_temporary"
 
         // MARK: - Login
 
