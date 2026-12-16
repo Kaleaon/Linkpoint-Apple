@@ -251,26 +251,26 @@ struct LinkpointApp: App {
 
             CommandGroup(after: .toolbar) {
                 Divider()
-                Button("Local Chat") {
+                Button(L10n.Shell.AppShell.menuLocalChat.key) {
                     shellCommandRouter.send(.openLocalChat)
                 }
                 .keyboardShortcut("1", modifiers: [.command])
                 .disabled(!hasSession)
 
-                Button("Inventory") {
+                Button(L10n.Screen.inventory.key) {
                     shellCommandRouter.send(.openInventory)
                 }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
                 .disabled(!hasSession)
 
-                Button("World Map") {
+                Button(L10n.Shell.WorldMap.modeWorldMap.key) {
                     shellCommandRouter.send(.openWorldMap)
                 }
                 .keyboardShortcut("m", modifiers: [.command, .shift])
                 .disabled(!hasSession)
 
                 Divider()
-                Button("Hide / Show HUD") {
+                Button(L10n.Shell.AppShell.menuHideShowHud.key) {
                     shellCommandRouter.send(.toggleHud)
                 }
                 .keyboardShortcut("u", modifiers: [.command, .shift])
@@ -278,7 +278,7 @@ struct LinkpointApp: App {
             }
 
             CommandMenu(L10n.Shell.AppShell.menuWorld.key) {
-                Button("Toggle Voice Mute") {
+                Button(L10n.Shell.AppShell.menuToggleVoiceMute.key) {
                     bridge.voiceStore.toggleVoiceMicrophoneMute()
                 }
                 .keyboardShortcut("m", modifiers: [.command, .option])
