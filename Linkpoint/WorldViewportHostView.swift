@@ -862,22 +862,22 @@ struct WorldViewportHostView: View {
                         Spacer(minLength: 0)
                     }
 
-                    if !controller.cockpit.zenMode,
-                       let reopenPlan = SplitCockpitHeaderPolicy.reopenPlan(
-                           cockpitDocked: cockpitDocked,
-                           collapsed: reopenPane != nil
-                       ),
-                       let onReopenSplitPane {
+                    // SplitCockpitHeaderPolicy.reopenPlan is the split-cockpit
+                    // expand chip (isZen/availableWidth/cockpitEnabled, used by
+                    // AppContentDispatcher); this button reopens a collapsed
+                    // docked pane, so it gates on the host's own props.
+                    if !controller.cockpit.zenMode, cockpitDocked,
+                       let reopenPane, let onReopenSplitPane {
                         Button {
-                            onReopenSplitPane(reopenPane ?? .chat)
+                            onReopenSplitPane(reopenPane)
                         } label: {
-                            Label(reopenPlan.label, systemImage: "sidebar.right")
-                                .linkpointFont(.caption.weight(.semibold))
+                            Label(reopenPane.label, systemImage: "sidebar.right")
+                                .linkpointFont(.caption, weight: .semibold)
                                 .padding(.horizontal, 10)
-                                .frame(minWidth: reopenPlan.minTouchTargetPt, minHeight: reopenPlan.minTouchTargetPt)
+                                .frame(minWidth: 48, minHeight: 48)
                         }
                         .buttonStyle(.bordered)
-                        .accessibilityLabel(reopenPlan.accessibilityLabel)
+                        .accessibilityLabel("Reopen \(reopenPane.label) pane")
                         .accessibilityIdentifier("world_cockpit_reopen_button")
                     }
 
