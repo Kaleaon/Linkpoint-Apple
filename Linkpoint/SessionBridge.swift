@@ -173,6 +173,7 @@ final class SessionBridge {
         }
         return coordinator
     }()
+
     /// Mirror cycle 655: reconnect attempt token. A late
     /// or duplicate reconnect callback for a superseded
     /// or logged-out attempt is dropped instead of
