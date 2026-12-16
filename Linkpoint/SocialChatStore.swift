@@ -2251,7 +2251,9 @@ final class SocialChatStore {
     private func reapplyMuteFilters() {
         localChatEntries = muteStore.filterLocalChat(localChatEntries)
         groupChatEntries = muteStore.filterGroupChat(groupChatEntries)
-        imChatEntries = muteStore.filterImChat(imChatEntries)
+        #if !SWIFT_PACKAGE
+            imChatEntries = muteStore.filterImChat(imChatEntries)
+        #endif
         pendingTeleportRequests = pendingTeleportRequests.filter { offer in
             guard let senderId = offer.blockableSenderId else { return true }
             return !muteStore.isMuted(agentId: senderId)
