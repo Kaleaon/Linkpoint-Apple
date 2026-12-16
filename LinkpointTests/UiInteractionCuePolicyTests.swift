@@ -1,0 +1,149 @@
+import Foundation
+import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
+
+/// Mirror cycle 667 — UI interaction audio-cue policy
+/// (Android PR #1083, f7185b45). Semantics are Android's
+/// verbatim; the iOS seam is `SoundAudioSettings`.
+final class UiInteractionCuePolicyTests: XCTestCase {
+    private func settings(
+        mainMuted: Bool = false,
+        uiSoundsOn: Bool = true,
+        uiInteractionSoundsOn: Bool = true
+    ) -> SoundAudioSettings {
+        SoundAudioSettings(
+            mainMuted: mainMuted,
+            mainVolume: 1.0,
+            voiceVolume: 1.0,
+            parcelStreamVolume: 0.7,
+            earsAtCamera: true,
+            parcelStreamEnabled: true,
+            uiSoundsOn: uiSoundsOn,
+            uiInteractionSoundsOn: uiInteractionSoundsOn
+        )
+    }
+
+    func testDefaultsEnableInteractionCues() {
+        let defaults = SoundAudioSettings.default
+        XCTAssertTrue(defaults.uiSoundsOn)
+        XCTAssertTrue(defaults.uiInteractionSoundsOn)
+        XCTAssertTrue(defaults.effectiveUiOn)
+        XCTAssertTrue(defaults.effectiveUiInteractionOn)
+    }
+
+    func testMasterMuteDoesNotSilenceUiCues() {
+        let muted = settings(mainMuted: true)
+        XCTAssertTrue(muted.effectiveUiOn)
+        XCTAssertTrue(
+            UiInteractionCuePolicy.isEnabled(
+                settings: muted
+            )
+        )
+    }
+
+    func testUiSoundsOffDisablesGateAndRow() {
+        let off = settings(uiSoundsOn: false)
+        XCTAssertFalse(off.effectiveUiOn)
+        XCTAssertFalse(off.effectiveUiInteractionOn)
+        XCTAssertFalse(
+            UiInteractionCuePolicy.interactionRowEnabled(
+                settings: off
+            )
+        )
+        XCTAssertNil(
+            UiInteractionCuePolicy.gated(
+                .buttonTap,
+                settings: off
+            )
+        )
+    }
+
+    func testInteractionOffKeepsRowEnabledButSilencesCues() {
+        let off = settings(uiInteractionSoundsOn: false)
+        XCTAssertTrue(
+            UiInteractionCuePolicy.interactionRowEnabled(
+                settings: off
+            )
+        )
+        XCTAssertNil(
+            UiInteractionCuePolicy.gated(
+                .buttonTap,
+                settings: off
+            )
+        )
+    }
+
+    func testMasterMuteCueFallsOnMuteAndRisesOnUnmute() {
+        XCTAssertEqual(
+            UiInteractionCuePolicy.masterMuteCue(
+                nextMuted: true
+            ),
+            .toggleOff
+        )
+        XCTAssertEqual(
+            UiInteractionCuePolicy.masterMuteCue(
+                nextMuted: false
+            ),
+            .toggleOn
+        )
+    }
+
+    func testToggleCueInversion() {
+        XCTAssertEqual(
+            UiInteractionCuePolicy.toggleCue(next: true),
+            .toggleOn
+        )
+        XCTAssertEqual(
+            UiInteractionCuePolicy.toggleCue(next: false),
+            .toggleOff
+        )
+        XCTAssertEqual(
+            UiInteractionCuePolicy.toggleCue(
+                next: true,
+                invert: true
+            ),
+            .toggleOff
+        )
+        XCTAssertEqual(
+            UiInteractionCuePolicy.toggleCue(
+                next: false,
+                invert: true
+            ),
+            .toggleOn
+        )
+    }
+
+    func testSelectionAndTabCuesOnlyOnChange() {
+        XCTAssertEqual(
+            UiInteractionCuePolicy.selectionCue(changed: true),
+            .selectionTick
+        )
+        XCTAssertNil(
+            UiInteractionCuePolicy.selectionCue(changed: false)
+        )
+        XCTAssertEqual(
+            UiInteractionCuePolicy.tabCue(wasSelected: false),
+            .tabSwitch
+        )
+        XCTAssertNil(
+            UiInteractionCuePolicy.tabCue(wasSelected: true)
+        )
+    }
+
+    func testDrawerCloseIsExactlyOneCloseAndZeroTap() {
+        for owner in [DrawerCloseCueOwner.container, .drawer] {
+            let cues = UiInteractionCuePolicy.drawerCloseCues(
+                owner: owner
+            )
+            XCTAssertEqual(cues, [.drawerClose])
+            XCTAssertEqual(
+                cues.filter { $0 == .buttonTap }.count,
+                0
+            )
+        }
+    }
+}

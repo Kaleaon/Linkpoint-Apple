@@ -34,6 +34,8 @@ struct SoundAudioSettings: Equatable {
     var parcelStreamVolume: Float
     var earsAtCamera: Bool
     var parcelStreamEnabled: Bool
+    var uiSoundsOn: Bool
+    var uiInteractionSoundsOn: Bool
 
     init(
         mainMuted: Bool,
@@ -41,7 +43,9 @@ struct SoundAudioSettings: Equatable {
         voiceVolume: Float,
         parcelStreamVolume: Float,
         earsAtCamera: Bool,
-        parcelStreamEnabled: Bool = true
+        parcelStreamEnabled: Bool = true,
+        uiSoundsOn: Bool = true,
+        uiInteractionSoundsOn: Bool = true
     ) {
         self.mainMuted = mainMuted
         self.mainVolume = mainVolume
@@ -49,6 +53,8 @@ struct SoundAudioSettings: Equatable {
         self.parcelStreamVolume = parcelStreamVolume
         self.earsAtCamera = earsAtCamera
         self.parcelStreamEnabled = parcelStreamEnabled
+        self.uiSoundsOn = uiSoundsOn
+        self.uiInteractionSoundsOn = uiInteractionSoundsOn
     }
 
     static let `default` = SoundAudioSettings(
@@ -57,7 +63,9 @@ struct SoundAudioSettings: Equatable {
         voiceVolume: 1.0,
         parcelStreamVolume: 0.7,
         earsAtCamera: true,
-        parcelStreamEnabled: true
+        parcelStreamEnabled: true,
+        uiSoundsOn: true,
+        uiInteractionSoundsOn: true
     )
 
     func clamped() -> SoundAudioSettings {
@@ -67,7 +75,9 @@ struct SoundAudioSettings: Equatable {
             voiceVolume: Self.clampUnit(voiceVolume, fallback: Self.default.voiceVolume),
             parcelStreamVolume: Self.clampUnit(parcelStreamVolume, fallback: Self.default.parcelStreamVolume),
             earsAtCamera: earsAtCamera,
-            parcelStreamEnabled: parcelStreamEnabled
+            parcelStreamEnabled: parcelStreamEnabled,
+            uiSoundsOn: uiSoundsOn,
+            uiInteractionSoundsOn: uiInteractionSoundsOn
         )
     }
 
@@ -106,6 +116,20 @@ struct SoundAudioSettings: Equatable {
     var remoteVoiceTracksEnabled: Bool {
         !mainMuted
     }
+
+    /// Whether UI sounds are effectively on. Master mute
+    /// deliberately does not silence UI cues, so the mute
+    /// toggle itself stays audible (Android `effectiveUiOn`,
+    /// mirror cycle 667).
+    var effectiveUiOn: Bool {
+        uiSoundsOn
+    }
+
+    /// Whether UI interaction cues are effectively on
+    /// (Android `effectiveUiInteractionOn`, mirror cycle 667).
+    var effectiveUiInteractionOn: Bool {
+        effectiveUiOn && uiInteractionSoundsOn
+    }
 }
 
 /// `UserDefaults` persistence for `SoundAudioSettings`.
@@ -117,6 +141,8 @@ enum SoundAudioSettingsStore {
         static let parcelStreamVolume = "linkpoint.sound.parcelStreamVolume"
         static let earsAtCamera = "linkpoint.sound.earsAtCamera"
         static let parcelStreamEnabled = "linkpoint.sound.parcelStreamEnabled"
+        static let uiSoundsOn = "linkpoint.sound.uiSoundsOn"
+        static let uiInteractionSoundsOn = "linkpoint.sound.uiInteractionSoundsOn"
     }
 
     static func load(defaults: UserDefaults = .standard) -> SoundAudioSettings {
@@ -127,13 +153,17 @@ enum SoundAudioSettingsStore {
         let parcelStreamVolume = defaults.object(forKey: Keys.parcelStreamVolume) as? Float ?? def.parcelStreamVolume
         let earsAtCamera = defaults.object(forKey: Keys.earsAtCamera) as? Bool ?? def.earsAtCamera
         let parcelStreamEnabled = defaults.object(forKey: Keys.parcelStreamEnabled) as? Bool ?? def.parcelStreamEnabled
+        let uiSoundsOn = defaults.object(forKey: Keys.uiSoundsOn) as? Bool ?? def.uiSoundsOn
+        let uiInteractionSoundsOn = defaults.object(forKey: Keys.uiInteractionSoundsOn) as? Bool ?? def.uiInteractionSoundsOn
         return SoundAudioSettings(
             mainMuted: mainMuted,
             mainVolume: mainVolume,
             voiceVolume: voiceVolume,
             parcelStreamVolume: parcelStreamVolume,
             earsAtCamera: earsAtCamera,
-            parcelStreamEnabled: parcelStreamEnabled
+            parcelStreamEnabled: parcelStreamEnabled,
+            uiSoundsOn: uiSoundsOn,
+            uiInteractionSoundsOn: uiInteractionSoundsOn
         ).clamped()
     }
 
@@ -145,5 +175,7 @@ enum SoundAudioSettingsStore {
         defaults.set(clamped.parcelStreamVolume, forKey: Keys.parcelStreamVolume)
         defaults.set(clamped.earsAtCamera, forKey: Keys.earsAtCamera)
         defaults.set(clamped.parcelStreamEnabled, forKey: Keys.parcelStreamEnabled)
+        defaults.set(clamped.uiSoundsOn, forKey: Keys.uiSoundsOn)
+        defaults.set(clamped.uiInteractionSoundsOn, forKey: Keys.uiInteractionSoundsOn)
     }
 }
