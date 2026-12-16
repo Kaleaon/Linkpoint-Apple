@@ -40496,6 +40496,28 @@
         }
       }
     },
+    "shell.inventory_ext.give_item_unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giving inventory items is not available in this build yet."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’envoi d’objets d’inventaire n’est pas encore disponible dans cette version."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "インベントリアイテムの受け渡しはこのビルドではまだ利用できません。"
+          }
+        }
+      }
+    },
     "shell.inventory_ext.give_no_copy_confirm": {
       "localizations": {
         "en": {
@@ -49331,6 +49353,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "ボディシェイプ"
+          }
+        }
+      }
+    },
+    "shell.outfits.body_shape_save_unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving body shape changes is not available in this build yet."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’enregistrement des modifications de silhouette n’est pas encore disponible dans cette version."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ボディシェイプの変更の保存はこのビルドではまだ利用できません。"
           }
         }
       }

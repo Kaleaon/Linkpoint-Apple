@@ -143,10 +143,13 @@ final class CommerceInventoryStore {
     /// Cached task inventory items keyed by region local ID (Slice 1).
     private(set) var taskInventoryByLocalId: [Int64: [ShoppingTaskItem]] = [:]
 
-    static let giveInventoryCapabilityNotice =
-        "Giving inventory items requires the linkpoint-base giveInventoryItem verb (not yet available on iOS)."
-    static let bodyShapeCapabilityNotice =
-        "Saving body shape edits requires the linkpoint-base saveWornShape / saveWornShapeAs verbs (not yet available on iOS)."
+    static var giveInventoryCapabilityNotice: String {
+        L10n.Shell.InventoryExt.giveItemUnavailable.localized(in: .current)
+    }
+
+    static var bodyShapeCapabilityNotice: String {
+        L10n.Shell.Outfits.bodyShapeSaveUnavailable.localized(in: .current)
+    }
 
     /// Single-source wearables & COF coordinator shared by
     /// `OutfitsView` and `InventoryView`. Holds `self` weakly via

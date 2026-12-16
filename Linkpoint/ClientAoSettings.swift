@@ -45,12 +45,14 @@ struct ClientAoSettingsView: View {
     var store: ClientAoStore
     var adapter: ClientAoSessionAdapter
     var embeddedInNavigationStack: Bool = false
+    var onStopAllAnimations: (() -> Void)?
     @Environment(\.locale) private var locale
 
     @State private var selectedSlot: ClientAoSlot = .stand
     @State private var newSetName: String = ""
     @State private var newAnimName: String = ""
     @State private var newAnimAssetId: String = ""
+    @State private var stopAnimationsStatusMessage: String?
 
     var body: some View {
         if embeddedInNavigationStack {
@@ -243,6 +245,28 @@ struct ClientAoSettingsView: View {
                 } else {
                     Text(L10n.Shell.Ao.notConnectedTheAoApplies.key)
                         .foregroundStyle(.secondary)
+                }
+            }
+
+            if let onStopAllAnimations {
+                Section {
+                    Button(L10n.Shell.Docked.stopAllAnimations.key) {
+                        onStopAllAnimations()
+                        stopAnimationsStatusMessage = L10n.Shell.Docked.stoppedAllAnimations.localized(in: locale)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .accessibilityIdentifier("ao_stop_all_animations_button")
+
+                    if let stopAnimationsStatusMessage {
+                        Text(stopAnimationsStatusMessage)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                            .linkpointPoliteStatus(stopAnimationsStatusMessage)
+                    }
+                } header: {
+                    Text(L10n.Shell.Docked.liveControls.key)
+                        .accessibilityAddTraits(.isHeader)
                 }
             }
 

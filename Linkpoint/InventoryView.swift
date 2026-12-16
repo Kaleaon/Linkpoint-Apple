@@ -2641,7 +2641,7 @@ private struct InventoryGiveSheetView: View {
                 if !commerceInventoryStore.supportsGiveInventoryItem {
                     Section {
                         Label {
-                            Text(CommerceInventoryStore.giveInventoryCapabilityNotice)
+                            Text(L10n.Shell.InventoryExt.giveItemUnavailable.key)
                                 .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
                         } icon: {
