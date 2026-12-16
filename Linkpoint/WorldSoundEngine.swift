@@ -52,6 +52,7 @@ final class WorldSoundEngine {
             q.maxConcurrentOperationCount = 1
             return q
         }()
+
         private var isMotionActive = false
     #endif
 
@@ -355,13 +356,13 @@ final class WorldSoundEngine {
         #if canImport(AVFAudio)
             guard !isGraphConfigured else { return }
             guard let stereoFormat = AVAudioFormat(
-                standardFormatWithSampleRate: Double(BinauralHrtfMixerPolicy.sampleRateHz),
-                channels: 2
-            ),
-                let monoFormat = AVAudioFormat(
-                    standardFormatWithSampleRate: Double(BinauralHrtfMixerPolicy.sampleRateHz),
-                    channels: 1
-                )
+                      standardFormatWithSampleRate: Double(BinauralHrtfMixerPolicy.sampleRateHz),
+                      channels: 2
+                  ),
+                  let monoFormat = AVAudioFormat(
+                      standardFormatWithSampleRate: Double(BinauralHrtfMixerPolicy.sampleRateHz),
+                      channels: 1
+                  )
             else {
                 return
             }

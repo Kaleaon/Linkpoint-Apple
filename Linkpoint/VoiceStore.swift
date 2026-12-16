@@ -37,6 +37,7 @@ final class VoiceStore {
         initial.userPreferenceEnabled = SoundAudioSettingsStore.load().headTrackedSpatialAudioEnabled
         return initial
     }()
+
     private(set) var spatialAudioRouteChip: HeadTrackedSpatialAudioPolicy.RouteChip = .stereoFallback
     private(set) var spatialAudioSummary: HeadTrackedSpatialAudioPolicy.Summary = .unsupported
     private(set) var spatialAudioAnnouncement: HeadTrackedSpatialAudioPolicy.Announcement?
