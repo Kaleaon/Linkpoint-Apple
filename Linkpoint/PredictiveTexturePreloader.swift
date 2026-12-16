@@ -368,9 +368,23 @@ final class PredictiveTexturePreloader {
 
     var enabled: Bool = true {
         didSet {
-            telemetry.enabled = enabled
+            telemetry.enabled = enabled && !suspendedByDataSaver
             telemetryDidChange?(telemetry)
         }
+    }
+
+    /// Non-destructive runtime suspension driven by `CellularDataSaverPolicy`.
+    /// Never mutates `enabled` so returning to unmetered Wi-Fi restores the
+    /// user's saved predictive preloading preference immediately.
+    var suspendedByDataSaver: Bool = false {
+        didSet {
+            telemetry.enabled = enabled && !suspendedByDataSaver
+            telemetryDidChange?(telemetry)
+        }
+    }
+
+    var effectiveEnabled: Bool {
+        enabled && !suspendedByDataSaver
     }
 
     private var lastPassMs: Int64 = 0
@@ -385,7 +399,7 @@ final class PredictiveTexturePreloader {
 
     /// Run a throttled predictive preload pass from the 3D render/sync
     /// loop. Returns the list of newly queued predictive mipmap requests
-    /// (empty when throttled or disabled).
+    /// (empty when throttled, disabled, or suspended by Data Saver).
     @discardableResult
     func tick(
         pose: CameraPose,
@@ -403,7 +417,7 @@ final class PredictiveTexturePreloader {
         batterySaver: Bool = false,
         maxRequestsPerPass: Int? = nil
     ) -> [PredictiveTextureRequest] {
-        guard enabled else {
+        guard effectiveEnabled else {
             telemetry.enabled = false
             telemetry.queuedThisPass = 0
             telemetry.totalMipsDecoded = decodedMipsCount()

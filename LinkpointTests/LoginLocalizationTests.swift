@@ -24,7 +24,9 @@ final class LoginLocalizationTests: XCTestCase {
         let value: String?
     }
 
-    private static let requiredLanguages = ["en", "fr", "ja"]
+    private static let requiredLanguages = [
+        "en", "es", "fr", "de", "it", "pt-BR", "ru", "ja", "ko", "zh-Hans", "ar",
+    ]
 
     private static let expectedLoginKeys: [String] = [
         "common.save",

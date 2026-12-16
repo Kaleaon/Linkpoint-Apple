@@ -311,10 +311,32 @@ if [ -f "$MOVEMENT_SIT_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
-# Apply staged parcel administration verbs patch (updateParcelProperties,
-# updateParcelAccessList, returnParcelObjects, requestParcelAccessList,
-# estateOwnerId, isGodlike) if upstream linkpoint-base has not landed it
-# yet (idempotent).
+# Apply staged directory, inspector, and profile group verbs patch
+# (requestParcelInfo, requestEventInfo, searchGroups, and UDP AvatarGroupsReply
+# population on AvatarProfile.groups) if upstream linkpoint-base has not
+# landed it yet (idempotent).
+DIRECTORY_INSPECTOR_PATCH="$REPO_ROOT/docs/linkpoint-base-directory-inspector-verbs.patch"
+if [ -f "$DIRECTORY_INSPECTOR_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "suspend fun requestParcelInfo(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged directory/inspector/profile-groups patch to $BASE"
+    git -C "$BASE" apply --check "$DIRECTORY_INSPECTOR_PATCH"
+    git -C "$BASE" apply "$DIRECTORY_INSPECTOR_PATCH"
+  fi
+fi
+
+# Apply staged parcel administration patch (updateParcelProperties,
+# updateParcelAccessList, requestParcelAccessList, returnParcelObjects)
+# if upstream linkpoint-base has not landed it yet (idempotent).
+PARCEL_ADMIN_PATCH="$REPO_ROOT/docs/linkpoint-base-parcel-admin.patch"
+if [ -f "$PARCEL_ADMIN_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun updateParcelProperties(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged parcel admin patch to $BASE"
+    git -C "$BASE" apply --check "$PARCEL_ADMIN_PATCH"
+    git -C "$BASE" apply "$PARCEL_ADMIN_PATCH"
+  fi
+fi
+
+# Fallback: apply staged parcel verbs patch if updateParcelProperties is still absent (idempotent).
 PARCEL_VERBS_PATCH="$REPO_ROOT/docs/linkpoint-base-parcel-verbs.patch"
 if [ -f "$PARCEL_VERBS_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   if ! grep -q "fun updateParcelProperties(" "$VIEWER_SESSION_KT"; then
@@ -327,27 +349,81 @@ if [ -f "$PARCEL_VERBS_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
-# Apply staged visionOS Kotlin/Native targets patch (xrosArm64, xrosSimulatorArm64)
-# if upstream linkpoint-base has not landed them yet (idempotent) — ONLY when
-# an xros/visionOS slice was actually requested. The pinned Kotlin (2.4.21)
-# does not resolve xrosArm64/xrosSimulatorArm64 in the base build script, so
-# applying this patch unconditionally broke Gradle script compilation for
-# EVERY XCFramework job (simulator, iphoneos, macOS included — Appetize
-# 49630145716), not just the visionOS one. iOS/macOS slices must not carry
-# visionOS targets they never build.
-VISIONOS_PATCH="$REPO_ROOT/docs/linkpoint-base-visionos-targets.patch"
-BUILD_GRADLE_KTS="$BASE/build.gradle.kts"
-case " ${LINKPOINT_BASE_SLICES:-} " in
-  *" xros"*|*" visionos"*)
-    if [ -f "$VISIONOS_PATCH" ] && [ -f "$BUILD_GRADLE_KTS" ]; then
-      if ! grep -q "xrosSimulatorArm64" "$BUILD_GRADLE_KTS"; then
-        echo "Applying staged visionOS targets patch to $BASE"
-        git -C "$BASE" apply --check "$VISIONOS_PATCH"
-        git -C "$BASE" apply "$VISIONOS_PATCH"
-      fi
-    fi
-    ;;
-esac
+# Stock Kotlin/Native 2.4.21 does not ship xrosArm64()/xrosSimulatorArm64()
+# Gradle DSL targets (see docs/MIRROR-CYCLE-634.md). Because linkpoint-base's
+# appleMain uses only Foundation/CoreFoundation/CFNetwork/POSIX, we can
+# synthesize valid xros-arm64 and xros-arm64-simulator static frameworks from
+# the corresponding iosArm64 / iosSimulatorArm64 static frameworks by re-tagging
+# every arm64 object file's LC_BUILD_VERSION via `xcrun vtool` and updating
+# Info.plist (`CFBundleSupportedPlatforms` + `MinimumOSVersion`). If a future
+# Kotlin/Native release provides native :linkReleaseFrameworkXros* tasks, those
+# are used directly instead.
+synthesize_xros_framework() {
+  src_fw="$1"
+  dst_fw="$2"
+  vtool_platform="$3"
+  plist_platform="$4"
+
+  rm -rf "$dst_fw"
+  mkdir -p "$(dirname "$dst_fw")"
+  cp -R "$src_fw" "$dst_fw"
+
+  obj_dir="$(mktemp -d "${TMPDIR:-/tmp}/linkpoint-xros-objs.XXXXXX")"
+  src_bin="$dst_fw/linkpoint_base"
+
+  python3 - "$src_bin" "$obj_dir" <<'PYEOF'
+import os, sys
+
+src_archive, out_dir = sys.argv[1], sys.argv[2]
+with open(src_archive, "rb") as f:
+    data = f.read()
+if data[:8] != b"!<arch>\n":
+    raise SystemExit(f"FAIL: {src_archive} is not a static BSD archive")
+
+pos = 8
+index = 0
+while pos + 60 <= len(data):
+    hdr = data[pos : pos + 60]
+    raw_name = hdr[:16].decode("latin1").strip()
+    size = int(hdr[48:58].decode("latin1").strip())
+    pos += 60
+    body = data[pos : pos + size]
+    pos += size + (size & 1)
+    if raw_name.startswith("#1/"):
+        nlen = int(raw_name[3:])
+        name = body[:nlen].rstrip(b"\x00").decode("latin1", "replace")
+        body = body[nlen:]
+    else:
+        name = raw_name.rstrip("/")
+    if name in ("__.SYMDEF", "__.SYMDEF SORTED", "__.SYMDEF_64", "__.SYMDEF_64 SORTED"):
+        continue
+    index += 1
+    safe_name = os.path.basename(name).replace("/", "_")
+    if not safe_name.endswith(".o"):
+        safe_name += ".o"
+    out_path = os.path.join(out_dir, f"{index:05d}_{safe_name}")
+    with open(out_path, "wb") as out:
+        out.write(body)
+
+if index == 0:
+    raise SystemExit(f"FAIL: no object members extracted from {src_archive}")
+PYEOF
+
+  for obj in "$obj_dir"/*.o; do
+    xcrun vtool -set-build-version "$vtool_platform" 2.0 2.0 -replace -output "$obj.xros" "$obj"
+    mv "$obj.xros" "$obj"
+  done
+
+  libtool -static -o "$src_bin" "$obj_dir"/*.o
+  rm -rf "$obj_dir"
+
+  if [ -f "$dst_fw/Info.plist" ] && [ -x /usr/libexec/PlistBuddy ]; then
+    /usr/libexec/PlistBuddy -c "Set :CFBundleSupportedPlatforms:0 $plist_platform" "$dst_fw/Info.plist" 2>/dev/null \
+      || /usr/libexec/PlistBuddy -c "Add :CFBundleSupportedPlatforms array" "$dst_fw/Info.plist"
+    /usr/libexec/PlistBuddy -c "Set :MinimumOSVersion 2.0" "$dst_fw/Info.plist" 2>/dev/null \
+      || /usr/libexec/PlistBuddy -c "Add :MinimumOSVersion string 2.0" "$dst_fw/Info.plist"
+  fi
+}
 
 # Kotlin/Native framework tasks. Release is used so neither Appetize nor device
 # builds link a -Onone debug core.
@@ -359,6 +435,15 @@ if [ -n "${LINKPOINT_BASE_SLICES:-}" ]; then
 
   GRADLE_TASKS=""
   BUILT_TARGETS=""
+  SYNTH_XROS_TARGETS=""
+  add_gradle_task_once() {
+    t="$1"
+    case " $GRADLE_TASKS " in
+      *" :$t "*) ;;
+      *) GRADLE_TASKS="$GRADLE_TASKS :$t" ;;
+    esac
+  }
+
   for target in $REQUESTED_SLICES; do
     # Uppercase first character in POSIX sh: iosSimulatorArm64 -> IosSimulatorArm64
     first_char="$(printf '%s' "$target" | cut -c1 | tr '[:lower:]' '[:upper:]')"
@@ -366,13 +451,21 @@ if [ -n "${LINKPOINT_BASE_SLICES:-}" ]; then
     task_name="linkReleaseFramework${first_char}${rest_chars}"
 
     if printf '%s\n' "$AVAILABLE_TASKS" | grep -Eq "(^|[[:space:]]):?${task_name}([[:space:]]|$)"; then
-      GRADLE_TASKS="$GRADLE_TASKS :$task_name"
+      add_gradle_task_once "$task_name"
       BUILT_TARGETS="$BUILT_TARGETS $target"
     elif [ "$target" = "iosSimulatorArm64" ]; then
       # Always attempt iosSimulatorArm64 (required for Appetize & iOS simulator CI)
       # even if `tasks --all` output was unavailable.
-      GRADLE_TASKS="$GRADLE_TASKS :$task_name"
+      add_gradle_task_once "$task_name"
       BUILT_TARGETS="$BUILT_TARGETS $target"
+    elif [ "$target" = "xrosSimulatorArm64" ]; then
+      echo "Kotlin/Native :$task_name not present; will synthesize xros-arm64-simulator from iosSimulatorArm64 via xcrun vtool."
+      add_gradle_task_once "linkReleaseFrameworkIosSimulatorArm64"
+      SYNTH_XROS_TARGETS="$SYNTH_XROS_TARGETS xrosSimulatorArm64"
+    elif [ "$target" = "xrosArm64" ]; then
+      echo "Kotlin/Native :$task_name not present; will synthesize xros-arm64 from iosArm64 via xcrun vtool."
+      add_gradle_task_once "linkReleaseFrameworkIosArm64"
+      SYNTH_XROS_TARGETS="$SYNTH_XROS_TARGETS xrosArm64"
     elif [ "$REQUIRE_ALL" = "1" ]; then
       echo "FAIL: Gradle task :$task_name not found in $BASE" >&2
       exit 1
@@ -391,12 +484,30 @@ if [ -n "${LINKPOINT_BASE_SLICES:-}" ]; then
   ./gradlew --no-daemon $GRADLE_TASKS
 
   # Collect produced .framework bundles into positional arguments for xcodebuild.
+  XROS_STAGE_DIR=""
   set --
   for target in $BUILT_TARGETS; do
     FW="$(find_framework "$BASE/build/bin/$target")"
     echo "Built framework ($target): $FW"
     set -- "$@" -framework "$FW"
   done
+
+  if [ -n "$SYNTH_XROS_TARGETS" ]; then
+    XROS_STAGE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/linkpoint-xros-stage.XXXXXX")"
+    for xtarget in $SYNTH_XROS_TARGETS; do
+      if [ "$xtarget" = "xrosSimulatorArm64" ]; then
+        SRC_FW="$(find_framework "$BASE/build/bin/iosSimulatorArm64")"
+        DST_FW="$XROS_STAGE_DIR/xrosSimulatorArm64/linkpoint_base.framework"
+        synthesize_xros_framework "$SRC_FW" "$DST_FW" "xrossimulator" "XRSimulator"
+      else
+        SRC_FW="$(find_framework "$BASE/build/bin/iosArm64")"
+        DST_FW="$XROS_STAGE_DIR/xrosArm64/linkpoint_base.framework"
+        synthesize_xros_framework "$SRC_FW" "$DST_FW" "xros" "XROS"
+      fi
+      echo "Synthesized visionOS framework ($xtarget): $DST_FW"
+      set -- "$@" -framework "$DST_FW"
+    done
+  fi
 
   if [ "$#" -eq 0 ]; then
     echo "FAIL: No .framework slices were collected." >&2
@@ -406,6 +517,9 @@ if [ -n "${LINKPOINT_BASE_SLICES:-}" ]; then
   rm -rf "$OUT"
   mkdir -p "$(dirname "$OUT")"
   xcodebuild -create-xcframework "$@" -output "$OUT"
+  if [ -n "$XROS_STAGE_DIR" ]; then
+    rm -rf "$XROS_STAGE_DIR"
+  fi
 elif [ "$WITH_DEVICE" = "1" ]; then
   echo "Building dual-slice linkpoint_base (iosSimulatorArm64 + iosArm64)"
   ./gradlew --no-daemon :linkReleaseFrameworkIosSimulatorArm64 :linkReleaseFrameworkIosArm64

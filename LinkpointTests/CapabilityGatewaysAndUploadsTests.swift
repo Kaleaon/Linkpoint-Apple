@@ -506,6 +506,8 @@ final class CapabilityGatewaysAndUploadsTests: XCTestCase {
         XCTAssertEqual(motionGateway.requestMotionTick(hasSession: true), .ticked)
         XCTAssertEqual(motionGateway.requestMotionTick(hasSession: false), .noSession)
 
+        let parcelId = UUID()
+        let groupId = UUID()
         let dirGateway = LiveDirectorySearchGateway(
             hasSessionProvider: { connected },
             searchHandler: { _, query, completion in
@@ -514,7 +516,16 @@ final class CapabilityGatewaysAndUploadsTests: XCTestCase {
                 )))
             },
             joinGroupHandler: { _, completion in completion(.live(true)) },
-            activateGroupTagHandler: { _, completion in completion(.live(true)) }
+            activateGroupTagHandler: { _, completion in completion(.live(true)) },
+            parcelInfoHandler: { id, completion in
+                completion(.live(GridSearchPlaceResult(id: id.uuidString, name: "Cafe", simName: "Ahern")))
+            },
+            eventInfoHandler: { id, completion in
+                completion(.live(GridSearchEventResult(id: id, name: "Concert", simName: "Morris")))
+            },
+            groupProfileHandler: { id, completion in
+                completion(.live(GridSearchGroupResult(id: id, name: "Builders", charter: "Build", openEnrollment: true)))
+            }
         )
         XCTAssertEqual(dirGateway.capabilityStatus, .available)
         var searchResult: DirectoryGatewayOutcome<GridSearchResultsPage>?
@@ -523,6 +534,39 @@ final class CapabilityGatewaysAndUploadsTests: XCTestCase {
             XCTAssertEqual(page.people.first?.displayName, "Alice")
         } else {
             XCTFail("Expected .live directory page")
+        }
+
+        var parcelOutcome: DirectoryGatewayOutcome<GridSearchPlaceResult>?
+        dirGateway.fetchParcelInfo(parcelId: parcelId, hasSession: true) { parcelOutcome = $0 }
+        if case .live(let place) = parcelOutcome {
+            XCTAssertEqual(place.simName, "Ahern")
+        } else {
+            XCTFail("Expected .live parcel info")
+        }
+
+        var eventOutcome: DirectoryGatewayOutcome<GridSearchEventResult>?
+        dirGateway.fetchEventInfo(eventId: 42, hasSession: true) { eventOutcome = $0 }
+        if case .live(let event) = eventOutcome {
+            XCTAssertEqual(event.simName, "Morris")
+        } else {
+            XCTFail("Expected .live event info")
+        }
+
+        var groupOutcome: DirectoryGatewayOutcome<GridSearchGroupResult>?
+        dirGateway.fetchGroupProfile(groupId: groupId, hasSession: true) { groupOutcome = $0 }
+        if case .live(let group) = groupOutcome {
+            XCTAssertEqual(group.charter, "Build")
+        } else {
+            XCTFail("Expected .live group profile")
+        }
+
+        let pendingDir = PendingBaseDirectorySearchGateway()
+        var pendingParcel: DirectoryGatewayOutcome<GridSearchPlaceResult>?
+        pendingDir.fetchParcelInfo(parcelId: parcelId, hasSession: true) { pendingParcel = $0 }
+        if case .unsupported = pendingParcel {
+            // expected
+        } else {
+            XCTFail("Expected .unsupported from PendingBaseDirectorySearchGateway")
         }
 
         connected = false
@@ -576,5 +620,81 @@ final class CapabilityGatewaysAndUploadsTests: XCTestCase {
         store.setMovement(state)
         XCTAssertEqual(store.movementWireState, .ready)
         XCTAssertEqual(received, state)
+    }
+
+    func testLiveObjectCommerceGatewayDispatchesOrFallsBackHonestly() async {
+        var connected = true
+        var supportsBuy = true
+        let expectedFolderId = UUID()
+        var dispatchCount = 0
+
+        let gateway = LiveObjectCommerceGateway(
+            hasSessionProvider: { connected },
+            supportsBuyProvider: { supportsBuy },
+            buyHandler: { localId, saleType, salePrice in
+                dispatchCount += 1
+                XCTAssertEqual(localId, 99)
+                XCTAssertEqual(saleType, 2)
+                XCTAssertEqual(salePrice, 50)
+                return .sent(destinationFolderId: expectedFolderId, notice: nil)
+            }
+        )
+
+        XCTAssertEqual(gateway.capabilityStatus, .available)
+        let liveResult = await gateway.buyObject(localId: 99, saleType: 2, salePrice: 50, hasSession: true)
+        if case .sent(let folderId, _) = liveResult {
+            XCTAssertEqual(folderId, expectedFolderId)
+        } else {
+            XCTFail("Expected .sent when session and buy selectors exist, got \(liveResult)")
+        }
+        XCTAssertEqual(dispatchCount, 1)
+
+        // Selectors absent -> .pendingBase status and .invalidSale fallback without dispatching.
+        supportsBuy = false
+        XCTAssertEqual(gateway.capabilityStatus, .pendingBase)
+        let pendingResult = await gateway.buyObject(localId: 99, saleType: 2, salePrice: 50, hasSession: true)
+        if case .invalidSale(let reason) = pendingResult {
+            XCTAssertEqual(reason, PendingBaseObjectCommerceGateway.pendingBaseNotice)
+        } else {
+            XCTFail("Expected .invalidSale when buy selectors are absent, got \(pendingResult)")
+        }
+        XCTAssertEqual(dispatchCount, 1)
+
+        // No session -> .unavailable status and .disconnected result.
+        connected = false
+        supportsBuy = true
+        XCTAssertEqual(gateway.capabilityStatus, .unavailable)
+        let disconnectedResult = await gateway.buyObject(localId: 99, saleType: 2, salePrice: 50, hasSession: false)
+        if case .disconnected = disconnectedResult {
+            // expected
+        } else {
+            XCTFail("Expected .disconnected without a session, got \(disconnectedResult)")
+        }
+        XCTAssertEqual(dispatchCount, 1)
+    }
+
+    @MainActor
+    func testRequestObjectPayPriceAwaitsAsyncHandlerOnFirstCallForUncachedVendor() async {
+        let store = CommerceInventoryStore()
+        store.bindSession(gridKey: "agni", name: "Shopper Resident", agentId: UUID())
+        let vendorId = UUID()
+        let expected = ObjectPayPrice(objectId: vendorId, defaultPayPrice: 100, rawButtons: [25, 50, 100, 250])
+        var syncFallbackCalled = false
+        var asyncCallCount = 0
+
+        store.onRequestObjectPayPrice = { _ in
+            syncFallbackCalled = true
+            return .loadFailed(reason: "Requested pay prices from simulator — tap Retry.")
+        }
+        store.onRequestObjectPayPriceAsync = { id in
+            asyncCallCount += 1
+            XCTAssertEqual(id, vendorId)
+            return .loaded(expected)
+        }
+
+        let outcome = await store.requestObjectPayPrice(objectId: vendorId, ownerId: nil)
+        XCTAssertEqual(outcome, .loaded(expected))
+        XCTAssertEqual(asyncCallCount, 1)
+        XCTAssertFalse(syncFallbackCalled)
     }
 }

@@ -88,6 +88,7 @@ enum WorldDrawerGeometry {
     /// geometry is pinned in one place and tested in one place.
     /// Renders nothing while an object pick is open.
     struct WorldDrawerMount: View {
+        @Environment(VoiceStore.self) private var voiceStore
         @Binding var cockpit: WorldCockpitState
 
         /// The app-level D261 client-side AO store + session adapter
@@ -143,7 +144,19 @@ enum WorldDrawerGeometry {
                             },
                             onCycleCameraMode: onCycleCameraMode,
                             onToggleQuickTouch: onToggleQuickTouch,
-                            onClose: { cockpit.closeTool() }
+                            onClose: {
+                                // Exactly one drawer-close cue, zero
+                                // button-tap (cycle 667 invariant).
+                                for cue in UiInteractionCuePolicy
+                                    .drawerCloseCues(owner: .drawer) {
+                                    UiInteractionCuePlayer.shared.play(
+                                        cue,
+                                        settings: voiceStore
+                                            .soundAudioSettings
+                                    )
+                                }
+                                cockpit.closeTool()
+                            }
                         )
                         .frame(maxWidth: WorldDrawerGeometry.toolsMaxWidth)
                     case .eepEditor, .none:
@@ -161,6 +174,7 @@ enum WorldDrawerGeometry {
     /// (`Alignment.topTrailing`, bounded to `WorldDrawerGeometry.eepDrawerMaxWidth`).
     /// Renders nothing while an object pick is open or when `cockpit.canOpenEepEditor` is false.
     struct WorldTrailingDrawerMount: View {
+        @Environment(VoiceStore.self) private var voiceStore
         @Binding var cockpit: WorldCockpitState
         @Binding var eepSession: EepEditorSessionState
         var worldInput: WorldInputController?
@@ -187,7 +201,19 @@ enum WorldDrawerGeometry {
                         onSaveAsset: onSaveAsset,
                         onApplyPreset: onApplyPreset,
                         onDeletePreset: onDeletePreset,
-                        onClose: { cockpit.closeTool() }
+                        onClose: {
+                            // Exactly one drawer-close cue, zero
+                            // button-tap (cycle 667 invariant).
+                            for cue in UiInteractionCuePolicy
+                                .drawerCloseCues(owner: .drawer) {
+                                UiInteractionCuePlayer.shared.play(
+                                    cue,
+                                    settings: voiceStore
+                                        .soundAudioSettings
+                                )
+                            }
+                            cockpit.closeTool()
+                        }
                     )
                     .frame(maxWidth: WorldDrawerGeometry.eepDrawerMaxWidth)
                 }

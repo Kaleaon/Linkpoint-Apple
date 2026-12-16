@@ -14,8 +14,9 @@ enum WorldViewportToolAction: Equatable {
     case toggleQuickTouch
     case presentRlvaAuditSheet
     case presentDiagnosticsSheet
-    case presentBuildStudio(localId: Int64, label: String, initialFaceIndex: Int)
+    case presentBuildStudio(localId: Int64, objectId: UUID?, label: String, initialFaceIndex: Int)
     case presentPoserSheet
+    case presentOutfitLookbookSheet
     case suspended(WorldToolSuspension)
     case unavailable
 }
@@ -63,7 +64,7 @@ enum WorldViewportActionCoordinator {
             return .buildStudio
         case .poser:
             return .poser
-        case .gestures, .search, .camera, .quickTouch, .inspect3D:
+        case .gestures, .search, .camera, .quickTouch, .inspect3D, .outfits:
             return .none
         }
     }
@@ -108,18 +109,22 @@ enum WorldViewportActionCoordinator {
             if let pick = selectedPick {
                 action = .presentBuildStudio(
                     localId: pick.localId,
+                    objectId: pick.fullId,
                     label: pick.label,
                     initialFaceIndex: pick.face
                 )
             } else {
                 action = .presentBuildStudio(
                     localId: 0,
+                    objectId: nil,
                     label: "Selected Object",
                     initialFaceIndex: -1
                 )
             }
         case .poser:
             action = .presentPoserSheet
+        case .outfits:
+            action = .presentOutfitLookbookSheet
         }
 
         return WorldViewportToolResolution(

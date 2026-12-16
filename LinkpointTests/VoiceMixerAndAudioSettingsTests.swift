@@ -29,7 +29,11 @@ final class VoiceMixerAndAudioSettingsTests: XCTestCase {
             mainVolume: 1.8,
             voiceVolume: -0.2,
             parcelStreamVolume: 0.45,
-            earsAtCamera: false
+            earsAtCamera: false,
+            headTrackedSpatialAudio: false,
+            sfxVolume: 0.65,
+            ambientVolume: 0.35,
+            uiVolume: 0.9
         )
         SoundAudioSettingsStore.save(custom, defaults: defaults)
         let loaded = SoundAudioSettingsStore.load(defaults: defaults)
@@ -37,7 +41,60 @@ final class VoiceMixerAndAudioSettingsTests: XCTestCase {
         XCTAssertEqual(loaded.mainVolume, 1.0, accuracy: 1e-6)
         XCTAssertEqual(loaded.voiceVolume, 0.0, accuracy: 1e-6)
         XCTAssertEqual(loaded.parcelStreamVolume, 0.45, accuracy: 1e-6)
+        XCTAssertEqual(loaded.sfxVolume, 0.65, accuracy: 1e-6)
+        XCTAssertEqual(loaded.ambientVolume, 0.35, accuracy: 1e-6)
+        XCTAssertEqual(loaded.uiVolume, 0.9, accuracy: 1e-6)
         XCTAssertFalse(loaded.earsAtCamera)
+        XCTAssertFalse(loaded.headTrackedSpatialAudioEnabled)
+        XCTAssertEqual(
+            defaults.object(forKey: HeadTrackedSpatialAudioPolicy.preferenceKey) as? Bool,
+            false
+        )
+    }
+
+    func testEffectiveInWorldAudioChannelGainsAndMuteSilencing() {
+        let def = SoundAudioSettings.default
+        XCTAssertEqual(def.effectiveSfxGain, 1.0, accuracy: 1e-6)
+        XCTAssertEqual(def.effectiveAmbientGain, 0.7, accuracy: 1e-6)
+        XCTAssertEqual(def.effectiveUiGain, 0.7, accuracy: 1e-6)
+        XCTAssertTrue(def.headTrackedSpatialAudioEnabled)
+
+        let scaled = SoundAudioSettings(
+            mainMuted: false,
+            mainVolume: 0.5,
+            voiceVolume: 0.8,
+            parcelStreamVolume: 0.6,
+            earsAtCamera: true,
+            headTrackedSpatialAudio: true,
+            sfxVolume: 0.8,
+            ambientVolume: 0.4,
+            uiVolume: 0.6
+        )
+        XCTAssertEqual(scaled.effectiveSfxGain, 0.4, accuracy: 1e-6)
+        XCTAssertEqual(scaled.effectiveAmbientGain, 0.2, accuracy: 1e-6)
+        XCTAssertEqual(scaled.effectiveUiGain, 0.6, accuracy: 1e-6)
+
+        var muted = scaled
+        muted.mainMuted = true
+        XCTAssertEqual(muted.effectiveSfxGain, 0.0, accuracy: 1e-6)
+        XCTAssertEqual(muted.effectiveAmbientGain, 0.0, accuracy: 1e-6)
+        XCTAssertEqual(muted.effectiveUiGain, 0.6, accuracy: 1e-6)
+        XCTAssertEqual(muted.effectiveParcelStreamGain, 0.0, accuracy: 1e-6)
+        XCTAssertEqual(muted.effectiveVoiceOutputGain, 0.0, accuracy: 1e-6)
+
+        let nonFinite = SoundAudioSettings(
+            mainMuted: false,
+            mainVolume: 1.0,
+            voiceVolume: 1.0,
+            parcelStreamVolume: 0.7,
+            earsAtCamera: true,
+            sfxVolume: .nan,
+            ambientVolume: .infinity,
+            uiVolume: -.infinity
+        )
+        XCTAssertEqual(nonFinite.effectiveSfxGain, SoundAudioSettings.default.sfxVolume, accuracy: 1e-6)
+        XCTAssertEqual(nonFinite.effectiveAmbientGain, SoundAudioSettings.default.ambientVolume, accuracy: 1e-6)
+        XCTAssertEqual(nonFinite.effectiveUiGain, SoundAudioSettings.default.uiVolume, accuracy: 1e-6)
     }
 
     func testEffectiveVoiceOutputGainAndMuteCalculation() {
