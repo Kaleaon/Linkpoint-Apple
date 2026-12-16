@@ -173,10 +173,22 @@ protocol DirectorySearchGateway {
         completion: @escaping (DirectoryGatewayOutcome<Bool>) -> Void
     )
 
+    func fetchPlaceDetail(
+        parcelId: UUID,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchPlaceResult>) -> Void
+    )
+
     func fetchParcelInfo(
         parcelId: UUID,
         hasSession: Bool,
         completion: @escaping (DirectoryGatewayOutcome<GridSearchPlaceResult>) -> Void
+    )
+
+    func fetchEventDetail(
+        eventId: UInt32,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchEventResult>) -> Void
     )
 
     func fetchEventInfo(
@@ -264,6 +276,14 @@ struct PendingBaseDirectorySearchGateway: DirectorySearchGateway {
         completion(.unsupported)
     }
 
+    func fetchPlaceDetail(
+        parcelId: UUID,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchPlaceResult>) -> Void
+    ) {
+        fetchParcelInfo(parcelId: parcelId, hasSession: hasSession, completion: completion)
+    }
+
     func fetchParcelInfo(
         parcelId: UUID,
         hasSession: Bool,
@@ -275,6 +295,14 @@ struct PendingBaseDirectorySearchGateway: DirectorySearchGateway {
             return
         }
         completion(.unsupported)
+    }
+
+    func fetchEventDetail(
+        eventId: UInt32,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchEventResult>) -> Void
+    ) {
+        fetchEventInfo(eventId: eventId, hasSession: hasSession, completion: completion)
     }
 
     func fetchEventInfo(
@@ -816,6 +844,8 @@ struct LiveDirectorySearchGateway: DirectorySearchGateway {
     private let eventDetailsHandler: ((UInt32, @escaping (DirectoryGatewayOutcome<GridSearchEventResult>) -> Void) -> Void)?
     private let joinGroupHandler: (UUID, @escaping (DirectoryGatewayOutcome<Bool>) -> Void) -> Void
     private let activateGroupTagHandler: (UUID, @escaping (DirectoryGatewayOutcome<Bool>) -> Void) -> Void
+    private let placeDetailHandler: ((UUID, @escaping (DirectoryGatewayOutcome<GridSearchPlaceResult>) -> Void) -> Void)?
+    private let eventDetailHandler: ((UInt32, @escaping (DirectoryGatewayOutcome<GridSearchEventResult>) -> Void) -> Void)?
     private let parcelInfoHandler: (UUID, @escaping (DirectoryGatewayOutcome<GridSearchPlaceResult>) -> Void) -> Void
     private let eventInfoHandler: (UInt32, @escaping (DirectoryGatewayOutcome<GridSearchEventResult>) -> Void) -> Void
     private let groupProfileHandler: (UUID, @escaping (DirectoryGatewayOutcome<GridSearchGroupResult>) -> Void) -> Void
@@ -827,6 +857,8 @@ struct LiveDirectorySearchGateway: DirectorySearchGateway {
         eventDetailsHandler: ((UInt32, @escaping (DirectoryGatewayOutcome<GridSearchEventResult>) -> Void) -> Void)? = nil,
         joinGroupHandler: @escaping (UUID, @escaping (DirectoryGatewayOutcome<Bool>) -> Void) -> Void,
         activateGroupTagHandler: @escaping (UUID, @escaping (DirectoryGatewayOutcome<Bool>) -> Void) -> Void,
+        placeDetailHandler: ((UUID, @escaping (DirectoryGatewayOutcome<GridSearchPlaceResult>) -> Void) -> Void)? = nil,
+        eventDetailHandler: ((UInt32, @escaping (DirectoryGatewayOutcome<GridSearchEventResult>) -> Void) -> Void)? = nil,
         parcelInfoHandler: @escaping (UUID, @escaping (DirectoryGatewayOutcome<GridSearchPlaceResult>) -> Void) -> Void = { _, completion in
             completion(.unsupported)
         },
@@ -843,6 +875,8 @@ struct LiveDirectorySearchGateway: DirectorySearchGateway {
         self.eventDetailsHandler = eventDetailsHandler
         self.joinGroupHandler = joinGroupHandler
         self.activateGroupTagHandler = activateGroupTagHandler
+        self.placeDetailHandler = placeDetailHandler
+        self.eventDetailHandler = eventDetailHandler
         self.parcelInfoHandler = parcelInfoHandler
         self.eventInfoHandler = eventInfoHandler
         self.groupProfileHandler = groupProfileHandler
@@ -921,6 +955,22 @@ struct LiveDirectorySearchGateway: DirectorySearchGateway {
         activateGroupTagHandler(groupId, completion)
     }
 
+    func fetchPlaceDetail(
+        parcelId: UUID,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchPlaceResult>) -> Void
+    ) {
+        guard hasSession else {
+            completion(.failed("Not connected to grid"))
+            return
+        }
+        if let placeDetailHandler {
+            placeDetailHandler(parcelId, completion)
+            return
+        }
+        parcelInfoHandler(parcelId, completion)
+    }
+
     func fetchParcelInfo(
         parcelId: UUID,
         hasSession: Bool,
@@ -931,6 +981,22 @@ struct LiveDirectorySearchGateway: DirectorySearchGateway {
             return
         }
         parcelInfoHandler(parcelId, completion)
+    }
+
+    func fetchEventDetail(
+        eventId: UInt32,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchEventResult>) -> Void
+    ) {
+        guard hasSession else {
+            completion(.failed("Not connected to grid"))
+            return
+        }
+        if let eventDetailHandler {
+            eventDetailHandler(eventId, completion)
+            return
+        }
+        eventInfoHandler(eventId, completion)
     }
 
     func fetchEventInfo(
@@ -1568,6 +1634,26 @@ protocol ParcelAdminGateway {
         authority: ParcelAdminAuthorityContext,
         hasSession: Bool
     ) -> ParcelAdminGatewayOutcome
+
+    func requestParcelAccessList(
+        parcelLocalId: Int,
+        isBanList: Bool,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome
+}
+
+extension ParcelAdminGateway {
+    func requestParcelAccessList(
+        parcelLocalId: Int,
+        isBanList: Bool,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        _ = (parcelLocalId, isBanList)
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Parcel access-list requests are pending linkpoint-base support.")
+    }
 }
 
 /// Default parcel administration gateway when `linkpoint_base` has not yet

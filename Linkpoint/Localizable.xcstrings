@@ -67667,6 +67667,146 @@
         }
       }
     },
+    "shell.accessibility.colourblind_deutan": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عمى اللون الأخضر (ديوتيرانوبيا)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deuteranopie"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deuteranopia"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deuteranopía"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deutéranopie"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deuteranopia (verde)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2型色覚（デューテラノピア）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "녹색약 (제2색각이상)"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deuteranopia (verde)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дейтеранопия"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "绿色盲（第二色盲）"
+          }
+        }
+      }
+    },
+    "shell.accessibility.colourblind_off": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "متوقف"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactivado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Désactivé"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disattivato"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オフ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끔"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desativado"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выкл."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭"
+          }
+        }
+      }
+    },
     "shell.accessibility.colourblind_preset": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -67734,6 +67874,146 @@
           "stringUnit": {
             "state": "translated",
             "value": "Colourblind 预设"
+          }
+        }
+      }
+    },
+    "shell.accessibility.colourblind_protan": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عمى اللون الأحمر (بروتانوبيا)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protanopie"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protanopia"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protanopía"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protanopie"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protanopia (rosso)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1型色覚（プロタノピア）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "적색약 (제1색각이상)"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protanopia (vermelho)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Протанопия"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "红色盲（第一色盲）"
+          }
+        }
+      }
+    },
+    "shell.accessibility.colourblind_tritan": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عمى اللون الأزرق (تريتانوبيا)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tritanopie"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tritanopia"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tritanopía"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tritanopie"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tritanopia (blu)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3型色覚（トリタノピア）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "청색약 (제3색각이상)"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tritanopia (azul)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тританопия"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "蓝色盲（第三色盲）"
           }
         }
       }
@@ -67876,6 +68156,356 @@
           "stringUnit": {
             "state": "translated",
             "value": "选项：Conflict"
+          }
+        }
+      }
+    },
+    "shell.accessibility.fov_status_already_standard": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مجال الرؤية مضبوط بالفعل على الوضع القياسي (60°)."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Sichtfeld ist bereits auf Standard (60°) eingestellt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Field of view is already at Standard (60°)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El campo de visión ya está en Estándar (60°)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le champ de vision est déjà réglé sur Standard (60°)."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il campo visivo è già impostato su Standard (60°)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "視野角はすでに標準 (60°) です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시야각이 이미 표준(60°)으로 설정되어 있습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O campo de visão já está em Padrão (60°)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поле зрения уже установлено на стандартное (60°)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视野已处于标准值 (60°)。"
+          }
+        }
+      }
+    },
+    "shell.accessibility.fov_status_applied": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تمت إعادة تعيين مجال الرؤية إلى الوضع القياسي (60°)."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sichtfeld auf Standard (60°) zurückgesetzt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Field of view reset to Standard (60°)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Campo de visión restablecido a Estándar (60°)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Champ de vision réinitialisé à Standard (60°)."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Campo visivo ripristinato a Standard (60°)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "視野角を標準 (60°) にリセットしました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시야각이 표준(60°)으로 재설정되었습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Campo de visão redefinido para Padrão (60°)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поле зрения сброшено на стандартное (60°)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视野已重置为标准值 (60°)。"
+          }
+        }
+      }
+    },
+    "shell.accessibility.fov_status_no_account": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يتم تسجيل الدخول إلى أي حساب بعد لإعادة تعيين مجال الرؤية."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch kein Konto angemeldet, um das Sichtfeld zurückzusetzen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No account signed in yet to reset the field of view."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay ninguna cuenta conectada para restablecer el campo de visión."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun compte connecté pour réinitialiser le champ de vision."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessun account connesso per ripristinare il campo visivo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "視野角をリセットするアカウントがまだありません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시야각을 재설정할 로그인된 계정이 아직 없습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhuma conta conectada ainda para redefinir o campo de visão."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет активной учётной записи для сброса поля зрения."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未登录账号，无法重置视野。"
+          }
+        }
+      }
+    },
+    "shell.accessibility.fov_status_save_failed": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذر حفظ إعادة تعيين مجال الرؤية."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Zurücksetzen des Sichtfelds konnte nicht gespeichert werden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save the field-of-view reset."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo guardar el restablecimiento del campo de visión."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d’enregistrer la réinitialisation du champ de vision."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile salvare il ripristino del campo visivo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "視野角のリセットを保存できませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시야각 재설정을 저장하지 못했습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível salvar a redefinição do campo de visão."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось сохранить сброс поля зрения."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存视野重置。"
+          }
+        }
+      }
+    },
+    "shell.accessibility.fov_status_saved_offline": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تمت إعادة تعيين مجال الرؤية إلى الوضع القياسي (60°) — سيُطبّق عند الاتصال."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sichtfeld auf Standard (60°) zurückgesetzt — wird beim Verbinden angewendet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Field of view reset to Standard (60°) — will apply when you connect."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Campo de visión restablecido a Estándar (60°) — se aplicará al conectarte."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Champ de vision réinitialisé à Standard (60°) — appliqué lors de la connexion."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Campo visivo ripristinato a Standard (60°) — verrà applicato alla connessione."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "視野角を標準 (60°) にリセットしました。接続時に適用されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시야각이 표준(60°)으로 재설정되었습니다 — 연결 시 적용됩니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Campo de visão redefinido para Padrão (60°) — será aplicado ao conectar."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поле зрения сброшено на стандартное (60°) — применится при подключении."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视野已重置为标准值 (60°)——将在连接时生效。"
           }
         }
       }
@@ -68306,6 +68936,76 @@
         }
       }
     },
+    "shell.accessibility.input_remapping_controls_note": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يفتح عناصر التحكم لإعادة تعيين مفاتيح لوحة المفاتيح وأزرار وحدة التحكم بالالتقاط المباشر."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnet die Steuerung zum direkten Neubelegen von Tastaturtasten und Gamecontroller-Tasten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens Controls to rebind keyboard keys and game controller buttons with live capture."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre Controles para reasignar teclas del teclado y botones del mando con captura en vivo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvre Contrôles pour réaffecter les touches du clavier et les boutons de la manette en direct."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apre Controlli per riassegnare i tasti della tastiera e i pulsanti del controller con acquisizione in tempo reale."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コントロールを開き、キーボードのキーやゲームコントローラーのボタンをライブキャプチャで再割り当てします。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "제어 화면을 열어 키보드 키와 게임 컨트롤러 버튼을 실시간 입력으로 다시 지정합니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre Controles para remapear teclas do teclado e botões do controle com captura ao vivo."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открывает «Управление» для переназначения клавиш клавиатуры и кнопок геймпада с захватом в реальном времени."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开“控制”以通过实时捕获重新绑定键盘按键和游戏手柄按钮。"
+          }
+        }
+      }
+    },
     "shell.accessibility.keyboard_avatar_mode": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -68515,6 +69215,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "实时 captions"
+          }
+        }
+      }
+    },
+    "shell.accessibility.live_captions_apple_note": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يعمل الصوت المكاني في Linkpoint مع ميزة التسميات التوضيحية المباشرة من Apple. فعّل التسميات التوضيحية المباشرة في إعدادات تسهيلات الاستخدام للنظام لترجمة الدردشة الصوتية تلقائياً."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der räumliche Sprachchat von Linkpoint funktioniert mit Apple Live-Untertiteln. Aktiviere Live-Untertitel in den Bedienungshilfen des Systems, um Sprachchats automatisch zu untertiteln."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linkpoint spatial voice works with Apple system Live Captions. Enable Live Captions in system Accessibility settings to caption voice chat automatically."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La voz espacial de Linkpoint funciona con Subtítulos en vivo de Apple. Activa Subtítulos en vivo en los ajustes de Accesibilidad del sistema para subtitular el chat de voz automáticamente."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La voix spatiale de Linkpoint fonctionne avec les sous-titres en direct d’Apple. Activez les sous-titres en direct dans les réglages d’accessibilité du système pour sous-titrer automatiquement le chat vocal."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’audio spaziale di Linkpoint funziona con i Sottotitoli in tempo reale di Apple. Attiva i Sottotitoli in tempo reale nelle impostazioni di Accessibilità del sistema per sottotitolare automaticamente la chat vocale."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linkpoint の空間音声は Apple のシステムライブキャプションに対応しています。システムのアクセシビリティ設定でライブキャプションを有効にすると、ボイスチャットに自動で字幕が表示されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linkpoint 공간 음성은 Apple 시스템 실시간 자막과 함께 작동합니다. 시스템 손쉬운 사용 설정에서 실시간 자막을 켜면 음성 채팅에 자동으로 자막이 표시됩니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A voz espacial do Linkpoint funciona com as Legendas ao Vivo da Apple. Ative Legendas ao Vivo nos ajustes de Acessibilidade do sistema para legendar o chat de voz automaticamente."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пространственная голосовая связь Linkpoint работает с системными субтитрами в реальном времени Apple. Включите их в системных настройках универсального доступа для автоматических субтитров в голосовом чате."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linkpoint 空间语音支持 Apple 系统实时字幕。请在系统“辅助功能”设置中启用“实时字幕”，以自动为语音聊天生成字幕。"
           }
         }
       }
@@ -68732,6 +69502,146 @@
         }
       }
     },
+    "shell.accessibility.open_live_captions_settings": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فتح إعدادات التسميات التوضيحية المباشرة من Apple"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple-Einstellungen für Live-Untertitel öffnen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Apple Live Captions Settings"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir ajustes de Subtítulos en vivo de Apple"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir les réglages de sous-titres en direct d’Apple"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apri impostazioni Sottotitoli in tempo reale Apple"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple ライブキャプション設定を開く"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple 실시간 자막 설정 열기"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir ajustes de Legendas ao Vivo da Apple"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть настройки субтитров в реальном времени Apple"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开 Apple 实时字幕设置"
+          }
+        }
+      }
+    },
+    "shell.accessibility.open_live_captions_settings_hint": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يفتح إعدادات تسهيلات الاستخدام للنظام حيث يمكن تفعيل التسميات التوضيحية المباشرة من Apple."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnet die Bedienungshilfen des Systems, in denen Apple Live-Untertitel aktiviert werden können."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens system Accessibility settings where Apple Live Captions can be enabled."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre los ajustes de Accesibilidad del sistema donde se pueden activar los Subtítulos en vivo de Apple."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvre les réglages d’accessibilité du système où les sous-titres en direct d’Apple peuvent être activés."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apre le impostazioni di Accessibilità del sistema dove è possibile attivare i Sottotitoli in tempo reale di Apple."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple ライブキャプションを有効にできるシステムのアクセシビリティ設定を開きます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple 실시간 자막을 켤 수 있는 시스템 손쉬운 사용 설정을 엽니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre os ajustes de Acessibilidade do sistema onde as Legendas ao Vivo da Apple podem ser ativadas."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открывает системные настройки универсального доступа, где можно включить субтитры в реальном времени Apple."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开系统“辅助功能”设置，可在其中启用 Apple 实时字幕。"
+          }
+        }
+      }
+    },
     "shell.accessibility.rebinding_a_key_needs_the": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -68870,6 +69780,286 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reduce 运动"
+          }
+        }
+      }
+    },
+    "shell.accessibility.remap_keys_and_buttons": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إعادة تعيين المفاتيح والأزرار"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tasten & Buttons neu belegen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remap keys & buttons"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reasignar teclas y botones"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réaffecter les touches et boutons"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riassegna tasti e pulsanti"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キーとボタンを再割り当て"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "키 및 버튼 다시 지정"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remapear teclas e botões"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переназначить клавиши и кнопки"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新映射按键和按钮"
+          }
+        }
+      }
+    },
+    "shell.accessibility.remap_keys_and_buttons_a11y": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إعادة تعيين المفاتيح والأزرار"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tasten und Buttons neu belegen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remap keys and buttons"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reasignar teclas y botones"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réaffecter les touches et les boutons"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riassegna tasti e pulsanti"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キーとボタンを再割り当て"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "키 및 버튼 다시 지정"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remapear teclas e botões"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переназначить клавиши и кнопки"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新映射按键和按钮"
+          }
+        }
+      }
+    },
+    "shell.accessibility.reset_fov_to_standard": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إعادة التعيين إلى القياسي (60°)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf Standard (60°) zurücksetzen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset to Standard (60°)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restablecer a Estándar (60°)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réinitialiser à Standard (60°)"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ripristina a Standard (60°)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "標準 (60°) にリセット"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "표준(60°)으로 재설정"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redefinir para Padrão (60°)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сбросить на стандартное (60°)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置为标准 (60°)"
+          }
+        }
+      }
+    },
+    "shell.accessibility.reset_fov_to_standard_a11y": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إعادة تعيين مجال الرؤية إلى الوضع القياسي 60 درجة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sichtfeld auf Standard 60 Grad zurücksetzen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset field of view to Standard 60 degrees"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restablecer el campo de visión al estándar de 60 grados"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réinitialiser le champ de vision à Standard 60 degrés"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ripristina il campo visivo allo standard di 60 gradi"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "視野角を標準の60度にリセット"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시야각을 표준 60도로 재설정"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redefinir campo de visão para Padrão 60 graus"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сбросить поле зрения на стандартные 60 градусов"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将视野重置为标准 60 度"
           }
         }
       }
@@ -69300,6 +70490,146 @@
         }
       }
     },
+    "shell.accessibility.status_save_failed": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذر حفظ إعدادات تسهيلات الاستخدام."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Bedienungshilfen-Einstellungen konnten nicht gespeichert werden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save the accessibility settings."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron guardar los ajustes de accesibilidad."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d’enregistrer les paramètres d’accessibilité."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile salvare le impostazioni di accessibilità."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アクセシビリティ設定を保存できませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "손쉬운 사용 설정을 저장하지 못했습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível salvar os ajustes de acessibilidade."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось сохранить настройки универсального доступа."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存辅助功能设置。"
+          }
+        }
+      }
+    },
+    "shell.accessibility.status_saved": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم حفظ إعدادات تسهيلات الاستخدام لهذا الحساب."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bedienungshilfen-Einstellungen für dieses Konto gespeichert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accessibility settings saved for this account."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustes de accesibilidad guardados para esta cuenta."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paramètres d’accessibilité enregistrés pour ce compte."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impostazioni di accessibilità salvate per questo account."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このアカウントのアクセシビリティ設定を保存しました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 계정의 손쉬운 사용 설정이 저장되었습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustes de acessibilidade salvos para esta conta."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройки универсального доступа сохранены для этой учётной записи."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已为此账号保存辅助功能设置。"
+          }
+        }
+      }
+    },
     "shell.accessibility.swap_exchange_the_two_bindings": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -69367,6 +70697,216 @@
           "stringUnit": {
             "state": "translated",
             "value": "Swap (exchanging two bindings) 将 become 可用 once interactive key capture 是 supported."
+          }
+        }
+      }
+    },
+    "shell.accessibility.text_scale_extra_large": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كبير جداً"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sehr groß"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extra Large"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muy grande"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Très grand"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Molto grande"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "特大"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아주 크게"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extragrande"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очень крупный"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "特大"
+          }
+        }
+      }
+    },
+    "shell.accessibility.text_scale_large": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كبير"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groß"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Large"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grande"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grand"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grande"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "크게"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grande"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Крупный"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大"
+          }
+        }
+      }
+    },
+    "shell.accessibility.text_scale_system": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "النظام"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Systemstandard"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sistema"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Système"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sistema"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "システム"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시스템"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sistema"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Системный"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统"
           }
         }
       }
@@ -73665,6 +75205,216 @@
         }
       }
     },
+    "shell.app_shell.cross_grid_teleport_blocked": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يمكن الانتقال الفوري إلى {host} أثناء الاتصال بـ {grid}. سجّل الخروج وبدّل الشبكة أولاً."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teleport zu {host} ist nicht möglich, während du mit {grid} verbunden bist. Melde dich zuerst ab und wechsle das Grid."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot teleport to {host} while connected to {grid}. Log out and switch grids first."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede teletransportar a {host} mientras estés conectado a {grid}. Cierra sesión y cambia de grid primero."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de se téléporter vers {host} tant que vous êtes connecté à {grid}. Déconnectez-vous et changez de grille d'abord."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile teletrasportarsi a {host} mentre sei connesso a {grid}. Disconnettiti e cambia grid prima."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{grid}に接続中は{host}へテレポートできません。先にログアウトしてグリッドを切り替えてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{grid}에 연결된 상태에서는 {host}(으)로 텔레포트할 수 없습니다. 먼저 로그아웃하고 그리드를 전환하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não é possível teletransportar para {host} enquanto estiver conectado a {grid}. Saia e troque de grid primeiro."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Невозможно телепортироваться в {host}, пока вы подключены к {grid}. Сначала выйдите и переключите грид."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接到 {grid} 时无法传送到 {host}。请先注销并切换网格。"
+          }
+        }
+      }
+    },
+    "shell.app_shell.cross_grid_teleport_message": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تقع هذه الوجهة على شبكة مختلفة عن جلستك الحالية ({currentGrid}). هل تريد تبديل الشبكة وتسجيل الخروج لفتح شاشة تسجيل الدخول بهذه الوجهة؟"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Ziel befindet sich in einem anderen Grid als deine aktuelle Sitzung ({currentGrid}). Grid wechseln und abmelden, um den Anmeldebildschirm mit diesem Ziel zu öffnen?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This destination is on a different grid from your current session ({currentGrid}). Switch grids and log out to open the login screen with this destination?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este destino está en un grid diferente al de tu sesión actual ({currentGrid}). ¿Cambiar de grid y cerrar sesión para abrir la pantalla de inicio de sesión con este destino?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette destination se trouve sur une autre grille que votre session actuelle ({currentGrid}). Changer de grille et vous déconnecter pour ouvrir l'écran de connexion avec cette destination ?"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questa destinazione si trova su un grid diverso dalla tua sessione attuale ({currentGrid}). Cambiare grid e disconnettersi per aprire la schermata di accesso con questa destinazione?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この目的地は現在のセッション（{currentGrid}）とは異なるグリッドにあります。グリッドを切り替えてログアウトし、この目的地を設定したログイン画面を開きますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 목적지는 현재 세션({currentGrid})과 다른 그리드에 있습니다. 그리드를 전환하고 로그아웃하여 이 목적지가 설정된 로그인 화면을 열까요?"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este destino está em um grid diferente da sua sessão atual ({currentGrid}). Trocar de grid e sair para abrir a tela de login com este destino?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это место назначения находится в другом гриде, отличном от вашей текущей сессии ({currentGrid}). Переключить грид и выйти, чтобы открыть экран входа с этим местом назначения?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此目的地位于与您当前会话（{currentGrid}）不同的网格上。是否切换网格并注销，以打开预设此目的地的登录界面？"
+          }
+        }
+      }
+    },
+    "shell.app_shell.cross_grid_teleport_title": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "وجهة على شبكة أخرى"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ziel in einem anderen Grid"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destination on Another Grid"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destino en otro grid"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destination sur une autre grille"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destinazione su un altro grid"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別のグリッドの目的地"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 그리드의 목적지"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destino em outro grid"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Назначение в другом гриде"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他网格的目的地"
+          }
+        }
+      }
+    },
     "shell.app_shell.diagnostics": {
       "localizations": {
         "ar": {
@@ -76951,6 +78701,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "阴影 detail"
+          }
+        }
+      }
+    },
+    "shell.app_shell.switch_grid_and_log_out_action": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تبديل الشبكة وتسجيل الخروج"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid wechseln und abmelden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch Grid and Log Out"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiar de grid y cerrar sesión"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changer de grille et se déconnecter"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambia grid e disconnettiti"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グリッドを切り替えてログアウト"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그리드 전환 및 로그아웃"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trocar de grid e sair"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переключить грид и выйти"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换网格并注销"
           }
         }
       }
@@ -141979,6 +143799,76 @@
         }
       }
     },
+    "shell.inventory_ext.give_item_unavailable": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إرسال عناصر المخزون غير متاح في هذا الإصدار بعد."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Weitergeben von Inventargegenständen ist in dieser Version noch nicht verfügbar."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giving inventory items is not available in this build yet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dar objetos del inventario aún no está disponible en esta versión."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’envoi d’objets d’inventaire n’est pas encore disponible dans cette version."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’invio di oggetti dall’inventario non è ancora disponibile in questa versione."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "インベントリアイテムの受け渡しはこのビルドではまだ利用できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "인벤토리 아이템 전달은 이 빌드에서 아직 사용할 수 없습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar itens do inventário ainda não está disponível nesta versão."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Передача предметов инвентаря пока недоступна в этой сборке."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此版本暂不支持赠送物品栏中的物品。"
+          }
+        }
+      }
+    },
     "shell.inventory_ext.give_no_copy_confirm": {
       "localizations": {
         "ar": {
@@ -150794,6 +152684,146 @@
         }
       }
     },
+    "shell.login.add_custom_grid_action": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إضافة شبكة مخصصة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Benutzerdefiniertes Grid hinzufügen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Custom Grid"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir grid personalizado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter une grille personnalisée"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungi grid personalizzato"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カスタムグリッドを追加"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사용자 지정 그리드 추가"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar grid personalizado"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить пользовательский грид"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加自定义网格"
+          }
+        }
+      }
+    },
+    "shell.login.ambiguous_grid_host_message": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تتطابق عدة شبكات محفوظة مع \"{host}\". اختر شبكة لاستخدامها مع {destination}."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mehrere gespeicherte Grids passen zu „{host}“. Wähle ein Grid für {destination}."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Multiple saved grids match \"{host}\". Choose a grid to use for {destination}."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Varios grids guardados coinciden con «{host}». Elige un grid para usar en {destination}."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plusieurs grilles enregistrées correspondent à « {host} ». Choisissez une grille pour {destination}."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Più grid salvati corrispondono a \"{host}\". Scegli un grid da usare per {destination}."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複数の保存済みグリッドが「{host}」に一致します。{destination}に使用するグリッドを選択してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장된 여러 그리드가 \"{host}\"와 일치합니다. {destination}에 사용할 그리드를 선택하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vários grids salvos correspondem a \"{host}\". Escolha um grid para usar em {destination}."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Несколько сохранённых гридов соответствуют «{host}». Выберите грид для {destination}."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "多个已保存的网格与“{host}”匹配。请选择用于 {destination} 的网格。"
+          }
+        }
+      }
+    },
     "shell.login.appearance": {
       "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
       "localizations": {
@@ -150932,6 +152962,148 @@
           "stringUnit": {
             "state": "translated",
             "value": "验证码"
+          }
+        }
+      }
+    },
+    "shell.login.biometric_unlock_reason": {
+      "comment": "Shell-owned iOS chrome",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فتح قفل كلمة المرور المحفوظة لـ {name}"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeichertes Passwort für {name} entsperren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock saved password for {name}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desbloquear la contraseña guardada para {name}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déverrouiller le mot de passe enregistré pour {name}"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sblocca la password salvata per {name}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name} の保存されたパスワードをロック解除"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name}의 저장된 비밀번호 잠금 해제"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desbloquear senha salva para {name}"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разблокировать сохранённый пароль для {name}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解锁 {name} 的已保存密码"
+          }
+        }
+      }
+    },
+    "shell.login.clear_saved_password": {
+      "comment": "Shell-owned iOS chrome",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مسح المحفوظ"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeichertes löschen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear saved"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borrar guardada"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effacer l’enregistrement"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancella salvata"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存を消去"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장된 항목 지우기"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limpar salva"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очистить сохранённый"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除已保存"
           }
         }
       }
@@ -151859,6 +154031,77 @@
         }
       }
     },
+    "shell.login.hide_password": {
+      "comment": "Shell-owned iOS chrome",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إخفاء كلمة المرور"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwort ausblenden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide password"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ocultar contraseña"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masquer le mot de passe"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nascondi password"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワードを隠す"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비밀번호 숨기기"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ocultar senha"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть пароль"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏密码"
+          }
+        }
+      }
+    },
     "shell.login.home": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -152782,6 +155025,77 @@
         }
       }
     },
+    "shell.login.save_password_encrypted": {
+      "comment": "Shell-owned iOS chrome",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حفظ كلمة المرور (مشفّرة)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwort speichern (verschlüsselt)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save password (encrypted)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar contraseña (cifrada)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrer le mot de passe (chiffré)"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salva password (crittografata)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワードを保存（暗号化）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비밀번호 저장(암호화됨)"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvar senha (criptografada)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить пароль (зашифровано)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存密码（已加密）"
+          }
+        }
+      }
+    },
     "shell.login.saved_accounts": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -152849,6 +155163,77 @@
           "stringUnit": {
             "state": "translated",
             "value": "已保存的账户"
+          }
+        }
+      }
+    },
+    "shell.login.saved_password_badge": {
+      "comment": "Shell-owned iOS chrome",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كلمة مرور محفوظة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeichertes Passwort"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved password"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contraseña guardada"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mot de passe enregistré"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password salvata"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワード保存済み"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장된 비밀번호"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Senha salva"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранённый пароль"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存密码"
           }
         }
       }
@@ -153062,6 +155447,77 @@
           "stringUnit": {
             "state": "translated",
             "value": "发送错误报告（已保存 {count} 条）"
+          }
+        }
+      }
+    },
+    "shell.login.show_password": {
+      "comment": "Shell-owned iOS chrome",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إظهار كلمة المرور"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwort anzeigen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show password"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar contraseña"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher le mot de passe"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostra password"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワードを表示"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비밀번호 표시"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar senha"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать пароль"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示密码"
           }
         }
       }
@@ -153914,6 +156370,147 @@
           "stringUnit": {
             "state": "translated",
             "value": "登录前，请阅读 %1$@ 在其网站上发布的服务条款。"
+          }
+        }
+      }
+    },
+    "shell.login.unlock_saved_password": {
+      "comment": "Shell-owned iOS chrome",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فتح قفل كلمة المرور المحفوظة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeichertes Passwort entsperren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock saved password"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desbloquear contraseña guardada"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déverrouiller le mot de passe enregistré"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sblocca password salvata"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存されたパスワードをロック解除"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장된 비밀번호 잠금 해제"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desbloquear senha salva"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разблокировать сохранённый пароль"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解锁已保存密码"
+          }
+        }
+      }
+    },
+    "shell.login.unrecognized_grid_host_message": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مضيف الشبكة \"{host}\" غير موجود في شبكاتك المحفوظة. أضفه قبل تسجيل الدخول إلى {destination}."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Grid-Host „{host}“ ist nicht in deinen gespeicherten Grids. Füge ihn hinzu, bevor du dich bei {destination} anmeldest."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid host \"{host}\" is not in your saved grids. Add it before logging into {destination}."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El host de grid «{host}» no está en tus grids guardados. Añádelo antes de iniciar sesión en {destination}."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'hôte de grille « {host} » ne figure pas dans vos grilles enregistrées. Ajoutez-le avant de vous connecter à {destination}."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'host del grid \"{host}\" non è nei tuoi grid salvati. Aggiungilo prima di accedere a {destination}."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グリッドホスト「{host}」は保存済みグリッドにありません。{destination}にログインする前に追加してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그리드 호스트 \"{host}\"이(가) 저장된 그리드에 없습니다. {destination}에 로그인하기 전에 추가하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O host do grid \"{host}\" não está nos seus grids salvos. Adicione-o antes de fazer login em {destination}."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хост грида «{host}» отсутствует в ваших сохранённых гридах. Добавьте его перед входом в {destination}."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网格主机“{host}”不在您已保存的网格中。登录到 {destination} 前请先添加。"
           }
         }
       }
@@ -170344,6 +172941,76 @@
         }
       }
     },
+    "shell.outfits.body_shape_save_unavailable": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حفظ تغييرات شكل الجسم غير متاح في هذا الإصدار بعد."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Speichern von Körperform-Änderungen ist in dieser Version noch nicht verfügbar."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving body shape changes is not available in this build yet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar los cambios de forma corporal aún no está disponible en esta versión."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’enregistrement des modifications de silhouette n’est pas encore disponible dans cette version."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il salvataggio delle modifiche alla forma del corpo non è ancora disponibile in questa versione."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ボディシェイプの変更の保存はこのビルドではまだ利用できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "체형 변경 사항 저장은 이 빌드에서 아직 사용할 수 없습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvar alterações da forma corporal ainda não está disponível nesta versão."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранение изменений формы тела пока недоступно в этой сборке."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此版本暂不支持保存体型更改。"
+          }
+        }
+      }
+    },
     "shell.outfits.bom": {
       "localizations": {
         "ar": {
@@ -180912,67 +183579,67 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switching opens ال تسجيل الدخول form pre-filled لـ ذلك حساب — iOS stores لا كلمة المرور, so sign-في دائماً asks لـ هو."
+            "value": "الحسابات التي تحتوي على كلمة مرور محفوظة تفتح عبر Face ID أو Touch ID أو رمز الجهاز وتسجّل الدخول تلقائياً. وإلا يفتح التبديل نموذج تسجيل الدخول مملوءاً مسبقاً."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switching opens die Anmeldung form pre-filled für das Konto — iOS stores keine Passwort, so sign-in immer asks für es."
+            "value": "Konten mit gespeichertem Passwort werden per Face ID, Touch ID oder Gerätecode entsperrt und automatisch angemeldet. Andernfalls öffnet der Wechsel das vorausgefüllte Anmeldeformular."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switching opens the login form pre-filled for that account — iOS stores no password, so sign-in always asks for it."
+            "value": "Accounts with a saved password unlock with Face ID, Touch ID, or device passcode and sign in automatically. Otherwise, switching opens the pre-filled login form."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switching opens el inicio de sesión form pre-filled para ese cuenta — iOS stores sin contraseña, so sign-en siempre asks para ello."
+            "value": "Las cuentas con contraseña guardada se desbloquean con Face ID, Touch ID o el código del dispositivo e inician sesión automáticamente. De lo contrario, cambiar abre el formulario de inicio de sesión rellenado."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Basculer ouvre le formulaire de connexion prérempli pour ce compte — iOS ne stocke aucun mot de passe, il est donc toujours demandé."
+            "value": "Les comptes avec un mot de passe enregistré se déverrouillent avec Face ID, Touch ID ou le code d’accès et se connectent automatiquement. Sinon, le basculement ouvre le formulaire de connexion prérempli."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switching opens il accesso form pre-filled per quello account — iOS stores nessun password, so sign-in sempre asks per esso."
+            "value": "Gli account con una password salvata si sbloccano con Face ID, Touch ID o il codice del dispositivo ed effettuano l’accesso automaticamente. Altrimenti il cambio apre il modulo di accesso precompilato."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "切り替えると、そのアカウントが入力済みのログイン画面が開きます。iOSはパスワードを保存しないため毎回入力が必要です。"
+            "value": "パスワードを保存しているアカウントは Face ID、Touch ID、またはパスコードでロック解除して自動ログインします。保存していない場合は入力済みのログイン画面が開きます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switching opens 로그인 form pre-filled 용 해당 계정 — iOS stores 없음 비밀번호, so sign-에서 항상 asks 용 그것."
+            "value": "비밀번호가 저장된 계정은 Face ID, Touch ID 또는 기기 암호로 잠금을 해제하고 자동으로 로그인합니다. 그렇지 않으면 전환 시 미리 입력된 로그인 양식이 열립니다."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switching opens o login form pre-filled para esse conta — iOS stores sem senha, so sign-em sempre asks para isso."
+            "value": "Contas com senha salva são desbloqueadas com Face ID, Touch ID ou código do dispositivo e entram automaticamente. Caso contrário, a troca abre o formulário de login preenchido."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switching opens вход form pre-filled для этот аккаунт — iOS stores нет пароль, so sign-в всегда asks для это."
+            "value": "Аккаунты с сохранённым паролем разблокируются через Face ID, Touch ID или код-пароль устройства и входят автоматически. В противном случае переключение открывает предзаполненную форму входа."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switching opens 登录 form pre-filled 用于 该 账户 — iOS stores 无 密码, so sign-在 始终 asks 用于 它."
+            "value": "已保存密码的账户可通过面容 ID、触控 ID 或设备密码解锁并自动登录。否则，切换将打开预填的登录表单。"
           }
         }
       }

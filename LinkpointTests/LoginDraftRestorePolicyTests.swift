@@ -4,6 +4,7 @@
 // Xcode on this VM — UNVERIFIED-ON-APPLE, Appetize owed
 // (G-619-2).
 
+import Foundation
 import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
@@ -250,5 +251,80 @@ final class LoginDraftRestorePolicyTests: XCTestCase {
             ),
             "日本語"
         )
+    }
+
+    @MainActor
+    func testSessionLifecycleStoreSyncsRestoresAndClearsDraftInMemoryOnly() {
+        let suiteName = "linkpoint.test.loginDraft.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let backend = MockKeychainBackend()
+        let keychain = KeychainStore(backend: backend, logError: { _ in })
+
+        var now: TimeInterval = 1_000
+        let store = SessionLifecycleStore(defaults: defaults, keychain: keychain)
+        store.nowProvider = { now }
+
+        store.syncLoginDraft(
+            gridKey: "agni",
+            avatarName: "Alice Resident",
+            password: "typed-secret-value",
+            passwordVisible: true,
+            passwordEditedManually: true,
+            unlockedAccountKey: alice,
+            customStartMode: true,
+            customStartInput: "Ahern/128/128/30",
+            start: "uri:Ahern&128&128&30"
+        )
+
+        // Plaintext password must never enter UserDefaults.
+        let persistedValues = defaults.dictionaryRepresentation().values.compactMap { $0 as? String }
+        XCTAssertFalse(persistedValues.contains { $0.contains("typed-secret-value") })
+
+        let plan = store.restoreLoginDraftPlan(gridKey: "agni", avatarName: "alice resident")
+        XCTAssertEqual(plan?.password, "typed-secret-value")
+        XCTAssertEqual(plan?.passwordVisible, true)
+        XCTAssertEqual(plan?.passwordEditedManually, true)
+        XCTAssertNil(plan?.unlockedAccountKey)
+
+        let customStart = store.currentLoginDraftCustomStart()
+        XCTAssertEqual(customStart?.customStartMode, true)
+        XCTAssertEqual(customStart?.customStartInput, "Ahern/128/128/30")
+        if case .destination(let dest) = store.resolveRestoredLoginDestination(
+            customStartMode: true,
+            customStartInput: customStart?.customStartInput ?? "",
+            start: customStart?.start ?? "last"
+        ) {
+            XCTAssertEqual(dest.region, "Ahern")
+        } else {
+            XCTFail("Expected restored custom destination")
+        }
+
+        // Backgrounding clears the draft immediately.
+        store.scenePhaseChanged(.background)
+        XCTAssertNil(store.restoreLoginDraftPlan(gridKey: "agni", avatarName: "Alice Resident"))
+        XCTAssertNil(store.currentLoginDraftCustomStart())
+
+        // Re-sync and verify 10-minute expiry clears the draft.
+        store.syncLoginDraft(
+            gridKey: "agni",
+            avatarName: "Alice Resident",
+            password: "expiring-password",
+            passwordVisible: false,
+            passwordEditedManually: true
+        )
+        now += Policy.defaultLifetimeSeconds + 1
+        XCTAssertNil(store.restoreLoginDraftPlan(gridKey: "agni", avatarName: "Alice Resident"))
+
+        // Re-sync and verify clearSavedPassword clears the draft.
+        store.syncLoginDraft(
+            gridKey: "agni",
+            avatarName: "Alice Resident",
+            password: "cleared-password",
+            passwordVisible: false,
+            passwordEditedManually: true
+        )
+        _ = store.clearSavedPassword(gridKey: "agni", avatarName: "Alice Resident")
+        XCTAssertNil(store.restoreLoginDraftPlan(gridKey: "agni", avatarName: "Alice Resident"))
     }
 }

@@ -433,8 +433,81 @@ final class KeychainStoreTests: XCTestCase {
             store.write("profile-trust-hash", service: MfaHardeningPolicy.mfaHashService, account: account),
             errSecSuccess
         )
+        XCTAssertEqual(
+            store.writeSavedPassword("profile-secret-pw", gridKey: profile.gridKey, avatarName: profile.name),
+            errSecSuccess
+        )
+        XCTAssertTrue(store.hasSavedPassword(gridKey: profile.gridKey, avatarName: profile.name))
         lifecycleStore.removeSavedAccount(profile)
         XCTAssertEqual(store.readResult(service: MfaHardeningPolicy.mfaHashService, account: account), .notFound)
+        XCTAssertFalse(store.hasSavedPassword(gridKey: profile.gridKey, avatarName: profile.name))
+    }
+
+    func testSavedPasswordAccountNormalizationExactGridAndLowercasedName() {
+        XCTAssertEqual(
+            KeychainStore.savedPasswordAccount(gridKey: "agni", avatarName: "  Ada Resident  "),
+            "agni|ada resident"
+        )
+        XCTAssertNotEqual(
+            KeychainStore.savedPasswordAccount(gridKey: "AGNI", avatarName: "Ada Resident"),
+            KeychainStore.savedPasswordAccount(gridKey: "agni", avatarName: "Ada Resident")
+        )
+        XCTAssertEqual(KeychainStore.savedPasswordAccount(gridKey: "", avatarName: "Ada"), "")
+        XCTAssertEqual(KeychainStore.savedPasswordAccount(gridKey: "agni", avatarName: "   "), "")
+    }
+
+    func testWriteSavedPasswordUsesDedicatedServiceDeviceOnlyAndUserPresenceACL() {
+        let backend = MockKeychainBackend()
+        var logged: [String] = []
+        let store = KeychainStore(backend: backend, logError: { logged.append($0) })
+
+        XCTAssertEqual(KeychainStore.savedPasswordService, "linkpoint.saved-password")
+        XCTAssertEqual(KeychainStore.accessibleValue as String, kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String)
+        XCTAssertEqual(KeychainStore.savedPasswordAccessControlFlags, .userPresence)
+
+        let status = store.writeSavedPassword("Hunter2!", gridKey: "agni", avatarName: "Ada Resident")
+        XCTAssertEqual(status, errSecSuccess)
+        XCTAssertTrue(logged.isEmpty)
+
+        let normalizedAccount = KeychainStore.savedPasswordAccount(gridKey: "agni", avatarName: "Ada Resident")
+        let attrs = store.attributes(service: KeychainStore.savedPasswordService, account: normalizedAccount)
+        XCTAssertNotNil(attrs?[kSecAttrAccessControl as String])
+        XCTAssertNil(attrs?[kSecAttrSynchronizable as String])
+        XCTAssertNil(attrs?[kSecAttrAccessGroup as String])
+        XCTAssertTrue(store.hasSavedPassword(gridKey: "agni", avatarName: "ada resident"))
+        XCTAssertEqual(
+            store.readSavedPasswordResult(gridKey: "agni", avatarName: "ADA RESIDENT"),
+            .found("Hunter2!")
+        )
+
+        // Updating overwrites cleanly and deleting removes the item.
+        XCTAssertEqual(store.writeSavedPassword("UpdatedSecret!", gridKey: "agni", avatarName: "ada resident"), errSecSuccess)
+        XCTAssertEqual(
+            store.readSavedPasswordResult(gridKey: "agni", avatarName: "Ada Resident"),
+            .found("UpdatedSecret!")
+        )
+        XCTAssertEqual(store.deleteSavedPassword(gridKey: "agni", avatarName: "Ada Resident"), errSecSuccess)
+        XCTAssertFalse(store.hasSavedPassword(gridKey: "agni", avatarName: "Ada Resident"))
+    }
+
+    func testHasSavedPasswordTreatsInteractionNotAllowedAsPresentAndRedactsErrors() {
+        let backend = MockKeychainBackend()
+        var logged: [String] = []
+        let store = KeychainStore(backend: backend, logError: { logged.append($0) })
+
+        backend.forcedCopyMatchingStatus = errSecInteractionNotAllowed
+        XCTAssertTrue(store.hasSavedPassword(gridKey: "agni", avatarName: "SecretAvatar"))
+        XCTAssertTrue(logged.isEmpty)
+
+        backend.forcedCopyMatchingStatus = nil
+        backend.forcedAddStatus = errSecInternalError
+        XCTAssertEqual(
+            store.writeSavedPassword("SuperSecretPassword99", gridKey: "agni", avatarName: "SecretAvatar"),
+            errSecInternalError
+        )
+        XCTAssertEqual(logged.count, 1)
+        XCTAssertFalse(logged[0].contains("SuperSecretPassword99"))
+        XCTAssertFalse(logged[0].contains("SecretAvatar"))
     }
 
     // MARK: - Live iOS Simulator Keychain integration tests
@@ -497,7 +570,7 @@ final class KeychainStoreTests: XCTestCase {
 
 // MARK: - Mock Keychain backend
 
-private final class MockKeychainBackend: KeychainBackend {
+final class MockKeychainBackend: KeychainBackend {
     private struct Key: Hashable {
         let service: String
         let account: String
@@ -506,6 +579,7 @@ private final class MockKeychainBackend: KeychainBackend {
     private struct Record {
         var data: Data
         var accessible: String?
+        var accessControl: Any?
         var accessGroup: String?
         var synchronizable: Any?
     }
@@ -527,6 +601,7 @@ private final class MockKeychainBackend: KeychainBackend {
         storage[Key(service: service, account: account)] = Record(
             data: Data(value.utf8),
             accessible: accessible,
+            accessControl: nil,
             accessGroup: nil,
             synchronizable: nil
         )
@@ -554,6 +629,9 @@ private final class MockKeychainBackend: KeychainBackend {
                 ]
                 if let accessible = record.accessible {
                     attrs[kSecAttrAccessible as String] = accessible
+                }
+                if let accessControl = record.accessControl {
+                    attrs[kSecAttrAccessControl as String] = accessControl
                 }
                 if let accessGroup = record.accessGroup {
                     attrs[kSecAttrAccessGroup as String] = accessGroup
@@ -585,6 +663,7 @@ private final class MockKeychainBackend: KeychainBackend {
         storage[key] = Record(
             data: data,
             accessible: dict[kSecAttrAccessible as String] as? String,
+            accessControl: dict[kSecAttrAccessControl as String],
             accessGroup: dict[kSecAttrAccessGroup as String] as? String,
             synchronizable: dict[kSecAttrSynchronizable as String]
         )

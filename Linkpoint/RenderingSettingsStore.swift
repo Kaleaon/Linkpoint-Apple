@@ -999,6 +999,31 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         await cacheOperationsCoordinator.waitUntilIdle()
     }
 
+    /// Returns the active `.sounds` disk cache bucket when cache preferences are loaded.
+    var soundsDiskCache: DiskByteCache? {
+        cacheManager?.sounds
+    }
+
+    func ensureSoundsCache(gridKey: String, name: String) -> DiskByteCache {
+        if let manager = cacheManager,
+           let account = cacheAccount,
+           account.gridKey == gridKey,
+           account.name == name {
+            return manager.sounds
+        }
+        loadCachePreferences(gridKey: gridKey, name: name)
+        if let manager = cacheManager {
+            return manager.sounds
+        }
+        let key = CacheDirectory.accountKey(gridKey: gridKey, name: name)
+        let root = CacheDirectory.rootURL(accountKey: key)
+        return DiskByteCache(
+            directory: root.appendingPathComponent(CacheBucket.sounds.dirName),
+            maxBytes: 0,
+            enabled: false
+        )
+    }
+
     func ensureDownloadsCache(gridKey: String, name: String) -> DiskByteCache {
         if let manager = cacheManager,
            let account = cacheAccount,

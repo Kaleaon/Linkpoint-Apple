@@ -324,6 +324,19 @@ if [ -f "$DIRECTORY_INSPECTOR_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged directory discovery & inspector hydration patch
+# (searchGroups, requestParcelInfo, requestEventInfo, requestGroupProfile)
+# if neither upstream linkpoint-base nor the directory-inspector patch has
+# already provided searchGroups (idempotent).
+DIRECTORY_DISCOVERY_PATCH="$REPO_ROOT/docs/linkpoint-base-directory-discovery.patch"
+if [ -f "$DIRECTORY_DISCOVERY_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "suspend fun searchGroups(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged directory discovery patch to $BASE"
+    git -C "$BASE" apply --check "$DIRECTORY_DISCOVERY_PATCH"
+    git -C "$BASE" apply "$DIRECTORY_DISCOVERY_PATCH"
+  fi
+fi
+
 # Apply staged parcel administration patch (updateParcelProperties,
 # updateParcelAccessList, requestParcelAccessList, returnParcelObjects)
 # if upstream linkpoint-base has not landed it yet (idempotent).
@@ -333,6 +346,31 @@ if [ -f "$PARCEL_ADMIN_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
     echo "Applying staged parcel admin patch to $BASE"
     git -C "$BASE" apply --check "$PARCEL_ADMIN_PATCH"
     git -C "$BASE" apply "$PARCEL_ADMIN_PATCH"
+  fi
+fi
+
+# Fallback: apply staged parcel verbs patch if updateParcelProperties is still absent (idempotent).
+PARCEL_VERBS_PATCH="$REPO_ROOT/docs/linkpoint-base-parcel-verbs.patch"
+if [ -f "$PARCEL_VERBS_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun updateParcelProperties(" "$VIEWER_SESSION_KT"; then
+    if git -C "$BASE" apply --check "$PARCEL_VERBS_PATCH" 2>/dev/null; then
+      echo "Applying staged parcel verbs patch to $BASE"
+      git -C "$BASE" apply "$PARCEL_VERBS_PATCH"
+    else
+      echo "Parcel verbs patch does not apply (upstream changed); continuing"
+    fi
+  fi
+fi
+
+# Apply staged IM dialog-26 teleport request patch (requestTeleport +
+# PendingOffer.TeleportRequest) if upstream linkpoint-base has not
+# landed it yet (idempotent).
+TELEPORT_REQUEST_PATCH="$REPO_ROOT/docs/linkpoint-base-teleport-request.patch"
+if [ -f "$TELEPORT_REQUEST_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun requestTeleport(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged teleport-request patch to $BASE"
+    git -C "$BASE" apply --check "$TELEPORT_REQUEST_PATCH"
+    git -C "$BASE" apply "$TELEPORT_REQUEST_PATCH"
   fi
 fi
 

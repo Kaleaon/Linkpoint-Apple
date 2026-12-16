@@ -304,68 +304,58 @@ struct GridSearchInspectorSheet: View {
     @State private var joinedGroupIds: Set<UUID> = []
     @State private var calendarSavePayload: EventCalendarPayload?
     @State private var showReminderLeadTimeDialog = false
-    @State private var resolvedPlace: GridSearchPlaceResult?
-    @State private var resolvedEvent: GridSearchEventResult?
-    @State private var resolvedGroup: GridSearchGroupResult?
-    @State private var isLoadingDetails = false
-    @State private var groupProfileResolved = false
+    @State private var hydratedPlace: GridSearchPlaceResult?
+    @State private var hydratedEvent: GridSearchEventResult?
+    @State private var hydratedGroup: GridSearchGroupResult?
+    @State private var isHydratingDetails = false
+    @State private var hydrationErrorMessage: String?
+    @State private var hasHydratedGroupProfile = false
 
     var body: some View {
-        switch selection {
-        case .group(let group):
-            groupModalView(resolvedGroup ?? group)
-                .onAppear {
-                    resolveDetailsIfNeeded()
-                }
-        case .place, .person, .event:
-            NavigationStack {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        if isLoadingDetails {
-                            AccessibleLoadingStateView(
-                                AppLocalization.string(
-                                    .searchSearchingProgress,
-                                    locale: locale,
-                                    placeholders: ["name": inspectorTitle.lowercased()]
-                                )
-                            )
-                            .frame(maxWidth: .infinity)
-                        }
+        Group {
+            switch selection {
+            case .group(let group):
+                groupModalView(hydratedGroup ?? group)
+            case .place, .person, .event:
+                NavigationStack {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            switch selection {
+                            case .place(let place):
+                                placeInspector(hydratedPlace ?? place)
+                            case .person(let person):
+                                personInspector(person)
+                            case .event(let event):
+                                eventInspector(hydratedEvent ?? event)
+                            case .group:
+                                EmptyView()
+                            }
 
-                        switch selection {
-                        case .place(let place):
-                            placeInspector(resolvedPlace ?? place)
-                        case .person(let person):
-                            personInspector(person)
-                        case .event(let event):
-                            eventInspector(resolvedEvent ?? event)
-                        case .group:
-                            EmptyView()
-                        }
-
-                        if let feedbackMessage {
-                            Text(feedbackMessage)
-                                .linkpointFont(.footnote)
-                                .foregroundStyle(.secondary)
-                                .accessibilityLabel(
-                                    AppLocalization.string(
-                                        .commonStatusLabel,
-                                        locale: locale,
-                                        placeholders: ["status": feedbackMessage]
+                            if let feedbackMessage {
+                                Text(feedbackMessage)
+                                    .linkpointFont(.footnote)
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityLabel(
+                                        AppLocalization.string(
+                                            .commonStatusLabel,
+                                            locale: locale,
+                                            placeholders: ["status": feedbackMessage]
+                                        )
                                     )
-                                )
+                            }
+                        }
+                        .padding()
+                    }
+                    .navigationTitle(inspectorTitle)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(AppLocalization.string(.commonClose, locale: locale)) { dismiss() }
+                                .frame(minWidth: 44, minHeight: 44)
                         }
                     }
-                    .padding()
                 }
-                .navigationTitle(inspectorTitle)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(AppLocalization.string(.commonClose, locale: locale)) { dismiss() }
-                            .frame(minWidth: 44, minHeight: 44)
-                    }
-                }
+                .accessibilityIdentifier(inspectorDialogTag)
                 .sheet(item: $calendarSavePayload) { payload in
                     NativeCalendarSaveSheet(payload: payload) { result in
                         if result == .saved {
@@ -374,91 +364,9 @@ struct GridSearchInspectorSheet: View {
                     }
                 }
             }
-            .accessibilityIdentifier(inspectorDialogTag)
-            .task(id: selection.id) {
-                resolveDetailsIfNeeded()
-            }
         }
-    }
-
-    private func resolveDetailsIfNeeded() {
-        switch selection {
-        case .place(let place):
-            let current = resolvedPlace ?? place
-            let needsResolve = current.simName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                || current.directoryCoords.regionHandle == 0
-            guard needsResolve,
-                  let parcelId = UUID(uuidString: place.id),
-                  teleportStore.isSessionConnected else {
-                return
-            }
-            isLoadingDetails = true
-            feedbackMessage = nil
-            teleportStore.resolvePlaceDetail(parcelId: parcelId) { result in
-                isLoadingDetails = false
-                switch result {
-                case .success(let detail):
-                    var merged = detail
-                    if merged.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        merged.name = place.name
-                    }
-                    resolvedPlace = merged
-                case .failure(let error):
-                    feedbackMessage = error.localizedDescription
-                }
-            }
-
-        case .event(let event):
-            let current = resolvedEvent ?? event
-            let needsResolve = current.simName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                || current.directoryCoords.regionHandle == 0
-            guard needsResolve, teleportStore.isSessionConnected else {
-                return
-            }
-            isLoadingDetails = true
-            feedbackMessage = nil
-            teleportStore.resolveEventDetail(eventId: event.id) { result in
-                isLoadingDetails = false
-                switch result {
-                case .success(let detail):
-                    var merged = detail
-                    if merged.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        merged.name = event.name
-                    }
-                    resolvedEvent = merged
-                case .failure(let error):
-                    feedbackMessage = error.localizedDescription
-                }
-            }
-
-        case .group(let group):
-            let alreadyLoaded = !group.charter.isEmpty || group.roleCount > 0 || group.founderId != nil
-            if alreadyLoaded {
-                groupProfileResolved = true
-                return
-            }
-            guard teleportStore.isSessionConnected else {
-                return
-            }
-            isLoadingDetails = true
-            feedbackMessage = nil
-            teleportStore.resolveGroupProfile(groupId: group.id) { result in
-                isLoadingDetails = false
-                switch result {
-                case .success(let detail):
-                    var merged = detail
-                    if merged.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        merged.name = group.name
-                    }
-                    resolvedGroup = merged
-                    groupProfileResolved = true
-                case .failure(let error):
-                    feedbackMessage = error.localizedDescription
-                }
-            }
-
-        case .person:
-            break
+        .task(id: selection.id) {
+            hydrateSelectedDetailsIfNeeded(forceRefresh: false)
         }
     }
 
@@ -480,6 +388,97 @@ struct GridSearchInspectorSheet: View {
         }
     }
 
+    // MARK: - On-demand detail hydration
+
+    private func hydrateSelectedDetailsIfNeeded(forceRefresh: Bool) {
+        switch selection {
+        case .place(let place):
+            guard forceRefresh || place.needsDetailHydration else { return }
+            isHydratingDetails = true
+            hydrationErrorMessage = nil
+            teleportStore.hydratePlaceDetail(place, forceRefresh: forceRefresh) { result in
+                isHydratingDetails = false
+                switch result {
+                case .success(let resolved):
+                    hydratedPlace = resolved
+                    hydrationErrorMessage = nil
+                case .failure(let error):
+                    hydrationErrorMessage = error.localizedDescription
+                }
+            }
+
+        case .event(let event):
+            guard forceRefresh || event.needsDetailHydration else { return }
+            isHydratingDetails = true
+            hydrationErrorMessage = nil
+            teleportStore.hydrateEventDetail(event, forceRefresh: forceRefresh) { result in
+                isHydratingDetails = false
+                switch result {
+                case .success(let resolved):
+                    hydratedEvent = resolved
+                    hydrationErrorMessage = nil
+                case .failure(let error):
+                    hydrationErrorMessage = error.localizedDescription
+                }
+            }
+
+        case .group(let group):
+            if !forceRefresh, let cached = teleportStore.cachedGroupProfile(groupId: group.id) {
+                hydratedGroup = cached
+                hasHydratedGroupProfile = true
+                isHydratingDetails = false
+                hydrationErrorMessage = nil
+                return
+            }
+            guard teleportStore.isSessionConnected else {
+                isHydratingDetails = false
+                hasHydratedGroupProfile = group.isMember
+                return
+            }
+            isHydratingDetails = true
+            hydrationErrorMessage = nil
+            teleportStore.hydrateGroupProfile(group, forceRefresh: forceRefresh) { result in
+                isHydratingDetails = false
+                switch result {
+                case .success(let resolved):
+                    hydratedGroup = resolved
+                    hasHydratedGroupProfile = true
+                    hydrationErrorMessage = nil
+                case .failure(let error):
+                    hydrationErrorMessage = error.localizedDescription
+                }
+            }
+
+        case .person:
+            break
+        }
+    }
+
+    @ViewBuilder
+    private func hydrationStatusSection(retryAction: @escaping () -> Void) -> some View {
+        if isHydratingDetails {
+            AccessibleLoadingStateView(
+                AppLocalization.string(
+                    .searchSearchingProgress,
+                    locale: locale,
+                    placeholders: ["name": inspectorTitle.lowercased()]
+                )
+            )
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+        } else if let hydrationErrorMessage, !hydrationErrorMessage.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(hydrationErrorMessage)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                Button(L10n.Common.retry.localized(in: locale), action: retryAction)
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: SearchActionsPolicy.actionMinHeightPt)
+                    .accessibilityIdentifier("grid_search_inspector_retry")
+            }
+        }
+    }
+
     // MARK: - Place inspector
 
     private func placeInspector(_ place: GridSearchPlaceResult) -> some View {
@@ -493,16 +492,8 @@ struct GridSearchInspectorSheet: View {
             Text(place.name)
                 .linkpointFont(.title2, weight: .semibold)
                 .linkpointHeading(.h2)
-            if isLoadingDetails {
-                AccessibleLoadingStateView(
-                    AppLocalization.string(
-                        .searchSearchingProgress,
-                        locale: locale,
-                        placeholders: ["name": GridSearchTab.places.title.lowercased()]
-                    )
-                )
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
+            hydrationStatusSection {
+                hydrateSelectedDetailsIfNeeded(forceRefresh: true)
             }
             if !place.description.isEmpty {
                 Text(place.description)
@@ -614,16 +605,8 @@ struct GridSearchInspectorSheet: View {
             Text(event.name)
                 .linkpointFont(.title2, weight: .semibold)
                 .linkpointHeading(.h2)
-            if isLoadingDetails {
-                AccessibleLoadingStateView(
-                    AppLocalization.string(
-                        .searchSearchingProgress,
-                        locale: locale,
-                        placeholders: ["name": GridSearchTab.events.title.lowercased()]
-                    )
-                )
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
+            hydrationStatusSection {
+                hydrateSelectedDetailsIfNeeded(forceRefresh: true)
             }
             if !event.description.isEmpty {
                 Text(event.description)
@@ -816,8 +799,12 @@ struct GridSearchInspectorSheet: View {
                 dismiss()
             },
             statusMessage: feedbackMessage,
-            isLoadingProfile: isLoadingDetails,
-            joinDisabled: !groupProfileResolved || !teleportStore.isSessionConnected
+            isLoadingDetails: isHydratingDetails,
+            detailErrorMessage: hydrationErrorMessage,
+            onRetryDetails: {
+                hydrateSelectedDetailsIfNeeded(forceRefresh: true)
+            },
+            canAttemptJoin: hasHydratedGroupProfile && teleportStore.isSessionConnected
         )
     }
 

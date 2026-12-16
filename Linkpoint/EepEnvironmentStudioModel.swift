@@ -760,6 +760,62 @@ struct EepEditorSessionState: Equatable, Sendable {
         supportsRegionGridApply && !isWorking
     }
 
+    /// Computes Parcel and Region grid-apply support from `ExtEnvironment`
+    /// capability availability plus `ParcelAdminGatingPolicy` parcel or estate
+    /// authority.
+    static func computeGridApplySupport(
+        hasExtEnvironmentCapability: Bool,
+        parcel: ParcelAdminParcel?,
+        selfId: UUID?,
+        groups: [ParcelAdminGroup],
+        estateOwnerId: UUID? = nil,
+        isEstateManager: Bool = false,
+        isGodlike: Bool = false
+    ) -> (parcel: Bool, region: Bool) {
+        guard hasExtEnvironmentCapability else {
+            return (parcel: false, region: false)
+        }
+        guard let selfId, selfId.uuidString != "00000000-0000-0000-0000-000000000000" else {
+            return (parcel: false, region: false)
+        }
+        let regionAllowed = isGodlike
+            || isEstateManager
+            || (estateOwnerId != nil && estateOwnerId == selfId)
+        let parcelAllowed = regionAllowed || ParcelAdminGatingPolicy.canPerform(
+            .changeOptions,
+            parcel: parcel,
+            selfId: selfId,
+            groups: groups,
+            estateOwnerId: estateOwnerId,
+            isGodlike: isGodlike
+        )
+        return (parcel: parcelAllowed, region: regionAllowed)
+    }
+
+    /// Updates `supportsParcelGridApply` and `supportsRegionGridApply` from
+    /// live `ExtEnvironment` capability availability and parcel/estate authority.
+    mutating func updateGridApplySupport(
+        hasExtEnvironmentCapability: Bool,
+        parcel: ParcelAdminParcel?,
+        selfId: UUID?,
+        groups: [ParcelAdminGroup],
+        estateOwnerId: UUID? = nil,
+        isEstateManager: Bool = false,
+        isGodlike: Bool = false
+    ) {
+        let support = Self.computeGridApplySupport(
+            hasExtEnvironmentCapability: hasExtEnvironmentCapability,
+            parcel: parcel,
+            selfId: selfId,
+            groups: groups,
+            estateOwnerId: estateOwnerId,
+            isEstateManager: isEstateManager,
+            isGodlike: isGodlike
+        )
+        supportsParcelGridApply = support.parcel
+        supportsRegionGridApply = support.region
+    }
+
     /// Revert button enablement: disabled while busy.
     var canRevert: Bool {
         !isWorking
@@ -904,6 +960,8 @@ struct EepEditorSessionState: Equatable, Sendable {
         parcelLocalId = nil
         parcelName = nil
         regionName = nil
+        supportsParcelGridApply = false
+        supportsRegionGridApply = false
         draft = EepDraftState.fromEnvironment(regionEnvironment)
     }
 }

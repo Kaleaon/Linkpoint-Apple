@@ -11,12 +11,13 @@ import linkpoint_base
 
 /// Live `linkpoint_base` implementation of `DirectorySearchGateway` backed by
 /// `ViewerSession.searchPlaces`, `searchPeople`, `searchEvents`, `searchGroups`,
-/// `requestParcelInfo`, `requestEventInfo`, `joinGroup`, and `activateGroup`.
+/// `requestParcelInfo`, `requestEventInfo`, `requestGroupProfileAsync`,
+/// `joinGroup`, and `activateGroup`.
 ///
 /// When the connected grid does not answer a directory query (e.g. stock OpenSim
 /// without a search module, where `linkpoint_base` returns `nil`), this gateway
 /// returns `.unsupported` so `SessionBridge` cleanly falls back to local session
-/// caches.
+/// caches without fabricating directory responses.
 final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
     private let sessionProvider: @MainActor () -> ViewerSession?
     private let groupMembershipsProvider: @MainActor () -> [GroupMembership]
@@ -349,12 +350,28 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
         }
     }
 
+    func fetchPlaceDetail(
+        parcelId: UUID,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchPlaceResult>) -> Void
+    ) {
+        fetchPlaceDetails(parcelId: parcelId, hasSession: hasSession, completion: completion)
+    }
+
     func fetchParcelInfo(
         parcelId: UUID,
         hasSession: Bool,
         completion: @escaping (DirectoryGatewayOutcome<GridSearchPlaceResult>) -> Void
     ) {
         fetchPlaceDetails(parcelId: parcelId, hasSession: hasSession, completion: completion)
+    }
+
+    func fetchEventDetail(
+        eventId: UInt32,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchEventResult>) -> Void
+    ) {
+        fetchEventDetails(eventId: eventId, hasSession: hasSession, completion: completion)
     }
 
     func fetchEventInfo(
@@ -449,6 +466,17 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
     private static let returnTypeOther: Int32 = 1 << 3
 
     private let sessionProvider: () -> ViewerSession?
+
+    private static let requestAccessListSelector = NSSelectorFromString(
+        "requestParcelAccessListLocalId:isBanList:"
+    )
+
+    private typealias RequestAccessListIMP = @convention(c) (
+        AnyObject,
+        Selector,
+        Int32,
+        ObjCBool
+    ) -> ObjCBool
 
     init(sessionProvider: @escaping () -> ViewerSession?) {
         self.sessionProvider = sessionProvider
@@ -549,5 +577,29 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
             returnType: returnType
         )
         return sent ? .sent : .failed("Failed to send parcel object return request to simulator.")
+    }
+
+    func requestParcelAccessList(
+        parcelLocalId: Int,
+        isBanList: Bool,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        guard hasSession, let session = sessionProvider() as NSObject? else {
+            return .failed("Not connected to grid")
+        }
+        guard session.responds(to: Self.requestAccessListSelector),
+              let imp = session.method(for: Self.requestAccessListSelector) else {
+            return .unsupported(
+                "Parcel access-list request verbs are not yet exported by this linkpoint-base build."
+            )
+        }
+        let invoke = unsafeBitCast(imp, to: RequestAccessListIMP.self)
+        let sent = invoke(
+            session,
+            Self.requestAccessListSelector,
+            Int32(truncatingIfNeeded: parcelLocalId),
+            ObjCBool(isBanList)
+        ).boolValue
+        return sent ? .sent : .failed("Failed to request parcel access list from simulator.")
     }
 }
