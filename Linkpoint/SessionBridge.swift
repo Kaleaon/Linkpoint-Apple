@@ -6826,13 +6826,11 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
         }
         return array
     }
-
 }
 
 // MARK: - Live Resident Profile & Social Actions Bridge Helpers
 
 extension SessionBridge {
-
     fileprivate func fetchLiveResidentProfile(
         id: UUID,
         completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails>) -> Void
