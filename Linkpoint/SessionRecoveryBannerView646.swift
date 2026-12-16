@@ -1,0 +1,132 @@
+// Mirror cycle 646 (iOS): non-modal session-recovery banner.
+//
+// Rendered in the root safeAreaInset over the mounted connected
+// shell — never a sheet/alert, never steals focus: no
+// @FocusState, announcements post politely through the existing
+// live-region modifier. Retry/Dismiss are 44 pt touch targets
+// (SessionRecoveryPolicy645.minTouchTargetPt); Retry appears
+// only when the controller's canRetry is true. App-only SwiftUI
+// (excluded from LinkpointCore in Package.swift; the decision
+// logic lives in SessionRecoveryLive646 and is unit-tested).
+// UNVERIFIED-ON-APPLE: no Xcode on this VM.
+
+import SwiftUI
+
+struct SessionRecoveryBannerView646: View {
+    let controller: SessionRecoveryLiveController646
+    @Environment(\.locale) private var locale
+
+    private var minTouchTarget: CGFloat {
+        CGFloat(SessionRecoveryPolicy645.minTouchTargetPt)
+    }
+
+    private var statusText: String {
+        switch controller.phase {
+        case .reconnecting:
+            if controller.waitingReason == .offline {
+                return String(
+                    localized: "session.recovery.waiting_network",
+                    locale: locale
+                )
+            }
+            if controller.waitingReason == .background {
+                return String(
+                    localized: "session.recovery.waiting_background",
+                    locale: locale
+                )
+            }
+            return String(
+                format: String(
+                    localized: "session.recovery.reconnecting",
+                    locale: locale
+                ),
+                controller.attempt, controller.maxRetries
+            )
+        case .failed:
+            if controller.waitingReason == .offline {
+                return String(
+                    localized: "session.recovery.waiting_network",
+                    locale: locale
+                )
+            }
+            if controller.waitingReason == .background {
+                return String(
+                    localized: "session.recovery.waiting_background",
+                    locale: locale
+                )
+            }
+            return String(
+                localized: "session.recovery.failed", locale: locale
+            )
+        case .recovered:
+            return String(
+                localized: "session.recovery.recovered", locale: locale
+            )
+        case .detecting, nil:
+            return String(
+                localized: "session.recovery.reconnecting",
+                locale: locale
+            )
+        }
+    }
+
+    /// Announce-once: the controller only publishes a new
+    /// announcement on a transition; re-renders repeat the same
+    /// string and the live-region modifier suppresses duplicates.
+    private var announcementText: String? {
+        controller.announcement == nil ? nil : statusText
+    }
+
+    var body: some View {
+        if controller.isVisible {
+            HStack(spacing: 12) {
+                if controller.phase == .reconnecting ||
+                    controller.isWaiting {
+                    ProgressView()
+                        .controlSize(.small)
+                } else if controller.phase == .recovered {
+                    Image(systemName: "checkmark.circle")
+                        .foregroundStyle(.green)
+                } else {
+                    Image(systemName: "wifi.exclamationmark")
+                        .foregroundStyle(.orange)
+                }
+
+                Text(verbatim: statusText)
+                    .font(.subheadline)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("session_recovery_status")
+
+                if controller.showsRetryButton {
+                    Button {
+                        controller.requestRetry()
+                    } label: {
+                        Text("session.recovery.retry")
+                            .frame(minHeight: minTouchTarget)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("session_recovery_retry")
+                }
+
+                if controller.phase == .recovered {
+                    Button {
+                        controller.dismissRecovered()
+                    } label: {
+                        Text("session.recovery.dismiss")
+                            .frame(minHeight: minTouchTarget)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("session_recovery_dismiss")
+                }
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 8)
+            .background(.regularMaterial)
+            .overlay(alignment: .bottom) {
+                Divider()
+            }
+            .accessibilityIdentifier("session_recovery_banner")
+            .linkpointPoliteStatus(announcementText)
+        }
+    }
+}

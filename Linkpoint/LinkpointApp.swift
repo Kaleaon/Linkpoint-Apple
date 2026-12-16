@@ -456,6 +456,11 @@ struct LinkpointApp: App {
 struct ContentView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(\.scenePhase) private var scenePhase
+    /// c646 live session-recovery banner (SessionRecoveryPolicy645
+    /// wiring): NWPathMonitor + scenePhase feeds, non-modal.
+    @State private var sessionRecovery646 =
+        SessionRecoveryLiveController646()
     @State private var shellGroupTargetTrigger = 0
     @State private var dockedGroupTargetTrigger = 0
 
@@ -466,6 +471,10 @@ struct ContentView: View {
                     .safeAreaInset(edge: .top, spacing: 0) {
                         if case .disconnected(let disconnected) = lifecycleStore.state {
                             ReconnectRecoveryBannerView(disconnected: disconnected)
+                        } else {
+                            SessionRecoveryBannerView646(
+                                controller: sessionRecovery646
+                            )
                         }
                     }
             } else if lifecycleStore.isAutoReconnecting {
@@ -491,6 +500,36 @@ struct ContentView: View {
         // Non-conflicting root teleport overlay: surfaces teleport
         // progress across connected screens without fighting sheets.
         .teleportProgressOverlay()
+        // c646: start the path monitor once, wire Retry to the
+        // bridge's existing reconnect verb, and feed scenePhase
+        // (background/inactive defers like offline) plus the
+        // auto-relogin attempt signals into the banner.
+        .onAppear {
+            sessionRecovery646.onRetryRequested = { [lifecycleStore] in
+                lifecycleStore.reconnectSession(
+                    password: nil, mfaToken: ""
+                )
+            }
+            sessionRecovery646.setAppActive(scenePhase == .active)
+            sessionRecovery646.startPathMonitor()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            sessionRecovery646.setAppActive(phase == .active)
+        }
+        .onChange(of: lifecycleStore.reconnectingAttempt) { _, attempt in
+            if lifecycleStore.isAutoReconnecting {
+                sessionRecovery646.noteReconnecting(
+                    attempt: attempt,
+                    maxRetries:
+                        BackgroundSessionPolicy.maxAutoReloginAttempts
+                )
+            }
+        }
+        .onChange(of: lifecycleStore.state) { _, state in
+            if case .connected = state {
+                sessionRecovery646.noteRecovered()
+            }
+        }
     }
 
     @ViewBuilder
