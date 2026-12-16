@@ -6203,18 +6203,18 @@ final class SessionBridge {
         return true
     }
 
-    nonisolated private static let buyObjectAsyncSelectorName =
+    private nonisolated static let buyObjectAsyncSelectorName =
         "buyObjectAsyncLocalId:saleType:salePrice:categoryId:completionHandler:"
-    nonisolated private static let buyObjectSyncSelectorName =
+    private nonisolated static let buyObjectSyncSelectorName =
         "buyObjectLocalId:saleType:salePrice:"
 
-    nonisolated private static func sessionSupportsBuyObject(_ session: ViewerSession) -> Bool {
+    private nonisolated static func sessionSupportsBuyObject(_ session: ViewerSession) -> Bool {
         let obj = session as NSObject
         return obj.responds(to: NSSelectorFromString(buyObjectAsyncSelectorName))
             || obj.responds(to: NSSelectorFromString(buyObjectSyncSelectorName))
     }
 
-    nonisolated private static func invokeBuyObject(
+    private nonisolated static func invokeBuyObject(
         on session: ViewerSession,
         localId: Int64,
         saleType: Int,
