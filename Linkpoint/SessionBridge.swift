@@ -5997,9 +5997,8 @@ final class SessionBridge {
     /// mapper. Field access is dynamic for the same reason.
     private func startBaseRecoveryCollector648(for session: ViewerSession) {
         let obj = session as NSObject
-        guard obj.responds(to: NSSelectorFromString("recoveryState")),
-              let flow = obj.value(forKey: "recoveryState")
-                as? Kotlinx_coroutines_coreStateFlow else { return }
+        guard obj.responds(to: NSSelectorFromString("recoveryState")) else { return }
+        guard let flow = obj.value(forKey: "recoveryState") as? Kotlinx_coroutines_coreStateFlow else { return }
         FlowBridge.collectStateFlow(
             flow, as: NSObject.self, in: flowSubscriptions
         ) { [weak self] state in
