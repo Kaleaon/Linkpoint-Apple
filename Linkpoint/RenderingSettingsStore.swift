@@ -279,7 +279,13 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     // MARK: - App-Only Excluded-Type Settings (UIKit / App Target)
 
-    #if canImport(UIKit)
+    // c666: WorldInputFocus.swift / AnimeshPreferences.swift are
+    // excluded from SwiftPM LinkpointCore and platform-neutral
+    // (Foundation + linkpoint_base; AppKit branch in
+    // WorldInputFocus), while SessionBridge/LinkpointApp (both app
+    // targets) reference these members — gate on !SWIFT_PACKAGE,
+    // not UIKit (d1b96a70 macOS job 153437590509; c663 precedent).
+    #if !SWIFT_PACKAGE
         @ObservationIgnored lazy var worldInputFocusController = WorldInputFocusController(input: worldInputController)
         private(set) var animeshPreferences: AnimeshPreferences = .default
     #endif
@@ -302,7 +308,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         @ObservationIgnored private var pendingPreLoginLanguage: LanguagePreferenceValue?
     #endif
     @ObservationIgnored var onResolvedCoreLanguage: (() -> String?)?
-    #if canImport(UIKit)
+    #if !SWIFT_PACKAGE
         @ObservationIgnored var onApplyCoreAnimeshSettings: ((AnimeshPreferences) -> Void)?
     #endif
     #if !SWIFT_PACKAGE
@@ -473,11 +479,12 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         accessibilityAccount = (gridKey: gridKey, name: name)
         loadAccessibilitySettings()
 
-        #if canImport(UIKit)
+        #if !SWIFT_PACKAGE
             animeshAccount = (gridKey: gridKey, name: name)
             animeshPreferences = AnimeshPreferences.load(gridKey: gridKey, name: name)
             onApplyCoreAnimeshSettings?(animeshPreferences)
-
+        #endif
+        #if canImport(UIKit)
             remapTable = AccessibilityRemapStore.load(gridKey: gridKey, name: name)
         #endif
         #if !SWIFT_PACKAGE
@@ -1747,7 +1754,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     // MARK: - App-Only Language & Accessibility (UIKit)
 
-    #if canImport(UIKit)
+    #if !SWIFT_PACKAGE
         func updateAnimeshPreferences(_ preferences: AnimeshPreferences) {
             animeshPreferences = preferences
             if let account = animeshAccount {

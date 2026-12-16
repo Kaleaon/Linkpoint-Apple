@@ -919,9 +919,14 @@ final class NavigationCoordinator {
     }
 }
 
-// MARK: - Live SessionBridge adapter (iOS app target only)
+// MARK: - Live SessionBridge adapter (app targets only)
+//
+// c666: the driver body uses no UIKit API; SessionBridge.swift is
+// excluded from SwiftPM LinkpointCore and LinkpointApp attaches the
+// driver in both app targets — gate on !SWIFT_PACKAGE, not UIKit
+// (d1b96a70 macOS job 153437590509; c663 precedent).
 
-#if canImport(UIKit)
+#if !SWIFT_PACKAGE
     @MainActor
     final class SessionBridgeNavigationDriver: NavigationSessionDriver {
         private weak var bridge: SessionBridge?

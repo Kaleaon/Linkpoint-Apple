@@ -117,7 +117,12 @@ final class SocialChatStore {
 
     // MARK: - App-Only Excluded-Type State (UIKit / App Target)
 
-    #if canImport(UIKit)
+    // c666: MacroPreferences is Foundation + linkpoint_base only and
+    // MacroPreferences.swift is excluded from SwiftPM LinkpointCore,
+    // while SessionBridge (both app targets) reads commandPrefix —
+    // gate on !SWIFT_PACKAGE, not UIKit (d1b96a70 macOS job
+    // 153437590509; c663 precedent).
+    #if !SWIFT_PACKAGE
         private(set) var macroPreferences: MacroPreferences = .default
     #endif
     // c663: imChatEntries/scriptDialogs are platform-neutral
@@ -197,7 +202,7 @@ final class SocialChatStore {
         @ObservationIgnored var onImportOmnifilterRuleSet: ((String, String, @escaping (OmnifilterImportOutcome) -> Void) -> Void)?
         @ObservationIgnored var onApplyTextModeSettings: ((TextModePreferences) -> Void)?
     #endif
-    #if canImport(UIKit)
+    #if !SWIFT_PACKAGE
         @ObservationIgnored var onApplyMacroSettings: ((MacroPreferences) -> Void)?
     #endif
     #if !SWIFT_PACKAGE
@@ -259,11 +264,9 @@ final class SocialChatStore {
         textModeAccount = (gridKey: gridKey, name: name)
         loadAssetBlacklistForAccount(gridKey: gridKey, accountName: name)
 
-        #if canImport(UIKit)
+        #if !SWIFT_PACKAGE
             macroPreferences = MacroPreferences.load(gridKey: gridKey, name: name)
             onApplyMacroSettings?(macroPreferences)
-        #endif
-        #if !SWIFT_PACKAGE
             textModePreferences = TextModePreferences.load(gridKey: gridKey, name: name)
             onApplyTextModeSettings?(textModePreferences)
             omnifilterPreferences = OmnifilterPreferences.load(gridKey: gridKey, name: name)
@@ -871,7 +874,7 @@ final class SocialChatStore {
     // MARK: - Macros & Automation Script (U-59)
 
     private var automationScriptFileName: String {
-        #if canImport(UIKit)
+        #if !SWIFT_PACKAGE
             macroPreferences.automationScriptName
         #else
             "automation.macro"
@@ -929,7 +932,7 @@ final class SocialChatStore {
 
     // MARK: - App-Only Omnifilter / CmdLine / ScriptDialog / TextMode Verbs
 
-    #if canImport(UIKit)
+    #if !SWIFT_PACKAGE
         func applyMacroSettings() {
             onApplyMacroSettings?(macroPreferences)
         }
