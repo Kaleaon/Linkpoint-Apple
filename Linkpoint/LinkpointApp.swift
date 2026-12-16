@@ -622,11 +622,11 @@ struct LinkpointApp: App {
                     lastTerrainSignature = terrainSig
                     let task = Task.detached(priority: .utility) {
                         guard let descriptor = VisionOsPbrAssetBuilder.buildTerrainDescriptor(
-                            heights: heights,
-                            waterHeight: waterHeight,
-                            avatarOrigin: avatarOrigin
-                        ),
-                            let mesh = try? MeshResource.generate(from: [descriptor]) else {
+                                  heights: heights,
+                                  waterHeight: waterHeight,
+                                  avatarOrigin: avatarOrigin
+                              ),
+                              let mesh = try? MeshResource.generate(from: [descriptor]) else {
                             return
                         }
                         await MainActor.run {
