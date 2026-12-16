@@ -151,6 +151,7 @@ let package = Package(
                 "TeleportProgressView.swift",
                 "TextModePreferences.swift",
                 "TextModeView.swift",
+                "UiInteractionCuePlayer.swift",
                 "ViewerNoticeBannerView.swift",
                 "VoiceCallKitCoordinator.swift",
                 "VoiceControlsView.swift",

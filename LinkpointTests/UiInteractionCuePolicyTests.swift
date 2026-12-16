@@ -146,4 +146,30 @@ final class UiInteractionCuePolicyTests: XCTestCase {
             )
         }
     }
+
+    func testToneGlidesMatchCueDirection() {
+        let on = UiInteractionCuePolicy.tone(for: .toggleOn)
+        let off = UiInteractionCuePolicy.tone(for: .toggleOff)
+        XCTAssertLessThan(on.startHz, on.endHz)
+        XCTAssertGreaterThan(off.startHz, off.endHz)
+        let open = UiInteractionCuePolicy.tone(for: .drawerOpen)
+        let close = UiInteractionCuePolicy.tone(for: .drawerClose)
+        XCTAssertLessThan(open.startHz, open.endHz)
+        XCTAssertGreaterThan(close.startHz, close.endHz)
+        let tap = UiInteractionCuePolicy.tone(for: .buttonTap)
+        XCTAssertEqual(tap.startHz, tap.endHz)
+    }
+
+    func testToneBoundsAreShortAndAudible() {
+        let cues: [UiInteractionCue] = [
+            .buttonTap, .selectionTick, .tabSwitch,
+            .toggleOn, .toggleOff, .drawerOpen, .drawerClose,
+        ]
+        for cue in cues {
+            let tone = UiInteractionCuePolicy.tone(for: cue)
+            XCTAssertTrue((30 ... 150).contains(tone.durationMs))
+            XCTAssertTrue((400.0 ... 2000.0).contains(tone.startHz))
+            XCTAssertTrue((400.0 ... 2000.0).contains(tone.endHz))
+        }
+    }
 }

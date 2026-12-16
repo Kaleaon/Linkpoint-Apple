@@ -70,7 +70,15 @@ struct SoundSettingsView: View {
                     title: L10n.Shell.Sound.muteAllAudio.localized(in: locale),
                     isOn: Binding(
                         get: { voiceStore.soundAudioSettings.mainMuted },
-                        set: { voiceStore.setMainMuted($0) }
+                        set: { muted in
+                            voiceStore.setMainMuted(muted)
+                            UiInteractionCuePlayer.shared
+                                .playMasterMute(
+                                    nextMuted: muted,
+                                    settings:
+                                        voiceStore.soundAudioSettings
+                                )
+                        }
                     )
                 )
 
@@ -138,6 +146,33 @@ struct SoundSettingsView: View {
                         get: { voiceStore.soundAudioSettings.earsAtCamera },
                         set: { voiceStore.setEarsAtCamera($0) }
                     )
+                )
+
+                AccessibleSwitchRow(
+                    title: "UI sounds",
+                    isOn: Binding(
+                        get: { voiceStore.soundAudioSettings.uiSoundsOn },
+                        set: { voiceStore.setUiSoundsOn($0) }
+                    )
+                )
+                .accessibilityIdentifier("sound_settings_ui_sounds_toggle")
+
+                AccessibleSwitchRow(
+                    title: "UI interaction sounds",
+                    isOn: Binding(
+                        get: {
+                            voiceStore.soundAudioSettings
+                                .uiInteractionSoundsOn
+                        },
+                        set: { voiceStore.setUiInteractionSoundsOn($0) }
+                    ),
+                    enabled: UiInteractionCuePolicy
+                        .interactionRowEnabled(
+                            settings: voiceStore.soundAudioSettings
+                        )
+                )
+                .accessibilityIdentifier(
+                    "sound_settings_ui_interaction_sounds_toggle"
                 )
             }
 

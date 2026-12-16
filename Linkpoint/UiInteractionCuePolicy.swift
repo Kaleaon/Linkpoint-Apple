@@ -50,6 +50,18 @@ enum UiInteractionCue: Equatable {
     case drawerClose
 }
 
+/// Synthesized tone for one cue (mirror cycle 668 wiring):
+/// a short sine glide from `startHz` to `endHz`. Rising
+/// glides read as on/open, falling as off/close, matching
+/// the toggle direction rules above. Pure data so the
+/// AVAudio player stays a dumb renderer and the mapping is
+/// XCTest-covered in `LinkpointCore`.
+struct UiInteractionCueTone: Equatable {
+    let startHz: Double
+    let endHz: Double
+    let durationMs: Int
+}
+
 /// Which layer plays the drawer-close cue. Either way the
 /// emitted sequence is identical: one close, no tap.
 enum DrawerCloseCueOwner: Equatable {
@@ -128,5 +140,42 @@ enum UiInteractionCuePolicy {
     ) -> [UiInteractionCue] {
         _ = owner
         return [.drawerClose]
+    }
+
+    /// Tone per cue: taps/ticks are short and flat, toggles
+    /// and drawer cues glide in their semantic direction.
+    static func tone(
+        for cue: UiInteractionCue
+    ) -> UiInteractionCueTone {
+        switch cue {
+        case .buttonTap:
+            return UiInteractionCueTone(
+                startHz: 880, endHz: 880, durationMs: 45
+            )
+        case .selectionTick:
+            return UiInteractionCueTone(
+                startHz: 1320, endHz: 1320, durationMs: 35
+            )
+        case .tabSwitch:
+            return UiInteractionCueTone(
+                startHz: 990, endHz: 1320, durationMs: 70
+            )
+        case .toggleOn:
+            return UiInteractionCueTone(
+                startHz: 660, endHz: 990, durationMs: 90
+            )
+        case .toggleOff:
+            return UiInteractionCueTone(
+                startHz: 990, endHz: 660, durationMs: 90
+            )
+        case .drawerOpen:
+            return UiInteractionCueTone(
+                startHz: 523, endHz: 784, durationMs: 110
+            )
+        case .drawerClose:
+            return UiInteractionCueTone(
+                startHz: 784, endHz: 523, durationMs: 110
+            )
+        }
     }
 }

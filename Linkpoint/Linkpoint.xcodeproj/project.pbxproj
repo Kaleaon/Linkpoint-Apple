@@ -185,6 +185,7 @@
 		C509509509509460 /* ThermalHeadroomPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C509509509509461 /* ThermalHeadroomPolicy.swift */; };
 		C665665665665460 /* FlexiblePrimUpdatePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C665665665665461 /* FlexiblePrimUpdatePolicy.swift */; };
 		C667667667667460 /* UiInteractionCuePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C667667667667461 /* UiInteractionCuePolicy.swift */; };
+		C668668668668460 /* UiInteractionCuePlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C668668668668461 /* UiInteractionCuePlayer.swift */; };
 		C510510510510460 /* FocusRingPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C510510510510461 /* FocusRingPolicy.swift */; };
 		C511511511511460 /* HoldJoystickAccessibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = C511511511511461 /* HoldJoystickAccessibility.swift */; };
 		C513513513513460 /* PictureInPicturePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C513513513513461 /* PictureInPicturePolicy.swift */; };
@@ -981,6 +982,7 @@
 		C509509509509461 /* ThermalHeadroomPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThermalHeadroomPolicy.swift; sourceTree = "<group>"; };
 		C665665665665461 /* FlexiblePrimUpdatePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlexiblePrimUpdatePolicy.swift; sourceTree = "<group>"; };
 		C667667667667461 /* UiInteractionCuePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UiInteractionCuePolicy.swift; sourceTree = "<group>"; };
+		C668668668668461 /* UiInteractionCuePlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UiInteractionCuePlayer.swift; sourceTree = "<group>"; };
 		C510510510510461 /* FocusRingPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusRingPolicy.swift; sourceTree = "<group>"; };
 		C511511511511461 /* HoldJoystickAccessibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoldJoystickAccessibility.swift; sourceTree = "<group>"; };
 		C513513513513461 /* PictureInPicturePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PictureInPicturePolicy.swift; sourceTree = "<group>"; };
@@ -1785,6 +1787,7 @@
 				C509509509509461 /* ThermalHeadroomPolicy.swift */,
 				C665665665665461 /* FlexiblePrimUpdatePolicy.swift */,
 				C667667667667461 /* UiInteractionCuePolicy.swift */,
+				C668668668668461 /* UiInteractionCuePlayer.swift */,
 				C510510510510461 /* FocusRingPolicy.swift */,
 				C517517517517461 /* EventQueueBackoffWatchdogPolicy.swift */,
 				C518518518518461 /* PresenceWidgetPolicy.swift */,
@@ -2684,6 +2687,7 @@
 				C509509509509460 /* ThermalHeadroomPolicy.swift in Sources */,
 				C665665665665460 /* FlexiblePrimUpdatePolicy.swift in Sources */,
 				C667667667667460 /* UiInteractionCuePolicy.swift in Sources */,
+				C668668668668460 /* UiInteractionCuePlayer.swift in Sources */,
 				C510510510510460 /* FocusRingPolicy.swift in Sources */,
 				C517517517517460 /* EventQueueBackoffWatchdogPolicy.swift in Sources */,
 				C518518518518460 /* PresenceWidgetPolicy.swift in Sources */,

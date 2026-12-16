@@ -506,6 +506,18 @@ final class VoiceStore {
         updateSoundAudioSettings(next)
     }
 
+    func setUiSoundsOn(_ enabled: Bool) {
+        var next = soundAudioSettings
+        next.uiSoundsOn = enabled
+        updateSoundAudioSettings(next)
+    }
+
+    func setUiInteractionSoundsOn(_ enabled: Bool) {
+        var next = soundAudioSettings
+        next.uiInteractionSoundsOn = enabled
+        updateSoundAudioSettings(next)
+    }
+
     // MARK: - Parcel Audio Playback
 
     func applyParcelAudioState(_ next: ParcelAudioState) {
