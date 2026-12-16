@@ -22,7 +22,7 @@
 # has no test-account or auth-bypass handler, so Proof of Changes runs
 # start signed out until one is added (see docs/REVYL.md).
 project:
-  id: ad9fc1bb-55bc-4476-b973-057fd444c684
+  id: 669fa071-ba7b-42a6-861a-c1a73626bcf0
 build:
   framework: ios
   profiles:
@@ -54,6 +54,8 @@ build:
         timeout_seconds: 3600
 pr_review:
   enabled: true
+  review_triggers:
+    drafts: false
   build:
     kind: revyl
     profile: preview
@@ -61,3 +63,5 @@ pr_review:
     enabled: true
     harness:
       kind: revyl
+  strict_ci_check:
+    build: true
