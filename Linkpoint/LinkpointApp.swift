@@ -24,6 +24,7 @@
 
 import SwiftUI
 #if os(visionOS) && canImport(RealityKit)
+    import CoreGraphics
     import RealityKit
 #endif
 #if canImport(UIKit)
@@ -363,6 +364,7 @@ struct LinkpointApp: App {
                     .environment(\.layoutDirection, bridge.renderingSettingsStore.appLayoutDirection)
                     .environment(bridge.lifecycleStore)
                     .environment(bridge.cameraDirectorStore)
+                    .environment(bridge.commerceInventoryStore)
                     .environment(bridge.renderingSettingsStore)
                     .environment(bridge.teleportStore)
             }
@@ -520,10 +522,209 @@ struct LinkpointApp: App {
 }
 
 #if os(visionOS)
-    /// visionOS `ImmersiveSpace` scene host backed by `MetalWorldRenderEngine`
-    /// prim updates and `XrSessionController` / `XrCameraRig` head-pose transforms.
+    #if canImport(RealityKit)
+        /// Geometry signature used to avoid rebuilding RealityKit `MeshResource`s
+        /// when a prim only moved, rotated, or changed color.
+        private struct VisionOsPrimGeometryKey: Equatable {
+            var isAvatar: Bool
+            var isAnimesh: Bool
+            var sculptAssetId: UUID?
+            var primParams: PrimParams
+            var scaleZ: Float
+
+            init(prim: WorldRenderPrim) {
+                self.isAvatar = prim.isAvatar
+                self.isAnimesh = prim.isAnimesh
+                self.sculptAssetId = prim.sculptAssetId
+                self.primParams = prim.primParams
+                self.scaleZ = prim.isAvatar ? prim.scale.z : 1.0
+            }
+        }
+
+        private struct VisionOsPreparedMeshPayload: @unchecked Sendable {
+            let descriptors: [MeshDescriptor]
+            let faceIndices: [Int]
+        }
+
+        /// Off-main-actor RealityKit geometry and RGBA8 texture builder for visionOS.
+        private enum VisionOsPbrAssetBuilder {
+            /// Convert Second Life Z-up coordinates into RealityKit Y-up coordinates.
+            @inline(__always)
+            static func slToRealityKitPosition(_ p: SIMD3<Float>) -> SIMD3<Float> {
+                SIMD3<Float>(p.x, p.z, -p.y)
+            }
+
+            @inline(__always)
+            static func slToRealityKitNormal(_ n: SIMD3<Float>) -> SIMD3<Float> {
+                let mapped = SIMD3<Float>(n.x, n.z, -n.y)
+                let len = simd_length(mapped)
+                return len > 1e-5 ? (mapped / len) : SIMD3<Float>(0, 1, 0)
+            }
+
+            static func buildPrimDescriptors(
+                prim: WorldRenderPrim,
+                meshSupply: WaterPrimMeshSupply?
+            ) -> VisionOsPreparedMeshPayload {
+                if prim.isAvatar && prim.sculptAssetId == nil {
+                    let rig = WorldAvatarRigBuilder.buildArticulatedAvatarRig(
+                        heightMeters: max(prim.scale.z, 0.5),
+                        isAnimesh: prim.isAnimesh,
+                        accentColor: prim.color
+                    )
+                    if let descriptor = makeDescriptor(
+                        name: "avatar_\(prim.localId)",
+                        vertices: rig.vertices,
+                        indices: rig.indices
+                    ) {
+                        return VisionOsPreparedMeshPayload(
+                            descriptors: [descriptor],
+                            faceIndices: [0]
+                        )
+                    }
+                }
+
+                let submeshes = WorldPrimGeometryBuilder.buildSubmeshes(
+                    for: prim,
+                    meshSupply: meshSupply
+                )
+                var descriptors: [MeshDescriptor] = []
+                var faceIndices: [Int] = []
+                descriptors.reserveCapacity(submeshes.count)
+                faceIndices.reserveCapacity(submeshes.count)
+
+                for submesh in submeshes {
+                    guard let descriptor = makeDescriptor(
+                        name: "prim_\(prim.localId)_face_\(submesh.faceIndex)",
+                        vertices: submesh.vertices,
+                        indices: submesh.indices
+                    ) else {
+                        continue
+                    }
+                    descriptors.append(descriptor)
+                    faceIndices.append(submesh.faceIndex)
+                }
+                return VisionOsPreparedMeshPayload(
+                    descriptors: descriptors,
+                    faceIndices: faceIndices
+                )
+            }
+
+            static func buildTerrainDescriptor(
+                heights: [Float],
+                waterHeight: Float,
+                avatarOrigin: SIMD3<Float>
+            ) -> MeshDescriptor? {
+                let rawMesh = WorldProceduralGeometry.buildHeightfieldTerrainMesh(
+                    heights: heights,
+                    waterHeight: waterHeight,
+                    maxCellsPerSide: 64
+                ) ?? WorldProceduralGeometry.buildTerrainMesh(
+                    centerX: avatarOrigin.x,
+                    centerY: avatarOrigin.y,
+                    extentMeters: 192.0,
+                    cellsPerSide: 32
+                )
+                let shiftedVertices = rawMesh.vertices.map { vertex in
+                    WorldLitVertex(
+                        position: vertex.position - avatarOrigin,
+                        normal: vertex.normal,
+                        color: vertex.color,
+                        uv: vertex.uv
+                    )
+                }
+                return makeDescriptor(
+                    name: "region_terrain",
+                    vertices: shiftedVertices,
+                    indices: rawMesh.indices
+                )
+            }
+
+            static func buildWaterPlaneDescriptor(extentMeters: Float = 256.0) -> MeshDescriptor? {
+                let half = extentMeters * 0.5
+                let positions: [SIMD3<Float>] = [
+                    SIMD3<Float>(-half, 0, -half),
+                    SIMD3<Float>(half, 0, -half),
+                    SIMD3<Float>(half, 0, half),
+                    SIMD3<Float>(-half, 0, half),
+                ]
+                let normals = Array(repeating: SIMD3<Float>(0, 1, 0), count: 4)
+                let uvs: [SIMD2<Float>] = [
+                    SIMD2<Float>(0, 0),
+                    SIMD2<Float>(8, 0),
+                    SIMD2<Float>(8, 8),
+                    SIMD2<Float>(0, 8),
+                ]
+                let indices: [UInt32] = [0, 2, 1, 0, 3, 2]
+                var descriptor = MeshDescriptor(name: "region_water")
+                descriptor.positions = MeshBuffer(positions)
+                descriptor.normals = MeshBuffer(normals)
+                descriptor.textureCoordinates = MeshBuffer(uvs)
+                descriptor.primitives = .triangles(indices)
+                return descriptor
+            }
+
+            static func makeDescriptor(
+                name: String,
+                vertices: [WorldLitVertex],
+                indices: [UInt32]
+            ) -> MeshDescriptor? {
+                guard !vertices.isEmpty, indices.count >= 3 else { return nil }
+                var positions: [SIMD3<Float>] = []
+                var normals: [SIMD3<Float>] = []
+                var uvs: [SIMD2<Float>] = []
+                positions.reserveCapacity(vertices.count)
+                normals.reserveCapacity(vertices.count)
+                uvs.reserveCapacity(vertices.count)
+
+                for v in vertices {
+                    positions.append(slToRealityKitPosition(v.position))
+                    normals.append(slToRealityKitNormal(v.normal))
+                    uvs.append(v.uv)
+                }
+
+                var descriptor = MeshDescriptor(name: name)
+                descriptor.positions = MeshBuffer(positions)
+                descriptor.normals = MeshBuffer(normals)
+                descriptor.textureCoordinates = MeshBuffer(uvs)
+                descriptor.primitives = .triangles(indices)
+                return descriptor
+            }
+
+            static func makeCGImage(from texture: PooledTextureData) -> CGImage? {
+                guard texture.width > 0, texture.height > 0,
+                      let level0 = texture.levels.first,
+                      level0.count >= texture.width * texture.height * 4 else {
+                    return nil
+                }
+                let bytesPerRow = texture.width * 4
+                let colorSpace = CGColorSpaceCreateDeviceRGB()
+                let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue)
+                guard let provider = CGDataProvider(data: level0 as CFData) else {
+                    return nil
+                }
+                return CGImage(
+                    width: texture.width,
+                    height: texture.height,
+                    bitsPerComponent: 8,
+                    bitsPerPixel: 32,
+                    bytesPerRow: bytesPerRow,
+                    space: colorSpace,
+                    bitmapInfo: bitmapInfo,
+                    provider: provider,
+                    decode: nil,
+                    shouldInterpolate: true,
+                    intent: .defaultIntent
+                )
+            }
+        }
+    #endif
+
+    /// visionOS `ImmersiveSpace` scene host backed by live `WorldRenderPrim` geometry,
+    /// terrain heightfields, water planes, streamed PBR textures (`PhysicallyBasedMaterial`),
+    /// and `XrSessionController` head-pose transforms.
     private struct VisionOsImmersiveWorldView: View {
         let xrController: XrSessionController
+        @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
         @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
         @Environment(TeleportStore.self) private var teleportStore
         @Environment(SessionLifecycleStore.self) private var lifecycleStore
@@ -533,11 +734,22 @@ struct LinkpointApp: App {
         #if canImport(RealityKit)
             @State private var sceneRootEntity = Entity()
             @State private var primEntities: [Int64: ModelEntity] = [:]
+            @State private var primGeometryKeys: [Int64: VisionOsPrimGeometryKey] = [:]
+            @State private var primFaceIndices: [Int64: [Int]] = [:]
+            @State private var pendingPrimBuildIds: Set<Int64> = []
+            @State private var terrainEntity: ModelEntity?
+            @State private var lastTerrainSignature: Int = 0
+            @State private var waterEntity: ModelEntity?
+            @State private var textureResources: [UUID: TextureResource] = [:]
+            @State private var inFlightTextureIds: Set<UUID> = []
             @State private var renderEngine: MetalWorldRenderEngine?
             @State private var scenePrims: [WorldRenderPrim] = []
+            @State private var latestTerrainHeights: [Float] = []
+            @State private var latestWaterState: WorldWaterSurfaceState = .default
             @State private var headPosition: [Double] = [0.0, 0.0, 0.0]
             @State private var headOrientation: [Double] = [0.0, 0.0, 0.0, 1.0]
             @State private var syncTask: Task<Void, Never>?
+            @State private var assetTasks: [Task<Void, Never>] = []
         #endif
 
         var body: some View {
@@ -546,9 +758,11 @@ struct LinkpointApp: App {
                     sceneRootEntity.name = "linkpoint_world_root"
                     content.add(sceneRootEntity)
                     reconcileSceneEntities(prims: scenePrims)
+                    reconcileEnvironmentEntities()
                     applyHeadPoseTransform()
                 } update: { _ in
                     reconcileSceneEntities(prims: scenePrims)
+                    reconcileEnvironmentEntities()
                     applyHeadPoseTransform()
                 }
                 .onAppear {
@@ -594,6 +808,8 @@ struct LinkpointApp: App {
 
                 if renderEngine == nil,
                    let engine = try? MetalWorldRenderEngine(requestedBackend: .metalReduced) {
+                    engine.textureFetchSource = commerceInventoryStore.textureFetchSource
+                    engine.meshSupply = renderingSettingsStore.waterPrimMeshSupply
                     engine.onScenePrimsUpdated = { updatedPrims in
                         Task { @MainActor in
                             scenePrims = updatedPrims
@@ -604,6 +820,7 @@ struct LinkpointApp: App {
                 }
 
                 syncLiveSnapshotFromStores()
+                reconcileEnvironmentEntities()
                 syncTask?.cancel()
                 syncTask = Task { @MainActor in
                     while !Task.isCancelled {
@@ -617,11 +834,24 @@ struct LinkpointApp: App {
             private func stopImmersivePipeline() {
                 syncTask?.cancel()
                 syncTask = nil
+                for task in assetTasks {
+                    task.cancel()
+                }
+                assetTasks.removeAll()
+                pendingPrimBuildIds.removeAll()
+                inFlightTextureIds.removeAll()
                 xrController.onHeadPoseUpdated = nil
                 renderEngine?.onScenePrimsUpdated = nil
                 renderEngine?.tearDown()
                 renderEngine = nil
                 primEntities.removeAll()
+                primGeometryKeys.removeAll()
+                primFaceIndices.removeAll()
+                terrainEntity?.removeFromParent()
+                terrainEntity = nil
+                waterEntity?.removeFromParent()
+                waterEntity = nil
+                textureResources.removeAll()
                 sceneRootEntity.children.removeAll()
                 if xrController.state == .sessionRunning {
                     xrController.endSession()
@@ -634,7 +864,12 @@ struct LinkpointApp: App {
             @MainActor
             private func syncLiveSnapshotFromStores() {
                 guard let engine = renderEngine else { return }
+                engine.textureFetchSource = commerceInventoryStore.textureFetchSource
+                engine.meshSupply = renderingSettingsStore.waterPrimMeshSupply
                 let heights = teleportStore.currentRegionTerrainHeights
+                let waterState = WorldWaterSurfaceState(settings: renderingSettingsStore.currentWaterFogSettings)
+                latestTerrainHeights = heights
+                latestWaterState = waterState
                 if lifecycleStore.hasLiveSession {
                     let snapshot = renderingSettingsStore.fetchLiveSceneSnapshot(terrainHeights: heights)
                         ?? WorldLiveSceneSnapshot(
@@ -642,11 +877,89 @@ struct LinkpointApp: App {
                             prims: [],
                             wornHuds: [],
                             terrainHeights: heights,
-                            waterState: WorldWaterSurfaceState(settings: renderingSettingsStore.currentWaterFogSettings)
+                            waterState: waterState
                         )
+                    latestTerrainHeights = snapshot.terrainHeights
+                    latestWaterState = snapshot.waterState
                     engine.syncLiveScene(snapshot)
                 } else {
                     scenePrims = engine.scenePrims
+                }
+                reconcileEnvironmentEntities()
+            }
+
+            @MainActor
+            private func reconcileEnvironmentEntities() {
+                let avatarOrigin = renderEngine?.avatarPosition ?? SIMD3<Float>(128, 128, 22)
+                let heights = latestTerrainHeights
+                let waterHeight = latestWaterState.waterHeight
+
+                var hasher = Hasher()
+                hasher.combine(heights.count)
+                if let first = heights.first { hasher.combine(first.bitPattern) }
+                if let mid = heights.dropFirst(heights.count / 2).first { hasher.combine(mid.bitPattern) }
+                if let last = heights.last { hasher.combine(last.bitPattern) }
+                hasher.combine(Int(avatarOrigin.x.rounded()))
+                hasher.combine(Int(avatarOrigin.y.rounded()))
+                let terrainSig = hasher.finalize()
+
+                if terrainEntity == nil || terrainSig != lastTerrainSignature {
+                    lastTerrainSignature = terrainSig
+                    let task = Task.detached(priority: .utility) {
+                        guard let descriptor = VisionOsPbrAssetBuilder.buildTerrainDescriptor(
+                                  heights: heights,
+                                  waterHeight: waterHeight,
+                                  avatarOrigin: avatarOrigin
+                              ),
+                              let mesh = try? MeshResource.generate(from: [descriptor]) else {
+                            return
+                        }
+                        await MainActor.run {
+                            var terrainMaterial = PhysicallyBasedMaterial()
+                            terrainMaterial.baseColor = PhysicallyBasedMaterial.BaseColor(
+                                tint: UIColor(red: 0.36, green: 0.50, blue: 0.33, alpha: 1.0)
+                            )
+                            terrainMaterial.roughness = PhysicallyBasedMaterial.Roughness(floatLiteral: 0.90)
+                            terrainMaterial.metallic = PhysicallyBasedMaterial.Metallic(floatLiteral: 0.0)
+                            if let existing = terrainEntity {
+                                existing.model = ModelComponent(mesh: mesh, materials: [terrainMaterial])
+                            } else {
+                                let entity = ModelEntity(mesh: mesh, materials: [terrainMaterial])
+                                entity.name = "linkpoint_region_terrain"
+                                sceneRootEntity.addChild(entity)
+                                terrainEntity = entity
+                            }
+                        }
+                    }
+                    assetTasks.append(task)
+                }
+
+                if waterEntity == nil {
+                    let task = Task.detached(priority: .utility) {
+                        guard let descriptor = VisionOsPbrAssetBuilder.buildWaterPlaneDescriptor(),
+                              let mesh = try? MeshResource.generate(from: [descriptor]) else {
+                            return
+                        }
+                        await MainActor.run {
+                            var waterMaterial = PhysicallyBasedMaterial()
+                            waterMaterial.baseColor = PhysicallyBasedMaterial.BaseColor(
+                                tint: UIColor(red: 0.14, green: 0.42, blue: 0.62, alpha: 0.72)
+                            )
+                            waterMaterial.roughness = PhysicallyBasedMaterial.Roughness(floatLiteral: 0.12)
+                            waterMaterial.metallic = PhysicallyBasedMaterial.Metallic(floatLiteral: 0.18)
+                            waterMaterial.blending = .transparent(
+                                opacity: PhysicallyBasedMaterial.Opacity(floatLiteral: 0.72)
+                            )
+                            let entity = ModelEntity(mesh: mesh, materials: [waterMaterial])
+                            entity.name = "linkpoint_region_water"
+                            entity.position = SIMD3<Float>(0, waterHeight - avatarOrigin.z, 0)
+                            sceneRootEntity.addChild(entity)
+                            waterEntity = entity
+                        }
+                    }
+                    assetTasks.append(task)
+                } else {
+                    waterEntity?.position = SIMD3<Float>(0, waterHeight - avatarOrigin.z, 0)
                 }
             }
 
@@ -654,45 +967,212 @@ struct LinkpointApp: App {
             private func reconcileSceneEntities(prims: [WorldRenderPrim]) {
                 var activeIds = Set<Int64>()
                 let avatarOrigin = renderEngine?.avatarPosition ?? SIMD3<Float>(0, 0, 0)
+                let meshSupply = renderingSettingsStore.waterPrimMeshSupply
 
                 for prim in prims where !prim.isSelfAvatar {
                     activeIds.insert(prim.localId)
-                    let entity: ModelEntity
-                    if let existing = primEntities[prim.localId] {
-                        entity = existing
-                    } else {
-                        let mesh = MeshResource.generateBox(size: 1.0)
-                        let color = UIColor(
-                            red: CGFloat(prim.color.x),
-                            green: CGFloat(prim.color.y),
-                            blue: CGFloat(prim.color.z),
-                            alpha: CGFloat(max(prim.color.w, 0.2))
-                        )
-                        let material = SimpleMaterial(color: color, isMetallic: false)
-                        let created = ModelEntity(mesh: mesh, materials: [material])
-                        created.name = prim.name
-                        sceneRootEntity.addChild(created)
-                        primEntities[prim.localId] = created
-                        entity = created
-                    }
+                    let geometryKey = VisionOsPrimGeometryKey(prim: prim)
 
-                    // Convert Second Life Z-up coordinates relative to the avatar
-                    // into RealityKit Y-up world coordinates.
-                    let rel = prim.position - avatarOrigin
-                    entity.position = SIMD3<Float>(rel.x, rel.z, -rel.y)
-                    entity.scale = SIMD3<Float>(
-                        max(prim.scale.x, 0.05),
-                        max(prim.scale.z, 0.05),
-                        max(prim.scale.y, 0.05)
-                    )
-                    let q = prim.rotation.vector
-                    entity.orientation = simd_quatf(ix: q.x, iy: q.z, iz: -q.y, r: q.w)
+                    if let existing = primEntities[prim.localId] {
+                        applyTransform(of: prim, avatarOrigin: avatarOrigin, to: existing)
+                        if primGeometryKeys[prim.localId] != geometryKey,
+                           !pendingPrimBuildIds.contains(prim.localId) {
+                            scheduleAsyncPrimMeshBuild(
+                                prim: prim,
+                                geometryKey: geometryKey,
+                                avatarOrigin: avatarOrigin,
+                                meshSupply: meshSupply
+                            )
+                        } else if let faceIndices = primFaceIndices[prim.localId] {
+                            let materials = buildPbrMaterials(for: prim, faceIndices: faceIndices)
+                            existing.model?.materials = materials
+                        }
+                    } else if !pendingPrimBuildIds.contains(prim.localId) {
+                        scheduleAsyncPrimMeshBuild(
+                            prim: prim,
+                            geometryKey: geometryKey,
+                            avatarOrigin: avatarOrigin,
+                            meshSupply: meshSupply
+                        )
+                    }
                 }
 
                 for (localId, entity) in primEntities where !activeIds.contains(localId) {
                     entity.removeFromParent()
                     primEntities.removeValue(forKey: localId)
+                    primGeometryKeys.removeValue(forKey: localId)
+                    primFaceIndices.removeValue(forKey: localId)
                 }
+            }
+
+            @MainActor
+            private func scheduleAsyncPrimMeshBuild(
+                prim: WorldRenderPrim,
+                geometryKey: VisionOsPrimGeometryKey,
+                avatarOrigin: SIMD3<Float>,
+                meshSupply: WaterPrimMeshSupply?
+            ) {
+                pendingPrimBuildIds.insert(prim.localId)
+                let task = Task.detached(priority: .userInitiated) {
+                    let payload = VisionOsPbrAssetBuilder.buildPrimDescriptors(
+                        prim: prim,
+                        meshSupply: meshSupply
+                    )
+                    guard !payload.descriptors.isEmpty,
+                          let mesh = try? MeshResource.generate(from: payload.descriptors) else {
+                        await MainActor.run {
+                            pendingPrimBuildIds.remove(prim.localId)
+                        }
+                        return
+                    }
+                    await MainActor.run {
+                        pendingPrimBuildIds.remove(prim.localId)
+                        let materials = buildPbrMaterials(for: prim, faceIndices: payload.faceIndices)
+                        if let existing = primEntities[prim.localId] {
+                            existing.model = ModelComponent(mesh: mesh, materials: materials)
+                            applyTransform(of: prim, avatarOrigin: avatarOrigin, to: existing)
+                        } else {
+                            let created = ModelEntity(mesh: mesh, materials: materials)
+                            created.name = prim.name
+                            applyTransform(of: prim, avatarOrigin: avatarOrigin, to: created)
+                            sceneRootEntity.addChild(created)
+                            primEntities[prim.localId] = created
+                        }
+                        primGeometryKeys[prim.localId] = geometryKey
+                        primFaceIndices[prim.localId] = payload.faceIndices
+                    }
+                }
+                assetTasks.append(task)
+            }
+
+            @MainActor
+            private func applyTransform(
+                of prim: WorldRenderPrim,
+                avatarOrigin: SIMD3<Float>,
+                to entity: ModelEntity
+            ) {
+                // Convert Second Life Z-up coordinates relative to the avatar
+                // into RealityKit Y-up world coordinates.
+                let rel = prim.position - avatarOrigin
+                entity.position = SIMD3<Float>(rel.x, rel.z, -rel.y)
+                if prim.isAvatar && prim.sculptAssetId == nil {
+                    entity.scale = SIMD3<Float>(repeating: 1.0)
+                } else {
+                    entity.scale = SIMD3<Float>(
+                        max(prim.scale.x, 0.05),
+                        max(prim.scale.z, 0.05),
+                        max(prim.scale.y, 0.05)
+                    )
+                }
+                let q = prim.rotation.vector
+                entity.orientation = simd_quatf(ix: q.x, iy: q.z, iz: -q.y, r: q.w)
+            }
+
+            @MainActor
+            private func buildPbrMaterials(
+                for prim: WorldRenderPrim,
+                faceIndices: [Int]
+            ) -> [any Material] {
+                faceIndices.map { faceIndex in
+                    let appearance = prim.appearance(forFace: faceIndex)
+                    let alpha = max(min(appearance.color.w, 1.0), 0.05)
+                    let tint = UIColor(
+                        red: CGFloat(max(min(appearance.color.x, 1.0), 0.0)),
+                        green: CGFloat(max(min(appearance.color.y, 1.0), 0.0)),
+                        blue: CGFloat(max(min(appearance.color.z, 1.0), 0.0)),
+                        alpha: CGFloat(alpha)
+                    )
+
+                    var material = PhysicallyBasedMaterial()
+                    if let texId = appearance.textureId {
+                        if let cached = textureResources[texId] {
+                            material.baseColor = PhysicallyBasedMaterial.BaseColor(
+                                tint: tint,
+                                texture: MaterialParameters.Texture(cached)
+                            )
+                        } else {
+                            material.baseColor = PhysicallyBasedMaterial.BaseColor(tint: tint)
+                            requestAsyncTexture(id: texId)
+                        }
+                    } else {
+                        material.baseColor = PhysicallyBasedMaterial.BaseColor(tint: tint)
+                    }
+
+                    if prim.isWaterPrim {
+                        material.roughness = PhysicallyBasedMaterial.Roughness(floatLiteral: 0.14)
+                        material.metallic = PhysicallyBasedMaterial.Metallic(floatLiteral: 0.20)
+                    } else {
+                        material.roughness = PhysicallyBasedMaterial.Roughness(floatLiteral: 0.65)
+                        material.metallic = PhysicallyBasedMaterial.Metallic(floatLiteral: 0.04)
+                    }
+
+                    if appearance.fullbright {
+                        material.emissiveColor = PhysicallyBasedMaterial.EmissiveColor(color: tint)
+                        material.emissiveIntensity = 0.85
+                    }
+
+                    if alpha < 0.99 || prim.isWaterPrim {
+                        material.blending = .transparent(
+                            opacity: PhysicallyBasedMaterial.Opacity(floatLiteral: Float(alpha))
+                        )
+                    }
+                    return material
+                }
+            }
+
+            @MainActor
+            private func requestAsyncTexture(id: UUID) {
+                guard textureResources[id] == nil,
+                      !inFlightTextureIds.contains(id),
+                      let source = commerceInventoryStore.textureFetchSource else {
+                    return
+                }
+                if let cached = source.peek(id: id) ?? source.peekMip(id: id) {
+                    scheduleTextureUpload(id: id, data: cached)
+                    return
+                }
+                inFlightTextureIds.insert(id)
+                let started = source.observeFullAsync(
+                    id: id,
+                    targetMaxDimension: min(source.maxDimension, 1024),
+                    highPriority: true,
+                    onReady: { decoded in
+                        Task { @MainActor in
+                            scheduleTextureUpload(id: id, data: decoded)
+                        }
+                    },
+                    onFailed: {
+                        Task { @MainActor in
+                            inFlightTextureIds.remove(id)
+                        }
+                    }
+                )
+                if !started {
+                    inFlightTextureIds.remove(id)
+                }
+            }
+
+            @MainActor
+            private func scheduleTextureUpload(id: UUID, data: PooledTextureData) {
+                inFlightTextureIds.insert(id)
+                let task = Task.detached(priority: .utility) {
+                    guard let cgImage = VisionOsPbrAssetBuilder.makeCGImage(from: data),
+                          let resource = try? TextureResource.generate(
+                              from: cgImage,
+                              options: .init(semantic: .color)
+                          ) else {
+                        await MainActor.run {
+                            inFlightTextureIds.remove(id)
+                        }
+                        return
+                    }
+                    await MainActor.run {
+                        inFlightTextureIds.remove(id)
+                        textureResources[id] = resource
+                        reconcileSceneEntities(prims: scenePrims)
+                    }
+                }
+                assetTasks.append(task)
             }
 
             @MainActor
