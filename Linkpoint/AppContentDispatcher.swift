@@ -1364,7 +1364,15 @@ extension EnvironmentValues {
             }
         }
     }
+#endif
 
+// s1385: AppContentDispatcherView is platform-neutral SwiftUI (no
+// UIKit API; its arm views are ungated or app-target files excluded
+// from SwiftPM LinkpointCore) and LinkpointApp's SessionShellHost
+// (both app targets) mounts it — gate on !SWIFT_PACKAGE, not UIKit
+// (7847567a Appetize macOS job 153459829885; c666 precedent).
+// WorldControlHostView above stays UIKit-gated.
+#if !SWIFT_PACKAGE
     /// The dispatcher view: measures its width, frames the active
     /// arm in the design-pack shell (or `DefaultTabShellView` for
     /// non-design-pack chromes), and switches arms on tab selection

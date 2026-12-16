@@ -249,7 +249,11 @@ struct AdaptiveSplitCockpitState: Equatable {
     }
 }
 
-#if canImport(UIKit)
+// s1385: pane view is platform-neutral SwiftUI (no UIKit API; arm
+// views ungated/app-target) and AppContentDispatcherView (both app
+// targets since s1385) mounts it — gate on !SWIFT_PACKAGE, not
+// UIKit (7847567a Appetize macOS job 153459829885; c666 precedent).
+#if !SWIFT_PACKAGE
     /// Docked ten-pane split-cockpit side panel for wide iPad layouts
     /// (`>= 840 pt`, non-zen). Routes all ten `SplitCockpitHeaderPolicy.Pane`
     /// cases via `SplitCockpitHeaderPolicy.destination(for:)`, displays

@@ -398,7 +398,11 @@ final class SocialChatStore {
         rebuildMentionCandidates()
     }
 
-    #if canImport(UIKit)
+    // s1385: apply* feed verbs are platform-neutral (state above is
+    // !SWIFT_PACKAGE since c660/c663) and SessionBridge (both app
+    // targets) calls them — gate on !SWIFT_PACKAGE, not UIKit
+    // (7847567a Appetize macOS job 153459829885; c666 precedent).
+    #if !SWIFT_PACKAGE
         func applyImChatEntries(_ rows: [ImChatEntry]) {
             let filtered = muteStore.filterImChat(rows)
             imChatEntries = filtered
