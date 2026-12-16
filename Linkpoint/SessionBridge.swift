@@ -52,7 +52,9 @@ final class SessionBridge {
     /// Serializes root App Store update alerts and LoginView post-crash
     /// sheets so only one launch modal displays at a time.
     var launchModals: LaunchModalCoordinator { lifecycleStore.launchModals }
-    var sessionDisconnectNotice: String? { lifecycleStore.sessionDisconnectNotice }
+    var sessionDisconnectNotice: NetworkHandoverRecoveryPolicy.DisconnectNotice? {
+        lifecycleStore.sessionDisconnectNotice
+    }
 
     // MARK: - Core Session & Flow Collector Lifecycle
 
@@ -160,6 +162,17 @@ final class SessionBridge {
     /// a superseded or logged-out attempt is dropped
     /// instead of overwriting the current surface state.
     private var connectRetention653 = ConnectResultRetention653()
+    private lazy var loginAttemptCoordinator: LoginAttemptCoordinator = {
+        let coordinator = LoginAttemptCoordinator(
+            timeoutMs: NetworkHandoverRecoveryPolicy.loginOverallTimeoutMs
+        )
+        coordinator.onTimeout = { [weak self] _, message in
+            guard let self else { return }
+            self.connectRetention653.clearForLogout()
+            self.lifecycleStore.updateState(.failed(message: message))
+        }
+        return coordinator
+    }()
     /// Mirror cycle 655: reconnect attempt token. A late
     /// or duplicate reconnect callback for a superseded
     /// or logged-out attempt is dropped instead of
@@ -229,7 +242,13 @@ final class SessionBridge {
             self?.currentLifecycleSessionStatus() ?? .none
         },
         onSessionDisconnected: { [weak self] message in
-            self?.clearLiveSessionState(nextState: .failed(message: message))
+            guard let self else { return }
+            let regionName = self.lifecycleStore.activeShellSession?.regionName
+            self.lifecycleStore.recordUnexpectedDisconnectNotice(
+                reason: message,
+                regionName: regionName
+            )
+            self.clearLiveSessionState(nextState: .idle)
         },
         onSessionStillConnected: { [weak self] in
             self?.refreshLiveSessionSurfaces()
@@ -841,6 +860,9 @@ final class SessionBridge {
                 rememberName: rememberName,
                 allowInsecureHTTP: allowInsecureHTTP
             )
+        }
+        lifecycleStore.onCancelLoginRequested = { [weak self] in
+            self?.cancelLogin()
         }
         lifecycleStore.onLogoutRequested = { [weak self] in
             self?.logout()
@@ -2243,9 +2265,13 @@ final class SessionBridge {
             allowCleartextHttp: allowInsecureHTTP
         )
         let loginHttp = Self.makeLoginHttpClient(for: grid)
+        let attemptToken = loginAttemptCoordinator.beginAttempt {
+            loginHttp.cancelActiveRequests()
+        }
         LoginClient.shared.login(http: loginHttp, req: request) { [weak self] result, error in
             guard let self else { return }
             Task { @MainActor in
+                guard self.loginAttemptCoordinator.completeAttempt(attemptToken) else { return }
                 // Cycle 653: only the current attempt may
                 // land its terminal. A superseded, MFA-
                 // resubmitted or logged-out attempt's late
@@ -2675,6 +2701,7 @@ final class SessionBridge {
         session.connect(result: result) { [weak self] (error: Error?) in
             guard let self else { return }
             Task { @MainActor in
+                guard self.session === session else { return }
                 if let error {
                     self.flowSubscriptions.cancelAll()
                     self.stopVoiceSpatialTick()
@@ -2792,8 +2819,43 @@ final class SessionBridge {
         lifecycleStore.dismissSessionDisconnectNotice()
     }
 
+    /// Cancels any active login HTTP request and 45-second deadline timer,
+    /// returns `SessionLifecycleStore` to `.idle`, and tears down any partial
+    /// connecting/logging-out session per `NetworkHandoverRecoveryPolicy`.
+    func cancelLogin() {
+        loginAttemptCoordinator.cancelActiveAttempt()
+        connectRetention653.clearForLogout()
+        let connectionState = currentHandoverConnectionState()
+        if session != nil,
+           NetworkHandoverRecoveryPolicy.cancelLoginTearsDownSession(state: connectionState) {
+            let partialSession = session
+            partialSession?.logout { _ in }
+            clearLiveSessionState(nextState: .idle)
+        } else if case .working = lifecycleStore.state {
+            lifecycleStore.updateState(.idle)
+        } else if case .needsMfa = lifecycleStore.state {
+            lifecycleStore.updateState(.idle)
+        }
+    }
+
+    private func currentHandoverConnectionState() -> NetworkHandoverRecoveryPolicy.ConnectionState {
+        switch currentCoreBackgroundConnectionState() {
+        case .disconnected:
+            return .disconnected
+        case .connecting:
+            return .connecting
+        case .connected:
+            return .connected
+        case .reconnecting:
+            return .reconnecting
+        case .loggingOut:
+            return .loggingOut
+        }
+    }
+
     /// Mirrors ViewerHost.logout: session.logout() then back to idle.
     func logout() {
+        loginAttemptCoordinator.cancelActiveAttempt()
         connectRetention653.clearForLogout()
         reconnectToken655.invalidate()
         lifecycleStore.dismissSessionDisconnectNotice()
@@ -2822,6 +2884,7 @@ final class SessionBridge {
     /// preferences or queued device-scoped diagnostic reports. Shared by explicit
     /// `logout()` and foreground dead-session recovery in `AppLifecycleCoordinator`.
     func clearLiveSessionState(nextState: LoginState = .idle) {
+        loginAttemptCoordinator.cancelActiveAttempt()
         connectRetention653.clearForLogout()
         reconnectToken655.invalidate()
         flowSubscriptions.cancelAll()
@@ -4139,8 +4202,10 @@ final class SessionBridge {
             voiceEngine?.releaseFactory()
             voiceEngine = nil
             session = nil
-            lifecycleStore.setSessionDisconnectNotice(
-                "The grid for this session is no longer available. Please sign in again."
+            let regionName = lifecycleStore.activeShellSession?.regionName
+            lifecycleStore.recordUnexpectedDisconnectNotice(
+                reason: "The grid for this session is no longer available. Please sign in again",
+                regionName: regionName
             )
             lifecycleStore.updateState(.idle)
             return
@@ -6822,6 +6887,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
     private let client: CachingHttp
     private let defaultMaxResponseBytes: Int
     private let errorLock = NSLock()
+    private let taskTracker = AbortableHttpTaskTracker()
     private var lastTooLargeError: HttpResponseTooLarge?
 
     init(
@@ -6830,6 +6896,12 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
     ) {
         self.client = client
         self.defaultMaxResponseBytes = defaultMaxResponseBytes
+    }
+
+    /// Immediately cancels every in-flight HTTP request task owned by this
+    /// adapter and suppresses late completions.
+    func cancelActiveRequests() {
+        taskTracker.cancelAll()
     }
 
     func takeLastTooLargeError() -> HttpResponseTooLarge? {
@@ -6858,7 +6930,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
         completionHandler: @escaping (linkpoint_base.HttpResponse?, Error?) -> Void
     ) {
         let timeout = timeoutInterval(for: timeoutMs)
-        Task { [client, defaultMaxResponseBytes] in
+        taskTracker.run { [client, defaultMaxResponseBytes] shouldDeliver in
             do {
                 let parsedUrl = try EndpointSecurityPolicy.parseHttpUrl(url)
                 let (status, data) = try await client.get(
@@ -6867,6 +6939,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
                     timeoutInterval: timeout,
                     maxResponseBytes: defaultMaxResponseBytes
                 )
+                guard shouldDeliver() else { return }
                 completionHandler(
                     linkpoint_base.HttpResponse(
                         status: Int32(status),
@@ -6876,6 +6949,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
                 )
             } catch {
                 self.recordIfTooLarge(error)
+                guard shouldDeliver() else { return }
                 completionHandler(nil, error)
             }
         }
@@ -6891,7 +6965,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
     ) {
         let bodyData = Self.data(from: body)
         let timeout = timeoutInterval(for: timeoutMs)
-        Task { [client, defaultMaxResponseBytes] in
+        taskTracker.run { [client, defaultMaxResponseBytes] shouldDeliver in
             do {
                 let parsedUrl = try EndpointSecurityPolicy.parseHttpUrl(url)
                 let (status, data) = try await client.post(
@@ -6902,6 +6976,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
                     timeoutInterval: timeout,
                     maxResponseBytes: defaultMaxResponseBytes
                 )
+                guard shouldDeliver() else { return }
                 completionHandler(
                     linkpoint_base.HttpResponse(
                         status: Int32(status),
@@ -6911,6 +6986,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
                 )
             } catch {
                 self.recordIfTooLarge(error)
+                guard shouldDeliver() else { return }
                 completionHandler(nil, error)
             }
         }
@@ -6927,7 +7003,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
     ) {
         let bodyData = body.map(Self.data(from:))
         let timeout = timeoutInterval(for: timeoutMs)
-        Task { [client, defaultMaxResponseBytes] in
+        taskTracker.run { [client, defaultMaxResponseBytes] shouldDeliver in
             do {
                 let parsedUrl = try EndpointSecurityPolicy.parseHttpUrl(url)
                 let (status, data) = try await client.request(
@@ -6939,6 +7015,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
                     timeoutInterval: timeout,
                     maxResponseBytes: defaultMaxResponseBytes
                 )
+                guard shouldDeliver() else { return }
                 completionHandler(
                     linkpoint_base.HttpResponse(
                         status: Int32(status),
@@ -6948,6 +7025,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
                 )
             } catch {
                 self.recordIfTooLarge(error)
+                guard shouldDeliver() else { return }
                 completionHandler(nil, error)
             }
         }
@@ -6990,7 +7068,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
             return
         }
         let timeout = timeoutInterval(for: timeoutMs)
-        Task { [client] in
+        taskTracker.run { [client] shouldDeliver in
             do {
                 let parsedUrl = try EndpointSecurityPolicy.parseHttpUrl(url)
                 let (status, data) = try await client.get(
@@ -6999,6 +7077,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
                     timeoutInterval: timeout,
                     maxResponseBytes: cap
                 )
+                guard shouldDeliver() else { return }
                 completionHandler(
                     linkpoint_base.HttpResponse(
                         status: Int32(status),
@@ -7008,6 +7087,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
                 )
             } catch {
                 self.recordIfTooLarge(error)
+                guard shouldDeliver() else { return }
                 completionHandler(nil, error)
             }
         }
@@ -7028,7 +7108,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
         }
         let bodyData = Self.data(from: body)
         let timeout = timeoutInterval(for: timeoutMs)
-        Task { [client] in
+        taskTracker.run { [client] shouldDeliver in
             do {
                 let parsedUrl = try EndpointSecurityPolicy.parseHttpUrl(url)
                 let (status, data) = try await client.post(
@@ -7039,6 +7119,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
                     timeoutInterval: timeout,
                     maxResponseBytes: cap
                 )
+                guard shouldDeliver() else { return }
                 completionHandler(
                     linkpoint_base.HttpResponse(
                         status: Int32(status),
@@ -7048,6 +7129,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
                 )
             } catch {
                 self.recordIfTooLarge(error)
+                guard shouldDeliver() else { return }
                 completionHandler(nil, error)
             }
         }
@@ -7069,7 +7151,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
         }
         let bodyData = body.map(Self.data(from:))
         let timeout = timeoutInterval(for: timeoutMs)
-        Task { [client] in
+        taskTracker.run { [client] shouldDeliver in
             do {
                 let parsedUrl = try EndpointSecurityPolicy.parseHttpUrl(url)
                 let (status, data) = try await client.request(
@@ -7081,6 +7163,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
                     timeoutInterval: timeout,
                     maxResponseBytes: cap
                 )
+                guard shouldDeliver() else { return }
                 completionHandler(
                     linkpoint_base.HttpResponse(
                         status: Int32(status),
@@ -7090,6 +7173,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
                 )
             } catch {
                 self.recordIfTooLarge(error)
+                guard shouldDeliver() else { return }
                 completionHandler(nil, error)
             }
         }
