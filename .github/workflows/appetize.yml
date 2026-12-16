@@ -591,6 +591,30 @@ jobs:
             exit 1
           fi
 
+      - name: Package unsigned iphoneos IPA for sideload testing
+        working-directory: Linkpoint-Apple
+        run: |
+          set -euo pipefail
+          APP_PATH="build-device/DerivedData/Build/Products/Release-iphoneos/Linkpoint.app"
+          [ -d "$APP_PATH" ] || { echo "::error::Missing $APP_PATH"; exit 1; }
+          rm -rf build-device/ipa-staging build-device/Linkpoint-unsigned.ipa
+          mkdir -p build-device/ipa-staging/Payload
+          cp -R "$APP_PATH" build-device/ipa-staging/Payload/Linkpoint.app
+          ditto -c -k --sequesterRsrc --keepParent build-device/ipa-staging/Payload build-device/Linkpoint-unsigned.ipa
+          ( cd build-device && shasum -a 256 Linkpoint-unsigned.ipa > Linkpoint-unsigned.ipa.sha256 )
+          ls -lh build-device/Linkpoint-unsigned.ipa
+          cat build-device/Linkpoint-unsigned.ipa.sha256
+
+      - name: Upload unsigned IPA and checksum as artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linkpoint-ios-unsigned-ipa
+          path: |
+            Linkpoint-Apple/build-device/Linkpoint-unsigned.ipa
+            Linkpoint-Apple/build-device/Linkpoint-unsigned.ipa.sha256
+          if-no-files-found: error
+          retention-days: 30
+
   macos:
     name: Build and test native macOS (arm64)
     needs: detect-changes
