@@ -26,6 +26,9 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     public var muteListSync: Bool
     public var localAssetDerender: Bool
 
+    // Directory & Inspector Teleports
+    public var directoryParcelTeleport: Bool
+
     public init(
         objectProperties: Bool = false,
         taskInventory: Bool = false,
@@ -41,7 +44,8 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         // Fail-closed like every other capability: derender is
         // only live when the bridge probe explicitly reports it,
         // so `.none` really means no capabilities.
-        localAssetDerender: Bool = false
+        localAssetDerender: Bool = false,
+        directoryParcelTeleport: Bool = false
     ) {
         self.objectProperties = objectProperties
         self.taskInventory = taskInventory
@@ -55,6 +59,7 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         self.returnParcelObjects = returnParcelObjects
         self.muteListSync = muteListSync
         self.localAssetDerender = localAssetDerender
+        self.directoryParcelTeleport = directoryParcelTeleport
     }
 
     public static let none = LinkpointBaseCapabilities()
@@ -71,7 +76,8 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         updateParcelAccessList: true,
         returnParcelObjects: true,
         muteListSync: true,
-        localAssetDerender: true
+        localAssetDerender: true,
+        directoryParcelTeleport: true
     )
 
     public var supportsSlice1Unpack: Bool {

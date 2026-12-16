@@ -1016,6 +1016,121 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(captured, .keyboard(WorldKeyChord(key: .g, ctrl: true)))
     }
 
+    func testWorldInputConfigHoldToggleRoundTripAndLegacyMigration() {
+        let base = WorldInputConfig.default
+        XCTAssertEqual(base.holdToggleMode(for: .moveForward), .hold)
+        XCTAssertTrue(WorldAction.moveForward.supportsHoldToggle)
+        XCTAssertTrue(WorldAction.moveBackward.supportsHoldToggle)
+        XCTAssertTrue(WorldAction.jumpFlyUp.supportsHoldToggle)
+        XCTAssertTrue(WorldAction.crouchFlyDown.supportsHoldToggle)
+        XCTAssertFalse(WorldAction.turnLeft.supportsHoldToggle)
+
+        // Setting toggle on a toggleable action stores only diffs; non-toggleable actions stay .hold.
+        let toggled = base
+            .withHoldToggle(.toggle, for: .moveForward)
+            .withHoldToggle(.toggle, for: .jumpFlyUp)
+            .withHoldToggle(.toggle, for: .turnLeft)
+        XCTAssertEqual(toggled.holdToggleMode(for: .moveForward), .toggle)
+        XCTAssertEqual(toggled.holdToggleMode(for: .jumpFlyUp), .toggle)
+        XCTAssertEqual(toggled.holdToggleMode(for: .turnLeft), .hold)
+        XCTAssertEqual(toggled.holdToggleModes.count, 2)
+
+        // Setting back to .hold removes the diff entry.
+        let reverted = toggled.withHoldToggle(.hold, for: .jumpFlyUp)
+        XCTAssertEqual(reverted.holdToggleMode(for: .jumpFlyUp), .hold)
+        XCTAssertEqual(reverted.holdToggleModes, [.moveForward: .toggle])
+
+        // Serialize + parse round-trip preserves v=1 format and hold/toggle diffs.
+        let serialized = toggled.serialize()
+        XCTAssertTrue(serialized.hasPrefix("v=1\n"))
+        XCTAssertTrue(serialized.contains("ht.MOVE_FORWARD=toggle"))
+        XCTAssertTrue(serialized.contains("ht.JUMP_FLY_UP=toggle"))
+        let reparsed = WorldInputConfig.parse(serialized)
+        XCTAssertEqual(reparsed, toggled)
+
+        // Fail-safe parse ignores invalid actions, non-toggleable actions, and unknown values.
+        let noisy = serialized + "\nht.TURN_LEFT=toggle\nht.UNKNOWN_ACTION=toggle\nht.MOVE_BACKWARD=bogus\n"
+        let parsedNoisy = WorldInputConfig.parse(noisy)
+        XCTAssertEqual(parsedNoisy.holdToggleModes, toggled.holdToggleModes)
+
+        // Legacy AccessibilityRemapTable migration maps Avatar-mode labels and preserves existing entries.
+        let legacy = AccessibilityRemapTable(
+            keyboard: ["Advance forward": "KeyI"],
+            holdToggle: [
+                "Advance forward": "toggle",
+                "Advance back": "toggle",
+                "Fly up": "toggle",
+                "Fly down": "hold",
+                "Unknown verb": "toggle",
+            ]
+        )
+        let migrated = base.mergingLegacyHoldToggle(legacy)
+        XCTAssertEqual(migrated.holdToggleMode(for: .moveForward), .toggle)
+        XCTAssertEqual(migrated.holdToggleMode(for: .moveBackward), .toggle)
+        XCTAssertEqual(migrated.holdToggleMode(for: .jumpFlyUp), .toggle)
+        XCTAssertEqual(migrated.holdToggleMode(for: .crouchFlyDown), .hold)
+    }
+
+    func testWorldInputControllerHoldToggleLatchingKeyboardAndGamepad() {
+        let toggleConfig = WorldInputConfig.default
+            .withHoldToggle(.toggle, for: .moveForward)
+            .withHoldToggle(.toggle, for: .jumpFlyUp)
+        let controller = WorldInputController(initialConfig: toggleConfig)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        // First press latches forward movement; key repeats and key-up keep it latched.
+        XCTAssertTrue(controller.dispatchKeyDirect(.w, down: true))
+        XCTAssertEqual(controller.axes.moveForward, 1)
+        XCTAssertTrue(controller.isActionLatched(.moveForward))
+
+        XCTAssertTrue(
+            controller.handleKeyEvent(
+                key: .w,
+                action: .down,
+                repeatCount: 1,
+                shift: false,
+                ctrl: false,
+                alt: false,
+                isGamepad: false
+            )
+        )
+        XCTAssertEqual(controller.axes.moveForward, 1)
+        XCTAssertTrue(controller.isActionLatched(.moveForward))
+
+        XCTAssertTrue(controller.dispatchKeyDirect(.w, down: false))
+        XCTAssertEqual(controller.axes.moveForward, 1)
+        XCTAssertTrue(controller.isActionLatched(.moveForward))
+
+        // Second press unlatches forward movement.
+        XCTAssertTrue(controller.dispatchKeyDirect(.w, down: true))
+        XCTAssertEqual(controller.axes.moveForward, 0)
+        XCTAssertFalse(controller.isActionLatched(.moveForward))
+        XCTAssertTrue(controller.dispatchKeyDirect(.w, down: false))
+
+        // Gamepad button (.dpadUp -> .moveForward) also latches and unlatches.
+        XCTAssertTrue(controller.dispatchGamepadButton(.dpadUp, down: true))
+        XCTAssertTrue(controller.dispatchGamepadButton(.dpadUp, down: false))
+        XCTAssertEqual(controller.axes.moveForward, 1)
+        XCTAssertTrue(controller.isActionLatched(.moveForward))
+
+        // Opening an overlay clears the latch immediately.
+        controller.overlayOpen = true
+        XCTAssertEqual(controller.axes.moveForward, 0)
+        XCTAssertFalse(controller.isActionLatched(.moveForward))
+        controller.overlayOpen = false
+
+        // Losing viewport focus also clears a keyboard latch immediately.
+        XCTAssertTrue(controller.dispatchKeyDirect(.e, down: true))
+        XCTAssertTrue(controller.dispatchKeyDirect(.e, down: false))
+        XCTAssertEqual(controller.axes.moveUp, 1)
+        XCTAssertTrue(controller.isActionLatched(.jumpFlyUp))
+
+        controller.viewportFocused = false
+        XCTAssertEqual(controller.axes.moveUp, 0)
+        XCTAssertFalse(controller.isActionLatched(.jumpFlyUp))
+    }
+
     // MARK: - GroupChat, PendingOffers & GroupIcs (Mirror Cycle 82)
 
     func testGroupChatMergeOffersAndIcsGeneration() {

@@ -52,7 +52,9 @@ final class SessionBridge {
     /// Serializes root App Store update alerts and LoginView post-crash
     /// sheets so only one launch modal displays at a time.
     var launchModals: LaunchModalCoordinator { lifecycleStore.launchModals }
-    var sessionDisconnectNotice: String? { lifecycleStore.sessionDisconnectNotice }
+    var sessionDisconnectNotice: NetworkHandoverRecoveryPolicy.DisconnectNotice? {
+        lifecycleStore.sessionDisconnectNotice
+    }
 
     // MARK: - Core Session & Flow Collector Lifecycle
 
@@ -160,6 +162,18 @@ final class SessionBridge {
     /// a superseded or logged-out attempt is dropped
     /// instead of overwriting the current surface state.
     private var connectRetention653 = ConnectResultRetention653()
+    private lazy var loginAttemptCoordinator: LoginAttemptCoordinator = {
+        let coordinator = LoginAttemptCoordinator(
+            timeoutMs: NetworkHandoverRecoveryPolicy.loginOverallTimeoutMs
+        )
+        coordinator.onTimeout = { [weak self] _, message in
+            guard let self else { return }
+            self.connectRetention653.clearForLogout()
+            self.lifecycleStore.updateState(.failed(message: message))
+        }
+        return coordinator
+    }()
+
     /// Mirror cycle 655: reconnect attempt token. A late
     /// or duplicate reconnect callback for a superseded
     /// or logged-out attempt is dropped instead of
@@ -171,6 +185,9 @@ final class SessionBridge {
     private let parcelAudioCoordinator = ParcelAudioStreamCoordinator()
     /// Native `AVPlayer` parcel audio controller observing `TeleportStore.currentParcel`.
     let parcelAudioPlayer: ParcelAudioPlayerController
+    /// Native `AVAudioEnvironmentNode` (`HRTFHQ`) + `CMHeadphoneMotionManager` engine
+    /// for 3D in-world object and ambient sounds (voice is never rerouted here).
+    let spatialAudioEngine = InWorldSpatialAudioEngine()
     /// CallKit (`CXProvider`/`CXCallController`) + fallback notification
     /// coordinator for active-call background audio persistence and incoming calls.
     private lazy var voiceCallKitCoordinator = VoiceCallKitCoordinator(
@@ -229,7 +246,13 @@ final class SessionBridge {
             self?.currentLifecycleSessionStatus() ?? .none
         },
         onSessionDisconnected: { [weak self] message in
-            self?.clearLiveSessionState(nextState: .failed(message: message))
+            guard let self else { return }
+            let regionName = self.lifecycleStore.activeShellSession?.regionName
+            self.lifecycleStore.recordUnexpectedDisconnectNotice(
+                reason: message,
+                regionName: regionName
+            )
+            self.clearLiveSessionState(nextState: .idle)
         },
         onSessionStillConnected: { [weak self] in
             self?.refreshLiveSessionSurfaces()
@@ -428,6 +451,7 @@ final class SessionBridge {
 
     var worldInputFocusController: WorldInputFocusController { renderingSettingsStore.worldInputFocusController }
     var pendingLoginDestination: SlurlDestination? { lifecycleStore.pendingLoginDestination }
+    var pendingLoginGridResolution: SlurlGridResolution? { lifecycleStore.pendingLoginGridResolution }
     var startLocation: String { lifecycleStore.startLocation }
     var directorySearchHandler: ((GridSearchTab, String, @escaping (Result<GridSearchResultsPage, Error>) -> Void) -> Void)? {
         get { teleportStore.directorySearchHandler }
@@ -718,10 +742,19 @@ final class SessionBridge {
         self.audioSessionCoordinator.onMediaAudioStateChanged = { [weak self] state, suspension in
             self?.parcelAudioPlayer.applyMediaAudioState(state, suspension: suspension)
         }
+        self.spatialAudioEngine.applySoundAudioSettings(self.voiceStore.soundAudioSettings)
+        self.voiceStore.applySpatialAudioStatus(self.spatialAudioEngine.status)
+        self.spatialAudioEngine.onStatusChanged = { [weak self] status in
+            self?.voiceStore.applySpatialAudioStatus(status)
+        }
+        self.audioSessionCoordinator.onRouteChanged = { [weak self] _ in
+            self?.spatialAudioEngine.refreshStatus()
+        }
         // Dispatch AVAudioSession interruption and audio-focus suspension updates to VoiceStore on MainActor.
         self.audioSessionCoordinator.onInterruptionChanged = { [weak self] interrupted in
             guard let self else { return }
             self.voiceStore.applyVoiceAudioInterrupted(interrupted)
+            self.spatialAudioEngine.setAudioInterrupted(interrupted)
             if interrupted {
                 self.parcelAudioCoordinator.setAudioInterrupted(true)
                 _ = self.voiceCoordinator.onAudioInterruption(true)
@@ -857,6 +890,9 @@ final class SessionBridge {
                 allowInsecureHTTP: allowInsecureHTTP
             )
         }
+        lifecycleStore.onCancelLoginRequested = { [weak self] in
+            self?.cancelLogin()
+        }
         lifecycleStore.onLogoutRequested = { [weak self] in
             self?.logout()
         }
@@ -940,6 +976,46 @@ final class SessionBridge {
                     }
                 }
             }
+        }
+        teleportStore.placeDetailsHandler = { [weak self] parcelId, completion in
+            guard let self else { return }
+            let hasSession = self.session != nil
+            self.directoryGateway.fetchPlaceDetails(parcelId: parcelId, hasSession: hasSession) { outcome in
+                Task { @MainActor in
+                    switch outcome {
+                    case .live(let place):
+                        completion(.success(place))
+                    case .unsupported:
+                        completion(.failure(DirectoryBridgeError(
+                            message: "Parcel details are unavailable on this grid."
+                        )))
+                    case .failed(let message):
+                        completion(.failure(DirectoryBridgeError(message: message)))
+                    }
+                }
+            }
+        }
+        teleportStore.eventDetailsHandler = { [weak self] eventId, completion in
+            guard let self else { return }
+            let hasSession = self.session != nil
+            self.directoryGateway.fetchEventDetails(eventId: eventId, hasSession: hasSession) { outcome in
+                Task { @MainActor in
+                    switch outcome {
+                    case .live(let event):
+                        completion(.success(event))
+                    case .unsupported:
+                        completion(.failure(DirectoryBridgeError(
+                            message: "Event details are unavailable on this grid."
+                        )))
+                    case .failed(let message):
+                        completion(.failure(DirectoryBridgeError(message: message)))
+                    }
+                }
+            }
+        }
+        teleportStore.canTeleportLocationProvider = { [weak self] in
+            guard let self else { return true }
+            return !self.commerceInventoryStore.rlvaRestrictions.isRestricted("tploc")
         }
         teleportStore.joinGroupHandler = { [weak self] groupId, completion in
             guard let self else { return }
@@ -1116,6 +1192,7 @@ final class SessionBridge {
             self?.voiceEngine?.applySoundAudioSettings(settings)
             self?.parcelAudioCoordinator.applySoundAudioSettings(settings)
             self?.parcelAudioPlayer.applySoundAudioSettings(settings)
+            self?.spatialAudioEngine.applySoundAudioSettings(settings)
         }
         voiceStore.onSetParcelAudioEnabled = { [weak self] enabled in
             self?.parcelAudioCoordinator.setPlaybackEnabled(enabled)
@@ -1599,6 +1676,12 @@ final class SessionBridge {
                 let resolvedParentId = Int64(obj.parentId) != 0
                     ? Int64(obj.parentId)
                     : (cached?.parentId ?? 0)
+                let worldPos: (x: Double, y: Double, z: Double) = {
+                    if let wt = session.scene.worldTransform(o: obj), let pos = wt.first {
+                        return (Double(pos.x), Double(pos.y), Double(pos.z))
+                    }
+                    return (Double(obj.position.x), Double(obj.position.y), Double(obj.position.z))
+                }()
                 return TextModeObject(
                     localId: localId,
                     fullId: obj.fullId?.description,
@@ -1612,7 +1695,10 @@ final class SessionBridge {
                     ownerName: resolvedOwnerName,
                     saleType: resolvedSaleType,
                     salePrice: resolvedSalePrice,
-                    parentId: resolvedParentId
+                    parentId: resolvedParentId,
+                    x: worldPos.x,
+                    y: worldPos.y,
+                    z: worldPos.z
                 )
             }
         }
@@ -1810,6 +1896,34 @@ final class SessionBridge {
             guard let targetUuid else { return false }
             session.requestSitOnObject(targetId: targetUuid, offset: nil)
             return true
+        }
+        commerceInventoryStore.onApplyLegacyObjectTexture = { [weak self] localId, _, textureEntry in
+            guard let session = self?.session, localId > 0 else { return false }
+            let encoded = textureEntry.encodeData()
+            guard !encoded.isEmpty else { return false }
+            let payload = Self.kotlinByteArray(from: encoded)
+            return session.sendObjectImage(localId: localId, textureEntry: payload)
+        }
+        commerceInventoryStore.onCommitPbrMaterialBatch = { [weak self] objectId, localId, sides, nextState in
+            guard let self, let session = self.session else { return false }
+            let resolvedObjectId: UUID?
+            if let objectId {
+                resolvedObjectId = objectId
+            } else if let localId, localId > 0,
+                      let sceneFullId = session.scene.get(localId: localId)?.fullId {
+                resolvedObjectId = UUID(uuidString: "\(sceneFullId)")
+            } else {
+                resolvedObjectId = nil
+            }
+            guard let resolvedObjectId,
+                  resolvedObjectId != BuildStudioAssetPickerPolicy.nilUuid else {
+                return false
+            }
+            return try await self.commerceInventoryStore.postModifyMaterialParamsBatch(
+                objectId: resolvedObjectId,
+                sides: sides,
+                nextState: nextState
+            )
         }
         commerceInventoryStore.onStandUp = { [weak self] in
             guard let self, let session = self.session,
@@ -2197,7 +2311,28 @@ final class SessionBridge {
                 }
                 completion(.live(GridSearchResultsPage(events: events)))
             case .groups:
-                completion(.unsupported)
+                let flags = DirFindFlags.shared.GROUPS | DirFindFlags.shared.INCLUDE_ALL_MATURITIES
+                guard let page = try? await session.searchGroups(
+                    text: trimmed,
+                    queryStart: 0,
+                    flags: flags
+                ) else {
+                    completion(.unsupported)
+                    return
+                }
+                let groupHits = page.hits.compactMap { $0 as? linkpoint_base.GroupHit }
+                let groups: [GridSearchGroupResult] = groupHits.compactMap { hit in
+                    guard let groupId = UUID(uuidString: hit.groupId.description) else { return nil }
+                    return GridSearchGroupResult(
+                        id: groupId,
+                        name: hit.groupName,
+                        memberCount: max(0, Int(hit.members)),
+                        openEnrollment: true,
+                        membershipFee: 0,
+                        isMember: false
+                    )
+                }
+                completion(.live(GridSearchResultsPage(groups: groups)))
             }
         }
     }
@@ -2230,20 +2365,36 @@ final class SessionBridge {
         guard let session, let coreId = Uuid.companion.parse(text: avatarId.uuidString.lowercased()) else {
             return nil
         }
-        guard let profile = try? await session.requestProfile(avatarId: coreId) else {
+        let profile: linkpoint_base.AvatarProfile? = await withTaskGroup(of: linkpoint_base.AvatarProfile?.self) { group in
+            group.addTask {
+                try? await session.requestProfile(avatarId: coreId)
+            }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(MapSearchTeleportPolicy.inspectorTimeoutSeconds))
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
+        guard let profile else {
             return nil
         }
         let bio = profile.about.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : profile.about
         let flBio = profile.flAbout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : profile.flAbout
         let bornOn = profile.bornOn.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : profile.bornOn
         let isOnline = (profile.flags & 0x10) != 0
+        var seenGroups = Set<String>()
+        let groups: [String] = profile.groups
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && seenGroups.insert($0).inserted }
         return ResidentProfilePayload(
             id: avatarId,
             bio: bio,
             firstLifeBio: flBio,
             bornOn: bornOn,
             isOnline: isOnline,
-            groups: []
+            groups: groups
         )
     }
 
@@ -2312,9 +2463,13 @@ final class SessionBridge {
             allowCleartextHttp: allowInsecureHTTP
         )
         let loginHttp = Self.makeLoginHttpClient(for: grid)
+        let attemptToken = loginAttemptCoordinator.beginAttempt {
+            loginHttp.cancelActiveRequests()
+        }
         LoginClient.shared.login(http: loginHttp, req: request) { [weak self] result, error in
             guard let self else { return }
             Task { @MainActor in
+                guard self.loginAttemptCoordinator.completeAttempt(attemptToken) else { return }
                 // Cycle 653: only the current attempt may
                 // land its terminal. A superseded, MFA-
                 // resubmitted or logged-out attempt's late
@@ -2744,6 +2899,7 @@ final class SessionBridge {
         session.connect(result: result) { [weak self] (error: Error?) in
             guard let self else { return }
             Task { @MainActor in
+                guard self.session === session else { return }
                 if let error {
                     self.flowSubscriptions.cancelAll()
                     self.stopVoiceSpatialTick()
@@ -2861,8 +3017,43 @@ final class SessionBridge {
         lifecycleStore.dismissSessionDisconnectNotice()
     }
 
+    /// Cancels any active login HTTP request and 45-second deadline timer,
+    /// returns `SessionLifecycleStore` to `.idle`, and tears down any partial
+    /// connecting/logging-out session per `NetworkHandoverRecoveryPolicy`.
+    func cancelLogin() {
+        loginAttemptCoordinator.cancelActiveAttempt()
+        connectRetention653.clearForLogout()
+        let connectionState = currentHandoverConnectionState()
+        if session != nil,
+           NetworkHandoverRecoveryPolicy.cancelLoginTearsDownSession(state: connectionState) {
+            let partialSession = session
+            partialSession?.logout { _ in }
+            clearLiveSessionState(nextState: .idle)
+        } else if case .working = lifecycleStore.state {
+            lifecycleStore.updateState(.idle)
+        } else if case .needsMfa = lifecycleStore.state {
+            lifecycleStore.updateState(.idle)
+        }
+    }
+
+    private func currentHandoverConnectionState() -> NetworkHandoverRecoveryPolicy.ConnectionState {
+        switch currentCoreBackgroundConnectionState() {
+        case .disconnected:
+            return .disconnected
+        case .connecting:
+            return .connecting
+        case .connected:
+            return .connected
+        case .reconnecting:
+            return .reconnecting
+        case .loggingOut:
+            return .loggingOut
+        }
+    }
+
     /// Mirrors ViewerHost.logout: session.logout() then back to idle.
     func logout() {
+        loginAttemptCoordinator.cancelActiveAttempt()
         connectRetention653.clearForLogout()
         reconnectToken655.invalidate()
         lifecycleStore.dismissSessionDisconnectNotice()
@@ -2891,6 +3082,7 @@ final class SessionBridge {
     /// preferences or queued device-scoped diagnostic reports. Shared by explicit
     /// `logout()` and foreground dead-session recovery in `AppLifecycleCoordinator`.
     func clearLiveSessionState(nextState: LoginState = .idle) {
+        loginAttemptCoordinator.cancelActiveAttempt()
         connectRetention653.clearForLogout()
         reconnectToken655.invalidate()
         flowSubscriptions.cancelAll()
@@ -2922,6 +3114,7 @@ final class SessionBridge {
         DiagnosticsReporter.shared.clearContext()
         resetAllStoresForLogout()
         parcelAudioPlayer.stopAndResetForLogout()
+        spatialAudioEngine.stopAndReset()
         audioSessionCoordinator.releaseAllAudioFocus()
         lifecycleStore.updateState(nextState)
     }
@@ -4043,6 +4236,14 @@ final class SessionBridge {
                 .background,
                 connectionState: currentSitPauseConnectionState()
             )
+            // Always suspend in-world spatial audio and parcel media in `.background`
+            // so only an active voice call uses background audio (App Store Guideline 2.5.4).
+            spatialAudioEngine.suspendForBackground()
+            audioSessionCoordinator.handleSceneDidEnterBackground(
+                hasAudioBackgroundMode: hasActiveVoiceCall
+            )
+            parcelAudioPlayer.suspendForBackground()
+            parcelAudioCoordinator.setAudioInterrupted(true, shouldResume: true)
             if !hasActiveVoiceCall {
                 audioSessionCoordinator.endVoiceAudioSession()
             }
@@ -4054,6 +4255,10 @@ final class SessionBridge {
             isSceneInBackground = false
             currentScenePhase = .active
             voiceStore.applyVoiceScenePhase(.active)
+            audioSessionCoordinator.handleSceneDidBecomeActive()
+            parcelAudioPlayer.resumeFromBackground()
+            parcelAudioCoordinator.setAudioInterrupted(false, shouldResume: true)
+            spatialAudioEngine.resumeFromForeground()
             renderingSettingsStore.backgroundCacheEngine?.resume()
             let snapshot = backgroundController.consumeForegroundTransitionSnapshot()
             sitPauseHandoverExecutor.handleScenePhase(
@@ -4208,8 +4413,10 @@ final class SessionBridge {
             voiceEngine?.releaseFactory()
             voiceEngine = nil
             session = nil
-            lifecycleStore.setSessionDisconnectNotice(
-                "The grid for this session is no longer available. Please sign in again."
+            let regionName = lifecycleStore.activeShellSession?.regionName
+            lifecycleStore.recordUnexpectedDisconnectNotice(
+                reason: "The grid for this session is no longer available. Please sign in again",
+                regionName: regionName
             )
             lifecycleStore.updateState(.idle)
             return
@@ -6246,7 +6453,11 @@ final class SessionBridge {
                 "addMuteEntryId:name:type:",
                 "muteList",
             ]),
-            localAssetDerender: true
+            localAssetDerender: true,
+            directoryParcelTeleport: hasAnySelector([
+                "requestParcelInfoParcelId:completionHandler:",
+                "requestEventInfoEventId:completionHandler:",
+            ])
         )
     }
 
@@ -7055,6 +7266,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
     private let client: CachingHttp
     private let defaultMaxResponseBytes: Int
     private let errorLock = NSLock()
+    private let taskTracker = AbortableHttpTaskTracker()
     private var lastTooLargeError: HttpResponseTooLarge?
 
     init(
@@ -7063,6 +7275,12 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
     ) {
         self.client = client
         self.defaultMaxResponseBytes = defaultMaxResponseBytes
+    }
+
+    /// Immediately cancels every in-flight HTTP request task owned by this
+    /// adapter and suppresses late completions.
+    func cancelActiveRequests() {
+        taskTracker.cancelAll()
     }
 
     func takeLastTooLargeError() -> HttpResponseTooLarge? {
@@ -7091,7 +7309,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
         completionHandler: @escaping (linkpoint_base.HttpResponse?, Error?) -> Void
     ) {
         let timeout = timeoutInterval(for: timeoutMs)
-        Task { [client, defaultMaxResponseBytes] in
+        taskTracker.run { [client, defaultMaxResponseBytes] shouldDeliver in
             do {
                 let parsedUrl = try EndpointSecurityPolicy.parseHttpUrl(url)
                 let (status, data) = try await client.get(
@@ -7100,6 +7318,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
                     timeoutInterval: timeout,
                     maxResponseBytes: defaultMaxResponseBytes
                 )
+                guard shouldDeliver() else { return }
                 completionHandler(
                     linkpoint_base.HttpResponse(
                         status: Int32(status),
@@ -7109,6 +7328,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
                 )
             } catch {
                 self.recordIfTooLarge(error)
+                guard shouldDeliver() else { return }
                 completionHandler(nil, error)
             }
         }
@@ -7124,7 +7344,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
     ) {
         let bodyData = Self.data(from: body)
         let timeout = timeoutInterval(for: timeoutMs)
-        Task { [client, defaultMaxResponseBytes] in
+        taskTracker.run { [client, defaultMaxResponseBytes] shouldDeliver in
             do {
                 let parsedUrl = try EndpointSecurityPolicy.parseHttpUrl(url)
                 let (status, data) = try await client.post(
@@ -7135,6 +7355,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
                     timeoutInterval: timeout,
                     maxResponseBytes: defaultMaxResponseBytes
                 )
+                guard shouldDeliver() else { return }
                 completionHandler(
                     linkpoint_base.HttpResponse(
                         status: Int32(status),
@@ -7144,6 +7365,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
                 )
             } catch {
                 self.recordIfTooLarge(error)
+                guard shouldDeliver() else { return }
                 completionHandler(nil, error)
             }
         }
@@ -7160,7 +7382,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
     ) {
         let bodyData = body.map(Self.data(from:))
         let timeout = timeoutInterval(for: timeoutMs)
-        Task { [client, defaultMaxResponseBytes] in
+        taskTracker.run { [client, defaultMaxResponseBytes] shouldDeliver in
             do {
                 let parsedUrl = try EndpointSecurityPolicy.parseHttpUrl(url)
                 let (status, data) = try await client.request(
@@ -7172,6 +7394,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
                     timeoutInterval: timeout,
                     maxResponseBytes: defaultMaxResponseBytes
                 )
+                guard shouldDeliver() else { return }
                 completionHandler(
                     linkpoint_base.HttpResponse(
                         status: Int32(status),
@@ -7181,6 +7404,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
                 )
             } catch {
                 self.recordIfTooLarge(error)
+                guard shouldDeliver() else { return }
                 completionHandler(nil, error)
             }
         }
@@ -7223,7 +7447,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
             return
         }
         let timeout = timeoutInterval(for: timeoutMs)
-        Task { [client] in
+        taskTracker.run { [client] shouldDeliver in
             do {
                 let parsedUrl = try EndpointSecurityPolicy.parseHttpUrl(url)
                 let (status, data) = try await client.get(
@@ -7232,6 +7456,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
                     timeoutInterval: timeout,
                     maxResponseBytes: cap
                 )
+                guard shouldDeliver() else { return }
                 completionHandler(
                     linkpoint_base.HttpResponse(
                         status: Int32(status),
@@ -7241,6 +7466,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
                 )
             } catch {
                 self.recordIfTooLarge(error)
+                guard shouldDeliver() else { return }
                 completionHandler(nil, error)
             }
         }
@@ -7261,7 +7487,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
         }
         let bodyData = Self.data(from: body)
         let timeout = timeoutInterval(for: timeoutMs)
-        Task { [client] in
+        taskTracker.run { [client] shouldDeliver in
             do {
                 let parsedUrl = try EndpointSecurityPolicy.parseHttpUrl(url)
                 let (status, data) = try await client.post(
@@ -7272,6 +7498,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
                     timeoutInterval: timeout,
                     maxResponseBytes: cap
                 )
+                guard shouldDeliver() else { return }
                 completionHandler(
                     linkpoint_base.HttpResponse(
                         status: Int32(status),
@@ -7281,6 +7508,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
                 )
             } catch {
                 self.recordIfTooLarge(error)
+                guard shouldDeliver() else { return }
                 completionHandler(nil, error)
             }
         }
@@ -7302,7 +7530,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
         }
         let bodyData = body.map(Self.data(from:))
         let timeout = timeoutInterval(for: timeoutMs)
-        Task { [client] in
+        taskTracker.run { [client] shouldDeliver in
             do {
                 let parsedUrl = try EndpointSecurityPolicy.parseHttpUrl(url)
                 let (status, data) = try await client.request(
@@ -7314,6 +7542,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
                     timeoutInterval: timeout,
                     maxResponseBytes: cap
                 )
+                guard shouldDeliver() else { return }
                 completionHandler(
                     linkpoint_base.HttpResponse(
                         status: Int32(status),
@@ -7323,6 +7552,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
                 )
             } catch {
                 self.recordIfTooLarge(error)
+                guard shouldDeliver() else { return }
                 completionHandler(nil, error)
             }
         }

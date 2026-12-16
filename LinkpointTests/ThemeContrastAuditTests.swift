@@ -229,6 +229,33 @@ final class ThemeContrastAuditTests: XCTestCase {
         XCTAssertFalse(store.appearanceTheme.highContrast)
     }
 
+    @MainActor
+    func testRenderingSettingsStoreReduceTransparencyOverridesGlassEffects() {
+        let store = RenderingSettingsStore()
+        XCTAssertTrue(store.glassEffectsEnabled)
+        XCTAssertFalse(store.systemReduceTransparency)
+        XCTAssertTrue(store.effectiveGlassEffectsEnabled)
+        XCTAssertTrue(store.appearanceTheme.glassEffectsEnabled)
+
+        store.setSystemReduceTransparency(true)
+        XCTAssertTrue(store.systemReduceTransparency)
+        XCTAssertTrue(store.glassEffectsEnabled)
+        XCTAssertFalse(store.effectiveGlassEffectsEnabled)
+        XCTAssertFalse(store.appearanceTheme.glassEffectsEnabled)
+        XCTAssertFalse(store.effectiveHighContrast)
+
+        // Turning per-account glass effects on while Reduce Transparency is active stays opaque.
+        store.setGlassEffectsEnabled(true)
+        XCTAssertFalse(store.effectiveGlassEffectsEnabled)
+        XCTAssertFalse(store.appearanceTheme.glassEffectsEnabled)
+
+        // Clearing system Reduce Transparency restores glass effects without affecting High Contrast.
+        store.setSystemReduceTransparency(false)
+        XCTAssertFalse(store.systemReduceTransparency)
+        XCTAssertTrue(store.effectiveGlassEffectsEnabled)
+        XCTAssertTrue(store.appearanceTheme.glassEffectsEnabled)
+    }
+
     func testAccessibilityCueColorsClampContrastAndHostList() {
         let darkSurface = LinkpointRGB(hex: 0xFF101A1C)
         let lightSurface = LinkpointRGB(hex: 0xFFF7F8FA)

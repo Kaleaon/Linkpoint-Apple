@@ -95,6 +95,14 @@ public struct GridSearchPlaceResult: Equatable, Identifiable {
             coords: directoryCoords
         )
     }
+
+    /// List row subtitle omitting blank `simName` so no leading middle dot renders.
+    public var rowSubtitle: String {
+        [simName, directoryCoords.maturityLabel]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
+    }
 }
 
 /// A resident directory result (`DirPeopleReply`).
@@ -181,6 +189,14 @@ public struct GridSearchEventResult: Equatable, Identifiable {
             simName: simName,
             coords: directoryCoords
         )
+    }
+
+    /// List row subtitle omitting blank `simName` or `category` so no empty middle-dot separators render.
+    public var rowSubtitle: String {
+        [category, simName, directoryCoords.maturityLabel]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
     }
 }
 

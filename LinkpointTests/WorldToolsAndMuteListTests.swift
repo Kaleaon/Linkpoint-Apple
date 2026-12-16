@@ -833,4 +833,39 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         XCTAssertTrue(store.objectPropertiesByLocalId.isEmpty)
         XCTAssertTrue(store.requestedObjectPropertyIds.isEmpty)
     }
+
+    @MainActor
+    func testTeleportStoreSupportsParcelMutationRequiresCapabilitiesAndCallbacks() {
+        let store = TeleportStore()
+
+        // Default state: no capabilities and no wired callbacks.
+        XCTAssertFalse(store.supportsParcelMutation)
+
+        // Capabilities alone without wired callbacks stay read-only.
+        store.applyParcelCapabilities(.allLive)
+        XCTAssertFalse(store.supportsParcelMutation)
+
+        // Callbacks alone without runtime capabilities stay read-only.
+        store.applyParcelCapabilities(.none)
+        store.onUpdateParcelProperties = { _, _ in true }
+        XCTAssertFalse(store.supportsParcelMutation)
+
+        // Both capability flag and at least one wired callback enable parcel admin copy.
+        store.applyParcelCapabilities(.allLive)
+        XCTAssertTrue(store.supportsParcelMutation)
+
+        // Verify each individual mutation callback satisfies the wired-handler requirement.
+        store.onUpdateParcelProperties = nil
+        XCTAssertFalse(store.supportsParcelMutation)
+
+        store.onUpdateParcelAccessList = { _, _, _ in true }
+        XCTAssertTrue(store.supportsParcelMutation)
+
+        store.onUpdateParcelAccessList = nil
+        store.onReturnParcelObjects = { _, _ in true }
+        XCTAssertTrue(store.supportsParcelMutation)
+
+        store.onReturnParcelObjects = nil
+        XCTAssertFalse(store.supportsParcelMutation)
+    }
 }
