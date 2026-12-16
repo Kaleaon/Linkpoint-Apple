@@ -1133,8 +1133,11 @@
                     }
                 }
 
-                Toggle("Hide HUD before capture", isOn: $hideHudBeforeCapture)
-                    .linkpointFont(.body)
+                AccessibleSwitchRow(
+                    title: SnapshotPreviewPolicy.hideHudLabel,
+                    isOn: $hideHudBeforeCapture,
+                    accessibilityIdentifier: "snapshot_hide_hud_toggle"
+                )
 
                 HStack(spacing: 12) {
                     Picker("Resolution", selection: $resolution) {
