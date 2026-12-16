@@ -2128,13 +2128,13 @@ extension LocalizedStrings.Shell {
         public static let parcelMusicStream = L10nKey(rawValue: "shell.sound.parcel_music_stream")
         public static let spatialEarsAtCamera = L10nKey(rawValue: "shell.sound.spatial_ears_at_camera")
         public static let streamStatus = L10nKey(rawValue: "shell.sound.stream_status")
-        public static let unavailable = L10nKey(rawValue: "shell.sound.unavailable")
         public static let uiInteractionSounds = L10nKey(rawValue: "shell.sound.ui_interaction_sounds")
         public static let uiSounds = L10nKey(rawValue: "shell.sound.ui_sounds")
+        public static let unavailable = L10nKey(rawValue: "shell.sound.unavailable")
         public static let voiceProcessingFooter = L10nKey(rawValue: "shell.sound.voice_processing_footer")
         public static let voiceSection = L10nKey(rawValue: "shell.sound.voice_section")
         public static let voiceVolume = L10nKey(rawValue: "shell.sound.voice_volume")
-        public static let allKeys: [L10nKey] = [disconnected, live, masterAudio, masterVolume, microphone, muteAllAudio, muted, openVoiceMixer, parcelMediaStream, parcelMediaUnavailable, parcelMusicStream, spatialEarsAtCamera, streamStatus, unavailable, uiInteractionSounds, uiSounds, voiceProcessingFooter, voiceSection, voiceVolume]
+        public static let allKeys: [L10nKey] = [disconnected, live, masterAudio, masterVolume, microphone, muteAllAudio, muted, openVoiceMixer, parcelMediaStream, parcelMediaUnavailable, parcelMusicStream, spatialEarsAtCamera, streamStatus, uiInteractionSounds, uiSounds, unavailable, voiceProcessingFooter, voiceSection, voiceVolume]
     }
 
     public enum SpotShadow {
