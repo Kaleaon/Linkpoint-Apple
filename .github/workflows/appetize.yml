@@ -290,7 +290,7 @@ jobs:
           grep -nE "JoinFlow|CmdLine|GrabSurfaceInfo|createHttp|HttpCFNetworkKt|LanguagePreference|RegionInfo|NearbyAvatar|Friend|refreshBalance|@interface.*Grid|@protocol.*Grid" "$H" | head -n 120 || true
 
       - name: Upload generated framework header (diagnostics artifact)
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linkpoint-base-header
           path: Linkpoint-Apple/Linkpoint/Frameworks/linkpoint_base.xcframework/ios-arm64-simulator/linkpoint_base.framework/Headers/linkpoint_base.h
@@ -385,7 +385,7 @@ jobs:
                  build-appetize/DerivedData/Build/Products/Debug-iphonesimulator/Linkpoint.app/PlugIns/*.xctest
 
       - name: Upload Appetize zip and checksum as artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linkpoint-appetize
           path: |
@@ -607,7 +607,7 @@ jobs:
           cat build-device/Linkpoint-unsigned.ipa.sha256
 
       - name: Upload unsigned IPA and checksum as artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linkpoint-ios-unsigned-ipa
           path: |
