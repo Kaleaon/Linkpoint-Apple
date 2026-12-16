@@ -225,6 +225,12 @@ struct LinkpointApp: App {
         .onChange(of: scenePhase) { _, phase in
             bridge.lifecycleStore.scenePhaseChanged(phase)
             navigationCoordinator.setForegroundActive(phase == .active)
+            if phase == .active {
+                _ = bridge.eventReminderStore.pruneExpired()
+                Task {
+                    await bridge.eventReminderNotificationCoordinator.refreshAuthorizationStatus()
+                }
+            }
         }
 
         #if os(visionOS)

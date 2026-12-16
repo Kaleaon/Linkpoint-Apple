@@ -116,21 +116,17 @@ public struct EventCalendarPayload: Identifiable, Equatable, Sendable {
             leadTime: EventReminderLeadTime.closest(to: reminderMinutes),
             now: now
         )
-        var payload = fromReminder(reminder)
-        if reminderMinutes == nil {
-            payload = EventCalendarPayload(
-                id: payload.id,
-                title: payload.title,
-                startDate: payload.startDate,
-                endDate: payload.endDate,
-                location: payload.location,
-                notes: payload.notes,
-                url: payload.url,
-                reminderMinutes: nil,
-                useSltTimeZone: true
-            )
-        }
-        return payload
+        return EventCalendarPayload(
+            id: reminder.id,
+            title: reminder.effectiveTitle,
+            startDate: reminder.startDate,
+            endDate: reminder.endDate,
+            location: reminder.formattedCoordinates,
+            notes: reminder.calendarNotesWithDualSlurls(),
+            url: reminder.httpsSlurl.flatMap(URL.init(string:)),
+            reminderMinutes: reminderMinutes,
+            useSltTimeZone: true
+        )
     }
 
     static func fromGroupNotice(
@@ -261,9 +257,7 @@ public struct EventCalendarPayload: Identifiable, Equatable, Sendable {
                 @unknown default:
                     result = .canceled
                 }
-                controller.dismiss(animated: true) {
-                    self.onComplete(result)
-                }
+                onComplete(result)
             }
         }
     }

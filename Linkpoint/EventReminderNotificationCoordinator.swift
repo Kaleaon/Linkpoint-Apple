@@ -60,9 +60,9 @@ public final class EventReminderNotificationCoordinator {
     /// Routes a tapped "Teleport Now" SLurl through the app's SLurl/teleport handler.
     @ObservationIgnored public var onTeleportSlurl: ((String) -> Void)?
 
-    /// Snoozes a reminder by `snoozeMinutes` in `EventReminderStore` and returns
-    /// the updated reminder for rescheduling.
-    @ObservationIgnored public var onSnoozeReminder: ((String, Int) -> ScheduledEventReminder?)?
+    /// Snoozes a reminder by `snoozeMinutes` in `EventReminderStore` and awaits
+    /// rescheduling its local notification with the active app locale.
+    @ObservationIgnored public var onSnoozeReminder: ((String, Int) async -> Void)?
 
     public init() {}
 
@@ -117,11 +117,11 @@ public final class EventReminderNotificationCoordinator {
         return nil
     }
 
-    /// Registers the `EVENT_TELEPORT_REMINDER` notification category with
-    /// **Teleport Now** and **Snooze 10 min** actions without clobbering
-    /// existing Voice or Direct-Reply categories.
-    public func registerNotificationCategory(locale: Locale = .current) {
-        #if canImport(UserNotifications)
+    #if canImport(UserNotifications)
+        /// Builds the `EVENT_TELEPORT_REMINDER` notification category with
+        /// **Teleport Now** and **Snooze 10 min** actions so callers can
+        /// register all app categories in a single atomic batch.
+        public func makeNotificationCategory(locale: Locale = .current) -> UNNotificationCategory {
             let teleportTitle = L10n.Shell.Calendar.teleportNow.localized(in: locale)
             let snoozeTitle = L10n.Shell.Calendar.snooze10Min.localized(in: locale)
 
@@ -135,12 +135,21 @@ public final class EventReminderNotificationCoordinator {
                 title: snoozeTitle,
                 options: []
             )
-            let category = UNNotificationCategory(
+            return UNNotificationCategory(
                 identifier: Self.categoryIdentifier,
                 actions: [teleportAction, snoozeAction],
                 intentIdentifiers: [],
                 options: [.customDismissAction]
             )
+        }
+    #endif
+
+    /// Registers the `EVENT_TELEPORT_REMINDER` notification category with
+    /// **Teleport Now** and **Snooze 10 min** actions without clobbering
+    /// existing Voice or Direct-Reply categories.
+    public func registerNotificationCategory(locale: Locale = .current) {
+        #if canImport(UserNotifications)
+            let category = makeNotificationCategory(locale: locale)
             let center = UNUserNotificationCenter.current()
             center.getNotificationCategories { existing in
                 var updated = existing
@@ -273,9 +282,8 @@ public final class EventReminderNotificationCoordinator {
                         self.onTeleportSlurl?(slurl)
                     }
                 case Self.actionSnooze10Min:
-                    if let reminderId,
-                       let snoozed = self.onSnoozeReminder?(reminderId, Self.snoozeMinutes) {
-                        _ = await self.scheduleNotification(for: snoozed)
+                    if let reminderId {
+                        await self.onSnoozeReminder?(reminderId, Self.snoozeMinutes)
                     }
                 default:
                     break

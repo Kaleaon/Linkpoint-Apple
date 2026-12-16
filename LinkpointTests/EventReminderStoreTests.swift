@@ -138,6 +138,13 @@ final class EventReminderStoreTests: XCTestCase {
         XCTAssertEqual(snoozed?.fireTimeUtcMs, expectedFireMs)
         XCTAssertEqual(scheduledCallbacks.count, 1)
         XCTAssertEqual(store.reminder(forId: "event_42")?.snoozeCount, 1)
+
+        // Snoozing with notify: false updates persistence without triggering
+        // a duplicate onReminderScheduled callback (used by notification response handler).
+        currentNow = currentNow.addingTimeInterval(600)
+        let silentSnoozed = store.snooze(id: "event_42", byMinutes: 10, notify: false)
+        XCTAssertEqual(silentSnoozed?.snoozeCount, 2)
+        XCTAssertEqual(scheduledCallbacks.count, 1)
     }
 
     // MARK: - Expiry Pruning & JSON Persistence Round-Trip
@@ -334,5 +341,11 @@ final class EventReminderStoreTests: XCTestCase {
         let fallbackDraft = payload.toCalendarEventDraft()
         XCTAssertTrue(fallbackDraft.canExport)
         XCTAssertNotNil(fallbackDraft.buildIcs(now: Date(timeIntervalSince1970: 1_765_550_000)))
+
+        // Custom non-preset reminderMinutes and nil are preserved without quantizing.
+        let customPayload = EventCalendarPayload.fromDirectoryEvent(event, reminderMinutes: 45)
+        XCTAssertEqual(customPayload.reminderMinutes, 45)
+        let nilReminderPayload = EventCalendarPayload.fromDirectoryEvent(event, reminderMinutes: nil)
+        XCTAssertNil(nilReminderPayload.reminderMinutes)
     }
 }

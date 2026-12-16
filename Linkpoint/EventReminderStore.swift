@@ -486,9 +486,12 @@ public final class EventReminderStore {
     }
 
     /// Inserts or replaces a reminder, prunes expired entries, persists to
-    /// `UserDefaults`, and triggers `onReminderScheduled`.
+    /// `UserDefaults`, and optionally triggers `onReminderScheduled`.
     @discardableResult
-    public func schedule(_ reminder: ScheduledEventReminder) -> ScheduledEventReminder {
+    public func schedule(
+        _ reminder: ScheduledEventReminder,
+        notify: Bool = true
+    ) -> ScheduledEventReminder {
         let now = clock()
         var next = reminders.filter { $0.id != reminder.id && !$0.isExpired(now: now) }
         next.append(reminder)
@@ -500,7 +503,9 @@ public final class EventReminderStore {
         }
         reminders = next
         persist()
-        onReminderScheduled?(reminder)
+        if notify {
+            onReminderScheduled?(reminder)
+        }
         return reminder
     }
 
@@ -515,12 +520,16 @@ public final class EventReminderStore {
     }
 
     /// Reschedules an existing reminder `byMinutes` from now (default 10 min),
-    /// persists, and triggers `onReminderScheduled`.
+    /// persists, and optionally triggers `onReminderScheduled`.
     @discardableResult
-    public func snooze(id: String, byMinutes: Int = 10) -> ScheduledEventReminder? {
+    public func snooze(
+        id: String,
+        byMinutes: Int = 10,
+        notify: Bool = true
+    ) -> ScheduledEventReminder? {
         guard let existing = reminder(forId: id) else { return nil }
         let updated = existing.snoozed(byMinutes: byMinutes, now: clock())
-        return schedule(updated)
+        return schedule(updated, notify: notify)
     }
 
     /// Removes all reminders whose `endDate <= now`, persists if any were removed,
