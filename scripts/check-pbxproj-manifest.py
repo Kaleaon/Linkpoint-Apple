@@ -51,6 +51,7 @@ def main() -> int:
     pbxproj_path = repo_root / "Linkpoint" / "Linkpoint.xcodeproj" / "project.pbxproj"
     linkpoint_dir = repo_root / "Linkpoint"
     tests_dir = repo_root / "LinkpointTests"
+    test_contracts_dir = repo_root / "LinkpointTestContracts"
 
     if not pbxproj_path.is_file():
         print(f"ERROR: project.pbxproj not found at {pbxproj_path}", file=sys.stderr)
@@ -86,6 +87,8 @@ def main() -> int:
 
     app_disk = scan_disk_swift(linkpoint_dir, exclude_parts={"Frameworks"})
     test_disk = scan_disk_swift(tests_dir)
+    if test_contracts_dir.is_dir():
+        test_disk |= scan_disk_swift(test_contracts_dir)
     all_disk = app_disk | test_disk
 
     app_group_ids = extract_block_ids(pbx, APP_GROUP_ID, "PBXGroup", "children")

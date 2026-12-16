@@ -491,8 +491,13 @@ struct LoginView: View {
             .linkpointScreenSurface()
         }
         .sheet(isPresented: $languageSheetOpen) {
-            LanguageSettingsView()
-                .linkpointScreenSurface()
+            LanguagePickerSheet(
+                selectedTag: renderingSettingsStore.activeLanguagePickerTag,
+                onSelect: { tag in
+                    renderingSettingsStore.applyAppLanguageSelection(tag: tag)
+                }
+            )
+            .linkpointScreenSurface()
         }
         .sheet(isPresented: $appearanceSheetOpen) {
             AppearanceView()
@@ -1360,22 +1365,39 @@ struct LoginView: View {
             .accessibilityIdentifier("login_linden_disclosure")
     }
 
+    private var loginLanguagePillPlan: AppLanguagePillPolicy.PillPlan {
+        AppLanguagePillPolicy.pillPlan(
+            selectedTag: renderingSettingsStore.activeLanguagePickerTag,
+            systemTag: LanguageResolverValue.systemLanguageCode()
+        )
+    }
+
     @ToolbarContentBuilder
     private var loginToolbarContent: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            Menu {
-                Button {
-                    languageSheetOpen = true
-                } label: {
-                    Label {
-                        Text(L10n.Shell.Language.title.key)
-                    } icon: {
-                        Image(systemName: "globe")
-                    }
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Button {
+                languageSheetOpen = true
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: loginLanguagePillPlan.symbolName)
+                    Text(verbatim: loginLanguagePillPlan.code)
+                        .linkpointFont(.caption)
+                        .fontWeight(.semibold)
                 }
-                .accessibilityHint(Text(LocalizedStringKey("login.open_settings")))
-                .accessibilityIdentifier("language-settings")
+                .padding(.horizontal, 10)
+                .frame(
+                    minWidth: CGFloat(loginLanguagePillPlan.minTouchTargetPt),
+                    minHeight: CGFloat(loginLanguagePillPlan.minTouchTargetPt)
+                )
+                .background(.ultraThinMaterial, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(working)
+            .accessibilityLabel(L10n.Shell.Language.pickerTitle.key)
+            .accessibilityValue(Text(verbatim: loginLanguagePillPlan.accessibilityValue))
+            .accessibilityIdentifier(loginLanguagePillPlan.accessibilityIdentifier)
 
+            Menu {
                 Button {
                     appearanceSheetOpen = true
                 } label: {

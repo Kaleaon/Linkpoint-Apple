@@ -96,9 +96,13 @@ final class LocalePackCatalogPolicyTests: XCTestCase {
     }
 
     func testBundledCoverageDeclaredHonestly() {
-        XCTAssertEqual(P.bundledLocalizations, ["en", "fr", "ja"])
-        XCTAssertEqual(P.bundledCanonicalTags, ["en", "fr", "ja"])
-        XCTAssertEqual(P.bundledBundleLocalizations, ["en", "fr", "ja"])
+        XCTAssertEqual(
+            P.bundledLocalizations,
+            Set(P.all.map(\.bundleLocalization))
+        )
+        XCTAssertEqual(P.bundledLocalizations.count, 11)
+        XCTAssertEqual(P.bundledCanonicalTags, P.canonicalTags)
+        XCTAssertEqual(P.bundledBundleLocalizations, P.all.map(\.bundleLocalization))
     }
 
     func testPolicySingleSourceOfTruthHelpers() {

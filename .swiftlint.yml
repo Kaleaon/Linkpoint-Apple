@@ -1,5 +1,6 @@
 included:
   - Linkpoint
+  - LinkpointTestContracts
   - LinkpointTests
   - Package.swift
 

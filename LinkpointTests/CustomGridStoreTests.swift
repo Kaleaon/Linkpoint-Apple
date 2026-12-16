@@ -290,4 +290,53 @@ final class CustomGridStoreTests: XCTestCase {
         )
         XCTAssertEqual(allowed, .allow)
     }
+
+    // MARK: - Grid-Scoped buyCurrencyUrl Metadata
+
+    func testCustomGridBuyCurrencyUrlPersistenceAndResolution() throws {
+        let defaults = makeTestDefaults()
+
+        // Built-in Agni maps to LindeX; OpenSim / Aditi never fall back to Second Life.
+        XCTAssertEqual(
+            CustomGridStore.buyCurrencyURL(forGridKey: "agni", in: defaults),
+            "https://secondlife.com/my/lindex/buy.php"
+        )
+        XCTAssertNil(CustomGridStore.buyCurrencyURL(forGridKey: "osgrid", in: defaults))
+        XCTAssertNil(CustomGridStore.buyCurrencyURL(forGridKey: "kitely", in: defaults))
+        XCTAssertNil(CustomGridStore.buyCurrencyURL(forGridKey: "aditi", in: defaults))
+
+        // Custom grid with explicit HTTPS buyCurrencyUrl persists and resolves.
+        let withPortal = CustomGridStore.upsert(
+            label: "Portal Grid",
+            loginUrl: "https://login.portalgrid.example/",
+            buyCurrencyUrl: "  https://portalgrid.example/buy-currency  ",
+            in: defaults
+        )!
+        XCTAssertEqual(withPortal.buyCurrencyUrl, "https://portalgrid.example/buy-currency")
+        XCTAssertEqual(
+            CustomGridStore.buyCurrencyURL(forGridKey: withPortal.key, in: defaults),
+            "https://portalgrid.example/buy-currency"
+        )
+
+        // Updating allowInsecureHTTP preserves buyCurrencyUrl.
+        let updated = CustomGridStore.setAllowInsecureHTTP(true, forKey: withPortal.key, in: defaults)
+        XCTAssertEqual(updated?.buyCurrencyUrl, "https://portalgrid.example/buy-currency")
+
+        // Custom grid without buyCurrencyUrl resolves to nil (never Second Life).
+        let withoutPortal = CustomGridStore.upsert(
+            label: "Free OpenSim",
+            loginUrl: "https://login.freegrid.example/",
+            in: defaults
+        )!
+        XCTAssertNil(withoutPortal.buyCurrencyUrl)
+        XCTAssertNil(CustomGridStore.buyCurrencyURL(forGridKey: withoutPortal.key, in: defaults))
+
+        // Legacy persisted JSON without buyCurrencyUrl decodes cleanly as nil.
+        let legacyJson = Data("""
+        [{"key":"custom:legacy-1","label":"Legacy Grid","loginUrl":"https://legacy.example/","allowInsecureHTTP":false}]
+        """.utf8)
+        let decoded = try JSONDecoder().decode([CustomGridRecord].self, from: legacyJson)
+        XCTAssertEqual(decoded.count, 1)
+        XCTAssertNil(decoded[0].buyCurrencyUrl)
+    }
 }

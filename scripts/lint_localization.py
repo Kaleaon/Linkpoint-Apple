@@ -11,15 +11,18 @@ Enforces:
 3. Every `L10n.<Path>` / `LocalizedStrings.<Path>` key reference in
    `Linkpoint/*.swift` resolves to a defined constant in `LocalizedStrings.swift`.
 4. Every key (100% of entries, dotted and non-dotted) in
-   `Linkpoint/Localizable.xcstrings` has non-empty translations for every
+   `Linkpoint/Localizable.xcstrings` has non-empty, translated entries for every
    graduated locale declared in `Linkpoint/LocalePackCatalogPolicy.swift`
    (`bundledLocalizations`), with matching `{placeholder}` variables,
+   matching positional format specifiers (`%1$@`, `%1$lld`, etc.),
    full CLDR plural quantity sets, and no unallowlisted English passthroughs
    outside `scripts/localization-passthrough-allowlist.json`.
-5. No catalog translation contains disallowed non-Apple platform terminology
+5. `Linkpoint/Info.plist` declares `CFBundleLocalizations` matching all
+   graduated bundle localizations.
+6. No catalog translation contains disallowed non-Apple platform terminology
    (`Android`, `Android Keystore`, `OpenGL ES`, `GLES`) outside the explicit
    3-key explanatory allowlist.
-6. No SwiftUI view file outside `scripts/localization-view-allowlist.json`
+7. No SwiftUI view file outside `scripts/localization-view-allowlist.json`
    contains hardcoded English UI literals, and the allowlist contains no
    stale entries.
 """
@@ -28,18 +31,24 @@ from __future__ import annotations
 
 import argparse
 import json
+import plistlib
 import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
 PLACEHOLDER_RE = re.compile(r"\{([a-zA-Z_][a-zA-Z0-9_]*)\}")
+POSITIONAL_SPEC_RE = re.compile(r"%(\d+\$)?(?:lld|ld|d|u|f|@)")
 POLICY_ENTRY_RE = re.compile(
-    r'entry\(\s*"([^"]+)"\s*,\s*"[^"]+"\s*,\s*"[^"]+"\s*,\s*"([^"]+)"\s*,\s*(?:true|false)\s*,\s*\[([^\]]+)\]',
+    r'entry\(\s*"([^"]+)"\s*,\s*"[^"]+"\s*,\s*"[^"]+"\s*,\s*"[^"]+"\s*,\s*"([^"]+)"\s*,\s*(?:true|false)\s*,\s*\[([^\]]+)\]',
     re.MULTILINE | re.DOTALL,
 )
-POLICY_BUNDLED_RE = re.compile(
+POLICY_BUNDLED_ARRAY_RE = re.compile(
     r"static\s+let\s+bundledLocalizations\s*:\s*Set<String>\s*=\s*\[([^\]]+)\]",
+    re.MULTILINE | re.DOTALL,
+)
+POLICY_BUNDLED_ALL_RE = re.compile(
+    r"static\s+let\s+bundledLocalizations\s*:\s*Set<String>\s*=\s*Set\(\s*all\.map\(\s*\\\.bundleLocalization\s*\)\s*\)",
     re.MULTILINE | re.DOTALL,
 )
 QUOTED_STR_RE = re.compile(r'"([^"]+)"')
@@ -67,10 +76,12 @@ def load_locale_pack_policy(policy_path: Path) -> tuple[list[LocalePackSpec], se
                 plural_quantities=plurals,
             )
         )
-    bundled_match = POLICY_BUNDLED_RE.search(source)
     bundled: set[str] = set()
+    bundled_match = POLICY_BUNDLED_ARRAY_RE.search(source)
     if bundled_match:
         bundled = set(QUOTED_STR_RE.findall(bundled_match.group(1)))
+    elif POLICY_BUNDLED_ALL_RE.search(source):
+        bundled = {spec.bundle_localization for spec in entries}
     return entries, bundled
 
 
@@ -359,16 +370,15 @@ def lint(repo_root: Path) -> list[str]:
 
     # 2. Check translation parity across all graduated locales from
     #    LocalePackCatalogPolicy.swift for 100% of catalog keys:
-    #    - full key parity & non-empty values
+    #    - full key parity, state == "translated", & non-empty values
     #    - full CLDR plural quantity parity
-    #    - {placeholder} parity & no %@
+    #    - {placeholder} & positional format-specifier parity & no %@
     #    - audited English-passthrough check
     #    - platform terminology hygiene
     used_global_passthroughs: set[str] = set()
     used_per_locale_passthroughs: dict[str, set[str]] = {
         spec.canonical_tag: set() for spec in graduated_specs if spec.canonical_tag != "en"
     }
-
     keys_to_check = sorted(strings_table.keys())
     for key in keys_to_check:
         entry = strings_table.get(key)
@@ -400,18 +410,27 @@ def lint(repo_root: Path) -> list[str]:
         en_has_lld = any("%lld" in v for v in en_plural_values)
 
         placeholders_by_locale: dict[str, set[str]] = {}
+        specifiers_by_locale: dict[str, list[str]] = {}
+        simple_value_by_locale: dict[str, str] = {}
         for spec in graduated_specs:
             loc = spec.bundle_localization
             loc_entry = localizations.get(loc)
             values: list[str] = []
             if isinstance(loc_entry, dict):
-                unit_val = loc_entry.get("stringUnit", {}).get("value")
-                if isinstance(unit_val, str):
+                unit = loc_entry.get("stringUnit")
+                if isinstance(unit, dict) and isinstance(unit.get("value"), str):
                     if en_is_plural:
                         errors.append(
                             f"Localizable.xcstrings: plural key '{key}' ({loc}) must use variations.plural, not stringUnit"
                         )
+                    if unit.get("state") != "translated":
+                        errors.append(
+                            f"Localizable.xcstrings: key '{key}' ({loc}) must have state 'translated', "
+                            f"got {unit.get('state')!r}"
+                        )
+                    unit_val = unit["value"]
                     values.append(unit_val)
+                    simple_value_by_locale[loc] = unit_val
                 else:
                     plural_map = loc_entry.get("variations", {}).get("plural")
                     if isinstance(plural_map, dict):
@@ -427,7 +446,13 @@ def lint(repo_root: Path) -> list[str]:
                             )
                         for q_name, variant_obj in sorted(plural_map.items()):
                             if isinstance(variant_obj, dict):
-                                v = variant_obj.get("stringUnit", {}).get("value")
+                                v_unit = variant_obj.get("stringUnit", {})
+                                if v_unit.get("state") != "translated":
+                                    errors.append(
+                                        f"Localizable.xcstrings: plural key '{key}' ({loc}.{q_name}) "
+                                        f"must have state 'translated', got {v_unit.get('state')!r}"
+                                    )
+                                v = v_unit.get("value")
                                 if isinstance(v, str):
                                     values.append(v)
                                     if en_has_lld and "%lld" not in v:
@@ -441,6 +466,7 @@ def lint(repo_root: Path) -> list[str]:
                 continue
 
             loc_placeholders: set[str] = set()
+            loc_specifiers: list[str] = []
             for value in values:
                 loc_placeholders.update(PLACEHOLDER_RE.findall(value))
                 if "%@" in value:
@@ -454,6 +480,11 @@ def lint(repo_root: Path) -> list[str]:
                             f"Localizable.xcstrings: key '{key}' ({loc}) contains disallowed "
                             f"platform terminology '{term_match.group(0)}'"
                         )
+            if loc in simple_value_by_locale:
+                loc_specifiers = sorted(
+                    m.group(0) for m in POSITIONAL_SPEC_RE.finditer(simple_value_by_locale[loc])
+                )
+                specifiers_by_locale[loc] = loc_specifiers
             placeholders_by_locale[loc] = loc_placeholders
 
             # Anti-English-passthrough check for non-English graduated locales.
@@ -489,6 +520,18 @@ def lint(repo_root: Path) -> list[str]:
                         f"expected {sorted(en_ph)}, got {sorted(placeholders_by_locale[loc])}"
                     )
 
+        if "en" in specifiers_by_locale:
+            en_specs = specifiers_by_locale["en"]
+            for spec in graduated_specs:
+                loc = spec.bundle_localization
+                if loc == "en" or loc not in specifiers_by_locale:
+                    continue
+                if specifiers_by_locale[loc] != en_specs:
+                    errors.append(
+                        f"Localizable.xcstrings: key '{key}' format specifier mismatch for '{loc}': "
+                        f"expected {en_specs}, got {specifiers_by_locale[loc]}"
+                    )
+
     # Check for stale English-passthrough allowlist entries on graduated locales.
     for key in sorted(global_passthrough_allowlist):
         if key not in strings_table:
@@ -506,6 +549,24 @@ def lint(repo_root: Path) -> list[str]:
                 f"{passthrough_allowlist_path.relative_to(repo_root)}: stale perLocale.{spec.canonical_tag} "
                 f"entry '{key}' (not an English passthrough in '{spec.bundle_localization}')"
             )
+
+    # 2b. Verify Linkpoint/Info.plist declares CFBundleLocalizations matching graduated locales.
+    expected_bundle_locs = [spec.bundle_localization for spec in graduated_specs]
+    info_plist_path = linkpoint_dir / "Info.plist"
+    if not info_plist_path.is_file():
+        errors.append(f"Missing Info.plist: {info_plist_path}")
+    else:
+        try:
+            with info_plist_path.open("rb") as fh:
+                plist_doc = plistlib.load(fh)
+            bundle_locs = plist_doc.get("CFBundleLocalizations")
+            if not isinstance(bundle_locs, list) or set(bundle_locs) != set(expected_bundle_locs):
+                errors.append(
+                    f"Linkpoint/Info.plist: CFBundleLocalizations must contain all graduated locales "
+                    f"{expected_bundle_locs}, got {bundle_locs!r}"
+                )
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"Failed to parse {info_plist_path}: {exc}")
 
     # 3. Scan all Swift files in Linkpoint/ for bare String(localized:) and unknown L10n references.
     swift_files = sorted(linkpoint_dir.glob("*.swift"))

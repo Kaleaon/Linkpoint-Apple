@@ -161,12 +161,20 @@ enum ImageIOTextureDecoder {
 final class ViewerAssetTextureFetchSource: TextureFetchSource {
     typealias DataLoader = (URL) async throws -> (Data, Int)
 
-    let maxDimension: Int
+    private let baseMaxDimension: Int
+    private var dynamicMaxDimension: Int?
     private let capabilityUrlProvider: () -> String?
     private let isAssetFetchAllowed: () -> Bool
     private let policyProvider: () -> EndpointSecurityPolicy
+    private let onBytesTransferred: ((Int64) -> Void)?
     private let sessionHolder: EndpointPolicySessionHolder?
     private let dataLoader: DataLoader
+
+    var maxDimension: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return dynamicMaxDimension ?? baseMaxDimension
+    }
 
     private let lock = NSLock()
     private var fullCache: [UUID: PooledTextureData] = [:]
@@ -198,12 +206,14 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
         capabilityUrlProvider: @escaping () -> String?,
         isAssetFetchAllowed: @escaping () -> Bool = { true },
         policyProvider: @escaping () -> EndpointSecurityPolicy = { .publicOnly },
+        onBytesTransferred: ((Int64) -> Void)? = nil,
         dataLoader: DataLoader? = nil
     ) {
-        self.maxDimension = max(maxDimension, 64)
+        self.baseMaxDimension = max(maxDimension, 64)
         self.capabilityUrlProvider = capabilityUrlProvider
         self.isAssetFetchAllowed = isAssetFetchAllowed
         self.policyProvider = policyProvider
+        self.onBytesTransferred = onBytesTransferred
         if let dataLoader {
             self.sessionHolder = nil
             self.dataLoader = dataLoader
@@ -224,6 +234,13 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
                 return (data, status)
             }
         }
+    }
+
+    /// Updates the dynamic decode dimension ceiling (e.g., from Data Saver caps).
+    func setMaxDimension(_ dimension: Int) {
+        lock.lock()
+        dynamicMaxDimension = max(dimension, 64)
+        lock.unlock()
     }
 
     /// Updates the active grid `EndpointSecurityPolicy` on the foreground session.
@@ -347,7 +364,8 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
         maxDimension requestedMax: Int? = nil,
         isPreviewMip: Bool = false
     ) async -> Result<DecodedTextureImage, ViewerAssetTextureError> {
-        let effectiveMax = min(max(requestedMax ?? maxDimension, 32), maxDimension)
+        let currentMax = maxDimension
+        let effectiveMax = min(max(requestedMax ?? currentMax, 32), currentMax)
 
         if !isPreviewMip {
             lock.lock()
@@ -378,6 +396,10 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
             (data, status) = try await dataLoader(url)
         } catch {
             return .failure(.networkFailure(error.localizedDescription))
+        }
+
+        if !data.isEmpty {
+            onBytesTransferred?(Int64(data.count))
         }
 
         guard (200 ... 299).contains(status) else {
