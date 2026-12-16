@@ -168,15 +168,15 @@ final class AccessibleHeadingAuditTests: XCTestCase {
     func testAccessibleControlsExportsHeadingAndLandmarkPrimitives() throws {
         let content = try readLinkpointFile("AccessibleControls.swift")
 
-        guard let guardRange = content.range(of: "#if canImport(SwiftUI) && canImport(UIKit)") else {
-            XCTFail("AccessibleControls.swift must guard SwiftUI+UIKit primitives")
+        guard let guardRange = content.range(of: "#if canImport(SwiftUI)") else {
+            XCTFail("AccessibleControls.swift must guard SwiftUI primitives")
             return
         }
         let guardedSection = String(content[guardRange.lowerBound...])
 
         XCTAssertTrue(
             guardedSection.contains("func linkpointHeading(_ level: AccessibilityHeadingLevel = .h2)"),
-            "AccessibleControls.swift must export .linkpointHeading(_:) inside #if canImport(SwiftUI) && canImport(UIKit)"
+            "AccessibleControls.swift must export .linkpointHeading(_:) inside #if canImport(SwiftUI)"
         )
         XCTAssertTrue(
             guardedSection.contains(".accessibilityAddTraits(.isHeader)"),
@@ -188,11 +188,11 @@ final class AccessibleHeadingAuditTests: XCTestCase {
         )
         XCTAssertTrue(
             guardedSection.contains("struct AccessibleSectionHeader: View"),
-            "AccessibleControls.swift must export AccessibleSectionHeader inside #if canImport(SwiftUI) && canImport(UIKit)"
+            "AccessibleControls.swift must export AccessibleSectionHeader inside #if canImport(SwiftUI)"
         )
         XCTAssertTrue(
             guardedSection.contains("func linkpointLandmarkRegion("),
-            "AccessibleControls.swift must export .linkpointLandmarkRegion(_:sortPriority:) inside #if canImport(SwiftUI) && canImport(UIKit)"
+            "AccessibleControls.swift must export .linkpointLandmarkRegion(_:sortPriority:) inside #if canImport(SwiftUI)"
         )
         XCTAssertTrue(
             guardedSection.contains(".accessibilityElement(children: .contain)"),

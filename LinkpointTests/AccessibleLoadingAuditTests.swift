@@ -333,34 +333,34 @@ final class AccessibleLoadingAuditTests: XCTestCase {
 
     // MARK: - Shared primitive export & adoption tests
 
-    func testAccessibleControlsExportsLoadingPrimitivesInsideUIKitGuard() throws {
+    func testAccessibleControlsExportsLoadingPrimitivesInsideSwiftUIGuard() throws {
         let content = try readLinkpointFile("AccessibleControls.swift")
 
-        guard let guardRange = content.range(of: "#if canImport(SwiftUI) && canImport(UIKit)") else {
-            XCTFail("AccessibleControls.swift must guard SwiftUI+UIKit loading primitives")
+        guard let guardRange = content.range(of: "#if canImport(SwiftUI)") else {
+            XCTFail("AccessibleControls.swift must guard SwiftUI loading primitives")
             return
         }
         let guardedSection = String(content[guardRange.lowerBound...])
 
         XCTAssertTrue(
             guardedSection.contains("struct AccessibleLoadingRow: View"),
-            "AccessibleControls.swift must export AccessibleLoadingRow inside #if canImport(SwiftUI) && canImport(UIKit)"
+            "AccessibleControls.swift must export AccessibleLoadingRow inside #if canImport(SwiftUI)"
         )
         XCTAssertTrue(
             guardedSection.contains("struct AccessibleLoadingStateView: View"),
-            "AccessibleControls.swift must export AccessibleLoadingStateView inside #if canImport(SwiftUI) && canImport(UIKit)"
+            "AccessibleControls.swift must export AccessibleLoadingStateView inside #if canImport(SwiftUI)"
         )
         XCTAssertTrue(
             guardedSection.contains("struct AccessibleDeterminateProgressView: View"),
-            "AccessibleControls.swift must export AccessibleDeterminateProgressView inside #if canImport(SwiftUI) && canImport(UIKit)"
+            "AccessibleControls.swift must export AccessibleDeterminateProgressView inside #if canImport(SwiftUI)"
         )
         XCTAssertTrue(
             guardedSection.contains("func linkpointLoadingStatus("),
-            "AccessibleControls.swift must export .linkpointLoadingStatus(_:) inside #if canImport(SwiftUI) && canImport(UIKit)"
+            "AccessibleControls.swift must export .linkpointLoadingStatus(_:) inside #if canImport(SwiftUI)"
         )
         XCTAssertTrue(
             guardedSection.contains("func linkpointPoliteStatus("),
-            "AccessibleControls.swift must export .linkpointPoliteStatus(_:) inside #if canImport(SwiftUI) && canImport(UIKit)"
+            "AccessibleControls.swift must export .linkpointPoliteStatus(_:) inside #if canImport(SwiftUI)"
         )
     }
 

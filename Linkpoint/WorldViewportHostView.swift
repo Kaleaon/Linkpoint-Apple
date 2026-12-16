@@ -851,12 +851,7 @@ struct WorldViewportHostView: View {
                         WorldEssentialsCockpit(
                             state: $controller.cockpit,
                             onOpenVoiceControls: onOpenVoiceControls,
-                            onStandUp: {
-                                commerceInventoryStore.standUp()
-                                (controller.engine as? BaseWorldRenderEngine)?.clearSitCameraForSceneReconnect()
-                                renderingSettingsStore.movementLocomotion.isSeated = false
-                                controller.cockpit.isSeated = false
-                            }
+                            onStandUp: standUp
                         )
                     } else {
                         Spacer(minLength: 0)
@@ -1044,6 +1039,41 @@ struct WorldViewportHostView: View {
                 }
             }
 
+            // Bottom-center seated Stand band (G-528-1, mirror
+            // cycle 664): the solved standButtonBounds place a
+            // 128x48 pt Stand button above both bottom clusters
+            // (compact) or at the bottom clearance (wide), in
+            // addition to the cockpit Stand pill. Same stand-up
+            // action as the pill; hidden in Zen like the other
+            // bottom controls. Degenerate geometry falls back
+            // to the solver's own 128 pt width at the effective
+            // bottom clearance, never a guessed position.
+            if !controller.cockpit.zenMode, controller.cockpit.isSeated {
+                GeometryReader { proxy in
+                    let slot = standSlot(proxy: proxy)
+                    VStack {
+                        Spacer(minLength: 0)
+                        HStack {
+                            Spacer(minLength: 0)
+                            Button {
+                                standUp()
+                            } label: {
+                                Label("Stand", systemImage: "chair")
+                                    .linkpointFont(.body, weight: .semibold)
+                                    .frame(width: slot.width, height: 48)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityLabel("Stand up")
+                            .accessibilityIdentifier("world_stand_up_bottom_button")
+                            Spacer(minLength: 0)
+                        }
+                        .offset(x: slot.centerOffset)
+                        .padding(.bottom, slot.bottomPadding)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+
             // Bottom-center local chat bar (hidden in Zen or snapshot capture).
             // G-528-1 (mirror cycle 662): width caps at the solved
             // bottom-slot chatBarBounds (680 pt cap, safe-area
@@ -1071,6 +1101,62 @@ struct WorldViewportHostView: View {
                 }
             }
         }
+    }
+
+    /// Stand up from a seated pose: the one action behind
+    /// both the cockpit Stand pill and the bottom-center
+    /// Stand band (mirror cycle 664).
+    private func standUp() {
+        commerceInventoryStore.standUp()
+        (controller.engine as? BaseWorldRenderEngine)?.clearSitCameraForSceneReconnect()
+        renderingSettingsStore.movementLocomotion.isSeated = false
+        controller.cockpit.isSeated = false
+    }
+
+    /// Solved bottom-slot Stand band (G-528-1, mirror
+    /// cycle 664): `HudMeasuredSlotLayout.solveBottomSlots`
+    /// standButtonBounds width / centre and
+    /// standButtonBottomPadding for this viewport and its
+    /// safe areas, with live pad-style / flying / worn-HUD /
+    /// chat inputs, in the same proxy coordinates the
+    /// cycle 662/663 consumers solve in. The bottom padding
+    /// drops the bottom safe-area inset the solver already
+    /// counted, so the band sits the solved distance from
+    /// the full-viewport bottom, above the home indicator.
+    /// Falls back to the solver's
+    /// 128 pt width at the effective bottom clearance when
+    /// the solver returns no usable bounds.
+    private func standSlot(proxy: GeometryProxy)
+        -> (width: CGFloat, centerOffset: CGFloat, bottomPadding: CGFloat) {
+        let fallback = (width: CGFloat(128), centerOffset: CGFloat(0),
+                        bottomPadding: effectiveBottomClearance)
+        let width = Double(proxy.size.width)
+        guard width.isFinite, width > 0 else { return fallback }
+        let slots = HudMeasuredSlotLayout.solveBottomSlots(
+            viewportWidth: width,
+            viewportHeight: Double(proxy.size.height),
+            safeAreaBottom: Double(proxy.safeAreaInsets.bottom),
+            safeAreaLeading: Double(proxy.safeAreaInsets.leading),
+            safeAreaTrailing: Double(proxy.safeAreaInsets.trailing),
+            useDpad: renderingSettingsStore.movementControlStyle == .dpad,
+            isSeated: true,
+            isFlying: renderingSettingsStore.quickPrefsIsFlying,
+            hasWornHud: !controller.bottomEnd.wornHuds.isEmpty,
+            chatBarVisible: isChatBarVisible
+        )
+        guard let bounds = slots.standButtonBounds,
+              bounds.width.isFinite, bounds.width > 0,
+              slots.standButtonBottomPadding.isFinite else {
+            return fallback
+        }
+        let centerOffset = bounds.left + bounds.width / 2 - width / 2
+        let bottomPadding = max(
+            slots.standButtonBottomPadding
+                - Double(proxy.safeAreaInsets.bottom),
+            8
+        )
+        return (CGFloat(bounds.width), CGFloat(centerOffset),
+                CGFloat(bottomPadding))
     }
 
     /// Solved bottom-slot chat-bar width (G-528-1, mirror
