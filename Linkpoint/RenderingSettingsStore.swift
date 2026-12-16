@@ -87,6 +87,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     @ObservationIgnored let adaptiveFrameGovernor = AdaptiveFrameGovernor()
     private(set) var adaptiveBudgetSnapshot: AdaptiveBudgetSnapshot?
+    private(set) var resolvedEffectsBudget: ResolvedEffectsBudget?
+    private(set) var rlvaRunSitRestrictions = RlvaRunSitLockPolicy.Restrictions()
+    private(set) var rlvaRunSitNotice: String?
     private(set) var renderStatsHudState = RenderStatsHudState()
     private(set) var lastRenderStatsEffects: [RenderStatsHudEffect] = []
     @ObservationIgnored let xrSessionController = XrSessionController(probe: NoRuntimeXrProbe())
@@ -1425,8 +1428,44 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     }
 
     func setQuickPrefsAlwaysRun(_ enabled: Bool) {
-        quickPrefsAlwaysRun = enabled
-        onSetCoreAlwaysRun?(enabled)
+        switch RlvaRunSitLockPolicy.setAlwaysRunDecision(
+            enabled: enabled,
+            restrictions: rlvaRunSitRestrictions
+        ) {
+        case .allow:
+            rlvaRunSitNotice = nil
+            quickPrefsAlwaysRun = enabled
+            onSetCoreAlwaysRun?(enabled)
+        case .rejectLocked(let notice):
+            rlvaRunSitNotice = notice
+            quickPrefsAlwaysRun = false
+        }
+    }
+
+    @discardableResult
+    func applyRlvaRunSitRestrictions(
+        _ restrictions: RlvaRunSitLockPolicy.Restrictions,
+        connected: Bool,
+        sceneActive: Bool
+    ) -> RlvaRunSitLockPolicy.RestrictionTransition {
+        rlvaRunSitRestrictions = restrictions
+        let currentState = RlvaRunSitLockPolicy.RunState(
+            alwaysRunPreference: quickPrefsAlwaysRun,
+            transientRunActive: false,
+            fastControls: [],
+            isRunning: quickPrefsAlwaysRun
+        )
+        let transition = RlvaRunSitLockPolicy.applyRestrictions(
+            restrictions,
+            to: currentState,
+            connected: connected,
+            sceneActive: sceneActive
+        )
+        quickPrefsAlwaysRun = transition.state.alwaysRunPreference
+        if let sync = transition.setAlwaysRunToSync, !transition.deferredUntilSceneActive {
+            onSetCoreAlwaysRun?(sync)
+        }
+        return transition
     }
 
     func setQuickPrefsHoverHeight(_ height: Float, syncImmediately: Bool) {
@@ -1905,6 +1944,26 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             batterySaverEnabled: batterySaverEnabled
         )
         adaptiveBudgetSnapshot = snapshot
+        let thermalTier: ThermalHeadroomTier
+        switch ProcessInfo.processInfo.thermalState {
+        case .nominal:
+            thermalTier = .normal
+        case .fair:
+            thermalTier = .preThrottle
+        case .serious, .critical:
+            thermalTier = .throttled
+        @unknown default:
+            thermalTier = .normal
+        }
+        resolvedEffectsBudget = EffectsBudgetPolicy.resolve(
+            preset: .mid,
+            deviceTier: .standard,
+            drawDistanceMeters: 128,
+            governor: EffectsGovernorBudget(snapshot: snapshot),
+            lowPowerModeEnabled: batterySaverEnabled || ProcessInfo.processInfo.isLowPowerModeEnabled,
+            thermalTier: thermalTier,
+            isForeground: true
+        )
         return snapshot
     }
 

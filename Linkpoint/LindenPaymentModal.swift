@@ -735,6 +735,23 @@ enum LindenPaymentModalDefaults {
         step == .confirm && validationIsValid(validation)
     }
 
+    /// Resolve a validated inline Buy L$ shortfall offer for the payment
+    /// modal when the active grid provides a valid HTTPS buy-currency URL
+    /// (cycle 587).
+    static func shortfallBuyLindenOffer(
+        step: PaymentModalStep,
+        validation: PaymentValidationResult?,
+        rejectedReason: PaymentValidationResult? = nil,
+        rawBuyCurrencyURL: String?
+    ) -> BuyLindenOffer? {
+        BuyLindenShortfallPolicy.paymentOffer(
+            step: step,
+            validation: validation,
+            rejectedReason: rejectedReason,
+            rawBuyCurrencyURL: rawBuyCurrencyURL
+        )
+    }
+
     private static func validationIsValid(_ validation: PaymentValidationResult) -> Bool {
         if case .valid = validation { return true }
         return false

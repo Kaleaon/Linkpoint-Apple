@@ -408,6 +408,10 @@ final class SessionLifecycleStore {
     private(set) var isAutoReconnecting: Bool = false
     private(set) var reconnectingStatusText: String = BackgroundSessionPolicy.statusReconnecting
     private(set) var reconnectingAttempt: Int = 0
+    @ObservationIgnored private var kickGate = DisconnectOrderingPolicy.KickGate()
+    @ObservationIgnored let boundedKnownNamesCache = BoundedLruMap<UUID, String>(maxEntries: SessionCacheCaps.knownNames)
+    @ObservationIgnored let boundedGroupNamesCache = BoundedLruMap<UUID, String>(maxEntries: SessionCacheCaps.groupNames)
+    @ObservationIgnored private(set) var inMemoryLoginDraft: LoginFormDraft?
     /// c648: latest base recoveryState snapshot (nil until the
     /// base feed first emits; stays nil on XCFrameworks that
     /// predate linkpoint-base PR #33 — no fabricated state).
@@ -871,6 +875,96 @@ final class SessionLifecycleStore {
         }
     }
 
+    @discardableResult
+    func beginConnectionGeneration() -> Int {
+        kickGate.beginConnection()
+    }
+
+    var mayAutoReconnectAfterDisconnect: Bool {
+        kickGate.mayAutoReconnect()
+    }
+
+    @discardableResult
+    func handleSimulatorKick(reason: String, generation: Int) -> DisconnectOrderingPolicy.KickDecision? {
+        guard let decision = kickGate.handleKick(generation: generation) else { return nil }
+        let sequence = DisconnectOrderingPolicy.kickEventSequence(reason: reason)
+        for event in sequence {
+            if case .kickNotice(let resolvedReason, _) = event {
+                sessionDisconnectNotice = resolvedReason
+            }
+        }
+        if decision.cancelAutoReconnect {
+            applyReloginState(
+                active: false,
+                statusText: DisconnectOrderingPolicy.defaultStatusText,
+                attempt: 0
+            )
+        }
+        return decision
+    }
+
+    func resetBoundedSessionCaches(clearKnownNames: Bool) {
+        let plan = BoundedSessionCachesPolicy.resetPlan(clearKnownNames: clearKnownNames)
+        if plan.clearKnownNames {
+            boundedKnownNamesCache.clear()
+        }
+        if plan.clearGroupNames {
+            boundedGroupNamesCache.clear()
+        }
+    }
+
+    func syncLoginFormDraft(
+        gridKey: String,
+        avatarName: String,
+        password: String,
+        passwordVisible: Bool,
+        passwordEditedManually: Bool,
+        now: TimeInterval = Date().timeIntervalSince1970
+    ) {
+        let accountKey = LoginDraftAccountKey(gridKey: gridKey, avatarName: avatarName)
+        inMemoryLoginDraft = LoginDraftRestorePolicy.syncedDraft(
+            accountKey: accountKey,
+            password: password,
+            passwordVisible: passwordVisible,
+            passwordEditedManually: passwordEditedManually,
+            unlockedAccountKey: nil,
+            now: now
+        )
+    }
+
+    func loginFormRestorePlan(
+        gridKey: String,
+        avatarName: String,
+        hasSavedPassword: Bool,
+        biometricGateEnabled: Bool,
+        now: TimeInterval = Date().timeIntervalSince1970
+    ) -> LoginDraftRestorePolicy.RestorePlan? {
+        let accountKey = LoginDraftAccountKey(gridKey: gridKey, avatarName: avatarName)
+        return LoginDraftRestorePolicy.restorePlan(
+            draft: inMemoryLoginDraft,
+            accountKey: accountKey,
+            hasSavedPassword: hasSavedPassword,
+            biometricGateEnabled: biometricGateEnabled,
+            now: now
+        )
+    }
+
+    func clearLoginFormDraft(on event: LoginDraftRestorePolicy.ClearEvent) {
+        if LoginDraftRestorePolicy.shouldClear(on: event) {
+            inMemoryLoginDraft = nil
+        }
+    }
+
+    func loginLanguageButtonPlan(
+        selectedTag: String,
+        systemTag: String
+    ) -> LoginDraftRestorePolicy.LanguageButtonPlan {
+        LoginDraftRestorePolicy.languageButtonPlan(
+            selectedTag: selectedTag,
+            systemTag: systemTag
+        )
+    }
+
     // MARK: - SLurl Deep Links
 
     @discardableResult
@@ -905,6 +999,9 @@ final class SessionLifecycleStore {
     func scenePhaseChanged(_ phase: ScenePhase) {
         isSceneForegroundActive = (phase == .active)
         isAppActive = (phase == .active)
+        if phase == .background {
+            clearLoginFormDraft(on: .sceneBackgrounded)
+        }
         onScenePhaseChanged?(phase)
         if phase == .active {
             onSceneBecameActive?()

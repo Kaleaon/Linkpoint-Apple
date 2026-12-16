@@ -1,17 +1,12 @@
 {
   "description": "Strict ratchet allowlist of unwired Linkpoint/**/*Policy.swift files. Remove entries as they gain live callers; never add new unwired policies.",
+  "max_unwired_policies": 67,
   "unwired_policies": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "disposition": "deferred-base-export",
       "kind": "zero-caller",
       "reason": "linkpoint-base U-67 live coarse agent position stream"
-    },
-    "Linkpoint/AppLanguagePillPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "login pill + picker sheet + Settings panel SwiftUI consume app-language policy; environment locale/layout-direction injection, UserDefaults persistence, localisation keys, CFBundleLocalizations (cycle 568)"
     },
     "Linkpoint/AppearanceBakeCasPolicy.swift": {
       "owner_wave": "wave-3-inventory-appearance",
@@ -37,12 +32,6 @@
       "kind": "zero-caller",
       "reason": "AVAudioSourceNode render wiring plus bundled/base Ogg Vorbis decoder and PCM cache (cycle 559)"
     },
-    "Linkpoint/BoundedSessionCachesPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "iOS session maps + animation fetcher + texture coordinator consume bounded LRU caps, region reset and hint-prune plans (cycle 585)"
-    },
     "Linkpoint/BuildManifestIntegrityPolicy.swift": {
       "owner_wave": "wave-3-security-release",
       "disposition": "deferred-ui-wiring",
@@ -54,18 +43,6 @@
       "disposition": "deferred-base-export",
       "kind": "zero-caller",
       "reason": "linkpoint-base U-67 parcel covenant fetch and Buy Land flow"
-    },
-    "Linkpoint/BuyLindenShortfallPolicy.swift": {
-      "owner_wave": "wave-3-commerce-land",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "grid model buyCurrencyUrl + object-buy and payment sheets render inline Buy L$ shortfall offer and openURL/scenePhase return (cycle 587)"
-    },
-    "Linkpoint/CanonicalCatalogOrderPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "disposition": "test-only-contract",
-      "kind": "zero-caller",
-      "reason": "Catalog tooling and XCTest enforce canonical UTF-8 key order with duplicate/empty rejection for Localizable.xcstrings through this policy (cycle 599)"
     },
     "Linkpoint/CheckedChipFlowErrorPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
@@ -79,24 +56,6 @@
       "kind": "zero-caller",
       "reason": "linkpoint-base seed capability handover lifecycle hook"
     },
-    "Linkpoint/DesignTokenContractPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "disposition": "test-only-contract",
-      "kind": "zero-caller",
-      "reason": "Design token contract verification suite (test-only contract)"
-    },
-    "Linkpoint/DisconnectOrderingPolicy.swift": {
-      "owner_wave": "wave-3-networking",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "SessionBridge disconnect ordering and reconnect cancellation hook"
-    },
-    "Linkpoint/DnsRebindingPinPolicy.swift": {
-      "owner_wave": "wave-3-security-release",
-      "disposition": "deferred-base-export",
-      "kind": "zero-caller",
-      "reason": "linkpoint-base raw TCP/TLS socket DNS-pinning transport"
-    },
     "Linkpoint/DockedViewportPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "disposition": "deferred-ui-wiring",
@@ -108,12 +67,6 @@
       "disposition": "deferred-ui-wiring",
       "kind": "zero-caller",
       "reason": "base ViewerAsset settings fetch + LLSD parse dispatch, My Environments sheet and inventory settings actions consume EEP settings policy (cycle 564)"
-    },
-    "Linkpoint/EffectsBudgetPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "disposition": "deferred-renderer-pass",
-      "kind": "zero-caller",
-      "reason": "World renderer wiring resolves one per-frame light/particle/weather budget from preset, tier, governor, Low Power, thermal and scenePhase through this policy (cycle 598)"
     },
     "Linkpoint/EventQueueBackoffWatchdogPolicy.swift": {
       "owner_wave": "wave-3-networking",
@@ -138,12 +91,6 @@
       "disposition": "deferred-renderer-pass",
       "kind": "zero-caller",
       "reason": "Filament Metal flexiprim frame-loop consumer wiring (cycle 665 policy; consumer queued)"
-    },
-    "Linkpoint/GlobalCacheQuotaPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "iOS cache manager + streaming/downloads reclaimers consume global multi-grid quota tiered purge plans (cycle 584)"
     },
     "Linkpoint/GltfPbrShadowPolicy.swift": {
       "owner_wave": "wave-3-rendering",
@@ -205,12 +152,6 @@
       "kind": "zero-caller",
       "reason": "Filament Metal lit transparent blend PBR material pipeline"
     },
-    "Linkpoint/LitShaderContractPolicy.swift": {
-      "owner_wave": "wave-3-rendering",
-      "disposition": "test-only-contract",
-      "kind": "zero-caller",
-      "reason": "On-device visual verification of the lit shader contract; test-only contract guard (cycle 554)"
-    },
     "Linkpoint/LiveRegionsPanelFocusPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "disposition": "deferred-ui-wiring",
@@ -240,12 +181,6 @@
       "disposition": "deferred-ui-wiring",
       "kind": "zero-caller",
       "reason": "AppleLanguages/UserDefaults persistence, environment locale/layout-direction injection, notification-category/WidgetKit/Live Activity/App Shortcuts refresh, string catalog values (cycle 572)"
-    },
-    "Linkpoint/LoginDraftRestorePolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "session host holds in-memory login draft + LoginView seed/sync/clear, restored start destination, language pill accessibility label (cycle 619)"
     },
     "Linkpoint/MapReplyArbitrationPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -283,12 +218,6 @@
       "kind": "zero-caller",
       "reason": "Session connect resets presence to Online, shell surfaces pending-reapply banner (44pt) and reapplies saved Away/Busy explicitly, offline-IM routing suppresses auto-reply/auto-decline for historical origin (cycle 601)"
     },
-    "Linkpoint/OfflinePresenceOrderingPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "Session connect resets presence to Online, shell surfaces pending-reapply banner (44pt) and reapplies saved Away/Busy explicitly, offline-IM routing suppresses auto-reply/auto-decline for historical origin (cycle 601)"
-    },
     "Linkpoint/ParentFramePolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "disposition": "deferred-ui-wiring",
@@ -307,12 +236,6 @@
       "kind": "zero-caller",
       "reason": "iOS AVPictureInPictureController world viewport integration"
     },
-    "Linkpoint/PlanetRenderBudgetPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "disposition": "deferred-renderer-pass",
-      "kind": "zero-caller",
-      "reason": "Planet renderer wiring applies device-tier mesh/AA/resolution budgets, CADisplayLink 30 FPS pacing, memory-warning trim drain and Metal pre-flight from this policy (cycle 597)"
-    },
     "Linkpoint/PredictivePreloadOffloadPolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "disposition": "deferred-ui-wiring",
@@ -330,12 +253,6 @@
       "disposition": "deferred-ui-wiring",
       "kind": "zero-caller",
       "reason": "build-time manifest audit over app target transport declarations and AIS bridge shared outcome mapping (cycle 588)"
-    },
-    "Linkpoint/ProgressTrackTokensPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "Theme resolver exposes progressTrackShape; track, state, banner, destination, and skeleton views consume progress track tokens policy (cycle 581)"
     },
     "Linkpoint/ProjectorShadowMotionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -367,12 +284,6 @@
       "kind": "zero-caller",
       "reason": "Native Filament Metal scene teardown residual check"
     },
-    "Linkpoint/RlvaRunSitLockPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "disposition": "deferred-base-export",
-      "kind": "zero-caller",
-      "reason": "base session bridge feeds RLVa restriction keys into run/sit lock gates (@alwaysrun/@temprun/@sitground/@sittp), movement masking, sit distance decisions and touch UI lock states (cycle 591)"
-    },
     "Linkpoint/SafeListRowPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "disposition": "deferred-ui-wiring",
@@ -397,12 +308,6 @@
       "kind": "zero-caller",
       "reason": "base session bridge consumes pinned ScriptAnswerYes Low 132 / ScriptControlChange Low 189 wire IDs, body layouts and prompt/touch routing for script permissions and control capture (cycle 590)"
     },
-    "Linkpoint/SemanticLookPrimitivesPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "disposition": "deferred-ui-wiring",
-      "kind": "dead-island",
-      "reason": "Semantic look primitives and canonical layout token sync (cycle 544)"
-    },
     "Linkpoint/SharedStateSimStatsPolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "disposition": "deferred-ui-wiring",
@@ -421,23 +326,11 @@
       "kind": "zero-caller",
       "reason": "Connection-state simulator control gating and safe UI action boundary (cycle 542)"
     },
-    "Linkpoint/SourceScrapingRatchetPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "disposition": "test-only-contract",
-      "kind": "zero-caller",
-      "reason": "CI source-scraping ratchet checker (tools/ci) enforces exact ceilings repo-wide over app + XCTest targets; policy is the in-app contract mirror, no runtime consumer (cycle 603)"
-    },
     "Linkpoint/StaticInstancingBatchPolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "disposition": "deferred-renderer-pass",
       "kind": "zero-caller",
       "reason": "world pipeline consumes eligibility, bound radius, union box, refresh/eviction and lifecycle decisions when forming/applying Filament instanced batches (cycle 589)"
-    },
-    "Linkpoint/SubChunkETestPolicy.swift": {
-      "owner_wave": "wave-3-rendering",
-      "disposition": "test-only-contract",
-      "kind": "zero-caller",
-      "reason": "Sub-chunk E rendering verification contract"
     },
     "Linkpoint/SurfaceInfoTouchPolicy.swift": {
       "owner_wave": "wave-3-world-state",
