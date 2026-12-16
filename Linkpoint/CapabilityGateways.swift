@@ -292,6 +292,46 @@ struct PendingBaseObjectPropertiesGateway: ObjectPropertiesGateway {
     }
 }
 
+/// Live object-properties gateway backed by `ViewerSession.propertiesStore` and
+/// `requestObjectProperties(ids:requestFlags:)`. Never fabricates metadata when
+/// disconnected or when properties have not yet arrived.
+struct LiveObjectPropertiesGateway: ObjectPropertiesGateway {
+    private let hasSessionProvider: () -> Bool
+    private let supportsObjectPropertiesProvider: () -> Bool
+    private let cachedPropertiesProvider: (Int64) -> ObjectPropertiesSnapshot?
+    private let requestPropertiesHandler: (Int64) -> Bool
+
+    init(
+        hasSessionProvider: @escaping () -> Bool,
+        supportsObjectPropertiesProvider: @escaping () -> Bool = { true },
+        cachedPropertiesProvider: @escaping (Int64) -> ObjectPropertiesSnapshot?,
+        requestPropertiesHandler: @escaping (Int64) -> Bool
+    ) {
+        self.hasSessionProvider = hasSessionProvider
+        self.supportsObjectPropertiesProvider = supportsObjectPropertiesProvider
+        self.cachedPropertiesProvider = cachedPropertiesProvider
+        self.requestPropertiesHandler = requestPropertiesHandler
+    }
+
+    var capabilityStatus: CapabilityAvailability {
+        guard hasSessionProvider() else { return .unavailable }
+        return supportsObjectPropertiesProvider() ? .available : .pendingBase
+    }
+
+    func cachedProperties(localId: Int64, hasSession: Bool) -> ObjectPropertiesSnapshot? {
+        guard hasSession, hasSessionProvider(), supportsObjectPropertiesProvider() else {
+            return nil
+        }
+        return cachedPropertiesProvider(localId)
+    }
+
+    func requestProperties(localId: Int64, hasSession: Bool) -> CapabilityAvailability {
+        guard hasSession, hasSessionProvider() else { return .unavailable }
+        guard supportsObjectPropertiesProvider() else { return .pendingBase }
+        return requestPropertiesHandler(localId) ? .available : .pendingBase
+    }
+}
+
 // MARK: - Object Commerce Gateway
 
 /// Protocol-typed gateway for in-world object purchases (`ObjectBuy` /
