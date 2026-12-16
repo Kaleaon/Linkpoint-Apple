@@ -11,93 +11,189 @@
 // `SharedRenderResourcePool` / `TextureUploadFrameCoordinator` streamed 2D textures
 // + live `GraphicsQualitySnapshot` (SSAO, SSR, AA) into the `CADisplayLink` loop.
 //
-// Guarded with `#if os(iOS)` so `Package.swift` pure-Swift `swift test`,
-// macOS, and visionOS targets build without linking iOS-only Filament.xcframework.
+// Guarded with `#if os(iOS) || os(macOS)` (and excluded from `Package.swift`)
+// so `Package.swift` pure-Swift `swift test` and visionOS targets build
+// without linking Filament.xcframework.
 
-#if os(iOS)
+#if os(iOS) || os(macOS)
     import Foundation
     import Metal
     import QuartzCore
     import simd
-    import UIKit
+    #if canImport(UIKit)
+        import UIKit
+    #elseif canImport(AppKit)
+        import AppKit
+    #endif
 
     // MARK: - CAMetalLayer Host View for Filament
 
-    /// `UIView` backed directly by a `CAMetalLayer` so Filament's Metal backend
-    /// owns the swapchain drawables without `MTKView` interference.
-    final class FilamentMetalLayerView: UIView {
-        override static var layerClass: AnyClass {
-            CAMetalLayer.self
-        }
-
-        var metalLayer: CAMetalLayer {
-            // Guaranteed by `layerClass` override above.
-            guard let metalLayer = layer as? CAMetalLayer else {
-                preconditionFailure("FilamentMetalLayerView layer must be CAMetalLayer")
+    #if canImport(UIKit)
+        /// `UIView` backed directly by a `CAMetalLayer` so Filament's Metal backend
+        /// owns the swapchain drawables without `MTKView` interference.
+        final class FilamentMetalLayerView: UIView {
+            override static var layerClass: AnyClass {
+                CAMetalLayer.self
             }
-            return metalLayer
-        }
 
-        var onBoundsChanged: ((CGSize, CGFloat) -> Void)?
-
-        override init(frame: CGRect) {
-            super.init(frame: frame)
-            configureLayer()
-        }
-
-        required init?(coder: NSCoder) {
-            super.init(coder: coder)
-            configureLayer()
-        }
-
-        private func configureLayer() {
-            backgroundColor = .black
-            isOpaque = true
-            let scale = resolvedDisplayScale()
-            contentScaleFactor = scale
-            metalLayer.pixelFormat = .bgra8Unorm
-            metalLayer.framebufferOnly = true
-            metalLayer.contentsScale = scale
-            _ = registerForTraitChanges([UITraitDisplayScale.self]) { (view: Self, _) in
-                view.setNeedsLayout()
+            var metalLayer: CAMetalLayer {
+                // Guaranteed by `layerClass` override above.
+                guard let metalLayer = layer as? CAMetalLayer else {
+                    preconditionFailure("FilamentMetalLayerView layer must be CAMetalLayer")
+                }
+                return metalLayer
             }
-        }
 
-        func resolvedDisplayScale() -> CGFloat {
-            if let windowScale = window?.windowScene?.screen.scale, windowScale > 0 {
-                return windowScale
-            }
-            if traitCollection.displayScale > 0 {
-                return traitCollection.displayScale
-            }
-            return 2.0
-        }
+            var onBoundsChanged: ((CGSize, CGFloat) -> Void)?
 
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            if window != nil {
-                setNeedsLayout()
+            override init(frame: CGRect) {
+                super.init(frame: frame)
+                configureLayer()
             }
-        }
 
-        override func layoutSubviews() {
-            super.layoutSubviews()
-            let scale = resolvedDisplayScale()
-            if contentScaleFactor != scale {
+            required init?(coder: NSCoder) {
+                super.init(coder: coder)
+                configureLayer()
+            }
+
+            private func configureLayer() {
+                backgroundColor = .black
+                isOpaque = true
+                let scale = resolvedDisplayScale()
                 contentScaleFactor = scale
-            }
-            if metalLayer.contentsScale != scale {
+                metalLayer.pixelFormat = .bgra8Unorm
+                metalLayer.framebufferOnly = true
                 metalLayer.contentsScale = scale
+                _ = registerForTraitChanges([UITraitDisplayScale.self]) { (view: Self, _) in
+                    view.setNeedsLayout()
+                }
             }
-            let drawableWidth = max(bounds.width * scale, 1)
-            let drawableHeight = max(bounds.height * scale, 1)
-            let newDrawableSize = CGSize(width: drawableWidth, height: drawableHeight)
-            if metalLayer.drawableSize != newDrawableSize {
-                metalLayer.drawableSize = newDrawableSize
+
+            func resolvedDisplayScale() -> CGFloat {
+                if let windowScale = window?.windowScene?.screen.scale, windowScale > 0 {
+                    return windowScale
+                }
+                if traitCollection.displayScale > 0 {
+                    return traitCollection.displayScale
+                }
+                return 2.0
             }
-            onBoundsChanged?(bounds.size, scale)
+
+            override func didMoveToWindow() {
+                super.didMoveToWindow()
+                if window != nil {
+                    setNeedsLayout()
+                }
+            }
+
+            override func layoutSubviews() {
+                super.layoutSubviews()
+                let scale = resolvedDisplayScale()
+                if contentScaleFactor != scale {
+                    contentScaleFactor = scale
+                }
+                if metalLayer.contentsScale != scale {
+                    metalLayer.contentsScale = scale
+                }
+                let drawableWidth = max(bounds.width * scale, 1)
+                let drawableHeight = max(bounds.height * scale, 1)
+                let newDrawableSize = CGSize(width: drawableWidth, height: drawableHeight)
+                if metalLayer.drawableSize != newDrawableSize {
+                    metalLayer.drawableSize = newDrawableSize
+                }
+                onBoundsChanged?(bounds.size, scale)
+            }
         }
-    }
+    #elseif canImport(AppKit)
+        /// `NSView` backed directly by a `CAMetalLayer` so Filament's Metal backend
+        /// owns the swapchain drawables without `MTKView` interference on macOS.
+        final class FilamentMetalLayerView: NSView {
+            private let backingMetalLayer = CAMetalLayer()
+
+            var metalLayer: CAMetalLayer {
+                backingMetalLayer
+            }
+
+            var onBoundsChanged: ((CGSize, CGFloat) -> Void)?
+            var onWindowAttached: (() -> Void)?
+
+            override init(frame frameRect: NSRect) {
+                super.init(frame: frameRect)
+                configureLayer()
+            }
+
+            required init?(coder: NSCoder) {
+                super.init(coder: coder)
+                configureLayer()
+            }
+
+            override func makeBackingLayer() -> CALayer {
+                backingMetalLayer
+            }
+
+            override var isOpaque: Bool {
+                true
+            }
+
+            override func hitTest(_ point: NSPoint) -> NSView? {
+                nil
+            }
+
+            private func configureLayer() {
+                wantsLayer = true
+                let scale = resolvedDisplayScale()
+                backingMetalLayer.backgroundColor = NSColor.black.cgColor
+                backingMetalLayer.isOpaque = true
+                backingMetalLayer.pixelFormat = .bgra8Unorm
+                backingMetalLayer.framebufferOnly = true
+                backingMetalLayer.contentsScale = scale
+            }
+
+            func resolvedDisplayScale() -> CGFloat {
+                if let windowScale = window?.backingScaleFactor, windowScale > 0 {
+                    return windowScale
+                }
+                if let screenScale = NSScreen.main?.backingScaleFactor, screenScale > 0 {
+                    return screenScale
+                }
+                return 2.0
+            }
+
+            override func viewDidMoveToWindow() {
+                super.viewDidMoveToWindow()
+                if window != nil {
+                    needsLayout = true
+                    updateDrawableSize()
+                    onWindowAttached?()
+                }
+            }
+
+            override func viewDidChangeBackingProperties() {
+                super.viewDidChangeBackingProperties()
+                needsLayout = true
+                updateDrawableSize()
+            }
+
+            override func layout() {
+                super.layout()
+                updateDrawableSize()
+            }
+
+            private func updateDrawableSize() {
+                let scale = resolvedDisplayScale()
+                if backingMetalLayer.contentsScale != scale {
+                    backingMetalLayer.contentsScale = scale
+                }
+                let drawableWidth = max(bounds.width * scale, 1)
+                let drawableHeight = max(bounds.height * scale, 1)
+                let newDrawableSize = CGSize(width: drawableWidth, height: drawableHeight)
+                if backingMetalLayer.drawableSize != newDrawableSize {
+                    backingMetalLayer.drawableSize = newDrawableSize
+                }
+                onBoundsChanged?(bounds.size, scale)
+            }
+        }
+    #endif
 
     // MARK: - DisplayLink Weak Proxy
 
@@ -529,6 +625,13 @@
             layerView.onBoundsChanged = { [weak self] size, scale in
                 self?.handleDrawableResize(boundsSize: size, scale: scale)
             }
+            #if os(macOS)
+                layerView.onWindowAttached = { [weak self] in
+                    guard let self, self.isRunning, self.isForegroundActive, !self.isDestroyed else { return }
+                    self.stopDisplayLink()
+                    self.startDisplayLink()
+                }
+            #endif
             let scale = layerView.resolvedDisplayScale()
             handleDrawableResize(boundsSize: layerView.bounds.size, scale: scale)
             _ = swapChainPolicy.onSurfaceCreated { [bridge, metalLayer = layerView.metalLayer] in
@@ -544,6 +647,9 @@
             stopDisplayLink()
             _ = swapChainPolicy.onSurfaceDestroyed()
             metalLayerView?.onBoundsChanged = nil
+            #if os(macOS)
+                metalLayerView?.onWindowAttached = nil
+            #endif
             metalLayerView = nil
         }
 
@@ -790,10 +896,18 @@
 
         private func startDisplayLink() {
             guard displayLink == nil, !isDestroyed else { return }
-            let link = CADisplayLink(target: displayLinkProxy, selector: #selector(FilamentDisplayLinkProxy.handleDisplayLinkTick(_:)))
-            link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
-            link.add(to: .main, forMode: .common)
-            displayLink = link
+            #if os(iOS)
+                let link = CADisplayLink(target: displayLinkProxy, selector: #selector(FilamentDisplayLinkProxy.handleDisplayLinkTick(_:)))
+                link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+                link.add(to: .main, forMode: .common)
+                displayLink = link
+            #elseif os(macOS)
+                guard let layerView = metalLayerView else { return }
+                let link = layerView.displayLink(target: displayLinkProxy, selector: #selector(FilamentDisplayLinkProxy.handleDisplayLinkTick(_:)))
+                link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+                link.add(to: .main, forMode: .common)
+                displayLink = link
+            #endif
         }
 
         private func stopDisplayLink() {
@@ -1923,17 +2037,28 @@
 
         private func installLifecycleObservers() {
             let nc = NotificationCenter.default
-            lifecycleObservers = [
-                nc.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
-                    self?.pauseForBackground()
-                },
-                nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-                    self?.pauseForBackground()
-                },
-                nc.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-                    self?.resumeFromBackground()
-                },
-            ]
+            #if canImport(UIKit)
+                lifecycleObservers = [
+                    nc.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                        self?.pauseForBackground()
+                    },
+                    nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+                        self?.pauseForBackground()
+                    },
+                    nc.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                        self?.resumeFromBackground()
+                    },
+                ]
+            #elseif canImport(AppKit)
+                lifecycleObservers = [
+                    nc.addObserver(forName: NSApplication.didHideNotification, object: nil, queue: .main) { [weak self] _ in
+                        self?.pauseForBackground()
+                    },
+                    nc.addObserver(forName: NSApplication.didUnhideNotification, object: nil, queue: .main) { [weak self] _ in
+                        self?.resumeFromBackground()
+                    },
+                ]
+            #endif
         }
 
         private func removeLifecycleObservers() {
