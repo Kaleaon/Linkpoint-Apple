@@ -306,12 +306,17 @@ struct GridSearchInspectorSheet: View {
     @State private var showReminderLeadTimeDialog = false
     @State private var resolvedPlace: GridSearchPlaceResult?
     @State private var resolvedEvent: GridSearchEventResult?
+    @State private var resolvedGroup: GridSearchGroupResult?
     @State private var isLoadingDetails = false
+    @State private var groupProfileResolved = false
 
     var body: some View {
         switch selection {
         case .group(let group):
-            groupModalView(group)
+            groupModalView(resolvedGroup ?? group)
+                .onAppear {
+                    resolveDetailsIfNeeded()
+                }
         case .place, .person, .event:
             NavigationStack {
                 ScrollView {
@@ -371,36 +376,88 @@ struct GridSearchInspectorSheet: View {
             }
             .accessibilityIdentifier(inspectorDialogTag)
             .task(id: selection.id) {
-                loadInspectorDetailsIfNeeded()
+                resolveDetailsIfNeeded()
             }
         }
     }
 
-    private func loadInspectorDetailsIfNeeded() {
+    private func resolveDetailsIfNeeded() {
         switch selection {
         case .place(let place):
-            let needsLookup = place.simName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                || place.directoryCoords.regionHandle == 0
-            guard needsLookup, UUID(uuidString: place.id) != nil else { return }
+            let current = resolvedPlace ?? place
+            let needsResolve = current.simName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                || current.directoryCoords.regionHandle == 0
+            guard needsResolve,
+                  let parcelId = UUID(uuidString: place.id),
+                  teleportStore.isSessionConnected else {
+                return
+            }
             isLoadingDetails = true
-            teleportStore.fetchPlaceDetails(for: place) { resolved in
+            feedbackMessage = nil
+            teleportStore.resolvePlaceDetail(parcelId: parcelId) { result in
                 isLoadingDetails = false
-                if let resolved {
-                    resolvedPlace = resolved
+                switch result {
+                case .success(let detail):
+                    var merged = detail
+                    if merged.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        merged.name = place.name
+                    }
+                    resolvedPlace = merged
+                case .failure(let error):
+                    feedbackMessage = error.localizedDescription
                 }
             }
+
         case .event(let event):
-            let needsLookup = event.simName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                || event.directoryCoords.regionHandle == 0
-            guard needsLookup else { return }
+            let current = resolvedEvent ?? event
+            let needsResolve = current.simName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                || current.directoryCoords.regionHandle == 0
+            guard needsResolve, teleportStore.isSessionConnected else {
+                return
+            }
             isLoadingDetails = true
-            teleportStore.fetchEventDetails(for: event) { resolved in
+            feedbackMessage = nil
+            teleportStore.resolveEventDetail(eventId: event.id) { result in
                 isLoadingDetails = false
-                if let resolved {
-                    resolvedEvent = resolved
+                switch result {
+                case .success(let detail):
+                    var merged = detail
+                    if merged.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        merged.name = event.name
+                    }
+                    resolvedEvent = merged
+                case .failure(let error):
+                    feedbackMessage = error.localizedDescription
                 }
             }
-        case .person, .group:
+
+        case .group(let group):
+            let alreadyLoaded = !group.charter.isEmpty || group.roleCount > 0 || group.founderId != nil
+            if alreadyLoaded {
+                groupProfileResolved = true
+                return
+            }
+            guard teleportStore.isSessionConnected else {
+                return
+            }
+            isLoadingDetails = true
+            feedbackMessage = nil
+            teleportStore.resolveGroupProfile(groupId: group.id) { result in
+                isLoadingDetails = false
+                switch result {
+                case .success(let detail):
+                    var merged = detail
+                    if merged.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        merged.name = group.name
+                    }
+                    resolvedGroup = merged
+                    groupProfileResolved = true
+                case .failure(let error):
+                    feedbackMessage = error.localizedDescription
+                }
+            }
+
+        case .person:
             break
         }
     }
@@ -436,6 +493,17 @@ struct GridSearchInspectorSheet: View {
             Text(place.name)
                 .linkpointFont(.title2, weight: .semibold)
                 .linkpointHeading(.h2)
+            if isLoadingDetails {
+                AccessibleLoadingStateView(
+                    AppLocalization.string(
+                        .searchSearchingProgress,
+                        locale: locale,
+                        placeholders: ["name": GridSearchTab.places.title.lowercased()]
+                    )
+                )
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+            }
             if !place.description.isEmpty {
                 Text(place.description)
                     .linkpointFont(.body)
@@ -475,7 +543,7 @@ struct GridSearchInspectorSheet: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .frame(maxWidth: .infinity, minHeight: SearchActionsPolicy.actionMinHeightPt)
-            .disabled(route == .none || !teleportStore.isSessionConnected)
+            .disabled(isLoadingDetails || route == .none || !teleportStore.isSessionConnected)
             .accessibilityIdentifier(SearchActionsPolicy.placeTeleportTag)
             .accessibilityLabel(
                 AppLocalization.string(
@@ -546,6 +614,17 @@ struct GridSearchInspectorSheet: View {
             Text(event.name)
                 .linkpointFont(.title2, weight: .semibold)
                 .linkpointHeading(.h2)
+            if isLoadingDetails {
+                AccessibleLoadingStateView(
+                    AppLocalization.string(
+                        .searchSearchingProgress,
+                        locale: locale,
+                        placeholders: ["name": GridSearchTab.events.title.lowercased()]
+                    )
+                )
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+            }
             if !event.description.isEmpty {
                 Text(event.description)
                     .linkpointFont(.body)
@@ -578,6 +657,10 @@ struct GridSearchInspectorSheet: View {
                 AppLocalization.string(.searchInspectorRating, locale: locale),
                 value: coords.maturityLabel
             )
+            LabeledContent(
+                AppLocalization.string(.searchInspectorLandingPoint, locale: locale),
+                value: "\(Int(coords.localX)), \(Int(coords.localY)), \(Int(coords.localZ))"
+            )
             if event.coverAmount > 0 {
                 LabeledContent(
                     AppLocalization.string(.searchInspectorCoverCharge, locale: locale),
@@ -599,7 +682,7 @@ struct GridSearchInspectorSheet: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .frame(maxWidth: .infinity, minHeight: SearchActionsPolicy.actionMinHeightPt)
-            .disabled(route == .none || !teleportStore.isSessionConnected)
+            .disabled(isLoadingDetails || route == .none || !teleportStore.isSessionConnected)
             .accessibilityIdentifier(SearchActionsPolicy.eventTeleportTag)
             .accessibilityLabel(
                 AppLocalization.string(
@@ -732,7 +815,9 @@ struct GridSearchInspectorSheet: View {
             onDismiss: {
                 dismiss()
             },
-            statusMessage: feedbackMessage
+            statusMessage: feedbackMessage,
+            isLoadingProfile: isLoadingDetails,
+            joinDisabled: !groupProfileResolved || !teleportStore.isSessionConnected
         )
     }
 

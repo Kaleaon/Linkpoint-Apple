@@ -19,6 +19,7 @@ import linkpoint_base
 /// caches.
 final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
     private let sessionProvider: @MainActor () -> ViewerSession?
+    private let groupMembershipsProvider: @MainActor () -> [GroupMembership]
 
     // DirFindFlags bit values matching `linkpoint-base` `DirFindFlags` / `llqueryflags.h`.
     private static let groupsFlag: Int32 = 16
@@ -27,9 +28,15 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
     private static let includeAllMaturitiesFlag: Int32 = 16_777_216 | 33_554_432 | 67_108_864
     private static let parcelCategoryAny: Int32 = -1
     private static let eventCategoryAll: Int32 = 0
+    private static let inspectorTimeoutMs: Int64 = Int64(MapSearchTeleportPolicy.inspectorTimeoutSeconds * 1000)
+    private static let zeroUUIDString = "00000000-0000-0000-0000-000000000000"
 
-    init(sessionProvider: @escaping @MainActor () -> ViewerSession?) {
+    init(
+        sessionProvider: @escaping @MainActor () -> ViewerSession?,
+        groupMembershipsProvider: @escaping @MainActor () -> [GroupMembership] = { [] }
+    ) {
         self.sessionProvider = sessionProvider
+        self.groupMembershipsProvider = groupMembershipsProvider
     }
 
     var capabilityStatus: CapabilityAvailability { .available }
@@ -46,7 +53,7 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
         }
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        Task { @MainActor [sessionProvider] in
+        Task { @MainActor [sessionProvider, groupMembershipsProvider] in
             guard let session = sessionProvider() else {
                 completion(.failed("Not connected to grid"))
                 return
@@ -150,6 +157,7 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
                         completion(.unsupported)
                         return
                     }
+                    let memberIds = Set(groupMembershipsProvider().map(\.id))
                     let hits = (page.hits as? [GroupHit]) ?? []
                     let groups: [GridSearchGroupResult] = hits.compactMap { hit in
                         guard let groupId = UUID(uuidString: "\(hit.groupId)") else {
@@ -158,10 +166,12 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
                         return GridSearchGroupResult(
                             id: groupId,
                             name: hit.groupName,
+                            charter: "",
                             memberCount: max(0, Int(hit.members)),
-                            openEnrollment: true,
+                            roleCount: 0,
+                            openEnrollment: false,
                             membershipFee: 0,
-                            isMember: false
+                            isMember: memberIds.contains(groupId)
                         )
                     }
                     let note = groups.isEmpty ? "No groups found." : nil
@@ -301,8 +311,18 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
                 completion(.failed("Not connected to grid"))
                 return
             }
-            session.joinGroup(groupId: coreGroupId)
-            completion(.live(true))
+            do {
+                guard let joined = try await session.joinGroupAsync(
+                    groupId: coreGroupId,
+                    timeoutMs: Self.inspectorTimeoutMs
+                ) else {
+                    completion(.failed("Group join request timed out."))
+                    return
+                }
+                completion(.live(joined.boolValue))
+            } catch {
+                completion(.failed(error.localizedDescription))
+            }
         }
     }
 
@@ -327,6 +347,80 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
             session.activateGroup(groupId: coreGroupId)
             completion(.live(true))
         }
+    }
+
+    func fetchParcelInfo(
+        parcelId: UUID,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchPlaceResult>) -> Void
+    ) {
+        fetchPlaceDetails(parcelId: parcelId, hasSession: hasSession, completion: completion)
+    }
+
+    func fetchEventInfo(
+        eventId: UInt32,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchEventResult>) -> Void
+    ) {
+        fetchEventDetails(eventId: eventId, hasSession: hasSession, completion: completion)
+    }
+
+    func fetchGroupProfile(
+        groupId: UUID,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchGroupResult>) -> Void
+    ) {
+        guard hasSession else {
+            completion(.failed("Not connected to grid"))
+            return
+        }
+        guard let coreGroupId = Uuid.companion.parse(text: groupId.uuidString) else {
+            completion(.failed("Invalid group identifier."))
+            return
+        }
+        Task { @MainActor [sessionProvider, groupMembershipsProvider] in
+            guard let session = sessionProvider() else {
+                completion(.failed("Not connected to grid"))
+                return
+            }
+            do {
+                guard let profile = try await session.requestGroupProfileAsync(
+                    groupId: coreGroupId,
+                    timeoutMs: Self.inspectorTimeoutMs
+                ) else {
+                    completion(.unsupported)
+                    return
+                }
+                let memberIds = Set(groupMembershipsProvider().map(\.id))
+                let resolvedId = UUID(uuidString: "\(profile.id)") ?? groupId
+                let insigniaId = profile.insigniaId.flatMap { Self.nonZeroUUID(from: "\($0)") }
+                let founderId = Self.nonZeroUUID(from: "\(profile.founderId)")
+                let founderName = founderId != nil ? session.nameOf(id: profile.founderId) : nil
+                let group = GridSearchGroupResult(
+                    id: resolvedId,
+                    name: profile.name,
+                    charter: profile.charter,
+                    memberCount: Int(profile.memberCount),
+                    roleCount: Int(profile.roleCount),
+                    openEnrollment: profile.openEnrollment,
+                    membershipFee: Int(profile.membershipFee),
+                    isMember: memberIds.contains(resolvedId),
+                    memberTitle: profile.memberTitle,
+                    insigniaId: insigniaId,
+                    founderId: founderId,
+                    founderName: founderName
+                )
+                completion(.live(group))
+            } catch {
+                completion(.failed(error.localizedDescription))
+            }
+        }
+    }
+
+    private static func nonZeroUUID(from text: String) -> UUID? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard trimmed != zeroUUIDString else { return nil }
+        return UUID(uuidString: trimmed)
     }
 }
 
