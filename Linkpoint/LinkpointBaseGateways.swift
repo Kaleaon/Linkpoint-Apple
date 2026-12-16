@@ -19,6 +19,7 @@ import linkpoint_base
 /// caches.
 final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
     private let sessionProvider: @MainActor () -> ViewerSession?
+    private let groupMembershipsProvider: @MainActor () -> [GroupMembership]
 
     // DirFindFlags bit values matching `linkpoint-base` `DirFindFlags` / `llqueryflags.h`.
     private static let groupsFlag: Int32 = 16
@@ -27,9 +28,15 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
     private static let includeAllMaturitiesFlag: Int32 = 16_777_216 | 33_554_432 | 67_108_864
     private static let parcelCategoryAny: Int32 = -1
     private static let eventCategoryAll: Int32 = 0
+    private static let inspectorTimeoutMs: Int64 = Int64(MapSearchTeleportPolicy.inspectorTimeoutSeconds * 1000)
+    private static let zeroUUIDString = "00000000-0000-0000-0000-000000000000"
 
-    init(sessionProvider: @escaping @MainActor () -> ViewerSession?) {
+    init(
+        sessionProvider: @escaping @MainActor () -> ViewerSession?,
+        groupMembershipsProvider: @escaping @MainActor () -> [GroupMembership] = { [] }
+    ) {
         self.sessionProvider = sessionProvider
+        self.groupMembershipsProvider = groupMembershipsProvider
     }
 
     var capabilityStatus: CapabilityAvailability { .available }
@@ -46,7 +53,7 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
         }
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        Task { @MainActor [sessionProvider] in
+        Task { @MainActor [sessionProvider, groupMembershipsProvider] in
             guard let session = sessionProvider() else {
                 completion(.failed("Not connected to grid"))
                 return
@@ -150,6 +157,7 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
                         completion(.unsupported)
                         return
                     }
+                    let memberIds = Set(groupMembershipsProvider().map(\.id))
                     let hits = (page.hits as? [GroupHit]) ?? []
                     let groups: [GridSearchGroupResult] = hits.compactMap { hit in
                         guard let groupId = UUID(uuidString: "\(hit.groupId)") else {
@@ -158,10 +166,12 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
                         return GridSearchGroupResult(
                             id: groupId,
                             name: hit.groupName,
+                            charter: "",
                             memberCount: max(0, Int(hit.members)),
-                            openEnrollment: true,
+                            roleCount: 0,
+                            openEnrollment: false,
                             membershipFee: 0,
-                            isMember: false
+                            isMember: memberIds.contains(groupId)
                         )
                     }
                     let note = groups.isEmpty ? "No groups found." : nil
@@ -301,8 +311,18 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
                 completion(.failed("Not connected to grid"))
                 return
             }
-            session.joinGroup(groupId: coreGroupId)
-            completion(.live(true))
+            do {
+                guard let joined = try await session.joinGroupAsync(
+                    groupId: coreGroupId,
+                    timeoutMs: Self.inspectorTimeoutMs
+                ) else {
+                    completion(.failed("Group join request timed out."))
+                    return
+                }
+                completion(.live(joined.boolValue))
+            } catch {
+                completion(.failed(error.localizedDescription))
+            }
         }
     }
 
@@ -328,6 +348,80 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
             completion(.live(true))
         }
     }
+
+    func fetchParcelInfo(
+        parcelId: UUID,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchPlaceResult>) -> Void
+    ) {
+        fetchPlaceDetails(parcelId: parcelId, hasSession: hasSession, completion: completion)
+    }
+
+    func fetchEventInfo(
+        eventId: UInt32,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchEventResult>) -> Void
+    ) {
+        fetchEventDetails(eventId: eventId, hasSession: hasSession, completion: completion)
+    }
+
+    func fetchGroupProfile(
+        groupId: UUID,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchGroupResult>) -> Void
+    ) {
+        guard hasSession else {
+            completion(.failed("Not connected to grid"))
+            return
+        }
+        guard let coreGroupId = Uuid.companion.parse(text: groupId.uuidString) else {
+            completion(.failed("Invalid group identifier."))
+            return
+        }
+        Task { @MainActor [sessionProvider, groupMembershipsProvider] in
+            guard let session = sessionProvider() else {
+                completion(.failed("Not connected to grid"))
+                return
+            }
+            do {
+                guard let profile = try await session.requestGroupProfileAsync(
+                    groupId: coreGroupId,
+                    timeoutMs: Self.inspectorTimeoutMs
+                ) else {
+                    completion(.unsupported)
+                    return
+                }
+                let memberIds = Set(groupMembershipsProvider().map(\.id))
+                let resolvedId = UUID(uuidString: "\(profile.id)") ?? groupId
+                let insigniaId = profile.insigniaId.flatMap { Self.nonZeroUUID(from: "\($0)") }
+                let founderId = Self.nonZeroUUID(from: "\(profile.founderId)")
+                let founderName = founderId != nil ? session.nameOf(id: profile.founderId) : nil
+                let group = GridSearchGroupResult(
+                    id: resolvedId,
+                    name: profile.name,
+                    charter: profile.charter,
+                    memberCount: Int(profile.memberCount),
+                    roleCount: Int(profile.roleCount),
+                    openEnrollment: profile.openEnrollment,
+                    membershipFee: Int(profile.membershipFee),
+                    isMember: memberIds.contains(resolvedId),
+                    memberTitle: profile.memberTitle,
+                    insigniaId: insigniaId,
+                    founderId: founderId,
+                    founderName: founderName
+                )
+                completion(.live(group))
+            } catch {
+                completion(.failed(error.localizedDescription))
+            }
+        }
+    }
+
+    private static func nonZeroUUID(from text: String) -> UUID? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard trimmed != zeroUUIDString else { return nil }
+        return UUID(uuidString: trimmed)
+    }
 }
 
 // MARK: - Live Parcel Administration Gateway
@@ -339,6 +433,21 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
 /// build has not yet exported a parcel mutation verb, returns `.unsupported`
 /// honestly without faking simulator confirmation.
 final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
+    /// Exported Objective-C selectors from `ViewerSession` (aligned with `SessionBridge.probeBaseCapabilities`).
+    static let updateParcelPropertiesSelector =
+        "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:"
+    static let updateParcelAccessListSelector =
+        "updateParcelAccessListLocalId:isBanList:entries:"
+    static let requestParcelAccessListSelector =
+        "requestParcelAccessListLocalId:timeoutMs:completionHandler:"
+    static let returnParcelObjectsSelector =
+        "returnParcelObjectsLocalId:returnType:"
+
+    // Second Life `llparcel.h` ReturnType bitmask values.
+    private static let returnTypeOwner: Int32 = 1 << 1
+    private static let returnTypeGroup: Int32 = 1 << 2
+    private static let returnTypeOther: Int32 = 1 << 3
+
     private let sessionProvider: () -> ViewerSession?
 
     init(sessionProvider: @escaping () -> ViewerSession?) {
@@ -347,7 +456,9 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
 
     var capabilityStatus: CapabilityAvailability {
         guard let session = sessionProvider() as NSObject? else { return .unavailable }
-        if session.responds(to: NSSelectorFromString("updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:")) {
+        if session.responds(to: NSSelectorFromString(Self.updateParcelPropertiesSelector))
+            || session.responds(to: NSSelectorFromString(Self.updateParcelAccessListSelector))
+            || session.responds(to: NSSelectorFromString(Self.returnParcelObjectsSelector)) {
             return .available
         }
         return .pendingBase
@@ -361,12 +472,24 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         guard authority.canPerform(request.requiredAction) else {
             return .notAuthorized
         }
-        guard hasSession, sessionProvider() != nil else {
+        guard hasSession, let session = sessionProvider() else {
             return .failed("Not connected to grid")
         }
-        return .unsupported(
-            "Parcel property mutation verbs are not yet exported by this linkpoint-base build."
+        let obj = session as NSObject
+        guard obj.responds(to: NSSelectorFromString(Self.updateParcelPropertiesSelector)) else {
+            return .unsupported(
+                "Parcel property mutation verbs are not yet exported by this linkpoint-base build."
+            )
+        }
+        let sent = session.updateParcelProperties(
+            localId: Int32(request.parcelLocalId),
+            name: request.name,
+            description: request.descriptionText,
+            musicUrl: request.musicUrl,
+            mediaUrl: request.mediaUrl,
+            flags: Int32(request.flags ?? 0)
         )
+        return sent ? .sent : .failed("Failed to send parcel property update to simulator.")
     }
 
     func updateParcelAccessList(
@@ -377,12 +500,22 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         guard authority.canPerform(request.requiredAction) else {
             return .notAuthorized
         }
-        guard hasSession, sessionProvider() != nil else {
+        guard hasSession, let session = sessionProvider() else {
             return .failed("Not connected to grid")
         }
-        return .unsupported(
-            "Parcel access-list mutation verbs are not yet exported by this linkpoint-base build."
+        let obj = session as NSObject
+        guard obj.responds(to: NSSelectorFromString(Self.updateParcelAccessListSelector)) else {
+            return .unsupported(
+                "Parcel access-list mutation verbs are not yet exported by this linkpoint-base build."
+            )
+        }
+        let coreEntries = request.entryIds.compactMap { Uuid.companion.parse(text: $0.uuidString) }
+        let sent = session.updateParcelAccessList(
+            localId: Int32(request.parcelLocalId),
+            isBanList: request.isBanList,
+            entries: coreEntries
         )
+        return sent ? .sent : .failed("Failed to send parcel access-list update to simulator.")
     }
 
     func returnParcelObjects(
@@ -393,11 +526,28 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         guard authority.canPerform(request.mode.requiredAction) else {
             return .notAuthorized
         }
-        guard hasSession, sessionProvider() != nil else {
+        guard hasSession, let session = sessionProvider() else {
             return .failed("Not connected to grid")
         }
-        return .unsupported(
-            "Parcel object return verbs are not yet exported by this linkpoint-base build."
+        let obj = session as NSObject
+        guard obj.responds(to: NSSelectorFromString(Self.returnParcelObjectsSelector)) else {
+            return .unsupported(
+                "Parcel object return verbs are not yet exported by this linkpoint-base build."
+            )
+        }
+        let returnType: Int32
+        switch request.mode {
+        case .nonGroup:
+            returnType = Self.returnTypeOther
+        case .groupOwned:
+            returnType = Self.returnTypeGroup
+        case .groupSet:
+            returnType = Self.returnTypeOwner
+        }
+        let sent = session.returnParcelObjects(
+            localId: Int32(request.parcelLocalId),
+            returnType: returnType
         )
+        return sent ? .sent : .failed("Failed to send parcel object return request to simulator.")
     }
 }

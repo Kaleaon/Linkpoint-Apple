@@ -8,40 +8,40 @@ import XCTest
     @testable import Linkpoint
 #endif
 
-@MainActor
-final class AutomationEngineTests: XCTestCase {
-    // MARK: - Deterministic debounce test harness
+// MARK: - Deterministic debounce test harness
 
-    private final class ManualDebounceScheduler {
-        struct Pending {
-            let delayMs: Int64
-            let action: @MainActor () -> Void
-            let token: AutomationCancellable
-        }
-
-        private(set) var scheduled: [Pending] = []
-
-        func schedule(delayMs: Int64, action: @escaping @MainActor () -> Void) -> AutomationCancellable {
-            var tokenRef: AutomationCancellable?
-            let token = AutomationCancellable { [weak self] in
-                guard let target = tokenRef else { return }
-                self?.scheduled.removeAll { $0.token === target }
-            }
-            tokenRef = token
-            scheduled.append(Pending(delayMs: delayMs, action: action, token: token))
-            return token
-        }
-
-        @MainActor
-        func fireAll() {
-            let current = scheduled
-            scheduled.removeAll()
-            for item in current where !item.token.isCancelled {
-                item.action()
-            }
-        }
+private final class ManualDebounceScheduler {
+    struct Pending {
+        let delayMs: Int64
+        let action: @MainActor () -> Void
+        let token: AutomationCancellable
     }
 
+    private(set) var scheduled: [Pending] = []
+
+    func schedule(delayMs: Int64, action: @escaping @MainActor () -> Void) -> AutomationCancellable {
+        var tokenRef: AutomationCancellable?
+        let token = AutomationCancellable { [weak self] in
+            guard let target = tokenRef else { return }
+            self?.scheduled.removeAll { $0.token === target }
+        }
+        tokenRef = token
+        scheduled.append(Pending(delayMs: delayMs, action: action, token: token))
+        return token
+    }
+
+    @MainActor
+    func fireAll() {
+        let current = scheduled
+        scheduled.removeAll()
+        for item in current where !item.token.isCancelled {
+            item.action()
+        }
+    }
+}
+
+@MainActor
+final class AutomationEngineTests: XCTestCase {
     // MARK: - 1. Edge-triggered transitions (no cold-start or unchanged fire)
 
     func testEdgeTriggeredTransitionsDoNotFireOnColdStartOrUnchangedSnapshot() {

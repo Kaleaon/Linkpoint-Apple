@@ -16,8 +16,8 @@ import Foundation
 /// Shared locale-aware lookup and placeholder substitution for
 /// `Localizable.xcstrings`.
 enum AppLocalization {
-    /// Shipped catalog locales verified for 100% parity on core
-    /// and migrated keys, derived from `LocalePackCatalogPolicy`.
+    /// Shipped catalog locales verified for 100% parity across all keys,
+    /// derived from `LocalePackCatalogPolicy`.
     static var supportedLocales: [String] {
         LocalePackCatalogPolicy.bundledBundleLocalizations
     }
@@ -545,7 +545,7 @@ enum AppLocalization {
         }
         appendUnique(raw)
         appendUnique(normalized)
-        if case .canonical(let canonicalTag) = LocalePackCatalogPolicy.normalize(raw) {
+        if case .canonical(let canonicalTag) = LocalePackCatalogPolicy.normalize(normalized) {
             appendUnique(LocalePackCatalogPolicy.bundleLocalization(forCanonicalTag: canonicalTag))
         }
         let parts = normalized.split(separator: "-").map(String.init)
@@ -666,12 +666,12 @@ enum AppLocalization {
     /// - `ar`: `0` -> `"zero"`, `1` -> `"one"`, `2` -> `"two"`, `%100 in 3...10` -> `"few"`,
     ///   `%100 in 11...99` -> `"many"`, otherwise `"other"`
     static func pluralCategory(for count: Int, localeIdentifier: String) -> String {
-        let n = abs(count)
         let primary = localeIdentifier
             .replacingOccurrences(of: "_", with: "-")
             .split(separator: "-")
             .first?
             .lowercased() ?? "en"
+        let n = abs(count)
         switch primary {
         case "ja", "ko", "zh":
             return "other"

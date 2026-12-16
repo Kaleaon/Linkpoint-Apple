@@ -292,6 +292,8 @@ struct GridSearchView: View {
 struct GridSearchInspectorSheet: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(EventReminderStore.self) private var eventReminderStore
+    @Environment(EventReminderNotificationCoordinator.self) private var reminderNotifications
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
@@ -300,11 +302,19 @@ struct GridSearchInspectorSheet: View {
     @State private var feedbackMessage: String?
     @State private var needsFeeConfirmation = false
     @State private var joinedGroupIds: Set<UUID> = []
+    @State private var calendarSavePayload: EventCalendarPayload?
+    @State private var showReminderLeadTimeDialog = false
+    @State private var resolvedGroup: GridSearchGroupResult?
+    @State private var isLoadingDetails = false
+    @State private var groupProfileResolved = false
 
     var body: some View {
         switch selection {
         case .group(let group):
-            groupModalView(group)
+            groupModalView(resolvedGroup ?? group)
+                .onAppear {
+                    resolveDetailsIfNeeded()
+                }
         case .place, .person, .event:
             NavigationStack {
                 ScrollView {
@@ -354,6 +364,13 @@ struct GridSearchInspectorSheet: View {
                             .frame(minWidth: 44, minHeight: 44)
                     }
                 }
+                .sheet(item: $calendarSavePayload) { payload in
+                    NativeCalendarSaveSheet(payload: payload) { result in
+                        if result == .saved {
+                            feedbackMessage = L10n.Shell.Calendar.calendarSaved.localized(in: locale)
+                        }
+                    }
+                }
                 .task(id: selection.id) {
                     switch selection {
                     case .place(let place):
@@ -369,6 +386,36 @@ struct GridSearchInspectorSheet: View {
                 }
             }
             .accessibilityIdentifier(inspectorDialogTag)
+        }
+    }
+
+    private func resolveDetailsIfNeeded() {
+        guard case .group(let group) = selection else {
+            return
+        }
+        let alreadyLoaded = !group.charter.isEmpty || group.roleCount > 0 || group.founderId != nil
+        if alreadyLoaded {
+            groupProfileResolved = true
+            return
+        }
+        guard teleportStore.isSessionConnected else {
+            return
+        }
+        isLoadingDetails = true
+        feedbackMessage = nil
+        teleportStore.resolveGroupProfile(groupId: group.id) { result in
+            isLoadingDetails = false
+            switch result {
+            case .success(let detail):
+                var merged = detail
+                if merged.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    merged.name = group.name
+                }
+                resolvedGroup = merged
+                groupProfileResolved = true
+            case .failure(let error):
+                feedbackMessage = error.localizedDescription
+            }
         }
     }
 
@@ -449,7 +496,7 @@ struct GridSearchInspectorSheet: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .frame(maxWidth: .infinity, minHeight: SearchActionsPolicy.actionMinHeightPt)
-            .disabled(route == .none || !teleportStore.isSessionConnected)
+            .disabled(teleportStore.inspectorDetailLoading || route == .none || !teleportStore.isSessionConnected)
             .accessibilityIdentifier(SearchActionsPolicy.placeTeleportTag)
             .accessibilityLabel(
                 AppLocalization.string(
@@ -559,6 +606,10 @@ struct GridSearchInspectorSheet: View {
                 AppLocalization.string(.searchInspectorRating, locale: locale),
                 value: coords.maturityLabel
             )
+            LabeledContent(
+                AppLocalization.string(.searchInspectorLandingPoint, locale: locale),
+                value: "\(Int(coords.localX)), \(Int(coords.localY)), \(Int(coords.localZ))"
+            )
             if resolvedEvent.coverAmount > 0 {
                 LabeledContent(
                     AppLocalization.string(.searchInspectorCoverCharge, locale: locale),
@@ -580,7 +631,7 @@ struct GridSearchInspectorSheet: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .frame(maxWidth: .infinity, minHeight: SearchActionsPolicy.actionMinHeightPt)
-            .disabled(route == .none || !teleportStore.isSessionConnected)
+            .disabled(teleportStore.inspectorDetailLoading || route == .none || !teleportStore.isSessionConnected)
             .accessibilityIdentifier(SearchActionsPolicy.eventTeleportTag)
             .accessibilityLabel(
                 AppLocalization.string(
@@ -592,6 +643,76 @@ struct GridSearchInspectorSheet: View {
                     ]
                 )
             )
+
+            let reminderId = ScheduledEventReminder.directoryEventId(for: event.id)
+            let hasReminder = eventReminderStore.hasReminder(forId: reminderId)
+
+            Button {
+                calendarSavePayload = EventCalendarPayload.fromDirectoryEvent(event)
+            } label: {
+                Label(L10n.Shell.Calendar.saveToCalendar.key, systemImage: "calendar.badge.plus")
+                    .frame(maxWidth: .infinity, minHeight: SearchActionsPolicy.actionMinHeightPt)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .accessibilityIdentifier("grid_search_event_save_calendar")
+            .accessibilityLabel(
+                L10n.Shell.Calendar.saveToCalendarA11y.formatted(
+                    in: locale,
+                    values: ["name": event.name]
+                )
+            )
+
+            Button {
+                showReminderLeadTimeDialog = true
+            } label: {
+                Label(
+                    hasReminder ? L10n.Shell.Calendar.reminderSet.key : L10n.Shell.Calendar.remindMe.key,
+                    systemImage: hasReminder ? "bell.badge.fill" : "bell.badge"
+                )
+                .frame(maxWidth: .infinity, minHeight: SearchActionsPolicy.actionMinHeightPt)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .accessibilityIdentifier("grid_search_event_remind_me")
+            .accessibilityLabel(
+                (hasReminder ? L10n.Shell.Calendar.reminderSetA11y : L10n.Shell.Calendar.remindMeA11y)
+                    .formatted(in: locale, values: ["name": event.name])
+            )
+            .confirmationDialog(
+                L10n.Shell.Calendar.chooseLeadTime.localized(in: locale),
+                isPresented: $showReminderLeadTimeDialog,
+                titleVisibility: .visible
+            ) {
+                ForEach(EventReminderLeadTime.allCases) { leadTime in
+                    Button(leadTime.labelKey.localized(in: locale)) {
+                        let reminder = ScheduledEventReminder.fromDirectoryEvent(
+                            event,
+                            leadTime: leadTime
+                        )
+                        eventReminderStore.schedule(reminder)
+                        feedbackMessage = L10n.Shell.Calendar.reminderScheduled.formatted(
+                            in: locale,
+                            values: ["minutes": "\(leadTime.minutes)"]
+                        )
+                    }
+                }
+                if hasReminder {
+                    Button(L10n.Shell.Calendar.cancelReminder.localized(in: locale), role: .destructive) {
+                        eventReminderStore.cancel(id: reminderId)
+                    }
+                }
+            }
+
+            if reminderNotifications.authorizationState == .denied {
+                Label(
+                    L10n.Shell.Calendar.notificationsDeniedNotice.localized(in: locale),
+                    systemImage: "bell.slash"
+                )
+                .linkpointFont(.footnote)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("grid_search_event_notifications_denied")
+            }
         }
     }
 
@@ -643,7 +764,9 @@ struct GridSearchInspectorSheet: View {
             onDismiss: {
                 dismiss()
             },
-            statusMessage: feedbackMessage
+            statusMessage: feedbackMessage,
+            isLoadingProfile: isLoadingDetails,
+            joinDisabled: !groupProfileResolved || !teleportStore.isSessionConnected
         )
     }
 

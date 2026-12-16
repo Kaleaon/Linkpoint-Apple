@@ -4,11 +4,10 @@
 // The Settings ACCESSIBILITY section in iOS parameters:
 // the M2 rows of the Windows reference spec §2, staged
 // behind the section's own APPLY button (the D-LANG-3
-// pattern — nothing is written until Apply), in its own
-// sheet — there is no unified Settings screen in the iOS
-// shell yet (session 361 F361.10), so this section lives
-// as its own sheet, the same pattern as Language /
-// Privacy / Camera / Text Mode.
+// pattern — nothing is written until Apply). Pushed inside
+// `UnifiedSettingsHubView` (`embeddedInNavigationStack: true`)
+// and also presentable standalone as a sheet
+// (`embeddedInNavigationStack: false`).
 //
 // Rows (Windows spec §2, iOS reading — see
 // docs/ACCESSIBILITY-IOS.md for the decisions):

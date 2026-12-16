@@ -162,20 +162,23 @@ final class AreaSearchRangeTests: XCTestCase {
         let selfObj = TextModeObject(
             localId: 1,
             fullId: selfId.uuidString,
-            displayName: "Me",
-            isAvatar: true
+            isAvatar: true,
+            isAnimeshRoot: false,
+            name: "Me"
         )
         let otherAvatar = TextModeObject(
             localId: 2,
             fullId: UUID().uuidString,
-            displayName: "Alice",
-            isAvatar: true
+            isAvatar: true,
+            isAnimeshRoot: false,
+            name: "Alice"
         )
         let nonAvatarWithSameId = TextModeObject(
             localId: 3,
             fullId: selfId.uuidString,
-            displayName: "Attachment",
-            isAvatar: false
+            isAvatar: false,
+            isAnimeshRoot: false,
+            name: "Attachment"
         )
 
         XCTAssertTrue(AreaSearchRangeModel.isLocalAvatar(object: selfObj, localAgentId: selfId))
