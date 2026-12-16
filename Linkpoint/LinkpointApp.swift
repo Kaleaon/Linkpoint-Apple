@@ -92,6 +92,7 @@ struct LinkpointApp: App {
     /// follow all share one instance.
     @State private var clientAoStore = ClientAoStore()
     @State private var clientAoAdapter = ClientAoSessionAdapter()
+    @State private var automationCoordinator = AutomationCoordinator()
     private var crtEffects = CrtEffectsPreference.shared
     @Environment(\.scenePhase) private var scenePhase
 
@@ -113,6 +114,20 @@ struct LinkpointApp: App {
                     .environment(bridge.launchModals)
                     .environment(clientAoStore)
                     .environment(clientAoAdapter)
+                    .environment(automationCoordinator)
+                    .overlay(alignment: .bottom) {
+                        if let banner = automationCoordinator.bannerState {
+                            AutomationStatusBannerView(
+                                banner: banner,
+                                onStop: { automationCoordinator.stopActiveRoutine() },
+                                onUndo: { _ = automationCoordinator.undoLastAutomationExecution() },
+                                onDismiss: { automationCoordinator.dismissBanner() }
+                            )
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 16)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                        }
+                    }
                     .onAppear {
                         navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge, coordinator: navigationCoordinator))
                         bridge.renderingSettingsStore.autoPilotStateProvider = { [weak navigationCoordinator] in
@@ -131,6 +146,8 @@ struct LinkpointApp: App {
                             navigationCoordinator.teleportHome()
                             return true
                         }
+                        configureAutomationWiring()
+                        automationCoordinator.updateAppForeground(scenePhase == .active)
                         navigationCoordinator.setForegroundActive(scenePhase == .active)
                         if xrSessionController.state == .idle {
                             xrSessionController.probeRuntime()
@@ -152,6 +169,10 @@ struct LinkpointApp: App {
                         if case .connected = state {
                             clientAoStore.setAccount(bridge.lifecycleStore.signedInDisplayName)
                             clientAoAdapter.attach(store: bridge.commerceInventoryStore)
+                            automationCoordinator.setAccount(
+                                gridKey: bridge.lifecycleStore.lastGridKey,
+                                accountName: bridge.lifecycleStore.signedInDisplayName
+                            )
                             let notifAgent = bridge.lifecycleStore.selfId?.uuidString
                                 ?? bridge.lifecycleStore.signedInDisplayName
                                 ?? "default"
@@ -161,8 +182,27 @@ struct LinkpointApp: App {
                         } else {
                             clientAoAdapter.detach()
                             clientAoStore.setAccount(nil)
+                            automationCoordinator.setAccount(gridKey: nil, accountName: nil)
+                            automationCoordinator.updateLocation(
+                                regionName: nil,
+                                regionHandle: nil,
+                                parcelLocalId: nil,
+                                parcelName: nil
+                            )
                             navigationCoordinator.resetForDisconnect()
                         }
+                    }
+                    .onChange(of: bridge.teleportStore.minimapSnapshot?.regionHandle) { _, _ in
+                        syncAutomationLocation()
+                    }
+                    .onChange(of: bridge.teleportStore.minimapSnapshot?.regionName) { _, _ in
+                        syncAutomationLocation()
+                    }
+                    .onChange(of: bridge.teleportStore.currentParcel?.localId) { _, _ in
+                        syncAutomationLocation()
+                    }
+                    .onChange(of: bridge.teleportStore.currentParcel?.name) { _, _ in
+                        syncAutomationLocation()
                     }
                     // U-63 live switch (D-LANG-4): the root injects
                     // `.environment(\.locale, bridge.renderingSettingsStore.appLocale)`
@@ -219,6 +259,11 @@ struct LinkpointApp: App {
         .onChange(of: scenePhase) { _, phase in
             bridge.lifecycleStore.scenePhaseChanged(phase)
             navigationCoordinator.setForegroundActive(phase == .active)
+            if phase == .background {
+                automationCoordinator.updateAppForeground(false)
+            } else if phase == .active {
+                automationCoordinator.updateAppForeground(true)
+            }
         }
 
         #if os(visionOS)
@@ -231,6 +276,135 @@ struct LinkpointApp: App {
                     .environment(bridge.teleportStore)
             }
         #endif
+    }
+
+    @MainActor
+    private func syncAutomationLocation() {
+        let minimap = bridge.teleportStore.minimapSnapshot
+        let parcel = bridge.teleportStore.currentParcel
+        automationCoordinator.updateLocation(
+            regionName: minimap?.regionName,
+            regionHandle: minimap?.regionHandle,
+            parcelLocalId: parcel?.localId,
+            parcelName: parcel?.name
+        )
+    }
+
+    @MainActor
+    private func configureAutomationWiring() {
+        let rendering = bridge.renderingSettingsStore
+        let social = bridge.socialChatStore
+        let lifecycle = bridge.lifecycleStore
+        let aoStore = clientAoStore
+
+        automationCoordinator.captureUndoSnapshot = {
+            AutomationUndoSnapshot(
+                drawDistance: rendering.drawDistance,
+                glowOn: rendering.glowOn,
+                batterySaverEnabled: rendering.graphicsRenderPreferences.batterySaverEnabled,
+                maxAvatarComplexity: rendering.quickPrefsMaxAvatarComplexity,
+                cameraPresetRaw: rendering.quickPrefsCameraPreset.rawValue,
+                skyPresetRaw: rendering.quickPrefsSkyPreset.rawValue,
+                presenceStatusRaw: social.presenceConfig.status.rawValue,
+                aoEnabled: aoStore.profile.enabled,
+                aoActiveSetId: aoStore.profile.activeSetId,
+                capturedAtMs: Int64(Date().timeIntervalSince1970 * 1_000)
+            )
+        }
+
+        automationCoordinator.restoreUndoSnapshot = { snapshot in
+            rendering.setDrawDistance(snapshot.drawDistance)
+            rendering.setGlowOn(snapshot.glowOn)
+            rendering.setQuickPrefsBatterySaver(snapshot.batterySaverEnabled)
+            rendering.setQuickPrefsMaxAvatarComplexity(snapshot.maxAvatarComplexity)
+            if let cam = QuickCameraPreset(rawValue: snapshot.cameraPresetRaw) {
+                _ = rendering.applyQuickCameraPreset(cam)
+                rendering.quickPrefsCameraPreset = cam
+            }
+            if let sky = QuickSkyPreset(rawValue: snapshot.skyPresetRaw) {
+                rendering.applyQuickSkyPreset(sky)
+            }
+            if let presence = PresenceStatus(rawValue: snapshot.presenceStatusRaw) {
+                social.setPresenceStatus(presence)
+            }
+            if !snapshot.aoActiveSetId.isEmpty {
+                aoStore.selectSet(id: snapshot.aoActiveSetId)
+            }
+            aoStore.setEnabled(snapshot.aoEnabled)
+        }
+
+        automationCoordinator.stepExecutor = { step in
+            switch step.toolName {
+            case AutomationStepKind.aoSet.toolName:
+                let setId = step.stringArg("setId")
+                let setName = step.stringArg("setName")
+                if !setId.isEmpty {
+                    aoStore.selectSet(id: setId)
+                } else if !setName.isEmpty,
+                          let matched = aoStore.profile.sets.first(where: {
+                              $0.name.caseInsensitiveCompare(setName) == .orderedSame
+                          }) ?? aoStore.profile.sets.first(where: {
+                              $0.name.localizedCaseInsensitiveContains(setName)
+                          }) {
+                    aoStore.selectSet(id: matched.id)
+                }
+                if let enabled = step.arguments["enabled"]?.boolValue {
+                    aoStore.setEnabled(enabled)
+                }
+                return AutomationStepExecutionResult(isError: false, message: "Updated AO set")
+
+            case AutomationStepKind.eepEnvironment.toolName:
+                let mode = step.stringArg("mode").lowercased()
+                let preset = step.stringArg("preset").lowercased()
+                if mode == "shared" || mode == "region" || preset == "region" {
+                    rendering.applyQuickSkyPreset(.region)
+                } else if let matched = QuickSkyPreset(rawValue: preset) {
+                    rendering.applyQuickSkyPreset(matched)
+                } else {
+                    rendering.applyQuickSkyPreset(.midday)
+                }
+                return AutomationStepExecutionResult(isError: false, message: "Applied sky environment")
+
+            case AutomationStepKind.camera.toolName:
+                let raw = step.stringArg("preset").lowercased()
+                let mapped: QuickCameraPreset = QuickCameraPreset(rawValue: raw) ?? .rear
+                _ = rendering.applyQuickCameraPreset(mapped)
+                rendering.quickPrefsCameraPreset = mapped
+                return AutomationStepExecutionResult(isError: false, message: "Applied camera preset \(mapped.label)")
+
+            case AutomationStepKind.presence.toolName:
+                let raw = step.stringArg("presence").uppercased()
+                let status = PresenceStatus(rawValue: raw) ?? .online
+                social.setPresenceStatus(status)
+                return AutomationStepExecutionResult(isError: false, message: "Presence set to \(status.shortLabel)")
+
+            case AutomationStepKind.graphics.toolName:
+                if let draw = step.intArg("drawDistanceMeters") {
+                    rendering.setDrawDistance(draw)
+                }
+                if let batterySaver = step.arguments["batterySaverEnabled"]?.boolValue {
+                    rendering.setQuickPrefsBatterySaver(batterySaver)
+                }
+                if let glow = step.arguments["glowEnabled"]?.boolValue {
+                    rendering.setGlowOn(glow)
+                }
+                return AutomationStepExecutionResult(isError: false, message: "Applied graphics settings")
+
+            case AutomationStepKind.stopMovement.toolName:
+                rendering.stopMovementDispatch()
+                return AutomationStepExecutionResult(isError: false, message: "Stopped avatar movement")
+
+            case AutomationStepKind.landmark.toolName:
+                let destination = step.stringArg("destination")
+                if !destination.isEmpty {
+                    _ = lifecycle.handleExternalSlurl(destination)
+                }
+                return AutomationStepExecutionResult(isError: false, message: "Requested teleport")
+
+            default:
+                return AutomationStepExecutionResult(isError: false, message: "Executed \(step.label)")
+            }
+        }
     }
 }
 
