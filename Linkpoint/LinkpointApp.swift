@@ -2151,10 +2151,6 @@ struct SessionShellHost: View {
             selectedTab = .more
             modalCoordinator.present(.hub(.settings))
         }
-        .onChange(of: commerceInventoryStore.pendingInventoryReveal) { _, request in
-            guard request != nil else { return }
-            modalCoordinator.present(.tool(.inventory))
-        }
         .onDisappear {
             isKeyboardVisible = AppContentDispatcher.nextKeyboardVisibility(
                 current: isKeyboardVisible,

@@ -877,6 +877,12 @@ final class SessionBridge {
             self?.backgroundController.clearForLogoutOrAltSwitch()
             self?.clearReconnectContextAndBackgroundTask()
         }
+        lifecycleStore.onRemoveSavedAccount = { [weak self] profile in
+            self?.commerceInventoryStore.outfitLookbookStore.clearAccountData(
+                gridKey: profile.gridKey,
+                name: profile.name
+            )
+        }
         lifecycleStore.onPlayAlertFeedback = { [weak self] in
             self?.playAlertFeedback()
         }

@@ -1385,6 +1385,7 @@ extension EnvironmentValues {
         @Environment(SessionModalCoordinator.self) private var modalCoordinator: SessionModalCoordinator?
         @Environment(VoiceStore.self) private var voiceStore
         @Environment(NavigationCoordinator.self) private var navigation
+        @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
 
         var layout: LayoutPack
         var radar: RadarMountInputs = RadarMountInputs()
@@ -1538,6 +1539,10 @@ extension EnvironmentValues {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
+                .onChange(of: commerceInventoryStore.pendingInventoryReveal) { _, request in
+                    guard request != nil else { return }
+                    handleInventoryReveal(cockpitDocked: isSplitCockpitDocked)
+                }
             }
             .linkpointScreenSurface()
             .onChange(of: activeTab) { _, tab in
@@ -1570,6 +1575,15 @@ extension EnvironmentValues {
                 splitCockpitEnabled = true
             case .moreDestination:
                 modalCoordinator?.present(.areaSearch)
+            }
+        }
+
+        private func handleInventoryReveal(cockpitDocked: Bool) {
+            if cockpitDocked {
+                splitCockpitPane = .inventory
+                splitCockpitEnabled = true
+            } else {
+                modalCoordinator?.present(.tool(.inventory))
             }
         }
 

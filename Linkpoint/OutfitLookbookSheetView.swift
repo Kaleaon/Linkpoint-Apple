@@ -56,7 +56,7 @@ struct OutfitLookbookSheetView: View {
         guard let myOutfitsId = snapshot.myOutfitsFolderId() else {
             return []
         }
-        return snapshot.children(of: myOutfitsId).folders
+        return snapshot.children(of: myOutfitsId)
     }
 
     private var folderItemCounts: [UUID: Int] {
@@ -541,10 +541,12 @@ struct OutfitLookbookSheetView: View {
     private func thumbnailSurface(for entry: OutfitLookbookEntry) -> some View {
         #if canImport(UIKit)
             if let image = lookbookStore.thumbnailImage(for: entry.id) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Color.clear
+                    .overlay {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                    }
                     .clipped()
                     .accessibilityLabel(L10n.Shell.Outfits.thumbnailForA11y.formatted(in: locale, values: ["name": entry.folder.name]))
             } else {

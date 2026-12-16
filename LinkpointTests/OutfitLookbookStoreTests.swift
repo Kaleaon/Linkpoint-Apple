@@ -10,7 +10,6 @@ import XCTest
     @testable import Linkpoint
 #endif
 
-@MainActor
 final class OutfitLookbookStoreTests: XCTestCase {
     private var tempRoot: URL!
     private var defaultsSuiteName: String!
@@ -72,6 +71,7 @@ final class OutfitLookbookStoreTests: XCTestCase {
 
     // MARK: - Multi-Account Isolation
 
+    @MainActor
     func testMultiAccountIsolationForPinsAndThumbnails() {
         let store = OutfitLookbookStore(defaults: defaults, rootDirectory: tempRoot)
         let folderA = UUID()
@@ -112,6 +112,7 @@ final class OutfitLookbookStoreTests: XCTestCase {
 
     // MARK: - Pinned-First Sorting, Filtering & Active Outfit
 
+    @MainActor
     func testPinnedFirstSortingFilteringAndSearch() {
         let store = OutfitLookbookStore(defaults: defaults, rootDirectory: tempRoot)
         store.bindAccount(gridKey: "agni", name: "Alice Resident")
@@ -148,6 +149,7 @@ final class OutfitLookbookStoreTests: XCTestCase {
         XCTAssertEqual(searched.map(\.folder.name), ["Zeta Evening"])
     }
 
+    @MainActor
     func testActiveOutfitFolderIdResolvesFromCofLinkFolder() {
         let rootId = UUID()
         let cofId = UUID()
@@ -185,6 +187,7 @@ final class OutfitLookbookStoreTests: XCTestCase {
 
     // MARK: - Orphan Cleanup & Account Removal
 
+    @MainActor
     func testRemoveOutfitArtifactsAndPruneOrphans() {
         let store = OutfitLookbookStore(defaults: defaults, rootDirectory: tempRoot)
         store.bindAccount(gridKey: "agni", name: "Alice Resident")
@@ -217,6 +220,7 @@ final class OutfitLookbookStoreTests: XCTestCase {
         XCTAssertFalse(store.hasThumbnail(for: orphanedId))
     }
 
+    @MainActor
     func testClearAccountDataRemovesAllAccountPinsAndThumbnails() {
         let store = OutfitLookbookStore(defaults: defaults, rootDirectory: tempRoot)
         store.bindAccount(gridKey: "agni", name: "Alice Resident")
@@ -225,6 +229,27 @@ final class OutfitLookbookStoreTests: XCTestCase {
         XCTAssertTrue(store.saveThumbnailData(Data([10, 20, 30]), for: folderId, format: .jpeg))
 
         store.clearAccountData(gridKey: "agni", name: "Alice Resident")
+
+        XCTAssertFalse(store.isPinned(folderId))
+        XCTAssertFalse(store.hasThumbnail(for: folderId))
+        let key = OutfitLookbookStore.pinnedDefaultsKey(gridKey: "agni", name: "Alice Resident")
+        XCTAssertNil(defaults.object(forKey: key))
+    }
+
+    @MainActor
+    func testRemoveSavedAccountClearsOutfitLookbookData() {
+        let store = OutfitLookbookStore(defaults: defaults, rootDirectory: tempRoot)
+        store.bindAccount(gridKey: "agni", name: "Alice Resident")
+        let folderId = UUID()
+        store.setPinned(folderId, pinned: true)
+        XCTAssertTrue(store.saveThumbnailData(Data([10, 20, 30]), for: folderId, format: .jpeg))
+
+        let lifecycleStore = SessionLifecycleStore(defaults: defaults)
+        lifecycleStore.onRemoveSavedAccount = { profile in
+            store.clearAccountData(gridKey: profile.gridKey, name: profile.name)
+        }
+        let profile = LoginProfile.sanitized(name: "Alice Resident", gridKey: "agni", customUrl: "", start: "last")
+        lifecycleStore.removeSavedAccount(profile)
 
         XCTAssertFalse(store.isPinned(folderId))
         XCTAssertFalse(store.hasThumbnail(for: folderId))

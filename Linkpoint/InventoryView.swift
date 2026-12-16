@@ -1332,22 +1332,34 @@ struct InventoryView: View {
             }
             .onChange(of: pendingScrollTargetId) { _, targetId in
                 guard let targetId else { return }
-                scrollToRevealedRow(targetId, proxy: proxy)
+                scrollToRevealedRow(targetId, visible: visible, proxy: proxy)
             }
-            .onChange(of: visible.items.count) { _, _ in
+            .onChange(of: visible.folders.map(\.id)) { _, _ in
                 if let targetId = pendingScrollTargetId {
-                    scrollToRevealedRow(targetId, proxy: proxy)
+                    scrollToRevealedRow(targetId, visible: visible, proxy: proxy)
+                }
+            }
+            .onChange(of: visible.items.map(\.id)) { _, _ in
+                if let targetId = pendingScrollTargetId {
+                    scrollToRevealedRow(targetId, visible: visible, proxy: proxy)
                 }
             }
             .onAppear {
                 if let targetId = pendingScrollTargetId {
-                    scrollToRevealedRow(targetId, proxy: proxy)
+                    scrollToRevealedRow(targetId, visible: visible, proxy: proxy)
                 }
             }
         }
     }
 
-    private func scrollToRevealedRow(_ targetId: UUID, proxy: ScrollViewProxy) {
+    private func scrollToRevealedRow(
+        _ targetId: UUID,
+        visible: InventoryVisibleEntries,
+        proxy: ScrollViewProxy
+    ) {
+        let isPresent = visible.folders.contains { $0.id == targetId }
+            || visible.items.contains { $0.id == targetId }
+        guard isPresent else { return }
         if reduceMotion {
             proxy.scrollTo(targetId, anchor: .center)
         } else {

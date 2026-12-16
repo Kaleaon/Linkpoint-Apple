@@ -261,7 +261,6 @@ struct AdaptiveSplitCockpitState: Equatable {
     /// the header with `AdaptiveSplitCockpitGeometry.headerBackground`.
     struct AdaptiveSplitCockpitPaneView: View {
         @Environment(\.linkpointTheme) private var theme
-        @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
 
         @Binding var selectedPane: SplitCockpitHeaderPolicy.Pane
         var chatUnread: Int = 0
@@ -327,10 +326,6 @@ struct AdaptiveSplitCockpitState: Equatable {
             }
             .background(scheme.surface.color)
             .accessibilityIdentifier(AdaptiveSplitCockpitGeometry.paneTestTag)
-            .onChange(of: commerceInventoryStore.pendingInventoryReveal) { _, request in
-                guard request != nil else { return }
-                selectedPane = .inventory
-            }
         }
 
         @ViewBuilder

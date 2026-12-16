@@ -402,6 +402,31 @@ final class OutfitLookbookStore {
         }
     }
 
+    /// Removes persisted pinned favorites and thumbnail files for an account
+    /// without requiring an active `OutfitLookbookStore` instance (e.g. when a
+    /// saved account is removed from `SessionLifecycleStore`).
+    static func clearPersistedAccountData(
+        gridKey: String,
+        name: String,
+        defaults: UserDefaults = .standard,
+        rootDirectory: URL? = nil,
+        fileManager: FileManager = .default
+    ) {
+        let key = Self.pinnedDefaultsKey(gridKey: gridKey, name: name)
+        defaults.removeObject(forKey: key)
+
+        let store = AccountFileStore(
+            category: Self.storageCategory,
+            sanitizationPolicy: .preserveUnderscoreRuns,
+            rootDirectory: rootDirectory,
+            fileManager: fileManager
+        )
+        if let dir = store.directory(gridKey: gridKey, name: name),
+           fileManager.fileExists(atPath: dir.path) {
+            try? fileManager.removeItem(at: dir)
+        }
+    }
+
     // MARK: - Sorting, Filtering & Active Outfit Resolution
 
     /// Resolves the currently active base outfit folder UUID from Current Outfit's

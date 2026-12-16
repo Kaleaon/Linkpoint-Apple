@@ -466,6 +466,7 @@ final class SessionLifecycleStore {
     @ObservationIgnored var onCapabilitiesChanged: (([String: String]) -> Void)?
     @ObservationIgnored var onBackgroundSessionSettingsChanged: ((BackgroundSessionPolicy.Settings) -> Void)?
     @ObservationIgnored var onSwitchSavedAccount: (() -> Void)?
+    @ObservationIgnored var onRemoveSavedAccount: ((LoginProfile) -> Void)?
     @ObservationIgnored var onPlayAlertFeedback: (() -> Void)?
     @ObservationIgnored var onSyncNotificationRead: ((String) -> Void)?
     @ObservationIgnored var onSyncWebLinkOpened: ((String) -> Void)?
@@ -716,6 +717,15 @@ final class SessionLifecycleStore {
             name: profile.name,
             keychain: keychain
         )
+        if let onRemoveSavedAccount {
+            onRemoveSavedAccount(profile)
+        } else {
+            OutfitLookbookStore.clearPersistedAccountData(
+                gridKey: profile.gridKey,
+                name: profile.name,
+                defaults: defaults
+            )
+        }
     }
 
     func switchToSavedAccount(_ profile: LoginProfile) {

@@ -497,6 +497,11 @@ private struct OutfitsContentView: View {
                 )
                 .linkpointScreenSurface()
                 .presentationDetents([.medium, .large])
+                .task(id: folder.id) {
+                    if !commerceInventoryStore.inventorySnapshot.loaded.contains(folder.id) {
+                        try? await commerceInventoryStore.fetchInventoryFolder(id: folder.id)
+                    }
+                }
             }
             .sheet(isPresented: $showingShapeStudio) {
                 ShapeStudioSheet(initialOpenSaveAs: openShapeStudioInSaveAs)
@@ -1009,10 +1014,12 @@ private struct OutfitLookbookCardTile: View {
     private var thumbnailContent: some View {
         #if canImport(UIKit)
             if let image = lookbookStore.thumbnailImage(for: entry.id) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Color.clear
+                    .overlay {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                    }
                     .clipped()
             } else {
                 fallbackContent

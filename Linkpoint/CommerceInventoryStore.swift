@@ -576,7 +576,7 @@ final class CommerceInventoryStore {
         inventorySnapshot = snapshot
         if let myOutfitsId = snapshot.myOutfitsFolderId(),
            snapshot.loaded.contains(myOutfitsId) {
-            let validFolderIds = Set(snapshot.children(of: myOutfitsId).folders.map(\.id))
+            let validFolderIds = Set(snapshot.children(of: myOutfitsId).map(\.id))
             outfitLookbookStore.pruneOrphans(validFolderIds: validFolderIds)
         }
     }
