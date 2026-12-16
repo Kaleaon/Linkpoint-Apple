@@ -5681,7 +5681,7 @@ final class SessionBridge {
         let sessionProvider: () -> ViewerSession?
 
         var capabilityStatus: CapabilityAvailability { .available }
-        var supportsTeleportRequest: Bool { false }
+        var supportsTeleportRequest: Bool { true }
 
         func offerTeleport(toId: UUID, message: String, hasSession: Bool) -> SocialActionResult {
             guard hasSession, let session = sessionProvider() else {
@@ -5695,13 +5695,14 @@ final class SessionBridge {
         }
 
         func requestTeleport(toId: UUID, message: String, hasSession: Bool) -> SocialActionResult {
-            _ = (toId, message)
-            guard hasSession, sessionProvider() != nil else {
+            guard hasSession, let session = sessionProvider() else {
                 return .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason)
             }
-            return .unsupported(
-                reason: "Teleport requests (IM dialog 26) require a newer linkpoint-base runtime."
-            )
+            guard let id = Uuid.companion.parse(text: toId.uuidString) else {
+                return .failed(reason: "Invalid resident UUID.")
+            }
+            session.requestTeleport(toId: id, message: message)
+            return .succeeded(message: "Teleport request sent.")
         }
 
         func offerFriendship(toId: UUID, message: String, hasSession: Bool) -> SocialActionResult {
@@ -6399,6 +6400,20 @@ final class SessionBridge {
                         continue
                     }
                     offerRows.append(.lure(id: uuid, fromId: fromId, fromName: offer.fromName, text: offer.text))
+                } else if offer is linkpoint_base.PendingOffer.TeleportRequest {
+                    if let store = socialChatStore,
+                       store.presenceConfig.status == .busy && store.presenceConfig.busyAutoDeclineTp {
+                        self?.session?.declineOffer(offer: offer)
+                        store.recordBusyAutoDeclinedTeleportRequest(
+                            offerId: idString,
+                            fromId: fromId.uuidString,
+                            fromName: offer.fromName,
+                            text: offer.text,
+                            nowMs: nowMs
+                        )
+                        continue
+                    }
+                    offerRows.append(.teleportRequest(id: uuid, fromId: fromId, fromName: offer.fromName, text: offer.text))
                 } else if offer is linkpoint_base.PendingOffer.Friend {
                     offerRows.append(.friend(id: uuid, fromId: fromId, fromName: offer.fromName, text: offer.text))
                 } else if let inventory = offer as? linkpoint_base.PendingOffer.Inventory {

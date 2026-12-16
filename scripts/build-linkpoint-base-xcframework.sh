@@ -336,6 +336,18 @@ if [ -f "$PARCEL_ADMIN_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged IM dialog-26 teleport request patch (requestTeleport +
+# PendingOffer.TeleportRequest) if upstream linkpoint-base has not
+# landed it yet (idempotent).
+TELEPORT_REQUEST_PATCH="$REPO_ROOT/docs/linkpoint-base-teleport-request.patch"
+if [ -f "$TELEPORT_REQUEST_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun requestTeleport(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged teleport-request patch to $BASE"
+    git -C "$BASE" apply --check "$TELEPORT_REQUEST_PATCH"
+    git -C "$BASE" apply "$TELEPORT_REQUEST_PATCH"
+  fi
+fi
+
 # Stock Kotlin/Native 2.4.21 does not ship xrosArm64()/xrosSimulatorArm64()
 # Gradle DSL targets (see docs/MIRROR-CYCLE-634.md). Because linkpoint-base's
 # appleMain uses only Foundation/CoreFoundation/CFNetwork/POSIX, we can
