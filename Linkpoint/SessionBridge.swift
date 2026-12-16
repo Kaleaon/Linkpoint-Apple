@@ -171,6 +171,9 @@ final class SessionBridge {
     private let parcelAudioCoordinator = ParcelAudioStreamCoordinator()
     /// Native `AVPlayer` parcel audio controller observing `TeleportStore.currentParcel`.
     let parcelAudioPlayer: ParcelAudioPlayerController
+    /// Native `AVAudioEnvironmentNode` (`HRTFHQ`) + `CMHeadphoneMotionManager` engine
+    /// for 3D in-world object and ambient sounds (voice is never rerouted here).
+    let spatialAudioEngine = InWorldSpatialAudioEngine()
     /// CallKit (`CXProvider`/`CXCallController`) + fallback notification
     /// coordinator for active-call background audio persistence and incoming calls.
     private lazy var voiceCallKitCoordinator = VoiceCallKitCoordinator(
@@ -703,10 +706,19 @@ final class SessionBridge {
         self.audioSessionCoordinator.onMediaAudioStateChanged = { [weak self] state, suspension in
             self?.parcelAudioPlayer.applyMediaAudioState(state, suspension: suspension)
         }
+        self.spatialAudioEngine.applySoundAudioSettings(self.voiceStore.soundAudioSettings)
+        self.voiceStore.applySpatialAudioStatus(self.spatialAudioEngine.status)
+        self.spatialAudioEngine.onStatusChanged = { [weak self] status in
+            self?.voiceStore.applySpatialAudioStatus(status)
+        }
+        self.audioSessionCoordinator.onRouteChanged = { [weak self] _ in
+            self?.spatialAudioEngine.refreshStatus()
+        }
         // Dispatch AVAudioSession interruption and audio-focus suspension updates to VoiceStore on MainActor.
         self.audioSessionCoordinator.onInterruptionChanged = { [weak self] interrupted in
             guard let self else { return }
             self.voiceStore.applyVoiceAudioInterrupted(interrupted)
+            self.spatialAudioEngine.setAudioInterrupted(interrupted)
             if interrupted {
                 self.parcelAudioCoordinator.setAudioInterrupted(true)
                 _ = self.voiceCoordinator.onAudioInterruption(true)
@@ -1101,6 +1113,7 @@ final class SessionBridge {
             self?.voiceEngine?.applySoundAudioSettings(settings)
             self?.parcelAudioCoordinator.applySoundAudioSettings(settings)
             self?.parcelAudioPlayer.applySoundAudioSettings(settings)
+            self?.spatialAudioEngine.applySoundAudioSettings(settings)
         }
         voiceStore.onSetParcelAudioEnabled = { [weak self] enabled in
             self?.parcelAudioCoordinator.setPlaybackEnabled(enabled)
@@ -2853,6 +2866,7 @@ final class SessionBridge {
         DiagnosticsReporter.shared.clearContext()
         resetAllStoresForLogout()
         parcelAudioPlayer.stopAndResetForLogout()
+        spatialAudioEngine.stopAndReset()
         audioSessionCoordinator.releaseAllAudioFocus()
         lifecycleStore.updateState(nextState)
     }
@@ -3974,6 +3988,14 @@ final class SessionBridge {
                 .background,
                 connectionState: currentSitPauseConnectionState()
             )
+            // Always suspend in-world spatial audio and parcel media in `.background`
+            // so only an active voice call uses background audio (App Store Guideline 2.5.4).
+            spatialAudioEngine.suspendForBackground()
+            audioSessionCoordinator.handleSceneDidEnterBackground(
+                hasAudioBackgroundMode: hasActiveVoiceCall
+            )
+            parcelAudioPlayer.suspendForBackground()
+            parcelAudioCoordinator.setAudioInterrupted(true, shouldResume: true)
             if !hasActiveVoiceCall {
                 audioSessionCoordinator.endVoiceAudioSession()
             }
@@ -3985,6 +4007,10 @@ final class SessionBridge {
             isSceneInBackground = false
             currentScenePhase = .active
             voiceStore.applyVoiceScenePhase(.active)
+            audioSessionCoordinator.handleSceneDidBecomeActive()
+            parcelAudioPlayer.resumeFromBackground()
+            parcelAudioCoordinator.setAudioInterrupted(false, shouldResume: true)
+            spatialAudioEngine.resumeFromForeground()
             renderingSettingsStore.backgroundCacheEngine?.resume()
             let snapshot = backgroundController.consumeForegroundTransitionSnapshot()
             sitPauseHandoverExecutor.handleScenePhase(
