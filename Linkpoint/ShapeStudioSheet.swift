@@ -246,6 +246,9 @@ struct ShapeStudioSheet: View {
                     openSaveAsPrompt()
                 }
             }
+            .onDisappear {
+                commerceInventoryStore.clearLiveShapePreview()
+            }
             .onChange(of: scenePhase) { _, newPhase in
                 if newPhase == .background {
                     pendingLeaveAction = BodyShapeEditorPolicy.pendingLeaveOutcome(
@@ -477,6 +480,7 @@ struct ShapeStudioSheet: View {
             set: { newValue in
                 guard visualParams.indices.contains(spec.paramIndex) else { return }
                 visualParams[spec.paramIndex] = ShapeSliderCatalog.normalizedToByte(Double(newValue))
+                commerceInventoryStore.updateLiveShapePreview(visualParams: visualParams)
             }
         )
     }
@@ -495,6 +499,7 @@ struct ShapeStudioSheet: View {
             let loadedBytes = ShapeSliderCatalog.visualParams(from: parsed, sliders: sliders)
             visualParams = loadedBytes
             savedBaseline = loadedBytes
+            commerceInventoryStore.updateLiveShapePreview(visualParams: loadedBytes)
         } else {
             existingFetchFailed = true
         }
@@ -526,6 +531,7 @@ struct ShapeStudioSheet: View {
             showingUnsavedPrompt = true
         } else {
             visualParams = ShapeSliderCatalog.neutralVisualParams(sliders: sliders)
+            commerceInventoryStore.updateLiveShapePreview(visualParams: visualParams)
         }
     }
 
@@ -535,7 +541,9 @@ struct ShapeStudioSheet: View {
         switch action {
         case .resetNeutral:
             visualParams = ShapeSliderCatalog.neutralVisualParams(sliders: sliders)
+            commerceInventoryStore.updateLiveShapePreview(visualParams: visualParams)
         case .switchTab:
+            commerceInventoryStore.clearLiveShapePreview()
             dismiss()
         case .none:
             break

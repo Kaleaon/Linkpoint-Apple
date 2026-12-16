@@ -796,6 +796,7 @@ struct BuildStudioSheetView: View {
                     }
                     return try await commerceInventoryStore.commitPbrMaterialBatch(
                         objectId: target.objectId,
+                        localId: target.localId,
                         sides: sides,
                         nextState: nextState
                     )

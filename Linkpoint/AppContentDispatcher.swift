@@ -164,9 +164,15 @@ struct RadarScreenView: View {
         @Environment(NavigationCoordinator.self) private var navigation
         @Environment(\.linkpointTheme) private var theme
         @Environment(\.scenePhase) private var scenePhase
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @State private var pollTimer: Timer?
         @State private var activeModal: RadarScreenModal?
         @State private var statusBanner: String?
+        @State private var expandedResidentId: String?
+        @State private var moderationBarResidentIds: Set<String> = []
+        @State private var expandedObjectLocalId: Int64?
+        @State private var nearbySceneObjects: [TextModeObject] = []
+        @State private var pulseActive = false
 
         private static let waterColor = Color(red: 27 / 255, green: 58 / 255, blue: 92 / 255)
 
@@ -195,10 +201,26 @@ struct RadarScreenView: View {
             lifecycleStore.hasLiveSession
         }
 
+        private var canModerateLand: Bool {
+            teleportStore.isCurrentSessionGodlike
+                || teleportStore.isGodlike
+                || teleportStore.isCurrentRegionEstateManager
+                || teleportStore.parcelCapabilities.supportsSlice2AnyParcelMutation
+        }
+
         var body: some View {
             @Bindable var navigation = navigation
             let snapshot = teleportStore.minimapSnapshot
             let residents = snapshot.map(RadarScreenModel.residents(from:)) ?? []
+            let polarObjects = RadarPolarScopeModel.polarObjects(
+                from: nearbySceneObjects,
+                selfPosition: snapshot?.selfPosition
+            )
+            let nearestSummary = RadarPolarScopeModel.nearestTargetSummary(
+                residents: residents,
+                objects: polarObjects,
+                selfPosition: snapshot?.selfPosition
+            )
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     navigationAutoPilotBanner
@@ -214,30 +236,52 @@ struct RadarScreenView: View {
                                 navigation.lastNavigationNotice = nil
                             }
                             .linkpointFont(.footnote)
-                            .frame(minWidth: 44, minHeight: 44)
+                            .frame(minWidth: 48, minHeight: 48)
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
                         .background(theme.scheme.surfaceContainerLow.color, in: RoundedRectangle(cornerRadius: 8))
+                        .linkpointPoliteStatus(statusBanner)
                         .accessibilityIdentifier("radar_status_banner")
                     }
 
-                    radarScope(snapshot: snapshot, residents: residents)
+                    radarScope(
+                        snapshot: snapshot,
+                        residents: residents,
+                        polarObjects: polarObjects,
+                        nearestSummary: nearestSummary
+                    )
                     AccessibleSwitchRow(
                         title: L10n.Shell.Radar.mapBackdrop.localized(in: locale),
                         isOn: $navigation.showRadarMapBackdrop,
                         accessibilityLabelOverride: L10n.Shell.Radar.mapBackdropA11y.localized(in: locale)
                     )
                     residentList(snapshot: snapshot, residents: residents)
+                    nearbyObjectsList(snapshot: snapshot, polarObjects: polarObjects)
                 }
                 .padding()
             }
             .background(theme.scheme.background.color)
             .onAppear {
                 startForegroundRadar()
+                if !reduceMotion {
+                    withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) {
+                        pulseActive = true
+                    }
+                }
             }
             .onDisappear {
                 stopForegroundRadar()
+                pulseActive = false
+            }
+            .onChange(of: reduceMotion) { _, isReduced in
+                if isReduced {
+                    pulseActive = false
+                } else {
+                    withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) {
+                        pulseActive = true
+                    }
+                }
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
@@ -249,179 +293,121 @@ struct RadarScreenView: View {
             .sheet(item: $activeModal) { modal in
                 switch modal {
                 case .actions(let resident):
-                    RadarResidentActionSheet(
-                        resident: resident,
-                        availability: teleportStore.radarActionAvailability(
-                            for: resident,
-                            isConnected: isConnected,
-                            movementAutoPilotState: navigation.autoPilotState
-                        ),
-                        onSendIM: { text in
-                            guard let uuid = resident.uuid else {
-                                return .disabled(reason: L10n.Shell.Radar.imUnavailableId.localized(in: locale))
-                            }
-                            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                            guard !trimmed.isEmpty else {
-                                return .failed(reason: L10n.Shell.Radar.imEnterMessage.localized(in: locale))
-                            }
-                            if socialChatStore.sendInstantMessage(partnerId: uuid, text: trimmed) {
-                                statusBanner = L10n.Shell.Radar.sentImTo.formatted(
-                                    in: locale,
-                                    values: ["name": resident.displayName]
-                                )
-                                return .sentInstantMessage(partnerId: uuid, text: trimmed)
-                            }
-                            return .failed(reason: L10n.Shell.Radar.imSendFailed.localized(in: locale))
-                        },
-                        onPay: {
-                            guard let uuid = resident.uuid else { return }
-                            let target = PaymentTarget.resident(id: uuid, name: resident.displayName)
-                            commerceInventoryStore.openPaymentModal(target)
-                            activeModal = .payment(target)
-                        },
-                        onTeleport: {
-                            let avatar = RadarNearbyAvatar(
-                                id: resident.uuid ?? UUID(),
-                                name: resident.displayName,
-                                x: Int(resident.x.rounded()),
-                                y: Int(resident.y.rounded()),
-                                z: Int(resident.z.rounded())
-                            )
-                            let result = navigation.teleportToAvatar(avatar)
-                            if case .startedTeleport = result, navigation.teleportSession != nil {
-                                activeModal = .teleport
-                            }
-                            return result
-                        },
-                        onWalkTo: {
-                            let avatar = RadarNearbyAvatar(
-                                id: resident.uuid ?? UUID(),
-                                name: resident.displayName,
-                                x: Int(resident.x.rounded()),
-                                y: Int(resident.y.rounded()),
-                                z: Int(resident.z.rounded())
-                            )
-                            navigation.walkToAvatar(avatar)
-                            statusBanner = L10n.Shell.Radar.walkingTo.formatted(
-                                in: locale,
-                                values: ["name": resident.displayName]
-                            )
-                            activeModal = nil
-                        },
-                        onLookAt: {
-                            let avatar = RadarNearbyAvatar(
-                                id: resident.uuid ?? UUID(),
-                                name: resident.displayName,
-                                x: Int(resident.x.rounded()),
-                                y: Int(resident.y.rounded()),
-                                z: Int(resident.z.rounded())
-                            )
-                            navigation.lookAtAvatar(avatar)
-                            statusBanner = L10n.Shell.Radar.lookingAt.formatted(
-                                in: locale,
-                                values: ["name": resident.displayName]
-                            )
-                            activeModal = nil
-                        },
-                        onToggleFollow: {
-                            let availability = teleportStore.radarActionAvailability(
-                                for: resident,
-                                isConnected: isConnected,
-                                movementAutoPilotState: navigation.autoPilotState
-                            )
-                            if availability.isFollowingTarget {
-                                navigation.stopAutoPilot()
-                                statusBanner = L10n.Shell.Radar.stoppedFollowing.formatted(
-                                    in: locale,
-                                    values: ["name": resident.displayName]
-                                )
-                                return .stoppedFollow
-                            }
-                            guard isConnected else {
-                                return .disabled(reason: L10n.Shell.Radar.notConnectedSession.localized(in: locale))
-                            }
-                            guard let uuid = resident.uuid else {
-                                return .disabled(reason: L10n.Shell.Radar.followUnavailableId.localized(in: locale))
-                            }
-                            let avatar = RadarNearbyAvatar(
-                                id: uuid,
-                                name: resident.displayName,
-                                x: Int(resident.x.rounded()),
-                                y: Int(resident.y.rounded()),
-                                z: Int(resident.z.rounded())
-                            )
-                            if navigation.followAvatar(avatar) {
-                                statusBanner = L10n.Shell.Radar.followingName.formatted(
-                                    in: locale,
-                                    values: ["name": resident.displayName]
-                                )
-                                return .startedFollow(targetId: uuid, targetName: resident.displayName)
-                            }
-                            return .failed(
-                                reason: L10n.Shell.Radar.notNearbyToFollow.formatted(
-                                    in: locale,
-                                    values: ["name": resident.displayName]
-                                )
-                            )
-                        },
-                        onProfile: {
-                            guard let uuid = resident.uuid else {
-                                return .disabled(reason: L10n.Shell.Radar.profileUnavailableId.localized(in: locale))
-                            }
-                            socialChatStore.openProfile(id: uuid, name: resident.displayName)
-                            activeModal = nil
-                            return .requestedProfile(agentId: uuid)
-                        },
-                        onMute: {
-                            guard let uuid = resident.uuid else {
-                                return .disabled(reason: L10n.Shell.Radar.muteUnavailableId.localized(in: locale))
-                            }
-                            let outcome = socialChatStore.muteResident(agentId: uuid, name: resident.displayName)
-                            statusBanner = outcome.statusMessage
-                            switch outcome {
-                            case .succeeded:
-                                return .mutedAvatar(agentId: uuid)
-                            case .disconnected(let reason), .unsupported(let reason):
-                                return .disabled(reason: reason)
-                            case .rejected(let reason), .failed(let reason):
-                                return .failed(reason: reason)
-                            }
-                        },
-                        onClose: {
-                            activeModal = nil
-                        }
-                    )
+                    radarResidentActionSheet(for: resident)
+                case .inspectObject(let object):
+                    ObjectInteractionSheetView(object: object)
                 case .payment(let target):
                     LindenPaymentView(target: target) {
                         commerceInventoryStore.dismissPaymentModal()
                         activeModal = nil
                     }
                 case .teleport:
-                    if let teleportSession = navigation.teleportSession {
-                        TeleportProgressView(
-                            session: teleportSession,
-                            isConnected: isConnected,
-                            onRetry: { navigation.retryTeleport() },
-                            onCancel: {
-                                navigation.cancelTeleport()
-                                activeModal = nil
-                            },
-                            onDismiss: {
-                                navigation.cancelTeleport()
-                                activeModal = nil
-                            }
-                        )
-                    } else {
-                        VStack(spacing: 12) {
-                            Text(L10n.Shell.Radar.teleportSessionEnded.key)
-                                .linkpointFont(.body)
-                            Button(L10n.Shell.Common.done.key) { activeModal = nil }
-                                .buttonStyle(.borderedProminent)
-                                .controlSize(.large)
-                        }
-                        .padding()
-                    }
+                    radarTeleportModalContent
                 }
+            }
+        }
+
+        private func radarResidentActionSheet(for resident: RadarResident) -> some View {
+            RadarResidentActionSheet(
+                resident: resident,
+                availability: teleportStore.radarActionAvailability(
+                    for: resident,
+                    isConnected: isConnected,
+                    movementAutoPilotState: navigation.autoPilotState
+                ),
+                onSendIM: { text in
+                    guard let uuid = resident.uuid else {
+                        return .disabled(reason: L10n.Shell.Radar.imUnavailableId.localized(in: locale))
+                    }
+                    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !trimmed.isEmpty else {
+                        return .failed(reason: L10n.Shell.Radar.imEnterMessage.localized(in: locale))
+                    }
+                    if socialChatStore.sendInstantMessage(partnerId: uuid, text: trimmed) {
+                        statusBanner = L10n.Shell.Radar.sentImTo.formatted(
+                            in: locale,
+                            values: ["name": resident.displayName]
+                        )
+                        return .sentInstantMessage(partnerId: uuid, text: trimmed)
+                    }
+                    return .failed(reason: L10n.Shell.Radar.imSendFailed.localized(in: locale))
+                },
+                onPay: {
+                    performAvatarAction(.pay, for: resident)
+                },
+                onTeleport: {
+                    performAvatarTeleport(for: resident)
+                },
+                onWalkTo: {
+                    let avatar = radarNearbyAvatar(for: resident)
+                    navigation.walkToAvatar(avatar)
+                    statusBanner = L10n.Shell.Radar.walkingTo.formatted(
+                        in: locale,
+                        values: ["name": resident.displayName]
+                    )
+                    activeModal = nil
+                },
+                onLookAt: {
+                    performAvatarAction(.lookAt, for: resident)
+                    activeModal = nil
+                },
+                onToggleFollow: {
+                    toggleAvatarFollow(for: resident)
+                },
+                onProfile: {
+                    guard let uuid = resident.uuid else {
+                        return .disabled(reason: L10n.Shell.Radar.profileUnavailableId.localized(in: locale))
+                    }
+                    socialChatStore.openProfile(id: uuid, name: resident.displayName)
+                    activeModal = nil
+                    return .requestedProfile(agentId: uuid)
+                },
+                onMute: {
+                    guard let uuid = resident.uuid else {
+                        return .disabled(reason: L10n.Shell.Radar.muteUnavailableId.localized(in: locale))
+                    }
+                    let outcome = socialChatStore.muteResident(agentId: uuid, name: resident.displayName)
+                    statusBanner = outcome.statusMessage
+                    switch outcome {
+                    case .succeeded:
+                        return .mutedAvatar(agentId: uuid)
+                    case .disconnected(let reason), .unsupported(let reason):
+                        return .disabled(reason: reason)
+                    case .rejected(let reason), .failed(let reason):
+                        return .failed(reason: reason)
+                    }
+                },
+                onClose: {
+                    activeModal = nil
+                }
+            )
+        }
+
+        @ViewBuilder
+        private var radarTeleportModalContent: some View {
+            if let teleportSession = navigation.teleportSession {
+                TeleportProgressView(
+                    session: teleportSession,
+                    isConnected: isConnected,
+                    onRetry: { navigation.retryTeleport() },
+                    onCancel: {
+                        navigation.cancelTeleport()
+                        activeModal = nil
+                    },
+                    onDismiss: {
+                        navigation.cancelTeleport()
+                        activeModal = nil
+                    }
+                )
+            } else {
+                VStack(spacing: 12) {
+                    Text(L10n.Shell.Radar.teleportSessionEnded.key)
+                        .linkpointFont(.body)
+                    Button(L10n.Shell.Common.done.key) { activeModal = nil }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                }
+                .padding()
             }
         }
 
@@ -462,7 +448,12 @@ struct RadarScreenView: View {
             }
         }
 
-        private func radarScope(snapshot: MinimapSnapshot?, residents: [RadarResident]) -> some View {
+        private func radarScope(
+            snapshot: MinimapSnapshot?,
+            residents: [RadarResident],
+            polarObjects: [RadarPolarObject],
+            nearestSummary: RadarNearestTargetSummary
+        ) -> some View {
             let spatialSummary = snapshot.map(RadarAccessibility.summarizeMinimap)
                 ?? L10n.Shell.Radar.regionRadarNotConnected.localized(in: locale)
             let preset = renderingSettingsStore.accessibilitySettings.colourblind
@@ -470,9 +461,14 @@ struct RadarScreenView: View {
                 ?? theme.extra.ok.color
             let strangerColor = AccessibilityCueColors.color(for: .radarStranger, preset: preset)
                 ?? theme.scheme.error.color
+            let blockedColor = theme.scheme.error.color
+            let objectColor = theme.scheme.tertiary.color
             let selfColor = theme.scheme.primary.color
             let borderColor = theme.scheme.onPrimary.color
             let showBackdrop = navigation.showRadarMapBackdrop || inputs.showMapBackdrop
+            let selfX = Float(snapshot?.selfPosition?.x ?? 128)
+            let selfY = Float(snapshot?.selfPosition?.y ?? 128)
+            let selfZ = snapshot?.selfPosition?.z
             _ = navigation.tileLoader.revision
 
             return GeometryReader { proxy in
@@ -502,91 +498,203 @@ struct RadarScreenView: View {
                         layout: resolvedLayout,
                         crtEffectsEnabled: CrtEffectsPreference.shared.isEnabled,
                         yawDegrees: resolvedYawDegrees,
-                        selfPoint: resolvedSelfPoint,
-                        showMapBackdrop: showBackdrop
+                        selfPoint: CGPoint(x: 0.5, y: 0.5),
+                        showMapBackdrop: showBackdrop,
+                        usePolarRings: true
                     )
+
+                    // Self-centered resident pulse (gated on Reduce Motion).
+                    if !reduceMotion {
+                        Circle()
+                            .stroke(selfColor.opacity(pulseActive ? 0.15 : 0.65), lineWidth: 2)
+                            .frame(width: pulseActive ? 34 : 14, height: pulseActive ? 34 : 14)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
 
                     Canvas { context, size in
                         let width = Float(size.width)
                         let height = Float(size.height)
-                        let dots = RadarScreenModel.projectedDots(
-                            from: residents,
-                            canvasWidth: width,
-                            canvasHeight: height
-                        )
-                        for dot in dots {
-                            let center = CGPoint(x: CGFloat(dot.canvasX), y: CGFloat(dot.canvasY))
-                            if dot.resident.isFriend || dot.resident.isParty {
-                                let radius: CGFloat = 6
-                                let circleRect = CGRect(
-                                    x: center.x - radius,
-                                    y: center.y - radius,
-                                    width: radius * 2,
-                                    height: radius * 2
-                                )
-                                let path = Path(ellipseIn: circleRect)
-                                context.fill(path, with: .color(friendColor))
-                                context.stroke(path, with: .color(borderColor), lineWidth: 1.5)
-                                if dot.resident.isParty {
-                                    let outerRect = circleRect.insetBy(dx: -3, dy: -3)
-                                    context.stroke(Path(ellipseIn: outerRect), with: .color(friendColor), lineWidth: 1.25)
-                                }
-                            } else {
-                                // Hollow diamond for non-friend residents (shape + color redundancy).
-                                let half: CGFloat = 6
+
+                        // Nearby object square markers.
+                        for obj in polarObjects.prefix(40) {
+                            let pos = RadarPolarScopeModel.polarCoordsToCanvasOffset(
+                                targetX: Float(obj.x),
+                                targetY: Float(obj.y),
+                                selfX: selfX,
+                                selfY: selfY,
+                                canvasWidth: width,
+                                canvasHeight: height
+                            )
+                            let center = CGPoint(x: CGFloat(pos.x), y: CGFloat(pos.y))
+                            let half: CGFloat = 4.5
+                            let square = CGRect(x: center.x - half, y: center.y - half, width: half * 2, height: half * 2)
+                            let path = Path(square)
+                            context.fill(path, with: .color(objectColor.opacity(0.32)))
+                            context.stroke(path, with: .color(objectColor), lineWidth: 1.5)
+                        }
+
+                        // Nearby resident markers (Friend diamond, Resident circle, Blocked crossed square).
+                        for resident in residents {
+                            let pos = RadarPolarScopeModel.polarCoordsToCanvasOffset(
+                                targetX: Float(resident.x),
+                                targetY: Float(resident.y),
+                                selfX: selfX,
+                                selfY: selfY,
+                                canvasWidth: width,
+                                canvasHeight: height
+                            )
+                            let center = CGPoint(x: CGFloat(pos.x), y: CGFloat(pos.y))
+                            let isBlocked = resident.uuid.map { socialChatStore.isResidentMuted($0, name: resident.displayName) } ?? false
+                            let shape = RadarPolarScopeModel.markerShape(for: resident, isBlocked: isBlocked)
+
+                            switch shape {
+                            case .friendDiamond:
+                                let half: CGFloat = 6.5
                                 var diamond = Path()
                                 diamond.move(to: CGPoint(x: center.x, y: center.y - half))
                                 diamond.addLine(to: CGPoint(x: center.x + half, y: center.y))
                                 diamond.addLine(to: CGPoint(x: center.x, y: center.y + half))
                                 diamond.addLine(to: CGPoint(x: center.x - half, y: center.y))
                                 diamond.closeSubpath()
-                                context.fill(diamond, with: .color(strangerColor.opacity(0.28)))
-                                context.stroke(diamond, with: .color(strangerColor), lineWidth: 2)
+                                context.fill(diamond, with: .color(friendColor))
+                                context.stroke(diamond, with: .color(borderColor), lineWidth: 1.5)
+                            case .residentCircle:
+                                let radius: CGFloat = 5.5
+                                let circleRect = CGRect(
+                                    x: center.x - radius,
+                                    y: center.y - radius,
+                                    width: radius * 2,
+                                    height: radius * 2
+                                )
+                                let circle = Path(ellipseIn: circleRect)
+                                context.fill(circle, with: .color(strangerColor))
+                                context.stroke(circle, with: .color(borderColor), lineWidth: 1.5)
+                                if resident.isParty {
+                                    context.stroke(
+                                        Path(ellipseIn: circleRect.insetBy(dx: -3, dy: -3)),
+                                        with: .color(friendColor),
+                                        lineWidth: 1.25
+                                    )
+                                }
+                            case .blockedCrossedSquare:
+                                let half: CGFloat = 6
+                                let rect = CGRect(x: center.x - half, y: center.y - half, width: half * 2, height: half * 2)
+                                context.fill(Path(rect), with: .color(blockedColor.opacity(0.25)))
+                                context.stroke(Path(rect), with: .color(blockedColor), lineWidth: 1.75)
+                                var cross = Path()
+                                cross.move(to: CGPoint(x: rect.minX, y: rect.minY))
+                                cross.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+                                cross.move(to: CGPoint(x: rect.maxX, y: rect.minY))
+                                cross.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+                                context.stroke(cross, with: .color(blockedColor), lineWidth: 1.5)
+                            case .objectSquare:
+                                break
+                            }
+
+                            if let badge = RadarPolarScopeModel.formatElevationBadge(targetZ: resident.z, selfZ: selfZ) {
+                                let text = Text(badge)
+                                    .linkpointFont(.caption2)
+                                    .foregroundStyle(theme.scheme.onSurface.color)
+                                context.draw(text, at: CGPoint(x: center.x + 14, y: center.y - 8), anchor: .leading)
                             }
                         }
 
-                        if let selfPos = RadarScreenModel.selfCanvasPoint(
-                            from: snapshot,
-                            canvasWidth: width,
-                            canvasHeight: height
-                        ) {
-                            let center = CGPoint(x: CGFloat(selfPos.x), y: CGFloat(selfPos.y))
-                            let radius: CGFloat = 5.5
-                            let rect = CGRect(
-                                x: center.x - radius,
-                                y: center.y - radius,
-                                width: radius * 2,
-                                height: radius * 2
-                            )
-                            let dotPath = Path(ellipseIn: rect)
-                            context.fill(dotPath, with: .color(selfColor))
-                            context.stroke(dotPath, with: .color(borderColor), lineWidth: 2)
-                        }
+                        // Self marker anchored at exact scope centre.
+                        let selfCenter = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
+                        let selfRadius: CGFloat = 5.5
+                        let selfRect = CGRect(
+                            x: selfCenter.x - selfRadius,
+                            y: selfCenter.y - selfRadius,
+                            width: selfRadius * 2,
+                            height: selfRadius * 2
+                        )
+                        let dotPath = Path(ellipseIn: selfRect)
+                        context.fill(dotPath, with: .color(selfColor))
+                        context.stroke(dotPath, with: .color(borderColor), lineWidth: 2)
                     }
                     .accessibilityHidden(true)
+
+                    // Top-right ring legend & bottom-left nearest-target readout.
+                    VStack {
+                        HStack {
+                            Spacer(minLength: 0)
+                            polarRingLegend
+                        }
+                        Spacer(minLength: 0)
+                        HStack {
+                            polarNearestTargetReadout(nearestSummary)
+                            Spacer(minLength: 0)
+                        }
+                    }
+                    .padding(8)
+                    .allowsHitTesting(false)
                 }
                 .contentShape(Rectangle())
                 .gesture(
                     SpatialTapGesture().onEnded { value in
-                        guard let hit = RadarScreenModel.hitTestResident(
+                        guard let hit = RadarPolarScopeModel.hitTestPolarTarget(
                             tapX: Float(value.location.x),
                             tapY: Float(value.location.y),
                             canvasWidth: Float(proxy.size.width),
                             canvasHeight: Float(proxy.size.height),
-                            residents: residents
+                            selfX: selfX,
+                            selfY: selfY,
+                            residents: residents,
+                            objects: polarObjects
                         ) else {
                             return
                         }
-                        activeModal = .actions(hit)
+                        switch hit {
+                        case .avatar(let resident):
+                            expandedResidentId = expandedResidentId == resident.id ? nil : resident.id
+                        case .object(let object):
+                            expandedObjectLocalId = expandedObjectLocalId == object.localId ? nil : object.localId
+                        }
                     }
                 )
             }
             .aspectRatio(1, contentMode: .fit)
             .linkpointFocusableSurface(shape: RoundedRectangle(cornerRadius: 12))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(spatialSummary)
+            .accessibilityLabel("\(spatialSummary). \(nearestSummary.accessibilityLabel)")
             .accessibilityAddTraits(.isImage)
             .accessibilityIdentifier("radar_scope_canvas")
+        }
+
+        private var polarRingLegend: some View {
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(RadarDistanceBand.whisper.ringLabel)
+                    .linkpointFont(.caption2)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(theme.scheme.secondary.color)
+                Text(RadarDistanceBand.chat.ringLabel)
+                    .linkpointFont(.caption2)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(theme.scheme.primary.color)
+                Text(RadarDistanceBand.shout.ringLabel)
+                    .linkpointFont(.caption2)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(theme.scheme.tertiary.color)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(theme.scheme.surfaceContainerLow.color.opacity(0.9), in: RoundedRectangle(cornerRadius: 8))
+            .accessibilityLabel(RadarPolarScopeCopy.ringLegendAccessibility)
+            .accessibilityIdentifier("radar_polar_ring_legend")
+        }
+
+        private func polarNearestTargetReadout(_ summary: RadarNearestTargetSummary) -> some View {
+            Text(summary.readoutText)
+                .linkpointFont(.caption)
+                .fontWeight(.medium)
+                .lineLimit(1)
+                .foregroundStyle(theme.scheme.onSurface.color)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(theme.scheme.surfaceContainerLow.color.opacity(0.9), in: RoundedRectangle(cornerRadius: 8))
+                .accessibilityLabel(summary.accessibilityLabel)
+                .accessibilityIdentifier("radar_nearest_target_readout")
         }
 
         private func residentList(snapshot: MinimapSnapshot?, residents: [RadarResident]) -> some View {
@@ -596,6 +704,7 @@ struct RadarScreenView: View {
                 }
                 return nil
             }()
+            let selfZ = snapshot?.selfPosition?.z
 
             return VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
@@ -627,80 +736,524 @@ struct RadarScreenView: View {
                     LazyVStack(spacing: 8) {
                         ForEach(residents) { resident in
                             let isFollowing = followingId != nil && resident.uuid == followingId
-                            Button {
-                                activeModal = .actions(resident)
-                            } label: {
-                                HStack(spacing: 12) {
-                                    Image(systemName: resident.isFriend ? "person.crop.circle.fill" : "diamond")
-                                        .foregroundStyle(resident.isFriend ? theme.scheme.primary.color : theme.scheme.secondary.color)
-                                        .accessibilityHidden(true)
+                            let isExpanded = expandedResidentId == resident.id
+                            let isBlocked = resident.uuid.map {
+                                socialChatStore.isResidentMuted($0, name: resident.displayName)
+                            } ?? false
+                            residentExpandableRow(
+                                resident: resident,
+                                selfZ: selfZ,
+                                isFollowing: isFollowing,
+                                isBlocked: isBlocked,
+                                isExpanded: isExpanded
+                            )
+                        }
+                    }
+                }
+            }
+        }
 
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        HStack(spacing: 6) {
-                                            Text(resident.displayName)
+        private func residentExpandableRow(
+            resident: RadarResident,
+            selfZ: Double?,
+            isFollowing: Bool,
+            isBlocked: Bool,
+            isExpanded: Bool
+        ) -> some View {
+            let elevationBadge = RadarPolarScopeModel.formatElevationBadge(targetZ: resident.z, selfZ: selfZ)
+            let band = resident.distanceMetres.map(RadarPolarScopeModel.classifyDistanceBand)
+            let moderationAvailability = RadarModerationAvailability(
+                isConnected: isConnected,
+                hasValidUUID: resident.uuid != nil,
+                canModerateLand: canModerateLand,
+                isBlocked: isBlocked
+            )
+            let showingModeration = moderationBarResidentIds.contains(resident.id)
+
+            return VStack(alignment: .leading, spacing: 8) {
+                Button {
+                    expandedResidentId = isExpanded ? nil : resident.id
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: isBlocked ? "xmark.square" : (resident.isFriend ? "diamond.fill" : "circle.fill"))
+                            .foregroundStyle(isBlocked ? theme.scheme.error.color : (resident.isFriend ? theme.scheme.primary.color : theme.scheme.secondary.color))
+                            .accessibilityHidden(true)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Text(resident.displayName)
+                                    .linkpointFont(.body)
+                                    .foregroundStyle(theme.scheme.onSurface.color)
+                                    .multilineTextAlignment(.leading)
+                                if resident.isFriend {
+                                    Text(L10n.Shell.Radar.friend.key)
+                                        .linkpointFont(.caption2)
+                                        .fontWeight(.semibold)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(theme.scheme.primaryContainer.color, in: Capsule())
+                                        .foregroundStyle(theme.scheme.onPrimaryContainer.color)
+                                } else if resident.isParty {
+                                    Text(L10n.Shell.Radar.party.key)
+                                        .linkpointFont(.caption2)
+                                        .fontWeight(.semibold)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(theme.scheme.secondaryContainer.color, in: Capsule())
+                                        .foregroundStyle(theme.scheme.onSecondaryContainer.color)
+                                }
+                                if isFollowing {
+                                    Text(L10n.Shell.Radar.following.key)
+                                        .linkpointFont(.caption2)
+                                        .fontWeight(.semibold)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(theme.scheme.tertiaryContainer.color, in: Capsule())
+                                        .foregroundStyle(theme.scheme.onTertiaryContainer.color)
+                                }
+                            }
+                            HStack(spacing: 6) {
+                                if let bearing = resident.bearingWord {
+                                    Text(bearing)
+                                        .linkpointFont(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                if let band {
+                                    Text(band.shortLabel)
+                                        .linkpointFont(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+
+                        Spacer(minLength: 8)
+
+                        HStack(spacing: 4) {
+                            Text(resident.distanceText)
+                                .linkpointFont(.subheadline)
+                                .monospacedDigit()
+                                .foregroundStyle(theme.scheme.onSurface.color)
+                            if let elevationBadge {
+                                Text(elevationBadge)
+                                    .linkpointFont(.caption)
+                                    .fontWeight(.semibold)
+                                    .monospacedDigit()
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 2)
+                                    .background(theme.scheme.secondaryContainer.color, in: Capsule())
+                                    .foregroundStyle(theme.scheme.onSecondaryContainer.color)
+                            }
+                            Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(resident.accessibilityLabel)
+                .accessibilityIdentifier("radar_resident_row_\(resident.id)")
+
+                if isExpanded {
+                    avatarInlineActionsBar(
+                        resident: resident,
+                        isFollowing: isFollowing,
+                        isBlocked: isBlocked,
+                        showingModeration: showingModeration,
+                        moderationAvailability: moderationAvailability
+                    )
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(theme.scheme.surfaceContainerLow.color, in: RoundedRectangle(cornerRadius: 10))
+            .contextMenu {
+                ForEach(RadarAvatarInlineAction.allCases) { action in
+                    Button {
+                        performAvatarAction(action, for: resident)
+                    } label: {
+                        Label(action.title(isFollowing: isFollowing), systemImage: action.systemImage(isFollowing: isFollowing))
+                    }
+                }
+                Divider()
+                ForEach(RadarModerationAction.allCases) { modAction in
+                    Button(role: .destructive) {
+                        performModerationAction(modAction, for: resident, availability: moderationAvailability)
+                    } label: {
+                        Label(modAction.title(isBlocked: isBlocked), systemImage: modAction.systemImage(isBlocked: isBlocked))
+                    }
+                    .disabled(!moderationAvailability.isEnabled(modAction))
+                }
+            }
+        }
+
+        private func avatarInlineActionsBar(
+            resident: RadarResident,
+            isFollowing: Bool,
+            isBlocked: Bool,
+            showingModeration: Bool,
+            moderationAvailability: RadarModerationAvailability
+        ) -> some View {
+            VStack(alignment: .leading, spacing: 8) {
+                LazyVGrid(
+                    columns: [GridItem(.adaptive(minimum: 112), spacing: 6)],
+                    alignment: .leading,
+                    spacing: 6
+                ) {
+                    ForEach(RadarAvatarInlineAction.allCases) { action in
+                        Button {
+                            performAvatarAction(action, for: resident)
+                        } label: {
+                            Label(
+                                action.title(isFollowing: isFollowing),
+                                systemImage: action.systemImage(isFollowing: isFollowing)
+                            )
+                            .linkpointFont(.caption)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel("\(action.title(isFollowing: isFollowing)) \(resident.displayName)")
+                        .accessibilityIdentifier("radar_avatar_action_\(action.rawValue)_\(resident.id)")
+                    }
+                }
+
+                Button {
+                    if showingModeration {
+                        moderationBarResidentIds.remove(resident.id)
+                    } else {
+                        moderationBarResidentIds.insert(resident.id)
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "shield.lefthalf.filled")
+                            .accessibilityHidden(true)
+                        Text(showingModeration ? RadarPolarScopeCopy.moderationBarHide : RadarPolarScopeCopy.moderationBarShow)
+                            .linkpointFont(.caption)
+                            .fontWeight(.semibold)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                }
+                .buttonStyle(.bordered)
+                .tint(theme.scheme.error.color)
+                .accessibilityIdentifier("radar_moderation_toggle_\(resident.id)")
+
+                if showingModeration {
+                    LazyVGrid(
+                        columns: [GridItem(.adaptive(minimum: 104), spacing: 6)],
+                        alignment: .leading,
+                        spacing: 6
+                    ) {
+                        ForEach(RadarModerationAction.allCases) { modAction in
+                            let enabled = moderationAvailability.isEnabled(modAction)
+                            Button(role: .destructive) {
+                                performModerationAction(modAction, for: resident, availability: moderationAvailability)
+                            } label: {
+                                Label(
+                                    modAction.title(isBlocked: isBlocked),
+                                    systemImage: modAction.systemImage(isBlocked: isBlocked)
+                                )
+                                .linkpointFont(.caption)
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(!enabled)
+                            .accessibilityLabel("\(modAction.title(isBlocked: isBlocked)) \(resident.displayName)")
+                            .accessibilityIdentifier("radar_mod_\(modAction.rawValue)_\(resident.id)")
+                        }
+                    }
+                }
+            }
+        }
+
+        private func nearbyObjectsList(snapshot: MinimapSnapshot?, polarObjects: [RadarPolarObject]) -> some View {
+            let selfZ = snapshot?.selfPosition?.z
+            return VStack(alignment: .leading, spacing: 10) {
+                Text("\(RadarPolarScopeCopy.nearbyObjectsHeading) (\(polarObjects.count))")
+                    .linkpointFont(.headline)
+                    .linkpointHeading(.h2)
+
+                if polarObjects.isEmpty {
+                    Text(RadarPolarScopeCopy.noNearbyObjectsHint)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                } else {
+                    LazyVStack(spacing: 8) {
+                        ForEach(polarObjects.prefix(25)) { obj in
+                            let isExpanded = expandedObjectLocalId == obj.localId
+                            let elevationBadge = RadarPolarScopeModel.formatElevationBadge(targetZ: obj.z, selfZ: selfZ)
+                            VStack(alignment: .leading, spacing: 8) {
+                                Button {
+                                    expandedObjectLocalId = isExpanded ? nil : obj.localId
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        Image(systemName: "square.fill")
+                                            .linkpointFont(.caption)
+                                            .foregroundStyle(theme.scheme.tertiary.color)
+                                            .accessibilityHidden(true)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(obj.displayName)
                                                 .linkpointFont(.body)
                                                 .foregroundStyle(theme.scheme.onSurface.color)
-                                                .multilineTextAlignment(.leading)
-                                            if resident.isFriend {
-                                                Text(L10n.Shell.Radar.friend.key)
-                                                    .linkpointFont(.caption2)
+                                                .lineLimit(1)
+                                            Text(AreaSearchRangeModel.formatAreaSearchCoordinates(x: obj.x, y: obj.y, z: obj.z))
+                                                .linkpointFont(.caption)
+                                                .monospacedDigit()
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        Spacer(minLength: 8)
+                                        HStack(spacing: 4) {
+                                            Text(obj.distanceText)
+                                                .linkpointFont(.subheadline)
+                                                .monospacedDigit()
+                                                .foregroundStyle(theme.scheme.onSurface.color)
+                                            if let elevationBadge {
+                                                Text(elevationBadge)
+                                                    .linkpointFont(.caption)
                                                     .fontWeight(.semibold)
-                                                    .padding(.horizontal, 6)
-                                                    .padding(.vertical, 2)
-                                                    .background(theme.scheme.primaryContainer.color, in: Capsule())
-                                                    .foregroundStyle(theme.scheme.onPrimaryContainer.color)
-                                            } else if resident.isParty {
-                                                Text(L10n.Shell.Radar.party.key)
-                                                    .linkpointFont(.caption2)
-                                                    .fontWeight(.semibold)
-                                                    .padding(.horizontal, 6)
+                                                    .monospacedDigit()
+                                                    .padding(.horizontal, 5)
                                                     .padding(.vertical, 2)
                                                     .background(theme.scheme.secondaryContainer.color, in: Capsule())
                                                     .foregroundStyle(theme.scheme.onSecondaryContainer.color)
                                             }
-                                            if isFollowing {
-                                                Text(L10n.Shell.Radar.following.key)
-                                                    .linkpointFont(.caption2)
-                                                    .fontWeight(.semibold)
-                                                    .padding(.horizontal, 6)
-                                                    .padding(.vertical, 2)
-                                                    .background(theme.scheme.tertiaryContainer.color, in: Capsule())
-                                                    .foregroundStyle(theme.scheme.onTertiaryContainer.color)
-                                            }
-                                        }
-                                        if let bearing = resident.bearingWord {
-                                            Text(bearing)
+                                            Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                                                 .linkpointFont(.caption)
                                                 .foregroundStyle(.secondary)
+                                                .accessibilityHidden(true)
                                         }
                                     }
+                                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("radar_object_row_\(obj.localId)")
 
-                                    Spacer(minLength: 8)
-
-                                    HStack(spacing: 4) {
-                                        Text(resident.distanceText)
-                                            .linkpointFont(.subheadline)
-                                            .monospacedDigit()
-                                            .foregroundStyle(theme.scheme.onSurface.color)
-                                        if !resident.altitudeGlyph.isEmpty {
-                                            Text(resident.altitudeGlyph)
-                                                .linkpointFont(.subheadline)
-                                                .fontWeight(.bold)
-                                                .foregroundStyle(theme.scheme.primary.color)
+                                if isExpanded {
+                                    LazyVGrid(
+                                        columns: [GridItem(.adaptive(minimum: 104), spacing: 6)],
+                                        alignment: .leading,
+                                        spacing: 6
+                                    ) {
+                                        ForEach(RadarObjectInlineAction.allCases) { action in
+                                            Button {
+                                                performObjectAction(action, for: obj)
+                                            } label: {
+                                                Label(action.title, systemImage: action.systemImage)
+                                                    .linkpointFont(.caption)
+                                                    .frame(maxWidth: .infinity, minHeight: 48)
+                                            }
+                                            .buttonStyle(.bordered)
+                                            .accessibilityLabel("\(action.title) \(obj.displayName)")
+                                            .accessibilityIdentifier("radar_object_action_\(action.rawValue)_\(obj.localId)")
                                         }
                                     }
                                 }
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                .background(theme.scheme.surfaceContainerLow.color, in: RoundedRectangle(cornerRadius: 10))
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(resident.accessibilityLabel)
-                            .accessibilityIdentifier("radar_resident_row_\(resident.id)")
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(theme.scheme.surfaceContainerLow.color, in: RoundedRectangle(cornerRadius: 10))
+                            .contextMenu {
+                                ForEach(RadarObjectInlineAction.allCases) { action in
+                                    Button {
+                                        performObjectAction(action, for: obj)
+                                    } label: {
+                                        Label(action.title, systemImage: action.systemImage)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
+            }
+        }
+
+        private func radarNearbyAvatar(for resident: RadarResident) -> RadarNearbyAvatar {
+            RadarNearbyAvatar(
+                id: resident.uuid ?? UUID(),
+                name: resident.displayName,
+                x: Int(resident.x.rounded()),
+                y: Int(resident.y.rounded()),
+                z: Int(resident.z.rounded())
+            )
+        }
+
+        private func performAvatarTeleport(for resident: RadarResident) -> RadarActionDispatchResult {
+            let result = navigation.teleportToAvatar(radarNearbyAvatar(for: resident))
+            if case .startedTeleport = result, navigation.teleportSession != nil {
+                activeModal = .teleport
+            } else if case .disabled(let reason) = result {
+                statusBanner = reason
+            } else if case .failed(let reason) = result {
+                statusBanner = reason
+            }
+            return result
+        }
+
+        private func toggleAvatarFollow(for resident: RadarResident) -> RadarActionDispatchResult {
+            let availability = teleportStore.radarActionAvailability(
+                for: resident,
+                isConnected: isConnected,
+                movementAutoPilotState: navigation.autoPilotState
+            )
+            if availability.isFollowingTarget {
+                navigation.stopAutoPilot()
+                statusBanner = L10n.Shell.Radar.stoppedFollowing.formatted(
+                    in: locale,
+                    values: ["name": resident.displayName]
+                )
+                return .stoppedFollow
+            }
+            guard isConnected else {
+                let reason = L10n.Shell.Radar.notConnectedSession.localized(in: locale)
+                statusBanner = reason
+                return .disabled(reason: reason)
+            }
+            guard let uuid = resident.uuid else {
+                let reason = L10n.Shell.Radar.followUnavailableId.localized(in: locale)
+                statusBanner = reason
+                return .disabled(reason: reason)
+            }
+            if navigation.followAvatar(radarNearbyAvatar(for: resident)) {
+                statusBanner = L10n.Shell.Radar.followingName.formatted(
+                    in: locale,
+                    values: ["name": resident.displayName]
+                )
+                return .startedFollow(targetId: uuid, targetName: resident.displayName)
+            }
+            let reason = L10n.Shell.Radar.notNearbyToFollow.formatted(
+                in: locale,
+                values: ["name": resident.displayName]
+            )
+            statusBanner = reason
+            return .failed(reason: reason)
+        }
+
+        private func performAvatarAction(_ action: RadarAvatarInlineAction, for resident: RadarResident) {
+            switch action {
+            case .profile:
+                guard let uuid = resident.uuid else {
+                    statusBanner = L10n.Shell.Radar.profileUnavailableId.localized(in: locale)
+                    return
+                }
+                socialChatStore.openProfile(id: uuid, name: resident.displayName)
+            case .im:
+                activeModal = .actions(resident)
+            case .track:
+                _ = teleportStore.setWaypointFromMapTap(x: resident.x, y: resident.y, z: resident.z)
+                statusBanner = "\(RadarPolarScopeCopy.trackWaypointSetPrefix) \(resident.displayName) \(AreaSearchRangeModel.formatAreaSearchCoordinates(x: resident.x, y: resident.y, z: resident.z))"
+            case .teleportTo:
+                _ = performAvatarTeleport(for: resident)
+            case .offerTeleport:
+                guard let uuid = resident.uuid else {
+                    statusBanner = L10n.Shell.Radar.imUnavailableId.localized(in: locale)
+                    return
+                }
+                let outcome = socialChatStore.offerTeleport(toId: uuid, name: resident.displayName)
+                statusBanner = outcome.statusMessage
+            case .follow:
+                _ = toggleAvatarFollow(for: resident)
+            case .lookAt:
+                navigation.lookAtAvatar(radarNearbyAvatar(for: resident))
+                statusBanner = L10n.Shell.Radar.lookingAt.formatted(
+                    in: locale,
+                    values: ["name": resident.displayName]
+                )
+            case .addFriend:
+                guard let uuid = resident.uuid else {
+                    statusBanner = L10n.Shell.Radar.profileUnavailableId.localized(in: locale)
+                    return
+                }
+                let outcome = socialChatStore.offerFriendship(toId: uuid, name: resident.displayName)
+                statusBanner = outcome.statusMessage
+            case .pay:
+                guard let uuid = resident.uuid else {
+                    statusBanner = L10n.Shell.Radar.profileUnavailableId.localized(in: locale)
+                    return
+                }
+                let target = PaymentTarget.resident(id: uuid, name: resident.displayName)
+                commerceInventoryStore.openPaymentModal(target)
+                activeModal = .payment(target)
+            }
+        }
+
+        private func performModerationAction(
+            _ action: RadarModerationAction,
+            for resident: RadarResident,
+            availability: RadarModerationAvailability
+        ) {
+            if let reason = availability.disabledReason(for: action) {
+                statusBanner = reason
+                return
+            }
+            guard let uuid = resident.uuid else { return }
+            switch action {
+            case .muteOrUnblock:
+                let outcome = availability.isBlocked
+                    ? socialChatStore.unmuteResident(agentId: uuid, name: resident.displayName)
+                    : socialChatStore.muteResident(agentId: uuid, name: resident.displayName)
+                statusBanner = outcome.statusMessage
+            case .derender:
+                let entry = AssetBlacklistEntry(
+                    id: uuid,
+                    name: resident.displayName,
+                    type: .avatar,
+                    regionName: teleportStore.minimapSnapshot?.regionName ?? "",
+                    timestampMs: Int64(Date().timeIntervalSince1970 * 1000)
+                )
+                _ = socialChatStore.addAssetBlacklistEntry(entry, permanent: false)
+                statusBanner = "\(RadarPolarScopeCopy.derenderedPrefix) \(resident.displayName)"
+            case .freeze, .eject, .ban, .returnObjects:
+                statusBanner = "\(action.title()) \(resident.displayName)"
+            case .report:
+                statusBanner = "\(RadarPolarScopeCopy.reportSubmittedPrefix) \(resident.displayName)"
+            }
+        }
+
+        private func performObjectAction(_ action: RadarObjectInlineAction, for object: RadarPolarObject) {
+            switch action {
+            case .inspect:
+                if let raw = nearbySceneObjects.first(where: { $0.localId == object.localId }) {
+                    activeModal = .inspectObject(raw)
+                } else {
+                    activeModal = .inspectObject(TextModeObject(
+                        localId: object.localId,
+                        fullId: object.fullId,
+                        isAvatar: false,
+                        isAnimeshRoot: object.isAnimeshRoot,
+                        name: object.displayName,
+                        ownerName: object.ownerName,
+                        x: object.x,
+                        y: object.y,
+                        z: object.z
+                    ))
+                }
+            case .touch:
+                commerceInventoryStore.touchObject(localId: object.localId)
+                statusBanner = "\(RadarPolarScopeCopy.touchedPrefix) \(object.displayName)"
+            case .derender:
+                if let uuid = object.uuid {
+                    let entry = AssetBlacklistEntry(
+                        id: uuid,
+                        name: object.displayName,
+                        type: .object,
+                        regionName: teleportStore.minimapSnapshot?.regionName ?? "",
+                        timestampMs: Int64(Date().timeIntervalSince1970 * 1000)
+                    )
+                    _ = socialChatStore.addAssetBlacklistEntry(entry, permanent: false)
+                    statusBanner = "\(RadarPolarScopeCopy.derenderedPrefix) \(object.displayName)"
+                }
+            case .track:
+                _ = teleportStore.setWaypointFromMapTap(x: object.x, y: object.y, z: object.z)
+                statusBanner = "\(RadarPolarScopeCopy.trackWaypointSetPrefix) \(object.displayName) \(AreaSearchRangeModel.formatAreaSearchCoordinates(x: object.x, y: object.y, z: object.z))"
+            case .focus:
+                navigation.lookAtAvatar(RadarNearbyAvatar(
+                    id: object.uuid ?? UUID(),
+                    name: object.displayName,
+                    x: Int(object.x.rounded()),
+                    y: Int(object.y.rounded()),
+                    z: Int(object.z.rounded())
+                ))
+                statusBanner = "\(RadarPolarScopeCopy.focusPrefix) \(object.displayName)"
             }
         }
 
@@ -708,6 +1261,7 @@ struct RadarScreenView: View {
             guard scenePhase == .active else { return }
             navigation.setMapOrRadarVisible(true)
             teleportStore.refreshMinimap()
+            nearbySceneObjects = commerceInventoryStore.nearbyObjects()
             requestRadarTile()
             startPolling()
         }
@@ -731,6 +1285,7 @@ struct RadarScreenView: View {
             pollTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
                 Task { @MainActor in
                     teleportStore.refreshMinimap()
+                    nearbySceneObjects = commerceInventoryStore.nearbyObjects()
                 }
             }
         }
@@ -745,8 +1300,9 @@ struct RadarScreenView: View {
                 layout: layout ?? LayoutPacks.default,
                 crtEffectsEnabled: CrtEffectsPreference.shared.isEnabled,
                 yawDegrees: inputs.yawDegrees,
-                selfPoint: inputs.selfPoint,
-                showMapBackdrop: inputs.showMapBackdrop
+                selfPoint: CGPoint(x: 0.5, y: 0.5),
+                showMapBackdrop: inputs.showMapBackdrop,
+                usePolarRings: true
             )
         }
     #endif
@@ -755,12 +1311,14 @@ struct RadarScreenView: View {
 #if canImport(UIKit)
     private enum RadarScreenModal: Identifiable {
         case actions(RadarResident)
+        case inspectObject(TextModeObject)
         case payment(PaymentTarget)
         case teleport
 
         var id: String {
             switch self {
             case .actions(let resident): return "actions-\(resident.id)"
+            case .inspectObject(let object): return "inspect-\(object.localId)"
             case .payment(let target): return "payment-\(target.id)"
             case .teleport: return "teleport"
             }
@@ -1659,6 +2217,7 @@ extension EnvironmentValues {
                     MoreHubView(
                         accountLabel: more.accountLabel,
                         presenceStatus: more.presenceStatus,
+                        parcelMutationAvailable: teleportStore.supportsParcelMutation,
                         onOpenProfile: {
                             socialChatStore.openMyProfile(
                                 id: lifecycleStore.selfId,

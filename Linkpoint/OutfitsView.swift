@@ -382,10 +382,24 @@ private struct OutfitsContentView: View {
                 }
 
                 Section(L10n.Shell.Outfits.bodyShape.key) {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 8) {
                         Text(BodyShapeEditorPolicy.shapeCategories.joined(separator: " · "))
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
+                        Button {
+                            openShapeStudioInSaveAs = false
+                            showingShapeStudio = true
+                        } label: {
+                            Label(L10n.Shell.Outfits.editBodyShape.key, systemImage: "slider.horizontal.3")
+                                .frame(
+                                    maxWidth: .infinity,
+                                    minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt)
+                                )
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!commerceInventoryStore.supportsBodyShapeSave)
+                        .accessibilityLabel(L10n.Shell.Outfits.editShapeA11y.key)
+                        .accessibilityIdentifier("outfits_edit_body_shape_button")
                         if !commerceInventoryStore.supportsBodyShapeSave {
                             Text(CommerceInventoryStore.bodyShapeCapabilityNotice)
                                 .linkpointFont(.footnote)

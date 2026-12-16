@@ -565,6 +565,120 @@ final class SocialSuiteTests: XCTestCase {
         XCTAssertEqual(gateway.updatedDrafts.last, draft)
     }
 
+    @MainActor
+    func testResolvedProfileTargetTracksCacheAndLoadStatesWithoutMutatingProfileTarget() async {
+        let selfId = UUID()
+        let peerId = UUID()
+        let gateway = MockResidentProfileGateway()
+        gateway.nextProfile = ResidentProfileDetails(
+            bio: "Second Life bio",
+            firstLifeBio: "First Life bio",
+            bornOn: "2019-06-01"
+        )
+
+        let store = SocialChatStore()
+        store.residentProfileGateway = gateway
+
+        // Disconnected resolution returns unavailable instead of loading and keeps profileTarget nil.
+        let disconnected = store.resolvedProfileTarget(id: selfId, fallbackName: "Self Resident")
+        XCTAssertNil(store.profileTarget)
+        XCTAssertEqual(disconnected.loadState, .unavailable("Not connected to Second Life."))
+        XCTAssertNil(disconnected.bio)
+
+        // Connected resolution starts in loading without mutating profileTarget.
+        store.bindSession(
+            gridKey: "agni",
+            name: "Self Resident",
+            agentId: selfId.uuidString,
+            displayName: "Self Resident"
+        )
+        let initial = store.resolvedProfileTarget(id: selfId, fallbackName: "Self Resident")
+        XCTAssertNil(store.profileTarget)
+        XCTAssertEqual(initial.loadState, .loading)
+        XCTAssertTrue(initial.isSelf)
+
+        // Live refresh populates observable cache and load state while keeping profileTarget nil.
+        store.refreshProfile(id: selfId, fallbackName: "Self Resident")
+        await Task.yield()
+        let loaded = store.resolvedProfileTarget(id: selfId, fallbackName: "Self Resident")
+        XCTAssertNil(store.profileTarget)
+        XCTAssertEqual(loaded.loadState, .loaded)
+        XCTAssertEqual(loaded.bio, "Second Life bio")
+        XCTAssertEqual(loaded.firstLifeBio, "First Life bio")
+        XCTAssertEqual(loaded.bornOn, "2019-06-01")
+
+        // Self-profile edits update the observable cache and load state without opening a modal.
+        let editExp = expectation(description: "updateOwnProfile docked")
+        let draft = ResidentProfileEditDraft(
+            about: "Edited SL bio",
+            firstLifeAbout: "Edited FL bio",
+            allowPublish: true
+        )
+        store.updateOwnProfile(draft) { outcome in
+            if case .live = outcome {
+                editExp.fulfill()
+            }
+        }
+        await fulfillment(of: [editExp], timeout: 2.0)
+        let updated = store.resolvedProfileTarget(id: selfId, fallbackName: "Self Resident")
+        XCTAssertNil(store.profileTarget)
+        XCTAssertEqual(updated.loadState, .loaded)
+        XCTAssertEqual(updated.bio, "Edited SL bio")
+        XCTAssertEqual(updated.firstLifeBio, "Edited FL bio")
+        XCTAssertTrue(updated.allowPublish)
+
+        // Unsupported (.pendingBase) records .pendingBaseVerb without mutating profileTarget.
+        gateway.capabilityStatus = .pendingBase
+        gateway.nextFetchOutcome = .unsupported("Pending bridge")
+        store.refreshProfile(id: peerId, fallbackName: "Peer Resident")
+        await Task.yield()
+        XCTAssertNil(store.profileTarget)
+        XCTAssertEqual(
+            store.resolvedProfileTarget(id: peerId, fallbackName: "Peer Resident").loadState,
+            .pendingBaseVerb
+        )
+
+        // Unsupported (non-pending) records .unavailable(reason).
+        gateway.capabilityStatus = .available
+        gateway.nextFetchOutcome = .unsupported("Disabled on region")
+        store.refreshProfile(id: peerId, fallbackName: "Peer Resident")
+        await Task.yield()
+        XCTAssertNil(store.profileTarget)
+        XCTAssertEqual(
+            store.resolvedProfileTarget(id: peerId, fallbackName: "Peer Resident").loadState,
+            .unavailable("Disabled on region")
+        )
+
+        // Failed fetch records .unavailable(reason).
+        gateway.nextFetchOutcome = .failed("Request timed out")
+        store.refreshProfile(id: peerId, fallbackName: "Peer Resident")
+        await Task.yield()
+        XCTAssertNil(store.profileTarget)
+        XCTAssertEqual(
+            store.resolvedProfileTarget(id: peerId, fallbackName: "Peer Resident").loadState,
+            .unavailable("Request timed out")
+        )
+
+        // Session reset clears cached profile details and recorded load states.
+        store.resetForLogout()
+        XCTAssertTrue(store.cachedProfileDetails.isEmpty)
+        XCTAssertTrue(store.profileLoadStates.isEmpty)
+        let afterLogout = store.resolvedProfileTarget(id: selfId, fallbackName: "Self Resident")
+        XCTAssertEqual(afterLogout.loadState, .unavailable("Not connected to Second Life."))
+        XCTAssertNil(afterLogout.bio)
+
+        store.bindSession(
+            gridKey: "agni",
+            name: "Self Resident",
+            agentId: selfId.uuidString,
+            displayName: "Self Resident"
+        )
+        let afterReconnect = store.resolvedProfileTarget(id: selfId, fallbackName: "Self Resident")
+        XCTAssertNil(store.profileTarget)
+        XCTAssertEqual(afterReconnect.loadState, .loading)
+        XCTAssertNil(afterReconnect.bio)
+    }
+
     private func assertLiveOutcome(
         _ outcome: SocialProfileGatewayOutcome<Void>,
         file: StaticString = #filePath,
@@ -580,6 +694,7 @@ final class SocialSuiteTests: XCTestCase {
 private final class MockResidentProfileGateway: ResidentProfileGateway {
     var capabilityStatus: CapabilityAvailability = .available
     var nextProfile = ResidentProfileDetails()
+    var nextFetchOutcome: SocialProfileGatewayOutcome<ResidentProfileDetails>?
     var fetchedIds: [UUID] = []
     var updatedDrafts: [ResidentProfileEditDraft] = []
     var friendRequests: [UUID] = []
@@ -598,7 +713,7 @@ private final class MockResidentProfileGateway: ResidentProfileGateway {
             return
         }
         fetchedIds.append(id)
-        completion(.live(nextProfile))
+        completion(nextFetchOutcome ?? .live(nextProfile))
     }
 
     func updateOwnProfile(

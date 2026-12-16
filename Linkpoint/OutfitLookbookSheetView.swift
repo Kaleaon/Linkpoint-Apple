@@ -204,13 +204,15 @@ struct OutfitLookbookSheetView: View {
                 .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                 .accessibilityHidden(true)
 
-            TextField(L10n.Shell.Outfits.filterByName.key, text: $searchQuery)
-                .linkpointFont(.body)
-                .foregroundStyle(theme.scheme.onSurface.color)
-                .textInputAutocapitalization(.never)
-                .disableAutocorrection(true)
-                .accessibilityLabel(L10n.Shell.Outfits.filterByName.key)
-                .accessibilityIdentifier("outfit_lookbook_search_field")
+            AccessibleLabeledTextField(
+                L10n.Shell.Outfits.filterByName.key,
+                text: $searchQuery,
+                accessibilityIdentifier: "outfit_lookbook_search_field"
+            )
+            .linkpointFont(.body)
+            .foregroundStyle(theme.scheme.onSurface.color)
+            .textInputAutocapitalization(.never)
+            .disableAutocorrection(true)
 
             if !searchQuery.isEmpty {
                 Button {
@@ -259,7 +261,7 @@ struct OutfitLookbookSheetView: View {
             if wearables.isBusy {
                 ProgressView()
                     .controlSize(.small)
-                    .accessibilityLabel(L10n.Shell.Outfits.updatingOutfit.key)
+                    .linkpointLoadingStatus(L10n.Shell.Outfits.updatingOutfit.localized(in: locale))
             }
         }
         .padding(.horizontal, 12)
@@ -611,10 +613,14 @@ struct OutfitLookbookSheetView: View {
         NavigationStack {
             Form {
                 Section(L10n.Shell.Outfits.outfitName.key) {
-                    TextField(L10n.Shell.Outfits.newOutfitPlaceholder.key, text: $saveAsName)
-                        .linkpointFont(.body)
-                        .accessibilityLabel(L10n.Shell.Outfits.newOutfitNameA11y.key)
-                        .accessibilityIdentifier("outfit_lookbook_save_name_field")
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Outfits.outfitName.key,
+                        text: $saveAsName,
+                        prompt: L10n.Shell.Outfits.newOutfitPlaceholder.key,
+                        accessibilityLabel: L10n.Shell.Outfits.newOutfitNameA11y.key,
+                        accessibilityIdentifier: "outfit_lookbook_save_name_field"
+                    )
+                    .linkpointFont(.body)
                 }
 
                 if canCaptureThumbnail {
@@ -628,12 +634,10 @@ struct OutfitLookbookSheetView: View {
                         #if canImport(UIKit)
                             if captureThumbnailOnSave {
                                 if isCapturingThumbnail {
-                                    HStack(spacing: 8) {
-                                        ProgressView()
-                                        Text(L10n.Shell.Outfits.capturingViewportSnapshot.key)
-                                            .linkpointFont(.footnote)
-                                            .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                                    }
+                                    AccessibleLoadingRow(
+                                        L10n.Shell.Outfits.capturingViewportSnapshot.localized(in: locale),
+                                        font: .footnote
+                                    )
                                     .frame(minHeight: 48)
                                 } else if let preview = saveAsPreviewImage {
                                     HStack {

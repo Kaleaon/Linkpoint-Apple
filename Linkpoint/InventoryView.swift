@@ -1265,6 +1265,8 @@ struct InventoryView: View {
                             case .toggleSelection:
                                 multiSelectState = multiSelectState.toggled(folder.id)
                             case .inspect:
+                                highlightClearTask?.cancel()
+                                highlightedEntryId = nil
                                 if isGlobalSearch {
                                     path = snapshot.navigationPathTo(folder.id)
                                     filterQuery = ""
@@ -1378,19 +1380,22 @@ struct InventoryView: View {
     }
 
     private func handleFindOriginal(for item: InventoryItemInfo) {
-        let result = InventoryFindOriginalLogic.resolveFindOriginal(
-            item: item,
-            in: snapshot
-        )
-        switch result {
-        case .resolved:
-            if let request = InventoryFindOriginalLogic.makeRevealRequest(from: result) {
-                applyRevealRequest(request)
-            }
-        case .notYetLoaded:
-            error = "Original for \"\(item.name)\" is in a folder that has not loaded yet. Refresh Inventory and try again."
-        case .broken(let reason):
-            error = reason.userMessage
+        let resolution = InventoryFindOriginalPolicy.resolve(state: snapshot, item: item)
+        switch InventoryFindOriginalPolicy.presentation(for: resolution, linkName: item.name) {
+        case .navigate(let targetId, let isFolder, let navigationPath):
+            let request = InventoryRevealRequest(
+                targetId: targetId,
+                isFolder: isFolder,
+                containerFolderId: navigationPath.last ?? snapshot.rootId,
+                navigationPath: navigationPath,
+                isInLibrary: false,
+                label: item.name
+            )
+            applyRevealRequest(request)
+        case .libraryUnsupported(let message), .stillLoading(let message), .brokenLink(let message):
+            highlightClearTask?.cancel()
+            highlightedEntryId = nil
+            error = message
         }
     }
 
@@ -2030,6 +2035,8 @@ private struct InventoryActionSheetView: View {
     let onAttach: (InventoryItemInfo) -> Void
     let onDetach: (InventoryItemInfo) -> Void
     let onGiveToResident: (InventoryItemInfo) -> Void
+    /// Mirror cycle 676: reveal a link's original (Android
+    /// PR #1086 sheet row; shown only for AT_LINK items).
     let onFindOriginal: (InventoryItemInfo) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -2078,7 +2085,7 @@ private struct InventoryActionSheetView: View {
                 }
                 Section {
                     if case .item(let item) = target {
-                        if InventoryFindOriginalLogic.canFindOriginal(item: item) {
+                        if InventoryFindOriginalPolicy.canFindOriginal(item) {
                             Button {
                                 onFindOriginal(item)
                             } label: {
