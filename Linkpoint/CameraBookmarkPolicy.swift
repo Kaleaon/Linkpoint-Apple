@@ -252,6 +252,7 @@ enum CameraBookmarkPolicy {
     }
 
     // MARK: Preset naming + overwrite (mirror cycle 673)
+
     //
     // Android 3a35000e (PR #1156) added a Phototools camera
     // preset name field plus an overwrite action:
