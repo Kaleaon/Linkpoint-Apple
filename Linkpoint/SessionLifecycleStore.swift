@@ -888,10 +888,8 @@ final class SessionLifecycleStore {
     func handleSimulatorKick(reason: String, generation: Int) -> DisconnectOrderingPolicy.KickDecision? {
         guard let decision = kickGate.handleKick(generation: generation) else { return nil }
         let sequence = DisconnectOrderingPolicy.kickEventSequence(reason: reason)
-        for event in sequence {
-            if case .kickNotice(let resolvedReason, _) = event {
-                sessionDisconnectNotice = resolvedReason
-            }
+        for case .kickNotice(let resolvedReason, _) in sequence {
+            sessionDisconnectNotice = resolvedReason
         }
         if decision.cancelAutoReconnect {
             applyReloginState(
