@@ -1,6 +1,6 @@
 {
   "entry": "Linkpoint/LinkpointApp.swift",
-  "max_deferred_files": 75,
+  "max_deferred_files": 74,
   "deferred_files": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -16,11 +16,6 @@
       "owner_wave": "wave-3-world-state",
       "reason_category": "ffi_blocked",
       "dependency": "SwiftUI async container/banner surfaces consume AsyncStateFeedbackPolicy; grid-search timedOut feed, VoiceOver posting, localisation keys (cycle 571)"
-    },
-    "Linkpoint/AvatarTextureSlotRegistryPolicy.swift": {
-      "owner_wave": "wave-3-inventory-appearance",
-      "reason_category": "ffi_blocked",
-      "dependency": "Canonical 34-slot avatar wearable texture registry and on-demand BoM legacy baking (cycle 540)"
     },
     "Linkpoint/BuildManifestIntegrityPolicy.swift": {
       "owner_wave": "wave-3-security-release",

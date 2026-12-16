@@ -5,6 +5,7 @@
 import SwiftUI
 
 struct DeveloperSettingsView: View {
+    @Environment(\.locale) private var locale
     var embeddedInNavigationStack: Bool = false
     @Environment(\.dismiss) private var dismiss
     @AppStorage(RenderStatsHudPolicy.defaultsKey)
@@ -39,7 +40,7 @@ struct DeveloperSettingsView: View {
                     formContent
                         .toolbar {
                             ToolbarItem(placement: .confirmationAction) {
-                                Button("Done") { dismiss() }
+                                Button(L10n.Shell.Common.done.key) { dismiss() }
                                     .frame(minHeight: 44)
                             }
                         }
@@ -53,7 +54,7 @@ struct DeveloperSettingsView: View {
         Form {
             Section {
                 AccessibleSwitchRow(
-                    title: "Performance Monitor HUD",
+                    title: L10n.Shell.Ui.performanceMonitorHud.localized(in: locale),
                     isOn: $performanceMonitorEnabled,
                     summary: RenderStatsHudPolicy.developerSettingsSubtitle(
                         perfMonitorEnabled: performanceMonitorEnabled
@@ -63,7 +64,7 @@ struct DeveloperSettingsView: View {
                 .accessibilityIdentifier("developer_settings_perf_monitor_toggle")
 
                 AccessibleSwitchRow(
-                    title: "Compact Render Stats Strip",
+                    title: L10n.Shell.Ui.compactRenderStatsStrip.localized(in: locale),
                     isOn: $showRenderStats,
                     summary: RenderStatsHudPolicy.chipAccessibilityLabel(
                         statsVisible: showRenderStats

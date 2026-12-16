@@ -114,6 +114,7 @@ enum ChatComposer {
 /// and Send button. The bridge owns the send (`SessionBridge.sendChatLine`);
 /// this view owns only the input state and submit gesture.
 struct ChatComposerView: View {
+    @Environment(\.locale) private var locale
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(NavigationCoordinator.self) private var navigation
@@ -176,14 +177,14 @@ struct ChatComposerView: View {
                 channelSelector
             }
 
-            Picker("Speech range", selection: $speechRange) {
+            Picker(L10n.Shell.Ui.speechRange.key, selection: $speechRange) {
                 ForEach(LocalChatSpeechRange.allCases) { range in
                     Text(range.label).tag(range)
                 }
             }
             .pickerStyle(.segmented)
             .frame(minHeight: 44)
-            .accessibilityLabel("Speech range")
+            .accessibilityLabel(L10n.Shell.Ui.speechRange.key)
             .accessibilityIdentifier("local_chat_speech_range_picker")
 
             HStack(spacing: 8) {
@@ -196,14 +197,14 @@ struct ChatComposerView: View {
                     .textInputAutocapitalization(.sentences)
                     .frame(minHeight: 44)
                     .accessibilityLabel(L10n.Chat.messagePlaceholder.key)
-                    .accessibilityHint("Type a message, /me, /whisper, /shout, /channel, a /lua macro line, or a channel-0 chat command.")
+                    .accessibilityHint(L10n.Shell.Ui.typeAMessageMeWhisperShout.key)
                     .accessibilityIdentifier("local_chat_input_field")
                 Button(L10n.Common.send.key) { submit() }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .frame(minHeight: 44)
                     .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .accessibilityLabel("Send chat message")
+                    .accessibilityLabel(L10n.Shell.Ui.sendChatMessage.key)
                     .accessibilityIdentifier("local_chat_send_button")
             }
             if !mentionCandidates.isEmpty {
@@ -215,7 +216,7 @@ struct ChatComposerView: View {
                             }
                             .buttonStyle(.bordered)
                             .frame(minHeight: 44)
-                            .accessibilityLabel("Mention \(name)")
+                            .accessibilityLabel(L10n.Shell.Ui.mention.formatted(in: locale, ["v1": "\(name)"]))
                         }
                     }
                 }
@@ -252,8 +253,8 @@ struct ChatComposerView: View {
                 .keyboardType(.numbersAndPunctuation)
                 .multilineTextAlignment(.trailing)
                 .frame(minWidth: 56, maxWidth: 84, minHeight: 44)
-                .accessibilityLabel("Chat channel")
-                .accessibilityHint("Channel 0 is public local chat. Non-zero channels skip chat commands.")
+                .accessibilityLabel(L10n.Shell.Ui.chatChannel.key)
+                .accessibilityHint(L10n.Shell.Ui.channel0IsPublicLocalChat.key)
                 .accessibilityIdentifier("local_chat_channel_field")
             if selectedChannel != 0 {
                 Button("0") {
@@ -261,7 +262,7 @@ struct ChatComposerView: View {
                 }
                 .buttonStyle(.bordered)
                 .frame(minWidth: 44, minHeight: 44)
-                .accessibilityLabel("Reset chat channel to 0")
+                .accessibilityLabel(L10n.Shell.Ui.resetChatChannelTo0.key)
                 .accessibilityIdentifier("local_chat_channel_reset_button")
             }
         }

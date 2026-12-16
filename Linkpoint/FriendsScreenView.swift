@@ -49,7 +49,7 @@ struct FriendsScreenView: View {
             } else {
                 NavigationStack {
                     friendsContent
-                        .navigationTitle("People")
+                        .navigationTitle(L10n.Shell.Ui.people.key)
                         .navigationBarTitleDisplayMode(.inline)
                 }
             }
@@ -95,18 +95,18 @@ struct FriendsScreenView: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
-                TextField("Filter residents…", text: $searchText)
+                TextField(L10n.Shell.Ui.filterResidents.key, text: $searchText)
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                     .accessibilityIdentifier("people_search_field")
                 if !searchText.isEmpty {
-                    Button("Clear") {
+                    Button(L10n.Common.clear.key) {
                         searchText = ""
                     }
                     .buttonStyle(.bordered)
                     .frame(minHeight: 44)
-                    .accessibilityLabel("Clear search")
+                    .accessibilityLabel(L10n.Inventory.clearSearch.key)
                 }
             }
             .padding(.horizontal, 12)
@@ -124,7 +124,7 @@ struct FriendsScreenView: View {
     }
 
     private var peopleSegmentPicker: some View {
-        Picker("People Section", selection: $segment) {
+        Picker(L10n.Shell.Ui.peopleSection.key, selection: $segment) {
             Text(AppLocalization.string("people.segment.friends_count", locale: locale, placeholders: ["count": "\(socialChatStore.friendsList.count)"])).tag(PeopleSegment.friends)
             Text(AppLocalization.string("people.segment.nearby_count", locale: locale, placeholders: ["count": "\(socialChatStore.nearbyResidents.count)"])).tag(PeopleSegment.nearby)
         }
@@ -142,14 +142,14 @@ struct FriendsScreenView: View {
                     .padding(.vertical, 8)
             } else {
                 if !onlineFriends.isEmpty {
-                    Section("Online (\(onlineFriends.count))") {
+                    Section(L10n.Shell.Ui.online.formatted(in: locale, ["v1": "\(onlineFriends.count)"])) {
                         ForEach(onlineFriends) { friend in
                             friendRow(friend)
                         }
                     }
                 }
                 if !offlineFriends.isEmpty {
-                    Section("Offline (\(offlineFriends.count))") {
+                    Section(L10n.Shell.Ui.offline.formatted(in: locale, ["v1": "\(offlineFriends.count)"])) {
                         ForEach(offlineFriends) { friend in
                             friendRow(friend)
                         }
@@ -193,7 +193,7 @@ struct FriendsScreenView: View {
                 .frame(minHeight: 48)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(displayName), \(friend.online ? "Online" : "Offline"). Open profile.")
+            .accessibilityLabel(L10n.Shell.Ui.openProfile.formatted(in: locale, ["v1": "\(displayName)", "v2": "\(friend.online ? "Online" : "Offline")"]))
 
             Button {
                 voiceStore.callResident(agentId: friend.id, residentName: displayName)
@@ -204,7 +204,7 @@ struct FriendsScreenView: View {
             .buttonStyle(.bordered)
             .disabled(voiceStore.voiceConnecting || !voiceStore.voiceAvailability.permitsJoin)
             .accessibilityIdentifier("friend_call_button_\(friend.id.uuidString)")
-            .accessibilityLabel("Call \(displayName)")
+            .accessibilityLabel(L10n.Shell.Ui.call.formatted(in: locale, ["v1": "\(displayName)"]))
 
             Button {
                 socialChatStore.openIm(partnerId: friend.id, partnerName: displayName)
@@ -214,7 +214,7 @@ struct FriendsScreenView: View {
             }
             .buttonStyle(.bordered)
             .accessibilityIdentifier("friend_im_button_\(friend.id.uuidString)")
-            .accessibilityLabel("Message \(displayName)")
+            .accessibilityLabel(L10n.Shell.Ui.message.formatted(in: locale, ["v1": "\(displayName)"]))
 
             ResidentSocialQuickMenu(
                 residentId: friend.id,
@@ -285,7 +285,7 @@ struct FriendsScreenView: View {
                 .frame(minHeight: 48)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(displayName), \(distanceLabel). Open profile.")
+            .accessibilityLabel(L10n.Shell.Ui.openProfile.formatted(in: locale, ["v1": "\(displayName)", "v2": "\(distanceLabel)"]))
 
             Button {
                 voiceStore.callResident(agentId: resident.id, residentName: displayName)
@@ -296,7 +296,7 @@ struct FriendsScreenView: View {
             .buttonStyle(.bordered)
             .disabled(voiceStore.voiceConnecting || !voiceStore.voiceAvailability.permitsJoin)
             .accessibilityIdentifier("nearby_call_button_\(resident.id.uuidString)")
-            .accessibilityLabel("Call \(displayName)")
+            .accessibilityLabel(L10n.Shell.Ui.call.formatted(in: locale, ["v1": "\(displayName)"]))
 
             Button {
                 socialChatStore.openIm(partnerId: resident.id, partnerName: displayName)
@@ -306,7 +306,7 @@ struct FriendsScreenView: View {
             }
             .buttonStyle(.bordered)
             .accessibilityIdentifier("nearby_im_button_\(resident.id.uuidString)")
-            .accessibilityLabel("Message \(displayName)")
+            .accessibilityLabel(L10n.Shell.Ui.message.formatted(in: locale, ["v1": "\(displayName)"]))
 
             ResidentSocialQuickMenu(
                 residentId: resident.id,

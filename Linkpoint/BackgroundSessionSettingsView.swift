@@ -61,7 +61,7 @@ struct NotificationsSettingsView: View {
                     formContent
                         .toolbar {
                             ToolbarItem(placement: .confirmationAction) {
-                                Button("Done") { dismiss() }
+                                Button(L10n.Shell.Common.done.key) { dismiss() }
                                     .frame(
                                         minWidth: BackgroundSessionPolicy.minTouchTargetPt,
                                         minHeight: BackgroundSessionPolicy.minTouchTargetPt
@@ -131,7 +131,7 @@ struct NotificationsSettingsView: View {
         }
         .linkpointFormSurface()
         .linkpointFont(.body)
-        .navigationTitle("Notifications")
+        .navigationTitle(L10n.Shell.AppShell.notificationsTitle.key)
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -183,6 +183,7 @@ struct NotificationsSettingsView: View {
 // MARK: - Top-level Connection & Background Panel (`settings_connection_panel`)
 
 struct ConnectionBackgroundSettingsView: View {
+    @Environment(\.locale) private var locale
     var embeddedInNavigationStack: Bool = false
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(NetworkDataSaverMonitor.self) private var dataSaverMonitor
@@ -208,7 +209,7 @@ struct ConnectionBackgroundSettingsView: View {
                     formContent
                         .toolbar {
                             ToolbarItem(placement: .confirmationAction) {
-                                Button("Done") { dismiss() }
+                                Button(L10n.Shell.Common.done.key) { dismiss() }
                                     .frame(
                                         minWidth: BackgroundSessionPolicy.minTouchTargetPt,
                                         minHeight: BackgroundSessionPolicy.minTouchTargetPt
@@ -235,7 +236,7 @@ struct ConnectionBackgroundSettingsView: View {
         Form {
             Section {
                 AccessibleSwitchRow(
-                    title: "Auto-Reconnect After Network Change",
+                    title: L10n.Shell.Ui.autoReconnectAfterNetworkChange.localized(in: locale),
                     isOn: Binding(
                         get: { lifecycleStore.backgroundSessionSettings.autoReconnect },
                         set: { lifecycleStore.setAutoReconnect($0) }
@@ -247,7 +248,7 @@ struct ConnectionBackgroundSettingsView: View {
                 )
 
                 AccessibleSwitchRow(
-                    title: "Request Brief Background Grace Time",
+                    title: L10n.Shell.Ui.requestBriefBackgroundGraceTime.localized(in: locale),
                     isOn: Binding(
                         get: { lifecycleStore.backgroundSessionSettings.keepConnection },
                         set: { lifecycleStore.setKeepConnection($0) }
@@ -297,7 +298,7 @@ struct ConnectionBackgroundSettingsView: View {
         }
         .linkpointFormSurface()
         .linkpointFont(.body)
-        .navigationTitle("Connection & Background")
+        .navigationTitle(L10n.Shell.AppShell.sectionConnectionBackground.key)
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -305,7 +306,7 @@ struct ConnectionBackgroundSettingsView: View {
         Section {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Data Saver Status")
+                    Text(L10n.Shell.Ui.dataSaverStatus.key)
                         .linkpointFont(.body)
                     Text(dataSaverMonitor.preferences.mode.summary)
                         .linkpointFont(.caption)
@@ -331,11 +332,17 @@ struct ConnectionBackgroundSettingsView: View {
             .frame(minHeight: CellularDataSaverPolicy.minTouchTargetPt)
             .accessibilityElement(children: .combine)
             .accessibilityLabel(
-                "Data Saver status: \(dataSaverMonitor.triggerReason.badgeLabel). \(dataSaverMonitor.preferences.mode.summary)"
+                L10n.Shell.Ui.dataSaverStatusSummary.formatted(
+                    in: locale,
+                    [
+                        "v1": dataSaverMonitor.triggerReason.badgeLabel,
+                        "v2": dataSaverMonitor.preferences.mode.summary
+                    ]
+                )
             )
             .accessibilityIdentifier("settings_data_saver_status_badge")
 
-            Picker("Mode", selection: Binding(
+            Picker(L10n.Shell.Camera.mode.key, selection: Binding(
                 get: { dataSaverMonitor.preferences.mode },
                 set: { dataSaverMonitor.setMode($0) }
             )) {
@@ -346,10 +353,10 @@ struct ConnectionBackgroundSettingsView: View {
                 }
             }
             .frame(minHeight: CellularDataSaverPolicy.minTouchTargetPt)
-            .accessibilityLabel("Data Saver mode")
+            .accessibilityLabel(L10n.Shell.Ui.dataSaverMode.key)
             .accessibilityIdentifier("settings_data_saver_mode_picker")
 
-            Picker("Texture Cap Preset", selection: Binding(
+            Picker(L10n.Shell.Ui.textureCapPreset.key, selection: Binding(
                 get: { dataSaverMonitor.preferences.preset },
                 set: { dataSaverMonitor.setPreset($0) }
             )) {
@@ -360,12 +367,12 @@ struct ConnectionBackgroundSettingsView: View {
                 }
             }
             .frame(minHeight: CellularDataSaverPolicy.minTouchTargetPt)
-            .accessibilityLabel("Data Saver texture cap preset")
+            .accessibilityLabel(L10n.Shell.Ui.dataSaverTextureCapPreset.key)
             .accessibilityIdentifier("settings_data_saver_preset_picker")
 
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Session Metered Data")
+                    Text(L10n.Shell.Ui.sessionMeteredData.key)
                         .linkpointFont(.body)
                     Text(dataSaverMonitor.formattedSessionMegabytes)
                         .linkpointFont(.footnote)
@@ -373,17 +380,17 @@ struct ConnectionBackgroundSettingsView: View {
                         .accessibilityIdentifier("settings_data_saver_session_mb")
                 }
                 Spacer()
-                Button("Reset Counter") {
+                Button(L10n.Shell.Ui.resetCounter.key) {
                     dataSaverMonitor.resetSessionTrafficCounter()
                 }
                 .buttonStyle(.bordered)
                 .frame(minHeight: CellularDataSaverPolicy.minTouchTargetPt)
-                .accessibilityLabel("Reset session metered data counter")
+                .accessibilityLabel(L10n.Shell.Ui.resetSessionMeteredDataCounter.key)
                 .accessibilityIdentifier("settings_data_saver_reset_counter")
             }
             .frame(minHeight: CellularDataSaverPolicy.minTouchTargetPt)
 
-            Picker("Session Budget Warning", selection: Binding(
+            Picker(L10n.Shell.Ui.sessionBudgetWarning.key, selection: Binding(
                 get: { dataSaverMonitor.preferences.budgetWarningMb },
                 set: { dataSaverMonitor.setBudgetWarningMb($0) }
             )) {
@@ -394,7 +401,7 @@ struct ConnectionBackgroundSettingsView: View {
                 }
             }
             .frame(minHeight: CellularDataSaverPolicy.minTouchTargetPt)
-            .accessibilityLabel("Session data budget warning threshold")
+            .accessibilityLabel(L10n.Shell.Ui.sessionDataBudgetWarningThreshold.key)
             .accessibilityIdentifier("settings_data_saver_budget_picker")
 
             if let warningMessage = dataSaverMonitor.budgetWarningMessage {
@@ -409,15 +416,20 @@ struct ConnectionBackgroundSettingsView: View {
                 .padding(.vertical, 6)
                 .frame(minHeight: CellularDataSaverPolicy.minTouchTargetPt, alignment: .leading)
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel("Metered data budget warning: \(warningMessage)")
+                .accessibilityLabel(
+                    L10n.Shell.Ui.meteredDataBudgetWarning.formatted(in: locale, ["v1": warningMessage])
+                )
                 .accessibilityIdentifier("settings_data_saver_budget_warning_banner")
             }
         } header: {
-            Text("Adaptive Data Saver")
+            Text(L10n.Shell.Ui.adaptiveDataSaver.key)
                 .accessibilityAddTraits(.isHeader)
         } footer: {
             Text(
-                "Detects cellular, personal hotspot, and iOS Low Data Mode automatically. Caps textures (\(dataSaverMonitor.preferences.preset.label)), pauses predictive preloading, and pauses metered parcel audio without overwriting your saved Wi-Fi preferences."
+                L10n.Shell.Ui.adaptiveDataSaverFooter.formatted(
+                    in: locale,
+                    ["v1": dataSaverMonitor.preferences.preset.label]
+                )
             )
             .linkpointFont(.footnote)
         }

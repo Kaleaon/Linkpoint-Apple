@@ -41,19 +41,41 @@ final class MultiplatformBuildConfigTests: XCTestCase {
         XCTAssertFalse((visionPlist["NSHandsTrackingUsageDescription"] as? String ?? "").isEmpty)
     }
 
-    func testPbxprojWebRtcFiltersSearchPathsAndPerSdkInfoPlist() throws {
+    func testPbxprojWebRtcAndFilamentFiltersSearchPathsAndPerSdkInfoPlist() throws {
         let pbxprojURL = repoRootURL().appendingPathComponent("Linkpoint/Linkpoint.xcodeproj/project.pbxproj")
         let contents = try String(contentsOf: pbxprojURL, encoding: .utf8)
 
-        XCTAssertTrue(contents.contains("WebRTC.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = D113100000000001 /* WebRTC.xcframework */; platformFilters = (ios, macos, ); };"))
-        XCTAssertTrue(contents.contains("WebRTC.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = D113100000000001 /* WebRTC.xcframework */; platformFilters = (ios, macos, ); settings ="))
+        XCTAssertTrue(contents.contains("WebRTC.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = D113100000000001 /* WebRTC.xcframework */; platformFilters = (ios, macos, xros, ); };"))
+        XCTAssertTrue(contents.contains("WebRTC.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = D113100000000001 /* WebRTC.xcframework */; platformFilters = (ios, macos, xros, ); settings ="))
         XCTAssertTrue(contents.contains("WebRTC.xcframework/macos-x86_64_arm64"))
         XCTAssertFalse(contents.contains("WebRTC.xcframework/macos-arm64"))
-        XCTAssertFalse(contents.contains("WebRTC.xcframework/xros-arm64"))
-        XCTAssertFalse(contents.contains("WebRTC.xcframework/xros-arm64-simulator"))
+        XCTAssertTrue(contents.contains("WebRTC.xcframework/xros-arm64"))
+        XCTAssertTrue(contents.contains("WebRTC.xcframework/xros-arm64-simulator"))
+
+        XCTAssertTrue(contents.contains("Filament.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = F18100000000000000000001 /* Filament.xcframework */; platformFilters = (ios, macos, ); };"))
+        XCTAssertTrue(contents.contains("FilamentMetalBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000004 /* FilamentMetalBridge.mm */; platformFilters = (ios, macos, ); };"))
+        XCTAssertTrue(contents.contains("Filament.xcframework/macos-arm64/Headers"))
+        XCTAssertTrue(contents.contains("Filament.xcframework/macos-arm64"))
+
         XCTAssertTrue(contents.contains("\"INFOPLIST_FILE[sdk=macosx*]\" = \"Info-macOS.plist\";"))
         XCTAssertTrue(contents.contains("\"INFOPLIST_FILE[sdk=xros*]\" = \"Info-visionOS.plist\";"))
         XCTAssertTrue(contents.contains("\"INFOPLIST_FILE[sdk=xrsimulator*]\" = \"Info-visionOS.plist\";"))
+
+        let filamentPlist = try loadPlistDictionary(relativePath: "Linkpoint/Frameworks/Filament.xcframework/Info.plist")
+        let filamentLibs = try XCTUnwrap(filamentPlist["AvailableLibraries"] as? [[String: Any]])
+        let filamentIds = Set(filamentLibs.compactMap { $0["LibraryIdentifier"] as? String })
+        XCTAssertTrue(filamentIds.contains("ios-arm64"))
+        XCTAssertTrue(filamentIds.contains("ios-arm64-simulator"))
+        XCTAssertTrue(filamentIds.contains("macos-arm64"))
+
+        let webrtcPlist = try loadPlistDictionary(relativePath: "Linkpoint/Frameworks/WebRTC.xcframework/Info.plist")
+        let webrtcLibs = try XCTUnwrap(webrtcPlist["AvailableLibraries"] as? [[String: Any]])
+        let webrtcIds = Set(webrtcLibs.compactMap { $0["LibraryIdentifier"] as? String })
+        XCTAssertTrue(webrtcIds.contains("ios-arm64"))
+        XCTAssertTrue(webrtcIds.contains("ios-x86_64_arm64-simulator"))
+        XCTAssertTrue(webrtcIds.contains("macos-x86_64_arm64"))
+        XCTAssertTrue(webrtcIds.contains("xros-arm64"))
+        XCTAssertTrue(webrtcIds.contains("xros-arm64-simulator"))
     }
 
     func testBaseWorldRenderEngineNotifiesScenePrimUpdates() {

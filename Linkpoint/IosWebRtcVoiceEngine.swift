@@ -7,8 +7,9 @@
 //
 // Excluded from pure-Swift `Package.swift` `LinkpointCore` (just like
 // `SessionBridge.swift`) so `swift test` on macOS requires no binary
-// WebRTC artifacts; compiled in `Linkpoint.xcodeproj` for `ios-arm64`
-// and `ios-arm64-simulator`.
+// WebRTC artifacts; compiled in `Linkpoint.xcodeproj` for `ios-arm64`,
+// `ios-arm64-simulator`, `macos-x86_64_arm64`, `xros-arm64`, and
+// `xros-arm64-simulator`.
 
 import Foundation
 
