@@ -19,16 +19,24 @@ import linkpoint_base
 /// `.unsupported` so `SessionBridge` cleanly falls back to local session caches.
 final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
     private let sessionProvider: @MainActor () -> ViewerSession?
+    private let groupMembershipsProvider: @MainActor () -> [GroupMembership]
 
     // DirFindFlags bit values matching `linkpoint-base` `DirFindFlags` / `llqueryflags.h`.
+    private static let groupsFlag: Int32 = 16
     private static let dwellSortFlag: Int32 = 1024
     private static let dateEventsFlag: Int32 = 32
     private static let includeAllMaturitiesFlag: Int32 = 16_777_216 | 33_554_432 | 67_108_864
     private static let parcelCategoryAny: Int32 = -1
     private static let eventCategoryAll: Int32 = 0
+    private static let inspectorTimeoutMs: Int64 = Int64(MapSearchTeleportPolicy.inspectorTimeoutSeconds * 1000)
+    private static let zeroUUIDString = "00000000-0000-0000-0000-000000000000"
 
-    init(sessionProvider: @escaping @MainActor () -> ViewerSession?) {
+    init(
+        sessionProvider: @escaping @MainActor () -> ViewerSession?,
+        groupMembershipsProvider: @escaping @MainActor () -> [GroupMembership] = { [] }
+    ) {
         self.sessionProvider = sessionProvider
+        self.groupMembershipsProvider = groupMembershipsProvider
     }
 
     var capabilityStatus: CapabilityAvailability { .available }
@@ -45,7 +53,7 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
         }
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        Task { @MainActor [sessionProvider] in
+        Task { @MainActor [sessionProvider, groupMembershipsProvider] in
             guard let session = sessionProvider() else {
                 completion(.failed("Not connected to grid"))
                 return
@@ -139,10 +147,36 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
                 }
 
             case .groups:
-                // Live DirGroupsQuery is not yet exported on pinned linkpoint-base;
-                // signal .unsupported so SessionBridge falls back cleanly to local
-                // session group results.
-                completion(.unsupported)
+                do {
+                    let flags = Self.groupsFlag | Self.includeAllMaturitiesFlag
+                    guard let page = try await session.searchGroups(
+                        text: trimmed,
+                        queryStart: 0,
+                        flags: flags
+                    ) else {
+                        completion(.unsupported)
+                        return
+                    }
+                    let memberIds = Set(groupMembershipsProvider().map(\.id))
+                    let hits = (page.hits as? [GroupSearchHit]) ?? []
+                    let groups: [GridSearchGroupResult] = hits.compactMap { hit in
+                        guard let groupId = UUID(uuidString: "\(hit.groupId)") else { return nil }
+                        return GridSearchGroupResult(
+                            id: groupId,
+                            name: hit.groupName,
+                            charter: "",
+                            memberCount: Int(hit.members),
+                            roleCount: 0,
+                            openEnrollment: false,
+                            membershipFee: 0,
+                            isMember: memberIds.contains(groupId)
+                        )
+                    }
+                    let note = groups.isEmpty ? "No groups found." : nil
+                    completion(.live(GridSearchResultsPage(groups: groups, statusNote: note)))
+                } catch {
+                    completion(.failed(error.localizedDescription))
+                }
             }
         }
     }
@@ -165,8 +199,18 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
                 completion(.failed("Not connected to grid"))
                 return
             }
-            session.joinGroup(groupId: coreGroupId)
-            completion(.live(true))
+            do {
+                guard let joined = try await session.joinGroupAsync(
+                    groupId: coreGroupId,
+                    timeoutMs: Self.inspectorTimeoutMs
+                ) else {
+                    completion(.failed("Group join request timed out."))
+                    return
+                }
+                completion(.live(joined.boolValue))
+            } catch {
+                completion(.failed(error.localizedDescription))
+            }
         }
     }
 
@@ -191,6 +235,152 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
             session.activateGroup(groupId: coreGroupId)
             completion(.live(true))
         }
+    }
+
+    func fetchParcelInfo(
+        parcelId: UUID,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchPlaceResult>) -> Void
+    ) {
+        guard hasSession else {
+            completion(.failed("Not connected to grid"))
+            return
+        }
+        guard let coreParcelId = Uuid.companion.parse(text: parcelId.uuidString) else {
+            completion(.failed("Invalid parcel identifier."))
+            return
+        }
+        Task { @MainActor [sessionProvider] in
+            guard let session = sessionProvider() else {
+                completion(.failed("Not connected to grid"))
+                return
+            }
+            do {
+                guard let info = try await session.requestParcelInfo(
+                    parcelId: coreParcelId,
+                    timeoutMs: Self.inspectorTimeoutMs
+                ) else {
+                    completion(.unsupported)
+                    return
+                }
+                let place = GridSearchPlaceResult(
+                    id: "\(info.parcelId)",
+                    name: info.name,
+                    description: info.description_,
+                    simName: info.simName,
+                    globalX: Double(info.globalX),
+                    globalY: Double(info.globalY),
+                    globalZ: Double(info.globalZ),
+                    flags: Int64(info.flags),
+                    dwell: info.dwell,
+                    area: max(0, Int(info.actualArea))
+                )
+                completion(.live(place))
+            } catch {
+                completion(.failed(error.localizedDescription))
+            }
+        }
+    }
+
+    func fetchEventInfo(
+        eventId: UInt32,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchEventResult>) -> Void
+    ) {
+        guard hasSession else {
+            completion(.failed("Not connected to grid"))
+            return
+        }
+        Task { @MainActor [sessionProvider] in
+            guard let session = sessionProvider() else {
+                completion(.failed("Not connected to grid"))
+                return
+            }
+            do {
+                guard let info = try await session.requestEventInfo(
+                    eventId: Int64(eventId),
+                    timeoutMs: Self.inspectorTimeoutMs
+                ) else {
+                    completion(.unsupported)
+                    return
+                }
+                let event = GridSearchEventResult(
+                    id: UInt32(truncatingIfNeeded: info.eventId),
+                    name: info.name,
+                    category: info.category.isEmpty ? "General" : info.category,
+                    dateText: info.date,
+                    durationMinutes: Int(info.durationMinutes),
+                    coverAmount: info.cover > 0 ? Int(info.amount) : 0,
+                    description: info.description_,
+                    simName: info.simName,
+                    globalX: info.globalX,
+                    globalY: info.globalY,
+                    globalZ: info.globalZ,
+                    flags: info.flags
+                )
+                completion(.live(event))
+            } catch {
+                completion(.failed(error.localizedDescription))
+            }
+        }
+    }
+
+    func fetchGroupProfile(
+        groupId: UUID,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchGroupResult>) -> Void
+    ) {
+        guard hasSession else {
+            completion(.failed("Not connected to grid"))
+            return
+        }
+        guard let coreGroupId = Uuid.companion.parse(text: groupId.uuidString) else {
+            completion(.failed("Invalid group identifier."))
+            return
+        }
+        Task { @MainActor [sessionProvider, groupMembershipsProvider] in
+            guard let session = sessionProvider() else {
+                completion(.failed("Not connected to grid"))
+                return
+            }
+            do {
+                guard let profile = try await session.requestGroupProfileAsync(
+                    groupId: coreGroupId,
+                    timeoutMs: Self.inspectorTimeoutMs
+                ) else {
+                    completion(.unsupported)
+                    return
+                }
+                let memberIds = Set(groupMembershipsProvider().map(\.id))
+                let resolvedId = UUID(uuidString: "\(profile.id)") ?? groupId
+                let insigniaId = profile.insigniaId.flatMap { Self.nonZeroUUID(from: "\($0)") }
+                let founderId = Self.nonZeroUUID(from: "\(profile.founderId)")
+                let founderName = founderId != nil ? session.nameOf(id: profile.founderId) : nil
+                let group = GridSearchGroupResult(
+                    id: resolvedId,
+                    name: profile.name,
+                    charter: profile.charter,
+                    memberCount: Int(profile.memberCount),
+                    roleCount: Int(profile.roleCount),
+                    openEnrollment: profile.openEnrollment,
+                    membershipFee: Int(profile.membershipFee),
+                    isMember: memberIds.contains(resolvedId),
+                    memberTitle: profile.memberTitle,
+                    insigniaId: insigniaId,
+                    founderId: founderId,
+                    founderName: founderName
+                )
+                completion(.live(group))
+            } catch {
+                completion(.failed(error.localizedDescription))
+            }
+        }
+    }
+
+    private static func nonZeroUUID(from text: String) -> UUID? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard trimmed != zeroUUIDString else { return nil }
+        return UUID(uuidString: trimmed)
     }
 }
 

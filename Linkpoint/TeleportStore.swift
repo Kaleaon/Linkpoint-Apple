@@ -120,6 +120,10 @@ final class TeleportStore {
     @ObservationIgnored var directorySearchHandler: ((GridSearchTab, String, @escaping (Result<GridSearchResultsPage, Error>) -> Void) -> Void)?
     @ObservationIgnored var joinGroupHandler: ((UUID, @escaping (Result<Bool, Error>) -> Void) -> Void)?
     @ObservationIgnored var activateGroupTagHandler: ((UUID, @escaping (Result<Bool, Error>) -> Void) -> Void)?
+    @ObservationIgnored var fetchParcelInfoHandler: ((UUID, @escaping (Result<GridSearchPlaceResult, Error>) -> Void) -> Void)?
+    @ObservationIgnored var fetchEventInfoHandler: ((UInt32, @escaping (Result<GridSearchEventResult, Error>) -> Void) -> Void)?
+    @ObservationIgnored var fetchGroupProfileHandler: ((UUID, @escaping (Result<GridSearchGroupResult, Error>) -> Void) -> Void)?
+    @ObservationIgnored var inspectorDetailTimeoutSeconds: Double = MapSearchTeleportPolicy.inspectorTimeoutSeconds
     @ObservationIgnored var saveParcelPropertiesHandler: ((ParcelPropertiesUpdateRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
     @ObservationIgnored var updateParcelAccessListHandler: ((ParcelAccessListUpdateRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
     @ObservationIgnored var returnParcelObjectsHandler: ((ParcelReturnObjectsRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
@@ -143,6 +147,13 @@ final class TeleportStore {
     /// Request generation counter and 8-second timeout watchdog for directory queries.
     @ObservationIgnored private var gridSearchRequestId: UInt64 = 0
     @ObservationIgnored private var gridSearchTimeoutTask: Task<Void, Never>?
+    /// Per-session in-memory caches and active waiter cancellation hooks for lazy inspector resolution.
+    @ObservationIgnored private var parcelInfoCache: [UUID: GridSearchPlaceResult] = [:]
+    @ObservationIgnored private var eventInfoCache: [UInt32: GridSearchEventResult] = [:]
+    @ObservationIgnored private var groupProfileCache: [UUID: GridSearchGroupResult] = [:]
+    @ObservationIgnored private var inspectorWaiterCancellers: [UUID: () -> Void] = [:]
+    @ObservationIgnored private var inspectorTimeoutTasks: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var inspectorSessionEpoch: UInt64 = 0
 
     /// Cross-store providers wired by `SessionBridge` so `TeleportStore`
     /// stays decoupled from `SocialChatStore` and `RenderingSettingsStore`.
@@ -209,6 +220,7 @@ final class TeleportStore {
         lastTeleportTarget = nil
         gridSearchResults = .empty
         gridSearchStatusMessage = nil
+        resetInspectorDetailState()
         rebuildMinimapSnapshot()
     }
 
@@ -907,6 +919,10 @@ final class TeleportStore {
                             if let idx = self.gridSearchResults.groups.firstIndex(where: { $0.id == groupId }) {
                                 self.gridSearchResults.groups[idx].isMember = true
                             }
+                            if var cached = self.groupProfileCache[groupId] {
+                                cached.isMember = true
+                                self.groupProfileCache[groupId] = cached
+                            }
                         }
                         completion(joined, joined ? "Joined \(name)" : "Could not join \(name)")
                     case .failure(let error):
@@ -917,6 +933,216 @@ final class TeleportStore {
             return
         }
         completion(false, "Could not join group — JoinGroup protocol codec is pending base wiring.")
+    }
+
+    // MARK: - Lazy Inspector Detail Resolution & Session Cache
+
+    private struct InspectorDetailError: LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
+    }
+
+    private func resetInspectorDetailState() {
+        inspectorSessionEpoch &+= 1
+        let tasks = Array(inspectorTimeoutTasks.values)
+        inspectorTimeoutTasks.removeAll()
+        for task in tasks {
+            task.cancel()
+        }
+        let cancellers = Array(inspectorWaiterCancellers.values)
+        inspectorWaiterCancellers.removeAll()
+        for cancel in cancellers {
+            cancel()
+        }
+        parcelInfoCache.removeAll()
+        eventInfoCache.removeAll()
+        groupProfileCache.removeAll()
+    }
+
+    /// Lazily resolves full `ParcelInfo` (Low 54/55) for a place search result,
+    /// serving per-session cache hits immediately and enforcing
+    /// `MapSearchTeleportPolicy.inspectorTimeoutSeconds` (8s) with disconnect cancellation.
+    func resolvePlaceDetail(
+        parcelId: UUID,
+        completion: @escaping (Result<GridSearchPlaceResult, Error>) -> Void
+    ) {
+        guard hasActiveSession else {
+            completion(.failure(InspectorDetailError(message: "Not connected to Second Life")))
+            return
+        }
+        if let cached = parcelInfoCache[parcelId] {
+            completion(.success(cached))
+            return
+        }
+        guard let handler = fetchParcelInfoHandler else {
+            completion(.failure(InspectorDetailError(message: "Place details are unavailable on this grid.")))
+            return
+        }
+        let token = UUID()
+        let epoch = inspectorSessionEpoch
+        let timeoutSeconds = inspectorDetailTimeoutSeconds
+        var finished = false
+
+        let finish: @MainActor (Result<GridSearchPlaceResult, Error>) -> Void = { [weak self] result in
+            guard !finished else { return }
+            finished = true
+            self?.inspectorTimeoutTasks.removeValue(forKey: token)?.cancel()
+            self?.inspectorWaiterCancellers.removeValue(forKey: token)
+            completion(result)
+        }
+
+        inspectorWaiterCancellers[token] = {
+            finish(.failure(InspectorDetailError(message: "Disconnected before place details arrived.")))
+        }
+
+        inspectorTimeoutTasks[token] = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(timeoutSeconds))
+            guard let self, !Task.isCancelled, self.inspectorSessionEpoch == epoch else { return }
+            let secondsLabel = Int(timeoutSeconds.rounded())
+            finish(.failure(InspectorDetailError(
+                message: "Loading place details timed out after \(secondsLabel) seconds."
+            )))
+        }
+
+        handler(parcelId) { [weak self] result in
+            Task { @MainActor in
+                guard let self, self.inspectorSessionEpoch == epoch else { return }
+                if case .success(let resolved) = result {
+                    self.parcelInfoCache[parcelId] = resolved
+                    if let idx = self.gridSearchResults.places.firstIndex(where: {
+                        $0.id.caseInsensitiveCompare(parcelId.uuidString) == .orderedSame
+                    }) {
+                        self.gridSearchResults.places[idx] = resolved
+                    }
+                }
+                finish(result)
+            }
+        }
+    }
+
+    /// Lazily resolves full `EventInfo` (Low 179/180) for an event search result,
+    /// serving per-session cache hits immediately and enforcing
+    /// `MapSearchTeleportPolicy.inspectorTimeoutSeconds` (8s) with disconnect cancellation.
+    func resolveEventDetail(
+        eventId: UInt32,
+        completion: @escaping (Result<GridSearchEventResult, Error>) -> Void
+    ) {
+        guard hasActiveSession else {
+            completion(.failure(InspectorDetailError(message: "Not connected to Second Life")))
+            return
+        }
+        if let cached = eventInfoCache[eventId] {
+            completion(.success(cached))
+            return
+        }
+        guard let handler = fetchEventInfoHandler else {
+            completion(.failure(InspectorDetailError(message: "Event details are unavailable on this grid.")))
+            return
+        }
+        let token = UUID()
+        let epoch = inspectorSessionEpoch
+        let timeoutSeconds = inspectorDetailTimeoutSeconds
+        var finished = false
+
+        let finish: @MainActor (Result<GridSearchEventResult, Error>) -> Void = { [weak self] result in
+            guard !finished else { return }
+            finished = true
+            self?.inspectorTimeoutTasks.removeValue(forKey: token)?.cancel()
+            self?.inspectorWaiterCancellers.removeValue(forKey: token)
+            completion(result)
+        }
+
+        inspectorWaiterCancellers[token] = {
+            finish(.failure(InspectorDetailError(message: "Disconnected before event details arrived.")))
+        }
+
+        inspectorTimeoutTasks[token] = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(timeoutSeconds))
+            guard let self, !Task.isCancelled, self.inspectorSessionEpoch == epoch else { return }
+            let secondsLabel = Int(timeoutSeconds.rounded())
+            finish(.failure(InspectorDetailError(
+                message: "Loading event details timed out after \(secondsLabel) seconds."
+            )))
+        }
+
+        handler(eventId) { [weak self] result in
+            Task { @MainActor in
+                guard let self, self.inspectorSessionEpoch == epoch else { return }
+                if case .success(let resolved) = result {
+                    self.eventInfoCache[eventId] = resolved
+                    if let idx = self.gridSearchResults.events.firstIndex(where: { $0.id == eventId }) {
+                        self.gridSearchResults.events[idx] = resolved
+                    }
+                }
+                finish(result)
+            }
+        }
+    }
+
+    /// Lazily resolves full `GroupProfile` (Low 351/352) for a group search result,
+    /// serving per-session cache hits immediately and enforcing
+    /// `MapSearchTeleportPolicy.inspectorTimeoutSeconds` (8s) with disconnect cancellation.
+    func resolveGroupProfile(
+        groupId: UUID,
+        completion: @escaping (Result<GridSearchGroupResult, Error>) -> Void
+    ) {
+        guard hasActiveSession else {
+            completion(.failure(InspectorDetailError(message: "Not connected to Second Life")))
+            return
+        }
+        if let cached = groupProfileCache[groupId] {
+            completion(.success(cached))
+            return
+        }
+        guard let handler = fetchGroupProfileHandler else {
+            completion(.failure(InspectorDetailError(message: "Group profile details are unavailable on this grid.")))
+            return
+        }
+        let token = UUID()
+        let epoch = inspectorSessionEpoch
+        let timeoutSeconds = inspectorDetailTimeoutSeconds
+        var finished = false
+
+        let finish: @MainActor (Result<GridSearchGroupResult, Error>) -> Void = { [weak self] result in
+            guard !finished else { return }
+            finished = true
+            self?.inspectorTimeoutTasks.removeValue(forKey: token)?.cancel()
+            self?.inspectorWaiterCancellers.removeValue(forKey: token)
+            completion(result)
+        }
+
+        inspectorWaiterCancellers[token] = {
+            finish(.failure(InspectorDetailError(message: "Disconnected before group profile arrived.")))
+        }
+
+        inspectorTimeoutTasks[token] = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(timeoutSeconds))
+            guard let self, !Task.isCancelled, self.inspectorSessionEpoch == epoch else { return }
+            let secondsLabel = Int(timeoutSeconds.rounded())
+            finish(.failure(InspectorDetailError(
+                message: "Loading group profile timed out after \(secondsLabel) seconds."
+            )))
+        }
+
+        handler(groupId) { [weak self] result in
+            Task { @MainActor in
+                guard let self, self.inspectorSessionEpoch == epoch else { return }
+                if case .success(let resolved) = result {
+                    var enriched = resolved
+                    let memberIds = Set((self.groupMembershipsProvider?() ?? []).map(\.id))
+                    if memberIds.contains(groupId) {
+                        enriched.isMember = true
+                    }
+                    self.groupProfileCache[groupId] = enriched
+                    if let idx = self.gridSearchResults.groups.firstIndex(where: { $0.id == groupId }) {
+                        self.gridSearchResults.groups[idx] = enriched
+                    }
+                    finish(.success(enriched))
+                    return
+                }
+                finish(result)
+            }
+        }
     }
 
     /// Activates the resident's group title/tag for `groupId` from the group modal.
@@ -1673,6 +1899,7 @@ final class TeleportStore {
         gridSearchResults = .empty
         gridSearchLoading = false
         gridSearchStatusMessage = nil
+        resetInspectorDetailState()
         currentRegionTerrainHeights = []
     }
 }

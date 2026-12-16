@@ -35,16 +35,24 @@ struct GridSearchGroupModalView: View {
     let onGroupChat: () -> Void
     let onDismiss: () -> Void
     var statusMessage: String?
+    var isLoadingProfile: Bool = false
+    var joinDisabled: Bool = false
 
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
                 headerCard
-                charterSection
-                if SearchActionsPolicy.feeBannerVisible(
-                    profile, isMember: isMember
-                ) {
-                    feeBanner
+                if isLoadingProfile {
+                    AccessibleLoadingStateView("Loading group details…")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                } else {
+                    charterSection
+                    if SearchActionsPolicy.feeBannerVisible(
+                        profile, isMember: isMember
+                    ) {
+                        feeBanner
+                    }
                 }
                 if let statusMessage, !statusMessage.isEmpty {
                     Text(statusMessage)
@@ -192,7 +200,7 @@ struct GridSearchGroupModalView: View {
                     .accessibilityIdentifier(
                         SearchActionsPolicy.groupChatTag
                     )
-            } else if !profile.openEnrollment {
+            } else if !isLoadingProfile, !profile.openEnrollment {
                 Button(SearchActionsPolicy.inviteOnlyLabel) {}
                     .buttonStyle(.bordered)
                     .disabled(true)
@@ -218,6 +226,7 @@ struct GridSearchGroupModalView: View {
                 Button(SearchActionsPolicy.joinLabel(profile),
                        action: onJoin)
                     .buttonStyle(.borderedProminent)
+                    .disabled(isLoadingProfile || joinDisabled)
                     .frame(minHeight: SearchActionsPolicy
                         .actionMinHeightPt)
                     .accessibilityIdentifier(
