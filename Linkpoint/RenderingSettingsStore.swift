@@ -144,7 +144,13 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     var lodFactor: Float = LodPreferences.defaultLodFactor
     var drawDistance: Int = LodPreferences.defaultDrawDistance
     var showLodDebug: Bool = false
-    private(set) var lodDebugSnapshot: LodDebugSnapshot?
+    #if !SWIFT_PACKAGE
+        // LodDebugSnapshot lives in LodDebugOverlay.swift, excluded from
+        // the SwiftPM LinkpointCore target (Package.swift); the Xcode app
+        // targets (iOS + native macOS) include it, so gate on SWIFT_PACKAGE
+        // rather than UIKit (s1372: ungating broke swift test emit-module).
+        private(set) var lodDebugSnapshot: LodDebugSnapshot?
+    #endif
     private(set) var meshLodCount: Int = 0
     private(set) var meshLodFailedCount: Int = 0
 
@@ -279,43 +285,55 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     #endif
     // Language preference is platform-neutral (Foundation + linkpoint_base
     // types only) and LanguageSettingsView compiles on native macOS, so
-    // these members must not be UIKit-gated (Appetize macOS job).
-    private(set) var languagePreference: LanguagePreferenceValue = .default
-    private(set) var languagePush: LanguagePushResult = .noSession
+    // these members must not be UIKit-gated (Appetize macOS job). Their
+    // types live in LanguagePreference.swift, excluded from the SwiftPM
+    // LinkpointCore target (it imports linkpoint_base), so the cluster is
+    // gated on !SWIFT_PACKAGE: present in both Xcode app targets, absent
+    // under swift test (s1372).
+    #if !SWIFT_PACKAGE
+        private(set) var languagePreference: LanguagePreferenceValue = .default
+        private(set) var languagePush: LanguagePushResult = .noSession
+    #endif
     #if canImport(UIKit)
         private(set) var remapTable: AccessibilityRemapTable = .default
     #endif
 
-    @ObservationIgnored private var pendingPreLoginLanguage: LanguagePreferenceValue?
+    #if !SWIFT_PACKAGE
+        @ObservationIgnored private var pendingPreLoginLanguage: LanguagePreferenceValue?
+    #endif
     @ObservationIgnored var onResolvedCoreLanguage: (() -> String?)?
     #if canImport(UIKit)
         @ObservationIgnored var onApplyCoreAnimeshSettings: ((AnimeshPreferences) -> Void)?
     #endif
-    @ObservationIgnored var onApplyCoreLanguagePreference: ((LanguagePreferenceValue) -> Void)?
-    @ObservationIgnored var onPushCoreAgentLanguage: ((LanguagePreferenceValue, @escaping (LanguagePushResult) -> Void) -> Void)?
+    #if !SWIFT_PACKAGE
+        @ObservationIgnored var onApplyCoreLanguagePreference: ((LanguagePreferenceValue) -> Void)?
+        @ObservationIgnored var onPushCoreAgentLanguage: ((LanguagePreferenceValue, @escaping (LanguagePushResult) -> Void) -> Void)?
+    #endif
 
-    private var resolvedLanguageDisplay: String {
-        if hasActiveSession, let core = onResolvedCoreLanguage?() {
-            return core
+    #if !SWIFT_PACKAGE
+        private var resolvedLanguageDisplay: String {
+            if hasActiveSession, let core = onResolvedCoreLanguage?() {
+                return core
+            }
+            return LanguageResolverValue.resolve(
+                languagePreference.language,
+                systemLanguage: LanguageResolverValue.systemLanguageCode()
+            )
         }
-        return LanguageResolverValue.resolve(
-            languagePreference.language,
-            systemLanguage: LanguageResolverValue.systemLanguageCode()
-        )
-    }
 
-    var resolvedLanguageLabel: String { resolvedLanguageDisplay }
-    var languageGridCode: String { LanguageResolverValue.gridCode(resolvedLanguageDisplay) }
-    var languageSectionAvailable: Bool { LanguagePreferenceValue.capabilityAvailableInM2 }
-    /// The app's UI locale (D-LANG-4): the resolved language,
-    /// injected at the root via `.environment(\.locale, appLocale)`.
-    /// SwiftUI controls using `LocalizedStringKey` (via `L10n.*.key`)
-    /// and computed strings using `LocalizedStrings.resolve(_:locale:)`
-    /// (via `LocalizedStringResource` bound to `@Environment(\.locale)`
-    /// or `appLocale`) update live with no app restart. Bare
-    /// `String(localized:)` reads the process locale and does NOT
-    /// follow `.environment(\.locale)`, so views must not call it.
-    var appLocale: Locale { Locale(identifier: resolvedLanguageDisplay) }
+        var resolvedLanguageLabel: String { resolvedLanguageDisplay }
+        var languageGridCode: String { LanguageResolverValue.gridCode(resolvedLanguageDisplay) }
+        var languageSectionAvailable: Bool { LanguagePreferenceValue.capabilityAvailableInM2 }
+        /// The app's UI locale (D-LANG-4): the resolved language,
+        /// injected at the root via `.environment(\.locale, appLocale)`.
+        /// SwiftUI controls using `LocalizedStringKey` (via `L10n.*.key`)
+        /// and computed strings using `LocalizedStrings.resolve(_:locale:)`
+        /// (via `LocalizedStringResource` bound to `@Environment(\.locale)`
+        /// or `appLocale`) update live with no app restart. Bare
+        /// `String(localized:)` reads the process locale and does NOT
+        /// follow `.environment(\.locale)`, so views must not call it.
+        var appLocale: Locale { Locale(identifier: resolvedLanguageDisplay) }
+    #endif
 
     // Account bindings & session flags
     @ObservationIgnored private var hasActiveSession: Bool = false
@@ -383,8 +401,10 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             paletteKey: appearance.paletteKey,
             glassEffectsEnabled: appearance.glassEffectsEnabled
         )
-        let langText = LanguagePreferenceStore.load(gridKey: account.gridKey, name: account.name)
-        languagePreference = LanguagePreferenceValue.parse(langText)
+    #if !SWIFT_PACKAGE
+            let langText = LanguagePreferenceStore.load(gridKey: account.gridKey, name: account.name)
+            languagePreference = LanguagePreferenceValue.parse(langText)
+    #endif
         #if canImport(UIKit)
             remapTable = AccessibilityRemapStore.load(gridKey: account.gridKey, name: account.name)
         #endif
@@ -460,8 +480,10 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
             remapTable = AccessibilityRemapStore.load(gridKey: gridKey, name: name)
         #endif
-        languageAccount = (gridKey: gridKey, name: name)
-        loadLanguagePreference()
+    #if !SWIFT_PACKAGE
+            languageAccount = (gridKey: gridKey, name: name)
+            loadLanguagePreference()
+    #endif
     }
 
     func applyCapabilities(_ capabilities: [String: String]) {
@@ -1735,71 +1757,74 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         }
     #endif
 
-    // Language methods are platform-neutral like the members above;
-    // LanguageSettingsView (native macOS) calls applyLanguageSettings.
-    func loadLanguagePreference() {
-        guard let account = languageAccount else { return }
-        if let pending = pendingPreLoginLanguage {
-            pendingPreLoginLanguage = nil
-            LanguagePreferenceStore.save(
-                pending.serialize(),
-                gridKey: account.gridKey, name: account.name
-            )
-            languagePreference = pending
-        } else {
-            let text = LanguagePreferenceStore.load(gridKey: account.gridKey, name: account.name)
-            languagePreference = LanguagePreferenceValue.parse(text)
+    #if !SWIFT_PACKAGE
+        // Language methods are platform-neutral like the members above;
+        // LanguageSettingsView (native macOS) calls applyLanguageSettings.
+        func loadLanguagePreference() {
+            guard let account = languageAccount else { return }
+            if let pending = pendingPreLoginLanguage {
+                pendingPreLoginLanguage = nil
+                LanguagePreferenceStore.save(
+                    pending.serialize(),
+                    gridKey: account.gridKey, name: account.name
+                )
+                languagePreference = pending
+            } else {
+                let text = LanguagePreferenceStore.load(gridKey: account.gridKey, name: account.name)
+                languagePreference = LanguagePreferenceValue.parse(text)
+            }
+            onApplyCoreLanguagePreference?(languagePreference)
+            pushAgentLanguage()
         }
-        onApplyCoreLanguagePreference?(languagePreference)
-        pushAgentLanguage()
-    }
 
-    func applyLanguageSettings(code: String, isPublic: Bool) -> LanguageApplyOutcome {
-        guard LanguageResolverValue.pickerCodes.contains(code) else { return .refused }
-        let staged = LanguagePreferenceValue(
-            language: code,
-            languageIsPublic: isPublic,
-            purgeCacheOnNextStartup: languagePreference.purgeCacheOnNextStartup
-        )
-        if let account = languageAccount {
-            guard LanguagePreferenceStore.save(
-                staged.serialize(), gridKey: account.gridKey, name: account.name
-            ) else {
-                return .saveFailed
+        func applyLanguageSettings(code: String, isPublic: Bool) -> LanguageApplyOutcome {
+            guard LanguageResolverValue.pickerCodes.contains(code) else { return .refused }
+            let staged = LanguagePreferenceValue(
+                language: code,
+                languageIsPublic: isPublic,
+                purgeCacheOnNextStartup: languagePreference.purgeCacheOnNextStartup
+            )
+            if let account = languageAccount {
+                guard LanguagePreferenceStore.save(
+                    staged.serialize(), gridKey: account.gridKey, name: account.name
+                ) else {
+                    return .saveFailed
+                }
+            } else if let remembered = onRememberedAccount?() {
+                guard LanguagePreferenceStore.save(
+                    staged.serialize(), gridKey: remembered.gridKey, name: remembered.name
+                ) else {
+                    return .saveFailed
+                }
+            } else {
+                pendingPreLoginLanguage = staged
+                languagePreference = staged
+                return .saved
             }
-        } else if let remembered = onRememberedAccount?() {
-            guard LanguagePreferenceStore.save(
-                staged.serialize(), gridKey: remembered.gridKey, name: remembered.name
-            ) else {
-                return .saveFailed
-            }
-        } else {
-            pendingPreLoginLanguage = staged
             languagePreference = staged
+            onApplyCoreLanguagePreference?(staged)
+            pushAgentLanguage()
             return .saved
         }
-        languagePreference = staged
-        onApplyCoreLanguagePreference?(staged)
-        pushAgentLanguage()
-        return .saved
-    }
 
-    func pushAgentLanguage() {
-        guard hasActiveSession else {
-            languagePush = .noSession
-            return
-        }
-        guard sessionCapabilities["UpdateAgentLanguage"] != nil else {
-            languagePush = .noCap
-            return
-        }
-        languagePush = .sending
-        onPushCoreAgentLanguage?(languagePreference) { [weak self] result in
-            Task { @MainActor [weak self] in
-                self?.languagePush = result
+        func pushAgentLanguage() {
+            guard hasActiveSession else {
+                languagePush = .noSession
+                return
+            }
+            guard sessionCapabilities["UpdateAgentLanguage"] != nil else {
+                languagePush = .noCap
+                return
+            }
+            languagePush = .sending
+            onPushCoreAgentLanguage?(languagePreference) { [weak self] result in
+                Task { @MainActor [weak self] in
+                    self?.languagePush = result
+                }
             }
         }
-    }
+    #endif
+
 
     #if canImport(UIKit)
         func applyRemapTable(_ staged: AccessibilityRemapTable) -> Bool {
@@ -2017,8 +2042,10 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
                 paletteKey: AppearanceValue.default.paletteKey,
                 glassEffectsEnabled: AppearanceValue.default.glassEffectsEnabled
             )
-            languagePreference = .default
-            languagePush = .noSession
+    #if !SWIFT_PACKAGE
+                languagePreference = .default
+                languagePush = .noSession
+    #endif
         }
     }
 }
