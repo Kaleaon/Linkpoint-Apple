@@ -920,6 +920,7 @@ final class NavigationCoordinator {
 }
 
 // MARK: - Live SessionBridge adapter (app targets only)
+
 //
 // c666: the driver body uses no UIKit API; SessionBridge.swift is
 // excluded from SwiftPM LinkpointCore and LinkpointApp attaches the
