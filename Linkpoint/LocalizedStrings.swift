@@ -1577,6 +1577,10 @@ extension LocalizedStrings.Shell {
         public static let gridToldNow = L10nKey(rawValue: "shell.language.grid_told_now")
         public static let gridToldOnConnect = L10nKey(rawValue: "shell.language.grid_told_on_connect")
         public static let notAvailable = L10nKey(rawValue: "shell.language.not_available")
+        public static let pickerChangeAction = L10nKey(rawValue: "shell.language.picker.change_action")
+        public static let pickerNoResults = L10nKey(rawValue: "shell.language.picker.no_results")
+        public static let pickerSearchPlaceholder = L10nKey(rawValue: "shell.language.picker.search_placeholder")
+        public static let pickerTitle = L10nKey(rawValue: "shell.language.picker.title")
         public static let purgePending = L10nKey(rawValue: "shell.language.purge_pending")
         public static let pushFailed = L10nKey(rawValue: "shell.language.push_failed")
         public static let pushNoCap = L10nKey(rawValue: "shell.language.push_no_cap")
@@ -1590,7 +1594,7 @@ extension LocalizedStrings.Shell {
         public static let systemDefault = L10nKey(rawValue: "shell.language.system_default")
         public static let title = L10nKey(rawValue: "shell.language.title")
         public static let usingLanguage = L10nKey(rawValue: "shell.language.using_language")
-        public static let allKeys: [L10nKey] = [applyAccessibility, applySaved, gridToldNow, gridToldOnConnect, notAvailable, purgePending, pushFailed, pushNoCap, pushNoSession, pushPushed, pushSending, saveFailed, savedChoiceHint, shareExplainer, shareWithScripts, systemDefault, title, usingLanguage]
+        public static let allKeys: [L10nKey] = [applyAccessibility, applySaved, gridToldNow, gridToldOnConnect, notAvailable, pickerChangeAction, pickerNoResults, pickerSearchPlaceholder, pickerTitle, purgePending, pushFailed, pushNoCap, pushNoSession, pushPushed, pushSending, saveFailed, savedChoiceHint, shareExplainer, shareWithScripts, systemDefault, title, usingLanguage]
     }
 
     public enum LocalRegion {

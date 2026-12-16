@@ -112,6 +112,7 @@ let package = Package(
                 "InventoryAssetPickerSheetView.swift",
                 "InventoryView.swift",
                 "IosWebRtcVoiceEngine.swift",
+                "LanguagePickerSheet.swift",
                 "LanguagePreference.swift",
                 "LanguageSettingsView.swift",
                 "LinkpointApp.swift",

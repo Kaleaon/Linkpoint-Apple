@@ -233,15 +233,15 @@ struct LanguagePreferenceValue: Equatable {
 /// queue) joins by being added to the available set, with no
 /// code change here.
 enum LanguageResolverValue {
-    /// Catalogue codes with a shipped translation in this chunk.
-    static let supported: [String] = ["en", "fr", "ja"]
+    /// Catalogue codes with a shipped translation (all 11 Apple bundle locales).
+    static let supported: [String] = [
+        "en", "es", "fr", "de", "it", "pt-BR", "ru", "ja", "ko", "zh-Hans", "ar",
+    ]
 
-    /// Community catalogue codes Aurora ships at release
-    /// (known, unshipped here — the resolver knows them,
-    /// coverage reports them absent).
+    /// Community catalogue codes Aurora ships at release that are not
+    /// yet part of the 11-locale parity set.
     static let community: [String] = [
-        "de", "es", "it", "nb", "pl", "pt-BR", "pt-PT",
-        "ru", "tr", "uk", "zh-Hans", "zh-Hant",
+        "nb", "pl", "pt-PT", "tr", "uk", "zh-Hant",
     ]
 
     /// The catalogue codes the picker offers: System default
@@ -263,6 +263,8 @@ enum LanguageResolverValue {
         case "de": return "Deutsch"
         case "es": return "Español"
         case "it": return "Italiano"
+        case "ko": return "한국어"
+        case "ar": return "العربية"
         case "nb": return "Norsk (bokmål)"
         case "pl": return "Polski"
         case "pt-BR": return "Português (Brasil)"
@@ -270,7 +272,7 @@ enum LanguageResolverValue {
         case "ru": return "Русский"
         case "tr": return "Türkçe"
         case "uk": return "Українська"
-        case "zh-Hans": return "中文 (简体)"
+        case "zh-Hans", "zh-CN": return "简体中文"
         case "zh-Hant": return "中文 (繁體)"
         default: return code
         }

@@ -1,0 +1,171 @@
+// Shared searchable language picker sheet driven by `AppLanguagePillPolicy.pickerPlan`.
+// Presented from both the login top-bar globe pill (`login_language_button`)
+// and `LanguageSettingsView` (`settings_language_picker_button`).
+
+import SwiftUI
+
+struct LanguagePickerSheet: View {
+    let selectedTag: String
+    let onSelect: (String) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
+    @State private var searchQuery = ""
+
+    private var systemTag: String {
+        LanguageResolverValue.systemLanguageCode()
+    }
+
+    private var systemDisplayName: String {
+        LanguageResolverValue.nativeName(
+            LanguageResolverValue.resolve(
+                LanguagePreferenceValue.defaultCode,
+                systemLanguage: systemTag
+            )
+        )
+    }
+
+    private var plan: AppLanguagePillPolicy.PickerPlan {
+        AppLanguagePillPolicy.pickerPlan(
+            selectedTag: selectedTag,
+            query: searchQuery,
+            systemDefaultLabel: L10n.Shell.Language.systemDefault.localized(in: locale),
+            systemTag: systemTag,
+            systemDisplayName: systemDisplayName
+        )
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                searchBar
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+                    .padding(.bottom, 8)
+
+                if plan.rows.isEmpty {
+                    emptyStateView
+                } else {
+                    languageList
+                }
+            }
+            .frame(maxWidth: CGFloat(plan.maxContentWidthPt), maxHeight: .infinity)
+            .frame(maxWidth: .infinity)
+            .linkpointScreenSurface()
+            .linkpointFont(.body)
+            .navigationTitle(L10n.Shell.Language.pickerTitle.key)
+            #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+            #endif
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(L10n.Common.close.key) {
+                            dismiss()
+                        }
+                        .frame(minWidth: 44, minHeight: 44)
+                        .accessibilityIdentifier(plan.closeIdentifier)
+                    }
+                }
+        }
+        .accessibilityIdentifier(plan.sheetIdentifier)
+        .presentationDetents([.fraction(CGFloat(plan.detentFraction)), .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private var searchBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+
+            TextField(
+                L10n.Shell.Language.pickerSearchPlaceholder.key,
+                text: $searchQuery
+            )
+            .linkpointFont(.body)
+            .autocorrectionDisabled(true)
+            #if os(iOS)
+                .textInputAutocapitalization(.never)
+                .submitLabel(.search)
+            #endif
+                .accessibilityIdentifier(plan.searchIdentifier)
+
+            if !searchQuery.isEmpty {
+                Button {
+                    searchQuery = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.Common.clear.key)
+                .accessibilityIdentifier(plan.clearSearchIdentifier)
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(minHeight: 44)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private var emptyStateView: some View {
+        VStack(spacing: 12) {
+            Spacer()
+            Image(systemName: "globe")
+                .linkpointFont(.title2)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text(L10n.Shell.Language.pickerNoResults.key)
+                .linkpointFont(.body)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Spacer()
+        }
+        .padding(.horizontal, 24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityIdentifier(plan.emptyIdentifier)
+    }
+
+    private var languageList: some View {
+        List {
+            ForEach(plan.rows, id: \.accessibilityIdentifier) { row in
+                Button {
+                    onSelect(row.tag)
+                    dismiss()
+                } label: {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: row.primaryLabel)
+                                .linkpointFont(.body)
+                                .foregroundStyle(.primary)
+                            if let secondary = row.secondaryLabel {
+                                Text(verbatim: secondary)
+                                    .linkpointFont(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer(minLength: 8)
+                        if let checkmark = row.checkmarkSymbolName {
+                            Image(systemName: checkmark)
+                                .foregroundStyle(.tint)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .frame(
+                        maxWidth: .infinity,
+                        minHeight: CGFloat(row.minTouchTargetPt),
+                        alignment: .leading
+                    )
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier(row.accessibilityIdentifier)
+                .accessibilityAddTraits(row.isSelected ? .isSelected : [])
+            }
+        }
+        #if os(iOS)
+            .listStyle(.insetGrouped)
+        #endif
+        .scrollContentBackground(.hidden)
+    }
+}

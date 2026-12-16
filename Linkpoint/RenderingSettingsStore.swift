@@ -339,6 +339,28 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         /// `String(localized:)` reads the process locale and does NOT
         /// follow `.environment(\.locale)`, so views must not call it.
         var appLocale: Locale { Locale(identifier: resolvedLanguageDisplay) }
+
+        /// Active picker tag for `AppLanguagePillPolicy` (`""` for system default,
+        /// canonical BCP-47 tag such as `"pt-BR"` or `"zh-CN"` otherwise).
+        var activeLanguagePickerTag: String {
+            let stored = languagePreference.language
+            if stored == LanguagePreferenceValue.defaultCode || stored.isEmpty {
+                return AppLanguagePillPolicy.systemDefaultTag
+            }
+            if case .canonical(let tag) = LocalePackCatalogPolicy.normalize(stored) {
+                return tag
+            }
+            return stored
+        }
+
+        /// The app's root layout direction, injected alongside `.environment(\.locale, appLocale)`
+        /// so right-to-left locales (`ar`) flip login, settings, and connected scenes immediately.
+        var appLayoutDirection: LayoutDirection {
+            AppLanguagePillPolicy.isRightToLeft(
+                selectedTag: activeLanguagePickerTag,
+                systemTag: LanguageResolverValue.systemLanguageCode()
+            ) ? .rightToLeft : .leftToRight
+        }
     #endif
 
     // Account bindings & session flags
@@ -1784,10 +1806,35 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             pushAgentLanguage()
         }
 
+        /// Maps a picker tag (`""` or canonical BCP-47 tag like `"zh-CN"` / `"pt-BR"`)
+        /// to the stored catalogue code (`"default"` or Apple bundle code).
+        static func storageCode(forPickerTag tag: String) -> String {
+            let trimmed = tag.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty || trimmed == LanguagePreferenceValue.defaultCode {
+                return LanguagePreferenceValue.defaultCode
+            }
+            if case .canonical(let canonical) = LocalePackCatalogPolicy.normalize(trimmed) {
+                return LocalePackCatalogPolicy.bundleLocalization(forCanonicalTag: canonical)
+            }
+            return trimmed
+        }
+
+        /// Applies a UI language pick from `LanguagePickerSheet` without modifying
+        /// the user's `languageIsPublic` (`llGetAgentLanguage`) privacy setting.
+        @discardableResult
+        func applyAppLanguageSelection(tag: String) -> LanguageApplyOutcome {
+            let code = Self.storageCode(forPickerTag: tag)
+            return applyLanguageSettings(
+                code: code,
+                isPublic: languagePreference.languageIsPublic
+            )
+        }
+
         func applyLanguageSettings(code: String, isPublic: Bool) -> LanguageApplyOutcome {
-            guard LanguageResolverValue.pickerCodes.contains(code) else { return .refused }
+            let normalizedCode = Self.storageCode(forPickerTag: code)
+            guard LanguageResolverValue.pickerCodes.contains(normalizedCode) else { return .refused }
             let staged = LanguagePreferenceValue(
-                language: code,
+                language: normalizedCode,
                 languageIsPublic: isPublic,
                 purgeCacheOnNextStartup: languagePreference.purgeCacheOnNextStartup
             )

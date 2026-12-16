@@ -56,6 +56,7 @@
 		A1B2C3D4E5F6E001 /* LocalizedStrings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6E002 /* LocalizedStrings.swift */; };
 		A1B2C3D4E5F6009F /* LanguagePreferenceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600A0 /* LanguagePreferenceStore.swift */; };
 		A1B2C3D4E5F600A1 /* LanguageSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600A2 /* LanguageSettingsView.swift */; };
+		D612586000000001 /* LanguagePickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D612586000000002 /* LanguagePickerSheet.swift */; };
 		A1B2C3D4E5F600A5 /* SpotShadow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600A6 /* SpotShadow.swift */; };
 		A1B2C3D4E5F600A7 /* SpotShadowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600A8 /* SpotShadowView.swift */; };
 		A1B2C3D4E5F600A9 /* AssetStreaming.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600AA /* AssetStreaming.swift */; };
@@ -853,6 +854,7 @@
 		A1B2C3D4E5F6E002 /* LocalizedStrings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizedStrings.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600A0 /* LanguagePreferenceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguagePreferenceStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600A2 /* LanguageSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguageSettingsView.swift; sourceTree = "<group>"; };
+		D612586000000002 /* LanguagePickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguagePickerSheet.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600A6 /* SpotShadow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotShadow.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600A8 /* SpotShadowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotShadowView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600AA /* AssetStreaming.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetStreaming.swift; sourceTree = "<group>"; };
@@ -1658,6 +1660,7 @@
 				A1B2C3D4E5F6E002 /* LocalizedStrings.swift */,
 				A1B2C3D4E5F600A0 /* LanguagePreferenceStore.swift */,
 				A1B2C3D4E5F600A2 /* LanguageSettingsView.swift */,
+				D612586000000002 /* LanguagePickerSheet.swift */,
 				A1B2C3D4E5F600A6 /* SpotShadow.swift */,
 				A1B2C3D4E5F600A8 /* SpotShadowView.swift */,
 				A1B2C3D4E5F600AA /* AssetStreaming.swift */,
@@ -2558,6 +2561,7 @@
 				A1B2C3D4E5F6E001 /* LocalizedStrings.swift in Sources */,
 				A1B2C3D4E5F6009F /* LanguagePreferenceStore.swift in Sources */,
 				A1B2C3D4E5F600A1 /* LanguageSettingsView.swift in Sources */,
+				D612586000000001 /* LanguagePickerSheet.swift in Sources */,
 				A1B2C3D4E5F600A5 /* SpotShadow.swift in Sources */,
 				A1B2C3D4E5F600A7 /* SpotShadowView.swift in Sources */,
 				A1B2C3D4E5F600A9 /* AssetStreaming.swift in Sources */,
