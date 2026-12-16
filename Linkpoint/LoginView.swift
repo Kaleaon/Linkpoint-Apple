@@ -47,6 +47,15 @@ struct LoginView: View {
     @State private var grid: linkpoint_base.Grid
     @State private var name: String
     @State private var password = ""
+    @State private var passwordVisible = false
+    @State private var passwordEditedManually = false
+    @State private var unlockedAccountKey: LoginDraftAccountKey?
+    @State private var lastDraftAccountKey: LoginDraftAccountKey?
+    @State private var didSeedFromHostDraft = false
+    @State private var isProgrammaticPasswordUpdate = false
+    @State private var savePassword = false
+    @State private var hasSavedPassword = false
+    @State private var isUnlockingSavedPassword = false
     @State private var mfaCode = ""
     @State private var start = "last"
     /// Saved login profiles (O3 spec §6, mirror cycle 137):
@@ -131,17 +140,23 @@ struct LoginView: View {
         _tosAccepted = State(initialValue: TosAcceptance.isAccepted(gridKey: initialGrid.key))
         let storedStart = defaults.string(forKey: SessionBridge.Prefs.startLocation) ?? "last"
         _start = State(initialValue: storedStart)
-        // Custom start seeding (mirror cycle 74, Android
-        // LoginScreen.kt:65-80): a stored `uri:` start reopens in
-        // custom mode with the destination's coordinate path in
-        // the field; an unparseable stored `uri:` keeps its raw
-        // remainder so nothing the user typed is silently lost.
+        // Custom start seeding (mirror cycle 74 + cycle 619
+        // LoginDraftRestorePolicy.resolveRestoredDestination):
+        // a stored `uri:` start reopens in custom mode with the
+        // destination's coordinate path in the field; an
+        // unparseable stored `uri:` keeps its raw remainder so
+        // nothing the user typed is silently lost.
         if storedStart.lowercased().hasPrefix("uri:") {
             _customStartMode = State(initialValue: true)
-            if let dest = SlurlParser.parse(storedStart) {
+            switch LoginDraftRestorePolicy.resolveRestoredDestination(
+                customStartMode: false,
+                customStartInput: "",
+                start: storedStart
+            ) {
+            case .destination(let dest):
                 _customStartInput = State(initialValue: dest.toCoordinatePath())
                 _selectedDest = State(initialValue: dest)
-            } else {
+            case .none, .invalidCustomInput:
                 _customStartInput = State(initialValue: String(storedStart.dropFirst(4)).replacingOccurrences(of: "&", with: "/"))
             }
         }
@@ -362,9 +377,30 @@ struct LoginView: View {
             .onChange(of: grid.key) { _, newGridKey in
                 tosAccepted = TosAcceptance.isAccepted(gridKey: newGridKey)
                 mfaCode = ""
+                handleAccountIdentityChanged()
             }
             .onChange(of: name) { _, _ in
                 mfaCode = ""
+                handleAccountIdentityChanged()
+            }
+            .onChange(of: password) { _, newPassword in
+                if !isProgrammaticPasswordUpdate {
+                    passwordEditedManually = !newPassword.isEmpty
+                    unlockedAccountKey = nil
+                }
+                syncLoginDraftToHost()
+            }
+            .onChange(of: passwordVisible) { _, _ in
+                syncLoginDraftToHost()
+            }
+            .onChange(of: customStartMode) { _, _ in
+                syncLoginDraftToHost()
+            }
+            .onChange(of: customStartInput) { _, _ in
+                syncLoginDraftToHost()
+            }
+            .onChange(of: start) { _, _ in
+                syncLoginDraftToHost()
             }
             // Mirror cycle 341: the login list follows the bridge's
             // published saved profiles (a login-time record lands
@@ -412,6 +448,7 @@ struct LoginView: View {
         .onAppear {
             lifecycleStore.refreshDiagnosticsState()
             launchModals.setExternalOverlayOpen(isAnySecondarySheetOpen)
+            seedFromHostDraftIfNeeded()
         }
         .onChange(of: isAnySecondarySheetOpen) { _, open in
             launchModals.setExternalOverlayOpen(open)
@@ -764,18 +801,19 @@ struct LoginView: View {
             origin: gridOrigin
         )
         AccessibleLabeledField(LocalizedStringKey(passwordLabelKey)) {
-            SecureField(LocalizedStringKey(passwordLabelKey), text: $password)
+            HStack(spacing: 4) {
+                Group {
+                    if passwordVisible {
+                        TextField(LocalizedStringKey(passwordLabelKey), text: $password)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    } else {
+                        SecureField(LocalizedStringKey(passwordLabelKey), text: $password)
+                    }
+                }
                 .textContentType(.password)
                 .focusEffectDisabled()
                 .focused($focusedField, equals: .password)
                 .disabled(working)
-                .padding(.horizontal, 12)
-                .frame(minHeight: 44)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
-                .linkpointFocusRing(
-                    isFocused: focusedField == .password,
-                    shape: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
-                )
                 .accessibilityHint(passwordHintKey.map { Text(LocalizedStringKey($0)) } ?? Text(verbatim: ""))
                 .submitLabel(.go)
                 .onSubmit {
@@ -783,6 +821,38 @@ struct LoginView: View {
                         attemptLogin()
                     }
                 }
+
+                Button {
+                    let wasFocused = (focusedField == .password)
+                    passwordVisible.toggle()
+                    if wasFocused {
+                        focusedField = .password
+                    }
+                } label: {
+                    Image(systemName: passwordVisible ? "eye.slash" : "eye")
+                        .foregroundStyle(.secondary)
+                        .frame(
+                            minWidth: AccessibleControlsDefaults.minControlRowHeight,
+                            minHeight: AccessibleControlsDefaults.minControlRowHeight
+                        )
+                }
+                .buttonStyle(.plain)
+                .disabled(working)
+                .accessibilityLabel(
+                    passwordVisible
+                        ? L10n.Shell.Login.hidePassword.localized(in: locale)
+                        : L10n.Shell.Login.showPassword.localized(in: locale)
+                )
+                .accessibilityIdentifier("login_password_visibility_toggle")
+            }
+            .padding(.leading, 12)
+            .padding(.trailing, 4)
+            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+            .linkpointFocusRing(
+                isFocused: focusedField == .password,
+                shape: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
+            )
         }
     }
 
@@ -1001,6 +1071,52 @@ struct LoginView: View {
                 : L10n.Shell.Common.offTitle.localized(in: locale)
         )
 
+        if !LocalSimulatorAutoStartPolicy.isPasswordOptional(gridKey: grid.key, origin: gridOrigin) {
+            AccessibleSwitchRow(
+                title: L10n.Shell.Login.savePasswordEncrypted.localized(in: locale),
+                isOn: $savePassword,
+                enabled: !working,
+                accessibilityIdentifier: "login_save_password_toggle"
+            )
+            .accessibilityValue(
+                savePassword
+                    ? L10n.Shell.Common.onTitle.localized(in: locale)
+                    : L10n.Shell.Common.offTitle.localized(in: locale)
+            )
+
+            if hasSavedPassword {
+                HStack(spacing: 12) {
+                    if password.isEmpty {
+                        Button {
+                            unlockSavedPasswordAndSignIn()
+                        } label: {
+                            Label {
+                                Text(L10n.Shell.Login.unlockSavedPassword.key)
+                            } icon: {
+                                Image(systemName: "faceid")
+                            }
+                            .frame(maxWidth: .infinity, minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .disabled(working || isUnlockingSavedPassword)
+                        .accessibilityIdentifier("login_biometric_unlock_button")
+                    }
+
+                    Button(role: .destructive) {
+                        clearSavedPasswordForCurrentAccount()
+                    } label: {
+                        Text(L10n.Shell.Login.clearSavedPassword.key)
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .disabled(working || isUnlockingSavedPassword)
+                    .accessibilityIdentifier("login_clear_saved_password")
+                }
+            }
+        }
+
         // Terms of Service presentation + explicit
         // acceptance (TPV compliance, mirror cycle 110,
         // Android LoginScreen.kt, 41e8d244). Login stays
@@ -1213,14 +1329,144 @@ struct LoginView: View {
         focusedField = nil
     }
 
+    private func currentAccountKey() -> LoginDraftAccountKey {
+        LoginDraftAccountKey(gridKey: grid.key, avatarName: name)
+    }
+
+    private func refreshSavedPasswordState() {
+        let hasSaved = lifecycleStore.hasSavedPassword(gridKey: grid.key, avatarName: name)
+        hasSavedPassword = hasSaved
+        savePassword = lifecycleStore.savePasswordPreference(gridKey: grid.key, avatarName: name)
+    }
+
+    private func seedFromHostDraftIfNeeded() {
+        guard !didSeedFromHostDraft else {
+            refreshSavedPasswordState()
+            return
+        }
+        didSeedFromHostDraft = true
+        lastDraftAccountKey = currentAccountKey()
+        refreshSavedPasswordState()
+
+        if let plan = lifecycleStore.restoreLoginDraftPlan(
+            gridKey: grid.key,
+            avatarName: name,
+            biometricGateEnabled: true
+        ) {
+            isProgrammaticPasswordUpdate = true
+            password = plan.password
+            passwordVisible = plan.passwordVisible
+            passwordEditedManually = plan.passwordEditedManually
+            unlockedAccountKey = plan.unlockedAccountKey
+            isProgrammaticPasswordUpdate = false
+        }
+
+        if let customStart = lifecycleStore.currentLoginDraftCustomStart() {
+            customStartMode = customStart.customStartMode
+            customStartInput = customStart.customStartInput
+            start = customStart.start
+            switch lifecycleStore.resolveRestoredLoginDestination(
+                customStartMode: customStart.customStartMode,
+                customStartInput: customStart.customStartInput,
+                start: customStart.start
+            ) {
+            case .destination(let dest):
+                selectedDest = dest
+            case .none, .invalidCustomInput:
+                selectedDest = nil
+            }
+        }
+    }
+
+    private func handleAccountIdentityChanged() {
+        let currentKey = currentAccountKey()
+        if LoginDraftRestorePolicy.isAccountChange(previous: lastDraftAccountKey, current: currentKey) {
+            lifecycleStore.clearLoginDraft(reason: .accountChanged)
+            isProgrammaticPasswordUpdate = true
+            password = ""
+            passwordVisible = false
+            passwordEditedManually = false
+            unlockedAccountKey = nil
+            isProgrammaticPasswordUpdate = false
+        }
+        lastDraftAccountKey = currentKey
+        refreshSavedPasswordState()
+    }
+
+    private func syncLoginDraftToHost() {
+        guard didSeedFromHostDraft else { return }
+        lifecycleStore.syncLoginDraft(
+            gridKey: grid.key,
+            avatarName: name,
+            password: password,
+            passwordVisible: passwordVisible,
+            passwordEditedManually: passwordEditedManually,
+            unlockedAccountKey: unlockedAccountKey,
+            customStartMode: customStartMode,
+            customStartInput: customStartInput,
+            start: start
+        )
+    }
+
+    private func clearSavedPasswordForCurrentAccount() {
+        _ = lifecycleStore.clearSavedPassword(gridKey: grid.key, avatarName: name)
+        hasSavedPassword = false
+        savePassword = false
+        unlockedAccountKey = nil
+        if !passwordEditedManually {
+            isProgrammaticPasswordUpdate = true
+            password = ""
+            isProgrammaticPasswordUpdate = false
+        }
+    }
+
+    private func unlockSavedPasswordAndSignIn() {
+        let targetGridKey = grid.key
+        let targetName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !targetName.isEmpty, !isUnlockingSavedPassword else { return }
+        isUnlockingSavedPassword = true
+        let reason = L10n.Shell.Login.biometricUnlockReason.formatted(
+            in: locale,
+            values: ["name": targetName]
+        )
+        Task { @MainActor in
+            defer { isUnlockingSavedPassword = false }
+            let outcome = await lifecycleStore.unlockSavedPassword(
+                gridKey: targetGridKey,
+                avatarName: targetName,
+                reason: reason
+            )
+            // Ensure the user did not switch accounts while the prompt was visible.
+            guard grid.key == targetGridKey,
+                  name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == targetName.lowercased() else {
+                return
+            }
+            switch outcome {
+            case .unlocked(let unlockedPassword):
+                isProgrammaticPasswordUpdate = true
+                password = unlockedPassword
+                passwordEditedManually = false
+                unlockedAccountKey = LoginDraftAccountKey(gridKey: targetGridKey, avatarName: targetName)
+                isProgrammaticPasswordUpdate = false
+                savePassword = true
+                hasSavedPassword = true
+                if canSubmitLogin {
+                    attemptLogin()
+                }
+            case .notFound:
+                hasSavedPassword = false
+                savePassword = false
+            case .cancelled, .unavailable, .failed:
+                break
+            }
+        }
+    }
+
     /// Apply a saved profile to the form (O3 spec §3): fills
-    /// avatar name, grid and start — never the password (none
-    /// is stored). The neutral entry (nil) leaves the form
-    /// alone. Custom grid profiles resolve through
-    /// `SessionBridge.grid(forProfile:)` using `CustomGridStore`
-    /// and `profile.customUrl` so they never revert to Agni.
-    /// Changing the grid reloads that grid's ToS acceptance via
-    /// the existing onChange.
+    /// avatar name, grid and start. When a biometric-protected
+    /// Keychain password exists for the selected profile, prompts
+    /// biometric unlock and submits login after unlock (still
+    /// respecting per-grid ToS and transport security).
     private func applyProfile(_ profile: LoginProfile?) {
         selectedProfile = profile
         guard let profile else { return }
@@ -1242,6 +1488,10 @@ struct LoginView: View {
             customStartMode = false
             selectedDest = nil
             start = "last"
+        }
+        refreshSavedPasswordState()
+        if hasSavedPassword {
+            unlockSavedPasswordAndSignIn()
         }
     }
 
@@ -1283,15 +1533,18 @@ struct LoginView: View {
         }
     }
 
-    /// REMOVE (O3 spec §3): delete the confirmed profile and
-    /// clear the selection back to the neutral entry.
+    /// REMOVE (O3 spec §3): delete the confirmed profile, its MFA
+    /// hash, and any saved Keychain password, then clear the
+    /// selection back to the neutral entry.
     private func removeSelectedProfile(_ profile: LoginProfile) {
         profiles = removeLoginProfile(profiles, name: profile.name, gridKey: profile.gridKey)
         LoginProfileStore.save(profiles)
         MfaHardeningPolicy.deleteMfaHash(gridKey: profile.gridKey, name: profile.name)
+        _ = lifecycleStore.clearSavedPassword(gridKey: profile.gridKey, avatarName: profile.name)
         if selectedProfile?.normalizedIdentity() == profile.normalizedIdentity() {
             selectedProfile = nil
         }
+        refreshSavedPasswordState()
     }
 
     private func attemptLogin(allowInsecureHTTP: Bool? = nil) {
@@ -1315,6 +1568,7 @@ struct LoginView: View {
             start: start,
             mfaToken: submittedMfaCode,
             rememberName: remember,
+            savePassword: savePassword,
             allowInsecureHTTP: resolvedAllowHTTP
         )
     }

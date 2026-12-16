@@ -1629,6 +1629,8 @@ extension LocalizedStrings.Shell {
 
     public enum Login {
         public static let authenticatorCode = L10nKey(rawValue: "shell.login.authenticator_code")
+        public static let biometricUnlockReason = L10nKey(rawValue: "shell.login.biometric_unlock_reason")
+        public static let clearSavedPassword = L10nKey(rawValue: "shell.login.clear_saved_password")
         public static let createAccount = L10nKey(rawValue: "shell.login.create_account")
         public static let customProfile = L10nKey(rawValue: "shell.login.custom_profile")
         public static let customRegionOrSlurl = L10nKey(rawValue: "shell.login.custom_region_or_slurl")
@@ -1638,6 +1640,7 @@ extension LocalizedStrings.Shell {
         public static let enterAValidRegionName = L10nKey(rawValue: "shell.login.enter_a_valid_region_name")
         public static let forgotPassword = L10nKey(rawValue: "shell.login.forgot_password")
         public static let grid = L10nKey(rawValue: "shell.login.grid")
+        public static let hidePassword = L10nKey(rawValue: "shell.login.hide_password")
         public static let home = L10nKey(rawValue: "shell.login.home")
         public static let iAgreeToTheTerms = L10nKey(rawValue: "shell.login.i_agree_to_the_terms")
         public static let lastLocation = L10nKey(rawValue: "shell.login.last_location")
@@ -1648,12 +1651,16 @@ extension LocalizedStrings.Shell {
         public static let readTosWebsite = L10nKey(rawValue: "shell.login.read_tos_website")
         public static let regionRegionXYZ = L10nKey(rawValue: "shell.login.region_region_x_y_z")
         public static let rememberMyNameOnThis = L10nKey(rawValue: "shell.login.remember_my_name_on_this")
+        public static let savePasswordEncrypted = L10nKey(rawValue: "shell.login.save_password_encrypted")
         public static let savedAccounts = L10nKey(rawValue: "shell.login.saved_accounts")
+        public static let savedPasswordBadge = L10nKey(rawValue: "shell.login.saved_password_badge")
         public static let sendBugReportSaved = L10nKey(rawValue: "shell.login.send_bug_report_saved")
+        public static let showPassword = L10nKey(rawValue: "shell.login.show_password")
         public static let startAt = L10nKey(rawValue: "shell.login.start_at")
+        public static let unlockSavedPassword = L10nKey(rawValue: "shell.login.unlock_saved_password")
         public static let verifyAndLogIn = L10nKey(rawValue: "shell.login.verify_and_log_in")
         public static let viewerVersion = L10nKey(rawValue: "shell.login.viewer_version")
-        public static let allKeys: [L10nKey] = [authenticatorCode, createAccount, customProfile, customRegionOrSlurl, customStartLabel, deleteCustomGridHint, destinationValue, enterAValidRegionName, forgotPassword, grid, home, iAgreeToTheTerms, lastLocation, logIn, loggingIn, passwordsAreSentOnlyTo, readTosGrid, readTosWebsite, regionRegionXYZ, rememberMyNameOnThis, savedAccounts, sendBugReportSaved, startAt, verifyAndLogIn, viewerVersion]
+        public static let allKeys: [L10nKey] = [authenticatorCode, biometricUnlockReason, clearSavedPassword, createAccount, customProfile, customRegionOrSlurl, customStartLabel, deleteCustomGridHint, destinationValue, enterAValidRegionName, forgotPassword, grid, hidePassword, home, iAgreeToTheTerms, lastLocation, logIn, loggingIn, passwordsAreSentOnlyTo, readTosGrid, readTosWebsite, regionRegionXYZ, rememberMyNameOnThis, savePasswordEncrypted, savedAccounts, savedPasswordBadge, sendBugReportSaved, showPassword, startAt, unlockSavedPassword, verifyAndLogIn, viewerVersion]
     }
 
     public enum Macro {

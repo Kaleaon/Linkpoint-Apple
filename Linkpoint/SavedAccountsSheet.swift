@@ -11,19 +11,18 @@
 // - Single-window phone/tablet form factor: a NavigationStack
 //   sheet, safe-area aware; no desktop window, no maximise
 //   control, no resizable frame.
-// - No saved password exists on iOS (cycle 1: device id + MFA
-//   hash in Keychain, grid/username in UserDefaults; passwords
-//   are never stored) — so Switch can never auto-sign-in the
-//   way Android's does when a Keystore password exists. The iOS
-//   translation is Android's own fallback branch: log out if
-//   connected, then land on the login form pre-filled for that
-//   account. The sheet says so, instead of implying a sign-in
-//   will happen.
+// - Opt-in biometric Keychain passwords (`linkpoint.saved-password`
+//   with `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` + `.userPresence`
+//   ACL) allow one-tap alt switching: `SessionLifecycleStore.switchToSavedAccount`
+//   prompts Face ID / Touch ID / device passcode, verifies per-grid ToS
+//   and transport security, logs out cleanly, and initiates sign-in for
+//   the target alt. When no password is saved, unlock is cancelled, or
+//   ToS/transport checks fail, switching falls back cleanly to the
+//   pre-filled `LoginView`.
 // - The list is the bridge's published saved profiles
 //   (most-recent-first, Android `upsertSavedAccount` order);
-//   Remove deletes the profile only — there is no saved
-//   password to clear on iOS, so Android's `alsoClearPassword`
-//   arm is a no-op here by construction.
+//   Remove deletes the profile, its MFA hash, and any saved Keychain
+//   password.
 //
 // UNVERIFIED-ON-APPLE: no Xcode exists on this VM. Shape and
 // wiring were checked by careful review against SwiftUI
@@ -80,10 +79,15 @@ struct SavedAccountsSheet: View {
                 } else {
                     List(lifecycleStore.savedProfiles, id: \.label) { profile in
                         let gridLabel = SessionBridge.displayLabel(forProfile: profile)
+                        let hasSavedPassword = lifecycleStore.hasSavedPassword(
+                            gridKey: profile.gridKey,
+                            avatarName: profile.name
+                        )
                         SavedAccountRow(
                             profile: profile,
                             gridLabel: gridLabel,
                             isActive: isActive(profile),
+                            hasSavedPassword: hasSavedPassword,
                             onSwitch: {
                                 requestSwitch(to: profile, gridLabel: gridLabel)
                             },
@@ -166,6 +170,7 @@ private struct SavedAccountRow: View {
     let profile: LoginProfile
     let gridLabel: String
     let isActive: Bool
+    let hasSavedPassword: Bool
     let onSwitch: () -> Void
     let onRemove: () -> Void
 
@@ -182,6 +187,14 @@ private struct SavedAccountRow: View {
                     Text(L10n.Shell.Common.active.key)
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
+                } else if hasSavedPassword {
+                    Label {
+                        Text(L10n.Shell.Login.savedPasswordBadge.key)
+                    } icon: {
+                        Image(systemName: "key.fill")
+                    }
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
                 }
             }
             Spacer()

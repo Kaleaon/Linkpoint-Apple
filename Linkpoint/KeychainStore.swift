@@ -1,8 +1,11 @@
 import Foundation
-import Security
+#if canImport(LocalAuthentication)
+    import LocalAuthentication
+#endif
 #if canImport(OSLog)
     import OSLog
 #endif
+import Security
 
 /// Low-level Keychain operations backing `KeychainStore`.
 /// Production code uses `SystemKeychainBackend`; tests inject an
@@ -43,12 +46,91 @@ enum KeychainReadResult: Equatable {
     case failure(OSStatus)
 }
 
+/// Outcome of a biometric-protected saved-password unlock attempt.
+enum BiometricUnlockOutcome: Equatable {
+    case unlocked(String)
+    case notFound
+    case cancelled
+    case unavailable
+    case failed
+}
+
+/// Evaluates device owner authentication (Face ID, Touch ID, or device passcode)
+/// and unlocks a saved password from `KeychainStore`.
+protocol BiometricAuthEvaluating {
+    func unlockSavedPassword(
+        gridKey: String,
+        avatarName: String,
+        reason: String,
+        keychain: KeychainStore
+    ) async -> BiometricUnlockOutcome
+}
+
+/// Live `LocalAuthentication` implementation evaluating `.deviceOwnerAuthentication`
+/// (biometrics with automatic device-passcode fallback) and passing the authenticated
+/// `LAContext` to `KeychainStore` so the `.userPresence` ACL is satisfied in one prompt.
+struct LocalAuthenticationBiometricEvaluator: BiometricAuthEvaluating {
+    func unlockSavedPassword(
+        gridKey: String,
+        avatarName: String,
+        reason: String,
+        keychain: KeychainStore
+    ) async -> BiometricUnlockOutcome {
+        guard keychain.hasSavedPassword(gridKey: gridKey, avatarName: avatarName) else {
+            return .notFound
+        }
+        #if canImport(LocalAuthentication)
+            let context = LAContext()
+            var canEvaluateError: NSError?
+            guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &canEvaluateError) else {
+                return .unavailable
+            }
+            do {
+                let authenticated = try await context.evaluatePolicy(
+                    .deviceOwnerAuthentication,
+                    localizedReason: reason
+                )
+                guard authenticated else { return .cancelled }
+            } catch let error as LAError {
+                switch error.code {
+                case .userCancel, .appCancel, .systemCancel:
+                    return .cancelled
+                case .biometryNotAvailable, .biometryNotEnrolled, .passcodeNotSet:
+                    return .unavailable
+                default:
+                    return .failed
+                }
+            } catch {
+                return .failed
+            }
+
+            switch keychain.readSavedPasswordResult(
+                gridKey: gridKey,
+                avatarName: avatarName,
+                authenticationContext: context
+            ) {
+            case .found(let password):
+                return .unlocked(password)
+            case .notFound:
+                return .notFound
+            case .failure(let status) where status == errSecUserCanceled || status == errSecAuthFailed:
+                return .cancelled
+            case .failure:
+                return .failed
+            }
+        #else
+            return .unavailable
+        #endif
+    }
+}
+
 /// Shared device-only Keychain store for Linkpoint secrets
-/// (`linkpoint.device-id`, `linkpoint.mfa-hash`, and
-/// `linkpoint.local-region-invite-code`).
+/// (`linkpoint.device-id`, `linkpoint.mfa-hash`,
+/// `linkpoint.local-region-invite-code`, and `linkpoint.saved-password`).
 ///
 /// Guarantees:
 /// - Every `SecItemAdd` sets `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`
+///   (directly or via `SecAccessControlCreateWithFlags` `.userPresence` ACL)
 ///   so device-bound secrets never migrate through backups.
 /// - Every `SecItemUpdate` includes `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`
 ///   to migrate pre-existing items, falling back to delete + re-add if
@@ -61,6 +143,8 @@ enum KeychainReadResult: Equatable {
 struct KeychainStore {
     static let shared = KeychainStore()
     static let accessibleValue: CFString = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+    static let savedPasswordService = "linkpoint.saved-password"
+    static let savedPasswordAccessControlFlags: SecAccessControlCreateFlags = .userPresence
 
     #if canImport(OSLog)
         private static let logger = Logger(subsystem: "app.linkpoint.viewer", category: "KeychainStore")
@@ -68,13 +152,36 @@ struct KeychainStore {
 
     private let backend: KeychainBackend
     private let logError: (String) -> Void
+    private let accessControlFactory: () -> SecAccessControl?
 
     init(
         backend: KeychainBackend = SystemKeychainBackend(),
-        logError: ((String) -> Void)? = nil
+        logError: ((String) -> Void)? = nil,
+        accessControlFactory: (() -> SecAccessControl?)? = nil
     ) {
         self.backend = backend
         self.logError = logError ?? Self.defaultLogError
+        self.accessControlFactory = accessControlFactory ?? Self.makeUserPresenceAccessControl
+    }
+
+    /// Normalizes a per-account Keychain key for `linkpoint.saved-password`
+    /// using the exact `gridKey` and trimmed, lowercased `avatarName`.
+    static func savedPasswordAccount(gridKey: String, avatarName: String) -> String {
+        let trimmedName = avatarName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !gridKey.isEmpty, !trimmedName.isEmpty else { return "" }
+        return "\(gridKey)|\(trimmedName)"
+    }
+
+    /// Creates a device-only `SecAccessControl` bound to
+    /// `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` and `.userPresence`.
+    static func makeUserPresenceAccessControl() -> SecAccessControl? {
+        var error: Unmanaged<CFError>?
+        return SecAccessControlCreateWithFlags(
+            kCFAllocatorDefault,
+            accessibleValue,
+            savedPasswordAccessControlFlags,
+            &error
+        )
     }
 
     /// Reads a UTF-8 string from the Keychain, preserving the distinction
@@ -175,6 +282,117 @@ struct KeychainStore {
             recordFailure(operation: "delete", service: service, status: status)
         }
         return status
+    }
+
+    // MARK: - Biometric-protected saved passwords (`linkpoint.saved-password`)
+
+    /// Stores a grid password under `linkpoint.saved-password` protected by
+    /// `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` and `.userPresence` ACL.
+    /// Never sets `kSecAttrSynchronizable` or `kSecAttrAccessGroup`.
+    @discardableResult
+    func writeSavedPassword(_ password: String, gridKey: String, avatarName: String) -> OSStatus {
+        let account = Self.savedPasswordAccount(gridKey: gridKey, avatarName: avatarName)
+        guard !account.isEmpty, !password.isEmpty, let data = password.data(using: .utf8) else {
+            recordFailure(operation: "write-saved-password", service: Self.savedPasswordService, status: errSecParam)
+            return errSecParam
+        }
+
+        let query = baseQuery(service: Self.savedPasswordService, account: account)
+        let deleteStatus = backend.delete(query as CFDictionary)
+        if deleteStatus != errSecSuccess && deleteStatus != errSecItemNotFound {
+            recordFailure(operation: "replace-saved-password-delete", service: Self.savedPasswordService, status: deleteStatus)
+            return deleteStatus
+        }
+
+        var attributes = query
+        attributes[kSecValueData as String] = data
+        if let accessControl = accessControlFactory() {
+            // SecAccessControl embeds kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            // plus .userPresence; Apple Security rejects setting both kSecAttrAccessControl
+            // and kSecAttrAccessible on the same SecItemAdd dictionary.
+            attributes[kSecAttrAccessControl as String] = accessControl
+        } else {
+            attributes[kSecAttrAccessible as String] = Self.accessibleValue
+        }
+
+        let addStatus = backend.add(attributes as CFDictionary, nil)
+        if addStatus != errSecSuccess {
+            recordFailure(operation: "write-saved-password", service: Self.savedPasswordService, status: addStatus)
+        }
+        return addStatus
+    }
+
+    /// Non-interactively checks whether a saved password item exists for
+    /// `(gridKey, avatarName)` without triggering a biometric prompt.
+    func hasSavedPassword(gridKey: String, avatarName: String) -> Bool {
+        let account = Self.savedPasswordAccount(gridKey: gridKey, avatarName: avatarName)
+        guard !account.isEmpty else { return false }
+
+        var query = baseQuery(service: Self.savedPasswordService, account: account)
+        query[kSecReturnAttributes as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        #if canImport(LocalAuthentication)
+            let context = LAContext()
+            context.interactionNotAllowed = true
+            query[kSecUseAuthenticationContext as String] = context
+        #endif
+
+        var item: CFTypeRef?
+        let status = backend.copyMatching(query as CFDictionary, &item)
+        switch status {
+        case errSecSuccess, errSecInteractionNotAllowed:
+            return true
+        case errSecItemNotFound:
+            return false
+        default:
+            recordFailure(operation: "has-saved-password", service: Self.savedPasswordService, status: status)
+            return false
+        }
+    }
+
+    /// Reads a saved password from `linkpoint.saved-password`, optionally using an
+    /// already-authenticated `LAContext` to satisfy the `.userPresence` ACL.
+    func readSavedPasswordResult(
+        gridKey: String,
+        avatarName: String,
+        authenticationContext: AnyObject? = nil
+    ) -> KeychainReadResult {
+        let account = Self.savedPasswordAccount(gridKey: gridKey, avatarName: avatarName)
+        guard !account.isEmpty else { return .notFound }
+
+        var query = baseQuery(service: Self.savedPasswordService, account: account)
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        if let authenticationContext {
+            query[kSecUseAuthenticationContext as String] = authenticationContext
+        }
+
+        var item: CFTypeRef?
+        let status = backend.copyMatching(query as CFDictionary, &item)
+        switch status {
+        case errSecSuccess:
+            guard let data = item as? Data,
+                  let value = String(data: data, encoding: .utf8) else {
+                recordFailure(operation: "read-saved-password", service: Self.savedPasswordService, status: errSecDecode)
+                return .failure(errSecDecode)
+            }
+            return .found(value)
+        case errSecItemNotFound:
+            return .notFound
+        case errSecUserCanceled:
+            return .failure(errSecUserCanceled)
+        default:
+            recordFailure(operation: "read-saved-password", service: Self.savedPasswordService, status: status)
+            return .failure(status)
+        }
+    }
+
+    /// Deletes a saved password item from `linkpoint.saved-password`.
+    @discardableResult
+    func deleteSavedPassword(gridKey: String, avatarName: String) -> OSStatus {
+        let account = Self.savedPasswordAccount(gridKey: gridKey, avatarName: avatarName)
+        guard !account.isEmpty else { return errSecItemNotFound }
+        return delete(service: Self.savedPasswordService, account: account)
     }
 
     /// Reads the Keychain attributes dictionary for an item (`kSecReturnAttributes`).

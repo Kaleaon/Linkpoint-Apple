@@ -954,4 +954,44 @@ final class BackgroundSessionPolicyTests: XCTestCase {
         XCTAssertEqual(snapshot.elapsedBackgroundSeconds ?? -1, 30, accuracy: 0.001)
         XCTAssertFalse(snapshot.didExpire)
     }
+
+    @MainActor
+    func testAutoReloginRequestRespectsAccountSavePasswordPreference() async {
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        var connectionState: P.ConnectionState = .disconnected
+        var capturedRequests: [P.ReloginRequest] = []
+        var savePrefEnabled = true
+
+        let controller = BackgroundSessionLifecycleController(
+            defaults: defaults,
+            currentConnectionState: { connectionState },
+            savePasswordPreference: { gridKey, name in
+                XCTAssertEqual(gridKey, "agni")
+                XCTAssertEqual(name, "Eve Resident")
+                return savePrefEnabled
+            },
+            performRelogin: { _, _, _, request in
+                capturedRequests.append(request)
+                connectionState = .connected
+            },
+            sleepMs: { _ in }
+        )
+
+        controller.recordConnectedLogin(gridKey: "agni", name: "Eve Resident", secret: "pw")
+        XCTAssertEqual(controller.evaluateReloginIfNeeded(), .schedule)
+        await controller.waitForAutoReloginTask()
+
+        XCTAssertEqual(capturedRequests.count, 1)
+        XCTAssertEqual(capturedRequests[0].savePassword, true)
+
+        connectionState = .disconnected
+        savePrefEnabled = false
+        XCTAssertEqual(controller.evaluateReloginIfNeeded(), .schedule)
+        await controller.waitForAutoReloginTask()
+
+        XCTAssertEqual(capturedRequests.count, 2)
+        XCTAssertEqual(capturedRequests[1].savePassword, false)
+    }
 }
