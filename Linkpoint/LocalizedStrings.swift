@@ -410,6 +410,13 @@ public enum LocalizedStrings {
         public static let circuitNoAnswer = L10nKey(rawValue: "session.circuit.no_answer")
         public static let disconnectedBySimulator = L10nKey(rawValue: "session.disconnected.by_simulator")
         public static let disconnectedNoResponse = L10nKey(rawValue: "session.disconnected.no_response")
+        public static let recoveryDismiss = L10nKey(rawValue: "session.recovery.dismiss")
+        public static let recoveryFailed = L10nKey(rawValue: "session.recovery.failed")
+        public static let recoveryReconnecting = L10nKey(rawValue: "session.recovery.reconnecting")
+        public static let recoveryRecovered = L10nKey(rawValue: "session.recovery.recovered")
+        public static let recoveryRetry = L10nKey(rawValue: "session.recovery.retry")
+        public static let recoveryWaitingBackground = L10nKey(rawValue: "session.recovery.waiting_background")
+        public static let recoveryWaitingNetwork = L10nKey(rawValue: "session.recovery.waiting_network")
         public static let teleportArrived = L10nKey(rawValue: "session.teleport.arrived")
         public static let teleportArriving = L10nKey(rawValue: "session.teleport.arriving")
         public static let teleportArrivingProgress = L10nKey(rawValue: "session.teleport.arriving_progress")
@@ -423,7 +430,7 @@ public enum LocalizedStrings {
         public static let teleportStarted = L10nKey(rawValue: "session.teleport.started")
         public static let teleportTeleporting = L10nKey(rawValue: "session.teleport.teleporting")
         public static let teleportWithinRegion = L10nKey(rawValue: "session.teleport.within_region")
-        public static let allKeys: [L10nKey] = [capsUnreachable, circuitNoAnswer, disconnectedBySimulator, disconnectedNoResponse, teleportArrived, teleportArriving, teleportArrivingProgress, teleportContacting, teleportContinuing, teleportDestination, teleportFailed, teleportRegionCrossFailed, teleportResolving, teleportRetrying, teleportStarted, teleportTeleporting, teleportWithinRegion]
+        public static let allKeys: [L10nKey] = [capsUnreachable, circuitNoAnswer, disconnectedBySimulator, disconnectedNoResponse, recoveryDismiss, recoveryFailed, recoveryReconnecting, recoveryRecovered, recoveryRetry, recoveryWaitingBackground, recoveryWaitingNetwork, teleportArrived, teleportArriving, teleportArrivingProgress, teleportContacting, teleportContinuing, teleportDestination, teleportFailed, teleportRegionCrossFailed, teleportResolving, teleportRetrying, teleportStarted, teleportTeleporting, teleportWithinRegion]
     }
 
     public enum Settings {

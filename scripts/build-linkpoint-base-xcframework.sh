@@ -185,10 +185,30 @@ EOF
   printf '%s\n' "$_fw"
 }
 
+VIEWER_SESSION_KT="$BASE/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt"
+
+# Mirror cycle 652: pinned base 4fa5741c nests the ReplyTaskInventory /
+# UpdateCreateInventoryItem / BulkUpdateInventory handlers inside the
+# ObjectPropertiesFamily branch (missing close brace, stray close after
+# BulkUpdateInventory) — Kotlin syntax error in every XCFramework slice
+# (Appetize 49730240285). Apply the staged brace-placement patch when
+# its marker is absent and it still applies cleanly; if upstream fixes
+# the brace itself the check fails and the build proceeds unpatched.
+BRACE_PATCH="$REPO_ROOT/docs/linkpoint-base-inventory-handler-brace.patch"
+if [ -f "$BRACE_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "brace placement fixed by staged patch" "$VIEWER_SESSION_KT"; then
+    if git -C "$BASE" apply --check "$BRACE_PATCH" 2>/dev/null; then
+      echo "Applying staged inventory-handler brace patch to $BASE"
+      git -C "$BASE" apply "$BRACE_PATCH"
+    else
+      echo "Inventory-handler brace patch does not apply (upstream changed); continuing"
+    fi
+  fi
+fi
+
 # Apply staged wearable verbs & inventory mutations patch if upstream
 # linkpoint-base has not landed it yet (idempotent).
 WEARABLES_PATCH="$REPO_ROOT/docs/linkpoint-base-wearables-and-verbs.patch"
-VIEWER_SESSION_KT="$BASE/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt"
 if [ -f "$WEARABLES_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   if ! grep -q "interface OutfitRlvaGate" "$VIEWER_SESSION_KT"; then
     echo "Applying staged wearable verbs patch to $BASE"

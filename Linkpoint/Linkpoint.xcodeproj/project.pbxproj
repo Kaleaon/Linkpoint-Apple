@@ -99,10 +99,10 @@
 		A1B2C3D4E5F603EE /* WearablesController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603EF /* WearablesController.swift */; };
 		A1B2C3D4E5F603F0 /* OutfitsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F1 /* OutfitsView.swift */; };
 		A1B2C3D4E5F60350 /* NetworkHandoverRecoveryPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60351 /* NetworkHandoverRecoveryPolicy.swift */; };
-		A1B2C3D4E5F6F64600 /* SessionRecoveryPolicy645.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F64601 /* SessionRecoveryPolicy645.swift */; };
-		A1B2C3D4E5F6F64602 /* SessionRecoveryLive646.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F64603 /* SessionRecoveryLive646.swift */; };
-		A1B2C3D4E5F6F64604 /* SessionRecoveryBannerView646.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F64605 /* SessionRecoveryBannerView646.swift */; };
-		A1B2C3D4E5F6F64800 /* SessionRecoveryBaseBridge648.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F64801 /* SessionRecoveryBaseBridge648.swift */; };
+		A1B2C3D4E5F66500 /* SessionRecoveryPolicy645.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F66501 /* SessionRecoveryPolicy645.swift */; };
+		A1B2C3D4E5F66502 /* SessionRecoveryLive646.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F66503 /* SessionRecoveryLive646.swift */; };
+		A1B2C3D4E5F66504 /* SessionRecoveryBannerView646.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F66505 /* SessionRecoveryBannerView646.swift */; };
+		A1B2C3D4E5F66506 /* SessionRecoveryBaseBridge648.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F66507 /* SessionRecoveryBaseBridge648.swift */; };
 		A1B2C3D4E5F60356 /* BackgroundSessionPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60357 /* BackgroundSessionPolicy.swift */; };
 		A1B2C3D4E5F603F4 /* BackgroundGraceReconnect.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F5 /* BackgroundGraceReconnect.swift */; };
 		A1B2C3D4E5F60406 /* BackgroundSessionController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60407 /* BackgroundSessionController.swift */; };
@@ -311,9 +311,9 @@
 		A1B2C3D4E5F6034E /* AgentWearablesFoundationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6034F /* AgentWearablesFoundationPolicyTests.swift */; };
 		D113100000000012 /* WearablesControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000013 /* WearablesControllerTests.swift */; };
 		A1B2C3D4E5F60352 /* NetworkHandoverRecoveryPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60353 /* NetworkHandoverRecoveryPolicyTests.swift */; };
-		A1B2C3D4E5F6F64606 /* SessionRecoveryPolicy645Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F64607 /* SessionRecoveryPolicy645Tests.swift */; };
-		A1B2C3D4E5F6F64608 /* SessionRecoveryLive646Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F64609 /* SessionRecoveryLive646Tests.swift */; };
-		A1B2C3D4E5F6F64802 /* SessionRecoveryBaseBridge648Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F64803 /* SessionRecoveryBaseBridge648Tests.swift */; };
+		A1B2C3D4E5F66508 /* SessionRecoveryPolicy645Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F66509 /* SessionRecoveryPolicy645Tests.swift */; };
+		A1B2C3D4E5F6650A /* SessionRecoveryLive646Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6650B /* SessionRecoveryLive646Tests.swift */; };
+		A1B2C3D4E5F6650C /* SessionRecoveryBaseBridge648Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6650D /* SessionRecoveryBaseBridge648Tests.swift */; };
 		A1B2C3D4E5F60354 /* NotecardCodecBC1Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60355 /* NotecardCodecBC1Tests.swift */; };
 		A1B2C3D4E5F60358 /* BackgroundSessionPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60359 /* BackgroundSessionPolicyTests.swift */; };
 		D113100000000020 /* BackgroundGraceReconnectTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000024 /* BackgroundGraceReconnectTests.swift */; };
@@ -887,10 +887,10 @@
 		A1B2C3D4E5F603EF /* WearablesController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WearablesController.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603F1 /* OutfitsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutfitsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60351 /* NetworkHandoverRecoveryPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkHandoverRecoveryPolicy.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F6F64601 /* SessionRecoveryPolicy645.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRecoveryPolicy645.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F6F64603 /* SessionRecoveryLive646.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRecoveryLive646.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F6F64605 /* SessionRecoveryBannerView646.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRecoveryBannerView646.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F6F64801 /* SessionRecoveryBaseBridge648.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRecoveryBaseBridge648.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F66501 /* SessionRecoveryPolicy645.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRecoveryPolicy645.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F66503 /* SessionRecoveryLive646.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRecoveryLive646.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F66505 /* SessionRecoveryBannerView646.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRecoveryBannerView646.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F66507 /* SessionRecoveryBaseBridge648.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRecoveryBaseBridge648.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60357 /* BackgroundSessionPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSessionPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603F5 /* BackgroundGraceReconnect.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundGraceReconnect.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60407 /* BackgroundSessionController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSessionController.swift; sourceTree = "<group>"; };
@@ -1099,9 +1099,9 @@
 		A1B2C3D4E5F6034F /* AgentWearablesFoundationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentWearablesFoundationPolicyTests.swift; sourceTree = "<group>"; };
 		D113100000000013 /* WearablesControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WearablesControllerTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60353 /* NetworkHandoverRecoveryPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkHandoverRecoveryPolicyTests.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F6F64607 /* SessionRecoveryPolicy645Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRecoveryPolicy645Tests.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F6F64609 /* SessionRecoveryLive646Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRecoveryLive646Tests.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F6F64803 /* SessionRecoveryBaseBridge648Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRecoveryBaseBridge648Tests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F66509 /* SessionRecoveryPolicy645Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRecoveryPolicy645Tests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6650B /* SessionRecoveryLive646Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRecoveryLive646Tests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6650D /* SessionRecoveryBaseBridge648Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRecoveryBaseBridge648Tests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60355 /* NotecardCodecBC1Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotecardCodecBC1Tests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60359 /* BackgroundSessionPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSessionPolicyTests.swift; sourceTree = "<group>"; };
 		D113100000000024 /* BackgroundGraceReconnectTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundGraceReconnectTests.swift; sourceTree = "<group>"; };
@@ -1683,10 +1683,10 @@
 				A1B2C3D4E5F603EF /* WearablesController.swift */,
 				A1B2C3D4E5F603F1 /* OutfitsView.swift */,
 				A1B2C3D4E5F60351 /* NetworkHandoverRecoveryPolicy.swift */,
-				A1B2C3D4E5F6F64601 /* SessionRecoveryPolicy645.swift */,
-				A1B2C3D4E5F6F64603 /* SessionRecoveryLive646.swift */,
-				A1B2C3D4E5F6F64605 /* SessionRecoveryBannerView646.swift */,
-				A1B2C3D4E5F6F64801 /* SessionRecoveryBaseBridge648.swift */,
+				A1B2C3D4E5F66501 /* SessionRecoveryPolicy645.swift */,
+				A1B2C3D4E5F66503 /* SessionRecoveryLive646.swift */,
+				A1B2C3D4E5F66505 /* SessionRecoveryBannerView646.swift */,
+				A1B2C3D4E5F66507 /* SessionRecoveryBaseBridge648.swift */,
 				A1B2C3D4E5F60357 /* BackgroundSessionPolicy.swift */,
 				A1B2C3D4E5F603F5 /* BackgroundGraceReconnect.swift */,
 				A1B2C3D4E5F60407 /* BackgroundSessionController.swift */,
@@ -2135,9 +2135,9 @@
 				A1B2C3D4E5F6034F /* AgentWearablesFoundationPolicyTests.swift */,
 				D113100000000013 /* WearablesControllerTests.swift */,
 				A1B2C3D4E5F60353 /* NetworkHandoverRecoveryPolicyTests.swift */,
-				A1B2C3D4E5F6F64607 /* SessionRecoveryPolicy645Tests.swift */,
-				A1B2C3D4E5F6F64609 /* SessionRecoveryLive646Tests.swift */,
-				A1B2C3D4E5F6F64803 /* SessionRecoveryBaseBridge648Tests.swift */,
+				A1B2C3D4E5F66509 /* SessionRecoveryPolicy645Tests.swift */,
+				A1B2C3D4E5F6650B /* SessionRecoveryLive646Tests.swift */,
+				A1B2C3D4E5F6650D /* SessionRecoveryBaseBridge648Tests.swift */,
 				A1B2C3D4E5F60355 /* NotecardCodecBC1Tests.swift */,
 				A1B2C3D4E5F60359 /* BackgroundSessionPolicyTests.swift */,
 				D113100000000024 /* BackgroundGraceReconnectTests.swift */,
@@ -2574,10 +2574,10 @@
 				A1B2C3D4E5F603EE /* WearablesController.swift in Sources */,
 				A1B2C3D4E5F603F0 /* OutfitsView.swift in Sources */,
 				A1B2C3D4E5F60350 /* NetworkHandoverRecoveryPolicy.swift in Sources */,
-				A1B2C3D4E5F6F64600 /* SessionRecoveryPolicy645.swift in Sources */,
-				A1B2C3D4E5F6F64602 /* SessionRecoveryLive646.swift in Sources */,
-				A1B2C3D4E5F6F64604 /* SessionRecoveryBannerView646.swift in Sources */,
-				A1B2C3D4E5F6F64800 /* SessionRecoveryBaseBridge648.swift in Sources */,
+				A1B2C3D4E5F66500 /* SessionRecoveryPolicy645.swift in Sources */,
+				A1B2C3D4E5F66502 /* SessionRecoveryLive646.swift in Sources */,
+				A1B2C3D4E5F66504 /* SessionRecoveryBannerView646.swift in Sources */,
+				A1B2C3D4E5F66506 /* SessionRecoveryBaseBridge648.swift in Sources */,
 				A1B2C3D4E5F60356 /* BackgroundSessionPolicy.swift in Sources */,
 				A1B2C3D4E5F603F4 /* BackgroundGraceReconnect.swift in Sources */,
 				A1B2C3D4E5F60406 /* BackgroundSessionController.swift in Sources */,
@@ -3003,9 +3003,9 @@
 				A1B2C3D4E5F6034E /* AgentWearablesFoundationPolicyTests.swift in Sources */,
 				D113100000000012 /* WearablesControllerTests.swift in Sources */,
 				A1B2C3D4E5F60352 /* NetworkHandoverRecoveryPolicyTests.swift in Sources */,
-				A1B2C3D4E5F6F64606 /* SessionRecoveryPolicy645Tests.swift in Sources */,
-				A1B2C3D4E5F6F64608 /* SessionRecoveryLive646Tests.swift in Sources */,
-				A1B2C3D4E5F6F64802 /* SessionRecoveryBaseBridge648Tests.swift in Sources */,
+				A1B2C3D4E5F66508 /* SessionRecoveryPolicy645Tests.swift in Sources */,
+				A1B2C3D4E5F6650A /* SessionRecoveryLive646Tests.swift in Sources */,
+				A1B2C3D4E5F6650C /* SessionRecoveryBaseBridge648Tests.swift in Sources */,
 				A1B2C3D4E5F60354 /* NotecardCodecBC1Tests.swift in Sources */,
 				A1B2C3D4E5F60358 /* BackgroundSessionPolicyTests.swift in Sources */,
 				D113100000000020 /* BackgroundGraceReconnectTests.swift in Sources */,

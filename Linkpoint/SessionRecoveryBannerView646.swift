@@ -24,49 +24,33 @@ struct SessionRecoveryBannerView646: View {
         switch controller.phase {
         case .reconnecting:
             if controller.waitingReason == .offline {
-                return String(
-                    localized: "session.recovery.waiting_network",
-                    locale: locale
-                )
+                return L10n.Session.recoveryWaitingNetwork
+                    .localized(in: locale)
             }
             if controller.waitingReason == .background {
-                return String(
-                    localized: "session.recovery.waiting_background",
-                    locale: locale
-                )
+                return L10n.Session.recoveryWaitingBackground
+                    .localized(in: locale)
             }
             return String(
-                format: String(
-                    localized: "session.recovery.reconnecting",
-                    locale: locale
-                ),
+                format: L10n.Session.recoveryReconnecting
+                    .localized(in: locale),
                 controller.attempt, controller.maxRetries
             )
         case .failed:
             if controller.waitingReason == .offline {
-                return String(
-                    localized: "session.recovery.waiting_network",
-                    locale: locale
-                )
+                return L10n.Session.recoveryWaitingNetwork
+                    .localized(in: locale)
             }
             if controller.waitingReason == .background {
-                return String(
-                    localized: "session.recovery.waiting_background",
-                    locale: locale
-                )
+                return L10n.Session.recoveryWaitingBackground
+                    .localized(in: locale)
             }
-            return String(
-                localized: "session.recovery.failed", locale: locale
-            )
+            return L10n.Session.recoveryFailed.localized(in: locale)
         case .recovered:
-            return String(
-                localized: "session.recovery.recovered", locale: locale
-            )
+            return L10n.Session.recoveryRecovered.localized(in: locale)
         case .detecting, nil:
-            return String(
-                localized: "session.recovery.reconnecting",
-                locale: locale
-            )
+            return L10n.Session.recoveryReconnecting
+                .localized(in: locale)
         }
     }
 
@@ -84,6 +68,7 @@ struct SessionRecoveryBannerView646: View {
                     controller.isWaiting {
                     ProgressView()
                         .controlSize(.small)
+                        .accessibilityHidden(true)
                 } else if controller.phase == .recovered {
                     Image(systemName: "checkmark.circle")
                         .foregroundStyle(.green)
@@ -93,7 +78,7 @@ struct SessionRecoveryBannerView646: View {
                 }
 
                 Text(verbatim: statusText)
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("session_recovery_status")
 
@@ -101,7 +86,7 @@ struct SessionRecoveryBannerView646: View {
                     Button {
                         controller.requestRetry()
                     } label: {
-                        Text("session.recovery.retry")
+                        Text(L10n.Session.recoveryRetry.key)
                             .frame(minHeight: minTouchTarget)
                     }
                     .buttonStyle(.borderedProminent)
@@ -112,7 +97,7 @@ struct SessionRecoveryBannerView646: View {
                     Button {
                         controller.dismissRecovered()
                     } label: {
-                        Text("session.recovery.dismiss")
+                        Text(L10n.Session.recoveryDismiss.key)
                             .frame(minHeight: minTouchTarget)
                     }
                     .buttonStyle(.bordered)
