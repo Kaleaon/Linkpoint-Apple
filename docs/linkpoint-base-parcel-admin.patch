@@ -1,0 +1,421 @@
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+index 2ca0d30..3a5641d 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+@@ -694,6 +694,20 @@ class ViewerSession(
+     @Volatile
+     private var rebindProbeBreakSignal: CompletableDeferred<Unit>? = null
+ 
++    private class ParcelAccessListWaiter {
++        val allowed = CompletableDeferred<List<ParcelAccessEntryRecord>>()
++        val banned = CompletableDeferred<List<ParcelAccessEntryRecord>>()
++        fun cancel() {
++            allowed.cancel()
++            banned.cancel()
++        }
++    }
++
++    private val parcelAccessListWaits = SynchronizedMap<Int, ParcelAccessListWaiter>()
++
++    @Volatile
++    private var parcelAccessSequence: Int = 1
++
+     /** The macro engine's view of this session's action surface (D59.8). */
+     private val macroActions = object : MacroActions {
+         override suspend fun say(text: String, chatType: Int) = sendChat(text, chatType)
+@@ -837,6 +851,7 @@ class ViewerSession(
+             createItemWaiters.remove(txId)?.cancel()
+         }
+         _ownAvatarSitStatus.value = OwnAvatarSitStatus(); lastSignaledOwnAnimations = emptySet(); rebindProbeBreakSignal = null
++        parcelAccessListWaits.valuesSnapshot().forEach { it.cancel() }; parcelAccessListWaits.clear()
+         _orphanedItems.value = emptyList(); _orphanedFolders.value = emptyList()
+         _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback()
+         try {
+@@ -1124,6 +1139,7 @@ class ViewerSession(
+         scene.clear(); particleScene.clear(); grassScene.clear(); heightmap.clear(); _nearby.value = emptyList()
+         _ownAvatarSitStatus.value = OwnAvatarSitStatus(); lastSignaledOwnAnimations = emptySet()
+         _parcel.value = null; _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
++        parcelAccessListWaits.valuesSnapshot().forEach { it.cancel() }; parcelAccessListWaits.clear()
+ 
+         if (initialPosition != null) {
+             _region.update { it?.copy(position = initialPosition) }
+@@ -1904,6 +1920,7 @@ class ViewerSession(
+                 _parcelMedia.value = if (m.url.isBlank() && id == null) null else ParcelMedia(m.url, id, m.autoScale, mediaType(m.type), m.description, m.width, m.height, m.loop)
+             }
+             is Incoming.ParcelMediaCommand -> applyMediaCommand(m)
++            is Incoming.ParcelAccessListReply -> onParcelAccessListReply(m)
+             is Incoming.AvatarAppearance -> {
+                 appearances.apply(m)
+                 attachments.applyAppearance(m.agentId, m.attachments)
+@@ -6433,6 +6450,7 @@ class ViewerSession(
+         inFlightOnDemandTextures.valuesSnapshot().forEach { it.cancel() }; inFlightOnDemandTextures.clear()
+         _ownAvatarSitStatus.value = OwnAvatarSitStatus(); lastSignaledOwnAnimations = emptySet()
+         rebindProbeBreakSignal?.complete(Unit); rebindProbeBreakSignal = null
++        parcelAccessListWaits.valuesSnapshot().forEach { it.cancel() }; parcelAccessListWaits.clear()
+         voice.onDisconnected()
+         gameControl.clear(); _gameControlEnabled.value = false; _gameControlActions.value = GameControlActions()
+         renderInfoLoop?.stop(); renderInfoLoop = null
+@@ -7684,6 +7702,138 @@ class ViewerSession(
+         }
+     }
+ 
++    // ---- Parcel Administration Verbs ----------------------------------------------------------------
++
++    /**
++     * Send `ParcelPropertiesUpdate` (Low 198) for [localId].
++     * Exported Objective-C selector: `updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:`.
++     */
++    fun updateParcelProperties(
++        localId: Int,
++        name: String,
++        description: String,
++        musicUrl: String,
++        mediaUrl: String,
++        flags: Int,
++    ): Boolean {
++        if (_state.value != ConnectionState.CONNECTED) return false
++        val c = circuit ?: return false
++        val current = _parcel.value?.takeIf { it.localId == localId }
++        c.send(
++            Messages.parcelPropertiesUpdate(
++                agentId = agentId,
++                sessionId = sessionId,
++                localId = localId,
++                name = name,
++                description = description,
++                musicUrl = musicUrl,
++                mediaUrl = mediaUrl,
++                parcelFlags = flags,
++                mediaId = current?.media?.mediaId ?: Uuid.ZERO,
++                mediaAutoScale = current?.media?.autoScale ?: false,
++                groupId = current?.groupId ?: Uuid.ZERO,
++            ),
++        )
++        return true
++    }
++
++    /**
++     * Send `ParcelAccessListUpdate` (Low 217) to replace the allow or ban list for [localId].
++     * Exported Objective-C selector: `updateParcelAccessListLocalId:isBanList:entries:`.
++     */
++    fun updateParcelAccessList(
++        localId: Int,
++        isBanList: Boolean,
++        entries: List<Uuid>,
++    ): Boolean {
++        if (_state.value != ConnectionState.CONNECTED) return false
++        val c = circuit ?: return false
++        val flags = if (isBanList) 2 else 1
++        c.send(
++            Messages.parcelAccessListUpdate(
++                agentId = agentId,
++                sessionId = sessionId,
++                flags = flags,
++                localId = localId,
++                transactionId = Uuid.random(),
++                sequenceId = 1,
++                sections = 1,
++                entries = entries,
++            ),
++        )
++        return true
++    }
++
++    /**
++     * Request the allow and ban lists for [localId] via `ParcelAccessListRequest` (Low 215)
++     * and await `ParcelAccessListReply` (Low 216) up to [timeoutMs].
++     * Exported Objective-C selector: `requestParcelAccessListLocalId:timeoutMs:completionHandler:`.
++     */
++    suspend fun requestParcelAccessList(
++        localId: Int,
++        timeoutMs: Long = 5_000L,
++    ): ParcelAccessLists? {
++        if (_state.value != ConnectionState.CONNECTED) return null
++        val c = circuit ?: return null
++        val waiter = ParcelAccessListWaiter()
++        parcelAccessListWaits[localId]?.cancel()
++        parcelAccessListWaits[localId] = waiter
++        val allowSeq = parcelAccessSequence++
++        val banSeq = parcelAccessSequence++
++        c.send(Messages.parcelAccessListRequest(agentId, sessionId, allowSeq, flags = 1, localId = localId))
++        c.send(Messages.parcelAccessListRequest(agentId, sessionId, banSeq, flags = 2, localId = localId))
++        val deadline = clock() + timeoutMs
++        return try {
++            val allowed = withTimeoutOrNull(timeoutMs) { waiter.allowed.await() }
++            val remainingMs = (deadline - clock()).coerceAtLeast(1L)
++            val banned = withTimeoutOrNull(remainingMs) { waiter.banned.await() }
++            if (allowed == null && banned == null) {
++                null
++            } else {
++                ParcelAccessLists(
++                    localId = localId,
++                    allowed = allowed ?: emptyList(),
++                    banned = banned ?: emptyList(),
++                )
++            }
++        } finally {
++            if (parcelAccessListWaits[localId] === waiter) {
++                parcelAccessListWaits.remove(localId)
++            }
++        }
++    }
++
++    private fun onParcelAccessListReply(reply: Incoming.ParcelAccessListReply) {
++        val waiter = parcelAccessListWaits[reply.localId] ?: return
++        if (reply.flags and 2L != 0L) {
++            waiter.banned.complete(reply.entries)
++        } else if (reply.flags and 1L != 0L) {
++            waiter.allowed.complete(reply.entries)
++        }
++    }
++
++    /**
++     * Send `ParcelReturnObjects` (Low 199) for [localId] with [returnType] bitmask
++     * (`RT_OWNER = 2`, `RT_GROUP = 4`, `RT_OTHER = 8`).
++     * Exported Objective-C selector: `returnParcelObjectsLocalId:returnType:`.
++     */
++    fun returnParcelObjects(
++        localId: Int,
++        returnType: Int,
++    ): Boolean {
++        if (_state.value != ConnectionState.CONNECTED) return false
++        val c = circuit ?: return false
++        c.send(
++            Messages.parcelReturnObjects(
++                agentId = agentId,
++                sessionId = sessionId,
++                localId = localId,
++                returnType = returnType,
++            ),
++        )
++        return true
++    }
++
+     /**
+      * Sends a GameControlData when one is due (U-55): only when connected,
+      * only when the region gate ([gameControlEnabled]) is open — the gate
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
+index a9ca361..3670786 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
+@@ -583,3 +583,17 @@ data class NearbyAvatarConsentRecord(
+     val name: String?,
+     val recordingConsent: Boolean?,
+ )
++
++/** One entry in a ParcelAccessListReply (Low 216). */
++data class ParcelAccessEntryRecord(
++    val id: Uuid,
++    val time: Int = 0,
++    val flags: Int = 0,
++)
++
++/** Allow and ban access lists returned by [app.linkpoint.core.ViewerSession.requestParcelAccessList]. */
++data class ParcelAccessLists(
++    val localId: Int,
++    val allowed: List<ParcelAccessEntryRecord>,
++    val banned: List<ParcelAccessEntryRecord>,
++)
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+index c4a29c2..cf625c9 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+@@ -13,6 +13,7 @@ import app.linkpoint.core.model.GroupNoticeSummary
+ import app.linkpoint.core.model.GroupProfile
+ import app.linkpoint.core.model.GroupRole
+ import app.linkpoint.core.model.GroupTitleChoice
++import app.linkpoint.core.model.ParcelAccessEntryRecord
+ import kotlin.math.PI
+ 
+ /**
+@@ -426,6 +427,13 @@ sealed class Incoming {
+         val type: String, val description: String, val width: Int, val height: Int, val loop: Boolean,
+     ) : Incoming()
+     data class ParcelMediaCommand(val flags: Long, val command: Long, val time: Float) : Incoming()
++    /** Reply to ParcelAccessListRequest (ParcelAccessListReply, Low 216). */
++    data class ParcelAccessListReply(
++        val localId: Int,
++        val sequenceId: Int,
++        val flags: Long,
++        val entries: List<ParcelAccessEntryRecord>,
++    ) : Incoming()
+     data class MapBlocks(val blocks: List<MapBlockInfo>) : Incoming()
+     data class KickUser(val reason: String) : Incoming()
+     data object LogoutReply : Incoming()
+@@ -1115,10 +1123,135 @@ object Messages {
+     fun eventInfoRequest(agentId: Uuid, sessionId: Uuid, eventId: Long) =
+         Outgoing(
+             Msg.EventInfoRequest,
+             agentData(agentId, sessionId).u32(eventId and 0xFFFFFFFFL).toByteArray(),
+             true,
+         )
+ 
++    private fun truncateUtf8(text: String, maxBytes: Int = 254): String {
++        if (text.encodeToByteArray().size <= maxBytes) return text
++        var end = text.length
++        while (end > 0 && text.substring(0, end).encodeToByteArray().size > maxBytes) {
++            end--
++        }
++        return text.substring(0, end)
++    }
++
++    /**
++     * Update parcel properties (`ParcelPropertiesUpdate`, Low 198, message_template.msg).
++     */
++    fun parcelPropertiesUpdate(
++        agentId: Uuid,
++        sessionId: Uuid,
++        localId: Int,
++        name: String,
++        description: String,
++        musicUrl: String,
++        mediaUrl: String,
++        parcelFlags: Int,
++        updateFlags: Long = 1L,
++        salePrice: Int = 0,
++        mediaId: Uuid = NULL_UUID,
++        mediaAutoScale: Boolean = false,
++        groupId: Uuid = NULL_UUID,
++        passPrice: Int = 0,
++        passHours: Float = 0f,
++        category: Int = 0,
++        authBuyerId: Uuid = NULL_UUID,
++        snapshotId: Uuid = NULL_UUID,
++        landingType: Int = 0,
++    ): Outgoing {
++        val w = agentData(agentId, sessionId)
++            .s32(localId)
++            .u32(updateFlags and 0xFFFFFFFFL)
++            .u32(parcelFlags.toLong() and 0xFFFFFFFFL)
++            .s32(salePrice)
++            .str1(truncateUtf8(name))
++            .str1(truncateUtf8(description))
++            .str1(truncateUtf8(musicUrl))
++            .str1(truncateUtf8(mediaUrl))
++            .uuid(mediaId)
++            .bool(mediaAutoScale)
++            .uuid(groupId)
++            .s32(passPrice)
++            .f32(passHours)
++            .u8(category)
++            .uuid(authBuyerId)
++            .uuid(snapshotId)
++            .vec3(0f, 0f, 0f)
++            .vec3(0f, 0f, 0f)
++            .u8(landingType)
++        return Outgoing(Msg.ParcelPropertiesUpdate, w.toByteArray(), true)
++    }
++
++    /**
++     * Request a parcel's allow/ban access list (`ParcelAccessListRequest`, Low 215).
++     * [flags]: `1` = allow list (`AL_ACCESS`), `2` = ban list (`AL_BAN`).
++     */
++    fun parcelAccessListRequest(
++        agentId: Uuid,
++        sessionId: Uuid,
++        sequenceId: Int,
++        flags: Int,
++        localId: Int,
++    ): Outgoing {
++        val w = agentData(agentId, sessionId)
++            .u32(sequenceId.toLong() and 0xFFFFFFFFL)
++            .u32(flags.toLong() and 0xFFFFFFFFL)
++            .s32(localId)
++        return Outgoing(Msg.ParcelAccessListRequest, w.toByteArray(), true)
++    }
++
++    /**
++     * Replace a parcel's allow or ban list (`ParcelAccessListUpdate`, Low 217).
++     * [flags]: `1` = allow list (`AL_ACCESS`), `2` = ban list (`AL_BAN`).
++     */
++    fun parcelAccessListUpdate(
++        agentId: Uuid,
++        sessionId: Uuid,
++        flags: Int,
++        localId: Int,
++        transactionId: Uuid,
++        sequenceId: Int = 1,
++        sections: Int = 1,
++        entries: List<Uuid>,
++    ): Outgoing {
++        val capped = entries.take(255)
++        val w = agentData(agentId, sessionId)
++            .u32(flags.toLong() and 0xFFFFFFFFL)
++            .s32(localId)
++            .uuid(transactionId)
++            .s32(sequenceId)
++            .s32(sections)
++            .u8(capped.size)
++        for (id in capped) {
++            w.uuid(id).s32(0).u32(0L)
++        }
++        return Outgoing(Msg.ParcelAccessListUpdate, w.toByteArray(), true)
++    }
++
++    /**
++     * Return objects from a parcel (`ParcelReturnObjects`, Low 199).
++     * [returnType]: bitmask (`RT_OWNER = 2`, `RT_GROUP = 4`, `RT_OTHER = 8`).
++     */
++    fun parcelReturnObjects(
++        agentId: Uuid,
++        sessionId: Uuid,
++        localId: Int,
++        returnType: Int,
++        ownerIds: List<Uuid> = emptyList(),
++    ): Outgoing {
++        val cappedOwners = ownerIds.take(255)
++        val w = agentData(agentId, sessionId)
++            .s32(localId)
++            .u32(returnType.toLong() and 0xFFFFFFFFL)
++            .u8(0) // TaskIDs (empty)
++            .u8(cappedOwners.size)
++        for (ownerId in cappedOwners) {
++            w.uuid(ownerId)
++        }
++        return Outgoing(Msg.ParcelReturnObjects, w.toByteArray(), true)
++    }
++
+     fun moneyBalanceRequest(agentId: Uuid, sessionId: Uuid) =
+         Outgoing(Msg.MoneyBalanceRequest, agentData(agentId, sessionId).uuid(NULL_UUID).toByteArray(), true)
+ 
+@@ -1905,6 +2038,21 @@ object Messages {
+                 else Incoming.ParcelMediaUpdate(url, id, auto, "", "", 0, 0, false)
+             }
+             Msg.ParcelMediaCommandMessage -> Incoming.ParcelMediaCommand(r.u32(), r.u32(), r.f32())
++            Msg.ParcelAccessListReply -> {
++                r.uuid() // AgentID
++                val sequenceId = r.s32()
++                val flags = r.u32()
++                val localId = r.s32()
++                val count = if (r.remaining > 0) r.u8() else 0
++                val entries = List(count) {
++                    ParcelAccessEntryRecord(
++                        id = r.uuid(),
++                        time = r.s32(),
++                        flags = r.u32().toInt(),
++                    )
++                }
++                Incoming.ParcelAccessListReply(localId, sequenceId, flags, entries)
++            }
+             Msg.MapBlockReply -> {
+                 r.uuid(); r.u32()
+                 val n = r.u8()
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+index 7c2157a..9261224 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+@@ -129,10 +129,14 @@ object Msg {
+     val ScriptDialogReply = low(191)
+     val LoadURL = low(194)
+     val ParcelPropertiesUpdate = low(198)
++    val ParcelReturnObjects = low(199)
+     val ParcelBuyPass = low(206)
+     val ParcelReclaim = low(208)
+     val ParcelDivide = low(211)
+     val ParcelBuy = low(213)
++    val ParcelAccessListRequest = low(215)
++    val ParcelAccessListReply = low(216)
++    val ParcelAccessListUpdate = low(217)
+     val UUIDNameRequest = low(235)
+     val UUIDNameReply = low(236)
+     val CompleteAgentMovement = low(249)

@@ -1062,6 +1062,28 @@ final class SessionBridge {
                 hasSession: self.session != nil
             )
         }
+        teleportStore.onRequestParcelAccessLists = { [weak self] localId in
+            guard let self, let session = self.session else { return nil }
+            let obj = session as NSObject
+            guard obj.responds(to: NSSelectorFromString(LinkpointBaseParcelAdminGateway.requestParcelAccessListSelector)) else {
+                return nil
+            }
+            guard let lists = try? await session.requestParcelAccessList(
+                localId: Int32(localId),
+                timeoutMs: 5_000
+            ) else {
+                return nil
+            }
+            let allowed = lists.allowed.compactMap { entry -> ParcelAccessEntry? in
+                guard let uuid = UUID(uuidString: "\(entry.id)") else { return nil }
+                return ParcelAccessEntry(id: uuid, name: "", flags: Int(entry.flags))
+            }
+            let banned = lists.banned.compactMap { entry -> ParcelAccessEntry? in
+                guard let uuid = UUID(uuidString: "\(entry.id)") else { return nil }
+                return ParcelAccessEntry(id: uuid, name: "", flags: Int(entry.flags))
+            }
+            return (allowed: allowed, banned: banned)
+        }
         renderingSettingsStore.onVerifiedHeadingYaw = { [weak self] bodyYaw in
             self?.teleportStore.noteVerifiedHeadingYaw(bodyYaw)
         }
@@ -6370,15 +6392,15 @@ final class SessionBridge {
                 "estateOwnerId",
             ]),
             updateParcelProperties: hasAnySelector([
-                "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:",
+                LinkpointBaseParcelAdminGateway.updateParcelPropertiesSelector,
                 "updateParcelPropertiesParcelId:name:description:musicUrl:mediaUrl:flags:",
             ]),
             updateParcelAccessList: hasAnySelector([
-                "updateParcelAccessListLocalId:isBanList:entries:",
+                LinkpointBaseParcelAdminGateway.updateParcelAccessListSelector,
                 "updateParcelAccessListParcelId:flags:entries:",
             ]),
             returnParcelObjects: hasAnySelector([
-                "returnParcelObjectsLocalId:returnType:",
+                LinkpointBaseParcelAdminGateway.returnParcelObjectsSelector,
                 "returnParcelObjectsParcelId:returnType:",
             ]),
             muteListSync: hasAnySelector([

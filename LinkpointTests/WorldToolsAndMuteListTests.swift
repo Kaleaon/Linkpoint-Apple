@@ -424,9 +424,9 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         )
 
         var accessMutationCalled = false
-        store.onUpdateParcelAccessList = { _, _, _ in
+        store.updateParcelAccessListHandler = { _, _ in
             accessMutationCalled = true
-            return true
+            return .sent
         }
         let accessOk = await store.updateParcelAccessList(
             isBanList: true,
@@ -436,11 +436,12 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         )
         XCTAssertFalse(accessOk, "Single group-power bit must NOT grant access-list mutation")
         XCTAssertFalse(accessMutationCalled)
+        XCTAssertEqual(store.parcelAdminStatusMessage, ParcelAdminGatingPolicy.notAuthorizedMessage)
 
         var returnCalled = false
-        store.onReturnParcelObjects = { _, _ in
+        store.returnParcelObjectsHandler = { _, _ in
             returnCalled = true
-            return true
+            return .sent
         }
         let returnOk = await store.returnParcelObjects(
             kind: .others,
@@ -449,6 +450,7 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         )
         XCTAssertFalse(returnOk, "Single group-power bit must NOT grant object return")
         XCTAssertFalse(returnCalled)
+        XCTAssertEqual(store.parcelAdminStatusMessage, ParcelAdminGatingPolicy.notAuthorizedMessage)
 
         // Changing media without changeMedia power must also fail.
         let mediaDraft = ParcelPropertyUpdateDraft(
@@ -464,8 +466,9 @@ final class WorldToolsAndMuteListTests: XCTestCase {
             groups: [identityOnlyGroup]
         )
         XCTAssertEqual(mediaOutcome, .notAuthorized)
+        XCTAssertEqual(store.parcelAdminStatusMessage, ParcelAdminGatingPolicy.notAuthorizedMessage)
 
-        // Editing identity IS authorized, and incrementing parcelRevision confirms via ParcelSaveSyncWait.
+        // Editing identity IS authorized, and incrementing parcelPropertiesRevision confirms via ParcelSaveSyncWait.
         let identityDraft = ParcelPropertyUpdateDraft(
             name: "Updated Sandbox",
             descriptionText: "New desc",
@@ -473,7 +476,9 @@ final class WorldToolsAndMuteListTests: XCTestCase {
             mediaUrl: "",
             flags: 0
         )
-        store.onUpdateParcelProperties = { _, _ in
+        var capturedRequest: ParcelPropertiesUpdateRequest?
+        store.saveParcelPropertiesHandler = { request, _ in
+            capturedRequest = request
             Task { @MainActor in
                 let updated = ParcelSnapshot(
                     localId: 7,
@@ -490,7 +495,7 @@ final class WorldToolsAndMuteListTests: XCTestCase {
                 )
                 store.applyParcelInfo(updated)
             }
-            return true
+            return .sent
         }
         let identityOutcome = await store.updateParcelProperties(
             draft: identityDraft,
@@ -498,6 +503,179 @@ final class WorldToolsAndMuteListTests: XCTestCase {
             groups: [identityOnlyGroup]
         )
         XCTAssertEqual(identityOutcome, .confirmed)
+        XCTAssertEqual(capturedRequest?.parcelLocalId, 7)
+        XCTAssertEqual(capturedRequest?.name, "Updated Sandbox")
+        XCTAssertEqual(capturedRequest?.requiredAction, .editIdentity)
+        XCTAssertEqual(store.parcelAdminStatusMessage, ParcelAdminGatingPolicy.savedMessage)
+        XCTAssertFalse(store.parcelAdminSaving)
+    }
+
+    @MainActor
+    func testTeleportStoreParcelAdminAuthorizedDispatchCapabilityOffDisconnectedAndTimeout() async {
+        let store = TeleportStore()
+        store.parcelSaveWaitTimeoutSeconds = 0.04
+        store.parcelSaveWaitPollIntervalNs = 5_000_000
+
+        let ownerId = UUID()
+        let bannedResidentId = UUID()
+        let snapshot = ParcelSnapshot(
+            localId: 12,
+            name: "Home Parcel",
+            descriptionText: "Welcome",
+            ownerId: ownerId,
+            groupId: nil,
+            isGroupOwned: false,
+            area: 512,
+            flags: 0,
+            maxPrims: 175,
+            totalPrims: 5,
+            revision: 1
+        )
+        store.applyParcelInfo(snapshot)
+
+        let draft = ParcelPropertyUpdateDraft(
+            name: "Renamed Parcel",
+            descriptionText: "Welcome",
+            musicUrl: "https://radio.example.org/live",
+            mediaUrl: "",
+            flags: 1
+        )
+
+        // 1. Disconnected session distinguishes clearly from permission errors.
+        let disconnectedProp = await store.updateParcelProperties(draft: draft, selfId: ownerId, groups: [])
+        XCTAssertEqual(disconnectedProp, .notAuthorized)
+        XCTAssertEqual(store.parcelAdminStatusMessage, "Not connected to grid.")
+
+        let disconnectedAccess = await store.updateParcelAccessList(
+            isBanList: true,
+            entries: [ParcelAccessEntry(id: bannedResidentId, name: "Griefer")],
+            selfId: ownerId,
+            groups: []
+        )
+        XCTAssertFalse(disconnectedAccess)
+        XCTAssertEqual(store.parcelAdminStatusMessage, "Not connected to grid.")
+
+        let disconnectedReturn = await store.returnParcelObjects(kind: .others, selfId: ownerId, groups: [])
+        XCTAssertFalse(disconnectedReturn)
+        XCTAssertEqual(store.parcelAdminStatusMessage, "Not connected to grid.")
+
+        // 2. Connected, but capabilities are disabled -> fails closed with unsupported status.
+        store.bindSession(gridKey: "sl", name: "Owner Resident")
+        store.applyParcelCapabilities(.none)
+        var propDispatched = 0
+        var accessDispatched = 0
+        var returnDispatched = 0
+        store.saveParcelPropertiesHandler = { _, _ in
+            propDispatched += 1
+            return .sent
+        }
+        store.updateParcelAccessListHandler = { _, _ in
+            accessDispatched += 1
+            return .sent
+        }
+        store.returnParcelObjectsHandler = { _, _ in
+            returnDispatched += 1
+            return .sent
+        }
+
+        let capOffProp = await store.updateParcelProperties(draft: draft, selfId: ownerId, groups: [])
+        XCTAssertEqual(capOffProp, .notAuthorized)
+        XCTAssertEqual(propDispatched, 0)
+        XCTAssertTrue(store.parcelAdminStatusMessage?.contains("not supported") == true)
+
+        let capOffAccess = await store.updateParcelAccessList(
+            isBanList: true,
+            entries: [ParcelAccessEntry(id: bannedResidentId, name: "Griefer")],
+            selfId: ownerId,
+            groups: []
+        )
+        XCTAssertFalse(capOffAccess)
+        XCTAssertEqual(accessDispatched, 0)
+        XCTAssertTrue(store.parcelBanList.isEmpty)
+        XCTAssertTrue(store.parcelAdminStatusMessage?.contains("not supported") == true)
+
+        let capOffReturn = await store.returnParcelObjects(kind: .group, selfId: ownerId, groups: [])
+        XCTAssertFalse(capOffReturn)
+        XCTAssertEqual(returnDispatched, 0)
+        XCTAssertTrue(store.parcelAdminStatusMessage?.contains("not supported") == true)
+
+        // 3. Capabilities enabled -> authorized access-list update & object return dispatch cleanly.
+        store.applyParcelCapabilities(.allLive)
+        var lastAccessReq: ParcelAccessListUpdateRequest?
+        var lastReturnReq: ParcelReturnObjectsRequest?
+        store.updateParcelAccessListHandler = { req, _ in
+            accessDispatched += 1
+            lastAccessReq = req
+            return .sent
+        }
+        store.returnParcelObjectsHandler = { req, _ in
+            returnDispatched += 1
+            lastReturnReq = req
+            return .sent
+        }
+
+        let banEntries = [ParcelAccessEntry(id: bannedResidentId, name: "Griefer")]
+        let accessSent = await store.updateParcelAccessList(
+            isBanList: true,
+            entries: banEntries,
+            selfId: ownerId,
+            groups: []
+        )
+        XCTAssertTrue(accessSent)
+        XCTAssertEqual(accessDispatched, 1)
+        XCTAssertEqual(lastAccessReq?.parcelLocalId, 12)
+        XCTAssertEqual(lastAccessReq?.isBanList, true)
+        XCTAssertEqual(lastAccessReq?.entryIds, [bannedResidentId])
+        XCTAssertEqual(store.parcelBanList, banEntries)
+
+        let returnSent = await store.returnParcelObjects(kind: .others, selfId: ownerId, groups: [])
+        XCTAssertTrue(returnSent)
+        XCTAssertEqual(returnDispatched, 1)
+        XCTAssertEqual(lastReturnReq?.parcelLocalId, 12)
+        XCTAssertEqual(lastReturnReq?.mode, .nonGroup)
+
+        // 4. Simulator confirmation timeout when no ParcelProperties revision echo arrives.
+        let timedOutOutcome = await store.updateParcelProperties(draft: draft, selfId: ownerId, groups: [])
+        XCTAssertEqual(timedOutOutcome, .timedOut)
+        XCTAssertEqual(propDispatched, 1)
+        XCTAssertFalse(store.parcelAdminSaving)
+        XCTAssertEqual(store.parcelAdminStatusMessage, ParcelAdminGatingPolicy.saveTimeoutMessage)
+    }
+
+    func testParcelAdminPatchAndSelectorWiringAudit() throws {
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        func readFile(_ relativePath: String) throws -> String {
+            try String(contentsOf: repoRoot.appendingPathComponent(relativePath), encoding: .utf8)
+        }
+
+        let patch = try readFile("docs/linkpoint-base-parcel-admin.patch")
+        XCTAssertTrue(patch.contains("fun updateParcelProperties("))
+        XCTAssertTrue(patch.contains("fun updateParcelAccessList("))
+        XCTAssertTrue(patch.contains("suspend fun requestParcelAccessList("))
+        XCTAssertTrue(patch.contains("fun returnParcelObjects("))
+
+        let buildScript = try readFile("scripts/build-linkpoint-base-xcframework.sh")
+        XCTAssertTrue(buildScript.contains("docs/linkpoint-base-parcel-admin.patch"))
+        XCTAssertTrue(buildScript.contains("fun updateParcelProperties("))
+
+        let gateways = try readFile("Linkpoint/LinkpointBaseGateways.swift")
+        XCTAssertTrue(gateways.contains("updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:"))
+        XCTAssertTrue(gateways.contains("updateParcelAccessListLocalId:isBanList:entries:"))
+        XCTAssertTrue(gateways.contains("requestParcelAccessListLocalId:timeoutMs:completionHandler:"))
+        XCTAssertTrue(gateways.contains("returnParcelObjectsLocalId:returnType:"))
+
+        let sessionBridge = try readFile("Linkpoint/SessionBridge.swift")
+        XCTAssertTrue(sessionBridge.contains("teleportStore.onRequestParcelAccessLists"))
+        XCTAssertTrue(sessionBridge.contains("LinkpointBaseParcelAdminGateway.updateParcelPropertiesSelector"))
+        XCTAssertTrue(sessionBridge.contains("LinkpointBaseParcelAdminGateway.updateParcelAccessListSelector"))
+        XCTAssertTrue(sessionBridge.contains("LinkpointBaseParcelAdminGateway.returnParcelObjectsSelector"))
+
+        let teleportStore = try readFile("Linkpoint/TeleportStore.swift")
+        XCTAssertFalse(teleportStore.contains("onUpdateParcelProperties"))
+        XCTAssertFalse(teleportStore.contains("onUpdateParcelAccessList"))
+        XCTAssertFalse(teleportStore.contains("onReturnParcelObjects"))
     }
 
     // MARK: - Slice 3: Moderation, Mute List & Asset Blacklist
@@ -593,7 +771,7 @@ final class WorldToolsAndMuteListTests: XCTestCase {
 
         // Callbacks alone without runtime capabilities stay read-only.
         store.applyParcelCapabilities(.none)
-        store.onUpdateParcelProperties = { _, _ in true }
+        store.saveParcelPropertiesHandler = { _, _ in .dispatched }
         XCTAssertFalse(store.supportsParcelMutation)
 
         // Both capability flag and at least one wired callback enable parcel admin copy.
@@ -601,17 +779,17 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         XCTAssertTrue(store.supportsParcelMutation)
 
         // Verify each individual mutation callback satisfies the wired-handler requirement.
-        store.onUpdateParcelProperties = nil
+        store.saveParcelPropertiesHandler = nil
         XCTAssertFalse(store.supportsParcelMutation)
 
-        store.onUpdateParcelAccessList = { _, _, _ in true }
+        store.updateParcelAccessListHandler = { _, _ in .dispatched }
         XCTAssertTrue(store.supportsParcelMutation)
 
-        store.onUpdateParcelAccessList = nil
-        store.onReturnParcelObjects = { _, _ in true }
+        store.updateParcelAccessListHandler = nil
+        store.returnParcelObjectsHandler = { _, _ in .dispatched }
         XCTAssertTrue(store.supportsParcelMutation)
 
-        store.onReturnParcelObjects = nil
+        store.returnParcelObjectsHandler = nil
         XCTAssertFalse(store.supportsParcelMutation)
     }
 }
