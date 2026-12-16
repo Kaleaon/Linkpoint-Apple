@@ -506,6 +506,10 @@
         // Per-channel articulated avatar rig buffers (`WorldAvatarRigBuilder` + `BakedTextureChannel`)
         private let standingAvatarSubmeshes: [MetalSubmeshBuffers]
         private let flyingAvatarSubmeshes: [MetalSubmeshBuffers]
+        // Dynamic self-avatar per-channel buffers rebuilt within one frame when shape preview or self-poser overrides change
+        private var customSelfAvatarSubmeshes: [MetalSubmeshBuffers] = []
+        private var customSelfAvatarRigRevision: UInt64 = 0
+        private var customSelfAvatarIsFlying: Bool = false
 
         // Reused per-object CPU-skinned vertex/index buffer pool (avoids per-frame heap allocations)
         private var skinnedMeshCache: [Int64: MetalSkinnedMeshCacheEntry] = [:]
@@ -1046,6 +1050,48 @@
             }
         }
 
+        private func refreshCustomSelfAvatarBuffersIfNeeded() {
+            guard hasCustomSelfAvatarRig else {
+                customSelfAvatarSubmeshes.removeAll()
+                customSelfAvatarRigRevision = 0
+                return
+            }
+            if !customSelfAvatarSubmeshes.isEmpty,
+               customSelfAvatarRigRevision == selfAvatarRigRevision,
+               customSelfAvatarIsFlying == isFlying {
+                return
+            }
+            let builtSubmeshes = buildSelfAvatarSubmeshes(isFlying: isFlying)
+            var uploaded: [MetalSubmeshBuffers] = []
+            uploaded.reserveCapacity(builtSubmeshes.count)
+            for sub in builtSubmeshes {
+                guard !sub.vertices.isEmpty,
+                      !sub.indices.isEmpty,
+                      let vb = device.makeBuffer(
+                          bytes: sub.vertices,
+                          length: MemoryLayout<WorldLitVertex>.stride * sub.vertices.count,
+                          options: .storageModeShared
+                      ),
+                      let ib = device.makeBuffer(
+                          bytes: sub.indices,
+                          length: MemoryLayout<UInt32>.stride * sub.indices.count,
+                          options: .storageModeShared
+                      ) else {
+                    continue
+                }
+                uploaded.append(MetalSubmeshBuffers(
+                    faceIndex: sub.faceIndex,
+                    vertexBuffer: vb,
+                    indexBuffer: ib,
+                    indexCount: sub.indices.count
+                ))
+            }
+            guard !uploaded.isEmpty else { return }
+            customSelfAvatarSubmeshes = uploaded
+            customSelfAvatarRigRevision = selfAvatarRigRevision
+            customSelfAvatarIsFlying = isFlying
+        }
+
         private func acquireInstanceBuffer(forSlot slot: Int, instanceCount: Int) -> MTLBuffer? {
             let requiredCount = max(instanceCount, 64)
             if let existing = instanceRingBuffers[slot], instanceRingCapacities[slot] >= requiredCount {
@@ -1531,6 +1577,7 @@
 
             batchBuilder.reset()
             batchResources.removeAll(keepingCapacity: true)
+            refreshCustomSelfAvatarBuffersIfNeeded()
 
             var drewSelfAvatarFromScene = false
             for candidate in culling.candidates {
@@ -1581,10 +1628,15 @@
                         ? TexturePriorityTier.selfAvatar
                         : TexturePriorityTier.otherAvatarOrHud
 
-                    let avatarScaleFactor = PoseRiggedUnifyPolicy.fallbackPoseScaleZ(
-                        isAnimesh: decision.isAnimesh,
-                        scaleZ: max(decision.fallbackScaleZ, 0.5)
-                    ) / 1.8
+                    let useCustomSelfRig = prim.isSelfAvatar
+                        && hasCustomSelfAvatarRig
+                        && !customSelfAvatarSubmeshes.isEmpty
+                    let avatarScaleFactor: Float = (prim.isSelfAvatar && selfShapePreviewVisualParams != nil)
+                        ? 1.0
+                        : PoseRiggedUnifyPolicy.fallbackPoseScaleZ(
+                            isAnimesh: decision.isAnimesh,
+                            scaleZ: max(decision.fallbackScaleZ, 0.5)
+                        ) / 1.8
                     let rigBasePos = SIMD3<Float>(
                         anchorPrim.position.x,
                         anchorPrim.position.y,
@@ -1668,7 +1720,9 @@
                     }
 
                     // Classic per-channel avatar rig (head 8, upper 9, lower 10, eyes 11, skirt 19, hair 20)
-                    let channelSubmeshes = avatarIsFlying ? flyingAvatarSubmeshes : standingAvatarSubmeshes
+                    let channelSubmeshes = useCustomSelfRig
+                        ? customSelfAvatarSubmeshes
+                        : (avatarIsFlying ? flyingAvatarSubmeshes : standingAvatarSubmeshes)
                     let isJellyDoll = !decision.isAnimesh && poseState.jellyDolled
                     for sub in channelSubmeshes {
                         let appearance = prim.bakedAppearance(forChannelSlot: sub.faceIndex)
@@ -1810,7 +1864,9 @@
                     rotation: avatarRot,
                     scale: SIMD3<Float>(1, 1, 1)
                 )
-                let channelSubmeshes = isFlying ? flyingAvatarSubmeshes : standingAvatarSubmeshes
+                let channelSubmeshes = (hasCustomSelfAvatarRig && !customSelfAvatarSubmeshes.isEmpty)
+                    ? customSelfAvatarSubmeshes
+                    : (isFlying ? flyingAvatarSubmeshes : standingAvatarSubmeshes)
                 for sub in channelSubmeshes where sub.faceIndex != AvatarTextureSlots.skirtBaked {
                     let avatarUniforms = MetalModelUniforms(
                         modelMatrix: fallbackModelMat,
@@ -2298,10 +2354,14 @@
             }
         }
     #elseif canImport(AppKit)
-        /// Composite `NSView` hosting the live `MTKView` underneath and the accessible
-        /// `WorldSurfaceView` directly above it for mouse drags, scroll/pinch zoom, and VoiceOver.
+        /// Composite `NSView` hosting either a `FilamentMetalLayerView` (for
+        /// `FilamentWorldRenderEngine` on macOS) or an `MTKView` (for `MetalWorldRenderEngine`)
+        /// underneath the accessible `WorldSurfaceView` for mouse drags, scroll/pinch zoom, and VoiceOver.
         final class MetalWorldViewportContainerView: NSView {
             let mtkView = MTKView()
+            #if os(macOS)
+                let filamentLayerView = FilamentMetalLayerView()
+            #endif
             let surfaceView = WorldSurfaceView()
 
             override init(frame frameRect: NSRect) {
@@ -2309,8 +2369,16 @@
                 wantsLayer = true
                 layer?.backgroundColor = NSColor.black.cgColor
 
+                #if os(macOS)
+                    filamentLayerView.frame = bounds
+                    filamentLayerView.autoresizingMask = [.width, .height]
+                    filamentLayerView.isHidden = true
+                    addSubview(filamentLayerView)
+                #endif
+
                 mtkView.frame = bounds
                 mtkView.autoresizingMask = [.width, .height]
+                mtkView.isHidden = true
                 addSubview(mtkView)
 
                 surfaceView.frame = bounds
@@ -2321,6 +2389,22 @@
             @available(*, unavailable)
             required init?(coder: NSCoder) {
                 fatalError("init(coder:) has not been implemented")
+            }
+
+            func attachEngine(_ engine: any WorldRenderEngine) {
+                #if os(macOS)
+                    if let filamentEngine = engine as? FilamentWorldRenderEngine {
+                        mtkView.isHidden = true
+                        filamentLayerView.isHidden = false
+                        filamentEngine.attach(to: filamentLayerView)
+                        return
+                    }
+                    filamentLayerView.isHidden = true
+                #endif
+                if let metalEngine = engine as? MetalWorldRenderEngine {
+                    mtkView.isHidden = false
+                    metalEngine.attach(to: mtkView)
+                }
             }
         }
 
@@ -2333,9 +2417,7 @@
 
             func makeNSView(context: Context) -> MetalWorldViewportContainerView {
                 let container = MetalWorldViewportContainerView(frame: .zero)
-                if let metalEngine = engine as? MetalWorldRenderEngine {
-                    metalEngine.attach(to: container.mtkView)
-                }
+                container.attachEngine(engine)
 
                 let surface = container.surfaceView
                 if let baseEngine = engine as? BaseWorldRenderEngine {

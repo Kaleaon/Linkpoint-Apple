@@ -970,6 +970,8 @@ public final class DockedSessionWindow {
 public struct DockedSessionView: View {
     @Bindable public var window: DockedSessionWindow
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @State private var showingLegacyList = false
@@ -1189,7 +1191,9 @@ public struct DockedSessionView: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
-        .background(.ultraThinMaterial)
+        .background(
+            theme.translucentSurfaceStyle(.ultraThinMaterial, reduceTransparency: reduceTransparency)
+        )
         .overlay(alignment: .bottom) {
             Divider()
         }

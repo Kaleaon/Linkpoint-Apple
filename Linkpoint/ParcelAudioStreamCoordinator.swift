@@ -39,6 +39,10 @@ final class ParcelAudioStreamCoordinator {
         stateMachine.playbackEnabled
     }
 
+    var isPausedByDataSaver: Bool {
+        stateMachine.isPausedByDataSaver
+    }
+
     init() {
         #if os(iOS) || os(visionOS)
             installInterruptionObserver()
@@ -89,6 +93,12 @@ final class ParcelAudioStreamCoordinator {
 
     func setAudioInterrupted(_ interrupted: Bool, shouldResume: Bool = true) {
         let action = stateMachine.setAudioInterrupted(interrupted, shouldResume: shouldResume)
+        execute(action)
+        publishState()
+    }
+
+    func setPausedByDataSaver(_ paused: Bool) {
+        let action = stateMachine.setPausedByDataSaver(paused)
         execute(action)
         publishState()
     }
@@ -162,7 +172,10 @@ final class ParcelAudioStreamCoordinator {
                         self.stateMachine.noteBackendStatus(.playing)
                         self.publishState()
                     case .waitingToPlayAtSpecifiedRate:
-                        if self.stateMachine.playbackEnabled && !self.stateMachine.isVoiceActive && !self.stateMachine.isAudioInterrupted {
+                        if self.stateMachine.playbackEnabled
+                            && !self.stateMachine.isVoiceActive
+                            && !self.stateMachine.isAudioInterrupted
+                            && !self.stateMachine.isPausedByDataSaver {
                             self.stateMachine.noteBackendStatus(.buffering)
                             self.publishState()
                         }

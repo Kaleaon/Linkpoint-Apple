@@ -8,7 +8,9 @@ import XCTest
 #endif
 
 final class LocalizedStringsTests: XCTestCase {
-    private static let supportedLocales = ["en", "fr", "ja"]
+    private static let supportedLocales = [
+        "en", "es", "fr", "de", "it", "pt-BR", "ru", "ja", "ko", "zh-Hans", "ar",
+    ]
     private static let samplePlaceholders: [String: String] = [
         "amount": "250",
         "destination": "Ahern",
@@ -97,8 +99,13 @@ final class LocalizedStringsTests: XCTestCase {
                 }
             }
             if let enPH = placeholdersByLocale["en"] {
-                XCTAssertEqual(placeholdersByLocale["fr"], enPH, "French placeholder mismatch for '\(key)'")
-                XCTAssertEqual(placeholdersByLocale["ja"], enPH, "Japanese placeholder mismatch for '\(key)'")
+                for loc in Self.supportedLocales where loc != "en" {
+                    XCTAssertEqual(
+                        placeholdersByLocale[loc],
+                        enPH,
+                        "\(loc) placeholder mismatch for '\(key)'"
+                    )
+                }
             }
         }
     }

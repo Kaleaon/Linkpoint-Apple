@@ -80,6 +80,8 @@ enum AudioSuspensionReason: String, Equatable {
     case routeDeviceLost
     /// Session activation was denied by the system.
     case activationDenied
+    /// App moved to background without an active voice call (or without audio background mode).
+    case backgrounded
 }
 
 /// Side effects the shell/coordinator performs for a transition.
@@ -294,13 +296,84 @@ struct AudioFocusArbiter: Equatable {
         []
     }
 
+    /// App entered `.background`: driven by `AudioFocusPolicy.backgroundSuspension(hasAudioBackgroundMode:)`.
+    /// When an active voice call holds `UIBackgroundModes` `audio`, voice stays alive while
+    /// parcel media pauses so only the active voice call uses background audio.
+    /// Otherwise, both capture (if any) and parcel media suspend and `AVAudioSession`
+    /// deactivates with `.notifyOthersOnDeactivation`.
+    mutating func enterBackground(hasAudioBackgroundMode: Bool) -> [AudioFocusAction] {
+        if voiceActive {
+            let bgReason = AudioFocusPolicy.backgroundSuspension(
+                hasAudioBackgroundMode: hasAudioBackgroundMode
+            )
+            if bgReason == .none {
+                if mediaWanted {
+                    generation += 1
+                    mediaState = .paused
+                    return [.pauseParcelStreams]
+                }
+                return []
+            }
+            generation += 1
+            if suspension == .none {
+                suspension = .backgrounded
+            }
+            var actions: [AudioFocusAction] = [.suspendMicrophone]
+            if mediaWanted {
+                mediaState = .paused
+                actions.append(.pauseParcelStreams)
+            }
+            actions.append(.deactivateNotifyOthers)
+            return actions
+        }
+
+        generation += 1
+        if suspension == .none {
+            suspension = .backgrounded
+        }
+        if mediaWanted {
+            mediaState = .paused
+            return [.pauseParcelStreams, .deactivateNotifyOthers]
+        }
+        return []
+    }
+
+    /// App returned to `.active`: clears background suspension and resumes
+    /// parcel media if wanted and no external interruption holds.
+    mutating func returnToForeground() -> [AudioFocusAction] {
+        if suspension == .backgrounded {
+            generation += 1
+            suspension = .none
+            if voiceActive {
+                mediaState = mediaWanted ? .ducked : mediaState
+                return mediaWanted
+                    ? [.activateVoiceSession, .resumeMicrophone, .duckParcelStreams]
+                    : [.activateVoiceSession, .resumeMicrophone]
+            }
+            if mediaWanted {
+                mediaState = .gained
+                return [.activateMediaSession, .restoreParcelStreams]
+            }
+            return []
+        }
+
+        if suspension == .none && voiceActive && mediaWanted && mediaState == .paused {
+            generation += 1
+            mediaState = .ducked
+            return [.duckParcelStreams]
+        }
+
+        return []
+    }
+
     /// Explicit user recovery (unmute tap, PTT press, Play
     /// Media): re-activate and let the result decide — never
     /// force gained while contention may hold (defect 2).
     mutating func explicitRecovery() -> [AudioFocusAction] {
         guard suspension == .interruptionNeedsRecovery
             || suspension == .routeDeviceLost
-            || suspension == .activationDenied else { return [] }
+            || suspension == .activationDenied
+            || suspension == .backgrounded else { return [] }
         generation += 1
         suspension = .none
         if voiceActive {

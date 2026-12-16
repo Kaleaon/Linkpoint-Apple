@@ -18,8 +18,9 @@ final class AppLanguagePillPolicyTests: XCTestCase {
         let expected: [(String, String, String)] = [
             ("en", "EN", "English"), ("es", "ES", "Español"),
             ("fr", "FR", "Français"), ("de", "DE", "Deutsch"),
-            ("pt", "PT", "Português"), ("ja", "JA", "日本語"),
-            ("ko", "KO", "한국어"), ("zh-Hans", "ZH", "简体中文"),
+            ("it", "IT", "Italiano"), ("pt-BR", "PT", "Português (Brasil)"),
+            ("ru", "RU", "Русский"), ("ja", "JA", "日本語"),
+            ("ko", "KO", "한국어"), ("zh-CN", "ZH", "简体中文"),
             ("ar", "AR", "العربية"),
         ]
         XCTAssertEqual(Policy.catalog.count, expected.count)
@@ -30,9 +31,11 @@ final class AppLanguagePillPolicyTests: XCTestCase {
             XCTAssertEqual(Policy.pillCode(selectedTag: tag, systemTag: "en"), code)
         }
         XCTAssertEqual(Policy.byTag("en")?.coverage, .source)
-        XCTAssertEqual(Policy.byTag("fr")?.coverage, .bundledPartial)
-        XCTAssertEqual(Policy.byTag("ja")?.coverage, .bundledPartial)
-        XCTAssertEqual(Policy.byTag("ar")?.coverage, .declaredOnly)
+        XCTAssertEqual(Policy.byTag("fr")?.coverage, .bundledComplete)
+        XCTAssertEqual(Policy.byTag("ja")?.coverage, .bundledComplete)
+        XCTAssertEqual(Policy.byTag("ar")?.coverage, .bundledComplete)
+        XCTAssertEqual(Policy.byTag("it")?.coverage, .bundledComplete)
+        XCTAssertEqual(Policy.byTag("ru")?.coverage, .bundledComplete)
     }
 
     func testNormalizeCanonicalRegionalAndUnsupported() {
@@ -41,18 +44,22 @@ final class AppLanguagePillPolicyTests: XCTestCase {
         XCTAssertEqual(Policy.normalize("   "), .systemDefault)
         XCTAssertEqual(Policy.normalize("en-US"), .canonical("en"))
         XCTAssertEqual(Policy.normalize("es-MX"), .canonical("es"))
-        XCTAssertEqual(Policy.normalize("pt_BR"), .canonical("pt"))
-        XCTAssertEqual(Policy.normalize("zh-CN"), .canonical("zh-Hans"))
-        XCTAssertEqual(Policy.normalize("zh-Hans-CN"), .canonical("zh-Hans"))
-        XCTAssertEqual(Policy.normalize("zh"), .canonical("zh-Hans"))
+        XCTAssertEqual(Policy.normalize("pt"), .canonical("pt-BR"))
+        XCTAssertEqual(Policy.normalize("pt_BR"), .canonical("pt-BR"))
+        XCTAssertEqual(Policy.normalize("pt-BR"), .canonical("pt-BR"))
+        XCTAssertEqual(Policy.normalize("zh-CN"), .canonical("zh-CN"))
+        XCTAssertEqual(Policy.normalize("zh-Hans"), .canonical("zh-CN"))
+        XCTAssertEqual(Policy.normalize("zh-Hans-CN"), .canonical("zh-CN"))
+        XCTAssertEqual(Policy.normalize("zh"), .canonical("zh-CN"))
         XCTAssertEqual(Policy.normalize("ar-SA"), .canonical("ar"))
-        XCTAssertEqual(Policy.normalize("ZH-hans"), .canonical("zh-Hans"))
-        // Defects not copied: unsupported is typed, and a
-        // Traditional-Chinese script never becomes Simplified.
+        XCTAssertEqual(Policy.normalize("ZH-hans"), .canonical("zh-CN"))
+        XCTAssertEqual(Policy.normalize("it"), .canonical("it"))
+        XCTAssertEqual(Policy.normalize("ru-RU"), .canonical("ru"))
+        // Unsupported tags remain typed and are never collapsed onto another script/region.
         XCTAssertEqual(Policy.normalize("xx-UNKNOWN"), .unsupported("xx-UNKNOWN"))
         XCTAssertEqual(Policy.normalize("zh-Hant"), .unsupported("zh-Hant"))
         XCTAssertEqual(Policy.normalize("zh-TW"), .unsupported("zh-TW"))
-        XCTAssertEqual(Policy.normalize("it"), .unsupported("it"))
+        XCTAssertEqual(Policy.normalize("pt-PT"), .unsupported("pt-PT"))
     }
 
     func testResolutionSourcesAndRtl() {
@@ -62,7 +69,7 @@ final class AppLanguagePillPolicyTests: XCTestCase {
         let system = Policy.resolveActive(selectedTag: "", systemTag: "fr-FR")
         XCTAssertEqual(system.entry.tag, "fr")
         XCTAssertEqual(system.source, .system)
-        let fallback = Policy.resolveActive(selectedTag: "", systemTag: "it-IT")
+        let fallback = Policy.resolveActive(selectedTag: "", systemTag: "nl-NL")
         XCTAssertEqual(fallback.entry.tag, "en")
         XCTAssertEqual(fallback.source, .fallbackEnglish)
         XCTAssertEqual(Policy.pillCode(selectedTag: "", systemTag: "fr"), "FR")
@@ -78,11 +85,11 @@ final class AppLanguagePillPolicyTests: XCTestCase {
             "Español"
         )
         XCTAssertEqual(
-            Policy.systemDefaultNativeName(systemTag: "it-IT", systemDisplayName: "Italiano"),
-            "Italiano"
+            Policy.systemDefaultNativeName(systemTag: "nl-NL", systemDisplayName: "Nederlands"),
+            "Nederlands"
         )
         XCTAssertEqual(
-            Policy.systemDefaultNativeName(systemTag: "it-IT", systemDisplayName: "  "),
+            Policy.systemDefaultNativeName(systemTag: "nl-NL", systemDisplayName: "  "),
             "English"
         )
     }
@@ -199,9 +206,11 @@ final class AppLanguagePillPolicyTests: XCTestCase {
         XCTAssertEqual(Policy.persistenceKey, "app_language_tag")
         XCTAssertEqual(Policy.legacyPersistenceKey, "app_locale_tags")
         XCTAssertEqual(Policy.persistencePlan(requestedTag: "ja").storeValue, "ja")
+        XCTAssertEqual(Policy.persistencePlan(requestedTag: "pt").storeValue, "pt-BR")
+        XCTAssertEqual(Policy.persistencePlan(requestedTag: "zh-Hans").storeValue, "zh-CN")
         XCTAssertTrue(Policy.persistencePlan(requestedTag: "ja").removeLegacyKey)
         XCTAssertEqual(Policy.persistencePlan(requestedTag: "").storeValue, "")
-        let rejected = Policy.persistencePlan(requestedTag: "it")
+        let rejected = Policy.persistencePlan(requestedTag: "pt-PT")
         XCTAssertNil(rejected.storeValue)
         XCTAssertNotNil(rejected.rejection)
 
@@ -213,8 +222,8 @@ final class AppLanguagePillPolicyTests: XCTestCase {
         XCTAssertTrue(legacy.migrateLegacy)
         let none = Policy.initialSelection(storedTag: nil, legacyTag: nil)
         XCTAssertEqual(none.selection, .systemDefault)
-        let storedUnsupported = Policy.initialSelection(storedTag: "it", legacyTag: nil)
-        XCTAssertEqual(storedUnsupported.selection, .unsupported("it"))
+        let storedUnsupported = Policy.initialSelection(storedTag: "zh-Hant", legacyTag: nil)
+        XCTAssertEqual(storedUnsupported.selection, .unsupported("zh-Hant"))
     }
 
     func testApplyPlan() {
@@ -222,7 +231,13 @@ final class AppLanguagePillPolicyTests: XCTestCase {
         XCTAssertEqual(ar.environmentLocaleIdentifier, "ar")
         XCTAssertTrue(ar.layoutDirectionIsRightToLeft)
         XCTAssertFalse(ar.requiresRelaunch)
-        XCTAssertTrue(ar.stringsFallBackToEnglish)
+        XCTAssertFalse(ar.stringsFallBackToEnglish)
+        XCTAssertEqual(ar.coverage, .bundledComplete)
+
+        let zh = Policy.applyPlan(selectedTag: "zh-CN", systemTag: "en")
+        XCTAssertEqual(zh.environmentLocaleIdentifier, "zh-Hans")
+        XCTAssertFalse(zh.layoutDirectionIsRightToLeft)
+        XCTAssertFalse(zh.stringsFallBackToEnglish)
 
         let fr = Policy.applyPlan(selectedTag: "fr", systemTag: "en")
         XCTAssertFalse(fr.layoutDirectionIsRightToLeft)
@@ -230,7 +245,7 @@ final class AppLanguagePillPolicyTests: XCTestCase {
 
         let system = Policy.applyPlan(selectedTag: "", systemTag: "ja")
         XCTAssertNil(system.environmentLocaleIdentifier)
-        XCTAssertEqual(system.coverage, .bundledPartial)
+        XCTAssertEqual(system.coverage, .bundledComplete)
     }
 
     func testLoginSubmitBlockerOrderAndKeys() {
