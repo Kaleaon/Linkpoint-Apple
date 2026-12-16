@@ -430,7 +430,8 @@ struct GraphicsSettingsView: View {
                         : "Off — textures load only after objects enter the active viewport.",
                     accessibilityIdentifier: "settings_predictive_preload_toggle"
                 )
-                if renderingSettingsStore.dataSaverCaps.suspendPredictivePreloading {
+                if prefs.predictiveTexturePreloading,
+                   renderingSettingsStore.dataSaverCaps.suspendPredictivePreloading {
                     Text("Paused by Data Saver (\(renderingSettingsStore.dataSaverCaps.triggerReason.shortTriggerLabel)) — your saved Wi-Fi preference is preserved.")
                         .linkpointFont(.footnote)
                         .foregroundStyle(.orange)

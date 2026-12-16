@@ -359,4 +359,76 @@ final class CellularDataSaverPolicyTests: XCTestCase {
             XCTAssertTrue(hot.isEcoCapActive)
         }
     }
+
+    // MARK: - ParcelAudioStreamStateMachine & TextureFetchSource Data Saver Integration
+
+    func testParcelAudioStreamStateMachineNonDestructiveDataSaverGate() {
+        var machine = ParcelAudioStreamStateMachine()
+        let streamA = "https://stream.example.com/parcel-a"
+        let streamB = "https://stream.example.com/parcel-b"
+
+        XCTAssertEqual(machine.setPlaybackEnabled(true), .none)
+        XCTAssertEqual(
+            machine.updateParcelMusicUrl(streamA),
+            .loadAndPlay(URL(string: streamA)!)
+        )
+        machine.noteBackendStatus(.playing)
+        XCTAssertEqual(machine.playbackState, .playing(url: streamA))
+
+        // Pausing for Data Saver tears down active stream without mutating playbackEnabled.
+        XCTAssertEqual(machine.setPausedByDataSaver(true), .stopAndRelease)
+        XCTAssertTrue(machine.playbackEnabled)
+        XCTAssertTrue(machine.isPausedByDataSaver)
+        XCTAssertEqual(machine.playbackState, .stopped)
+
+        // Crossing into a new parcel while paused by Data Saver defers loading.
+        XCTAssertEqual(machine.updateParcelMusicUrl(streamB), .none)
+        XCTAssertEqual(machine.playbackState, .stopped)
+
+        // Lifting Data Saver (or tapping "Play anyway") automatically resumes the latest parcel stream.
+        XCTAssertEqual(
+            machine.setPausedByDataSaver(false),
+            .loadAndPlay(URL(string: streamB)!)
+        )
+        XCTAssertFalse(machine.isPausedByDataSaver)
+        XCTAssertTrue(machine.playbackEnabled)
+    }
+
+    @MainActor
+    func testTextureFetchSourceDynamicMaxDimensionAndTrafficRecording() async {
+        let suiteName = "CellularDataSaverPolicyTests.texture.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let monitor = NetworkDataSaverMonitor(defaults: defaults, initialPathState: .cellular)
+        monitor.setMode(.autoOnMeteredOrLowData)
+        monitor.setPreset(.balanced)
+
+        let recorded = expectation(description: "bytes recorded")
+        let source = ViewerAssetTextureFetchSource(
+            capabilityUrlProvider: { "https://sim.example.com/cap/viewer-asset" },
+            isAssetFetchAllowed: { true },
+            onBytesTransferred: { bytes in
+                Task { @MainActor in
+                    monitor.recordTraffic(bytes: bytes)
+                    recorded.fulfill()
+                }
+            },
+            dataLoader: { _ in
+                (Data(repeating: 0xAB, count: 524_288), 200)
+            }
+        )
+
+        XCTAssertEqual(source.maxDimension, 1024)
+        source.setMaxDimension(512)
+        XCTAssertEqual(source.maxDimension, 512)
+        source.setMaxDimension(256)
+        XCTAssertEqual(source.maxDimension, 256)
+        source.setMaxDimension(1024)
+        XCTAssertEqual(source.maxDimension, 1024)
+
+        _ = await source.fetchDecodedImage(id: UUID())
+        await fulfillment(of: [recorded], timeout: 2.0)
+        XCTAssertEqual(monitor.sessionMeteredBytes, 524_288)
+    }
 }

@@ -327,13 +327,13 @@ struct ConnectionBackgroundSettingsView: View {
                     .foregroundStyle(
                         dataSaverMonitor.isDataSaverActive ? Color.orange : Color.green
                     )
-                    .accessibilityIdentifier("settings_data_saver_status_badge")
             }
             .frame(minHeight: CellularDataSaverPolicy.minTouchTargetPt)
             .accessibilityElement(children: .combine)
             .accessibilityLabel(
                 "Data Saver status: \(dataSaverMonitor.triggerReason.badgeLabel). \(dataSaverMonitor.preferences.mode.summary)"
             )
+            .accessibilityIdentifier("settings_data_saver_status_badge")
 
             Picker("Mode", selection: Binding(
                 get: { dataSaverMonitor.preferences.mode },

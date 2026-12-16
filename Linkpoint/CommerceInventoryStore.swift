@@ -233,6 +233,10 @@ final class CommerceInventoryStore {
     /// fetches (wired by `SessionBridge` to `!socialChatStore.textModePreferences.noAssetFetch`).
     @ObservationIgnored var isAssetFetchAllowedProvider: (() -> Bool)?
 
+    /// Callback invoked on `@MainActor` when foreground texture/asset transfers
+    /// complete, wired by `SessionBridge` to `networkDataSaverMonitor.recordTraffic(bytes:)`.
+    @ObservationIgnored var onNetworkBytesTransferred: ((Int64) -> Void)?
+
     /// Foreground-only `TextureFetchSource` backed by the reactive
     /// `ViewerAsset` capability and Apple `ImageIO` JPEG 2000 decoding.
     @ObservationIgnored lazy var textureFetchSource: ViewerAssetTextureFetchSource = ViewerAssetTextureFetchSource(
@@ -244,6 +248,11 @@ final class CommerceInventoryStore {
         },
         policyProvider: { [weak self] in
             self?.endpointSecurityPolicy ?? .publicOnly
+        },
+        onBytesTransferred: { [weak self] bytes in
+            Task { @MainActor [weak self] in
+                self?.onNetworkBytesTransferred?(bytes)
+            }
         }
     )
 

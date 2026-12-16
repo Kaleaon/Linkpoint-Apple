@@ -1190,6 +1190,12 @@ final class SessionBridge {
         commerceInventoryStore.isAssetFetchAllowedProvider = { [weak self] in
             !(self?.socialChatStore.textModePreferences.noAssetFetch ?? false)
         }
+        commerceInventoryStore.onNetworkBytesTransferred = { [weak self] bytes in
+            self?.networkDataSaverMonitor.recordTraffic(bytes: bytes)
+        }
+        renderingSettingsStore.onEffectiveMaxTextureDimensionChanged = { [weak self] maxDimension in
+            self?.commerceInventoryStore.textureFetchSource.setMaxDimension(maxDimension)
+        }
         commerceInventoryStore.onRequestBalanceRefresh = { [weak self] in
             self?.session?.refreshBalance()
         }
@@ -2758,6 +2764,7 @@ final class SessionBridge {
                         agentId: agentUuid,
                         endpointSecurityPolicy: gridPolicy
                     )
+                    self.syncDataSaverPolicyToRuntime()
 
                     self.lifecycleStore.restoreNotificationsForAgent(agentId: result.agentId)
                     self.lifecycleStore.updateState(.connected(ConnectedSession(
@@ -2861,6 +2868,7 @@ final class SessionBridge {
         resetAllStoresForLogout()
         networkDataSaverMonitor.resetSessionOverridesForDisconnect()
         parcelAudioPlayer.stopAndResetForLogout()
+        syncDataSaverPolicyToRuntime()
         audioSessionCoordinator.releaseAllAudioFocus()
         lifecycleStore.updateState(nextState)
     }
@@ -2876,6 +2884,7 @@ final class SessionBridge {
             pausedByDataSaver: caps.pauseMeteredParcelAudio,
             reason: caps.pauseMeteredParcelAudio ? caps.triggerReason.shortTriggerLabel : nil
         )
+        parcelAudioCoordinator.setPausedByDataSaver(caps.pauseMeteredParcelAudio)
     }
 
     private func resetAllStoresForLogout() {

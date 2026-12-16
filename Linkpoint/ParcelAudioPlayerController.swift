@@ -244,7 +244,13 @@ final class ParcelAudioPlayerController {
         dataSaverPauseReason = pausedByDataSaver ? reason : nil
 
         if pausedByDataSaver {
-            if playbackState.isPlayingOrLoading {
+            let isPausedByFocus: Bool
+            if case .pausedByFocus = playbackState {
+                isPausedByFocus = true
+            } else {
+                isPausedByFocus = false
+            }
+            if playbackState.isPlayingOrLoading || isPausedByFocus {
                 tearDownPlayer(deactivateFocus: true)
                 if validatedStreamUrl != nil {
                     playbackState = .stopped

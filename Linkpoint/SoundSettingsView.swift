@@ -236,9 +236,11 @@ struct SoundSettingsView: View {
     }
 
     private var isParcelAudioPausedForDataSaver: Bool {
-        parcelAudioPlayer.isPausedByDataSaver
+        guard voiceStore.soundAudioSettings.parcelStreamEnabled else {
+            return false
+        }
+        return parcelAudioPlayer.isPausedByDataSaver
             || (dataSaverMonitor.isDataSaverActive
-                && voiceStore.soundAudioSettings.parcelStreamEnabled
                 && !dataSaverMonitor.parcelAudioPlayAnywayOverride)
     }
 

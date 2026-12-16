@@ -165,6 +165,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored var onCacheOperationExecuted: (@Sendable (String, Bool) -> Void)?
     private(set) var backgroundCacheEngine: BackgroundAssetCacheEngine?
     @ObservationIgnored let predictivePreloader = PredictiveTexturePreloader()
+    @ObservationIgnored var onEffectiveMaxTextureDimensionChanged: ((Int) -> Void)?
     private(set) var dataSaverCaps: CellularDataSaverRuntimeCaps = .inactive()
 
     /// Non-destructive effective max texture dimension (capped when Data Saver
@@ -186,6 +187,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         dataSaverCaps = caps
         predictivePreloader.enabled = graphicsRenderPreferences.predictiveTexturePreloading
         predictivePreloader.suspendedByDataSaver = caps.suspendPredictivePreloading
+        onEffectiveMaxTextureDimensionChanged?(effectiveMaxTextureDimension)
     }
 
     var cacheReady: Bool { isCacheReady }
