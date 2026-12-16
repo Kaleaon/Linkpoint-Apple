@@ -254,19 +254,21 @@ final class ResidentMuteStore {
         }
     }
 
-    #if canImport(UIKit)
-        /// Filter incoming 1:1 IM entries, preserving outgoing messages.
-        func filterImChat(_ rows: [ImChatEntry]) -> [ImChatEntry] {
-            guard !entries.isEmpty else { return rows }
-            return rows.filter { entry in
-                if entry.outgoing {
-                    return true
-                }
-                let senderId = entry.fromId ?? entry.partnerId
-                return !isMuted(agentId: senderId, name: entry.fromName)
+    /// Filter incoming 1:1 IM entries, preserving outgoing messages.
+    /// Ungated (s1389): `ImChatEntry` is platform-neutral and the
+    /// macOS app target's `applyImChatEntries` caller is
+    /// `!SWIFT_PACKAGE`, so a UIKit gate left macOS without the
+    /// member (ffed02da Appetize macOS job 153516881613).
+    func filterImChat(_ rows: [ImChatEntry]) -> [ImChatEntry] {
+        guard !entries.isEmpty else { return rows }
+        return rows.filter { entry in
+            if entry.outgoing {
+                return true
             }
+            let senderId = entry.fromId ?? entry.partnerId
+            return !isMuted(agentId: senderId, name: entry.fromName)
         }
-    #endif
+    }
 
     private func load(forKey key: String) -> [MutedResidentRecord] {
         guard let data = defaults.data(forKey: key),

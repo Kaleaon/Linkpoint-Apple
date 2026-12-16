@@ -53189,28 +53189,6 @@
         }
       }
     },
-    "shell.sound.unavailable": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unavailable"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Indisponible"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "利用不可"
-          }
-        }
-      }
-    },
     "shell.sound.ui_interaction_sounds": {
       "localizations": {
         "en": {
@@ -53251,6 +53229,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "UIサウンド"
+          }
+        }
+      }
+    },
+    "shell.sound.unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unavailable"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indisponible"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "利用不可"
           }
         }
       }
