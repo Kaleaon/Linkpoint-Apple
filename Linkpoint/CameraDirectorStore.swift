@@ -332,34 +332,36 @@ final class CameraDirectorStore {
         driveCamera(to: nextState)
     }
 
-    #if canImport(UIKit)
-        /// Comfort FoV shortcut (U-74 AccessibilitySettingsView): resets the
-        /// active camera preset's FoV to `CameraPresetValue.defaultFovRadians`.
-        @discardableResult
-        func applyComfortFovStandard() -> ComfortFovOutcome {
-            let active = cameraPresetSettings.activePreset()
-            guard abs(active.fovRadians - CameraPresetValue.defaultFovRadians) >= 0.001 else {
-                return .alreadyStandard
-            }
-            var reset = active
-            reset.fovRadians = CameraPresetValue.defaultFovRadians
-            if hasActiveSession {
-                return saveAndApplyCameraPreset(reset) ? .applied : .saveFailed
-            }
-            guard let account = cameraAccount ?? onRememberedAccount?() else {
-                return .noAccount
-            }
-            cameraPresetSettings = cameraPresetSettings.withCustom(reset)
-            guard CameraPresetStore.save(
-                cameraPresetSettings.serialize(),
-                gridKey: account.gridKey,
-                name: account.name
-            ) else {
-                return .saveFailed
-            }
-            return .savedOffline
+    // Not UIKit-gated: AccessibilitySettingsView compiles in the
+    // native macOS app target and calls this (6f680803 Appetize
+    // macOS job 153608795733); every member it touches is
+    // platform-neutral and ungated (s1401).
+    /// Comfort FoV shortcut (U-74 AccessibilitySettingsView): resets the
+    /// active camera preset's FoV to `CameraPresetValue.defaultFovRadians`.
+    @discardableResult
+    func applyComfortFovStandard() -> ComfortFovOutcome {
+        let active = cameraPresetSettings.activePreset()
+        guard abs(active.fovRadians - CameraPresetValue.defaultFovRadians) >= 0.001 else {
+            return .alreadyStandard
         }
-    #endif
+        var reset = active
+        reset.fovRadians = CameraPresetValue.defaultFovRadians
+        if hasActiveSession {
+            return saveAndApplyCameraPreset(reset) ? .applied : .saveFailed
+        }
+        guard let account = cameraAccount ?? onRememberedAccount?() else {
+            return .noAccount
+        }
+        cameraPresetSettings = cameraPresetSettings.withCustom(reset)
+        guard CameraPresetStore.save(
+            cameraPresetSettings.serialize(),
+            gridKey: account.gridKey,
+            name: account.name
+        ) else {
+            return .saveFailed
+        }
+        return .savedOffline
+    }
 
     private func persistCameraPresetFile() {
         guard let account = cameraAccount else { return }

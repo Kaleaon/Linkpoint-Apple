@@ -23,6 +23,7 @@ import SwiftUI
 /// Group detail sheet: insignia/role header card, CHARTER
 /// section, fee banner, Founder Profile / join / leave row.
 struct GridSearchGroupModalView: View {
+    @Environment(\.locale) private var locale
     let profile: SearchActionsPolicy.GroupModalProfile
     let isMember: Bool
     let needsFeeConfirmation: Bool
@@ -35,18 +36,39 @@ struct GridSearchGroupModalView: View {
     let onGroupChat: () -> Void
     let onDismiss: () -> Void
     var statusMessage: String?
+    var isLoadingDetails: Bool = false
+    var detailErrorMessage: String?
+    var onRetryDetails: (() -> Void)?
+    var canAttemptJoin: Bool = true
     var isLoadingProfile: Bool = false
     var joinDisabled: Bool = false
+
+    private var isLoadingGroupDetails: Bool {
+        isLoadingDetails || isLoadingProfile
+    }
 
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
                 headerCard
-                if isLoadingProfile {
+                if isLoadingGroupDetails {
                     AccessibleLoadingStateView("Loading group details…")
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
                 } else {
+                    if let detailErrorMessage, !detailErrorMessage.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(detailErrorMessage)
+                                .linkpointFont(.footnote)
+                                .foregroundStyle(.secondary)
+                            if let onRetryDetails {
+                                Button("Retry", action: onRetryDetails)
+                                    .buttonStyle(.bordered)
+                                    .frame(minHeight: SearchActionsPolicy.actionMinHeightPt)
+                                    .accessibilityIdentifier("grid_search_group_retry")
+                            }
+                        }
+                    }
                     charterSection
                     if SearchActionsPolicy.feeBannerVisible(
                         profile, isMember: isMember
@@ -58,7 +80,7 @@ struct GridSearchGroupModalView: View {
                     Text(statusMessage)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
-                        .accessibilityLabel("Status: \(statusMessage)")
+                        .accessibilityLabel(L10n.Shell.Ui.status.formatted(in: locale, ["v1": "\(statusMessage)"]))
                 }
                 Spacer(minLength: 0)
                 actionRow
@@ -72,7 +94,7 @@ struct GridSearchGroupModalView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", action: onDismiss)
+                    Button(L10n.Common.close.key, action: onDismiss)
                         .frame(minHeight: SearchActionsPolicy
                             .actionMinHeightPt)
                 }
@@ -210,7 +232,7 @@ struct GridSearchGroupModalView: View {
                         SearchActionsPolicy.groupInviteOnlyTag
                     )
             } else if needsFeeConfirmation {
-                Button("Cancel", action: onCancelFeeConfirmation)
+                Button(L10n.Common.cancel.key, action: onCancelFeeConfirmation)
                     .buttonStyle(.bordered)
                     .frame(minHeight: SearchActionsPolicy
                         .actionMinHeightPt)
@@ -226,7 +248,7 @@ struct GridSearchGroupModalView: View {
                 Button(SearchActionsPolicy.joinLabel(profile),
                        action: onJoin)
                     .buttonStyle(.borderedProminent)
-                    .disabled(isLoadingProfile || joinDisabled)
+                    .disabled(isLoadingGroupDetails || joinDisabled || !canAttemptJoin)
                     .frame(minHeight: SearchActionsPolicy
                         .actionMinHeightPt)
                     .accessibilityIdentifier(

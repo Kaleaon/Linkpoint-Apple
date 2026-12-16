@@ -24,9 +24,16 @@ import SwiftUI
 struct DockedClientAoPanelHost: View {
     @Environment(ClientAoStore.self) private var clientAoStore
     @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
 
     var body: some View {
-        ClientAoSettingsView(store: clientAoStore, adapter: clientAoAdapter)
+        ClientAoSettingsView(
+            store: clientAoStore,
+            adapter: clientAoAdapter,
+            onStopAllAnimations: {
+                commerceInventoryStore.stopAllAnimations()
+            }
+        )
     }
 }
 
@@ -1867,8 +1874,34 @@ struct DockedPhotoToolsPanelHost: View {
             List {
                 Section {
                     Button {
-                        dismiss()
-                        renderingSettingsStore.requestOpenEepEnvironmentStudio()
+                        if renderingSettingsStore.viewportPhotoToolsAvailable {
+                            dismiss()
+                            if !renderingSettingsStore.requestOpenEepEnvironmentStudio() {
+                                let parcel = teleportStore.currentParcel
+                                eepSessionState = EepEditorSessionState(
+                                    environment: EepEnvironmentSnapshot(
+                                        regionName: activeRegionName,
+                                        parcelLocalId: parcel?.localId,
+                                        parcelName: parcel?.displayName
+                                    ),
+                                    isConnected: isSessionConnected
+                                )
+                                syncDockedEepSessionState()
+                                showingEepSheet = true
+                            }
+                        } else {
+                            let parcel = teleportStore.currentParcel
+                            eepSessionState = EepEditorSessionState(
+                                environment: EepEnvironmentSnapshot(
+                                    regionName: activeRegionName,
+                                    parcelLocalId: parcel?.localId,
+                                    parcelName: parcel?.displayName
+                                ),
+                                isConnected: isSessionConnected
+                            )
+                            syncDockedEepSessionState()
+                            showingEepSheet = true
+                        }
                     } label: {
                         Label(L10n.Shell.Docked.openEepEnvironmentStudio.key, systemImage: "sun.horizon")
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -1877,10 +1910,22 @@ struct DockedPhotoToolsPanelHost: View {
                     .accessibilityIdentifier("photo_tools_open_eep_studio_button")
 
                     Button {
-                        dismiss()
-                        Task { @MainActor in
-                            try? await Task.sleep(for: .milliseconds(150))
-                            renderingSettingsStore.requestCaptureViewportSnapshot()
+                        if renderingSettingsStore.viewportPhotoToolsAvailable {
+                            dismiss()
+                            Task { @MainActor in
+                                try? await Task.sleep(for: .milliseconds(150))
+                                if !renderingSettingsStore.requestCaptureViewportSnapshot() {
+                                    #if canImport(UIKit)
+                                        capturedSnapshotImage = captureActiveWindowImage()
+                                        showingSnapshotSheet = true
+                                    #endif
+                                }
+                            }
+                        } else {
+                            #if canImport(UIKit)
+                                capturedSnapshotImage = captureActiveWindowImage()
+                                showingSnapshotSheet = true
+                            #endif
                         }
                     } label: {
                         Label(L10n.Shell.Docked.captureSnapshot.key, systemImage: "camera")
@@ -1928,35 +1973,6 @@ struct DockedPhotoToolsPanelHost: View {
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     }
                     .accessibilityIdentifier("photo_tools_open_director")
-
-                    #if canImport(UIKit)
-                        Button {
-                            capturedSnapshotImage = captureActiveWindowImage()
-                            showingSnapshotSheet = true
-                        } label: {
-                            Label(L10n.Shell.Docked.captureSnapshotEllipsis.key, systemImage: "camera.viewfinder")
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        }
-                        .accessibilityIdentifier("photo_tools_capture_snapshot")
-                    #endif
-
-                    Button {
-                        let parcel = teleportStore.currentParcel
-                        eepSessionState = EepEditorSessionState(
-                            environment: EepEnvironmentSnapshot(
-                                regionName: activeRegionName,
-                                parcelLocalId: parcel?.localId,
-                                parcelName: parcel?.displayName
-                            ),
-                            isConnected: isSessionConnected
-                        )
-                        syncDockedEepSessionState()
-                        showingEepSheet = true
-                    } label: {
-                        Label(L10n.Shell.Docked.eepEnvironmentStudio.key, systemImage: "sun.horizon")
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    }
-                    .accessibilityIdentifier("photo_tools_open_eep")
                 } header: {
                     Text(LocalizedStringKey("docked.creator_tools"))
                         .accessibilityAddTraits(.isHeader)
@@ -2012,6 +2028,7 @@ struct DockedPhotoToolsPanelHost: View {
                 EepEditorDrawerView(
                     sessionState: $eepSessionState,
                     worldInput: renderingSettingsStore.worldInputController,
+                    savedPresets: renderingSettingsStore.eepPresets,
                     onPreviewLocal: { payload in
                         renderingSettingsStore.applyEepLocalPreview(payload)
                     },
@@ -2027,6 +2044,36 @@ struct DockedPhotoToolsPanelHost: View {
                     },
                     onApplyToGrid: { scope, draft in
                         applyDockedEepToGrid(scope: scope, draft: draft)
+                    },
+                    onSaveAsset: { draftSnapshot in
+                        do {
+                            let saved = try renderingSettingsStore.saveEepPreset(from: draftSnapshot)
+                            eepSessionState.errorMessage = nil
+                            eepSessionState.statusMessage =
+                                "Saved \(saved.target.label) preset \"\(saved.name)\" locally"
+                        } catch {
+                            eepSessionState.statusMessage = nil
+                            eepSessionState.errorMessage =
+                                "Could not save preset locally: \(error.localizedDescription)"
+                        }
+                    },
+                    onApplyPreset: { preset in
+                        _ = renderingSettingsStore.applyEepPreset(
+                            preset,
+                            to: &eepSessionState
+                        )
+                    },
+                    onDeletePreset: { preset in
+                        do {
+                            let removed = try renderingSettingsStore.deleteEepPreset(id: preset.id)
+                            eepSessionState.errorMessage = nil
+                            eepSessionState.statusMessage =
+                                "Deleted \(removed.target.label) preset \"\(removed.name)\""
+                        } catch {
+                            eepSessionState.statusMessage = nil
+                            eepSessionState.errorMessage =
+                                "Could not delete preset: \(error.localizedDescription)"
+                        }
                     },
                     onClose: {
                         showingEepSheet = false

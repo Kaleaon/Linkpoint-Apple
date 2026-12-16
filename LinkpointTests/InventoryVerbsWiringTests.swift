@@ -68,6 +68,47 @@ final class InventoryVerbsWiringTests: XCTestCase {
         XCTAssertFalse(store.supportsGiveInventoryItem)
     }
 
+    func testSupportsQuickUnpackTracksAllSevenCallbacks() {
+        let store = CommerceInventoryStore()
+        XCTAssertFalse(store.supportsQuickUnpack)
+        XCTAssertFalse(store.supportsBoxUnpacking)
+
+        func wireAll() {
+            store.onRezInventoryItem = { _, _, completion in completion(nil) }
+            store.onRezzedObjectCandidates = { [] }
+            store.onRequestTaskInventory = { _ in true }
+            store.onTaskInventoryItems = { _ in nil }
+            store.onCreateInventoryFolderReturningId = { _, _, completion in completion(UUID(), nil) }
+            store.onCopyTaskInventoryToFolder = { _, _, _ in true }
+            store.onDeleteObject = { _, _ in true }
+        }
+
+        wireAll()
+        XCTAssertTrue(store.supportsQuickUnpack)
+        XCTAssertTrue(store.supportsBoxUnpacking)
+
+        let clearEach: [(String, @MainActor () -> Void)] = [
+            ("onRezInventoryItem", { store.onRezInventoryItem = nil }),
+            ("onRezzedObjectCandidates", { store.onRezzedObjectCandidates = nil }),
+            ("onRequestTaskInventory", { store.onRequestTaskInventory = nil }),
+            ("onTaskInventoryItems", { store.onTaskInventoryItems = nil }),
+            ("onCreateInventoryFolderReturningId", { store.onCreateInventoryFolderReturningId = nil }),
+            ("onCopyTaskInventoryToFolder", { store.onCopyTaskInventoryToFolder = nil }),
+            ("onDeleteObject", { store.onDeleteObject = nil }),
+        ]
+
+        for (callbackName, clearCallback) in clearEach {
+            wireAll()
+            clearCallback()
+            XCTAssertFalse(store.supportsQuickUnpack, "Expected supportsQuickUnpack false when \(callbackName) is nil")
+            XCTAssertFalse(store.supportsBoxUnpacking, "Expected supportsBoxUnpacking false when \(callbackName) is nil")
+        }
+
+        wireAll()
+        XCTAssertTrue(store.supportsQuickUnpack)
+        XCTAssertTrue(store.supportsBoxUnpacking)
+    }
+
     // MARK: - Quick Unpacker
 
     func testUnpackBoxHappyPathCopiesVerifiesAndDeletesTemporaryBox() async {

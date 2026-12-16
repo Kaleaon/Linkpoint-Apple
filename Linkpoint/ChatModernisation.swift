@@ -354,6 +354,7 @@ enum TornOffConversations {
     /// the conversation to the pane only — the pc's windowClosed
     /// arm, in sheet form.
     struct DetachedConversationSheet: View {
+        @Environment(\.locale) private var locale
         @Environment(SocialChatStore.self) private var socialChatStore
         @Environment(SessionLifecycleStore.self) private var lifecycleStore
         @Environment(\.dismiss) private var dismiss
@@ -434,7 +435,7 @@ enum TornOffConversations {
                                 .frame(minWidth: 44, minHeight: 44)
                         }
                         .accessibilityIdentifier("detached_conversation_profile_button")
-                        .accessibilityLabel("Open profile for \(partnerName)")
+                        .accessibilityLabel(L10n.Shell.Ui.openProfileFor.formatted(in: locale, ["v1": "\(partnerName)"]))
                     }
                 }
             }

@@ -73,13 +73,15 @@ struct PrimParams: Equatable {
 /// multiply by the object scale to place it.
 final class PrimMesh: Equatable {
     let faces: [MeshFace]
+    let skin: MeshSkin?
 
-    init(faces: [MeshFace]) {
+    init(faces: [MeshFace], skin: MeshSkin? = nil) {
         self.faces = faces
+        self.skin = skin
     }
 
     static func == (lhs: PrimMesh, rhs: PrimMesh) -> Bool {
-        lhs === rhs || lhs.faces == rhs.faces
+        lhs === rhs || (lhs.faces == rhs.faces && lhs.skin == rhs.skin)
     }
 
     /// Axis-aligned bounds as (minX, minY, minZ, maxX, maxY, maxZ),

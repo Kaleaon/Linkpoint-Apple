@@ -380,7 +380,7 @@ struct WorldBottomEndCluster: View {
                 )
             }
             AccessibleLabeledSlider(
-                label: "Hover Height",
+                label: L10n.Shell.Ui.hoverHeight.localized(in: locale),
                 value: Binding(
                     get: { hoverDraftSync.draft },
                     set: { hoverDraftSync.draft = $0 }

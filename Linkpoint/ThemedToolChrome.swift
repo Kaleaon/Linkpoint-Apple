@@ -611,6 +611,7 @@ extension LinkpointTheme {
 /// ported: no call site in scope passes one (D348-11).
 /// The panel is unmounted by its host — it owns no session.
 struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
+    @Environment(\.locale) private var locale
     var title: String
     var subtitle: String?
     var accentSlot: LinkpointTheme.LinkpointAccent = .primary
@@ -775,7 +776,7 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
                             .frame(minWidth: ReflowOverflowPolicy.minTouchTarget,
                                    minHeight: ReflowOverflowPolicy.minTouchTarget)
                     }
-                    .accessibilityLabel("More actions")
+                    .accessibilityLabel(L10n.Shell.Ui.moreActions.key)
                     .accessibilityIdentifier("tool_panel_overflow_menu")
                 }
             }
@@ -796,7 +797,7 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
                 }
                 .frame(minWidth: 48, minHeight: 48)
                 .accessibilityIdentifier(closeTestTag ?? "tool_panel_close")
-                .accessibilityLabel("Close \(title)")
+                .accessibilityLabel(L10n.Shell.Ui.close.formatted(in: locale, ["v1": "\(title)"]))
             }
         }
     }

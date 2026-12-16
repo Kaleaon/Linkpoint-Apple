@@ -66,7 +66,7 @@ struct LodSettingsView: View {
                     lodFactorDraft = LodPreferences.defaultLodFactor
                     renderingSettingsStore.setLodFactor(lodFactorDraft)
                 }
-                .accessibilityLabel("Reset L O D factor to 1.0")
+                .accessibilityLabel(L10n.Shell.Ui.resetLODFactorTo.key)
                 // Avatar LOD factor (spec §3.2) — DISABLED until
                 // an avatar-LOD resolver exists. The 0.5 default
                 // is shown, NOT persisted, NOT wired to the mesh
@@ -92,7 +92,7 @@ struct LodSettingsView: View {
                     formatValue: { AccessibleControlsDefaults.formatWholeMeters($0) }
                 )
             } header: {
-                Text("LOD")
+                Text(L10n.Shell.AppShell.lod.key)
             } footer: {
                 Text(L10n.Shell.Lod.settings4030NoQualityPreset.key)
             }

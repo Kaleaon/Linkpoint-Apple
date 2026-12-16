@@ -363,7 +363,7 @@ final class WorldCockpitTests: XCTestCase {
 
     // MARK: - Capability-gated WorldToolsMenu filtering
 
-    func testHostSupportedItemsIncludesWiredRlvaAndPoser() {
+    func testHostSupportedItemsIncludesWiredRlvaAndHidesPoserByDefault() {
         var cockpit = WorldCockpitState()
         cockpit.isConnected = true
         cockpit.rlvaEnabled = true
@@ -371,17 +371,28 @@ final class WorldCockpitTests: XCTestCase {
         cockpit.developerMode = true
         cockpit.diagnosticPickMode = false
         cockpit.buildStudioAvailable = true
-        cockpit.poserAvailable = true
 
-        let menu = WorldToolsMenu(
+        let defaultMenu = WorldToolsMenu(
             cockpit: cockpit,
             supportedItems: WorldToolsMenu.hostSupportedItems
         )
 
-        XCTAssertTrue(menu.visibleItems.contains(.rlva))
-        XCTAssertTrue(menu.visibleItems.contains(.poser))
+        XCTAssertFalse(cockpit.poserAvailable)
+        XCTAssertTrue(defaultMenu.visibleItems.contains(.rlva))
+        XCTAssertFalse(defaultMenu.visibleItems.contains(.poser))
         XCTAssertEqual(
-            menu.visibleItems,
+            defaultMenu.visibleItems,
+            [.photo, .eepEditor, .gestures, .search, .camera, .quickTouch, .buildStudio, .rlva, .inspect3D]
+        )
+
+        cockpit.poserAvailable = true
+        let poserEnabledMenu = WorldToolsMenu(
+            cockpit: cockpit,
+            supportedItems: WorldToolsMenu.hostSupportedItems
+        )
+        XCTAssertTrue(poserEnabledMenu.visibleItems.contains(.poser))
+        XCTAssertEqual(
+            poserEnabledMenu.visibleItems,
             [.photo, .eepEditor, .gestures, .search, .camera, .quickTouch, .buildStudio, .poser, .rlva, .inspect3D]
         )
     }

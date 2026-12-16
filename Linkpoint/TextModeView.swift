@@ -105,7 +105,7 @@ struct TextModeView: View {
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button(L10n.Shell.Common.refresh.key) { refresh() }
-                        .accessibilityLabel("Refresh nearby objects, landmarks, gestures and animations")
+                        .accessibilityLabel(L10n.Shell.Ui.refreshNearbyObjectsLandmarksGesturesAnd.key)
                 }
             }
             .onAppear { refresh() }
@@ -233,7 +233,7 @@ struct TextModeView: View {
                             }
                             .buttonStyle(.bordered)
                             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                            .accessibilityLabel("Select object \(object.localId) for moving")
+                            .accessibilityLabel(L10n.Shell.Ui.selectObjectForMoving.formatted(in: locale, ["v1": "\(object.localId)"]))
 
                             // Pay L$ (mirror cycle 77): opens the
                             // CONFIRMED payment sheet — never a direct
@@ -244,12 +244,12 @@ struct TextModeView: View {
                             // Avatars pay as residents, objects as
                             // in-world objects; the name is "" until
                             // the grid sends one — the sheet shows "—".
-                            Button("Inspect") {
+                            Button(L10n.Shell.Docked.inspect.key) {
                                 inspectedObject = object
                             }
                             .buttonStyle(.bordered)
                             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                            .accessibilityLabel("Inspect, buy, or view contents of object \(object.localId)")
+                            .accessibilityLabel(L10n.Shell.Ui.inspectBuyOrViewContentsOf.formatted(in: locale, ["v1": "\(object.localId)"]))
 
                             if let fullId = object.fullId, let uuid = UUID(uuidString: fullId) {
                                 Button(L10n.Shell.TextMode.pay.key) {
@@ -257,7 +257,7 @@ struct TextModeView: View {
                                 }
                                 .buttonStyle(.bordered)
                                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                                .accessibilityLabel("Pay L$ to object \(object.localId)")
+                                .accessibilityLabel(L10n.Shell.Ui.payLToObject.formatted(in: locale, ["v1": "\(object.localId)"]))
                             }
                         }
                         .controlSize(.small)
@@ -351,7 +351,7 @@ struct TextModeView: View {
                 if let row = snapshot.waypointRowText() {
                     Text(row)
                         .linkpointFont(.body)
-                        .accessibilityLabel("Waypoint: \(row)")
+                        .accessibilityLabel(L10n.Shell.Ui.waypoint.formatted(in: locale, ["v1": "\(row)"]))
                 } else {
                     Text(L10n.Shell.Minimap.noWaypointPromoteAPing.key)
                         .linkpointFont(.footnote)
@@ -384,10 +384,10 @@ struct TextModeView: View {
     private var moveSection: some View {
         Section {
             if let selectedLocalId {
-                Stepper("X: \(moveX, specifier: "%.2f")", value: $moveX, in: -256 ... 256, step: 0.5)
-                Stepper("Y: \(moveY, specifier: "%.2f")", value: $moveY, in: -256 ... 256, step: 0.5)
-                Stepper("Z: \(moveZ, specifier: "%.2f")", value: $moveZ, in: 0 ... 4096, step: 0.5)
-                Button("Move grabbed object \(selectedLocalId)") {
+                Stepper(L10n.Shell.Ui.x.formatted(in: locale, ["v1": String(format: "%.2f", moveX)]), value: $moveX, in: -256 ... 256, step: 0.5)
+                Stepper(L10n.Shell.Ui.y.formatted(in: locale, ["v1": String(format: "%.2f", moveY)]), value: $moveY, in: -256 ... 256, step: 0.5)
+                Stepper(L10n.Shell.Ui.z.formatted(in: locale, ["v1": String(format: "%.2f", moveZ)]), value: $moveZ, in: 0 ... 4096, step: 0.5)
+                Button(L10n.Shell.Ui.moveGrabbedObject.formatted(in: locale, ["v1": "\(selectedLocalId)"])) {
                     let moved = commerceInventoryStore.moveGrabbedObject(
                         localId: selectedLocalId,
                         offset: [0, 0, 0],
@@ -399,7 +399,7 @@ struct TextModeView: View {
                         : "Could not move object \(selectedLocalId) — it has no full id yet (wait for a full update) or it left the region."
                 }
                 .buttonStyle(.bordered)
-                .accessibilityLabel("Move grabbed object \(selectedLocalId) to the position above")
+                .accessibilityLabel(L10n.Shell.Ui.moveGrabbedObjectToThePosition.formatted(in: locale, ["v1": "\(selectedLocalId)"]))
             } else {
                 Text(L10n.Shell.TextMode.selectAnObjectAboveAfter.key)
                     .linkpointFont(.footnote)
@@ -458,7 +458,7 @@ struct TextModeView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .linkpointTouchTarget()
-                    .accessibilityLabel("Teleport to landmark \(landmark.name)")
+                    .accessibilityLabel(L10n.Shell.Ui.teleportToLandmark.formatted(in: locale, ["v1": "\(landmark.name)"]))
                 }
             }
         } header: {
@@ -498,7 +498,7 @@ struct TextModeView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .linkpointTouchTarget()
-                    .accessibilityLabel("Play gesture \(gesture.name)")
+                    .accessibilityLabel(L10n.Shell.Ui.playGesture.formatted(in: locale, ["v1": "\(gesture.name)"]))
                 }
             }
         } header: {
@@ -519,14 +519,14 @@ struct TextModeView: View {
                     Text(animation.name)
                         .linkpointFont(.body)
                     Spacer()
-                    Button("Start") {
+                    Button(L10n.Shell.Ui.start.key) {
                         commerceInventoryStore.startAnimation(id: animation.id)
                         status = "Started animation “\(animation.name)”."
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .linkpointTouchTarget()
-                    .accessibilityLabel("Start animation \(animation.name)")
+                    .accessibilityLabel(L10n.Shell.Ui.startAnimation.formatted(in: locale, ["v1": "\(animation.name)"]))
                     Button(L10n.Shell.Common.stop.key) {
                         commerceInventoryStore.stopAnimation(id: animation.id)
                         status = "Stopped animation “\(animation.name)”."
@@ -534,7 +534,7 @@ struct TextModeView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .linkpointTouchTarget()
-                    .accessibilityLabel("Stop animation \(animation.name)")
+                    .accessibilityLabel(L10n.Shell.Ui.stopAnimation.formatted(in: locale, ["v1": "\(animation.name)"]))
                 }
             }
             Button(L10n.Shell.TextMode.stopAllAnimations.key, role: .destructive) {

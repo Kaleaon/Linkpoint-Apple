@@ -101,7 +101,7 @@ struct DirectorView: View {
             if let track = cameraDirectorStore.directorTrack {
                 Text(track.name)
                     .linkpointFont(.headline)
-                    .accessibilityLabel("Track \(track.name)")
+                    .accessibilityLabel(L10n.Shell.Ui.track.formatted(in: locale, ["v1": "\(track.name)"]))
                     .linkpointHeading(.h3)
                 Text(AppLocalization.string("director.keyframes_summary", locale: locale, placeholders: ["count": "\(track.keyframes.count)", "duration": formatTime(track.totalDuration())]))
                     .linkpointFont(.caption)
@@ -128,7 +128,7 @@ struct DirectorView: View {
                         cameraDirectorStore.directorSaveTrack()
                     }
                     .buttonStyle(.bordered)
-                    .accessibilityLabel("Save track")
+                    .accessibilityLabel(L10n.Shell.Ui.saveTrack.key)
                     Spacer()
                     Button(L10n.Shell.Common.delete.key, role: .destructive) {
                         if let name = cameraDirectorStore.directorTrack?.name {
@@ -144,7 +144,7 @@ struct DirectorView: View {
                         }
                     }
                     .buttonStyle(.bordered)
-                    .accessibilityLabel("Delete track")
+                    .accessibilityLabel(L10n.Shell.Ui.deleteTrack.key)
                 }
             } else {
                 Text(L10n.Shell.Director.noTrackLoadedStartA.key)
@@ -213,12 +213,12 @@ struct DirectorView: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 8))
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel("Keyframe \(track.keyframes.firstIndex(where: { $0.id == kf.id }) ?? 0) at \(formatTime(kf.timeSeconds))\(kf.stop ? ", hold" : "")")
+                            .accessibilityLabel(L10n.Shell.Ui.keyframeAt.formatted(in: locale, ["v1": "\(track.keyframes.firstIndex(where: { $0.id == kf.id }) ?? 0)", "v2": "\(formatTime(kf.timeSeconds))", "v3": "\(kf.stop ? ", hold" : "")"]))
                         }
                     }
                 }
                 AccessibleLabeledSlider(
-                    label: "Playhead",
+                    label: L10n.Shell.Ui.playhead.localized(in: locale),
                     value: Binding(
                         get: { cameraDirectorStore.directorPlayheadSeconds },
                         set: { cameraDirectorStore.directorScrub(to: $0) }
@@ -256,25 +256,25 @@ struct DirectorView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(cameraDirectorStore.directorTrack == nil || cameraDirectorStore.cameraState == nil)
-                .accessibilityLabel("Play track")
+                .accessibilityLabel(L10n.Shell.Ui.playTrack.key)
                 Button(L10n.Shell.Common.stop.key) {
                     cameraDirectorStore.directorStop()
                 }
                 .buttonStyle(.bordered)
                 .disabled(cameraDirectorStore.directorPlaybackState == .idle)
-                .accessibilityLabel("Stop playback")
+                .accessibilityLabel(L10n.Shell.Ui.stopPlayback.key)
                 Button(L10n.Shell.Director.loop.key) {
                     cameraDirectorStore.directorPlay(loop: true)
                 }
                 .buttonStyle(.bordered)
                 .disabled(cameraDirectorStore.directorTrack == nil || cameraDirectorStore.cameraState == nil)
-                .accessibilityLabel("Loop track")
+                .accessibilityLabel(L10n.Shell.Ui.loopTrack.key)
                 if cameraDirectorStore.directorPlaybackState == .stopHold {
                     Button(L10n.Shell.Director.resume.key) {
                         cameraDirectorStore.directorResume()
                     }
                     .buttonStyle(.borderedProminent)
-                    .accessibilityLabel("Resume from hold")
+                    .accessibilityLabel(L10n.Shell.Ui.resumeFromHold.key)
                 }
                 Button(L10n.Shell.Director.goToStart.key) {
                     cameraDirectorStore.directorGoToStart()
@@ -286,7 +286,7 @@ struct DirectorView: View {
             Text(AppLocalization.string("director.state_value", locale: locale, placeholders: ["state": cameraDirectorStore.directorPlaybackState.rawValue]))
                 .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
-                .accessibilityLabel("Playback state \(cameraDirectorStore.directorPlaybackState.rawValue)")
+                .accessibilityLabel(L10n.Shell.Ui.playbackState.formatted(in: locale, ["v1": "\(cameraDirectorStore.directorPlaybackState.rawValue)"]))
             if cameraDirectorStore.directorTrack == nil || cameraDirectorStore.cameraState == nil {
                 Text(L10n.Shell.Director.playbackNeedsASessionLog.key)
                     .linkpointFont(.caption)
@@ -307,7 +307,7 @@ struct DirectorView: View {
             }
             .buttonStyle(.borderedProminent)
             .disabled(cameraDirectorStore.directorTrack == nil || cameraDirectorStore.cameraState == nil)
-            .accessibilityLabel("Capture keyframe from the live camera")
+            .accessibilityLabel(L10n.Shell.Ui.captureKeyframeFromTheLiveCamera.key)
             // Captures position, rotation with roll, view angle at playhead (D66.24);
             // positions are global (D66.1).
             Text(LocalizedStringKey("director.capture.description"))
@@ -317,7 +317,7 @@ struct DirectorView: View {
                 Text(AppLocalization.string("director.last_capture_value", locale: locale, placeholders: ["value": "\(kf.toCameraSpec(focusDistance: track.lens.focusDistance ?? 10))"]))
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
-                    .accessibilityLabel("Last capture camera spec")
+                    .accessibilityLabel(L10n.Shell.Ui.lastCaptureCameraSpec.key)
             }
         }
     }
@@ -345,7 +345,7 @@ struct DirectorView: View {
                         .foregroundStyle(.secondary)
                 } else {
                     AccessibleLabeledSlider(
-                        label: "Keyframe time",
+                        label: L10n.Shell.Ui.keyframeTime.localized(in: locale),
                         value: Binding(
                             get: { kf.timeSeconds },
                             set: { cameraDirectorStore.directorMoveKeyframe(id: kf.id, to: $0) }
@@ -367,7 +367,7 @@ struct DirectorView: View {
                         in: 0.5 ... 60,
                         step: 0.5
                     )
-                    .accessibilityLabel("Segment duration, \(formatTime(kf.durationSeconds))")
+                    .accessibilityLabel(L10n.Shell.Ui.segmentDuration.formatted(in: locale, ["v1": "\(formatTime(kf.durationSeconds))"]))
                 }
                 AccessibleSwitchRow(
                     title: L10n.Shell.Director.holdHereUntilResume.localized(in: locale),
@@ -471,7 +471,7 @@ struct DirectorView: View {
                         in: 1 ... 600,
                         step: 1
                     )
-                    .accessibilityLabel("Total duration, \(formatTime(track.totalDuration()))")
+                    .accessibilityLabel(L10n.Shell.Ui.totalDuration.formatted(in: locale, ["v1": "\(formatTime(track.totalDuration()))"]))
                 }
                 AccessibleLabeledField(L10n.Shell.Director.focusDistanceM.key) {
                     TextField("—", value: Binding(

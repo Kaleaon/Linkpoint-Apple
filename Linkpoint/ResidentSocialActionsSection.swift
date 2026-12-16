@@ -8,6 +8,7 @@
 import SwiftUI
 
 struct ResidentSocialActionsSection: View {
+    @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.linkpointTheme) private var theme
 
@@ -64,24 +65,26 @@ struct ResidentSocialActionsSection: View {
                 Button {
                     dispatch(socialChatStore.offerTeleport(toId: residentId, name: resolvedName))
                 } label: {
-                    Label("Offer Teleport", systemImage: "paperplane.fill")
+                    Label(L10n.Profile.offerTeleport.key, systemImage: "paperplane.fill")
                         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                 }
                 .buttonStyle(.bordered)
                 .disabled(!isConnected)
-                .accessibilityLabel("Offer teleport to \(resolvedName)")
+                .accessibilityLabel(L10n.Shell.Ui.offerTeleportTo.formatted(in: locale, ["v1": "\(resolvedName)"]))
                 .accessibilityIdentifier("social_action_offer_teleport")
 
-                Button {
-                    dispatch(socialChatStore.requestTeleport(toId: residentId, name: resolvedName))
-                } label: {
-                    Label("Request Teleport", systemImage: "location.fill.viewfinder")
-                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                if socialChatStore.supportsTeleportRequest {
+                    Button {
+                        dispatch(socialChatStore.requestTeleport(toId: residentId, name: resolvedName))
+                    } label: {
+                        Label(L10n.Shell.Ui.requestTeleport.key, systemImage: "location.fill.viewfinder")
+                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(!socialChatStore.canRequestTeleport)
+                    .accessibilityLabel(L10n.Shell.Ui.requestTeleportFrom.formatted(in: locale, ["v1": "\(resolvedName)"]))
+                    .accessibilityIdentifier("social_action_request_teleport")
                 }
-                .buttonStyle(.bordered)
-                .disabled(!isConnected)
-                .accessibilityLabel("Request teleport from \(resolvedName)")
-                .accessibilityIdentifier("social_action_request_teleport")
 
                 if isFriend {
                     Button {
@@ -95,7 +98,7 @@ struct ResidentSocialActionsSection: View {
                     }
                     .buttonStyle(.bordered)
                     .disabled(!isConnected)
-                    .accessibilityLabel("Manage friend permissions for \(resolvedName)")
+                    .accessibilityLabel(L10n.Shell.Ui.manageFriendPermissionsFor.formatted(in: locale, ["v1": "\(resolvedName)"]))
                     .accessibilityIdentifier("social_action_friend_permissions")
 
                     if showingPermissions {
@@ -105,23 +108,23 @@ struct ResidentSocialActionsSection: View {
                     Button(role: .destructive) {
                         pendingDestructive = .removeFriend(id: residentId, name: resolvedName)
                     } label: {
-                        Label("Remove Friend", systemImage: "person.badge.minus")
+                        Label(L10n.Shell.Ui.removeFriend.key, systemImage: "person.badge.minus")
                             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                     }
                     .buttonStyle(.bordered)
                     .disabled(!isConnected)
-                    .accessibilityLabel("Remove \(resolvedName) from friends")
+                    .accessibilityLabel(L10n.Shell.Ui.removeFromFriends.formatted(in: locale, ["v1": "\(resolvedName)"]))
                     .accessibilityIdentifier("social_action_remove_friend")
                 } else {
                     Button {
                         dispatch(socialChatStore.offerFriendship(toId: residentId, name: resolvedName))
                     } label: {
-                        Label("Add Friend", systemImage: "person.badge.plus")
+                        Label(L10n.Chrome.addFriend.key, systemImage: "person.badge.plus")
                             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                     }
                     .buttonStyle(.bordered)
                     .disabled(!isConnected)
-                    .accessibilityLabel("Add \(resolvedName) as a friend")
+                    .accessibilityLabel(L10n.Shell.Ui.addAsAFriend.formatted(in: locale, ["v1": "\(resolvedName)"]))
                     .accessibilityIdentifier("social_action_add_friend")
                 }
 
@@ -129,23 +132,23 @@ struct ResidentSocialActionsSection: View {
                     Button {
                         dispatch(socialChatStore.unmuteResident(agentId: residentId, name: resolvedName))
                     } label: {
-                        Label("Unmute Resident", systemImage: "speaker.wave.2.fill")
+                        Label(L10n.Shell.Ui.unmuteResident.key, systemImage: "speaker.wave.2.fill")
                             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                     }
                     .buttonStyle(.bordered)
                     .disabled(!isConnected)
-                    .accessibilityLabel("Unmute \(resolvedName)")
+                    .accessibilityLabel(L10n.Shell.Ui.unmute2.formatted(in: locale, ["v1": "\(resolvedName)"]))
                     .accessibilityIdentifier("social_action_unmute")
                 } else {
                     Button(role: .destructive) {
                         pendingDestructive = .muteResident(id: residentId, name: resolvedName)
                     } label: {
-                        Label("Mute Resident", systemImage: "speaker.slash.fill")
+                        Label(L10n.Shell.Ui.muteResident.key, systemImage: "speaker.slash.fill")
                             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                     }
                     .buttonStyle(.bordered)
                     .disabled(!isConnected)
-                    .accessibilityLabel("Mute \(resolvedName)")
+                    .accessibilityLabel(L10n.Shell.Ui.mute.formatted(in: locale, ["v1": "\(resolvedName)"]))
                     .accessibilityIdentifier("social_action_mute")
                 }
             }
@@ -172,7 +175,7 @@ struct ResidentSocialActionsSection: View {
                     }
                     .accessibilityIdentifier(spec.confirmAccessibilityId)
 
-                    Button("Cancel", role: .cancel) {
+                    Button(L10n.Common.cancel.key, role: .cancel) {
                         pendingDestructive = nil
                     }
                     .accessibilityIdentifier(spec.dismissAccessibilityId)
@@ -193,7 +196,7 @@ struct ResidentSocialActionsSection: View {
     private var friendPermissionsControls: some View {
         VStack(alignment: .leading, spacing: 6) {
             AccessibleSwitchRow(
-                title: "See Online Status",
+                title: L10n.Shell.Ui.seeOnlineStatus.localized(in: locale),
                 isOn: rightBinding(for: RadarFriendRights.online),
                 summary: "Allow \(resolvedName) to see when you are online.",
                 enabled: isConnected,
@@ -202,7 +205,7 @@ struct ResidentSocialActionsSection: View {
             )
 
             AccessibleSwitchRow(
-                title: "See on Map",
+                title: L10n.Shell.Ui.seeOnMap.localized(in: locale),
                 isOn: rightBinding(for: RadarFriendRights.map),
                 summary: "Allow \(resolvedName) to locate you on the world map.",
                 enabled: isConnected,
@@ -211,7 +214,7 @@ struct ResidentSocialActionsSection: View {
             )
 
             AccessibleSwitchRow(
-                title: "Modify My Objects",
+                title: L10n.Shell.Ui.modifyMyObjects.localized(in: locale),
                 isOn: rightBinding(for: RadarFriendRights.modify),
                 summary: "Allow \(resolvedName) to edit, delete, or take your objects.",
                 enabled: isConnected,
@@ -243,6 +246,7 @@ struct ResidentSocialActionsSection: View {
 /// Compact 48pt social actions menu for People / Friends list rows, sharing
 /// the same `SocialChatStore` gateway and destructive confirmation policy.
 struct ResidentSocialQuickMenu: View {
+    @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
 
     let residentId: UUID
@@ -279,23 +283,25 @@ struct ResidentSocialQuickMenu: View {
                 let res = socialChatStore.offerTeleport(toId: residentId, name: resolvedName)
                 lastAnnouncement = res.statusMessage
             } label: {
-                Label("Offer Teleport", systemImage: "paperplane.fill")
+                Label(L10n.Profile.offerTeleport.key, systemImage: "paperplane.fill")
             }
             .disabled(!isConnected)
 
-            Button {
-                let res = socialChatStore.requestTeleport(toId: residentId, name: resolvedName)
-                lastAnnouncement = res.statusMessage
-            } label: {
-                Label("Request Teleport", systemImage: "location.fill.viewfinder")
+            if socialChatStore.supportsTeleportRequest {
+                Button {
+                    let res = socialChatStore.requestTeleport(toId: residentId, name: resolvedName)
+                    lastAnnouncement = res.statusMessage
+                } label: {
+                    Label(L10n.Shell.Ui.requestTeleport.key, systemImage: "location.fill.viewfinder")
+                }
+                .disabled(!socialChatStore.canRequestTeleport)
             }
-            .disabled(!isConnected)
 
             if isFriend {
                 Button(role: .destructive) {
                     pendingDestructive = .removeFriend(id: residentId, name: resolvedName)
                 } label: {
-                    Label("Remove Friend", systemImage: "person.badge.minus")
+                    Label(L10n.Shell.Ui.removeFriend.key, systemImage: "person.badge.minus")
                 }
                 .disabled(!isConnected)
             } else {
@@ -303,7 +309,7 @@ struct ResidentSocialQuickMenu: View {
                     let res = socialChatStore.offerFriendship(toId: residentId, name: resolvedName)
                     lastAnnouncement = res.statusMessage
                 } label: {
-                    Label("Add Friend", systemImage: "person.badge.plus")
+                    Label(L10n.Chrome.addFriend.key, systemImage: "person.badge.plus")
                 }
                 .disabled(!isConnected)
             }
@@ -313,14 +319,14 @@ struct ResidentSocialQuickMenu: View {
                     let res = socialChatStore.unmuteResident(agentId: residentId, name: resolvedName)
                     lastAnnouncement = res.statusMessage
                 } label: {
-                    Label("Unmute Resident", systemImage: "speaker.wave.2.fill")
+                    Label(L10n.Shell.Ui.unmuteResident.key, systemImage: "speaker.wave.2.fill")
                 }
                 .disabled(!isConnected)
             } else {
                 Button(role: .destructive) {
                     pendingDestructive = .muteResident(id: residentId, name: resolvedName)
                 } label: {
-                    Label("Mute Resident", systemImage: "speaker.slash.fill")
+                    Label(L10n.Shell.Ui.muteResident.key, systemImage: "speaker.slash.fill")
                 }
                 .disabled(!isConnected)
             }
@@ -329,7 +335,7 @@ struct ResidentSocialQuickMenu: View {
                 .frame(minWidth: 48, minHeight: 48)
         }
         .buttonStyle(.bordered)
-        .accessibilityLabel("Social actions for \(resolvedName)")
+        .accessibilityLabel(L10n.Shell.Ui.socialActionsFor.formatted(in: locale, ["v1": "\(resolvedName)"]))
         .accessibilityIdentifier("resident_social_menu_\(residentId.uuidString)")
         .linkpointPoliteStatus(lastAnnouncement)
         .confirmationDialog(
@@ -354,7 +360,7 @@ struct ResidentSocialQuickMenu: View {
                 }
                 .accessibilityIdentifier(spec.confirmAccessibilityId)
 
-                Button("Cancel", role: .cancel) {
+                Button(L10n.Common.cancel.key, role: .cancel) {
                     pendingDestructive = nil
                 }
                 .accessibilityIdentifier(spec.dismissAccessibilityId)
