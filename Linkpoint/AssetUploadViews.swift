@@ -668,7 +668,11 @@ struct AssetUploadView: View {
                     throw AssetUploadBridgeError.invalidImagePayload
                 }
             }.value
-        case .animation, .sound, .material, .text:
+        case .sound:
+            return try await Task.detached(priority: .userInitiated) {
+                try AssetUploadLogic.prepareSoundPayload(bytes: rawBytes)
+            }.value
+        case .animation, .material, .text:
             return rawBytes
         }
     }

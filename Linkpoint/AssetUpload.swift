@@ -776,12 +776,35 @@ enum AssetUploadLogic {
                 isWavByInspection = false
             }
             if isWavByName || isWavByMagic || isWavByInspection {
-                return "Uncompressed .wav audio cannot be uploaded directly yet because no Swift Ogg Vorbis encoder is bundled. Convert the clip to Ogg Vorbis (.ogg, 44.1 kHz, up to 30 seconds) and select the .ogg file instead."
+                guard let bytes, !bytes.isEmpty else {
+                    return "WAV audio payload is empty. Provide a valid 16-bit PCM .wav (up to 30 s) or a pre-encoded .ogg file."
+                }
+                if let reason = OggVorbisCodec.validateWavForUpload(bytes) {
+                    return "\(reason) Provide a valid 16-bit PCM .wav (up to 30 s) or a pre-encoded .ogg file."
+                }
+                return nil
             }
             return nil
         case .mesh, .image, .material, .text:
             return nil
         }
+    }
+
+    /// Prepares a sound upload payload: passes pre-encoded `.ogg` bytes through
+    /// unchanged and transcodes valid 16-bit PCM `.wav` payloads to 44.1 kHz
+    /// Ogg Vorbis in memory using `OggVorbisCodec`.
+    static func prepareSoundPayload(bytes: Data) throws -> Data {
+        guard !bytes.isEmpty else {
+            throw OggVorbisCodecError.emptyInput
+        }
+        if bytes.count >= 12 {
+            let riff = String(decoding: bytes.prefix(4), as: UTF8.self)
+            let wave = String(decoding: bytes.subdata(in: 8 ..< 12), as: UTF8.self)
+            if riff == "RIFF" && wave == "WAVE" {
+                return try OggVorbisCodec.encodeWavToOgg(bytes)
+            }
+        }
+        return bytes
     }
 
     /// True whenever Step 2 must pause for explicit user confirmation:

@@ -32,6 +32,18 @@ final class VoiceStore {
     private(set) var voiceStatusMessage: String?
     private(set) var voicePeerGains: [String: Float] = [:]
     private(set) var soundAudioSettings: SoundAudioSettings = SoundAudioSettingsStore.load()
+    private(set) var spatialAudioStatus: HeadTrackedSpatialAudioPolicy.Status = {
+        var status = HeadTrackedSpatialAudioPolicy.Status()
+        status.userPreferenceEnabled = SoundAudioSettingsStore.load().headTrackedSpatialAudio
+        return status
+    }()
+    private(set) var latestSpatialAudioAnnouncement: HeadTrackedSpatialAudioPolicy.Announcement?
+    var spatialAudioRouteChip: HeadTrackedSpatialAudioPolicy.RouteChip {
+        HeadTrackedSpatialAudioPolicy.routeChip(for: spatialAudioStatus)
+    }
+    var spatialAudioSummary: HeadTrackedSpatialAudioPolicy.Summary {
+        HeadTrackedSpatialAudioPolicy.summary(for: spatialAudioStatus)
+    }
     private(set) var parcelAudioEnabled: Bool = false
     private(set) var parcelAudioStreamState: ParcelAudioStreamPlaybackState = .stopped
     private(set) var parcelAudioState: ParcelAudioState = .idle
@@ -516,6 +528,44 @@ final class VoiceStore {
         var next = soundAudioSettings
         next.uiInteractionSoundsOn = enabled
         updateSoundAudioSettings(next)
+    }
+
+    func setSfxVolume(_ volume: Float) {
+        var next = soundAudioSettings
+        next.sfxVolume = volume
+        updateSoundAudioSettings(next)
+    }
+
+    func setAmbientVolume(_ volume: Float) {
+        var next = soundAudioSettings
+        next.ambientVolume = volume
+        updateSoundAudioSettings(next)
+    }
+
+    func setGestureVolume(_ volume: Float) {
+        var next = soundAudioSettings
+        next.gestureVolume = volume
+        updateSoundAudioSettings(next)
+    }
+
+    func setHeadTrackedSpatialAudio(_ enabled: Bool) {
+        var next = soundAudioSettings
+        next.headTrackedSpatialAudio = enabled
+        updateSoundAudioSettings(next)
+        var nextStatus = spatialAudioStatus
+        nextStatus.userPreferenceEnabled = enabled
+        applySpatialAudioStatus(nextStatus)
+    }
+
+    func applySpatialAudioStatus(_ next: HeadTrackedSpatialAudioPolicy.Status) {
+        let previous = spatialAudioStatus
+        spatialAudioStatus = next
+        if let announcement = HeadTrackedSpatialAudioPolicy.announcement(
+            for: next,
+            previous: previous
+        ) {
+            latestSpatialAudioAnnouncement = announcement
+        }
     }
 
     // MARK: - Parcel Audio Playback

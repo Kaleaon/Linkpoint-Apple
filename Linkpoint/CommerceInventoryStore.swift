@@ -2360,6 +2360,11 @@ final class CommerceInventoryStore {
         let payload: Data
         if kind == .image {
             payload = try AssetUploadLogic.prepareImagePayload(bytes: bytes).bytes
+        } else if kind == .sound {
+            guard !bytes.isEmpty else {
+                throw AssetUploadBridgeError.emptyPayload
+            }
+            payload = try AssetUploadLogic.prepareSoundPayload(bytes: bytes)
         } else {
             guard !bytes.isEmpty else {
                 throw AssetUploadBridgeError.emptyPayload

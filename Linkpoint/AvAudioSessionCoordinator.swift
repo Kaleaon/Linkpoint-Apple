@@ -35,6 +35,8 @@ import Foundation
         private let focusCore = AudioFocusCoordinatorCore()
         private var savedState: SavedSessionState?
         private var isVoiceActive = false
+        private var parcelMediaWanted = false
+        private var inWorldAudioWanted = false
         private var isManagedByCallKit = false
         private var currentCaptureMode: ActiveVoiceCallPersistencePlan482.CaptureMode = .microphone
         private var interruptionObserver: NSObjectProtocol?
@@ -67,6 +69,39 @@ import Foundation
         /// media playback state (`.gained`, `.ducked`, `.paused`).
         var onMediaAudioStateChanged: (@MainActor (MediaAudioState, AudioSuspensionReason) -> Void)?
 
+        /// Called on the main actor when `AudioFocusArbiter` updates in-world
+        /// audio playback state (`.gained`, `.ducked`, `.paused`).
+        var onInWorldAudioStateChanged: (@MainActor (MediaAudioState, AudioSuspensionReason) -> Void)?
+
+        /// Route probes for `HeadTrackedSpatialAudioPolicy` and `BinauralHrtfMixerPolicy`.
+        var currentRouteIsHeadphones: Bool {
+            let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
+            return outputs.contains { desc in
+                switch desc.portType {
+                case .headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .usbAudio:
+                    return true
+                default:
+                    return false
+                }
+            }
+        }
+
+        var currentRouteIsBuiltInSpeaker: Bool {
+            let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
+            guard !outputs.isEmpty else { return true }
+            return outputs.allSatisfy { $0.portType == .builtInSpeaker || $0.portType == .builtInReceiver }
+        }
+
+        var isSystemSpatialAudioLikelyAvailable: Bool {
+            let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
+            return outputs.contains { desc in
+                if #available(iOS 15.0, visionOS 1.0, *) {
+                    return desc.isSpatialAudioEnabled
+                }
+                return false
+            }
+        }
+
         /// Called on the main actor when `AudioFocusArbiter` suspends (`true`)
         /// or resumes (`false`) microphone capture due to focus contention.
         var onMicrophoneSuspensionChanged: (@MainActor (Bool) -> Void)?
@@ -87,6 +122,7 @@ import Foundation
             focusCore.onMediaAudioStateChanged = { [weak self] state, suspension in
                 Task { @MainActor [weak self] in
                     self?.onMediaAudioStateChanged?(state, suspension)
+                    self?.onInWorldAudioStateChanged?(state, suspension)
                 }
             }
             focusCore.onMicrophoneSuspensionChanged = { [weak self] suspended in
@@ -106,10 +142,26 @@ import Foundation
 
         /// Registers or clears parcel audio stream interest with `AudioFocusArbiter`.
         func setParcelMediaWanted(_ wanted: Bool) {
-            if wanted {
+            lock.lock()
+            parcelMediaWanted = wanted
+            let anyMediaWanted = parcelMediaWanted || inWorldAudioWanted
+            lock.unlock()
+            if anyMediaWanted {
                 ensureSessionSavedAndObserversInstalled()
             }
-            focusCore.setMediaWanted(wanted)
+            focusCore.setMediaWanted(anyMediaWanted)
+        }
+
+        /// Registers or clears in-world 3D audio engine interest with `AudioFocusArbiter`.
+        func setInWorldAudioWanted(_ wanted: Bool) {
+            lock.lock()
+            inWorldAudioWanted = wanted
+            let anyMediaWanted = parcelMediaWanted || inWorldAudioWanted
+            lock.unlock()
+            if anyMediaWanted {
+                ensureSessionSavedAndObserversInstalled()
+            }
+            focusCore.setMediaWanted(anyMediaWanted)
         }
 
         /// Explicit user recovery after an interruption without `.shouldResume`,
@@ -130,6 +182,8 @@ import Foundation
             lock.lock()
             let wasVoice = isVoiceActive
             isVoiceActive = false
+            parcelMediaWanted = false
+            inWorldAudioWanted = false
             isManagedByCallKit = false
             let activationHandler = onAudioSessionActivationChanged
             lock.unlock()
@@ -477,6 +531,8 @@ import Foundation
         private let lock = NSLock()
         private let focusCore = AudioFocusCoordinatorCore()
         private var isVoiceActive = false
+        private var parcelMediaWanted = false
+        private var inWorldAudioWanted = false
         #if canImport(AVFAudio)
             private var engine: AVAudioEngine?
             private var configChangeObserver: NSObjectProtocol?
@@ -504,6 +560,13 @@ import Foundation
         /// Called on the main actor when `AudioFocusArbiter` updates parcel media state.
         var onMediaAudioStateChanged: (@MainActor (MediaAudioState, AudioSuspensionReason) -> Void)?
 
+        /// Called on the main actor when `AudioFocusArbiter` updates in-world audio state.
+        var onInWorldAudioStateChanged: (@MainActor (MediaAudioState, AudioSuspensionReason) -> Void)?
+
+        var currentRouteIsHeadphones: Bool { false }
+        var currentRouteIsBuiltInSpeaker: Bool { false }
+        var isSystemSpatialAudioLikelyAvailable: Bool { false }
+
         /// Called on the main actor when `AudioFocusArbiter` updates mic suspension.
         var onMicrophoneSuspensionChanged: (@MainActor (Bool) -> Void)?
 
@@ -523,6 +586,7 @@ import Foundation
             focusCore.onMediaAudioStateChanged = { [weak self] state, suspension in
                 Task { @MainActor [weak self] in
                     self?.onMediaAudioStateChanged?(state, suspension)
+                    self?.onInWorldAudioStateChanged?(state, suspension)
                 }
             }
             focusCore.onMicrophoneSuspensionChanged = { [weak self] suspended in
@@ -539,7 +603,19 @@ import Foundation
         }
 
         func setParcelMediaWanted(_ wanted: Bool) {
-            focusCore.setMediaWanted(wanted)
+            lock.lock()
+            parcelMediaWanted = wanted
+            let anyMediaWanted = parcelMediaWanted || inWorldAudioWanted
+            lock.unlock()
+            focusCore.setMediaWanted(anyMediaWanted)
+        }
+
+        func setInWorldAudioWanted(_ wanted: Bool) {
+            lock.lock()
+            inWorldAudioWanted = wanted
+            let anyMediaWanted = parcelMediaWanted || inWorldAudioWanted
+            lock.unlock()
+            focusCore.setMediaWanted(anyMediaWanted)
         }
 
         func requestParcelAudioRecovery() {
@@ -553,6 +629,8 @@ import Foundation
         func releaseAllAudioFocus() {
             lock.lock()
             isVoiceActive = false
+            parcelMediaWanted = false
+            inWorldAudioWanted = false
             lock.unlock()
             focusCore.release()
         }

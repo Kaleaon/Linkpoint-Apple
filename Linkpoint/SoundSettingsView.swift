@@ -6,6 +6,9 @@
 // and direct entry to `VoiceMixerView`.
 
 import SwiftUI
+#if canImport(UIKit)
+    import UIKit
+#endif
 
 struct SoundSettingsView: View {
     var embeddedInNavigationStack: Bool = false
@@ -105,6 +108,45 @@ struct SoundSettingsView: View {
                     enabled: !voiceStore.soundAudioSettings.mainMuted
                 )
 
+                AccessibleLabeledSlider(
+                    label: L10n.Shell.Sound.sfxVolume.localized(in: locale),
+                    value: Binding(
+                        get: { voiceStore.soundAudioSettings.sfxVolume },
+                        set: { voiceStore.setSfxVolume($0) }
+                    ),
+                    range: 0.0 ... 1.0,
+                    step: 0.05,
+                    unit: .percent,
+                    enabled: !voiceStore.soundAudioSettings.mainMuted
+                )
+                .accessibilityIdentifier("sound_settings_sfx_volume")
+
+                AccessibleLabeledSlider(
+                    label: L10n.Shell.Sound.ambientVolume.localized(in: locale),
+                    value: Binding(
+                        get: { voiceStore.soundAudioSettings.ambientVolume },
+                        set: { voiceStore.setAmbientVolume($0) }
+                    ),
+                    range: 0.0 ... 1.0,
+                    step: 0.05,
+                    unit: .percent,
+                    enabled: !voiceStore.soundAudioSettings.mainMuted
+                )
+                .accessibilityIdentifier("sound_settings_ambient_volume")
+
+                AccessibleLabeledSlider(
+                    label: L10n.Shell.Sound.gestureVolume.localized(in: locale),
+                    value: Binding(
+                        get: { voiceStore.soundAudioSettings.gestureVolume },
+                        set: { voiceStore.setGestureVolume($0) }
+                    ),
+                    range: 0.0 ... 1.0,
+                    step: 0.05,
+                    unit: .percent,
+                    enabled: !voiceStore.soundAudioSettings.mainMuted
+                )
+                .accessibilityIdentifier("sound_settings_gesture_volume")
+
                 AccessibleSwitchRow(
                     title: L10n.Shell.Sound.parcelMusicStream.localized(in: locale),
                     isOn: Binding(
@@ -177,6 +219,44 @@ struct SoundSettingsView: View {
                 )
             }
 
+            // In-world head-tracked spatial audio toggle, route chip, and status summary
+            Section(L10n.Shell.Sound.spatialAudioSection.key) {
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Sound.headTrackedSpatialAudio.localized(in: locale),
+                    isOn: Binding(
+                        get: { voiceStore.soundAudioSettings.headTrackedSpatialAudio },
+                        set: { voiceStore.setHeadTrackedSpatialAudio($0) }
+                    )
+                )
+                .accessibilityIdentifier(HeadTrackedSpatialAudioPolicy.toggleIdentifier)
+
+                HStack {
+                    Text(L10n.Shell.Sound.spatialRouteStatus.key)
+                    Spacer()
+                    Text(voiceStore.spatialAudioRouteChip.label)
+                        .linkpointFont(.caption)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(
+                            voiceStore.spatialAudioRouteChip == .spatializer51
+                                ? Color.green.opacity(0.18)
+                                : Color.secondary.opacity(0.18)
+                        )
+                        .foregroundStyle(
+                            voiceStore.spatialAudioRouteChip == .spatializer51
+                                ? Color.green
+                                : Color.secondary
+                        )
+                        .clipShape(Capsule())
+                        .accessibilityIdentifier("sound_settings_spatial_route_chip")
+                }
+
+                Text(voiceStore.spatialAudioSummary.englishDefault)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("sound_settings_spatial_route_summary")
+            }
+
             // Voice processing settings (persisted per account + mid-session track swap)
             VoiceProcessingSectionView(
                 footerText: L10n.Shell.Sound.voiceProcessingFooter.localized(in: locale)
@@ -185,6 +265,12 @@ struct SoundSettingsView: View {
         .linkpointFormSurface()
         .linkpointFont(.body)
         .navigationTitle(MoreScreen.sound.label)
+        .onChange(of: voiceStore.latestSpatialAudioAnnouncement) { _, announcement in
+            guard let announcement else { return }
+            #if canImport(UIKit)
+                UIAccessibility.post(notification: .announcement, argument: announcement.text)
+            #endif
+        }
         .sheet(isPresented: $showingVoiceMixer) {
             VoiceMixerView()
                 .linkpointScreenSurface()
