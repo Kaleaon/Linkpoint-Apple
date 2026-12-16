@@ -164,7 +164,7 @@ struct LanguagePickerSheet: View {
             }
         }
         #if os(iOS)
-            .listStyle(.insetGrouped)
+        .listStyle(.insetGrouped)
         #endif
         .scrollContentBackground(.hidden)
     }
