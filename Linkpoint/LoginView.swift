@@ -80,6 +80,7 @@ struct LoginView: View {
     @State private var customGridUri = ""
     @State private var customGridError: String?
     @State private var customGridAllowInsecureHTTP = false
+    @State private var unresolvedSlurlNotice: UnresolvedSlurlNotice?
     @State private var pendingInsecureHTTPConfirmation: InsecureHTTPConfirmation?
     @State private var logoAnimationEnabled = true
     @State private var joinSheetOpen = false
@@ -103,6 +104,18 @@ struct LoginView: View {
     private struct InsecureHTTPConfirmation: Identifiable {
         let id = UUID()
         let host: String
+    }
+
+    private enum UnresolvedSlurlNotice: Equatable {
+        case unknown(host: String, destination: SlurlDestination)
+        case ambiguous(host: String, records: [CustomGridRecord], destination: SlurlDestination)
+
+        var destination: SlurlDestination {
+            switch self {
+            case .unknown(_, let destination), .ambiguous(_, _, let destination):
+                return destination
+            }
+        }
     }
 
     init() {
@@ -320,6 +333,10 @@ struct LoginView: View {
         customGridError = nil
         customGrids = CustomGridStore.load()
         selectGrid(linkpoint_base.Grid(key: record.key, label: record.label, loginUrl: record.loginUrl))
+        if let pendingNotice = unresolvedSlurlNotice {
+            applyResolvedDestination(pendingNotice.destination, fromExternalLink: true)
+            unresolvedSlurlNotice = nil
+        }
         customGridName = ""
         customGridUri = ""
         customGridAllowInsecureHTTP = false
@@ -351,14 +368,63 @@ struct LoginView: View {
     /// Applies an external SLurl destination received while
     /// disconnected (mirror cycle 74, Android
     /// LoginScreen.kt:92-100 `LaunchedEffect(pendingLoginDest)`):
-    /// the matched grid key switches the grid picker, the
-    /// destination becomes the custom start, and the pending
-    /// destination is consumed so it applies exactly once.
+    /// resolves the host through `GridRegistry` across built-in
+    /// and saved custom grids, switches the grid picker and start
+    /// location on a unique match, or surfaces an inline recovery
+    /// notice on unknown/ambiguous hosts without overwriting the
+    /// active start location.
     private func applyPendingLoginDestination(_ dest: SlurlDestination) {
         customStartMode = true
         customStartInput = SlurlGridResolver.editableInput(for: dest)
-        applyResolvedCustomStartDestination(dest, persistStart: true)
+        applySlurlDestination(dest, fromExternalLink: true)
         lifecycleStore.consumePendingLoginDestination()
+    }
+
+    private func applySlurlDestination(_ dest: SlurlDestination, fromExternalLink: Bool) {
+        let trimmedHost = dest.gridHost?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !trimmedHost.isEmpty else {
+            unresolvedSlurlNotice = nil
+            applyResolvedDestination(dest, fromExternalLink: fromExternalLink)
+            return
+        }
+
+        switch GridRegistry.resolveHost(trimmedHost) {
+        case .builtIn(let key):
+            unresolvedSlurlNotice = nil
+            selectGrid(SessionBridge.grid(forKey: key))
+            applyResolvedDestination(dest, fromExternalLink: fromExternalLink)
+        case .custom(let record):
+            unresolvedSlurlNotice = nil
+            customGrids = CustomGridStore.load()
+            selectGrid(linkpoint_base.Grid(key: record.key, label: record.label, loginUrl: record.loginUrl))
+            applyResolvedDestination(dest, fromExternalLink: fromExternalLink)
+        case .ambiguous(let records):
+            selectedDest = dest
+            unresolvedSlurlNotice = .ambiguous(host: trimmedHost, records: records, destination: dest)
+        case .unknown(let host):
+            selectedDest = dest
+            unresolvedSlurlNotice = .unknown(host: host, destination: dest)
+        }
+    }
+
+    private func applyResolvedDestination(_ dest: SlurlDestination, fromExternalLink: Bool) {
+        selectedDest = dest
+        start = dest.toStartLocationUri()
+        if fromExternalLink {
+            UserDefaults.standard.set(start, forKey: SessionBridge.Prefs.startLocation)
+            customStartMode = true
+            customStartInput = SlurlGridResolver.editableInput(for: dest)
+        }
+    }
+
+    private func openAddCustomGridForm(forHost host: String) {
+        let trimmedHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        let derivedName = CustomGridStore.parsedHostAuthority(from: trimmedHost)?.host ?? trimmedHost
+        customGridName = derivedName
+        customGridUri = trimmedHost.contains("://") ? trimmedHost : "https://\(trimmedHost)/"
+        customGridError = nil
+        customGridAllowInsecureHTTP = false
+        addingCustomGrid = true
     }
 
     var body: some View {
@@ -409,10 +475,11 @@ struct LoginView: View {
                     crtEnabled: CrtEffectsPreference.shared.isEnabled
                 )
             }
-            // External SLurl while disconnected (mirror cycle 74):
-            // a pending login destination from the bridge applies
-            // here and is consumed — the grid + start switch to it.
-            .onChange(of: lifecycleStore.pendingLoginDestination) { _, dest in
+            // External SLurl while disconnected or after cross-grid
+            // logout handoff: a pending login destination from the
+            // lifecycle store applies immediately on appear and on
+            // subsequent changes, then is consumed.
+            .onChange(of: lifecycleStore.pendingLoginDestination, initial: true) { _, dest in
                 if let dest { applyPendingLoginDestination(dest) }
             }
             // TPV compliance (mirror cycle 110): switching grids
@@ -639,6 +706,10 @@ struct LoginView: View {
                 }
             }
 
+            if let notice = unresolvedSlurlNotice {
+                unresolvedSlurlNoticeView(for: notice)
+            }
+
             if addingCustomGrid {
                 VStack(alignment: .leading, spacing: 8) {
                     AccessibleLabeledField(
@@ -715,6 +786,82 @@ struct LoginView: View {
                 .padding(.top, 4)
             }
         }
+    }
+
+    @ViewBuilder
+    private func unresolvedSlurlNoticeView(for notice: UnresolvedSlurlNotice) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            switch notice {
+            case .unknown(let host, let destination):
+                let message = L10n.Shell.Login.unrecognizedGridHostMessage.formatted(
+                    in: locale,
+                    values: [
+                        "host": host,
+                        "destination": destination.toDisplayLabel(),
+                    ]
+                )
+                Text(message)
+                    .linkpointFont(13)
+                    .foregroundStyle(.primary)
+                    .linkpointPoliteStatus(message)
+                    .accessibilityIdentifier("login_unresolved_grid_notice")
+                HStack(spacing: 8) {
+                    Button(L10n.Shell.Login.addCustomGridAction.key) {
+                        openAddCustomGridForm(forHost: host)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .disabled(working)
+                    .accessibilityIdentifier("login_add_grid_for_slurl")
+                    Button(L10n.Common.dismiss.key, role: .cancel) {
+                        unresolvedSlurlNotice = nil
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .disabled(working)
+                    .accessibilityIdentifier("login_dismiss_unresolved_grid_notice")
+                }
+            case .ambiguous(let host, let records, let destination):
+                let message = L10n.Shell.Login.ambiguousGridHostMessage.formatted(
+                    in: locale,
+                    values: [
+                        "host": host,
+                        "destination": destination.toDisplayLabel(),
+                    ]
+                )
+                Text(message)
+                    .linkpointFont(13)
+                    .foregroundStyle(.primary)
+                    .linkpointPoliteStatus(message)
+                    .accessibilityIdentifier("login_ambiguous_grid_notice")
+                ForEach(records) { record in
+                    Button(record.label) {
+                        customGrids = CustomGridStore.load()
+                        selectGrid(linkpoint_base.Grid(
+                            key: record.key,
+                            label: record.label,
+                            loginUrl: record.loginUrl
+                        ))
+                        applyResolvedDestination(destination, fromExternalLink: true)
+                        unresolvedSlurlNotice = nil
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .disabled(working)
+                    .accessibilityIdentifier("login_pick_ambiguous_grid_\(record.key)")
+                }
+                Button(L10n.Common.dismiss.key, role: .cancel) {
+                    unresolvedSlurlNotice = nil
+                }
+                .buttonStyle(.bordered)
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                .disabled(working)
+                .accessibilityIdentifier("login_dismiss_unresolved_grid_notice")
+            }
+        }
+        .padding(12)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+        .padding(.top, 4)
     }
 
     @ViewBuilder
@@ -956,25 +1103,27 @@ struct LoginView: View {
                 Button(L10n.Shell.Login.lastLocation.key) {
                     customStartMode = false
                     selectedDest = nil
+                    unresolvedSlurlNotice = nil
                     start = "last"
                 }
                 Button(L10n.Shell.Login.home.key) {
                     customStartMode = false
                     selectedDest = nil
+                    unresolvedSlurlNotice = nil
                     start = "home"
                 }
                 // Custom region or SLurl (mirror cycle 74,
                 // Android LoginScreen.kt:299-315): opens
-                // custom mode; a parseable field becomes
-                // the start at once, and a matched grid
-                // key switches the grid picker.
+                // custom mode; a parseable field resolves its
+                // grid host via GridRegistry and becomes the
+                // start on a unique match.
                 Button(L10n.Shell.Login.customRegionOrSlurl.key) {
                     customStartMode = true
-                    let parsed = SlurlParser.parse(customStartInput)
-                    if let parsed {
-                        applyResolvedCustomStartDestination(parsed, persistStart: false)
+                    if let parsed = SlurlParser.parse(customStartInput) {
+                        applySlurlDestination(parsed, fromExternalLink: false)
                     } else {
                         selectedDest = nil
+                        unresolvedSlurlNotice = nil
                     }
                 }
             } label: {
@@ -1013,11 +1162,11 @@ struct LoginView: View {
                         .frame(minHeight: 44)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                         .onChange(of: customStartInput) { _, raw in
-                            let parsed = SlurlParser.parse(raw)
-                            if let parsed {
-                                applyResolvedCustomStartDestination(parsed, persistStart: false)
+                            if let parsed = SlurlParser.parse(raw) {
+                                applySlurlDestination(parsed, fromExternalLink: false)
                             } else {
                                 selectedDest = nil
+                                unresolvedSlurlNotice = nil
                             }
                         }
                 }
@@ -1025,7 +1174,7 @@ struct LoginView: View {
                     Text(LocalizedStringKey("shell.login.custom_start_hint"))
                         .linkpointFont(13)
                         .foregroundStyle(.secondary)
-                } else if let mismatch = customStartGridMismatch {
+                } else if unresolvedSlurlNotice == nil, let mismatch = customStartGridMismatch {
                     switch mismatch {
                     case .unrecognizedHost(let host):
                         let warningText = L10n.Shell.Login.unrecognizedGridHostWarning.formatted(
@@ -1075,7 +1224,7 @@ struct LoginView: View {
                     Text(L10n.Shell.Login.destinationValue.formatted(in: locale, values: ["destination": dest.toDisplayLabel()]))
                         .linkpointFont(13)
                         .foregroundStyle(.secondary)
-                } else {
+                } else if unresolvedSlurlNotice == nil {
                     Text(L10n.Shell.Login.enterAValidRegionName.key)
                         .linkpointFont(13)
                         .foregroundStyle(.red)

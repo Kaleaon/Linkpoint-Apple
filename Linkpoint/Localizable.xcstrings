@@ -73665,6 +73665,216 @@
         }
       }
     },
+    "shell.app_shell.cross_grid_teleport_blocked": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يمكن الانتقال الفوري إلى {host} أثناء الاتصال بـ {grid}. سجّل الخروج وبدّل الشبكة أولاً."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teleport zu {host} ist nicht möglich, während du mit {grid} verbunden bist. Melde dich zuerst ab und wechsle das Grid."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot teleport to {host} while connected to {grid}. Log out and switch grids first."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede teletransportar a {host} mientras estés conectado a {grid}. Cierra sesión y cambia de grid primero."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de se téléporter vers {host} tant que vous êtes connecté à {grid}. Déconnectez-vous et changez de grille d'abord."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile teletrasportarsi a {host} mentre sei connesso a {grid}. Disconnettiti e cambia grid prima."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{grid}に接続中は{host}へテレポートできません。先にログアウトしてグリッドを切り替えてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{grid}에 연결된 상태에서는 {host}(으)로 텔레포트할 수 없습니다. 먼저 로그아웃하고 그리드를 전환하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não é possível teletransportar para {host} enquanto estiver conectado a {grid}. Saia e troque de grid primeiro."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Невозможно телепортироваться в {host}, пока вы подключены к {grid}. Сначала выйдите и переключите грид."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接到 {grid} 时无法传送到 {host}。请先注销并切换网格。"
+          }
+        }
+      }
+    },
+    "shell.app_shell.cross_grid_teleport_message": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تقع هذه الوجهة على شبكة مختلفة عن جلستك الحالية ({currentGrid}). هل تريد تبديل الشبكة وتسجيل الخروج لفتح شاشة تسجيل الدخول بهذه الوجهة؟"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Ziel befindet sich in einem anderen Grid als deine aktuelle Sitzung ({currentGrid}). Grid wechseln und abmelden, um den Anmeldebildschirm mit diesem Ziel zu öffnen?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This destination is on a different grid from your current session ({currentGrid}). Switch grids and log out to open the login screen with this destination?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este destino está en un grid diferente al de tu sesión actual ({currentGrid}). ¿Cambiar de grid y cerrar sesión para abrir la pantalla de inicio de sesión con este destino?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette destination se trouve sur une autre grille que votre session actuelle ({currentGrid}). Changer de grille et vous déconnecter pour ouvrir l'écran de connexion avec cette destination ?"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questa destinazione si trova su un grid diverso dalla tua sessione attuale ({currentGrid}). Cambiare grid e disconnettersi per aprire la schermata di accesso con questa destinazione?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この目的地は現在のセッション（{currentGrid}）とは異なるグリッドにあります。グリッドを切り替えてログアウトし、この目的地を設定したログイン画面を開きますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 목적지는 현재 세션({currentGrid})과 다른 그리드에 있습니다. 그리드를 전환하고 로그아웃하여 이 목적지가 설정된 로그인 화면을 열까요?"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este destino está em um grid diferente da sua sessão atual ({currentGrid}). Trocar de grid e sair para abrir a tela de login com este destino?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это место назначения находится в другом гриде, отличном от вашей текущей сессии ({currentGrid}). Переключить грид и выйти, чтобы открыть экран входа с этим местом назначения?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此目的地位于与您当前会话（{currentGrid}）不同的网格上。是否切换网格并注销，以打开预设此目的地的登录界面？"
+          }
+        }
+      }
+    },
+    "shell.app_shell.cross_grid_teleport_title": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "وجهة على شبكة أخرى"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ziel in einem anderen Grid"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destination on Another Grid"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destino en otro grid"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destination sur une autre grille"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destinazione su un altro grid"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別のグリッドの目的地"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 그리드의 목적지"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destino em outro grid"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Назначение в другом гриде"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他网格的目的地"
+          }
+        }
+      }
+    },
     "shell.app_shell.diagnostics": {
       "localizations": {
         "ar": {
@@ -76951,6 +77161,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "阴影 detail"
+          }
+        }
+      }
+    },
+    "shell.app_shell.switch_grid_and_log_out_action": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تبديل الشبكة وتسجيل الخروج"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid wechseln und abmelden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch Grid and Log Out"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiar de grid y cerrar sesión"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changer de grille et se déconnecter"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambia grid e disconnettiti"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グリッドを切り替えてログアウト"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그리드 전환 및 로그아웃"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trocar de grid e sair"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переключить грид и выйти"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换网格并注销"
           }
         }
       }
@@ -150864,6 +151144,146 @@
         }
       }
     },
+    "shell.login.add_custom_grid_action": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إضافة شبكة مخصصة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Benutzerdefiniertes Grid hinzufügen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Custom Grid"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir grid personalizado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter une grille personnalisée"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungi grid personalizzato"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カスタムグリッドを追加"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사용자 지정 그리드 추가"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar grid personalizado"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить пользовательский грид"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加自定义网格"
+          }
+        }
+      }
+    },
+    "shell.login.ambiguous_grid_host_message": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تتطابق عدة شبكات محفوظة مع \"{host}\". اختر شبكة لاستخدامها مع {destination}."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mehrere gespeicherte Grids passen zu „{host}“. Wähle ein Grid für {destination}."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Multiple saved grids match \"{host}\". Choose a grid to use for {destination}."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Varios grids guardados coinciden con «{host}». Elige un grid para usar en {destination}."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plusieurs grilles enregistrées correspondent à « {host} ». Choisissez une grille pour {destination}."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Più grid salvati corrispondono a \"{host}\". Scegli un grid da usare per {destination}."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複数の保存済みグリッドが「{host}」に一致します。{destination}に使用するグリッドを選択してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장된 여러 그리드가 \"{host}\"와 일치합니다. {destination}에 사용할 그리드를 선택하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vários grids salvos correspondem a \"{host}\". Escolha um grid para usar em {destination}."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Несколько сохранённых гридов соответствуют «{host}». Выберите грид для {destination}."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "多个已保存的网格与“{host}”匹配。请选择用于 {destination} 的网格。"
+          }
+        }
+      }
+    },
     "shell.login.appearance": {
       "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
       "localizations": {
@@ -153984,6 +154404,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "登录前，请阅读 %1$@ 在其网站上发布的服务条款。"
+          }
+        }
+      }
+    },
+    "shell.login.unrecognized_grid_host_message": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مضيف الشبكة \"{host}\" غير موجود في شبكاتك المحفوظة. أضفه قبل تسجيل الدخول إلى {destination}."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Grid-Host „{host}“ ist nicht in deinen gespeicherten Grids. Füge ihn hinzu, bevor du dich bei {destination} anmeldest."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid host \"{host}\" is not in your saved grids. Add it before logging into {destination}."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El host de grid «{host}» no está en tus grids guardados. Añádelo antes de iniciar sesión en {destination}."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'hôte de grille « {host} » ne figure pas dans vos grilles enregistrées. Ajoutez-le avant de vous connecter à {destination}."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'host del grid \"{host}\" non è nei tuoi grid salvati. Aggiungilo prima di accedere a {destination}."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グリッドホスト「{host}」は保存済みグリッドにありません。{destination}にログインする前に追加してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그리드 호스트 \"{host}\"이(가) 저장된 그리드에 없습니다. {destination}에 로그인하기 전에 추가하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O host do grid \"{host}\" não está nos seus grids salvos. Adicione-o antes de fazer login em {destination}."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хост грида «{host}» отсутствует в ваших сохранённых гридах. Добавьте его перед входом в {destination}."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网格主机“{host}”不在您已保存的网格中。登录到 {destination} 前请先添加。"
           }
         }
       }
