@@ -711,24 +711,12 @@ jobs:
             exit 1
           fi
 
-  # NON-BLOCKING until stock Kotlin/Native ships a
-  # visionOS/xros target: the staged xrosArm64() /
-  # xrosSimulatorArm64() patch
-  # (docs/linkpoint-base-visionos-targets.patch) cannot
-  # resolve on stock Kotlin (target list covers macOS,
-  # iOS, tvOS, watchOS only; verified 2026-12-15,
-  # session 1331), so this job fails at the XCFramework
-  # step for a toolchain gap, not a code defect. The
-  # job stays for signal; remove continue-on-error and
-  # restore the ci-gate requirement when JetBrains
-  # ships the target and linkpoint-base declares it.
   visionos:
     name: Build native visionOS Simulator (arm64)
     needs: detect-changes
     if: needs.detect-changes.outputs.should_build == 'true'
     runs-on: macos-15
     timeout-minutes: 60
-    continue-on-error: true
     permissions:
       contents: read
     steps:
@@ -831,10 +819,6 @@ jobs:
             exit 1
           fi
 
-      - name: Report non-blocking visionOS status
-        if: failure()
-        run: echo "::warning::visionOS build failed; non-blocking until stock Kotlin/Native ships an xros target (see the visionos job comment)."
-
   ci-gate:
     name: CI gate
     runs-on: ubuntu-latest
@@ -875,9 +859,9 @@ jobs:
 
           if [ "${PACKAGE_RESULT}" = "success" ] \
             && [ "${DEVICE_RELEASE_RESULT}" = "success" ] \
-            && [ "${MACOS_RESULT}" = "success" ]; then
-            echo "package, device-release, and macos jobs succeeded."
-            echo "visionos is non-blocking (no stock Kotlin xros target); result: ${VISIONOS_RESULT}."
+            && [ "${MACOS_RESULT}" = "success" ] \
+            && [ "${VISIONOS_RESULT}" = "success" ]; then
+            echo "package, device-release, macos, and visionos jobs all succeeded."
             exit 0
           fi
 
@@ -891,6 +875,6 @@ jobs:
             echo "::error::macos job did not succeed (${MACOS_RESULT})."
           fi
           if [ "${VISIONOS_RESULT}" != "success" ]; then
-            echo "::warning::visionos job did not succeed (${VISIONOS_RESULT}); non-blocking, no stock Kotlin xros target."
+            echo "::error::visionos job did not succeed (${VISIONOS_RESULT})."
           fi
           exit 1

@@ -5,7 +5,8 @@
 
 #import "FilamentMetalBridge.h"
 
-#if defined(TARGET_OS_IOS) && TARGET_OS_IOS && (!defined(TARGET_OS_VISION) || !TARGET_OS_VISION)
+#if (defined(TARGET_OS_IOS) && TARGET_OS_IOS && (!defined(TARGET_OS_VISION) || !TARGET_OS_VISION)) \
+    || (defined(TARGET_OS_OSX) && TARGET_OS_OSX)
 
 #include <algorithm>
 #include <cmath>

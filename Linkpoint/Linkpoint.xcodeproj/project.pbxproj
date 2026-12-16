@@ -768,8 +768,8 @@
 		A1B2C3D4E5F60523 /* FilamentWorldPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60522 /* FilamentWorldPipeline.swift */; };
 		A1B2C3D4E5F60525 /* IosTextureFetchSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60524 /* IosTextureFetchSource.swift */; };
 		A1B2C3D4E5F60547 /* FilamentMetalHostIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60546 /* FilamentMetalHostIntegrationTests.swift */; };
-		F18100000000000000000002 /* Filament.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = F18100000000000000000001 /* Filament.xcframework */; platformFilters = (ios, ); };
-		F18100000000000000000005 /* FilamentMetalBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000004 /* FilamentMetalBridge.mm */; platformFilters = (ios, ); };
+		F18100000000000000000002 /* Filament.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = F18100000000000000000001 /* Filament.xcframework */; platformFilters = (ios, macos, ); };
+		F18100000000000000000005 /* FilamentMetalBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000004 /* FilamentMetalBridge.mm */; platformFilters = (ios, macos, ); };
 		F18100000000000000000008 /* FilamentMaterialCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000007 /* FilamentMaterialCatalog.swift */; };
 		F1810000000000000000000A /* FilamentWorldRenderEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000009 /* FilamentWorldRenderEngine.swift */; };
 		F1810000000000000000000C /* FilamentBridgeAndPipelineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1810000000000000000000B /* FilamentBridgeAndPipelineTests.swift */; };
@@ -3342,6 +3342,10 @@
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/Filament.xcframework/ios-arm64-simulator/Headers",
 				);
+				"HEADER_SEARCH_PATHS[sdk=macosx*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/Filament.xcframework/macos-arm64/Headers",
+				);
 				BUG_REPORT_ENDPOINT = "";
 				BUG_REPORT_KEY = "";
 				INFOPLIST_FILE = Info.plist;
@@ -3362,6 +3366,10 @@
 				"LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/Filament.xcframework/ios-arm64-simulator",
+				);
+				"LIBRARY_SEARCH_PATHS[sdk=macosx*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/Filament.xcframework/macos-arm64",
 				);
 				LOCALIZATION_PREFS = "";
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
@@ -3443,6 +3451,10 @@
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/Filament.xcframework/ios-arm64-simulator/Headers",
 				);
+				"HEADER_SEARCH_PATHS[sdk=macosx*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/Filament.xcframework/macos-arm64/Headers",
+				);
 				BUG_REPORT_ENDPOINT = "";
 				BUG_REPORT_KEY = "";
 				INFOPLIST_FILE = Info.plist;
@@ -3463,6 +3475,10 @@
 				"LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/Filament.xcframework/ios-arm64-simulator",
+				);
+				"LIBRARY_SEARCH_PATHS[sdk=macosx*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/Filament.xcframework/macos-arm64",
 				);
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
