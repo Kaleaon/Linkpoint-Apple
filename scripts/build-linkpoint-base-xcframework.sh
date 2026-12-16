@@ -222,6 +222,23 @@ if [ -f "$BRACE_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Session 1370: ViewerSession.copyTaskInventoryToFolder starts with the
+# Objective-C "copy" method family, so the Kotlin/Native exporter does
+# not surface it to Swift under that name (Appetize 49754113901 iphoneos:
+# "value of type 'ViewerSession' has no member
+# 'copyTaskInventoryToFolder'", while sibling verbs compile). Apply the
+# staged wrapper patch (moveTaskInventoryToFolder, the MoveTaskInventory
+# protocol name) when its marker is absent; if upstream lands the
+# wrapper itself the guard skips the patch.
+COPYTASK_PATCH="$REPO_ROOT/docs/linkpoint-base-copytask-wrapper.patch"
+if [ -f "$COPYTASK_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun moveTaskInventoryToFolder" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged copyTask wrapper patch to $BASE"
+    git -C "$BASE" apply --check "$COPYTASK_PATCH"
+    git -C "$BASE" apply "$COPYTASK_PATCH"
+  fi
+fi
+
 # Apply staged wearable verbs & inventory mutations patch if upstream
 # linkpoint-base has not landed it yet (idempotent).
 WEARABLES_PATCH="$REPO_ROOT/docs/linkpoint-base-wearables-and-verbs.patch"
@@ -402,3 +419,4 @@ else
 fi
 echo "Installed XCFramework: $OUT"
 ls "$OUT"
+

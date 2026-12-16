@@ -1,0 +1,21 @@
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+--- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+@@ -4692,6 +4692,17 @@ class ViewerSession(
+         c.send(Messages.moveTaskInventory(agentId, sessionId, localId, folderId, itemId))
+         return true
+     }
++
++    /**
++     * [copyTaskInventoryToFolder] under the protocol message's name
++     * (`MoveTaskInventory`, Low 288). The `copy` prefix puts the
++     * original in the Objective-C copy method family, so the
++     * Kotlin/Native exporter does not surface it to Swift under that
++     * name; Apple shells call this wrapper instead. Behaviour is
++     * identical — copy, or move if the item is no-copy.
++     */
++    fun moveTaskInventoryToFolder(localId: Long, itemId: Uuid, folderId: Uuid): Boolean =
++        copyTaskInventoryToFolder(localId, itemId, folderId)
+ 
+     /**
+      * Delete an in-world object by [localId] (`ObjectDelete`, Low 89).

@@ -1642,7 +1642,7 @@ final class SessionBridge {
             else {
                 return false
             }
-            return session.copyTaskInventoryToFolder(localId: localId, itemId: itemUuid, folderId: folderUuid)
+            return session.moveTaskInventoryToFolder(localId: localId, itemId: itemUuid, folderId: folderUuid)
         }
         commerceInventoryStore.onDeleteObject = { [weak self] localId, force in
             guard let session = self?.session else { return false }
@@ -6141,7 +6141,7 @@ final class SessionBridge {
             ]),
             taskInventory: hasAnySelector([
                 "requestTaskInventoryLocalId:",
-                "copyTaskInventoryToFolderLocalId:itemId:folderId:",
+                "moveTaskInventoryToFolderLocalId:itemId:folderId:",
                 "taskInventoryForTaskId:",
                 "taskInventories",
             ]),
@@ -7452,3 +7452,4 @@ private final class SessionOutfitRlvaGateAdapter: NSObject, ViewerSessionOutfitR
         gateBox.canModifyOutfit()
     }
 }
+
