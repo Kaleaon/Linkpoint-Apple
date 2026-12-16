@@ -1,11 +1,11 @@
 import Foundation
+import Security
 #if canImport(LocalAuthentication)
     import LocalAuthentication
 #endif
 #if canImport(OSLog)
     import OSLog
 #endif
-import Security
 
 /// Low-level Keychain operations backing `KeychainStore`.
 /// Production code uses `SystemKeychainBackend`; tests inject an
