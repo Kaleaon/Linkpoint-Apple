@@ -1,8 +1,8 @@
 diff --git a/build.gradle.kts b/build.gradle.kts
-index b9f41b5..4f3a9d2 100644
+index c7fc1af..a990f0a 100644
 --- a/build.gradle.kts
 +++ b/build.gradle.kts
-@@ -18,6 +18,8 @@ kotlin {
+@@ -33,6 +33,8 @@ kotlin {
      iosSimulatorArm64()
      macosArm64()
      macosX64()
@@ -11,23 +11,20 @@ index b9f41b5..4f3a9d2 100644
  
      // Desktop native — Kotlin/Native shared libraries with a C ABI.
      // Consumed by linkpoint-pc (Windows) and linkpoint-linux.
-@@ -31,7 +33,14 @@ kotlin {
-     // 'linkReleaseFrameworkIosSimulatorArm64' not found". baseName pins
-     // the module name the Swift shells import: `import linkpoint_base`.
-     // Static, so the unsigned simulator build needs no embed/sign step.
--    listOf(iosArm64(), iosSimulatorArm64(), macosArm64(), macosX64()).forEach {
-+    listOf(
-+        iosArm64(),
-+        iosSimulatorArm64(),
-+        macosArm64(),
-+        macosX64(),
-+        xrosArm64(),
-+        xrosSimulatorArm64(),
-+    ).forEach {
-         it.binaries.framework {
-             baseName = "linkpoint_base"
+@@ -94,6 +96,12 @@ kotlin {
              isStatic = true
-@@ -122,6 +131,12 @@ kotlin {
+         }
+     }
++    listOf(xrosArm64(), xrosSimulatorArm64()).forEach {
++        it.binaries.framework {
++            baseName = "linkpoint_base"
++            isStatic = true
++        }
++    }
+ 
+     sourceSets {
+         // Kotlin 2.4 KGP: the bare `commonMain` / `nativeMain` properties on
+@@ -182,6 +190,12 @@ kotlin {
          val macosX64Main by getting {
              dependsOn(appleMain)
          }

@@ -1,27 +1,8 @@
-From f9c75147ab19bc2b998493dfeec65ff2f1bfc29a Mon Sep 17 00:00:00 2001
-From: "google-labs-stitch[bot]"
- <315546542+google-labs-stitch[bot]@users.noreply.github.com>
-Date: Mon, 14 Dec 2026 15:32:37 +0000
-Subject: [PATCH] Add ChatSessionRequest group voice, ChatterBoxInvitation
- voice invites, and ICE-restart reoffer
-
----
- .../app/linkpoint/core/ViewerSession.kt       |  26 +++-
- .../app/linkpoint/core/groups/GroupStore.kt   |  49 ++++++
- .../linkpoint/core/voice/VoiceController.kt   |  57 +++++++
- .../app/linkpoint/core/voice/VoiceEngine.kt   |   8 +
- .../app/linkpoint/core/voice/VoiceSession.kt  |  71 ++++++++-
- .../linkpoint/core/voice/VoiceSignaling.kt    |  90 +++++++++++
- .../app/linkpoint/core/voice/VoiceTypes.kt    |  28 ++++
- .../linkpoint/core/voice/VoiceParityTest.kt   | 147 ++++++++++++++++++
- 8 files changed, 472 insertions(+), 4 deletions(-)
- create mode 100644 src/jvmTest/kotlin/app/linkpoint/core/voice/VoiceParityTest.kt
-
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
-index 7d10f33..80371e8 100644
+index 5b0ae74..0fb3f52 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
-@@ -1212,8 +1212,30 @@ class ViewerSession(
+@@ -1516,8 +1516,30 @@ class ViewerSession(
                  }
              }
              "ChatterBoxInvitation" -> {
@@ -115,7 +96,7 @@ index 9a8c2a3..baff420 100644
  object GroupCapsProtocol {
      /**
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceController.kt b/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceController.kt
-index 24c5eb2..9b52628 100644
+index 65742a5..20f563e 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceController.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceController.kt
 @@ -84,6 +84,13 @@ class VoiceController(
@@ -132,7 +113,7 @@ index 24c5eb2..9b52628 100644
      @Volatile
      private var session: VoiceChannelSession? = null
      private var mirrorJobs = mutableListOf<Job>()
-@@ -150,6 +157,55 @@ class VoiceController(
+@@ -161,6 +168,55 @@ class VoiceController(
      suspend fun joinMultiagent(channel: String, credentials: String) =
          join(VoiceChannelSpec.Multiagent(channel, credentials), primary = true)
  
@@ -188,7 +169,7 @@ index 24c5eb2..9b52628 100644
      suspend fun join(spec: VoiceChannelSpec, primary: Boolean = true) {
          val eng = engine ?: throw VoiceException("No voice engine installed")
          leave()
-@@ -168,6 +224,7 @@ class VoiceController(
+@@ -179,6 +235,7 @@ class VoiceController(
          mirrorJobs += scope.launch { s.failure.collect { _failure.value = it } }
          mirrorJobs += scope.launch { s.participants.collect { _participants.value = it } }
          mirrorJobs += scope.launch { s.parcelVoice.collect { if (it != null) _parcelVoice.value = it } }
@@ -663,6 +644,3 @@ index 0000000..153b24f
 +        assertTrue(mutes.isMuted(invite.callerId, invite.callerName, MuteFlags.VOICE_CHAT))
 +    }
 +}
--- 
-2.56.1
-

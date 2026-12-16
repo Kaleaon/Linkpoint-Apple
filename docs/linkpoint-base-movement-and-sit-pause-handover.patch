@@ -1,8 +1,8 @@
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
-index 86e1295..83ebe82 100644
+index 53196b1..ce97c8c 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
-@@ -663,6 +663,16 @@ class ViewerSession(
+@@ -684,6 +684,16 @@ class ViewerSession(
  
      private val inFlightOnDemandTextures = SynchronizedMap<Uuid, Job>()
  
@@ -19,23 +19,24 @@ index 86e1295..83ebe82 100644
      /** The macro engine's view of this session's action surface (D59.8). */
      private val macroActions = object : MacroActions {
          override suspend fun say(text: String, chatType: Int) = sendChat(text, chatType)
-@@ -795,6 +805,7 @@ class ViewerSession(
+@@ -826,7 +836,7 @@ class ViewerSession(
          for ((txId, deferred) in createItemWaiters.entriesSnapshot()) {
              createItemWaiters.remove(txId)?.cancel()
          }
+-        _wornWearables.value = emptyMap(); wearableSerial = 1L; wearablesSyncedFromServer = false
 +        _ownAvatarSitStatus.value = OwnAvatarSitStatus(); lastSignaledOwnAnimations = emptySet(); rebindProbeBreakSignal = null
          _orphanedItems.value = emptyList(); _orphanedFolders.value = emptyList()
          _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback()
          try {
-@@ -1067,6 +1078,7 @@ class ViewerSession(
-         // simulator begins streaming terrain and objects as soon as it accepts us, and those must not be wiped.
+@@ -1112,6 +1122,7 @@ class ViewerSession(
          previousJobs.forEach { it.cancel() }
+         cancelComplexityWorker()
          scene.clear(); particleScene.clear(); grassScene.clear(); heightmap.clear(); _nearby.value = emptyList()
 +        _ownAvatarSitStatus.value = OwnAvatarSitStatus(); lastSignaledOwnAnimations = emptySet()
          _parcel.value = null; _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
  
          if (initialPosition != null) {
-@@ -3021,11 +3033,13 @@ class ViewerSession(
+@@ -3307,11 +3318,13 @@ class ViewerSession(
          val signaled = m.animations.mapIndexed { i, ref ->
              AoSignaled(ref.animId, ref.sequenceId, m.sourceObjects.getOrNull(i))
          }
@@ -49,7 +50,7 @@ index 86e1295..83ebe82 100644
      }
  
      /**
-@@ -6017,6 +6031,8 @@ class ViewerSession(
+@@ -6404,6 +6417,8 @@ class ViewerSession(
          objectPayPrices.clear(); payPriceWaits.valuesSnapshot().forEach { it.cancel() }; payPriceWaits.clear()
          recordingConsentFlag = true; lastMotionTickMs = 0L
          inFlightOnDemandTextures.valuesSnapshot().forEach { it.cancel() }; inFlightOnDemandTextures.clear()
@@ -58,7 +59,7 @@ index 86e1295..83ebe82 100644
          voice.onDisconnected()
          gameControl.clear(); _gameControlEnabled.value = false; _gameControlActions.value = GameControlActions()
          renderInfoLoop?.stop(); renderInfoLoop = null
-@@ -6038,26 +6054,35 @@ class ViewerSession(
+@@ -6428,26 +6443,35 @@ class ViewerSession(
      @Volatile private var controlFlags = 0L
      /** The keyboard's share of [controlFlags] (setMovement); the controller's share is [controllerControlFlags]. */
      @Volatile private var keyboardControlFlags = 0L
@@ -100,7 +101,7 @@ index 86e1295..83ebe82 100644
          controlFlags = f
      }
  
-@@ -6108,7 +6133,7 @@ class ViewerSession(
+@@ -6498,7 +6522,7 @@ class ViewerSession(
          if (fly) f = f or AgentControl.FLY
          if (mouselook) f = f or AgentControl.MOUSELOOK
          keyboardControlFlags = f
@@ -109,7 +110,7 @@ index 86e1295..83ebe82 100644
          gameControl.feedKeyboard(f, keyboardRunning)
          recomputeControlFlags()
          bodyYaw = yaw
-@@ -7106,6 +7131,113 @@ class ViewerSession(
+@@ -7539,6 +7563,113 @@ class ViewerSession(
          circuit?.send(Messages.agentRequestSit(agentId, sessionId, targetId, o.getOrElse(0) { 0f }, o.getOrElse(1) { 0f }, o.getOrElse(2) { 0f }))
      }
  
@@ -152,13 +153,13 @@ index 86e1295..83ebe82 100644
 +    /** Mark the session as RECONNECTING during a silent handover probe retry. */
 +    fun enterReconnectingState() {
 +        if (_state.value == ConnectionState.CONNECTED) {
-+            _state.value = ConnectionState.RECONNECTING
++            _state.value = ConnectionState.RECOVERING
 +        }
 +    }
 +
 +    /** Restore CONNECTED after a handover probe succeeds while RECONNECTING. */
 +    fun restoreConnectedState() {
-+        if (_state.value == ConnectionState.RECONNECTING) {
++        if (_state.value == ConnectionState.RECOVERING) {
 +            _state.value = ConnectionState.CONNECTED
 +        }
 +    }
@@ -176,7 +177,7 @@ index 86e1295..83ebe82 100644
 +     */
 +    suspend fun rebindTransport(probeTimeoutMs: Long = 3_000L): Boolean {
 +        val st = _state.value
-+        if (st != ConnectionState.CONNECTED && st != ConnectionState.RECONNECTING) return false
++        if (st != ConnectionState.CONNECTED && st != ConnectionState.RECOVERING) return false
 +        val previous = circuit ?: return false
 +        val code = login?.circuitCode ?: return false
 +        val fresh = try {
@@ -223,7 +224,7 @@ index 86e1295..83ebe82 100644
      /**
       * Sends a GameControlData when one is due (U-55): only when connected,
       * only when the region gate ([gameControlEnabled]) is open — the gate
-@@ -7138,6 +7270,7 @@ class ViewerSession(
+@@ -7571,6 +7702,7 @@ class ViewerSession(
  
      /** The simulator tells us where our avatar is through ordinary object updates; follow it (not while seated on something). */
      private fun followOwnAvatar() {
@@ -231,7 +232,7 @@ index 86e1295..83ebe82 100644
          val me = scene.findByFullId(agentId)?.takeIf { it.parentId == 0L } ?: return
          val p = _region.value?.position
          val x = me.position.x; val y = me.position.y; val z = me.position.z
-@@ -7145,6 +7278,23 @@ class ViewerSession(
+@@ -7578,6 +7710,23 @@ class ViewerSession(
          _region.update { it?.copy(position = floatArrayOf(x, y, z)) }
      }
  
@@ -256,30 +257,28 @@ index 86e1295..83ebe82 100644
          while (currentCoroutineContext().isActive) {
              followOwnAvatar()
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
-index cb84b0e..b484321 100644
+index cec420f..a9ca361 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
-@@ -100,7 +100,14 @@ data class RegionInfo(
- /** Terrain texturing parameters from the region handshake. */
- class TerrainInfo(val detailTextureIds: List<Uuid>, val startHeights: FloatArray, val heightRanges: FloatArray)
+@@ -116,6 +116,13 @@ data class SessionRecoveryState(
+     val canRetry: Boolean = false,
+ )
  
--enum class ConnectionState { DISCONNECTED, CONNECTING, CONNECTED, LOGGING_OUT }
-+enum class ConnectionState { DISCONNECTED, CONNECTING, CONNECTED, RECONNECTING, LOGGING_OUT }
-+
 +/** Snapshot of the own avatar's simulator-confirmed sit/ground-sit state. */
 +data class OwnAvatarSitStatus(
 +    val isSeated: Boolean = false,
 +    val isGroundSitting: Boolean = false,
 +    val parented: Boolean = false,
 +)
- 
++
  sealed class ViewerNotice {
      data class Teleport(val text: String) : ViewerNotice()
+     data class Disconnected(val reason: String) : ViewerNotice()
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Circuit.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Circuit.kt
-index fb9322c..378b32c 100644
+index 47fd32f..b3bf7d1 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/net/Circuit.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/net/Circuit.kt
-@@ -77,6 +77,23 @@ class Circuit(
+@@ -78,6 +78,23 @@ class Circuit(
          transmit(bytes)
      }
  
@@ -304,7 +303,7 @@ index fb9322c..378b32c 100644
          // Send failure is ignored here; the resend logic covers reliable messages.
          socket.send(bytes)
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
-index 9926f41..629255b 100644
+index 81242a9..c4a29c2 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
 @@ -557,6 +557,14 @@ object Messages {
@@ -323,7 +322,7 @@ index 9926f41..629255b 100644
      fun chatFromViewer(agentId: Uuid, sessionId: Uuid, text: String, chatType: Int, channel: Int) =
          Outgoing(Msg.ChatFromViewer, agentData(agentId, sessionId).str2(text).u8(chatType).s32(channel).toByteArray(), true)
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
-index a4dbc11..af13ca0 100644
+index a177575..7c2157a 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
 @@ -81,6 +81,8 @@ object Msg {
@@ -337,7 +336,7 @@ index a4dbc11..af13ca0 100644
      /** Delete objects by local id (ObjectDelete, Low 89): AgentData (Force BOOL) + one ObjectData block per id. */
 diff --git a/src/jvmTest/kotlin/app/linkpoint/core/MovementAndSitPauseHandoverTest.kt b/src/jvmTest/kotlin/app/linkpoint/core/MovementAndSitPauseHandoverTest.kt
 new file mode 100644
-index 0000000..b1653f2
+index 0000000..19b6f84
 --- /dev/null
 +++ b/src/jvmTest/kotlin/app/linkpoint/core/MovementAndSitPauseHandoverTest.kt
 @@ -0,0 +1,277 @@
@@ -610,7 +609,7 @@ index 0000000..b1653f2
 +
 +            // Reconnecting / restored state transitions
 +            session.enterReconnectingState()
-+            assertEquals(ConnectionState.RECONNECTING, session.state.value)
++            assertEquals(ConnectionState.RECOVERING, session.state.value)
 +            session.restoreConnectedState()
 +            assertEquals(ConnectionState.CONNECTED, session.state.value)
 +        } finally {

@@ -1,8 +1,8 @@
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
-index fae0b7a..86e1295 100644
+index 0fb3f52..4d56108 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
-@@ -652,6 +652,17 @@ class ViewerSession(
+@@ -673,6 +673,17 @@ class ViewerSession(
      /** Dedicated mutex serializing all Current Outfit Folder link additions, removals, and full syncs. */
      private val cofMutex = Mutex()
  
@@ -20,17 +20,17 @@ index fae0b7a..86e1295 100644
      /** The macro engine's view of this session's action surface (D59.8). */
      private val macroActions = object : MacroActions {
          override suspend fun say(text: String, chatType: Int) = sendChat(text, chatType)
-@@ -777,6 +788,9 @@ class ViewerSession(
+@@ -808,6 +819,9 @@ class ViewerSession(
+         _avatarComplexity.value = emptyMap(); _controlAvatarComplexity.value = emptyMap(); _reportedComplexity.value = emptyMap(); _renderInfoRegion.value = null; avatarRenderTimes.clear()
          _groups.value = emptyList(); groupStore.clear(); muteStore.clear(); nameStore.clear(); directoryStore.clear(); conversationStore.clear(); chatHistoryStore.clear(); chatHistoryRefreshJobs.values.forEach { it.cancel() }; chatHistoryRefreshJobs.clear(); transactionHistory.clear(); profileStore.clear(); propertiesStore.clear(); derenderStore.clear(); _activeConversation.value = null; requestedNames.clear(); requestedProperties.clear(); xfer.clear(); _parcel.value = null; _offers.value = emptyList()
          capsSettled = CompletableDeferred(); offlineMessagesRequested = false; chatHistoryRequested = false; orphanRecoveryDone = false
-         _wornWearables.value = emptyMap(); wearableSerial = 1L; wearablesSyncedFromServer = false
 +        objectPayPrices.clear(); payPriceWaits.valuesSnapshot().forEach { it.cancel() }; payPriceWaits.clear()
 +        recordingConsentFlag = true; lastMotionTickMs = 0L
 +        inFlightOnDemandTextures.valuesSnapshot().forEach { it.cancel() }; inFlightOnDemandTextures.clear()
          _taskInventories.value = emptyMap(); _objectProperties.value = emptyMap()
          for ((txId, deferred) in createItemWaiters.entriesSnapshot()) {
              createItemWaiters.remove(txId)?.cancel()
-@@ -1393,6 +1407,11 @@ class ViewerSession(
+@@ -1678,6 +1692,11 @@ class ViewerSession(
              is Incoming.ScriptDialog -> onScriptDialog(m)
              is Incoming.ScriptQuestion -> onScriptQuestion(m)
              is Incoming.LoadUrl -> onLoadUrl(m)
@@ -42,7 +42,7 @@ index fae0b7a..86e1295 100644
              is Incoming.RegionHandshake -> {
                  circuit?.send(Messages.regionHandshakeReply(agentId, sessionId))
                  circuit?.send(Messages.agentThrottle(agentId, sessionId, login!!.circuitCode, throttleList()))
-@@ -5735,6 +5754,19 @@ class ViewerSession(
+@@ -6092,6 +6111,19 @@ class ViewerSession(
          _offers.update { list -> list.filterNot { it.id == offer.id } }
      }
  
@@ -62,7 +62,7 @@ index fae0b7a..86e1295 100644
      /**
       * Answer a group notice's inventory attachment (U-24): the same
       * reply shape as an inventory offer, under the notice's own
-@@ -5836,7 +5868,34 @@ class ViewerSession(
+@@ -6193,7 +6225,34 @@ class ViewerSession(
  
      fun refreshBalance() { requireConnected(); circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId)) }
  
@@ -98,7 +98,7 @@ index fae0b7a..86e1295 100644
  
      /**
       * Pay [amount] L$ to the resident [residentId] as a gift, with an
-@@ -5955,6 +6014,9 @@ class ViewerSession(
+@@ -6326,6 +6385,9 @@ class ViewerSession(
          centralBake.onDisconnected()
          ownAppearance.onDisconnected()
          _wornWearables.value = emptyMap(); wearableSerial = 1L; wearablesSyncedFromServer = false
@@ -108,7 +108,7 @@ index fae0b7a..86e1295 100644
          voice.onDisconnected()
          gameControl.clear(); _gameControlEnabled.value = false; _gameControlActions.value = GameControlActions()
          renderInfoLoop?.stop(); renderInfoLoop = null
-@@ -6008,19 +6070,223 @@ class ViewerSession(
+@@ -6382,19 +6444,223 @@ class ViewerSession(
       * produces meaningful ModeAxes for scripts.
       */
      fun setMovement(forward: Int, strafe: Int, up: Int = 0, yaw: Float = bodyYaw, fly: Boolean = false, fast: Boolean = true) {
@@ -334,10 +334,10 @@ index fae0b7a..86e1295 100644
       * Game controller input (U-55). [axes] are the six normalised canonical
       * axes in [-1, 1], SDL convention (stick up/left negative, triggers
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
-index e0ae6c3..cb84b0e 100644
+index 50ed9a7..cec420f 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
-@@ -531,3 +531,17 @@ data class TeleportSessionState(
+@@ -562,3 +562,17 @@ data class TeleportSessionState(
      val startedAt: Long = Clock.System.now().toEpochMilliseconds(),
      val completedAt: Long? = null,
  )
@@ -356,7 +356,7 @@ index e0ae6c3..cb84b0e 100644
 +    val recordingConsent: Boolean?,
 +)
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
-index 79f8d82..9926f41 100644
+index 55db9b6..81242a9 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
 @@ -109,6 +109,13 @@ sealed class Incoming {
