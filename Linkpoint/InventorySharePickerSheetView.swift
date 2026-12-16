@@ -17,6 +17,7 @@ struct InventorySharePickerSheetView: View {
     @Environment(CommerceInventoryStore.self) private var store
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     let recipientId: UUID
     let recipientName: String
@@ -86,7 +87,7 @@ struct InventorySharePickerSheetView: View {
                                     Image(systemName: "chevron.left")
                                         .frame(minWidth: 48, minHeight: 48)
                                 }
-                                .accessibilityLabel("Up one folder")
+                                .accessibilityLabel(L10n.Shell.Ui.upOneFolder.localized(in: locale))
                                 .accessibilityIdentifier("inventory_share_picker_up")
                             }
                             Text(snapshot.folderBreadcrumb(activeFolderId))
@@ -99,7 +100,7 @@ struct InventorySharePickerSheetView: View {
 
                 Section {
                     if visible.folders.isEmpty && visible.items.isEmpty {
-                        Text("Nothing to share here yet. Pull to refresh after inventory loads.")
+                        Text(L10n.Shell.Ui.nothingToShareHereYet.key)
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                             .frame(minHeight: 48)
@@ -114,11 +115,11 @@ struct InventorySharePickerSheetView: View {
                 }
             }
             .searchable(text: $query, prompt: "Search inventory")
-            .navigationTitle("Share with \(recipientName)")
+            .navigationTitle(L10n.Shell.Ui.shareWith.formatted(in: locale, ["v1": "\(recipientName)"]))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                    Button(L10n.Common.close.key) { dismiss() }
                         .frame(minHeight: 44)
                         .accessibilityIdentifier("inventory_share_picker_close")
                 }
@@ -129,7 +130,7 @@ struct InventorySharePickerSheetView: View {
                         Image(systemName: "arrow.clockwise")
                             .frame(minWidth: 44, minHeight: 44)
                     }
-                    .accessibilityLabel("Refresh folder")
+                    .accessibilityLabel(L10n.Shell.InventoryExt.refreshFolder.key)
                     .accessibilityIdentifier("inventory_share_picker_refresh")
                 }
             }
@@ -160,7 +161,7 @@ struct InventorySharePickerSheetView: View {
                     .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Open folder \(folder.name)")
+            .accessibilityLabel(L10n.Shell.Ui.openFolder.formatted(in: locale, ["v1": "\(folder.name)"]))
             Button {
                 pendingTarget = .folder(folder)
             } label: {
@@ -192,7 +193,7 @@ struct InventorySharePickerSheetView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 } else if evaluation.requiresNoCopyConfirm {
-                    Text("No-copy: sharing gives away your only copy.")
+                    Text(L10n.Shell.Ui.noCopySharingGivesAwayOnlyCopy.key)
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
@@ -202,7 +203,7 @@ struct InventorySharePickerSheetView: View {
         }
         .buttonStyle(.plain)
         .disabled(isSending)
-        .accessibilityLabel("Share \(item.name) with \(recipientName)")
+        .accessibilityLabel(L10n.Shell.Ui.shareItemWith.formatted(in: locale, ["v1": "\(item.name)", "v2": "\(recipientName)"]))
         .accessibilityIdentifier("inventory_share_picker_item_\(item.id.uuidString)")
     }
 
@@ -232,7 +233,7 @@ struct InventorySharePickerSheetView: View {
             title: Text(evaluation.requiresNoCopyConfirm
                 ? "Share no-copy item?" : "Share inventory?"),
             message: Text(message),
-            primaryButton: .default(Text("Share")) {
+            primaryButton: .default(Text(L10n.Shell.Common.share.key)) {
                 dispatch(target)
             },
             secondaryButton: .cancel()

@@ -115,7 +115,7 @@ struct BugReportsView: View {
                                     .frame(maxWidth: .infinity, minHeight: 44)
                             }
                             .buttonStyle(.borderedProminent)
-                            .accessibilityLabel("Send bug report \(report.title) to GitHub")
+                            .accessibilityLabel(L10n.Shell.Ui.sendBugReportToGithub2.formatted(in: locale, ["v1": "\(report.title)"]))
                             .accessibilityIdentifier("bug_card_send_github_\(report.id)")
                             HStack(spacing: 8) {
                                 Button {
@@ -125,7 +125,7 @@ struct BugReportsView: View {
                                         .frame(maxWidth: .infinity, minHeight: 44)
                                 }
                                 .buttonStyle(.bordered)
-                                .accessibilityLabel("Copy Markdown for \(report.title)")
+                                .accessibilityLabel(L10n.Shell.Ui.copyMarkdownFor.formatted(in: locale, ["v1": "\(report.title)"]))
                                 .accessibilityIdentifier("bug_card_copy_markdown_\(report.id)")
                                 Button {
                                     shareReport(report)
@@ -134,7 +134,7 @@ struct BugReportsView: View {
                                         .frame(maxWidth: .infinity, minHeight: 44)
                                 }
                                 .buttonStyle(.bordered)
-                                .accessibilityLabel("Share report \(report.title)")
+                                .accessibilityLabel(L10n.Shell.Ui.shareReport.formatted(in: locale, ["v1": "\(report.title)"]))
                                 .accessibilityIdentifier("bug_card_share_\(report.id)")
                             }
                             HStack(spacing: 8) {
@@ -160,7 +160,7 @@ struct BugReportsView: View {
                                         .frame(maxWidth: .infinity, minHeight: 44)
                                 }
                                 .buttonStyle(.bordered)
-                                .accessibilityLabel("Delete report \(report.title)")
+                                .accessibilityLabel(L10n.Shell.Ui.deleteReport.formatted(in: locale, ["v1": "\(report.title)"]))
                                 .accessibilityIdentifier("bug_card_delete_\(report.id)")
                             }
                         }
@@ -174,7 +174,7 @@ struct BugReportsView: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .disabled(lifecycleStore.diagnosticsPendingCount == 0 || !isCollectorConfigured)
-                .accessibilityLabel("Send queued reports to collector now")
+                .accessibilityLabel(L10n.Shell.Ui.sendQueuedReportsToCollectorNow.key)
                 .accessibilityIdentifier("bug_reports_send_now")
                 if !isCollectorConfigured {
                     Text(L10n.Shell.Crash.collectorNotConfiguredGuidance.key)
@@ -189,7 +189,7 @@ struct BugReportsView: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .disabled(lifecycleStore.diagnosticsPendingCount == 0)
-                .accessibilityLabel("Clear all queued bug reports")
+                .accessibilityLabel(L10n.Shell.Ui.clearAllQueuedBugReports.key)
                 .accessibilityIdentifier("bug_reports_clear_all")
             }
             Section(L10n.Shell.Diagnostics.reportAProblemManually.key) {
@@ -237,7 +237,7 @@ struct BugReportsView: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.borderedProminent)
-                .accessibilityLabel("Send bug report to GitHub")
+                .accessibilityLabel(L10n.Shell.Ui.sendBugReportToGithub.key)
                 .accessibilityIdentifier("manual_bug_send_github")
                 Button(L10n.Shell.Diagnostics.saveLocalSnapshot.key) {
                     guard !manualTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {

@@ -58,7 +58,7 @@ struct AppUpdateGateModifier: ViewModifier {
             // page — the App Store downloads and installs; there
             // is no in-app download or installer on iOS.
             .alert(
-                "Update available",
+                L10n.Shell.Ui.updateAvailable.key,
                 isPresented: Binding(
                     get: { availableRelease != nil },
                     set: { showing in
@@ -91,7 +91,7 @@ struct AppUpdateGateModifier: ViewModifier {
             // "Update failed" (Android `UpdateGate` Failed dialog):
             // plain-language message, Retry re-runs the check.
             .alert(
-                "Update failed",
+                L10n.Shell.Ui.updateFailed.key,
                 isPresented: Binding(
                     get: { failedMessage != nil },
                     set: { showing in
@@ -192,7 +192,7 @@ struct UpdateSettingsView: View {
                 content
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("Close") { dismiss() }
+                            Button(L10n.Common.close.key) { dismiss() }
                         }
                     }
             }
@@ -234,7 +234,7 @@ struct UpdateSettingsView: View {
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    .accessibilityHint("Opens the App Store page to install the update")
+                    .accessibilityHint(L10n.Shell.Ui.opensTheAppStorePageTo.key)
                     .accessibilityIdentifier("update_now_button")
                     Button(L10n.Shell.Updates.skipThisVersion.key) {
                         controller.skip(release: release)
@@ -242,7 +242,7 @@ struct UpdateSettingsView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.large)
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    .accessibilityHint("Hides prompts for this release")
+                    .accessibilityHint(L10n.Shell.Ui.hidesPromptsForThisRelease.key)
                     .accessibilityIdentifier("update_skip_button")
                 case .failed(let message, _):
                     AccessibleStatusBanner(message, role: .error, font: .body)
@@ -252,7 +252,7 @@ struct UpdateSettingsView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.large)
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    .accessibilityHint("Checks the App Store for updates again")
+                    .accessibilityHint(L10n.Shell.Ui.checksTheAppStoreForUpdates.key)
                     .accessibilityIdentifier("update_retry_button")
                 default:
                     Button(L10n.Shell.Updates.checkForUpdates.key) {
@@ -262,7 +262,7 @@ struct UpdateSettingsView: View {
                     .controlSize(.large)
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .disabled(controller.state == .checking)
-                    .accessibilityHint("Checks the App Store for a newer version of Linkpoint")
+                    .accessibilityHint(L10n.Shell.Ui.checksTheAppStoreForA.key)
                     .accessibilityIdentifier("settings_check_updates")
                     if controller.state == .checking {
                         AccessibleLoadingRow(L10n.Shell.Updates.checkingForUpdates.localized(in: locale), font: .footnote)

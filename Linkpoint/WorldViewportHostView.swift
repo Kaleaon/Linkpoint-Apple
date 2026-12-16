@@ -856,7 +856,7 @@ struct WorldViewportHostView: View {
                     .padding(.horizontal, 24)
                     .accessibilityIdentifier("world_viewport_error_reason")
                 HStack(spacing: 12) {
-                    Button("Retry") {
+                    Button(L10n.Common.retry.key) {
                         controller.retryAttachment(
                             renderingStore: renderingSettingsStore,
                             teleportStore: teleportStore,
@@ -870,7 +870,7 @@ struct WorldViewportHostView: View {
                     .frame(minHeight: 48)
                     .accessibilityIdentifier("world_viewport_retry_button")
 
-                    Button("Open Graphics Settings") {
+                    Button(L10n.Shell.Connected.openGraphicsSettings.key) {
                         openGraphicsSettings()
                     }
                     .buttonStyle(.bordered)
@@ -917,7 +917,7 @@ struct WorldViewportHostView: View {
                                 .frame(minWidth: 48, minHeight: 48)
                         }
                         .buttonStyle(.bordered)
-                        .accessibilityLabel("Reopen \(reopenPane.label) pane")
+                        .accessibilityLabel(L10n.Shell.Ui.reopenPane.formatted(in: locale, ["v1": "\(reopenPane.label)"]))
                         .accessibilityIdentifier("world_cockpit_reopen_button")
                     }
 
@@ -1110,12 +1110,12 @@ struct WorldViewportHostView: View {
                             Button {
                                 standUp()
                             } label: {
-                                Label("Stand", systemImage: "chair")
+                                Label(L10n.Shell.Ui.stand.key, systemImage: "chair")
                                     .linkpointFont(.body, weight: .semibold)
                                     .frame(width: slot.width, height: 48)
                             }
                             .buttonStyle(.borderedProminent)
-                            .accessibilityLabel("Stand up")
+                            .accessibilityLabel(L10n.Shell.TextMode.standUp.key)
                             .accessibilityIdentifier("world_stand_up_bottom_button")
                             Spacer(minLength: 0)
                         }
@@ -1502,12 +1502,12 @@ struct WorldViewportHostView: View {
                 .linkpointFont(.footnote)
                 .foregroundStyle(.primary)
             HStack(spacing: 12) {
-                Button("Dismiss") { renderingSettingsStore.dismissRenderFallbackNotice() }
+                Button(L10n.Common.dismiss.key) { renderingSettingsStore.dismissRenderFallbackNotice() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .frame(minHeight: 48)
                     .accessibilityIdentifier("render_fallback_dismiss_button")
-                Button("Open Graphics Settings") {
+                Button(L10n.Shell.Connected.openGraphicsSettings.key) {
                     renderingSettingsStore.dismissRenderFallbackNotice()
                     openGraphicsSettings()
                 }
@@ -1558,7 +1558,7 @@ struct WorldViewportHostView: View {
                 })
                 .buttonStyle(.bordered)
                 .frame(minWidth: 48, minHeight: 48)
-                .accessibilityLabel("Close object selection")
+                .accessibilityLabel(L10n.Shell.Ui.closeObjectSelection.key)
                 .accessibilityIdentifier("world_pick_close_button")
             }
 
@@ -1576,11 +1576,11 @@ struct WorldViewportHostView: View {
                             st: (pick.st.x, pick.st.y)
                         )
                     } label: {
-                        Label("Touch", systemImage: "hand.tap.fill")
+                        Label(L10n.Shell.Docked.touch.key, systemImage: "hand.tap.fill")
                             .frame(maxWidth: .infinity, minHeight: 48)
                     }
                     .buttonStyle(.borderedProminent)
-                    .accessibilityLabel("Touch \(pick.label)")
+                    .accessibilityLabel(L10n.Shell.Ui.touch.formatted(in: locale, ["v1": "\(pick.label)"]))
                     .accessibilityIdentifier("world_pick_touch_button")
                 }
 
@@ -1595,12 +1595,12 @@ struct WorldViewportHostView: View {
                         controller.dismissPick()
                     }
                 } label: {
-                    Label("Sit", systemImage: "figure.seated.side")
+                    Label(L10n.Shell.Ui.sit.key, systemImage: "figure.seated.side")
                         .frame(maxWidth: .infinity, minHeight: 48)
                 }
                 .buttonStyle(.bordered)
                 .disabled(!canSit)
-                .accessibilityLabel("Sit on \(pick.label)")
+                .accessibilityLabel(L10n.Shell.Ui.sitOn.formatted(in: locale, ["v1": "\(pick.label)"]))
                 .accessibilityHint(
                     canSit
                         ? "Sits your avatar on the selected object."
@@ -1613,7 +1613,7 @@ struct WorldViewportHostView: View {
                         paymentTarget = resolvedPayTarget
                     }
                 } label: {
-                    Label("Pay", systemImage: "dollarsign.circle.fill")
+                    Label(L10n.Shell.TextMode.pay.key, systemImage: "dollarsign.circle.fill")
                         .frame(maxWidth: .infinity, minHeight: 48)
                 }
                 .buttonStyle(.bordered)
@@ -1629,11 +1629,11 @@ struct WorldViewportHostView: View {
                 Button {
                     inspectedObject = resolvedInspectObject
                 } label: {
-                    Label("Inspect", systemImage: "info.circle.fill")
+                    Label(L10n.Shell.Docked.inspect.key, systemImage: "info.circle.fill")
                         .frame(maxWidth: .infinity, minHeight: 48)
                 }
                 .buttonStyle(.bordered)
-                .accessibilityLabel("Inspect \(pick.label)")
+                .accessibilityLabel(L10n.Shell.Ui.inspect.formatted(in: locale, ["v1": "\(pick.label)"]))
                 .accessibilityIdentifier("world_pick_inspect_button")
 
                 if resolved.showBuild {
@@ -1645,11 +1645,11 @@ struct WorldViewportHostView: View {
                             initialFaceIndex: pick.face
                         )
                     } label: {
-                        Label("Build", systemImage: "hammer.fill")
+                        Label(L10n.Shell.Ui.build.key, systemImage: "hammer.fill")
                             .frame(maxWidth: .infinity, minHeight: 48)
                     }
                     .buttonStyle(.bordered)
-                    .accessibilityLabel("Inspect in Build Studio")
+                    .accessibilityLabel(L10n.Shell.Ui.inspectInBuildStudio.key)
                     .accessibilityIdentifier("world_pick_build_button")
                 }
             }
