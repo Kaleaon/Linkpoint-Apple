@@ -1314,24 +1314,38 @@ final class SessionBridge {
         teleportStore.onRequestParcelAccessLists = { [weak self] localId in
             guard let self, let session = self.session else { return nil }
             let obj = session as NSObject
-            guard obj.responds(to: NSSelectorFromString(LinkpointBaseParcelAdminGateway.requestParcelAccessListSelector)) else {
-                return nil
+            if obj.responds(to: NSSelectorFromString(LinkpointBaseParcelAdminGateway.requestParcelAccessListSelector)) {
+                guard let lists = try? await session.requestParcelAccessList(
+                    localId: Int32(localId),
+                    timeoutMs: 5_000
+                ) else {
+                    return nil
+                }
+                let allowed = lists.allowed.compactMap { entry -> ParcelAccessEntry? in
+                    guard let uuid = UUID(uuidString: "\(entry.id)") else { return nil }
+                    return ParcelAccessEntry(id: uuid, name: "", flags: Int(entry.flags))
+                }
+                let banned = lists.banned.compactMap { entry -> ParcelAccessEntry? in
+                    guard let uuid = UUID(uuidString: "\(entry.id)") else { return nil }
+                    return ParcelAccessEntry(id: uuid, name: "", flags: Int(entry.flags))
+                }
+                return (allowed: allowed, banned: banned)
             }
-            guard let lists = try? await session.requestParcelAccessList(
-                localId: Int32(localId),
-                timeoutMs: 5_000
-            ) else {
-                return nil
-            }
-            let allowed = lists.allowed.compactMap { entry -> ParcelAccessEntry? in
-                guard let uuid = UUID(uuidString: "\(entry.id)") else { return nil }
-                return ParcelAccessEntry(id: uuid, name: "", flags: Int(entry.flags))
-            }
-            let banned = lists.banned.compactMap { entry -> ParcelAccessEntry? in
-                guard let uuid = UUID(uuidString: "\(entry.id)") else { return nil }
-                return ParcelAccessEntry(id: uuid, name: "", flags: Int(entry.flags))
-            }
-            return (allowed: allowed, banned: banned)
+            let allowOutcome = self.parcelAdminGateway.requestParcelAccessList(
+                parcelLocalId: localId,
+                isBanList: false,
+                hasSession: true
+            )
+            let banOutcome = self.parcelAdminGateway.requestParcelAccessList(
+                parcelLocalId: localId,
+                isBanList: true,
+                hasSession: true
+            )
+            guard allowOutcome == .sent || banOutcome == .sent else { return nil }
+            return (
+                allowed: self.teleportStore.parcelAccessList,
+                banned: self.teleportStore.parcelBanList
+            )
         }
         renderingSettingsStore.onApplyEepToGrid = { [weak self] scope, parcelLocalId, draft in
             guard let self, let session = self.session else {
@@ -3526,31 +3540,29 @@ final class SessionBridge {
                 return .failure(NavigationTeleportError(message: message))
             }
         }
-        let currentRegion = teleportStore.minimapSnapshot?.regionName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let isSameRegion = !currentRegion.isEmpty && currentRegion.caseInsensitiveCompare(regionName) == .orderedSame
-        guard socialChatStore.cmdLinePreferences.enabled else {
+        let trimmedRegion = regionName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedRegion.isEmpty else {
             return .failure(NavigationTeleportError(
-                message: "Enable chat commands or use a landmark to teleport to \(regionName)."
+                message: "Could not start teleport. Enter a region name and try again."
             ))
         }
-        let commandLine: String
-        if isSameRegion {
-            let word = socialChatStore.cmdLinePreferences.word(for: .teleportPosition)
-            commandLine = "\(word) \(Int(x.rounded())) \(Int(y.rounded())) \(Int(z.rounded()))"
-        } else {
-            let word = socialChatStore.cmdLinePreferences.word(for: .teleportRegion)
-            commandLine = "\(word) \(regionName)"
-        }
-        session.sendChatLine(text: commandLine, chatType: 1, channel: 0) { consumed, error in
-            Task { @MainActor in
-                if let error {
-                    onAsyncFailure(MapSearchTeleportPolicy.slashTeleportFailure(
-                        regionName: regionName,
-                        reason: error.localizedDescription
-                    ))
-                } else if consumed?.boolValue != true {
-                    onAsyncFailure(MapSearchTeleportPolicy.slashTeleportNotStarted(regionName: regionName))
-                }
+        let clampedX = min(255, max(0, x))
+        let clampedY = min(255, max(0, y))
+        let clampedZ = min(4096, max(0, z))
+        Task { @MainActor in
+            do {
+                try await session.teleport(
+                    regionName: trimmedRegion,
+                    x: clampedX,
+                    y: clampedY,
+                    z: clampedZ
+                )
+            } catch {
+                let reason = error.localizedDescription.trimmingCharacters(in: .whitespacesAndNewlines)
+                onAsyncFailure(MapSearchTeleportPolicy.inspectorFailureMessage(
+                    name: trimmedRegion,
+                    reason: reason.isEmpty ? nil : reason
+                ))
             }
         }
         return .success(())
@@ -3564,9 +3576,16 @@ final class SessionBridge {
         label: String,
         onAsyncFailure: @escaping (String) -> Void
     ) -> Result<Void, NavigationTeleportError> {
-        _ = label
-        guard case .connected = lifecycleStore.state else {
+        guard case .connected = lifecycleStore.state, session != nil else {
             return .failure(NavigationTeleportError(message: "Not connected to Second Life"))
+        }
+        let destinationLabel = label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? SearchActionsPolicy.defaultDestinationLabel
+            : label
+        guard handle != 0 else {
+            return .failure(NavigationTeleportError(
+                message: "Could not start teleport to \(destinationLabel). Try searching for the destination again."
+            ))
         }
         if let currentHandle = teleportStore.minimapSnapshot?.regionHandle,
            currentHandle != 0,
@@ -3582,7 +3601,7 @@ final class SessionBridge {
             )
         }
         return .failure(NavigationTeleportError(
-            message: "Direct-handle teleport is not yet exported by the core runtime. Use a region name or SLurl to teleport."
+            message: "Could not start teleport to \(destinationLabel). Try teleporting by region name or SLurl."
         ))
     }
 

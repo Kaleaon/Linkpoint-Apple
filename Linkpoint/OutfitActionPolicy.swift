@@ -353,6 +353,15 @@ enum OutfitActionPolicy {
         let canWearReplace: Bool
         let canTakeOffOrDetach: Bool
         let canRemoveFromOutfit: Bool
+
+        /// Overflow (context-menu) gate: shown only when an
+        /// overflow verb exists (Android hasOverflowActions).
+        /// A non-link original with no wearable/attachment
+        /// verbs offers no overflow at all.
+        var hasOverflowActions: Bool {
+            canAdd || canWearReplace || isWorn
+                || canRemoveFromOutfit
+        }
     }
 
     /// Asset-type label unwrapping AT_LINK (Android
@@ -430,6 +439,11 @@ enum OutfitActionPolicy {
     /// body parts and Physics (slot 15), true otherwise.
     /// canTakeOffOrDetach is the gate for the primary
     /// take-off/detach action (mandatory parts stay worn).
+    /// Removal is link-only (Android 285b678f): deleting a
+    /// non-link original placed directly in an outfit folder
+    /// would destroy the asset, so canRemoveFromOutfit
+    /// requires the raw item to be AT_LINK (24), never the
+    /// resolved target.
     static func resolveSavedOutfitItemActions(
         snapshot: InventorySnapshot,
         item: InventoryItemInfo,
@@ -504,7 +518,7 @@ enum OutfitActionPolicy {
                 && (!isWorn || supportsLayering),
             canTakeOffOrDetach: isWorn && !isMandatory
                 && (isWearableItem || isAttachmentItem),
-            canRemoveFromOutfit: true
+            canRemoveFromOutfit: item.assetType == assetLink
         )
     }
 

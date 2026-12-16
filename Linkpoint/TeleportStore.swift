@@ -114,6 +114,12 @@ final class TeleportStore {
     private(set) var gridSearchLoading: Bool = false
     private(set) var gridSearchStatusMessage: String?
 
+    /// Inspector detail lookup state for Place (`ParcelInfo`) and Event (`EventInfo`) sheets.
+    private(set) var inspectorDetailLoading: Bool = false
+    private(set) var resolvedInspectorPlace: GridSearchPlaceResult?
+    private(set) var resolvedInspectorEvent: GridSearchEventResult?
+    private(set) var inspectorDetailStatusMessage: String?
+
     /// Cached terrain heightfield for the current region (populated when
     /// LayerData terrain patches arrive from base).
     private(set) var currentRegionTerrainHeights: [Float] = []
@@ -159,6 +165,9 @@ final class TeleportStore {
     /// Request generation counter and 8-second timeout watchdog for directory queries.
     @ObservationIgnored private var gridSearchRequestId: UInt64 = 0
     @ObservationIgnored private var gridSearchTimeoutTask: Task<Void, Never>?
+    /// Request generation counter and 8-second timeout watchdog for Place/Event inspector lookups.
+    @ObservationIgnored private var inspectorDetailRequestId: UInt64 = 0
+    @ObservationIgnored private var inspectorDetailTimeoutTask: Task<Void, Never>?
     /// Per-session in-memory caches and active waiter cancellation hooks for lazy inspector resolution.
     @ObservationIgnored private var parcelInfoCache: [UUID: GridSearchPlaceResult] = [:]
     @ObservationIgnored private var eventInfoCache: [UInt32: GridSearchEventResult] = [:]
@@ -245,6 +254,7 @@ final class TeleportStore {
         lastTeleportTarget = nil
         gridSearchResults = .empty
         gridSearchStatusMessage = nil
+        cancelInspectorDetailLookup()
         clearInspectorDetailCache()
         resetInspectorDetailState()
         rebuildMinimapSnapshot()
@@ -933,6 +943,69 @@ final class TeleportStore {
         gridSearchStatusMessage = fallback.statusNote
     }
 
+    /// Cancels any in-flight Place/Event inspector detail lookup and clears stale inspector state.
+    /// Does not cancel host-scoped teleport tasks (`SearchActionsPolicy.teleportLaunchScope`).
+    func cancelInspectorDetailLookup() {
+        inspectorDetailRequestId &+= 1
+        inspectorDetailTimeoutTask?.cancel()
+        inspectorDetailTimeoutTask = nil
+        inspectorDetailLoading = false
+        resolvedInspectorPlace = nil
+        resolvedInspectorEvent = nil
+        inspectorDetailStatusMessage = nil
+    }
+
+    /// Loads full `ParcelInfo` details for a Place inspector with the 8-second
+    /// `MapSearchTeleportPolicy.inspectorTimeoutSeconds` watchdog. Cancels any prior lookup.
+    func loadPlaceDetails(_ place: GridSearchPlaceResult) {
+        inspectorDetailRequestId &+= 1
+        let requestId = inspectorDetailRequestId
+        inspectorDetailTimeoutTask?.cancel()
+        inspectorDetailTimeoutTask = nil
+        resolvedInspectorPlace = place
+        resolvedInspectorEvent = nil
+        inspectorDetailStatusMessage = nil
+
+        guard hasActiveSession,
+              let parcelId = UUID(uuidString: place.id),
+              let handler = placeDetailsHandler else {
+            inspectorDetailLoading = false
+            return
+        }
+
+        inspectorDetailLoading = true
+        inspectorDetailTimeoutTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(MapSearchTeleportPolicy.inspectorTimeoutSeconds))
+            guard let self, !Task.isCancelled, self.inspectorDetailRequestId == requestId, self.inspectorDetailLoading else {
+                return
+            }
+            self.inspectorDetailLoading = false
+            self.inspectorDetailStatusMessage = "Place details timed out after \(Int(MapSearchTeleportPolicy.inspectorTimeoutSeconds)) seconds."
+        }
+
+        handler(parcelId) { [weak self] result in
+            Task { @MainActor in
+                guard let self, self.inspectorDetailRequestId == requestId else { return }
+                self.inspectorDetailTimeoutTask?.cancel()
+                self.inspectorDetailTimeoutTask = nil
+                self.inspectorDetailLoading = false
+                switch result {
+                case .success(let details):
+                    let merged = place.mergingDetails(details)
+                    self.resolvedInspectorPlace = merged
+                    if let idx = self.gridSearchResults.places.firstIndex(where: { $0.id == place.id }) {
+                        self.gridSearchResults.places[idx] = merged
+                    }
+                case .failure(let error):
+                    let message = error.localizedDescription.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !message.isEmpty {
+                        self.inspectorDetailStatusMessage = message
+                    }
+                }
+            }
+        }
+    }
+
     // MARK: - On-Demand Inspector Detail Hydration & Session Caching
 
     func cachedPlaceDetail(parcelId: UUID) -> GridSearchPlaceResult? {
@@ -1037,16 +1110,60 @@ final class TeleportStore {
                 timeoutTask.cancel()
                 switch result {
                 case .success(let resolved):
-                    var merged = resolved
-                    if merged.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        merged.name = place.name
-                    }
-                    if merged.dwell == 0 {
-                        merged.dwell = place.dwell
-                    }
-                    completion(merged)
+                    completion(place.mergingDetails(resolved))
                 case .failure:
                     completion(nil)
+                }
+            }
+        }
+    }
+
+    /// Loads full `EventInfo` details for an Event inspector with the 8-second
+    /// `MapSearchTeleportPolicy.inspectorTimeoutSeconds` watchdog. Cancels any prior lookup.
+    func loadEventDetails(_ event: GridSearchEventResult) {
+        inspectorDetailRequestId &+= 1
+        let requestId = inspectorDetailRequestId
+        inspectorDetailTimeoutTask?.cancel()
+        inspectorDetailTimeoutTask = nil
+        resolvedInspectorPlace = nil
+        resolvedInspectorEvent = event
+        inspectorDetailStatusMessage = nil
+
+        guard hasActiveSession,
+              event.id != 0,
+              let handler = eventDetailsHandler else {
+            inspectorDetailLoading = false
+            return
+        }
+
+        inspectorDetailLoading = true
+        inspectorDetailTimeoutTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(MapSearchTeleportPolicy.inspectorTimeoutSeconds))
+            guard let self, !Task.isCancelled, self.inspectorDetailRequestId == requestId, self.inspectorDetailLoading else {
+                return
+            }
+            self.inspectorDetailLoading = false
+            self.inspectorDetailStatusMessage = "Event details timed out after \(Int(MapSearchTeleportPolicy.inspectorTimeoutSeconds)) seconds."
+        }
+
+        handler(event.id) { [weak self] result in
+            Task { @MainActor in
+                guard let self, self.inspectorDetailRequestId == requestId else { return }
+                self.inspectorDetailTimeoutTask?.cancel()
+                self.inspectorDetailTimeoutTask = nil
+                self.inspectorDetailLoading = false
+                switch result {
+                case .success(let details):
+                    let merged = event.mergingDetails(details)
+                    self.resolvedInspectorEvent = merged
+                    if let idx = self.gridSearchResults.events.firstIndex(where: { $0.id == event.id }) {
+                        self.gridSearchResults.events[idx] = merged
+                    }
+                case .failure(let error):
+                    let message = error.localizedDescription.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !message.isEmpty {
+                        self.inspectorDetailStatusMessage = message
+                    }
                 }
             }
         }
@@ -1144,14 +1261,7 @@ final class TeleportStore {
                 timeoutTask.cancel()
                 switch result {
                 case .success(let resolved):
-                    var merged = resolved
-                    if merged.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        merged.name = event.name
-                    }
-                    if merged.dateText.isEmpty {
-                        merged.dateText = event.dateText
-                    }
-                    completion(merged)
+                    completion(event.mergingDetails(resolved))
                 case .failure:
                     completion(nil)
                 }
@@ -2339,6 +2449,7 @@ final class TeleportStore {
         lastTeleportTarget = nil
         gridSearchTimeoutTask?.cancel()
         gridSearchTimeoutTask = nil
+        cancelInspectorDetailLookup()
         hostTeleportTask?.cancel()
         hostTeleportTask = nil
         gridSearchResults = .empty

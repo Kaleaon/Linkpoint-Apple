@@ -775,6 +775,24 @@ final class SessionLifecycleStore {
         onCapabilitiesChanged?(filtered)
     }
 
+    /// Forgets a capability URL (such as `ExtEnvironment` after HTTP 404/410)
+    /// only when the currently active capability URL still matches `goneUrl`
+    /// (`EnvironmentGonePolicy.decide`), disabling grid apply for the current
+    /// session without disconnecting or clobbering a refreshed capability URL.
+    @discardableResult
+    func forgetGoneCapability(_ key: String, matching goneUrl: String) -> Bool {
+        let decision = EnvironmentGonePolicy.decide(
+            currentEnvironmentBase: sessionCapabilities[key],
+            goneBase: goneUrl
+        )
+        guard decision.forgetEnvironmentBase else { return false }
+        var updated = sessionCapabilities
+        updated.removeValue(forKey: key)
+        sessionCapabilities = updated
+        onCapabilitiesChanged?(updated)
+        return true
+    }
+
     // MARK: - Saved Passwords & Biometric Unlock
 
     private func savePasswordPreferenceKey(gridKey: String, avatarName: String) -> String? {

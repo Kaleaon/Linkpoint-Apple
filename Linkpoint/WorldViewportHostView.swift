@@ -449,6 +449,7 @@ struct WorldViewportHostView: View {
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(CameraDirectorStore.self) private var cameraDirectorStore
     @Environment(ClientAoStore.self) private var clientAoStore
@@ -579,7 +580,16 @@ struct WorldViewportHostView: View {
         .onChange(of: renderingSettingsStore.baseCapabilities) { _, _ in
             syncEepConnectionState()
         }
+        .onChange(of: lifecycleStore.sessionCapabilities) { _, _ in
+            syncEepConnectionState()
+        }
         .onChange(of: teleportStore.currentParcel) { _, _ in
+            syncEepConnectionState()
+        }
+        .onChange(of: socialChatStore.groupMemberships) { _, _ in
+            syncEepConnectionState()
+        }
+        .onChange(of: teleportStore.isCurrentRegionEstateManager) { _, _ in
             syncEepConnectionState()
         }
         .onChange(of: scenePhase) { _, phase in
@@ -1004,30 +1014,8 @@ struct WorldViewportHostView: View {
                                 renderingSettingsStore.clearEepLocalPreview()
                                 controller.eepSession.revert(to: currentRegionEnvironmentSnapshot)
                             },
-                            onApplyToGrid: { scope, draftSnapshot in
-                                controller.eepSession.beginGridApply(scope)
-                                let parcelLocalId = controller.eepSession.parcelLocalId
-                                    ?? teleportStore.currentParcel?.localId
-                                Task { @MainActor in
-                                    let result = await renderingSettingsStore.applyEepToGrid(
-                                        scope: scope,
-                                        parcelLocalId: parcelLocalId,
-                                        draft: draftSnapshot
-                                    )
-                                    switch result {
-                                    case .success(let updated):
-                                        renderingSettingsStore.clearEepLocalPreview()
-                                        controller.eepSession.completeGridApply(
-                                            scope: scope,
-                                            updatedRegionEnvironment: updated
-                                        )
-                                    case .failure(let error):
-                                        controller.eepSession.failGridApply(
-                                            scope: scope,
-                                            message: error.localizedDescription
-                                        )
-                                    }
-                                }
+                            onApplyToGrid: { scope, draft in
+                                applyEepToGrid(scope: scope, draft: draft)
                             },
                             onSaveAsset: { draftSnapshot in
                                 controller.eepSession.isWorking = true
@@ -1531,17 +1519,116 @@ struct WorldViewportHostView: View {
             controller.eepSession.isConnected = true
             controller.eepSession.regionName = region
             controller.eepSession.parcelLocalId = teleportStore.currentParcel?.localId
-            controller.eepSession.parcelName = teleportStore.currentParcel?.name
-            controller.eepSession.supportsParcelGridApply = renderingSettingsStore.baseCapabilities.eepGridApply
-            controller.eepSession.supportsRegionGridApply = renderingSettingsStore.baseCapabilities.eepGridApply
+            controller.eepSession.parcelName = teleportStore.currentParcel?.displayName
             controller.eepSession.supportsInventoryAssetUpload = renderingSettingsStore.baseCapabilities.eepAssetUpload
             controller.eepSession.rlvaEnabled = controller.cockpit.rlvaEnabled
             controller.eepSession.rlvaCanSetEnvironment = controller.cockpit.rlvaCanSetEnvironment
+            let hasExtEnvCap = ExtEnvironmentLlsdCodec.validatedCapabilityURL(
+                from: lifecycleStore.sessionCapabilities,
+                policy: lifecycleStore.endpointSecurityPolicy
+            ) != nil || renderingSettingsStore.baseCapabilities.eepGridApply
+            controller.eepSession.updateGridApplySupport(
+                hasExtEnvironmentCapability: hasExtEnvCap,
+                parcel: teleportStore.currentParcel?.adminParcel,
+                selfId: lifecycleStore.selfId,
+                groups: socialChatStore.groupMemberships.map(\.parcelAdminGroup),
+                estateOwnerId: teleportStore.estateOwnerId ?? teleportStore.currentRegionEstateOwnerId,
+                isEstateManager: teleportStore.isCurrentRegionEstateManager,
+                isGodlike: teleportStore.isGodlike || teleportStore.isCurrentSessionGodlike
+            )
             controller.cockpit.closeEepEditorIfRestricted()
         } else {
             controller.cockpit.closeEepEditorIfRestricted()
             renderingSettingsStore.clearEepLocalPreview()
             controller.eepSession.resetForDisconnectOrLogout()
+        }
+    }
+
+    private func applyEepToGrid(scope: EepGridApplyScope, draft: EepDraftState) {
+        guard !controller.eepSession.isWorking else { return }
+        controller.eepSession.beginGridApply(scope)
+
+        let parcel = teleportStore.currentParcel
+        let parcelLocalId = controller.eepSession.parcelLocalId ?? parcel?.localId
+        let hasDirectExtEnvCap = ExtEnvironmentLlsdCodec.validatedCapabilityURL(
+            from: lifecycleStore.sessionCapabilities,
+            policy: lifecycleStore.endpointSecurityPolicy
+        ) != nil
+        if !hasDirectExtEnvCap && renderingSettingsStore.baseCapabilities.eepGridApply {
+            Task { @MainActor in
+                let result = await renderingSettingsStore.applyEepToGrid(
+                    scope: scope,
+                    parcelLocalId: parcelLocalId,
+                    draft: draft
+                )
+                switch result {
+                case .success(let updated):
+                    renderingSettingsStore.clearEepLocalPreview()
+                    controller.eepSession.completeGridApply(
+                        scope: scope,
+                        updatedRegionEnvironment: updated
+                    )
+                case .failure(let error):
+                    controller.eepSession.failGridApply(
+                        scope: scope,
+                        message: error.localizedDescription
+                    )
+                }
+            }
+            return
+        }
+
+        let authority = ParcelAdminAuthorityContext(
+            parcel: parcel?.adminParcel,
+            selfId: lifecycleStore.selfId,
+            groups: socialChatStore.groupMemberships.map(\.parcelAdminGroup),
+            estateOwnerId: teleportStore.estateOwnerId ?? teleportStore.currentRegionEstateOwnerId,
+            isGodlike: teleportStore.isGodlike || teleportStore.isCurrentSessionGodlike
+        )
+        let isEstateManager = teleportStore.isCurrentRegionEstateManager
+        let hasSession = controller.eepSession.isConnected
+        let parcelName = controller.eepSession.parcelName ?? parcel?.displayName
+        let regionName = controller.eepSession.regionName ?? (activeRegionName.isEmpty ? nil : activeRegionName)
+        let gateway = LiveExtEnvironmentGateway(
+            capabilitiesProvider: { lifecycleStore.sessionCapabilities },
+            endpointPolicyProvider: { lifecycleStore.endpointSecurityPolicy },
+            onCapabilityGone: { goneUrl in
+                lifecycleStore.forgetGoneCapability(
+                    ExtEnvironmentLlsdCodec.capabilityKey,
+                    matching: goneUrl
+                )
+            }
+        )
+
+        Task { @MainActor in
+            let outcome = await gateway.applyEnvironment(
+                draft: draft,
+                scope: scope,
+                parcelLocalId: parcelLocalId,
+                parcelName: parcelName,
+                regionName: regionName,
+                authority: authority,
+                isEstateManager: isEstateManager,
+                hasSession: hasSession
+            )
+            switch outcome {
+            case .applied(let updated):
+                renderingSettingsStore.clearEepLocalPreview()
+                controller.eepSession.completeGridApply(
+                    scope: scope,
+                    updatedRegionEnvironment: updated
+                )
+            case .capabilityGone(let error):
+                syncEepConnectionState()
+                controller.eepSession.failGridApply(
+                    scope: scope,
+                    message: "ExtEnvironment capability is unavailable on this region (HTTP \(error.status)). Local preview and saved presets remain active."
+                )
+            case .notAuthorized:
+                controller.eepSession.failGridApply(scope: scope, message: nil)
+            case .unavailable(let message), .failed(let message):
+                controller.eepSession.failGridApply(scope: scope, message: message)
+            }
         }
     }
 
