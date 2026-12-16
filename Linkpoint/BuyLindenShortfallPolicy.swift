@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(SwiftUI)
+    import SwiftUI
+#endif
 
 // Mirror cycle 587 (iOS): inline Buy L$ shortfall actions
 // in the object-buy sheet and the L$ payment sheet.
@@ -115,6 +118,28 @@ enum BuyLindenShortfallPolicy {
     static let minTouchHeight: Double = 44
     static let accessibilityHint =
         "Opens your grid's Buy L$ page in the browser"
+    static let secondLifeBuyCurrencyURLString =
+        "https://secondlife.com/my/lindex/buy.php"
+    static let secondLifeGridKeys: Set<String> = ["agni", "aditi"]
+
+    /// Resolve the active grid's validated buy-currency URL.
+    /// Second Life grids (`agni` / `aditi`) map to LindeX unless
+    /// an explicit URL is configured; custom and OpenSim grids
+    /// return `nil` unless configured with a valid HTTPS URL and
+    /// never fall back to `secondlife.com`.
+    static func resolvedBuyCurrencyURL(
+        gridKey: String?,
+        configuredRawURL: String? = nil
+    ) -> URL? {
+        if let configuredRawURL {
+            return validatedURL(raw: configuredRawURL)
+        }
+        let normalizedKey = (gridKey ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        guard secondLifeGridKeys.contains(normalizedKey) else { return nil }
+        return validatedURL(raw: secondLifeBuyCurrencyURLString)
+    }
 
     /// Validate the active grid's buy-currency URL:
     /// https only, non-blank host, no userinfo — the
@@ -227,11 +252,23 @@ enum BuyLindenShortfallPolicy {
         offer: BuyLindenOffer?,
         browserTripOutstanding: Bool
     ) -> BuyLindenLaunchDecision {
-        guard let offer else { return .noOffer }
+        launchDecision(
+            url: offer?.url,
+            browserTripOutstanding: browserTripOutstanding
+        )
+    }
+
+    /// Single-flight launch for a validated grid currency URL
+    /// while a browser trip is outstanding.
+    static func launchDecision(
+        url: URL?,
+        browserTripOutstanding: Bool
+    ) -> BuyLindenLaunchDecision {
+        guard let url else { return .noOffer }
         if browserTripOutstanding {
             return .ignoreDuplicateTap
         }
-        return .open(offer.url)
+        return .open(url)
     }
 
     static let returnPlan = BuyLindenReturnPlan(
@@ -254,3 +291,39 @@ enum BuyLindenShortfallPolicy {
         )
     }
 }
+
+#if canImport(SwiftUI)
+    /// Shared outlined "Buy L$" shortfall button rendered from a
+    /// validated `BuyLindenOffer` (cycle 587).
+    struct BuyLindenShortfallButton: View {
+        let offer: BuyLindenOffer
+        let isDisabled: Bool
+        let onTap: () -> Void
+
+        init(
+            offer: BuyLindenOffer,
+            isDisabled: Bool = false,
+            onTap: @escaping () -> Void
+        ) {
+            self.offer = offer
+            self.isDisabled = isDisabled
+            self.onTap = onTap
+        }
+
+        var body: some View {
+            Button(action: onTap) {
+                Label(offer.label, systemImage: offer.symbolName)
+                    .linkpointFont(.subheadline, weight: .semibold)
+                    .frame(
+                        maxWidth: .infinity,
+                        minHeight: CGFloat(offer.minTouchHeight)
+                    )
+            }
+            .buttonStyle(.bordered)
+            .disabled(isDisabled)
+            .accessibilityLabel(offer.label)
+            .accessibilityHint(offer.accessibilityHint)
+            .accessibilityIdentifier(offer.accessibilityIdentifier)
+        }
+    }
+#endif

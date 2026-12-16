@@ -154,6 +154,257 @@ final class SlurlAndMinimapTests: XCTestCase {
         XCTAssertEqual(destSet.count, 2)
     }
 
+    // MARK: - Unified SLurl Grid Resolution & Guided Onboarding
+
+    private func makeSlurlTestDefaults(_ suffix: String) -> UserDefaults {
+        let suiteName = "SlurlGridResolverTests.\(suffix).\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+        return defaults
+    }
+
+    func testSlurlGridResolverBuiltInPrecedenceAndCustomHostPortMatching() {
+        let defaults = makeSlurlTestDefaults("host-port")
+        let osgridShadow = CustomGridStore.add(
+            label: "Shadow OSgrid",
+            loginUrl: "https://grid.osgrid.org:8002/",
+            to: defaults
+        )!
+        let gridPort8002 = CustomGridStore.add(
+            label: "MyGrid 8002",
+            loginUrl: "https://grid.example.org:8002/",
+            to: defaults
+        )!
+        let gridPort9000 = CustomGridStore.add(
+            label: "MyGrid 9000",
+            loginUrl: "https://grid.example.org:9000/",
+            to: defaults
+        )!
+        let gridDefaultPort = CustomGridStore.add(
+            label: "Default TLS Grid",
+            loginUrl: "https://tls.example.org/login",
+            to: defaults
+        )!
+
+        // Unspecified host resolves as `.unspecified`.
+        XCTAssertEqual(SlurlGridResolver.resolve(gridHost: nil, in: defaults), .unspecified)
+        XCTAssertEqual(SlurlGridResolver.resolve(gridHost: "   ", in: defaults), .unspecified)
+
+        // Built-in domains take precedence over persisted custom grids.
+        XCTAssertNotNil(osgridShadow.key)
+        XCTAssertEqual(
+            SlurlGridResolver.resolve(gridHost: "grid.osgrid.org:8002", in: defaults),
+            .builtIn(gridKey: "osgrid")
+        )
+        XCTAssertEqual(
+            SlurlGridResolver.resolve(gridHost: "util.aditi.lindenlab.com", in: defaults),
+            .builtIn(gridKey: "aditi")
+        )
+
+        // Exact host + port match is preferred over host-only match.
+        XCTAssertEqual(
+            SlurlGridResolver.resolve(gridHost: "grid.example.org:9000", in: defaults),
+            .custom(gridPort9000)
+        )
+        XCTAssertEqual(
+            SlurlGridResolver.resolve(gridHost: "grid.example.org:8002", in: defaults),
+            .custom(gridPort8002)
+        )
+
+        // Explicit :443 matches an HTTPS custom grid without an explicit port.
+        XCTAssertEqual(
+            SlurlGridResolver.resolve(gridHost: "tls.example.org:443", in: defaults),
+            .custom(gridDefaultPort)
+        )
+
+        // Host-only fallback matches when no exact port matches.
+        XCTAssertEqual(
+            SlurlGridResolver.resolve(gridHost: "grid.example.org", in: defaults),
+            .custom(gridPort8002)
+        )
+        XCTAssertEqual(
+            SlurlGridResolver.resolve(gridHost: "grid.example.org:7777", in: defaults),
+            .custom(gridPort8002)
+        )
+
+        // Unknown host fails closed as `.unrecognized`.
+        XCTAssertEqual(
+            SlurlGridResolver.resolve(gridHost: "unknown.opensim.invalid:8002", in: defaults),
+            .unrecognized(host: "unknown.opensim.invalid:8002")
+        )
+    }
+
+    func testSlurlGridResolverNormalizesCaseTrailingDotsAndIpv6Brackets() {
+        let defaults = makeSlurlTestDefaults("normalization")
+        let dottedGrid = CustomGridStore.add(
+            label: "Dotted Grid",
+            loginUrl: "https://GRID.OPENSIM.EXAMPLE.:8002/",
+            to: defaults
+        )!
+        let ipv6Grid8002 = CustomGridStore.add(
+            label: "IPv6 Grid 8002",
+            loginUrl: "https://[2001:db8::1]:8002/",
+            to: defaults
+        )!
+        let ipv6Grid9000 = CustomGridStore.add(
+            label: "IPv6 Grid 9000",
+            loginUrl: "https://[2001:DB8::1]:9000/",
+            to: defaults
+        )!
+
+        // Case and trailing DNS root dot normalization.
+        XCTAssertEqual(
+            SlurlGridResolver.resolve(gridHost: "grid.opensim.example:8002", in: defaults),
+            .custom(dottedGrid)
+        )
+        XCTAssertEqual(
+            SlurlGridResolver.resolve(gridHost: "GRID.OPENSIM.EXAMPLE.:8002", in: defaults),
+            .custom(dottedGrid)
+        )
+        XCTAssertEqual(
+            SlurlGridResolver.resolve(gridHost: "grid.opensim.example.", in: defaults),
+            .custom(dottedGrid)
+        )
+
+        // IPv6 bracket and case normalization with exact port preference and host-only fallback.
+        XCTAssertEqual(
+            SlurlGridResolver.resolve(gridHost: "[2001:DB8::1]:9000", in: defaults),
+            .custom(ipv6Grid9000)
+        )
+        XCTAssertEqual(
+            SlurlGridResolver.resolve(gridHost: "[2001:db8::1]:8002", in: defaults),
+            .custom(ipv6Grid8002)
+        )
+        XCTAssertEqual(
+            SlurlGridResolver.resolve(gridHost: "[2001:DB8::1]", in: defaults),
+            .custom(ipv6Grid8002)
+        )
+        XCTAssertEqual(
+            SlurlGridResolver.resolve(gridHost: "2001:db8::1", in: defaults),
+            .custom(ipv6Grid8002)
+        )
+
+        // Malformed hosts must never match.
+        XCTAssertEqual(
+            SlurlGridResolver.resolve(gridHost: "grid..opensim.example:8002", in: defaults),
+            .unrecognized(host: "grid..opensim.example:8002")
+        )
+        XCTAssertEqual(
+            SlurlGridResolver.resolve(gridHost: "grid.opensim.example..:8002", in: defaults),
+            .unrecognized(host: "grid.opensim.example..:8002")
+        )
+    }
+
+    func testSlurlGridResolverPrefillUsesHttpsAndEditableInputRoundTrips() {
+        let hostPrefill = SlurlGridResolver.prefillCustomGrid(forHost: "GRID.NEWOPENSIM.ORG.:8002")
+        XCTAssertEqual(
+            hostPrefill,
+            SlurlCustomGridPrefill(
+                label: "grid.newopensim.org",
+                loginUrl: "https://grid.newopensim.org:8002/"
+            )
+        )
+        XCTAssertTrue(
+            LoginTransportSecurity.validateLoginURL(
+                hostPrefill?.loginUrl ?? "",
+                gridKey: CustomGridStore.legacyCustomKey,
+                allowInsecureHTTP: false
+            ).isAllowed
+        )
+
+        let ipv6Prefill = SlurlGridResolver.prefillCustomGrid(forHost: "[2001:DB8::42]:8002")
+        XCTAssertEqual(
+            ipv6Prefill,
+            SlurlCustomGridPrefill(
+                label: "2001:db8::42",
+                loginUrl: "https://[2001:db8::42]:8002/"
+            )
+        )
+
+        let hopDest = SlurlParser.parseUrl("hop://grid.newopensim.org:8002/Welcome%20Plaza/128/64/25")!
+        let editable = SlurlGridResolver.editableInput(for: hopDest)
+        XCTAssertEqual(editable, "hop://grid.newopensim.org:8002/Welcome%20Plaza/128/64/25")
+        XCTAssertEqual(SlurlParser.parse(editable), hopDest)
+
+        let plainDest = SlurlDestination(region: "Ahern", x: 100, y: 120, z: 30, gridHost: nil)
+        XCTAssertEqual(SlurlGridResolver.editableInput(for: plainDest), "Ahern/100/120/30")
+    }
+
+    @MainActor
+    func testSessionLifecycleStoreExternalSlurlSavedCustomAndFailClosedUnrecognized() {
+        let defaults = makeSlurlTestDefaults("lifecycle")
+        let savedGrid = CustomGridStore.add(
+            label: "Metropolis Grid",
+            loginUrl: "https://metro.opensim.example:8002/",
+            to: defaults
+        )!
+
+        defaults.set("agni", forKey: SessionLifecycleStore.Prefs.gridKey)
+        defaults.set("home", forKey: SessionLifecycleStore.Prefs.startLocation)
+
+        let store = SessionLifecycleStore(defaults: defaults)
+        XCTAssertEqual(store.lastGridKey, "agni")
+        XCTAssertEqual(store.startLocation, "home")
+
+        // 1. Unrecognized hop:// host fails closed: prior gridKey and startLocation stay untouched.
+        let unknownHandled = store.handleExternalSlurl(
+            "hop://unregistered.opensim.example:8002/Unknown%20Hub/64/96/25"
+        )
+        XCTAssertTrue(unknownHandled)
+        XCTAssertEqual(defaults.string(forKey: SessionLifecycleStore.Prefs.gridKey), "agni")
+        XCTAssertEqual(defaults.string(forKey: SessionLifecycleStore.Prefs.startLocation), "home")
+        XCTAssertEqual(store.lastGridKey, "agni")
+        XCTAssertEqual(store.startLocation, "home")
+        XCTAssertEqual(
+            store.pendingLoginDestination,
+            SlurlDestination(
+                region: "Unknown Hub",
+                x: 64,
+                y: 96,
+                z: 25,
+                gridHost: "unregistered.opensim.example:8002"
+            )
+        )
+        XCTAssertEqual(
+            store.pendingLoginGridResolution,
+            .unrecognized(host: "unregistered.opensim.example:8002")
+        )
+
+        store.consumePendingLoginDestination()
+        XCTAssertNil(store.pendingLoginDestination)
+        XCTAssertNil(store.pendingLoginGridResolution)
+
+        // 2. Saved custom-grid hop:// persists both the custom grid key and the start location URI.
+        let customHandled = store.handleExternalSlurl(
+            "hop://METRO.OPENSIM.EXAMPLE.:8002/Welcome%20Plaza/128/64/30"
+        )
+        XCTAssertTrue(customHandled)
+        XCTAssertEqual(defaults.string(forKey: SessionLifecycleStore.Prefs.gridKey), savedGrid.key)
+        XCTAssertEqual(defaults.string(forKey: SessionLifecycleStore.Prefs.customGridUrl), savedGrid.loginUrl)
+        XCTAssertEqual(defaults.string(forKey: SessionLifecycleStore.Prefs.customGridLabel), savedGrid.label)
+        XCTAssertEqual(
+            defaults.string(forKey: SessionLifecycleStore.Prefs.startLocation),
+            "uri:Welcome Plaza&128&64&30"
+        )
+        XCTAssertEqual(store.lastGridKey, savedGrid.key)
+        XCTAssertEqual(store.startLocation, "uri:Welcome Plaza&128&64&30")
+        XCTAssertEqual(store.pendingLoginGridResolution, .custom(savedGrid))
+
+        // 3. Built-in hop:// persists built-in grid key and clears custom grid URL/label.
+        let builtInHandled = store.handleExternalSlurl(
+            "hop://grid.osgrid.org:8002/Wright%20Plaza/128/128/24"
+        )
+        XCTAssertTrue(builtInHandled)
+        XCTAssertEqual(defaults.string(forKey: SessionLifecycleStore.Prefs.gridKey), "osgrid")
+        XCTAssertEqual(defaults.string(forKey: SessionLifecycleStore.Prefs.customGridUrl), "")
+        XCTAssertEqual(
+            defaults.string(forKey: SessionLifecycleStore.Prefs.startLocation),
+            "uri:Wright Plaza&128&128&24"
+        )
+        XCTAssertEqual(store.lastGridKey, "osgrid")
+        XCTAssertEqual(store.pendingLoginGridResolution, .builtIn(gridKey: "osgrid"))
+    }
+
     // MARK: - Minimap Geometry & Waypoint Store (U-79 / docs/MINIMAP-IOS.md)
 
     func testMinimapNorthUpProjectionAndEdgeClamping() {

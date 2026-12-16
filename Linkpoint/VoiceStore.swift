@@ -32,6 +32,7 @@ final class VoiceStore {
     private(set) var voiceStatusMessage: String?
     private(set) var voicePeerGains: [String: Float] = [:]
     private(set) var soundAudioSettings: SoundAudioSettings = SoundAudioSettingsStore.load()
+    private(set) var spatialAudioStatus = HeadTrackedSpatialAudioPolicy.Status()
     private(set) var parcelAudioEnabled: Bool = false
     private(set) var parcelAudioStreamState: ParcelAudioStreamPlaybackState = .stopped
     private(set) var parcelAudioState: ParcelAudioState = .idle
@@ -516,6 +517,34 @@ final class VoiceStore {
         var next = soundAudioSettings
         next.uiInteractionSoundsOn = enabled
         updateSoundAudioSettings(next)
+    }
+
+    func setHeadTrackedSpatialAudio(_ enabled: Bool) {
+        var next = soundAudioSettings
+        next.headTrackedSpatialAudio = enabled
+        updateSoundAudioSettings(next)
+    }
+
+    func setAmbientVolume(_ volume: Float) {
+        var next = soundAudioSettings
+        next.ambientVolume = volume
+        updateSoundAudioSettings(next)
+    }
+
+    func setUiVolume(_ volume: Float) {
+        var next = soundAudioSettings
+        next.uiVolume = volume
+        updateSoundAudioSettings(next)
+    }
+
+    func setEffectsVolume(_ volume: Float) {
+        var next = soundAudioSettings
+        next.effectsVolume = volume
+        updateSoundAudioSettings(next)
+    }
+
+    func applySpatialAudioStatus(_ status: HeadTrackedSpatialAudioPolicy.Status) {
+        spatialAudioStatus = status
     }
 
     // MARK: - Parcel Audio Playback
