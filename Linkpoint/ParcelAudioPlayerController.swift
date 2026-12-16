@@ -261,6 +261,50 @@ final class ParcelAudioPlayerController {
         }
     }
 
+    /// Suspends parcel stream playback when the app enters `.background` while
+    /// preserving `isStreamEnabled` so returning to `.active` resumes automatically
+    /// unless the user paused manually or Data Saver holds a pause.
+    func suspendForBackground() {
+        #if canImport(AVFoundation)
+            player?.pause()
+        #endif
+        if validatedStreamUrl != nil, isStreamEnabled, !isPausedByDataSaver {
+            mediaAudioState = .paused
+            if suspensionReason == .none {
+                suspensionReason = .backgrounded
+            }
+            recomputeVolume()
+            playbackState = .pausedByFocus(suspensionReason)
+        }
+    }
+
+    /// Resumes parcel stream playback on `.active` if `isStreamEnabled` is `true`,
+    /// Data Saver is not pausing metered parcel audio, and no external audio
+    /// interruption holds.
+    func resumeFromBackground() {
+        guard validatedStreamUrl != nil, isStreamEnabled, !isPausedByDataSaver else { return }
+        let currentSuspension = audioSessionCoordinator.audioSuspensionReason
+        guard currentSuspension == .none || currentSuspension == .backgrounded else {
+            return
+        }
+        let currentMediaState = audioSessionCoordinator.mediaAudioState
+        mediaAudioState = currentMediaState
+        suspensionReason = currentSuspension == .backgrounded ? .none : currentSuspension
+        recomputeVolume()
+
+        guard currentMediaState != .paused else { return }
+        #if canImport(AVFoundation)
+            if player != nil {
+                player?.play()
+                playbackState = currentMediaState == .ducked ? .ducked : .playing
+            } else if let url = validatedStreamUrl {
+                startPlayer(for: url)
+            }
+        #else
+            playbackState = currentMediaState == .ducked ? .ducked : .playing
+        #endif
+    }
+
     /// Stops and tears down `AVPlayer` playback on logout and deactivates the
     /// audio session when idle.
     func stopAndResetForLogout() {

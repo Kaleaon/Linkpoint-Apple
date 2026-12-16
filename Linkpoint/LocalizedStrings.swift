@@ -674,6 +674,9 @@ extension LocalizedStrings.Shell {
         public static let logOut = L10nKey(rawValue: "shell.app_shell.log_out")
         public static let markAllRead = L10nKey(rawValue: "shell.app_shell.mark_all_read")
         public static let markRead = L10nKey(rawValue: "shell.app_shell.mark_read")
+        public static let menuHideShowHud = L10nKey(rawValue: "shell.app_shell.menu_hide_show_hud")
+        public static let menuLocalChat = L10nKey(rawValue: "shell.app_shell.menu_local_chat")
+        public static let menuToggleVoiceMute = L10nKey(rawValue: "shell.app_shell.menu_toggle_voice_mute")
         public static let menuWorld = L10nKey(rawValue: "shell.app_shell.menu_world")
         public static let messageRules = L10nKey(rawValue: "shell.app_shell.message_rules")
         public static let motionSmoothing = L10nKey(rawValue: "shell.app_shell.motion_smoothing")
@@ -705,7 +708,7 @@ extension LocalizedStrings.Shell {
         public static let teleportHome = L10nKey(rawValue: "shell.app_shell.teleport_home")
         public static let teleportToSlurlTitle = L10nKey(rawValue: "shell.app_shell.teleport_to_slurl_title")
         public static let updates = L10nKey(rawValue: "shell.app_shell.updates")
-        public static let allKeys: [L10nKey] = [accessibility, animationOverrider, appearance, assetStreaming, authenticatorCodePlaceholder, bugReports, cache, chatLogs, controls, diagnostics, director, doNotDisturb, dockedLayout, externalTeleportConfirmBody, externalTeleportGridHost, gestures, glowBloom, graphics, language, lindenBalanceUnknown, lindenBalanceValue, localRegion, lod, logOut, markAllRead, markRead, menuWorld, messageRules, motionSmoothing, notAvailableYetTitle, notificationsCountHeader, notificationsFilter, notificationsLiveProtocolsNotice, notificationsTitle, passwordPlaceholder, privacy, quickPrefs, savedAccounts, sectionAccountCommerce, sectionAccountSystem, sectionAppearanceInterface, sectionChatPrivacy, sectionCommunicationPrivacy, sectionConnectionBackground, sectionControlsVoicePrivacy, sectionControlsWorld, sectionGraphicsRendering, sectionLayoutSession, sectionSystemDiagnostics, sectionToolsAutomation, sectionWorldAvatar, settingsAndToolsTitle, shadowDetail, teleportAction, teleportHome, teleportToSlurlTitle, updates]
+        public static let allKeys: [L10nKey] = [accessibility, animationOverrider, appearance, assetStreaming, authenticatorCodePlaceholder, bugReports, cache, chatLogs, controls, diagnostics, director, doNotDisturb, dockedLayout, externalTeleportConfirmBody, externalTeleportGridHost, gestures, glowBloom, graphics, language, lindenBalanceUnknown, lindenBalanceValue, localRegion, lod, logOut, markAllRead, markRead, menuHideShowHud, menuLocalChat, menuToggleVoiceMute, menuWorld, messageRules, motionSmoothing, notAvailableYetTitle, notificationsCountHeader, notificationsFilter, notificationsLiveProtocolsNotice, notificationsTitle, passwordPlaceholder, privacy, quickPrefs, savedAccounts, sectionAccountCommerce, sectionAccountSystem, sectionAppearanceInterface, sectionChatPrivacy, sectionCommunicationPrivacy, sectionConnectionBackground, sectionControlsVoicePrivacy, sectionControlsWorld, sectionGraphicsRendering, sectionLayoutSession, sectionSystemDiagnostics, sectionToolsAutomation, sectionWorldAvatar, settingsAndToolsTitle, shadowDetail, teleportAction, teleportHome, teleportToSlurlTitle, updates]
     }
 
     public enum Appearance {
@@ -1250,8 +1253,33 @@ extension LocalizedStrings.Shell {
         public static let photoToolsTitle = L10nKey(rawValue: "shell.docked.photo_tools_title")
         public static let photoToolsUnavailable = L10nKey(rawValue: "shell.docked.photo_tools_unavailable")
         public static let posePipeline = L10nKey(rawValue: "shell.docked.pose_pipeline")
+        public static let poserJointChest = L10nKey(rawValue: "shell.docked.poser_joint_chest")
+        public static let poserJointFootLeft = L10nKey(rawValue: "shell.docked.poser_joint_foot_left")
+        public static let poserJointFootRight = L10nKey(rawValue: "shell.docked.poser_joint_foot_right")
+        public static let poserJointHead = L10nKey(rawValue: "shell.docked.poser_joint_head")
+        public static let poserJointHipLeft = L10nKey(rawValue: "shell.docked.poser_joint_hip_left")
+        public static let poserJointHipRight = L10nKey(rawValue: "shell.docked.poser_joint_hip_right")
+        public static let poserJointPelvis = L10nKey(rawValue: "shell.docked.poser_joint_pelvis")
+        public static let poserJointSection = L10nKey(rawValue: "shell.docked.poser_joint_section")
+        public static let poserJointShoulderLeft = L10nKey(rawValue: "shell.docked.poser_joint_shoulder_left")
+        public static let poserJointShoulderRight = L10nKey(rawValue: "shell.docked.poser_joint_shoulder_right")
+        public static let poserLocalPreviewBadge = L10nKey(rawValue: "shell.docked.poser_local_preview_badge")
+        public static let poserLocalPreviewFooter = L10nKey(rawValue: "shell.docked.poser_local_preview_footer")
+        public static let poserPitch = L10nKey(rawValue: "shell.docked.poser_pitch")
+        public static let poserPresetHeroic = L10nKey(rawValue: "shell.docked.poser_preset_heroic")
+        public static let poserPresetNeutral = L10nKey(rawValue: "shell.docked.poser_preset_neutral")
+        public static let poserPresetPortrait = L10nKey(rawValue: "shell.docked.poser_preset_portrait")
+        public static let poserPresetRelaxed = L10nKey(rawValue: "shell.docked.poser_preset_relaxed")
+        public static let poserPresetWave = L10nKey(rawValue: "shell.docked.poser_preset_wave")
+        public static let poserPresets = L10nKey(rawValue: "shell.docked.poser_presets")
+        public static let poserResetAll = L10nKey(rawValue: "shell.docked.poser_reset_all")
+        public static let poserResetAllDone = L10nKey(rawValue: "shell.docked.poser_reset_all_done")
+        public static let poserResetJoint = L10nKey(rawValue: "shell.docked.poser_reset_joint")
+        public static let poserRoll = L10nKey(rawValue: "shell.docked.poser_roll")
+        public static let poserRotationSection = L10nKey(rawValue: "shell.docked.poser_rotation_section")
         public static let poserTitle = L10nKey(rawValue: "shell.docked.poser_title")
         public static let poserUnavailableFooter = L10nKey(rawValue: "shell.docked.poser_unavailable_footer")
+        public static let poserYaw = L10nKey(rawValue: "shell.docked.poser_yaw")
         public static let profileTitle = L10nKey(rawValue: "shell.docked.profile_title")
         public static let profileUnavailableDetail = L10nKey(rawValue: "shell.docked.profile_unavailable_detail")
         public static let profileUnavailableTitle = L10nKey(rawValue: "shell.docked.profile_unavailable_title")
@@ -1319,7 +1347,7 @@ extension LocalizedStrings.Shell {
         public static let voiceModerator = L10nKey(rawValue: "shell.docked.voice_moderator")
         public static let yes = L10nKey(rawValue: "shell.docked.yes")
         public static let yourBalance = L10nKey(rawValue: "shell.docked.your_balance")
-        public static let allKeys: [L10nKey] = [acceptAttachment, accessMode, actions, activePreset, agent, areaFilter, areaFilterFooter, areaFilterPlaceholder, areaSearch, avatar, avatarPickFooter, avatarPosition, back, blacklistPermanently, buyObjectUnavailable, cameraPresets, capabilities, captureLightingContext, captureSnapshot, captureSnapshotEllipsis, category, chatMode, compiledMetalMaterials, connected, connection, consoleError, consoleInput, contents, coordX, coordY, coordZ, coordinates, copyAndWearUnavailable, copyItemUnavailable, copyToInventoryUnavailable, creator, currentLocationHeader, currentParcelContext, currentRegion, customCameraPresets, decline, deleteInWorldObjectConfirm, deleteInWorldObjectTitle, deleteObject, derenderSession, description, destinationSlurlA11y, deviceOnly, directorTimeline, directorTracks, disconnected, dockedLayoutExperimentalTakesEffect, editorAvailability, eepEnvironmentStudio, enterConsoleCommand, environmentAndSnapshotTools, filamentPin, filter, filterAll, filterAnimesh, filterAvatars, filterNearbyObjectsA11y, filterObjects, forSale, forSaleOnly, forward, grab, grabObjectA11y, grabbedName, grabbedObject, gridConsoleTitle, group, groupChatLivesInThe, groupNotice, groupNotices, groupNoticesCount, home, inWorldObject, inspect, inspectAndBuy, kind, landmarksCount, layoutAppliesWhenZenIs, liveControls, loadedNearbyObjects, local, localId, localRegion, localRegionFailed, localRegionHostingDevice, localRegionHostingLan, localRegionStarting, localRegionStopped, localSkyPreview, mapMode, matchesCount, materialEditorTitle, materialEditorUnavailable, materialPipeline, moreLegacy, nearbyAvatars, nearbyObjects, nearbyObjectsCount, nearbyObjectsFooter, no, noGroupNotices, noGroupNoticesYet, noLandmarksLoaded, noMatchingObjects, noNearbyObjects, noNearbyObjectsLoaded, noNearbyObjectsRefresh, noObjectsMatchFilter, noViewerAlerts, noViewerNotices, notConnected, noticesTitle, objectActionsFooter, objectDetails, objectKindSingle, objectUuid, objectWithId, onDeviceLocalRegion, onDeviceLocalRegionFooter, openEepEnvironmentStudio, output, overrideScope, owner, ownerWithName, panels, parcelAdminReadOnly, parcelAdministration, parcelDetails, parcelProperties, parcelPropertiesDetail, parcelTitle, payLindenEllipsis, payLindenPendingUuid, photoToolsAvailability, photoToolsPendingFooter, photoToolsTitle, photoToolsUnavailable, posePipeline, poserTitle, poserUnavailableFooter, profileTitle, profileUnavailableDetail, profileUnavailableTitle, purchasePreview, quickActions, recentHistoryCount, refresh, refreshLandmarks, refreshLandmarksA11y, refreshNearbyObjects, refreshNearbyObjectsA11y, region, regionHandle, regionOrSlurl, release, releaseObjectA11y, releasedObject, removeItemUnavailable, removeTaskItemConfirm, removeTaskItemTitle, renderBackend, replacesTheSessionWindowS, residentProfile, run, runCommandPrompt, sale, saleTypeCopy, selectResidentProfileHint, selfAvatarOnly, session, sessionTelemetry, shareOnLan, skinningDistance, stopAllAnimations, stoppedAllAnimations, taskInventoryUnavailable, teleport, teleportBackHistoryA11y, teleportForwardHistoryA11y, teleportHomeA11y, teleportHomeRequiresSession, teleportProgress, teleportProgressFooter, teleportStatus, teleportToDestinationA11y, teleportToLandmarkA11y, teleportToNameA11y, teleportToRegionHeader, teleportingHome, teleportingTo, teleportingToCoords, teleportingToHome, tileCapableGrid, touch, touchObjectA11y, touchedName, touchedObject, unavailable, unknown, unknownRegion, vectorGrid, viewerNotices, viewerNoticesCount, voiceChannel, voiceModerator, yes, yourBalance]
+        public static let allKeys: [L10nKey] = [acceptAttachment, accessMode, actions, activePreset, agent, areaFilter, areaFilterFooter, areaFilterPlaceholder, areaSearch, avatar, avatarPickFooter, avatarPosition, back, blacklistPermanently, buyObjectUnavailable, cameraPresets, capabilities, captureLightingContext, captureSnapshot, captureSnapshotEllipsis, category, chatMode, compiledMetalMaterials, connected, connection, consoleError, consoleInput, contents, coordX, coordY, coordZ, coordinates, copyAndWearUnavailable, copyItemUnavailable, copyToInventoryUnavailable, creator, currentLocationHeader, currentParcelContext, currentRegion, customCameraPresets, decline, deleteInWorldObjectConfirm, deleteInWorldObjectTitle, deleteObject, derenderSession, description, destinationSlurlA11y, deviceOnly, directorTimeline, directorTracks, disconnected, dockedLayoutExperimentalTakesEffect, editorAvailability, eepEnvironmentStudio, enterConsoleCommand, environmentAndSnapshotTools, filamentPin, filter, filterAll, filterAnimesh, filterAvatars, filterNearbyObjectsA11y, filterObjects, forSale, forSaleOnly, forward, grab, grabObjectA11y, grabbedName, grabbedObject, gridConsoleTitle, group, groupChatLivesInThe, groupNotice, groupNotices, groupNoticesCount, home, inWorldObject, inspect, inspectAndBuy, kind, landmarksCount, layoutAppliesWhenZenIs, liveControls, loadedNearbyObjects, local, localId, localRegion, localRegionFailed, localRegionHostingDevice, localRegionHostingLan, localRegionStarting, localRegionStopped, localSkyPreview, mapMode, matchesCount, materialEditorTitle, materialEditorUnavailable, materialPipeline, moreLegacy, nearbyAvatars, nearbyObjects, nearbyObjectsCount, nearbyObjectsFooter, no, noGroupNotices, noGroupNoticesYet, noLandmarksLoaded, noMatchingObjects, noNearbyObjects, noNearbyObjectsLoaded, noNearbyObjectsRefresh, noObjectsMatchFilter, noViewerAlerts, noViewerNotices, notConnected, noticesTitle, objectActionsFooter, objectDetails, objectKindSingle, objectUuid, objectWithId, onDeviceLocalRegion, onDeviceLocalRegionFooter, openEepEnvironmentStudio, output, overrideScope, owner, ownerWithName, panels, parcelAdminReadOnly, parcelAdministration, parcelDetails, parcelProperties, parcelPropertiesDetail, parcelTitle, payLindenEllipsis, payLindenPendingUuid, photoToolsAvailability, photoToolsPendingFooter, photoToolsTitle, photoToolsUnavailable, posePipeline, poserJointChest, poserJointFootLeft, poserJointFootRight, poserJointHead, poserJointHipLeft, poserJointHipRight, poserJointPelvis, poserJointSection, poserJointShoulderLeft, poserJointShoulderRight, poserLocalPreviewBadge, poserLocalPreviewFooter, poserPitch, poserPresetHeroic, poserPresetNeutral, poserPresetPortrait, poserPresetRelaxed, poserPresetWave, poserPresets, poserResetAll, poserResetAllDone, poserResetJoint, poserRoll, poserRotationSection, poserTitle, poserUnavailableFooter, poserYaw, profileTitle, profileUnavailableDetail, profileUnavailableTitle, purchasePreview, quickActions, recentHistoryCount, refresh, refreshLandmarks, refreshLandmarksA11y, refreshNearbyObjects, refreshNearbyObjectsA11y, region, regionHandle, regionOrSlurl, release, releaseObjectA11y, releasedObject, removeItemUnavailable, removeTaskItemConfirm, removeTaskItemTitle, renderBackend, replacesTheSessionWindowS, residentProfile, run, runCommandPrompt, sale, saleTypeCopy, selectResidentProfileHint, selfAvatarOnly, session, sessionTelemetry, shareOnLan, skinningDistance, stopAllAnimations, stoppedAllAnimations, taskInventoryUnavailable, teleport, teleportBackHistoryA11y, teleportForwardHistoryA11y, teleportHomeA11y, teleportHomeRequiresSession, teleportProgress, teleportProgressFooter, teleportStatus, teleportToDestinationA11y, teleportToLandmarkA11y, teleportToNameA11y, teleportToRegionHeader, teleportingHome, teleportingTo, teleportingToCoords, teleportingToHome, tileCapableGrid, touch, touchObjectA11y, touchedName, touchedObject, unavailable, unknown, unknownRegion, vectorGrid, viewerNotices, viewerNoticesCount, voiceChannel, voiceModerator, yes, yourBalance]
     }
 
     public enum Gamepad {
@@ -1643,6 +1671,7 @@ extension LocalizedStrings.Shell {
         public static let lastLocation = L10nKey(rawValue: "shell.login.last_location")
         public static let logIn = L10nKey(rawValue: "shell.login.log_in")
         public static let loggingIn = L10nKey(rawValue: "shell.login.logging_in")
+        public static let mismatchedGridHostWarning = L10nKey(rawValue: "shell.login.mismatched_grid_host_warning")
         public static let passwordsAreSentOnlyTo = L10nKey(rawValue: "shell.login.passwords_are_sent_only_to")
         public static let readTosGrid = L10nKey(rawValue: "shell.login.read_tos_grid")
         public static let readTosWebsite = L10nKey(rawValue: "shell.login.read_tos_website")
@@ -1651,9 +1680,11 @@ extension LocalizedStrings.Shell {
         public static let savedAccounts = L10nKey(rawValue: "shell.login.saved_accounts")
         public static let sendBugReportSaved = L10nKey(rawValue: "shell.login.send_bug_report_saved")
         public static let startAt = L10nKey(rawValue: "shell.login.start_at")
+        public static let switchToMatchedGrid = L10nKey(rawValue: "shell.login.switch_to_matched_grid")
+        public static let unrecognizedGridHostWarning = L10nKey(rawValue: "shell.login.unrecognized_grid_host_warning")
         public static let verifyAndLogIn = L10nKey(rawValue: "shell.login.verify_and_log_in")
         public static let viewerVersion = L10nKey(rawValue: "shell.login.viewer_version")
-        public static let allKeys: [L10nKey] = [authenticatorCode, createAccount, customProfile, customRegionOrSlurl, customStartLabel, deleteCustomGridHint, destinationValue, enterAValidRegionName, forgotPassword, grid, home, iAgreeToTheTerms, lastLocation, logIn, loggingIn, passwordsAreSentOnlyTo, readTosGrid, readTosWebsite, regionRegionXYZ, rememberMyNameOnThis, savedAccounts, sendBugReportSaved, startAt, verifyAndLogIn, viewerVersion]
+        public static let allKeys: [L10nKey] = [authenticatorCode, createAccount, customProfile, customRegionOrSlurl, customStartLabel, deleteCustomGridHint, destinationValue, enterAValidRegionName, forgotPassword, grid, home, iAgreeToTheTerms, lastLocation, logIn, loggingIn, mismatchedGridHostWarning, passwordsAreSentOnlyTo, readTosGrid, readTosWebsite, regionRegionXYZ, rememberMyNameOnThis, savedAccounts, sendBugReportSaved, startAt, switchToMatchedGrid, unrecognizedGridHostWarning, verifyAndLogIn, viewerVersion]
     }
 
     public enum Macro {
@@ -1910,6 +1941,7 @@ extension LocalizedStrings.Shell {
         public static let deletedOutfit = L10nKey(rawValue: "shell.outfits.deleted_outfit")
         public static let detach = L10nKey(rawValue: "shell.outfits.detach")
         public static let edit = L10nKey(rawValue: "shell.outfits.edit")
+        public static let editBodyShape = L10nKey(rawValue: "shell.outfits.edit_body_shape")
         public static let editShapeA11y = L10nKey(rawValue: "shell.outfits.edit_shape_a11y")
         public static let folderEmpty = L10nKey(rawValue: "shell.outfits.folder_empty")
         public static let manageFolder = L10nKey(rawValue: "shell.outfits.manage_folder")
@@ -1938,7 +1970,7 @@ extension LocalizedStrings.Shell {
         public static let takeOffSlotA11y = L10nKey(rawValue: "shell.outfits.take_off_slot_a11y")
         public static let title = L10nKey(rawValue: "shell.outfits.title")
         public static let updatingOutfit = L10nKey(rawValue: "shell.outfits.updating_outfit")
-        public static let allKeys: [L10nKey] = [addDescription, attachment, attachmentsCount, bodyShape, bom, currentlyWornCount, deleteFailed, deleteMessage, deleteOutfit, deletePermanently, deletedOutfit, detach, edit, editShapeA11y, folderEmpty, manageFolder, moveToTrash, moveToTrashFailed, movedToTrash, myOutfitsCount, noAdditionalAttachments, noSavedOutfits, noWornWearables, outfitName, refreshOutfits, removeFromSlot, rename, renameFailed, renameOutfit, renamePrompt, renamedOutfit, replaceDescription, required, requiredBodyPartNote, saveCurrentOutfit, saveOutfitMessage, syncInProgress, takeOff, takeOffSlotA11y, title, updatingOutfit]
+        public static let allKeys: [L10nKey] = [addDescription, attachment, attachmentsCount, bodyShape, bom, currentlyWornCount, deleteFailed, deleteMessage, deleteOutfit, deletePermanently, deletedOutfit, detach, edit, editBodyShape, editShapeA11y, folderEmpty, manageFolder, moveToTrash, moveToTrashFailed, movedToTrash, myOutfitsCount, noAdditionalAttachments, noSavedOutfits, noWornWearables, outfitName, refreshOutfits, removeFromSlot, rename, renameFailed, renameOutfit, renamePrompt, renamedOutfit, replaceDescription, required, requiredBodyPartNote, saveCurrentOutfit, saveOutfitMessage, syncInProgress, takeOff, takeOffSlotA11y, title, updatingOutfit]
     }
 
     public enum Payment {
@@ -2089,7 +2121,18 @@ extension LocalizedStrings.Shell {
     }
 
     public enum Sound {
+        public static let ambientVolume = L10nKey(rawValue: "shell.sound.ambient_volume")
+        public static let dataSaverOverrideDetail = L10nKey(rawValue: "shell.sound.data_saver_override_detail")
+        public static let dataSaverOverrideTitle = L10nKey(rawValue: "shell.sound.data_saver_override_title")
+        public static let dataSaverPausedDetail = L10nKey(rawValue: "shell.sound.data_saver_paused_detail")
+        public static let dataSaverPausedTitle = L10nKey(rawValue: "shell.sound.data_saver_paused_title")
+        public static let dataSaverPlayAnyway = L10nKey(rawValue: "shell.sound.data_saver_play_anyway")
+        public static let dataSaverPlayAnywayAccessibility = L10nKey(rawValue: "shell.sound.data_saver_play_anyway_accessibility")
+        public static let dataSaverRepause = L10nKey(rawValue: "shell.sound.data_saver_repause")
+        public static let dataSaverRepauseAccessibility = L10nKey(rawValue: "shell.sound.data_saver_repause_accessibility")
         public static let disconnected = L10nKey(rawValue: "shell.sound.disconnected")
+        public static let effectsVolume = L10nKey(rawValue: "shell.sound.effects_volume")
+        public static let headTrackedSpatialAudio = L10nKey(rawValue: "shell.sound.head_tracked_spatial_audio")
         public static let live = L10nKey(rawValue: "shell.sound.live")
         public static let masterAudio = L10nKey(rawValue: "shell.sound.master_audio")
         public static let masterVolume = L10nKey(rawValue: "shell.sound.master_volume")
@@ -2100,15 +2143,18 @@ extension LocalizedStrings.Shell {
         public static let parcelMediaStream = L10nKey(rawValue: "shell.sound.parcel_media_stream")
         public static let parcelMediaUnavailable = L10nKey(rawValue: "shell.sound.parcel_media_unavailable")
         public static let parcelMusicStream = L10nKey(rawValue: "shell.sound.parcel_music_stream")
+        public static let spatialAudioSection = L10nKey(rawValue: "shell.sound.spatial_audio_section")
         public static let spatialEarsAtCamera = L10nKey(rawValue: "shell.sound.spatial_ears_at_camera")
+        public static let spatialRoute = L10nKey(rawValue: "shell.sound.spatial_route")
         public static let streamStatus = L10nKey(rawValue: "shell.sound.stream_status")
         public static let uiInteractionSounds = L10nKey(rawValue: "shell.sound.ui_interaction_sounds")
         public static let uiSounds = L10nKey(rawValue: "shell.sound.ui_sounds")
+        public static let uiVolume = L10nKey(rawValue: "shell.sound.ui_volume")
         public static let unavailable = L10nKey(rawValue: "shell.sound.unavailable")
         public static let voiceProcessingFooter = L10nKey(rawValue: "shell.sound.voice_processing_footer")
         public static let voiceSection = L10nKey(rawValue: "shell.sound.voice_section")
         public static let voiceVolume = L10nKey(rawValue: "shell.sound.voice_volume")
-        public static let allKeys: [L10nKey] = [disconnected, live, masterAudio, masterVolume, microphone, muteAllAudio, muted, openVoiceMixer, parcelMediaStream, parcelMediaUnavailable, parcelMusicStream, spatialEarsAtCamera, streamStatus, uiInteractionSounds, uiSounds, unavailable, voiceProcessingFooter, voiceSection, voiceVolume]
+        public static let allKeys: [L10nKey] = [ambientVolume, dataSaverOverrideDetail, dataSaverOverrideTitle, dataSaverPausedDetail, dataSaverPausedTitle, dataSaverPlayAnyway, dataSaverPlayAnywayAccessibility, dataSaverRepause, dataSaverRepauseAccessibility, disconnected, effectsVolume, headTrackedSpatialAudio, live, masterAudio, masterVolume, microphone, muteAllAudio, muted, openVoiceMixer, parcelMediaStream, parcelMediaUnavailable, parcelMusicStream, spatialAudioSection, spatialEarsAtCamera, spatialRoute, streamStatus, uiInteractionSounds, uiSounds, uiVolume, unavailable, voiceProcessingFooter, voiceSection, voiceVolume]
     }
 
     public enum SpotShadow {

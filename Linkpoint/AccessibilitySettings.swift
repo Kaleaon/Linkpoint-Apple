@@ -311,6 +311,10 @@ private struct LinkpointDifferentiateWithoutColorKey: EnvironmentKey {
     static let defaultValue: Bool = false
 }
 
+private struct LinkpointReduceTransparencyKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
 extension EnvironmentValues {
     var linkpointReduceMotion: Bool {
         get { self[LinkpointReduceMotionKey.self] }
@@ -330,6 +334,11 @@ extension EnvironmentValues {
     var linkpointDifferentiateWithoutColor: Bool {
         get { self[LinkpointDifferentiateWithoutColorKey.self] }
         set { self[LinkpointDifferentiateWithoutColorKey.self] = newValue }
+    }
+
+    var linkpointReduceTransparency: Bool {
+        get { self[LinkpointReduceTransparencyKey.self] }
+        set { self[LinkpointReduceTransparencyKey.self] = newValue }
     }
 }
 
