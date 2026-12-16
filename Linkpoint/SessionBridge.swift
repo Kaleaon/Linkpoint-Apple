@@ -7452,4 +7452,3 @@ private final class SessionOutfitRlvaGateAdapter: NSObject, ViewerSessionOutfitR
         gateBox.canModifyOutfit()
     }
 }
-
