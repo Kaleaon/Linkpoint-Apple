@@ -1438,6 +1438,18 @@ extension EnvironmentValues {
         }
 
         private func selectTab(_ tab: DesignPackTab) {
+            // Mirror cycle 671: exactly one tab-switch cue on an
+            // actual change, zero button-tap; re-tapping the
+            // active tab is silent (667 tabCue). This is the sole
+            // user tab-tap entry (shells call onSelectTab);
+            // programmatic selectedTab assignments in the host
+            // bypass it and stay silent.
+            UiInteractionCuePlayer.shared.play(
+                UiInteractionCuePolicy.tabCue(
+                    wasSelected: tab == activeTab
+                ),
+                settings: voiceStore.soundAudioSettings
+            )
             visitedTabs.insert(tab)
             if let binding = externalSelectedTab {
                 binding.wrappedValue = tab
