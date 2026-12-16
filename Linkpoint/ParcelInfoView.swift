@@ -368,7 +368,7 @@ struct ParcelInfoView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button(L10n.Shell.Common.done.key) { dismiss() }
                         .frame(minHeight: 44)
                 }
             }
@@ -398,7 +398,7 @@ struct ParcelInfoView: View {
                     executeReturn(kind: kind)
                     pendingReturnKind = nil
                 }
-                Button("Cancel", role: .cancel) {
+                Button(L10n.Common.cancel.key, role: .cancel) {
                     pendingReturnKind = nil
                 }
             } message: { kind in
@@ -414,7 +414,7 @@ struct ParcelInfoView: View {
                 VStack(spacing: 12) {
                     Text(item.url.absoluteString)
                         .linkpointFont(.footnote)
-                    Button("Open in Browser") {
+                    Button(L10n.Shell.Ui.openInBrowser.key) {
                         openURL(item.url)
                         activeSafariMediaUrl = nil
                     }
@@ -490,7 +490,7 @@ struct ParcelInfoView: View {
                 Button {
                     parcelAudioPlayer.play()
                 } label: {
-                    Label("Resume Audio", systemImage: "arrow.clockwise.circle.fill")
+                    Label(L10n.Shell.Ui.resumeAudio.key, systemImage: "arrow.clockwise.circle.fill")
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
@@ -518,7 +518,7 @@ struct ParcelInfoView: View {
             Button {
                 voiceStore.setParcelAudioEnabled(true)
             } label: {
-                Label("Play", systemImage: "play.fill")
+                Label(L10n.Shell.Common.play.key, systemImage: "play.fill")
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.borderedProminent)
@@ -528,7 +528,7 @@ struct ParcelInfoView: View {
             Button {
                 voiceStore.setParcelAudioEnabled(false)
             } label: {
-                Label("Stop", systemImage: "stop.fill")
+                Label(L10n.Shell.Common.stop.key, systemImage: "stop.fill")
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.bordered)
@@ -538,7 +538,7 @@ struct ParcelInfoView: View {
         .padding(.vertical, 4)
 
         AccessibleLabeledSlider(
-            label: "Stream volume",
+            label: L10n.Shell.Ui.streamVolume.localized(in: locale),
             value: Binding(
                 get: { voiceStore.soundAudioSettings.parcelStreamVolume },
                 set: { voiceStore.setParcelStreamVolume($0) }
@@ -586,7 +586,7 @@ struct ParcelInfoView: View {
             Button {
                 openValidatedParcelMedia(mediaUrl)
             } label: {
-                Label("Open Media", systemImage: "safari")
+                Label(L10n.Settings.openMedia.key, systemImage: "safari")
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.bordered)
@@ -763,7 +763,7 @@ private struct ParcelAccessListSheetView: View {
         NavigationStack {
             List {
                 Section {
-                    Picker("Access List", selection: $selectedTab) {
+                    Picker(L10n.Shell.Ui.accessList.key, selection: $selectedTab) {
                         ForEach(AccessTab.allCases, id: \.self) { tab in
                             Text(tab.rawValue).tag(tab)
                         }
@@ -778,7 +778,7 @@ private struct ParcelAccessListSheetView: View {
                             .textInputAutocapitalization(.never)
                             .disableAutocorrection(true)
                         AccessibleLabeledTextField("Display Name", text: $newResidentName, prompt: "Display Name (optional)")
-                        Button("Add to \(selectedTab.rawValue) List") {
+                        Button(L10n.Shell.Ui.addToList.formatted(in: locale, ["v1": "\(selectedTab.rawValue)"])) {
                             addEntry()
                         }
                         .buttonStyle(.borderedProminent)
@@ -808,7 +808,7 @@ private struct ParcelAccessListSheetView: View {
                                 }
                                 Spacer()
                                 if canEditCurrentTab {
-                                    Button("Remove", role: .destructive) {
+                                    Button(L10n.Shell.Common.remove.key, role: .destructive) {
                                         removeEntry(entry)
                                     }
                                     .buttonStyle(.bordered)
@@ -834,11 +834,11 @@ private struct ParcelAccessListSheetView: View {
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
-            .navigationTitle("Access & Ban Lists")
+            .navigationTitle(L10n.Shell.Ui.accessBanLists.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button(L10n.Shell.Common.done.key) { dismiss() }
                         .frame(minHeight: 44)
                 }
             }

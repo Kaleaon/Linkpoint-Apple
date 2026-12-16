@@ -228,7 +228,32 @@ final class ParcelAudioAndPhotoToolsTests: XCTestCase {
         let dockedPanels = try readRepoFile("Linkpoint/DockedPanelHostViews.swift")
         XCTAssertTrue(dockedPanels.contains("photo_tools_open_eep_studio_button"))
         XCTAssertTrue(dockedPanels.contains("photo_tools_capture_snapshot_button"))
+        XCTAssertFalse(dockedPanels.contains("\"photo_tools_capture_snapshot\""))
+        XCTAssertFalse(dockedPanels.contains("\"photo_tools_open_eep\""))
+        XCTAssertTrue(dockedPanels.contains("savedPresets: renderingSettingsStore.eepPresets"))
+        XCTAssertTrue(dockedPanels.contains("onStopAllAnimations:"))
         XCTAssertFalse(dockedPanels.contains("WindLight sky overrides"))
+
+        let aoSettings = try readRepoFile("Linkpoint/ClientAoSettings.swift")
+        XCTAssertTrue(aoSettings.contains("ao_stop_all_animations_button"))
+        XCTAssertTrue(aoSettings.contains("L10n.Shell.Docked.stopAllAnimations.key"))
+
+        let viewportHost = try readRepoFile("Linkpoint/WorldViewportHostView.swift")
+        XCTAssertTrue(viewportHost.contains("cockpit.poserAvailable = false"))
+        XCTAssertFalse(viewportHost.contains("cockpit.poserAvailable = true"))
+
+        let outfitsView = try readRepoFile("Linkpoint/OutfitsView.swift")
+        XCTAssertFalse(outfitsView.contains("BodyShapeEditorPolicy.shapeCategories"))
+        XCTAssertFalse(outfitsView.contains("outfits_body_shape_capability_notice"))
+
+        let inventoryView = try readRepoFile("Linkpoint/InventoryView.swift")
+        XCTAssertTrue(inventoryView.contains("L10n.Shell.InventoryExt.giveItemUnavailable.key"))
+
+        let commerceStore = try readRepoFile("Linkpoint/CommerceInventoryStore.swift")
+        XCTAssertTrue(commerceStore.contains("L10n.Shell.InventoryExt.giveItemUnavailable"))
+        XCTAssertTrue(commerceStore.contains("L10n.Shell.Outfits.bodyShapeSaveUnavailable"))
+        XCTAssertFalse(commerceStore.contains("requires the linkpoint-base giveInventoryItem"))
+        XCTAssertFalse(commerceStore.contains("requires the linkpoint-base saveWornShape"))
 
         let packageManifest = try readRepoFile("Package.swift")
         XCTAssertTrue(packageManifest.contains("\"ParcelAudioStreamCoordinator.swift\""))

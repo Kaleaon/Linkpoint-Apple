@@ -146,7 +146,7 @@ private struct AlertToastCardView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Dismiss alert")
+            .accessibilityLabel(L10n.Shell.Ui.dismissAlert.key)
             .accessibilityIdentifier("alert_toast_dismiss_\(item.id)")
         }
         .padding(.leading, 14)

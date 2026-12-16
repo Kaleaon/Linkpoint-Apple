@@ -194,16 +194,16 @@ struct ChatLogHistoryView: View {
                 Text(statusMessage)
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
-                    .accessibilityLabel("Chat log status: \(statusMessage)")
+                    .accessibilityLabel(L10n.Shell.Ui.chatLogStatus.formatted(in: locale, ["v1": "\(statusMessage)"]))
             }
             Divider()
             transcriptList
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 20)
-        .navigationTitle("Chat & IM Logs")
+        .navigationTitle(L10n.Shell.Ui.chatImLogs.key)
         .navigationBarTitleDisplayMode(.inline)
-        .alert("Clear Chat Logs?", isPresented: $confirmClear) {
+        .alert(L10n.Shell.Ui.clearChatLogs.key, isPresented: $confirmClear) {
             Button(L10n.Common.clear.key, role: .destructive) {
                 guard !clearing else { return }
                 clearing = true
@@ -267,7 +267,7 @@ struct ChatLogHistoryView: View {
             .linkpointTouchTarget()
             .disabled(cachedFilteredChronological.isEmpty)
             .accessibilityIdentifier("chat_logs_save_button")
-            .accessibilityLabel("Save logs as text file")
+            .accessibilityLabel(L10n.Shell.Ui.saveLogsAsTextFile.key)
             ShareLink(
                 L10n.Shell.Common.share.key,
                 item: shareTransferable,
@@ -291,14 +291,14 @@ struct ChatLogHistoryView: View {
             .linkpointTouchTarget()
             .disabled(cachedFilteredChronological.isEmpty)
             .accessibilityIdentifier("chat_logs_share_button")
-            .accessibilityLabel("Share chat logs")
+            .accessibilityLabel(L10n.Shell.Ui.shareChatLogs.key)
             Button(L10n.Common.clear.key, role: .destructive) { confirmClear = true }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .linkpointTouchTarget()
                 .disabled(allRecords.isEmpty || clearing)
                 .accessibilityIdentifier("chat_logs_clear_button")
-                .accessibilityLabel("Clear chat logs")
+                .accessibilityLabel(L10n.Shell.Ui.clearChatLogs2.key)
         }
     }
 
@@ -311,11 +311,11 @@ struct ChatLogHistoryView: View {
                       text: $searchQuery)
                 .textFieldStyle(.plain)
                 .accessibilityIdentifier("chat_logs_search_input")
-                .accessibilityLabel("Search transcripts")
+                .accessibilityLabel(L10n.Shell.Ui.searchTranscripts.key)
             if !searchQuery.isEmpty {
                 Button(L10n.Inventory.clearSearch.key) { searchQuery = "" }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Clear log search")
+                    .accessibilityLabel(L10n.Shell.Ui.clearLogSearch.key)
             }
         }
         .padding(8)

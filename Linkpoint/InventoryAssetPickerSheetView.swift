@@ -120,13 +120,13 @@ struct InventoryAssetPickerSheetView: View {
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
 
-            TextField("Search loaded inventory", text: $searchQuery)
+            TextField(L10n.Shell.Ui.searchLoadedInventory.key, text: $searchQuery)
                 .linkpointFont(.body)
                 .autocorrectionDisabled(true)
             #if os(iOS)
                 .textInputAutocapitalization(.never)
             #endif
-                .accessibilityLabel("Search loaded inventory")
+                .accessibilityLabel(L10n.Shell.Ui.searchLoadedInventory.key)
                 .accessibilityIdentifier("inventory_picker_search")
 
             if !searchQuery.isEmpty {
@@ -138,7 +138,7 @@ struct InventoryAssetPickerSheetView: View {
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Clear search")
+                .accessibilityLabel(L10n.Inventory.clearSearch.key)
                 .accessibilityIdentifier("inventory_picker_clear_search")
             }
         }
@@ -160,8 +160,8 @@ struct InventoryAssetPickerSheetView: View {
                         )
                 }
                 .buttonStyle(.bordered)
-                .accessibilityLabel("Parent folder")
-                .accessibilityHint("Navigates up one folder")
+                .accessibilityLabel(L10n.Shell.Ui.parentFolder.key)
+                .accessibilityHint(L10n.Shell.Ui.navigatesUpOneFolder.key)
                 .accessibilityIdentifier("inventory_picker_up")
             }
 
@@ -195,7 +195,7 @@ struct InventoryAssetPickerSheetView: View {
                                     .linkpointTouchTarget()
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel("Folder \(folder.name.isEmpty ? "Folder" : folder.name)")
+                            .accessibilityLabel(L10n.Shell.Ui.folder.formatted(in: locale, ["v1": "\(folder.name.isEmpty ? "Folder" : folder.name)"]))
                             .accessibilityIdentifier("inventory_picker_crumb_\(folder.id.uuidString)")
                         }
                     }
@@ -214,8 +214,8 @@ struct InventoryAssetPickerSheetView: View {
                     )
             }
             .buttonStyle(.bordered)
-            .accessibilityLabel("Refresh folder")
-            .accessibilityHint("Reloads the current inventory folder")
+            .accessibilityLabel(L10n.Shell.InventoryExt.refreshFolder.key)
+            .accessibilityHint(L10n.Shell.Ui.reloadsTheCurrentInventoryFolder.key)
             .accessibilityIdentifier("inventory_picker_refresh")
         }
     }
@@ -267,8 +267,8 @@ struct InventoryAssetPickerSheetView: View {
                         .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Folder \(folder.name.isEmpty ? "Folder" : folder.name)")
-                    .accessibilityHint("Opens folder")
+                    .accessibilityLabel(L10n.Shell.Ui.folder.formatted(in: locale, ["v1": "\(folder.name.isEmpty ? "Folder" : folder.name)"]))
+                    .accessibilityHint(L10n.Shell.Ui.opensFolder.key)
                     .accessibilityIdentifier("inventory_picker_folder_\(folder.id.uuidString)")
                 }
 
@@ -312,7 +312,7 @@ struct InventoryAssetPickerSheetView: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("\(item.name), \(assetTypeLabel)")
-                        .accessibilityHint("Selects this \(assetTypeLabel.lowercased())")
+                        .accessibilityHint(L10n.Shell.Ui.selectsThis.formatted(in: locale, ["v1": "\(assetTypeLabel.lowercased())"]))
                         .accessibilityIdentifier("inventory_picker_item_\(item.id.uuidString)")
                     }
                 }

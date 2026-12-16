@@ -104,14 +104,14 @@ struct VoiceModerationView: View {
                 }
                 HStack(spacing: 12) {
                     if voiceStore.voiceSessionState.isActive {
-                        Button("Leave voice") {
+                        Button(L10n.Shell.Ui.leaveVoice.key) {
                             voiceStore.leaveVoice()
                         }
                         .buttonStyle(.bordered)
                         .frame(minHeight: 44)
                         .accessibilityIdentifier("voice_sheet_leave_button")
                     } else {
-                        Button("Join spatial voice") {
+                        Button(L10n.Shell.Ui.joinSpatialVoice.key) {
                             voiceStore.joinSpatialVoice()
                         }
                         .buttonStyle(.borderedProminent)

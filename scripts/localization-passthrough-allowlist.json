@@ -29,15 +29,27 @@
     "shell.macro.callback_rule_line",
     "shell.omnifilter.cmdline",
     "shell.omnifilter.omnifilter",
-    "shell.outfits.bom"
+    "shell.outfits.bom",
+    "shell.ui.label",
+    "shell.ui.label_2",
+    "shell.ui.label_3",
+    "shell.ui.label_4",
+    "shell.ui.label_5",
+    "shell.ui.label_6",
+    "shell.ui.x",
+    "shell.ui.y",
+    "shell.ui.z"
   ],
   "perLocale": {
     "es": [
       "screen.chat",
       "screen.radar",
+      "shell.appearance.color_swatch_a11y_label",
       "shell.docked.no",
       "shell.docked.poser_joint_pelvis",
       "shell.graphics.general",
+      "shell.ui.error",
+      "shell.ui.zoom_x",
       "tab_chat",
       "tab_radar"
     ],
@@ -111,6 +123,12 @@
       "shell.text_mode.animations",
       "shell.text_mode.animesh",
       "shell.text_mode.avatar",
+      "shell.ui.destination",
+      "shell.ui.distance",
+      "shell.ui.message",
+      "shell.ui.type",
+      "shell.ui.volume",
+      "shell.ui.zoom_x",
       "shell.upload.conversion",
       "shell.upload.description",
       "shell.upload.dimensions",
@@ -142,6 +160,7 @@
       "search.inspector.status",
       "shell.app_shell.cache",
       "shell.app_shell.teleport_action",
+      "shell.appearance.color_swatch_a11y_label",
       "shell.common.details",
       "shell.common.name",
       "shell.common.status",
@@ -157,6 +176,14 @@
       "shell.login.start_region",
       "shell.outfits.title",
       "shell.teleport.region",
+      "shell.ui.d_pad",
+      "shell.ui.lod_debug_overlay",
+      "shell.ui.offline",
+      "shell.ui.online",
+      "shell.ui.region",
+      "shell.ui.status",
+      "shell.ui.teleport_phase",
+      "shell.ui.zoom_x",
       "social_info_teleport",
       "tab_chat",
       "tab_radar"
@@ -174,12 +201,18 @@
       "shell.app_shell.cache",
       "shell.app_shell.password_placeholder",
       "shell.app_shell.privacy",
+      "shell.appearance.color_swatch_a11y_label",
       "shell.connected.privacy",
       "shell.contacts.offline_status",
       "shell.contacts.online_status",
       "shell.docked.no",
       "shell.help.grid_label",
       "shell.login.grid",
+      "shell.ui.d_pad",
+      "shell.ui.offline",
+      "shell.ui.online",
+      "shell.ui.volume",
+      "shell.ui.zoom_x",
       "tab_chat",
       "tab_radar"
     ],
@@ -192,10 +225,19 @@
       "screen.radar",
       "search.inspector.status",
       "shell.app_shell.cache",
+      "shell.appearance.color_swatch_a11y_label",
+      "shell.appearance.tab_layouts",
       "shell.common.status",
       "shell.contacts.offline_status",
       "shell.contacts.online_status",
       "shell.inventory_ext.item_section",
+      "shell.outfits.item_count_one",
+      "shell.ui.ao_status",
+      "shell.ui.offline",
+      "shell.ui.online",
+      "shell.ui.status",
+      "shell.ui.volume",
+      "shell.ui.zoom_x",
       "tab_radar"
     ],
     "ja": [
@@ -207,6 +249,12 @@
       "shell.docked.coord_z",
       "shell.help.report_issue_on_github",
       "shell.inventory_ext.teleport_destination_label"
+    ],
+    "ru": [
+      "shell.appearance.color_swatch_a11y_label"
+    ],
+    "ko": [
+      "shell.appearance.color_swatch_a11y_label"
     ]
   }
 }

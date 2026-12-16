@@ -1,6 +1,6 @@
 {
   "description": "Strict ratchet allowlist of unwired Linkpoint/**/*Policy.swift files. Remove entries as they gain live callers; never add new unwired policies.",
-  "max_unwired_policies": 64,
+  "max_unwired_policies": 63,
   "unwired_policies": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -19,12 +19,6 @@
       "disposition": "deferred-ui-wiring",
       "kind": "zero-caller",
       "reason": "SwiftUI async container/banner surfaces consume AsyncStateFeedbackPolicy; grid-search timedOut feed, VoiceOver posting, localisation keys (cycle 571)"
-    },
-    "Linkpoint/AvatarTextureSlotRegistryPolicy.swift": {
-      "owner_wave": "wave-3-inventory-appearance",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "Canonical 34-slot avatar wearable texture registry and on-demand BoM legacy baking (cycle 540)"
     },
     "Linkpoint/BuildManifestIntegrityPolicy.swift": {
       "owner_wave": "wave-3-security-release",
