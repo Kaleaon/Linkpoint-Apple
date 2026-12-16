@@ -1128,6 +1128,8 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
         XCTAssertTrue(disconnectError?.lowercased().contains("disconnected") ?? false)
     }
 
+    // MARK: - Row Subtitles, Detail Merging & Inspector Detail Lookups
+
     func testGridSearchRowSubtitlesOmitBlankSimNameSeparators() {
         let blankSimPlace = GridSearchPlaceResult(
             id: UUID().uuidString,
@@ -1137,6 +1139,7 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
         )
         XCTAssertEqual(blankSimPlace.rowSubtitle, "Moderate")
         XCTAssertFalse(blankSimPlace.rowSubtitle.hasPrefix("·"))
+        XCTAssertFalse(blankSimPlace.rowSubtitle.contains("· ·"))
 
         let populatedPlace = GridSearchPlaceResult(
             id: UUID().uuidString,
@@ -1145,6 +1148,17 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
             flags: 0x00
         )
         XCTAssertEqual(populatedPlace.rowSubtitle, "Ahern · General")
+
+        let blankCategoryAndSimEvent = GridSearchEventResult(
+            id: 41,
+            name: "Live Acoustic Set",
+            category: "   ",
+            simName: "",
+            flags: 0x00
+        )
+        XCTAssertEqual(blankCategoryAndSimEvent.rowSubtitle, "General")
+        XCTAssertFalse(blankCategoryAndSimEvent.rowSubtitle.hasPrefix("·"))
+        XCTAssertFalse(blankCategoryAndSimEvent.rowSubtitle.contains("· ·"))
 
         let blankSimEvent = GridSearchEventResult(
             id: 42,
@@ -1164,6 +1178,168 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
             flags: 0x00
         )
         XCTAssertEqual(populatedEvent.rowSubtitle, "Live Music · Morris · General")
+    }
+
+    func testPlaceAndEventMergingDetailsResolvesCoordinatesAndEnablesTeleport() {
+        let barePlace = GridSearchPlaceResult(
+            id: "22222222-2222-2222-2222-222222222222",
+            name: "Builders Plaza",
+            simName: "",
+            dwell: 42
+        )
+        XCTAssertEqual(
+            SearchActionsPolicy.dialogTeleportRoute(
+                name: barePlace.name,
+                simName: barePlace.simName,
+                coords: barePlace.directoryCoords
+            ),
+            .none
+        )
+
+        let detailPlace = GridSearchPlaceResult(
+            id: barePlace.id,
+            name: "Builders Plaza",
+            description: "Community sandbox",
+            simName: "BuildersRegion",
+            globalX: 256_128,
+            globalY: 256_064,
+            globalZ: 24,
+            flags: 0x01,
+            dwell: 0,
+            area: 4096
+        )
+        let mergedPlace = barePlace.mergingDetails(detailPlace)
+        XCTAssertEqual(mergedPlace.simName, "BuildersRegion")
+        XCTAssertEqual(mergedPlace.description, "Community sandbox")
+        XCTAssertEqual(mergedPlace.dwell, 42)
+        XCTAssertEqual(mergedPlace.area, 4096)
+        XCTAssertNotEqual(
+            SearchActionsPolicy.dialogTeleportRoute(
+                name: mergedPlace.name,
+                simName: mergedPlace.simName,
+                coords: mergedPlace.directoryCoords
+            ),
+            .none
+        )
+
+        let bareEvent = GridSearchEventResult(
+            id: 77,
+            name: "Town Hall",
+            category: "Discussion",
+            dateText: "2026-05-01 18:00",
+            simName: ""
+        )
+        let detailEvent = GridSearchEventResult(
+            id: 77,
+            name: "Town Hall",
+            category: "",
+            dateText: "",
+            durationMinutes: 90,
+            coverAmount: 0,
+            description: "Monthly Q&A",
+            simName: "Ahern",
+            globalX: 256_100,
+            globalY: 256_200,
+            globalZ: 30,
+            flags: 0x00
+        )
+        let mergedEvent = bareEvent.mergingDetails(detailEvent)
+        XCTAssertEqual(mergedEvent.category, "Discussion")
+        XCTAssertEqual(mergedEvent.dateText, "2026-05-01 18:00")
+        XCTAssertEqual(mergedEvent.simName, "Ahern")
+        XCTAssertEqual(mergedEvent.durationMinutes, 90)
+        XCTAssertEqual(mergedEvent.description, "Monthly Q&A")
+        XCTAssertNotEqual(
+            SearchActionsPolicy.dialogTeleportRoute(
+                name: mergedEvent.name,
+                simName: mergedEvent.simName,
+                coords: mergedEvent.directoryCoords
+            ),
+            .none
+        )
+    }
+
+    @MainActor
+    func testTeleportStoreInspectorDetailLookupMergesAndCancelsStaleWait() async {
+        let store = TeleportStore()
+        store.bindSession(gridKey: "agni", name: "Resident")
+        let parcelId = UUID(uuidString: "33333333-3333-3333-3333-333333333333")!
+        let barePlace = GridSearchPlaceResult(
+            id: parcelId.uuidString,
+            name: "Builders Plaza",
+            simName: "",
+            dwell: 12
+        )
+        store.directorySearchHandler = { _, _, completion in
+            completion(.success(GridSearchResultsPage(places: [barePlace])))
+        }
+        store.performGridSearch(tab: .places, query: "Builders")
+        await Task.yield()
+
+        var pendingPlaceCompletion: ((Result<GridSearchPlaceResult, Error>) -> Void)?
+        store.placeDetailsHandler = { requestedId, completion in
+            XCTAssertEqual(requestedId, parcelId)
+            pendingPlaceCompletion = completion
+        }
+
+        store.loadPlaceDetails(barePlace)
+        XCTAssertTrue(store.inspectorDetailLoading)
+        XCTAssertEqual(store.resolvedInspectorPlace?.id, barePlace.id)
+
+        // Cancel before completion — stale reply must be ignored.
+        store.cancelInspectorDetailLookup()
+        XCTAssertFalse(store.inspectorDetailLoading)
+        XCTAssertNil(store.resolvedInspectorPlace)
+        pendingPlaceCompletion?(.success(GridSearchPlaceResult(
+            id: parcelId.uuidString,
+            name: "Stale Reply",
+            simName: "StaleSim"
+        )))
+        await Task.yield()
+        XCTAssertNil(store.resolvedInspectorPlace)
+        XCTAssertEqual(store.gridSearchResults.places.first?.simName, "")
+
+        // Fresh lookup completes and updates both inspector state and search list.
+        store.loadPlaceDetails(barePlace)
+        XCTAssertTrue(store.inspectorDetailLoading)
+        pendingPlaceCompletion?(.success(GridSearchPlaceResult(
+            id: parcelId.uuidString,
+            name: "Builders Plaza",
+            description: "Resolved description",
+            simName: "BuildersRegion",
+            globalX: 256_128,
+            globalY: 256_064,
+            globalZ: 24,
+            flags: 0x01,
+            area: 1024
+        )))
+        await Task.yield()
+        XCTAssertFalse(store.inspectorDetailLoading)
+        XCTAssertEqual(store.resolvedInspectorPlace?.simName, "BuildersRegion")
+        XCTAssertEqual(store.resolvedInspectorPlace?.description, "Resolved description")
+        XCTAssertEqual(store.gridSearchResults.places.first?.simName, "BuildersRegion")
+
+        // Event lookup also merges cleanly.
+        let bareEvent = GridSearchEventResult(id: 99, name: "Jazz Night", simName: "")
+        store.eventDetailsHandler = { eventId, completion in
+            XCTAssertEqual(eventId, 99)
+            completion(.success(GridSearchEventResult(
+                id: 99,
+                name: "Jazz Night",
+                category: "Music",
+                durationMinutes: 60,
+                description: "Live quartet",
+                simName: "JazzSim",
+                globalX: 256_064,
+                globalY: 256_064,
+                globalZ: 25
+            )))
+        }
+        store.loadEventDetails(bareEvent)
+        await Task.yield()
+        XCTAssertFalse(store.inspectorDetailLoading)
+        XCTAssertEqual(store.resolvedInspectorEvent?.simName, "JazzSim")
+        XCTAssertEqual(store.resolvedInspectorEvent?.description, "Live quartet")
     }
 
     @MainActor
@@ -1268,6 +1444,20 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
     func testLiveDirectoryGatewayDetailsAndGroupSearch() {
         let parcelId = UUID()
         let groupId = UUID()
+
+        let pending = PendingBaseDirectorySearchGateway()
+        var pendingParcelResult: DirectoryGatewayOutcome<GridSearchPlaceResult>?
+        pending.fetchPlaceDetails(parcelId: parcelId, hasSession: true) { pendingParcelResult = $0 }
+        if case .unsupported = pendingParcelResult {} else {
+            XCTFail("Expected .unsupported for pending parcel lookup")
+        }
+
+        var pendingEventResult: DirectoryGatewayOutcome<GridSearchEventResult>?
+        pending.fetchEventDetails(eventId: 12, hasSession: false) { pendingEventResult = $0 }
+        if case .failed = pendingEventResult {} else {
+            XCTFail("Expected .failed when disconnected")
+        }
+
         let gateway = LiveDirectorySearchGateway(
             hasSessionProvider: { true },
             searchHandler: { tab, _, completion in
@@ -1351,6 +1541,32 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
         XCTAssertTrue(sessionBridge.contains("directoryParcelTeleport:"))
         XCTAssertTrue(sessionBridge.contains("profile.groups"))
         XCTAssertTrue(sessionBridge.contains("canTeleportLocationProvider"))
+        XCTAssertFalse(
+            sessionBridge.contains("private func performLiveDirectorySearch("),
+            "Unused duplicate performLiveDirectorySearch helper must be removed from SessionBridge.swift"
+        )
+        XCTAssertFalse(
+            sessionBridge.contains("Direct-handle teleport is not yet exported by the core runtime"),
+            "Internal runtime error text must not leak into user-facing teleport errors"
+        )
+        if let range = sessionBridge.range(of: "func transportTeleportNamedRegion("),
+           let endRange = sessionBridge.range(of: "func transportTeleportRegionHandle(") {
+            let body = String(sessionBridge[range.lowerBound ..< endRange.lowerBound])
+            XCTAssertFalse(
+                body.contains("cmdLinePreferences.enabled"),
+                "Named-region teleport must not depend on cmdLinePreferences.enabled"
+            )
+            XCTAssertFalse(
+                body.contains("sendChatLine"),
+                "Named-region teleport must not dispatch through chat commands"
+            )
+            XCTAssertTrue(
+                body.contains("session.teleport("),
+                "Named-region teleport must dispatch through native session.teleport"
+            )
+        } else {
+            XCTFail("Expected transportTeleportNamedRegion and transportTeleportRegionHandle in SessionBridge.swift")
+        }
 
         let patch = try String(
             contentsOf: repoRoot.appendingPathComponent("docs/linkpoint-base-directory-inspector-verbs.patch"),
