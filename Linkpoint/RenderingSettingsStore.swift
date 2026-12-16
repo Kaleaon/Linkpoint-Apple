@@ -228,6 +228,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     private(set) var appearancePaletteKey: String = AppearanceValue.default.paletteKey
     private(set) var glassEffectsEnabled: Bool = AppearanceValue.default.glassEffectsEnabled
     private(set) var systemHighContrast: Bool = false
+    private(set) var systemReduceTransparency: Bool = false
     private(set) var accessibilitySettings: AccessibilitySettingsValue = .default
     @ObservationIgnored private var pendingPreLoginAccessibility: AccessibilitySettingsValue?
     @ObservationIgnored private var themeCache: LinkpointThemeCache = LinkpointThemeCache(
@@ -248,6 +249,12 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             inApp: accessibilitySettings.highContrast,
             systemIncreasedContrast: systemHighContrast
         )
+    }
+
+    /// Effective glass-effects state combining the per-account preference
+    /// with Apple Reduce Transparency (`systemReduceTransparency`).
+    var effectiveGlassEffectsEnabled: Bool {
+        glassEffectsEnabled && !systemReduceTransparency
     }
 
     // MARK: - Quick-Prefs & World Input / Movement (cycles 78, 344, 346, 347)
@@ -300,9 +307,6 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         private(set) var languagePreference: LanguagePreferenceValue = .default
         private(set) var languagePush: LanguagePushResult = .noSession
     #endif
-    #if canImport(UIKit)
-        private(set) var remapTable: AccessibilityRemapTable = .default
-    #endif
 
     #if !SWIFT_PACKAGE
         @ObservationIgnored private var pendingPreLoginLanguage: LanguagePreferenceValue?
@@ -318,19 +322,29 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     #if !SWIFT_PACKAGE
         private var resolvedLanguageDisplay: String {
-            if hasActiveSession, let core = onResolvedCoreLanguage?() {
-                return core
-            }
-            return LanguageResolverValue.resolve(
+            let localResolved = LanguageResolverValue.resolve(
                 languagePreference.language,
                 systemLanguage: LanguageResolverValue.systemLanguageCode()
             )
+            if hasActiveSession, let core = onResolvedCoreLanguage?() {
+                if case .canonical(let coreTag) = LocalePackCatalogPolicy.normalize(core),
+                   LocalePackCatalogPolicy.bundledCanonicalTags.contains(coreTag) {
+                    if coreTag == "en", localResolved != "en" {
+                        return localResolved
+                    }
+                    return coreTag
+                }
+                return localResolved
+            }
+            return localResolved
         }
 
         var resolvedLanguageLabel: String { resolvedLanguageDisplay }
         var languageGridCode: String { LanguageResolverValue.gridCode(resolvedLanguageDisplay) }
         var languageSectionAvailable: Bool { LanguagePreferenceValue.capabilityAvailableInM2 }
-        /// The app's UI locale (D-LANG-4): the resolved language,
+        /// The app's UI locale (D-LANG-4): the resolved language mapped
+        /// through `LocalePackCatalogPolicy.bundleLocalization(forCanonicalTag:)`
+        /// (so canonical `zh-CN` resolves to Apple bundle `zh-Hans`),
         /// injected at the root via `.environment(\.locale, appLocale)`.
         /// SwiftUI controls using `LocalizedStringKey` (via `L10n.*.key`)
         /// and computed strings using `LocalizedStrings.resolve(_:locale:)`
@@ -338,7 +352,21 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         /// or `appLocale`) update live with no app restart. Bare
         /// `String(localized:)` reads the process locale and does NOT
         /// follow `.environment(\.locale)`, so views must not call it.
-        var appLocale: Locale { Locale(identifier: resolvedLanguageDisplay) }
+        var appLocale: Locale {
+            let bundleId = LocalePackCatalogPolicy.bundleLocalization(
+                forCanonicalTag: resolvedLanguageDisplay
+            )
+            return Locale(identifier: bundleId)
+        }
+
+        /// The app's UI layout direction derived from
+        /// `LocalePackCatalogPolicy.entry(forCanonicalTag:)?.isRightToLeft`,
+        /// injected at the root via `.environment(\.layoutDirection, appLayoutDirection)`.
+        var appLayoutDirection: LayoutDirection {
+            LocalePackCatalogPolicy.entry(forCanonicalTag: resolvedLanguageDisplay)?.isRightToLeft == true
+                ? .rightToLeft
+                : .leftToRight
+        }
     #endif
 
     // Account bindings & session flags
@@ -409,10 +437,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         )
         #if !SWIFT_PACKAGE
             let langText = LanguagePreferenceStore.load(gridKey: account.gridKey, name: account.name)
-            languagePreference = LanguagePreferenceValue.parse(langText)
-        #endif
-        #if canImport(UIKit)
-            remapTable = AccessibilityRemapStore.load(gridKey: account.gridKey, name: account.name)
+            let parsed = LanguagePreferenceValue.parse(langText)
+            languagePreference = migrateAndPersistLanguagePreference(parsed, account: account)
         #endif
     }
 
@@ -483,9 +509,6 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             animeshAccount = (gridKey: gridKey, name: name)
             animeshPreferences = AnimeshPreferences.load(gridKey: gridKey, name: name)
             onApplyCoreAnimeshSettings?(animeshPreferences)
-        #endif
-        #if canImport(UIKit)
-            remapTable = AccessibilityRemapStore.load(gridKey: gridKey, name: name)
         #endif
         #if !SWIFT_PACKAGE
             languageAccount = (gridKey: gridKey, name: name)
@@ -1163,6 +1186,12 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         refreshAppearanceTheme()
     }
 
+    func setSystemReduceTransparency(_ enabled: Bool) {
+        guard systemReduceTransparency != enabled else { return }
+        systemReduceTransparency = enabled
+        refreshAppearanceTheme()
+    }
+
     private func refreshAppearanceTheme() {
         applyAppearance(
             layoutKey: appearanceLayoutKey,
@@ -1184,7 +1213,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         let nextTheme = themeCache.resolve(
             paletteKey: appearancePaletteKey,
             layoutKey: appearanceLayoutKey,
-            glassEffectsEnabled: self.glassEffectsEnabled,
+            glassEffectsEnabled: effectiveGlassEffectsEnabled,
             highContrast: effectiveHighContrast
         )
         if appearanceTheme != nextTheme {
@@ -1393,16 +1422,35 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     // MARK: - Quick-Prefs & World Input / Movement
 
+    private static func legacyHoldToggleMigrationKey(gridKey: String, name: String) -> String {
+        let safeGrid = AccessibilityRemapStore.sanitize(gridKey)
+        let safeName = AccessibilityRemapStore.sanitize(name)
+        return "linkpoint.worldInput.migratedLegacyHoldToggle.\(safeGrid)_\(safeName)"
+    }
+
     func loadWorldInputSettings() {
         guard let account = worldInputAccount else { return }
-        #if canImport(UIKit)
-            if let stored = WorldInputSettingsStore.load(
+        #if !SWIFT_PACKAGE
+            var resolved = WorldInputSettingsStore.load(
                 gridKey: account.gridKey, name: account.name
-            ) {
-                worldInputController.updateConfig(stored)
-            } else {
-                worldInputController.updateConfig(.default)
+            ) ?? .default
+            let migrationKey = Self.legacyHoldToggleMigrationKey(
+                gridKey: account.gridKey, name: account.name
+            )
+            if !UserDefaults.standard.bool(forKey: migrationKey) {
+                let legacyTable = AccessibilityRemapStore.load(
+                    gridKey: account.gridKey, name: account.name
+                )
+                let migrated = resolved.mergingLegacyHoldToggle(legacyTable)
+                if migrated != resolved {
+                    resolved = migrated
+                    _ = WorldInputSettingsStore.save(
+                        resolved, gridKey: account.gridKey, name: account.name
+                    )
+                }
+                UserDefaults.standard.set(true, forKey: migrationKey)
             }
+            worldInputController.updateConfig(resolved)
         #else
             _ = account
             worldInputController.updateConfig(.default)
@@ -1411,7 +1459,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     @discardableResult
     func applyWorldInputConfig(_ next: WorldInputConfig) -> Bool {
-        #if canImport(UIKit)
+        #if !SWIFT_PACKAGE
             if let account = worldInputAccount {
                 guard WorldInputSettingsStore.save(
                     next, gridKey: account.gridKey, name: account.name
@@ -1765,20 +1813,53 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     #endif
 
     #if !SWIFT_PACKAGE
+        private func migrateLanguagePreference(
+            _ preference: LanguagePreferenceValue
+        ) -> (value: LanguagePreferenceValue, didRewrite: Bool) {
+            guard preference.language != LanguagePreferenceValue.defaultCode else {
+                return (preference, false)
+            }
+            switch LocalePackCatalogPolicy.migrationPlan(storedTag: preference.language) {
+            case .none, .preserveUnsupported:
+                return (preference, false)
+            case .rewrite(let canonicalTag):
+                var migrated = preference
+                migrated.language = canonicalTag
+                return (migrated, true)
+            }
+        }
+
+        private func migrateAndPersistLanguagePreference(
+            _ preference: LanguagePreferenceValue,
+            account: (gridKey: String, name: String)
+        ) -> LanguagePreferenceValue {
+            let result = migrateLanguagePreference(preference)
+            if result.didRewrite {
+                _ = LanguagePreferenceStore.save(
+                    result.value.serialize(),
+                    gridKey: account.gridKey,
+                    name: account.name
+                )
+            }
+            return result.value
+        }
+
         // Language methods are platform-neutral like the members above;
         // LanguageSettingsView (native macOS) calls applyLanguageSettings.
         func loadLanguagePreference() {
             guard let account = languageAccount else { return }
             if let pending = pendingPreLoginLanguage {
                 pendingPreLoginLanguage = nil
+                let migrated = migrateLanguagePreference(pending).value
                 LanguagePreferenceStore.save(
-                    pending.serialize(),
+                    migrated.serialize(),
                     gridKey: account.gridKey, name: account.name
                 )
-                languagePreference = pending
+                languagePreference = migrated
             } else {
                 let text = LanguagePreferenceStore.load(gridKey: account.gridKey, name: account.name)
-                languagePreference = LanguagePreferenceValue.parse(text)
+                let parsed = LanguagePreferenceValue.parse(text)
+                languagePreference = migrateAndPersistLanguagePreference(parsed, account: account)
             }
             onApplyCoreLanguagePreference?(languagePreference)
             pushAgentLanguage()
@@ -1829,18 +1910,6 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
                     self?.languagePush = result
                 }
             }
-        }
-    #endif
-
-    #if canImport(UIKit)
-        func applyRemapTable(_ staged: AccessibilityRemapTable) -> Bool {
-            remapTable = staged
-            if let account = accessibilityAccount {
-                return AccessibilityRemapStore.save(staged, gridKey: account.gridKey, name: account.name)
-            } else if let remembered = onRememberedAccount?() {
-                return AccessibilityRemapStore.save(staged, gridKey: remembered.gridKey, name: remembered.name)
-            }
-            return true
         }
     #endif
 

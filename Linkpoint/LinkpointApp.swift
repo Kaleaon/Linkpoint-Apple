@@ -35,17 +35,42 @@ enum LinkpointXrSpace {
     static let immersiveSpaceId = "LinkpointImmersiveWorld"
 }
 
-/// Bridges iOS system visual accessibility environment settings
-/// (`colorSchemeContrast`, `accessibilityDifferentiateWithoutColor`) with
-/// per-account `RenderingSettingsStore.accessibilitySettings`, keeping
+/// Routes macOS menu bar commands to the active session shell
+/// (`SessionShellHost` or `DockedSessionHost`).
+@MainActor
+@Observable
+final class ShellCommandRouter {
+    enum Command: Equatable {
+        case openSettings
+        case openLocalChat
+        case openInventory
+        case openWorldMap
+        case toggleHud
+    }
+
+    private(set) var lastCommand: Command?
+    private(set) var sequence: Int = 0
+
+    func send(_ command: Command) {
+        lastCommand = command
+        sequence &+= 1
+    }
+}
+
+/// Bridges Apple system visual accessibility environment settings
+/// (`colorSchemeContrast`, `accessibilityDifferentiateWithoutColor`,
+/// `accessibilityReduceTransparency`) with per-account
+/// `RenderingSettingsStore.accessibilitySettings`, keeping
 /// `appearanceTheme` synchronized and publishing `linkpointHighContrast`,
-/// `linkpointColourblindPreset`, and `linkpointDifferentiateWithoutColor`.
+/// `linkpointColourblindPreset`, `linkpointDifferentiateWithoutColor`,
+/// and `linkpointReduceTransparency`.
 private struct LinkpointAccessibilityEnvironmentBridge<Content: View>: View {
     let renderingSettingsStore: RenderingSettingsStore
     @ViewBuilder let content: () -> Content
 
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.accessibilityDifferentiateWithoutColor) private var systemDifferentiateWithoutColor
+    @Environment(\.accessibilityReduceTransparency) private var systemReduceTransparency
 
     private var systemIncreasedContrast: Bool {
         colorSchemeContrast == .increased
@@ -72,11 +97,16 @@ private struct LinkpointAccessibilityEnvironmentBridge<Content: View>: View {
             .environment(\.linkpointHighContrast, effectiveHighContrast)
             .environment(\.linkpointColourblindPreset, colourblindPreset)
             .environment(\.linkpointDifferentiateWithoutColor, differentiateWithoutColor)
+            .environment(\.linkpointReduceTransparency, systemReduceTransparency)
             .onAppear {
                 renderingSettingsStore.setSystemHighContrast(systemIncreasedContrast)
+                renderingSettingsStore.setSystemReduceTransparency(systemReduceTransparency)
             }
             .onChange(of: colorSchemeContrast) { _, newContrast in
                 renderingSettingsStore.setSystemHighContrast(newContrast == .increased)
+            }
+            .onChange(of: systemReduceTransparency) { _, newReduceTransparency in
+                renderingSettingsStore.setSystemReduceTransparency(newReduceTransparency)
             }
     }
 }
@@ -86,12 +116,14 @@ struct LinkpointApp: App {
     @State private var bridge = SessionBridge()
     @State private var xrSessionController = XrSessionController(probe: XrRuntimeProbeFactory.makeDefault())
     @State private var navigationCoordinator = NavigationCoordinator()
+    @State private var shellCommandRouter = ShellCommandRouter()
     /// D261 client-side AO (mirror cycle 339, fork (b)): the
     /// per-account profile store + the live session adapter.
     /// App-level so the sheet, the world view, and the login
     /// follow all share one instance.
     @State private var clientAoStore = ClientAoStore()
     @State private var clientAoAdapter = ClientAoSessionAdapter()
+    @State private var automationCoordinator = AutomationCoordinator()
     private var crtEffects = CrtEffectsPreference.shared
     @Environment(\.scenePhase) private var scenePhase
 
@@ -109,10 +141,25 @@ struct LinkpointApp: App {
                     .environment(bridge.commerceInventoryStore)
                     .environment(bridge.renderingSettingsStore)
                     .environment(navigationCoordinator)
+                    .environment(shellCommandRouter)
                     .environment(bridge.parcelAudioPlayer)
                     .environment(bridge.launchModals)
                     .environment(clientAoStore)
                     .environment(clientAoAdapter)
+                    .environment(automationCoordinator)
+                    .overlay(alignment: .bottom) {
+                        if let banner = automationCoordinator.bannerState {
+                            AutomationStatusBannerView(
+                                banner: banner,
+                                onStop: { automationCoordinator.stopActiveRoutine() },
+                                onUndo: { _ = automationCoordinator.undoLastAutomationExecution() },
+                                onDismiss: { automationCoordinator.dismissBanner() }
+                            )
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 16)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                        }
+                    }
                     .onAppear {
                         navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge, coordinator: navigationCoordinator))
                         bridge.renderingSettingsStore.autoPilotStateProvider = { [weak navigationCoordinator] in
@@ -131,6 +178,8 @@ struct LinkpointApp: App {
                             navigationCoordinator.teleportHome()
                             return true
                         }
+                        configureAutomationWiring()
+                        automationCoordinator.updateAppForeground(scenePhase != .background)
                         navigationCoordinator.setForegroundActive(scenePhase == .active)
                         if xrSessionController.state == .idle {
                             xrSessionController.probeRuntime()
@@ -152,6 +201,10 @@ struct LinkpointApp: App {
                         if case .connected = state {
                             clientAoStore.setAccount(bridge.lifecycleStore.signedInDisplayName)
                             clientAoAdapter.attach(store: bridge.commerceInventoryStore)
+                            automationCoordinator.setAccount(
+                                gridKey: bridge.lifecycleStore.lastGridKey,
+                                accountName: bridge.lifecycleStore.signedInDisplayName
+                            )
                             let notifAgent = bridge.lifecycleStore.selfId?.uuidString
                                 ?? bridge.lifecycleStore.signedInDisplayName
                                 ?? "default"
@@ -161,18 +214,39 @@ struct LinkpointApp: App {
                         } else {
                             clientAoAdapter.detach()
                             clientAoStore.setAccount(nil)
+                            automationCoordinator.setAccount(gridKey: nil, accountName: nil)
+                            automationCoordinator.updateLocation(
+                                regionName: nil,
+                                regionHandle: nil,
+                                parcelLocalId: nil,
+                                parcelName: nil
+                            )
                             navigationCoordinator.resetForDisconnect()
                         }
                     }
+                    .onChange(of: bridge.teleportStore.minimapSnapshot?.regionHandle) { _, _ in
+                        syncAutomationLocation()
+                    }
+                    .onChange(of: bridge.teleportStore.minimapSnapshot?.regionName) { _, _ in
+                        syncAutomationLocation()
+                    }
+                    .onChange(of: bridge.teleportStore.currentParcel?.localId) { _, _ in
+                        syncAutomationLocation()
+                    }
+                    .onChange(of: bridge.teleportStore.currentParcel?.name) { _, _ in
+                        syncAutomationLocation()
+                    }
                     // U-63 live switch (D-LANG-4): the root injects
                     // `.environment(\.locale, bridge.renderingSettingsStore.appLocale)`
+                    // and `.environment(\.layoutDirection, bridge.renderingSettingsStore.appLayoutDirection)`
                     // so SwiftUI controls using `LocalizedStringKey`
-                    // (`L10n.*.key`) and computed strings using
-                    // `LocalizedStrings.resolve(_:locale:)` (via
-                    // `LocalizedStringResource`) re-render live with
-                    // no app restart. Bare `String(localized:)` does
-                    // NOT follow `.environment(\.locale)`.
+                    // (`L10n.*.key`), computed strings using
+                    // `LocalizedStrings.resolve(_:locale:)`, and RTL
+                    // locales (Arabic) re-render live with no app restart.
+                    // Bare `String(localized:)` does NOT follow
+                    // `.environment(\.locale)`.
                     .environment(\.locale, bridge.renderingSettingsStore.appLocale)
+                    .environment(\.layoutDirection, bridge.renderingSettingsStore.appLayoutDirection)
                     // CRT host pref (mirror cycle 353, Root.kt:76,81):
                     // the shared pref feeds the environment value.
                     .environment(\.crtEffectsEnabled, crtEffects.isEnabled)
@@ -207,30 +281,231 @@ struct LinkpointApp: App {
         #if os(macOS)
         .defaultSize(width: 1280, height: 800)
         .commands {
+            let hasSession = bridge.lifecycleStore.activeShellSession != nil
+
+            CommandGroup(replacing: .appSettings) {
+                Button(L10n.Screen.settings.key) {
+                    shellCommandRouter.send(.openSettings)
+                }
+                .keyboardShortcut(",", modifiers: [.command])
+                .disabled(!hasSession)
+            }
+
+            CommandGroup(after: .toolbar) {
+                Divider()
+                Button(L10n.Shell.AppShell.menuLocalChat.key) {
+                    shellCommandRouter.send(.openLocalChat)
+                }
+                .keyboardShortcut("1", modifiers: [.command])
+                .disabled(!hasSession)
+
+                Button(L10n.Screen.inventory.key) {
+                    shellCommandRouter.send(.openInventory)
+                }
+                .keyboardShortcut("i", modifiers: [.command, .shift])
+                .disabled(!hasSession)
+
+                Button(L10n.Shell.WorldMap.modeWorldMap.key) {
+                    shellCommandRouter.send(.openWorldMap)
+                }
+                .keyboardShortcut("m", modifiers: [.command, .shift])
+                .disabled(!hasSession)
+
+                Divider()
+                Button(L10n.Shell.AppShell.menuHideShowHud.key) {
+                    shellCommandRouter.send(.toggleHud)
+                }
+                .keyboardShortcut("u", modifiers: [.command, .shift])
+                .disabled(!hasSession)
+            }
+
             CommandMenu(L10n.Shell.AppShell.menuWorld.key) {
+                Button(L10n.Shell.AppShell.menuToggleVoiceMute.key) {
+                    bridge.voiceStore.toggleVoiceMicrophoneMute()
+                }
+                .keyboardShortcut("m", modifiers: [.command, .option])
+                .disabled(!hasSession)
+
+                Divider()
+
                 Button(L10n.Shell.AppShell.teleportHome.key) {
                     bridge.teleportStore.teleportHome()
                 }
                 .keyboardShortcut("h", modifiers: [.command, .shift])
-                .disabled(bridge.lifecycleStore.activeShellSession == nil)
+                .disabled(!hasSession)
             }
         }
         #endif
         .onChange(of: scenePhase) { _, phase in
             bridge.lifecycleStore.scenePhaseChanged(phase)
             navigationCoordinator.setForegroundActive(phase == .active)
+            if phase == .background {
+                automationCoordinator.updateAppForeground(false)
+            } else if phase == .active {
+                automationCoordinator.updateAppForeground(true)
+            }
         }
 
         #if os(visionOS)
             ImmersiveSpace(id: LinkpointXrSpace.immersiveSpaceId) {
                 VisionOsImmersiveWorldView(xrController: xrSessionController)
                     .environment(\.locale, bridge.renderingSettingsStore.appLocale)
+                    .environment(\.layoutDirection, bridge.renderingSettingsStore.appLayoutDirection)
                     .environment(bridge.lifecycleStore)
                     .environment(bridge.cameraDirectorStore)
                     .environment(bridge.renderingSettingsStore)
                     .environment(bridge.teleportStore)
             }
         #endif
+    }
+
+    @MainActor
+    private func syncAutomationLocation() {
+        let minimap = bridge.teleportStore.minimapSnapshot
+        let parcel = bridge.teleportStore.currentParcel
+        automationCoordinator.updateLocation(
+            regionName: minimap?.regionName,
+            regionHandle: minimap?.regionHandle,
+            parcelLocalId: parcel?.localId,
+            parcelName: parcel?.name
+        )
+    }
+
+    @MainActor
+    private func configureAutomationWiring() {
+        let rendering = bridge.renderingSettingsStore
+        let social = bridge.socialChatStore
+        let lifecycle = bridge.lifecycleStore
+        let aoStore = clientAoStore
+
+        automationCoordinator.captureUndoSnapshot = {
+            AutomationUndoSnapshot(
+                drawDistance: rendering.drawDistance,
+                glowOn: rendering.glowOn,
+                batterySaverEnabled: rendering.graphicsRenderPreferences.batterySaverEnabled,
+                maxAvatarComplexity: rendering.quickPrefsMaxAvatarComplexity,
+                cameraPresetRaw: rendering.quickPrefsCameraPreset.rawValue,
+                skyPresetRaw: rendering.quickPrefsSkyPreset.rawValue,
+                presenceStatusRaw: social.presenceConfig.status.rawValue,
+                aoEnabled: aoStore.profile.enabled,
+                aoActiveSetId: aoStore.profile.activeSetId,
+                capturedAtMs: Int64(Date().timeIntervalSince1970 * 1_000)
+            )
+        }
+
+        automationCoordinator.restoreUndoSnapshot = { snapshot in
+            rendering.setDrawDistance(snapshot.drawDistance)
+            rendering.setGlowOn(snapshot.glowOn)
+            rendering.setQuickPrefsBatterySaver(snapshot.batterySaverEnabled)
+            rendering.setQuickPrefsMaxAvatarComplexity(snapshot.maxAvatarComplexity)
+            if let cam = QuickCameraPreset(rawValue: snapshot.cameraPresetRaw) {
+                _ = rendering.applyQuickCameraPreset(cam)
+                rendering.quickPrefsCameraPreset = cam
+            }
+            if let sky = QuickSkyPreset(rawValue: snapshot.skyPresetRaw) {
+                rendering.applyQuickSkyPreset(sky)
+            }
+            if let presence = PresenceStatus(rawValue: snapshot.presenceStatusRaw) {
+                social.setPresenceStatus(presence)
+            }
+            if !snapshot.aoActiveSetId.isEmpty {
+                aoStore.selectSet(id: snapshot.aoActiveSetId)
+            }
+            aoStore.setEnabled(snapshot.aoEnabled)
+        }
+
+        automationCoordinator.stepExecutor = { step in
+            switch step.toolName {
+            case AutomationStepKind.aoSet.toolName:
+                let setId = step.stringArg("setId")
+                let setName = step.stringArg("setName")
+                if !setId.isEmpty {
+                    aoStore.selectSet(id: setId)
+                } else if !setName.isEmpty,
+                          let matched = aoStore.profile.sets.first(where: {
+                              $0.name.caseInsensitiveCompare(setName) == .orderedSame
+                          }) ?? aoStore.profile.sets.first(where: {
+                              $0.name.localizedCaseInsensitiveContains(setName)
+                          }) {
+                    aoStore.selectSet(id: matched.id)
+                }
+                if let enabled = step.arguments["enabled"]?.boolValue {
+                    aoStore.setEnabled(enabled)
+                }
+                return AutomationStepExecutionResult(isError: false, message: "Updated AO set")
+
+            case AutomationStepKind.eepEnvironment.toolName:
+                let mode = step.stringArg("mode").lowercased()
+                let preset = step.stringArg("preset").lowercased()
+                if mode == "shared" || mode == "region" || preset == "region" {
+                    rendering.applyQuickSkyPreset(.region)
+                } else if let matched = QuickSkyPreset(rawValue: preset) {
+                    rendering.applyQuickSkyPreset(matched)
+                } else {
+                    rendering.applyQuickSkyPreset(.midday)
+                }
+                return AutomationStepExecutionResult(isError: false, message: "Applied sky environment")
+
+            case AutomationStepKind.camera.toolName:
+                let raw = step.stringArg("preset").lowercased()
+                let mapped: QuickCameraPreset = QuickCameraPreset(rawValue: raw) ?? .rear
+                _ = rendering.applyQuickCameraPreset(mapped)
+                rendering.quickPrefsCameraPreset = mapped
+                return AutomationStepExecutionResult(isError: false, message: "Applied camera preset \(mapped.label)")
+
+            case AutomationStepKind.presence.toolName:
+                let raw = step.stringArg("presence").uppercased()
+                let status = PresenceStatus(rawValue: raw) ?? .online
+                social.setPresenceStatus(status)
+                return AutomationStepExecutionResult(isError: false, message: "Presence set to \(status.shortLabel)")
+
+            case AutomationStepKind.graphics.toolName:
+                let presetRaw = step.stringArg("graphicsPreset").lowercased()
+                if !presetRaw.isEmpty {
+                    let targetPreset: GraphicsPreset?
+                    switch presetRaw {
+                    case "low":
+                        targetPreset = .low
+                    case "medium", "mid":
+                        targetPreset = .mid
+                    case "high":
+                        targetPreset = .high
+                    case "ultra":
+                        targetPreset = .ultra
+                    default:
+                        targetPreset = nil
+                    }
+                    if let targetPreset {
+                        let updated = rendering.graphicsRenderPreferences.applyingPreset(targetPreset)
+                        rendering.updateGraphicsRenderPreferences(updated)
+                    }
+                }
+                if let draw = step.intArg("drawDistanceMeters") {
+                    rendering.setDrawDistance(draw)
+                }
+                if let batterySaver = step.arguments["batterySaverEnabled"]?.boolValue {
+                    rendering.setQuickPrefsBatterySaver(batterySaver)
+                }
+                if let glow = step.arguments["glowEnabled"]?.boolValue {
+                    rendering.setGlowOn(glow)
+                }
+                return AutomationStepExecutionResult(isError: false, message: "Applied graphics settings")
+
+            case AutomationStepKind.stopMovement.toolName:
+                rendering.stopMovementDispatch()
+                return AutomationStepExecutionResult(isError: false, message: "Stopped avatar movement")
+
+            case AutomationStepKind.landmark.toolName:
+                let destination = step.stringArg("destination")
+                if !destination.isEmpty {
+                    _ = lifecycle.handleExternalSlurl(destination)
+                }
+                return AutomationStepExecutionResult(isError: false, message: "Requested teleport")
+
+            default:
+                return AutomationStepExecutionResult(isError: false, message: "Executed \(step.label)")
+            }
+        }
     }
 }
 
@@ -1690,6 +1965,7 @@ struct DockedSessionHost: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(ShellCommandRouter.self) private var shellCommandRouter
     let groupTargetTrigger: Int
 
     init(session: ConnectedSession, layoutPackKey: String, groupTargetTrigger: Int = 0) {
@@ -1774,6 +2050,22 @@ struct DockedSessionHost: View {
         }
         .onChange(of: socialChatStore.openSettingsRequestCount) { _, _ in
             window.raisePanel("settings")
+        }
+        .onChange(of: shellCommandRouter.sequence) { _, _ in
+            guard let command = shellCommandRouter.lastCommand else { return }
+            switch command {
+            case .openSettings:
+                window.raisePanel("settings")
+            case .openLocalChat:
+                window.chatMode = .local
+                window.raisePanel("chat")
+            case .openInventory:
+                window.raisePanel("inventory")
+            case .openWorldMap:
+                window.raisePanel("map")
+            case .toggleHud:
+                window.toggleZen()
+            }
         }
     }
 
@@ -1919,16 +2211,12 @@ private struct KeyedWorldViewportHost: View {
     var onOpenAreaSearch: (() -> Void)?
 
     var body: some View {
-        #if canImport(UIKit)
-            WorldViewportHostView(
-                onOpenGraphicsSettings: onOpenGraphicsSettings,
-                onOpenVoiceControls: onOpenVoiceControls,
-                onOpenAreaSearch: onOpenAreaSearch
-            )
-            .id(renderingSettingsStore.renderBackend)
-        #else
-            EmptyView()
-        #endif
+        WorldViewportHostView(
+            onOpenGraphicsSettings: onOpenGraphicsSettings,
+            onOpenVoiceControls: onOpenVoiceControls,
+            onOpenAreaSearch: onOpenAreaSearch
+        )
+        .id(renderingSettingsStore.renderBackend)
     }
 }
 
@@ -2102,6 +2390,7 @@ struct SessionShellHost: View {
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(SessionModalCoordinator.self) private var modalCoordinator
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
+    @Environment(ShellCommandRouter.self) private var shellCommandRouter
 
     @State private var selectedTab: DesignPackTab = .chat
     @State private var isKeyboardVisible = false
@@ -2218,6 +2507,22 @@ struct SessionShellHost: View {
         .onChange(of: socialChatStore.openSettingsRequestCount) { _, _ in
             selectedTab = .more
             modalCoordinator.present(.hub(.settings))
+        }
+        .onChange(of: shellCommandRouter.sequence) { _, _ in
+            guard let command = shellCommandRouter.lastCommand else { return }
+            switch command {
+            case .openSettings:
+                modalCoordinator.present(.hub(.settings))
+            case .openLocalChat:
+                selectedTab = .chat
+            case .openInventory:
+                modalCoordinator.present(.tool(.inventory))
+            case .openWorldMap:
+                selectedTab = .map
+            case .toggleHud:
+                isWorldZenMode.toggle()
+                renderingSettingsStore.worldInputController.onAction?(.toggleHud)
+            }
         }
         .onDisappear {
             isKeyboardVisible = AppContentDispatcher.nextKeyboardVisibility(

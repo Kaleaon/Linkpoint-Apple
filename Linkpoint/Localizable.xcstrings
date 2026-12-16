@@ -6992,6 +6992,12 @@
         "fr": {
           "variations": {
             "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld avis"
+                }
+              },
               "one": {
                 "stringUnit": {
                   "state": "translated",
@@ -7044,6 +7050,12 @@
         "fr": {
           "variations": {
             "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld avis de groupe"
+                }
+              },
               "one": {
                 "stringUnit": {
                   "state": "translated",
@@ -7793,6 +7805,12 @@
         "fr": {
           "variations": {
             "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Supprimer définitivement %lld éléments sélectionnés ? Cette action est irréversible."
+                }
+              },
               "one": {
                 "stringUnit": {
                   "state": "translated",
@@ -7868,6 +7886,12 @@
         "fr": {
           "variations": {
             "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Déplacer %lld objets sélectionnés vers la corbeille ?"
+                }
+              },
               "one": {
                 "stringUnit": {
                   "state": "translated",
@@ -7987,6 +8011,12 @@
         "fr": {
           "variations": {
             "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld sélectionnés"
+                }
+              },
               "one": {
                 "stringUnit": {
                   "state": "translated",
@@ -8061,6 +8091,12 @@
         "fr": {
           "variations": {
             "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Partager %lld objets"
+                }
+              },
               "one": {
                 "stringUnit": {
                   "state": "translated",
@@ -8835,6 +8871,12 @@
         "fr": {
           "variations": {
             "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dossiers non chargés ne sont pas inclus dans Récents."
+                }
+              },
               "one": {
                 "stringUnit": {
                   "state": "translated",
@@ -8978,6 +9020,12 @@
         "fr": {
           "variations": {
             "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Rechercher dans %lld dossiers non chargés"
+                }
+              },
               "one": {
                 "stringUnit": {
                   "state": "translated",
@@ -12620,6 +12668,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "土地と区画の管理"
+          }
+        }
+      }
+    },
+    "more_parcel_read_only_label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Land & parcel info"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Infos terrain et parcelle"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "土地と区画の情報"
+          }
+        }
+      }
+    },
+    "more_parcel_read_only_subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parcel details & media (read-only)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Détails parcelle et médias (lecture seule)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "区画の詳細とメディア（読み取り専用）"
           }
         }
       }
@@ -17779,6 +17871,12 @@
         "fr": {
           "variations": {
             "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld membres"
+                }
+              },
               "one": {
                 "stringUnit": {
                   "state": "translated",
@@ -23196,6 +23294,72 @@
           "stringUnit": {
             "state": "translated",
             "value": "既読にする"
+          }
+        }
+      }
+    },
+    "shell.app_shell.menu_hide_show_hud": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide / Show HUD"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masquer / Afficher le HUD"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HUD を隠す / 表示"
+          }
+        }
+      }
+    },
+    "shell.app_shell.menu_local_chat": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local Chat"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat local"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ローカルチャット"
+          }
+        }
+      }
+    },
+    "shell.app_shell.menu_toggle_voice_mute": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toggle Voice Mute"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activer / Couper le micro"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音声ミュートを切り替え"
           }
         }
       }
@@ -35294,6 +35458,534 @@
         }
       }
     },
+    "shell.docked.poser_joint_chest": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chest"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Torse"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "胸"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_joint_foot_left": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left Foot"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pied gauche"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "左足"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_joint_foot_right": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Right Foot"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pied droit"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右足"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_joint_head": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Head"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tête"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "頭"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_joint_hip_left": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left Leg"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jambe gauche"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "左脚"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_joint_hip_right": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Right Leg"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jambe droite"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右脚"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_joint_pelvis": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pelvis"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bassin"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "骨盤"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_joint_section": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Joint Selection"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sélection d’articulation"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "関節の選択"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_joint_shoulder_left": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left Arm"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bras gauche"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "左腕"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_joint_shoulder_right": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Right Arm"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bras droit"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右腕"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_local_preview_badge": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local preview — self avatar only"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aperçu local — votre avatar uniquement"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ローカルプレビュー — 自分のアバターのみ"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_local_preview_footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Joint poses apply as a local preview on your own avatar and are not broadcast to other residents."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les poses d’articulations s’appliquent en aperçu local sur votre propre avatar et ne sont pas diffusées aux autres résidents."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "関節のポーズは自分のアバターのローカルプレビューとしてのみ適用され、他の住人には送信されません。"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_pitch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pitch"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tangage"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ピッチ"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_preset_heroic": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heroic"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Héroïque"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヒーロー"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_preset_neutral": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neutral"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neutre"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ニュートラル"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_preset_portrait": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portrait"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portrait"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ポートレート"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_preset_relaxed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relaxed"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Détendu"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リラックス"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_preset_wave": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wave"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saluer"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手を振る"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_presets": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pose Presets"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Préréglages de pose"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ポーズプリセット"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_reset_all": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset All"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout réinitialiser"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてリセット"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_reset_all_done": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset self avatar to neutral pose."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avatar réinitialisé en pose neutre."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自分のアバターをニュートラルポーズにリセットしました。"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_reset_joint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Joint"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réinitialiser l’articulation"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "関節をリセット"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_roll": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roll"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roulis"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ロール"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_rotation_section": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Joint Rotation"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rotation d’articulation"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "関節の回転"
+          }
+        }
+      }
+    },
     "shell.docked.poser_title": {
       "localizations": {
         "en": {
@@ -35334,6 +36026,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "ボーンごとのインタラクティブな回転編集はこのビルドではまだ利用できません。"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_yaw": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yaw"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lacet"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヨー"
           }
         }
       }
@@ -43748,6 +44462,29 @@
         }
       }
     },
+    "shell.login.mismatched_grid_host_warning": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This destination targets {host}, which does not match the selected grid."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette destination cible {host}, qui ne correspond pas à la grille sélectionnée."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この目的地は {host} を指しており、選択中のグリッドと一致しません。"
+          }
+        }
+      }
+    },
     "shell.login.password_notice": {
       "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
       "localizations": {
@@ -44208,6 +44945,29 @@
         }
       }
     },
+    "shell.login.switch_to_matched_grid": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch to Matching Grid"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passer à la grille correspondante"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一致するグリッドに切り替え"
+          }
+        }
+      }
+    },
     "shell.login.toggle_off": {
       "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
       "localizations": {
@@ -44342,6 +45102,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存されたパスワードをロック解除"
+          }
+        }
+      }
+    },
+    "shell.login.unrecognized_grid_host_warning": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid host {host} is not saved yet. Add it as a custom grid to log in to this destination."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’hôte de grille {host} n’est pas encore enregistré. Ajoutez-le comme grille personnalisée pour vous connecter à cette destination."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グリッドホスト {host} はまだ保存されていません。この目的地にログインするにはカスタムグリッドとして追加してください。"
           }
         }
       }
@@ -49694,6 +50477,28 @@
         }
       }
     },
+    "shell.outfits.edit_body_shape": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Body Shape"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifier la silhouette"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ボディシェイプを編集"
+          }
+        }
+      }
+    },
     "shell.outfits.edit_shape_a11y": {
       "localizations": {
         "en": {
@@ -53064,6 +53869,28 @@
         }
       }
     },
+    "shell.sound.ambient_volume": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ambient volume"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume ambiant"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "環境音量"
+          }
+        }
+      }
+    },
     "shell.sound.disconnected": {
       "localizations": {
         "en": {
@@ -53082,6 +53909,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "未接続"
+          }
+        }
+      }
+    },
+    "shell.sound.effects_volume": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "World effects volume"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume des effets du monde"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ワールド効果音量"
+          }
+        }
+      }
+    },
+    "shell.sound.head_tracked_spatial_audio": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Head-tracked spatial audio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio spatial avec suivi de la tête"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヘッドトラッキング空間オーディオ"
           }
         }
       }
@@ -53306,6 +54177,28 @@
         }
       }
     },
+    "shell.sound.spatial_audio_section": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D Spatial Audio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio spatial 3D"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D 空間オーディオ"
+          }
+        }
+      }
+    },
     "shell.sound.spatial_ears_at_camera": {
       "localizations": {
         "en": {
@@ -53324,6 +54217,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "カメラ位置での立体音響"
+          }
+        }
+      }
+    },
+    "shell.sound.spatial_route": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spatial route"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortie spatiale"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空間ルート"
           }
         }
       }
@@ -53390,6 +54305,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "UIサウンド"
+          }
+        }
+      }
+    },
+    "shell.sound.ui_volume": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UI volume"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume de l'interface"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UI 音量"
           }
         }
       }
