@@ -19,23 +19,26 @@ public struct CustomGridRecord: Codable, Equatable, Identifiable {
     public let label: String
     public let loginUrl: String
     public let allowInsecureHTTP: Bool
+    public let buyCurrencyUrl: String?
 
     public var id: String { key }
 
     private enum CodingKeys: String, CodingKey {
-        case key, label, loginUrl, allowInsecureHTTP
+        case key, label, loginUrl, allowInsecureHTTP, buyCurrencyUrl
     }
 
     public init(
         key: String,
         label: String,
         loginUrl: String,
-        allowInsecureHTTP: Bool = false
+        allowInsecureHTTP: Bool = false,
+        buyCurrencyUrl: String? = nil
     ) {
         self.key = key
         self.label = label
         self.loginUrl = loginUrl
         self.allowInsecureHTTP = allowInsecureHTTP
+        self.buyCurrencyUrl = Self.normalizeBuyCurrencyURL(buyCurrencyUrl)
     }
 
     public init(from decoder: Decoder) throws {
@@ -44,6 +47,19 @@ public struct CustomGridRecord: Codable, Equatable, Identifiable {
         label = try container.decode(String.self, forKey: .label)
         loginUrl = try container.decode(String.self, forKey: .loginUrl)
         allowInsecureHTTP = try container.decodeIfPresent(Bool.self, forKey: .allowInsecureHTTP) ?? false
+        buyCurrencyUrl = Self.normalizeBuyCurrencyURL(
+            try container.decodeIfPresent(String.self, forKey: .buyCurrencyUrl)
+        )
+    }
+
+    /// Trims optional buy-currency URL storage; returns `nil` when blank.
+    public static func normalizeBuyCurrencyURL(_ raw: String?) -> String? {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty
+        else {
+            return nil
+        }
+        return trimmed
     }
 
     /// True when `key` is a unique custom grid key (`custom:<non-empty-id>`).
@@ -160,7 +176,8 @@ public enum CustomGridStore {
                 key: key,
                 label: label,
                 loginUrl: normalizedUrl,
-                allowInsecureHTTP: item.allowInsecureHTTP
+                allowInsecureHTTP: item.allowInsecureHTTP,
+                buyCurrencyUrl: item.buyCurrencyUrl
             ))
         }
         return result
@@ -172,19 +189,21 @@ public enum CustomGridStore {
         defaults.set(data, forKey: defaultsKey)
     }
 
-    /// Convenience alias for `upsert(label:loginUrl:allowInsecureHTTP:key:in:)`.
+    /// Convenience alias for `upsert(label:loginUrl:allowInsecureHTTP:buyCurrencyUrl:key:in:)`.
     @discardableResult
     public static func add(
         label: String,
         loginUrl: String,
         key: String? = nil,
         allowInsecureHTTP: Bool = false,
+        buyCurrencyUrl: String? = nil,
         to defaults: UserDefaults = .standard
     ) -> CustomGridRecord? {
         upsert(
             label: label,
             loginUrl: loginUrl,
             allowInsecureHTTP: allowInsecureHTTP,
+            buyCurrencyUrl: buyCurrencyUrl,
             key: key,
             in: defaults
         )
@@ -202,21 +221,25 @@ public enum CustomGridStore {
         label: String,
         loginUrl: String,
         allowInsecureHTTP: Bool = false,
+        buyCurrencyUrl: String? = nil,
         key: String? = nil,
         in defaults: UserDefaults = .standard
     ) -> CustomGridRecord? {
         let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
         let normalizedUrl = CustomGridRecord.normalizeLoginURL(loginUrl)
+        let normalizedBuyCurrencyUrl = CustomGridRecord.normalizeBuyCurrencyURL(buyCurrencyUrl)
         guard !trimmedLabel.isEmpty, !normalizedUrl.isEmpty else { return nil }
 
         var records = load(from: defaults)
         if let explicitKey = key?.trimmingCharacters(in: .whitespacesAndNewlines),
            CustomGridRecord.isCustomGridKey(explicitKey) {
+            let existingBuyCurrencyUrl = records.first(where: { $0.key == explicitKey })?.buyCurrencyUrl
             let record = CustomGridRecord(
                 key: explicitKey,
                 label: trimmedLabel,
                 loginUrl: normalizedUrl,
-                allowInsecureHTTP: allowInsecureHTTP
+                allowInsecureHTTP: allowInsecureHTTP,
+                buyCurrencyUrl: normalizedBuyCurrencyUrl ?? existingBuyCurrencyUrl
             )
             if let index = records.firstIndex(where: { $0.key == explicitKey }) {
                 records[index] = record
@@ -235,7 +258,8 @@ public enum CustomGridStore {
                 key: existing.key,
                 label: trimmedLabel,
                 loginUrl: normalizedUrl,
-                allowInsecureHTTP: allowInsecureHTTP
+                allowInsecureHTTP: allowInsecureHTTP,
+                buyCurrencyUrl: normalizedBuyCurrencyUrl ?? existing.buyCurrencyUrl
             )
             records[index] = updated
             save(records, to: defaults)
@@ -246,7 +270,8 @@ public enum CustomGridStore {
             key: CustomGridRecord.makeKey(),
             label: trimmedLabel,
             loginUrl: normalizedUrl,
-            allowInsecureHTTP: allowInsecureHTTP
+            allowInsecureHTTP: allowInsecureHTTP,
+            buyCurrencyUrl: normalizedBuyCurrencyUrl
         )
         records.append(created)
         save(records, to: defaults)
@@ -293,11 +318,34 @@ public enum CustomGridStore {
             key: existing.key,
             label: existing.label,
             loginUrl: existing.loginUrl,
-            allowInsecureHTTP: allow
+            allowInsecureHTTP: allow,
+            buyCurrencyUrl: existing.buyCurrencyUrl
         )
         records[index] = updated
         save(records, to: defaults)
         return updated
+    }
+
+    /// Built-in grid currency portal URLs. OpenSim and test grids intentionally
+    /// have no entry so they never fall back to Second Life's LindeX portal.
+    public static let builtInBuyCurrencyURLs: [String: String] = [
+        "agni": "https://secondlife.com/my/lindex/buy.php",
+    ]
+
+    /// Resolves the raw `buyCurrencyUrl` configured for `gridKey`:
+    /// - Custom grid keys (`custom:<id>`) read the persisted `CustomGridRecord.buyCurrencyUrl`.
+    /// - Built-in grids consult `builtInBuyCurrencyURLs` (e.g. Second Life Agni).
+    /// - Never falls back to Second Life's portal on OpenSim or unconfigured custom grids.
+    public static func buyCurrencyURL(
+        forGridKey gridKey: String,
+        in defaults: UserDefaults = .standard
+    ) -> String? {
+        let trimmed = gridKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if CustomGridRecord.isCustomGridKey(trimmed) {
+            return record(forKey: trimmed, in: defaults)?.buyCurrencyUrl
+        }
+        return builtInBuyCurrencyURLs[trimmed.lowercased()]
     }
 
     /// Removes the custom grid with `key` and returns the remaining records.

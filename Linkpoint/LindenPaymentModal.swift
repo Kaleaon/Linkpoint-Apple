@@ -760,6 +760,8 @@ private extension Array {
         @Environment(SessionLifecycleStore.self) private var lifecycleStore
         @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
         @Environment(\.locale) private var locale
+        @Environment(\.openURL) private var openURL
+        @Environment(\.scenePhase) private var scenePhase
         let target: PaymentTarget
         let onDismiss: () -> Void
 
@@ -772,6 +774,8 @@ private extension Array {
         @State private var customInput = ""
         @State private var paymentNote = ""
         @State private var submitError: String?
+        @State private var rejectedReason: PaymentValidationResult?
+        @State private var browserTripOutstanding = false
         @State private var loadTask: Task<Void, Never>?
         @FocusState private var focusedField: PaymentField?
 
@@ -813,6 +817,15 @@ private extension Array {
 
         private var validationText: String? {
             LindenPaymentModalDefaults.validationMessage(evaluation.validation)
+        }
+
+        private var buyLindenOffer: BuyLindenOffer? {
+            BuyLindenShortfallPolicy.paymentOffer(
+                step: step,
+                validation: evaluation.validation,
+                rejectedReason: rejectedReason,
+                rawBuyCurrencyURL: commerceInventoryStore.activeGridBuyCurrencyUrl
+            )
         }
 
         var body: some View {
@@ -975,7 +988,22 @@ private extension Array {
                 customInput = ""
                 paymentNote = ""
                 submitError = nil
+                rejectedReason = nil
                 load()
+            }
+            .onChange(of: commerceInventoryStore.lindenBalance) { _, newBalance in
+                if BuyLindenShortfallPolicy.rejectedReasonClears(rejectedReason, newBalance: newBalance) {
+                    rejectedReason = nil
+                    submitError = nil
+                }
+            }
+            .onChange(of: scenePhase) { _, newPhase in
+                guard newPhase == .active, browserTripOutstanding else { return }
+                browserTripOutstanding = false
+                let plan = BuyLindenShortfallPolicy.returnPlan
+                if plan.refreshBalance {
+                    commerceInventoryStore.refreshLindenBalance()
+                }
             }
         }
 
@@ -997,6 +1025,7 @@ private extension Array {
                                 selectedPreset = amount
                                 customInput = ""
                                 submitError = nil
+                                rejectedReason = nil
                             }
                             .accessibilityIdentifier("payment_preset_\(amount)")
                         }
@@ -1022,6 +1051,7 @@ private extension Array {
                         if clean != newValue { customInput = clean }
                         if !clean.isEmpty { selectedPreset = nil }
                         submitError = nil
+                        rejectedReason = nil
                     }
                 }
                 if target.isResident {
@@ -1044,6 +1074,9 @@ private extension Array {
                     AccessibleStatusBanner(issue, role: .error)
                         .accessibilityIdentifier("payment_validation_error")
                 }
+                if let offer = buyLindenOffer, offer.placement == .paymentEntry {
+                    buyLindenButton(for: offer)
+                }
                 HStack {
                     Spacer()
                     Button(L10n.Common.cancel.key, action: onDismiss)
@@ -1054,6 +1087,7 @@ private extension Array {
                     Button(reviewLabel) {
                         focusedField = nil
                         submitError = nil
+                        rejectedReason = nil
                         step = .confirm
                     }
                     .buttonStyle(.borderedProminent)
@@ -1117,10 +1151,14 @@ private extension Array {
                     AccessibleStatusBanner(issue, role: .error)
                         .accessibilityIdentifier("payment_confirm_error")
                 }
+                if let offer = buyLindenOffer, offer.placement == .paymentConfirm {
+                    buyLindenButton(for: offer)
+                }
                 HStack {
                     Spacer()
                     Button(L10n.Common.back.key) {
                         submitError = nil
+                        rejectedReason = nil
                         step = .entry
                     }
                     .buttonStyle(.bordered)
@@ -1191,6 +1229,32 @@ private extension Array {
             }
         }
 
+        private func buyLindenButton(for offer: BuyLindenOffer) -> some View {
+            Button {
+                launchBuyLinden(offer)
+            } label: {
+                Label(offer.label, systemImage: offer.symbolName)
+                    .linkpointFont(.subheadline)
+                    .frame(maxWidth: .infinity, minHeight: CGFloat(offer.minTouchHeight))
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier(offer.accessibilityIdentifier)
+            .accessibilityHint(offer.accessibilityHint)
+        }
+
+        private func launchBuyLinden(_ offer: BuyLindenOffer) {
+            switch BuyLindenShortfallPolicy.launchDecision(
+                offer: offer,
+                browserTripOutstanding: browserTripOutstanding
+            ) {
+            case .open(let url):
+                browserTripOutstanding = true
+                openURL(url)
+            case .ignoreDuplicateTap, .noOffer:
+                break
+            }
+        }
+
         private func confirmSend(amount: Int, note: String) {
             let result = commerceInventoryStore.submitConfirmedPayment(
                 target: target,
@@ -1203,13 +1267,18 @@ private extension Array {
             )
             switch result {
             case .sent:
+                rejectedReason = nil
+                submitError = nil
                 onDismiss()
             case .rejected(let reason):
+                rejectedReason = reason
                 submitError = LindenPaymentModalDefaults.validationMessage(reason) ?? "Payment rejected locally."
             case .disconnected:
+                rejectedReason = nil
                 submitError = "Disconnected from simulator. Payment was not sent."
             case .transferGated:
                 // D77.5: live transfers are gated in this build.
+                rejectedReason = nil
                 submitError = L10n.Shell.Payment.transferDisabled.localized(in: locale)
             }
         }
@@ -1273,16 +1342,21 @@ private extension Array {
                             .accessibilityLabel("Refresh Linden dollar balance")
                             .accessibilityIdentifier("balance_dialog_refresh_button")
                         }
-                        Button {
-                            openURL(LindenPaymentModalDefaults.buyLindenUrl)
-                        } label: {
-                            Label("Buy L$", systemImage: "arrow.up.right.square")
-                                .frame(maxWidth: .infinity)
+                        if let buyUrl = BuyLindenShortfallPolicy.validatedURL(
+                            raw: commerceInventoryStore.activeGridBuyCurrencyUrl
+                        ) {
+                            Button {
+                                openURL(buyUrl)
+                            } label: {
+                                Label(BuyLindenShortfallPolicy.label, systemImage: BuyLindenShortfallPolicy.symbolName)
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
+                            .frame(minHeight: CGFloat(BuyLindenShortfallPolicy.minTouchHeight))
+                            .accessibilityHint(BuyLindenShortfallPolicy.accessibilityHint)
+                            .accessibilityIdentifier("balance_dialog_buy_linden_button")
                         }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                        .frame(minHeight: 44)
-                        .accessibilityIdentifier("balance_dialog_buy_linden_button")
                     }
                     .padding(12)
                     .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))

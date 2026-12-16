@@ -747,6 +747,7 @@ struct ObjectInteractionSheetView: View {
                     saleTypeLabel: resolvedSaleTypeLabel,
                     salePrice: resolvedSalePrice,
                     balance: commerceInventoryStore.lindenBalance,
+                    buyCurrencyUrl: commerceInventoryStore.activeGridBuyCurrencyUrl,
                     contents: capabilities.taskInventory
                         ? taskItems
                         : (canMutateContents ? commerceInventoryStore.taskInventoryContents(localId: object.localId) : []),
@@ -763,6 +764,9 @@ struct ObjectInteractionSheetView: View {
                                 await refreshTaskContents()
                             }
                         }
+                    },
+                    onRefreshBalance: {
+                        commerceInventoryStore.refreshLindenBalance()
                     },
                     onConfirmBuy: {
                         if let objectUUID {

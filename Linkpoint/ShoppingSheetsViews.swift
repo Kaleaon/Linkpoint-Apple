@@ -28,24 +28,38 @@ import SwiftUI
 /// returns the result for feedback/dismiss handling.
 struct ObjectBuySheetView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
     let objectName: String
     let saleType: Int
     let saleTypeLabel: String
     let salePrice: Int
     let balance: Int?
+    var buyCurrencyUrl: String?
     /// nil = loading, [] = none reported.
     let contents: [ShoppingTaskItem]?
     let onAppearRequest: () -> Void
+    var onRefreshBalance: (() -> Void)?
     let onConfirmBuy: () async -> BuyObjectResult
     let onPurchased: (String) -> Void
     let onDismiss: () -> Void
 
     @State private var submitting = false
     @State private var feedbackError: String?
+    @State private var lateInsufficientBalance = false
+    @State private var browserTripOutstanding = false
 
     private var price: Int { ObjectBuySheetLogic.clampedPrice(salePrice) }
     private var unaffordable: Bool {
         ObjectBuySheetLogic.isUnaffordable(balance: balance, price: price)
+    }
+
+    private var buyLindenOffer: BuyLindenOffer? {
+        BuyLindenShortfallPolicy.objectBuyOffer(
+            unaffordable: unaffordable,
+            lateInsufficientBalance: lateInsufficientBalance,
+            rawBuyCurrencyURL: buyCurrencyUrl
+        )
     }
 
     var body: some View {
@@ -58,10 +72,15 @@ struct ObjectBuySheetView: View {
                     deliveryLine
                     if unaffordable { insufficientBanner }
                     if let feedbackError {
-                        Text(feedbackError)
-                            .linkpointFont(.subheadline)
-                            .foregroundStyle(.red)
-                            .linkpointPoliteStatus(feedbackError)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(feedbackError)
+                                .linkpointFont(.subheadline)
+                                .foregroundStyle(.red)
+                                .linkpointPoliteStatus(feedbackError)
+                            if let offer = buyLindenOffer, offer.placement == .objectBuyLateFeedback {
+                                buyLindenButton(for: offer)
+                            }
+                        }
                     }
                     footer
                 }
@@ -86,6 +105,21 @@ struct ObjectBuySheetView: View {
         .presentationDetents([.medium, .large])
         .accessibilityIdentifier("object_buy_sheet")
         .onAppear { onAppearRequest() }
+        .onChange(of: balance) { _, newBalance in
+            if lateInsufficientBalance,
+               BuyLindenShortfallPolicy.objectLateErrorClears(balance: newBalance, price: price) {
+                lateInsufficientBalance = false
+                feedbackError = nil
+            }
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            guard newPhase == .active, browserTripOutstanding else { return }
+            browserTripOutstanding = false
+            let plan = BuyLindenShortfallPolicy.returnPlan
+            if plan.refreshBalance {
+                onRefreshBalance?()
+            }
+        }
     }
 
     private var header: some View {
@@ -183,17 +217,49 @@ struct ObjectBuySheetView: View {
     }
 
     private var insufficientBanner: some View {
-        Text(ObjectBuySheetLogic.insufficientBalanceText(price: price, balance: balance))
-            .linkpointFont(.subheadline)
-            .foregroundStyle(.red)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
-            .linkpointPoliteStatus(
-                ObjectBuySheetLogic.insufficientBalanceText(price: price, balance: balance)
-            )
-            .accessibilityIdentifier("object_buy_insufficient_balance")
+        VStack(alignment: .leading, spacing: 8) {
+            Text(ObjectBuySheetLogic.insufficientBalanceText(price: price, balance: balance))
+                .linkpointFont(.subheadline)
+                .foregroundStyle(.red)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .linkpointPoliteStatus(
+                    ObjectBuySheetLogic.insufficientBalanceText(price: price, balance: balance)
+                )
+            if let offer = buyLindenOffer, offer.placement == .objectBuyShortfallCard {
+                buyLindenButton(for: offer)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityIdentifier("object_buy_insufficient_balance")
+    }
+
+    private func buyLindenButton(for offer: BuyLindenOffer) -> some View {
+        Button {
+            launchBuyLinden(offer)
+        } label: {
+            Label(offer.label, systemImage: offer.symbolName)
+                .linkpointFont(.subheadline)
+                .frame(maxWidth: .infinity, minHeight: CGFloat(offer.minTouchHeight))
+        }
+        .buttonStyle(.bordered)
+        .accessibilityIdentifier(offer.accessibilityIdentifier)
+        .accessibilityHint(offer.accessibilityHint)
+    }
+
+    private func launchBuyLinden(_ offer: BuyLindenOffer) {
+        switch BuyLindenShortfallPolicy.launchDecision(
+            offer: offer,
+            browserTripOutstanding: browserTripOutstanding
+        ) {
+        case .open(let url):
+            browserTripOutstanding = true
+            openURL(url)
+        case .ignoreDuplicateTap, .noOffer:
+            break
+        }
     }
 
     private var footer: some View {
@@ -210,9 +276,15 @@ struct ObjectBuySheetView: View {
                 else { return }
                 submitting = true
                 feedbackError = nil
+                lateInsufficientBalance = false
                 Task {
                     let result = await onConfirmBuy()
                     submitting = false
+                    if case .insufficientBalance = result {
+                        lateInsufficientBalance = true
+                    } else {
+                        lateInsufficientBalance = false
+                    }
                     if let error = ObjectBuySheetLogic.feedbackError(for: result) {
                         feedbackError = error
                     } else {

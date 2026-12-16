@@ -209,4 +209,69 @@ final class BuyLindenShortfallPolicyTests: XCTestCase {
         XCTAssertTrue(P.returnPlan.reevaluateShortfall)
         XCTAssertFalse(P.returnPlan.autoResubmit)
     }
+
+    @MainActor
+    func testCommerceStorePropagatesAndClearsActiveGridBuyCurrencyUrl() {
+        let store = CommerceInventoryStore()
+        XCTAssertNil(store.activeGridBuyCurrencyUrl)
+
+        store.bindSession(
+            gridKey: "agni",
+            name: "Shopper Resident",
+            agentId: UUID(),
+            buyCurrencyUrl: CustomGridStore.buyCurrencyURL(forGridKey: "agni")
+        )
+        XCTAssertEqual(
+            P.validatedURL(raw: store.activeGridBuyCurrencyUrl)?.absoluteString,
+            valid
+        )
+
+        // OpenSim without buyCurrencyUrl yields nil (never falls back to Second Life).
+        store.bindSession(
+            gridKey: "osgrid",
+            name: "Shopper Resident",
+            agentId: UUID(),
+            buyCurrencyUrl: CustomGridStore.buyCurrencyURL(forGridKey: "osgrid")
+        )
+        XCTAssertNil(P.validatedURL(raw: store.activeGridBuyCurrencyUrl))
+
+        store.clearPaymentState()
+        XCTAssertNil(store.activeGridBuyCurrencyUrl)
+    }
+
+    func testShortfallPolicyAndBalanceSheetWiringInProductionViews() throws {
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let shoppingSource = try String(
+            contentsOf: repoRoot.appendingPathComponent("Linkpoint/ShoppingSheetsViews.swift"),
+            encoding: .utf8
+        )
+        let paymentSource = try String(
+            contentsOf: repoRoot.appendingPathComponent("Linkpoint/LindenPaymentModal.swift"),
+            encoding: .utf8
+        )
+
+        // ObjectBuySheetView wires shortfall policy, both placements, single-flight launch, and scenePhase return.
+        XCTAssertTrue(shoppingSource.contains("BuyLindenShortfallPolicy.objectBuyOffer("))
+        XCTAssertTrue(shoppingSource.contains(".objectBuyShortfallCard"))
+        XCTAssertTrue(shoppingSource.contains(".objectBuyLateFeedback"))
+        XCTAssertTrue(shoppingSource.contains("BuyLindenShortfallPolicy.objectLateErrorClears("))
+        XCTAssertTrue(shoppingSource.contains("BuyLindenShortfallPolicy.launchDecision("))
+        XCTAssertTrue(shoppingSource.contains("BuyLindenShortfallPolicy.returnPlan"))
+        XCTAssertTrue(shoppingSource.contains("@Environment(\\.scenePhase)"))
+
+        // LindenPaymentView wires shortfall policy, both placements, rejectedReason clearing, and scenePhase return.
+        XCTAssertTrue(paymentSource.contains("BuyLindenShortfallPolicy.paymentOffer("))
+        XCTAssertTrue(paymentSource.contains(".paymentEntry"))
+        XCTAssertTrue(paymentSource.contains(".paymentConfirm"))
+        XCTAssertTrue(paymentSource.contains("BuyLindenShortfallPolicy.rejectedReasonClears("))
+        XCTAssertTrue(paymentSource.contains("BuyLindenShortfallPolicy.launchDecision("))
+        XCTAssertTrue(paymentSource.contains("BuyLindenShortfallPolicy.returnPlan"))
+        XCTAssertTrue(paymentSource.contains("@Environment(\\.scenePhase)"))
+
+        // BalanceAndPaymentsView validates activeGridBuyCurrencyUrl instead of opening hardcoded buyLindenUrl.
+        XCTAssertTrue(paymentSource.contains("BuyLindenShortfallPolicy.validatedURL("))
+        XCTAssertFalse(paymentSource.contains("openURL(LindenPaymentModalDefaults.buyLindenUrl)"))
+    }
 }

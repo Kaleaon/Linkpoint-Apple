@@ -67,6 +67,7 @@ final class CommerceInventoryStore {
     private(set) var paymentTarget: PaymentTarget?
     private(set) var selfId: UUID?
     private(set) var activeGridKey: String?
+    private(set) var activeGridBuyCurrencyUrl: String?
     /// Maintainer override for Agni/Aditi live L$ transfers. Defaults to
     /// `LindenTransferGridPolicy.defaultMaintainerLiveTransfersEnabled`
     /// (`false` unless built with `LINKPOINT_ENABLE_LIVE_LINDEN_TRANSFERS`).
@@ -462,10 +463,12 @@ final class CommerceInventoryStore {
         gridKey: String,
         name: String,
         agentId: UUID?,
-        endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly
+        endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly,
+        buyCurrencyUrl: String? = nil
     ) {
         hasActiveSession = true
         activeGridKey = gridKey
+        activeGridBuyCurrencyUrl = buyCurrencyUrl
         selfId = agentId
         sessionLoginEpochSec = Int64(Date().timeIntervalSince1970)
         self.endpointSecurityPolicy = endpointSecurityPolicy
@@ -589,6 +592,7 @@ final class CommerceInventoryStore {
         paymentNotices = []
         paymentTarget = nil
         activeGridKey = nil
+        activeGridBuyCurrencyUrl = nil
         objectOwnerIds = [:]
         groupOwnedObjects = [:]
         groupNames = [:]
@@ -672,6 +676,34 @@ final class CommerceInventoryStore {
         return items
     }
 
+    private func validateObjectBuyPreconditions(
+        saleType: Int,
+        salePrice: Int
+    ) -> (clampedPrice: Int, denial: BuyObjectResult?) {
+        guard hasActiveSession else {
+            return (0, .disconnected)
+        }
+        guard ObjectBuySheetLogic.isForSale(saleType: saleType) else {
+            return (0, .invalidSale(reason: "This object is not for sale."))
+        }
+        let clampedPrice = ObjectBuySheetLogic.clampedPrice(salePrice)
+        if ObjectBuySheetLogic.isUnaffordable(balance: lindenBalance, price: clampedPrice),
+           let balance = lindenBalance {
+            return (clampedPrice, .insufficientBalance(balance: balance, price: clampedPrice))
+        }
+        if clampedPrice > 0,
+           !LindenTransferGridPolicy.allowsLiveTransfer(
+               gridKey: activeGridKey,
+               maintainerFlagEnabled: maintainerLiveTransfersEnabled
+           ) {
+            return (
+                clampedPrice,
+                .invalidSale(reason: L10n.Shell.Payment.transferDisabled.localized(in: .current))
+            )
+        }
+        return (clampedPrice, nil)
+    }
+
     func buyObject(
         objectId: UUID,
         localId: Int64,
@@ -679,30 +711,24 @@ final class CommerceInventoryStore {
         salePrice: Int,
         objectName: String
     ) async -> BuyObjectResult {
-        guard hasActiveSession else {
-            return .disconnected
+        let (clampedPrice, denial) = validateObjectBuyPreconditions(
+            saleType: saleType,
+            salePrice: salePrice
+        )
+        if let denial {
+            return denial
         }
-        guard ObjectBuySheetLogic.isForSale(saleType: saleType) else {
-            return .invalidSale(reason: "This object is not for sale.")
-        }
-        let clampedPrice = ObjectBuySheetLogic.clampedPrice(salePrice)
-        if ObjectBuySheetLogic.isUnaffordable(balance: lindenBalance, price: clampedPrice),
-           let balance = lindenBalance {
-            return .insufficientBalance(balance: balance, price: clampedPrice)
-        }
-        if clampedPrice > 0,
-           !LindenTransferGridPolicy.allowsLiveTransfer(
-               gridKey: activeGridKey,
-               maintainerFlagEnabled: maintainerLiveTransfersEnabled
-           ) {
-            return .invalidSale(reason: L10n.Shell.Payment.transferDisabled.localized(in: .current))
-        }
-        guard let handler = onBuyObject else {
-            return .invalidSale(
-                reason: "In-world object purchases are not available in this build yet."
+        let result: BuyObjectResult
+        if let handler = onBuyObject {
+            result = await handler(objectId, localId, saleType, clampedPrice, objectName)
+        } else {
+            result = await objectCommerceGateway.buyObject(
+                localId: localId,
+                saleType: saleType,
+                salePrice: clampedPrice,
+                hasSession: hasActiveSession
             )
         }
-        let result = await handler(objectId, localId, saleType, clampedPrice, objectName)
         if case .sent = result {
             refreshLindenBalance()
         }
@@ -1166,24 +1192,28 @@ final class CommerceInventoryStore {
         salePrice: Int,
         categoryId: UUID? = nil
     ) async -> BuyObjectResult {
-        guard hasActiveSession else { return .disconnected }
-        let clamped = ObjectBuySheetLogic.clampedPrice(salePrice)
-        if let balance = lindenBalance, clamped > 0, balance < clamped {
-            return .insufficientBalance(balance: balance, price: clamped)
-        }
-        if baseCapabilities.buyObject, let handler = onBuyObjectByLocalId {
-            let result = await handler(localId, saleType, clamped, categoryId)
-            if case .sent = result {
-                refreshLindenBalance()
-            }
-            return result
-        }
-        return await objectCommerceGateway.buyObject(
-            localId: localId,
+        let (clamped, denial) = validateObjectBuyPreconditions(
             saleType: saleType,
-            salePrice: clamped,
-            hasSession: hasActiveSession
+            salePrice: salePrice
         )
+        if let denial {
+            return denial
+        }
+        let result: BuyObjectResult
+        if baseCapabilities.buyObject, let handler = onBuyObjectByLocalId {
+            result = await handler(localId, saleType, clamped, categoryId)
+        } else {
+            result = await objectCommerceGateway.buyObject(
+                localId: localId,
+                saleType: saleType,
+                salePrice: clamped,
+                hasSession: hasActiveSession
+            )
+        }
+        if case .sent = result {
+            refreshLindenBalance()
+        }
+        return result
     }
 
     /// Deletes an in-world object when `baseCapabilities.deleteObject` is available.

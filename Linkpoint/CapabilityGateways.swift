@@ -289,6 +289,42 @@ struct PendingBaseObjectCommerceGateway: ObjectCommerceGateway {
     }
 }
 
+/// Live object-commerce gateway backed by `linkpoint_base` object purchase
+/// verbs when the linked binary exposes them.
+struct LiveObjectCommerceGateway: ObjectCommerceGateway {
+    private let hasSessionProvider: () -> Bool
+    private let supportsBuyProvider: () -> Bool
+    private let buyHandler: (Int64, Int, Int) async -> BuyObjectResult
+
+    init(
+        hasSessionProvider: @escaping () -> Bool,
+        supportsBuyProvider: @escaping () -> Bool = { true },
+        buyHandler: @escaping (Int64, Int, Int) async -> BuyObjectResult
+    ) {
+        self.hasSessionProvider = hasSessionProvider
+        self.supportsBuyProvider = supportsBuyProvider
+        self.buyHandler = buyHandler
+    }
+
+    var capabilityStatus: CapabilityAvailability {
+        guard hasSessionProvider() else { return .unavailable }
+        return supportsBuyProvider() ? .available : .pendingBase
+    }
+
+    func buyObject(
+        localId: Int64,
+        saleType: Int,
+        salePrice: Int,
+        hasSession: Bool
+    ) async -> BuyObjectResult {
+        guard hasSession, hasSessionProvider() else { return .disconnected }
+        guard supportsBuyProvider() else {
+            return .invalidSale(reason: PendingBaseObjectCommerceGateway.pendingBaseNotice)
+        }
+        return await buyHandler(localId, saleType, salePrice)
+    }
+}
+
 // MARK: - Task Inventory Gateway
 
 /// Outcome returned by `TaskInventoryGateway` mutation operations.
