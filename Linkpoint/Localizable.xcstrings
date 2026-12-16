@@ -20908,6 +20908,50 @@
         }
       }
     },
+    "shell.accessibility.colourblind_deutan": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deuteranopia"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deutéranopie"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2型色覚（デューテラノピア）"
+          }
+        }
+      }
+    },
+    "shell.accessibility.colourblind_off": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Désactivé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オフ"
+          }
+        }
+      }
+    },
     "shell.accessibility.colourblind_preset": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -20927,6 +20971,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "色覚サポートプリセット"
+          }
+        }
+      }
+    },
+    "shell.accessibility.colourblind_protan": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protanopia"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protanopie"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1型色覚（プロタノピア）"
+          }
+        }
+      }
+    },
+    "shell.accessibility.colourblind_tritan": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tritanopia"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tritanopie"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3型色覚（トリタノピア）"
           }
         }
       }
@@ -20973,6 +21061,116 @@
           "stringUnit": {
             "state": "translated",
             "value": "競合"
+          }
+        }
+      }
+    },
+    "shell.accessibility.fov_status_already_standard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Field of view is already at Standard (60°)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le champ de vision est déjà réglé sur Standard (60°)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "視野角はすでに標準 (60°) です。"
+          }
+        }
+      }
+    },
+    "shell.accessibility.fov_status_applied": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Field of view reset to Standard (60°)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Champ de vision réinitialisé à Standard (60°)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "視野角を標準 (60°) にリセットしました。"
+          }
+        }
+      }
+    },
+    "shell.accessibility.fov_status_no_account": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No account signed in yet to reset the field of view."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun compte connecté pour réinitialiser le champ de vision."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "視野角をリセットするアカウントがまだありません。"
+          }
+        }
+      }
+    },
+    "shell.accessibility.fov_status_save_failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save the field-of-view reset."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d’enregistrer la réinitialisation du champ de vision."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "視野角のリセットを保存できませんでした。"
+          }
+        }
+      }
+    },
+    "shell.accessibility.fov_status_saved_offline": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Field of view reset to Standard (60°) — will apply when you connect."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Champ de vision réinitialisé à Standard (60°) — appliqué lors de la connexion."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "視野角を標準 (60°) にリセットしました。接続時に適用されます。"
           }
         }
       }
@@ -21111,6 +21309,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "入力リマップ"
+          }
+        }
+      }
+    },
+    "shell.accessibility.input_remapping_controls_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens Controls to rebind keyboard keys and game controller buttons with live capture."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvre Contrôles pour réaffecter les touches du clavier et les boutons de la manette en direct."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コントロールを開き、キーボードのキーやゲームコントローラーのボタンをライブキャプチャで再割り当てします。"
           }
         }
       }
@@ -21299,6 +21519,94 @@
         }
       }
     },
+    "shell.accessibility.remap_keys_and_buttons": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remap keys & buttons"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réaffecter les touches et boutons"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キーとボタンを再割り当て"
+          }
+        }
+      }
+    },
+    "shell.accessibility.remap_keys_and_buttons_a11y": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remap keys and buttons"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réaffecter les touches et les boutons"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キーとボタンを再割り当て"
+          }
+        }
+      }
+    },
+    "shell.accessibility.reset_fov_to_standard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset to Standard (60°)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réinitialiser à Standard (60°)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "標準 (60°) にリセット"
+          }
+        }
+      }
+    },
+    "shell.accessibility.reset_fov_to_standard_a11y": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset field of view to Standard 60 degrees"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réinitialiser le champ de vision à Standard 60 degrés"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "視野角を標準の60度にリセット"
+          }
+        }
+      }
+    },
     "shell.accessibility.reset_to_standard_60_on": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -21437,6 +21745,50 @@
         }
       }
     },
+    "shell.accessibility.status_save_failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save the accessibility settings."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d’enregistrer les paramètres d’accessibilité."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アクセシビリティ設定を保存できませんでした。"
+          }
+        }
+      }
+    },
+    "shell.accessibility.status_saved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accessibility settings saved for this account."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paramètres d’accessibilité enregistrés pour ce compte."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このアカウントのアクセシビリティ設定を保存しました。"
+          }
+        }
+      }
+    },
     "shell.accessibility.swap_exchange_the_two_bindings": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -21456,6 +21808,72 @@
           "stringUnit": {
             "state": "translated",
             "value": "2つの割り当てを入れ替える機能は、インタラクティブなキーキャプチャに対応すると利用できるようになります。"
+          }
+        }
+      }
+    },
+    "shell.accessibility.text_scale_extra_large": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extra Large"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Très grand"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "特大"
+          }
+        }
+      }
+    },
+    "shell.accessibility.text_scale_large": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Large"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grand"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大"
+          }
+        }
+      }
+    },
+    "shell.accessibility.text_scale_system": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Système"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "システム"
           }
         }
       }

@@ -1,7 +1,6 @@
 {
   "description": "Temporary ratchet allowlist of SwiftUI view files in Linkpoint/ that still contain unmigrated hardcoded English UI literals. Do NOT add new files here; remove a file as soon as its UI strings are migrated to typed L10n constants.",
   "allowlistedViews": [
-    "AccessibilitySettingsView.swift",
     "AccessibleControls.swift",
     "AppUpdateViews.swift",
     "AppearanceViews.swift",

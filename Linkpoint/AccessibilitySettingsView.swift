@@ -1,51 +1,43 @@
-// Linkpoint for iOS — Accessibility sheet (U-74, mirror
-// cycle 43).
+// Linkpoint for iOS — Accessibility settings (U-74).
 //
-// The Settings ACCESSIBILITY section in iOS parameters:
-// the M2 rows of the Windows reference spec §2, staged
-// behind the section's own APPLY button (the D-LANG-3
-// pattern — nothing is written until Apply), in its own
-// sheet — there is no unified Settings screen in the iOS
-// shell yet (session 361 F361.10), so this section lives
-// as its own sheet, the same pattern as Language /
-// Privacy / Camera / Text Mode.
+// Each control persists immediately through
+// `RenderingSettingsStore.applyAccessibilitySettings(_:)`
+// (write-then-update: failed writes leave the stored value
+// intact and surface a localized error banner). Presented
+// either as a standalone sheet or embedded in the Settings
+// navigation stack.
 //
 // Rows (Windows spec §2, iOS reading — see
 // docs/ACCESSIBILITY-IOS.md for the decisions):
-// - Text size: System / Large / Extra Large (LIVE as
-//   editor; the multiplier is stored + defined —
-//   D-A11Y-1; app-wide rendering adoption is O-U74-IOS-1).
+// - Text size: System / Large / Extra Large (LIVE;
+//   multiplier applied on top of Dynamic Type — D-A11Y-1).
 // - Colourblind preset: Off / Protanopia / Deuteranopia /
-//   Tritanopia (LIVE as editor; the cue resolver is tested
-//   — D-A11Y-2; no M2 cue host exists on iOS yet).
-// - High contrast: visible-but-DISABLED with the honest
-//   line; no file is written while disabled (D-A11Y-3).
+//   Tritanopia (LIVE; Okabe-Ito cue mapping — D-A11Y-2).
+// - High contrast: LIVE toggle (boosts contrast across
+//   every palette and also follows iOS Increase Contrast —
+//   D-A11Y-3).
 // - Reduce motion: LIVE toggle, UI half (D-A11Y-4).
-// - Input remapping: navigation row to the remap editor
-//   (table + hold↔toggle LIVE; rebind capture pending the
-//   input path — D-A11Y-8).
-// - Comfort field of view: the active preset's fov in
-//   degrees + reset to Standard (60°) on Apply (D-A11Y-7);
-//   Narrow is not offered until its value is pinned.
+// - Input remapping: navigation row directly to
+//   `WorldInputSettingsView` (Controls) with live keyboard
+//   and game controller rebinding.
+// - Comfort field of view: active preset's fov in degrees
+//   with an immediate action button to reset to Standard
+//   (60°); Narrow is not offered until its value is pinned.
 // - Live captions: honest-unavailable text, never a toggle
 //   (D-A11Y-5).
 // - Screen reader: informational text, no toggle
 //   (D-A11Y-6).
 //
-// Every control carries a VoiceOver label (T20 audit).
-// No session push in v1 (D-A11Y-10) — the status line
-// says so instead of pretending the grid was told.
-//
-// UNVERIFIED-ON-APPLE: no Xcode compile here.
+// Every control carries a localized VoiceOver label and a
+// minimum 48 pt touch target.
 
 import SwiftUI
 
-/// The Accessibility sheet: the U-74 rows, staged behind
-/// the section's own Apply button. Reached from the
-/// connected view's Accessibility button (post-login) and
-/// from the login screen's Accessibility button (pre-login
-/// — the per-account file needs the remembered account, or
-/// the value is held pending for the next login).
+/// The Accessibility settings surface: persists each preference
+/// immediately (write-then-update), routes Input Remapping
+/// directly to `WorldInputSettingsView` (Controls), and resets
+/// Comfort Field of View in one tap. Reached from Settings
+/// (embedded) or from standalone sheets (pre-login / connected).
 struct AccessibilitySettingsView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(CameraDirectorStore.self) private var cameraDirectorStore
@@ -53,35 +45,13 @@ struct AccessibilitySettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
-    /// Staged values — what Apply will save. Seeded from
-    /// the bridge on appear and whenever the saved
-    /// settings change; edits here touch nothing until
-    /// Apply.
-    @State private var stagedTextScale: AccessibilityTextScale = .system
-    @State private var stagedColourblind: AccessibilityColourblindPreset = .off
-    @State private var stagedHighContrast = false
-    @State private var stagedReduceMotion = false
-    /// Whether Apply resets the active preset's field of
-    /// view to Standard (60°). Staged, not immediate.
-    @State private var stagedResetFovToStandard = false
-    /// The transient Apply status line, or nil before the
-    /// first Apply. A failed write reports here and the
-    /// session value is unchanged.
-    @State private var statusLine: String?
-    @State private var statusIsError = false
-
-    /// True when the staged values differ from the saved
-    /// settings, or a field-of-view reset is staged — the
-    /// only state in which Apply does work. Disabled
-    /// otherwise: an unchanged Apply would rewrite the
-    /// same file for nothing.
-    private var hasStagedChange: Bool {
-        stagedTextScale != renderingSettingsStore.accessibilitySettings.textScale
-            || stagedColourblind != renderingSettingsStore.accessibilitySettings.colourblind
-            || stagedHighContrast != renderingSettingsStore.accessibilitySettings.highContrast
-            || stagedReduceMotion != renderingSettingsStore.accessibilitySettings.reduceMotion
-            || stagedResetFovToStandard
+    private struct StatusFeedback: Equatable {
+        let key: L10nKey
+        let role: AccessibleStatusBannerRole
     }
+
+    @State private var settingsFeedback: StatusFeedback?
+    @State private var fovFeedback: StatusFeedback?
 
     /// The active camera preset's field of view in degrees
     /// (the row shows the stored `fov=` value — Windows
@@ -91,10 +61,58 @@ struct AccessibilitySettingsView: View {
     }
 
     /// Whether the active preset already sits at Standard
-    /// (60°) — the reset button stages nothing then.
+    /// (60°) — the reset button disables then.
     private var fovAlreadyStandard: Bool {
         abs(cameraDirectorStore.cameraPresetSettings.activePreset().fovRadians
             - CameraPresetValue.defaultFovRadians) < 0.001
+    }
+
+    private var textScaleBinding: Binding<AccessibilityTextScale> {
+        Binding(
+            get: { renderingSettingsStore.accessibilitySettings.textScale },
+            set: { next in
+                var updated = renderingSettingsStore.accessibilitySettings
+                guard updated.textScale != next else { return }
+                updated.textScale = next
+                persistAccessibilitySettings(updated)
+            }
+        )
+    }
+
+    private var colourblindBinding: Binding<AccessibilityColourblindPreset> {
+        Binding(
+            get: { renderingSettingsStore.accessibilitySettings.colourblind },
+            set: { next in
+                var updated = renderingSettingsStore.accessibilitySettings
+                guard updated.colourblind != next else { return }
+                updated.colourblind = next
+                persistAccessibilitySettings(updated)
+            }
+        )
+    }
+
+    private var highContrastBinding: Binding<Bool> {
+        Binding(
+            get: { renderingSettingsStore.accessibilitySettings.highContrast },
+            set: { next in
+                var updated = renderingSettingsStore.accessibilitySettings
+                guard updated.highContrast != next else { return }
+                updated.highContrast = next
+                persistAccessibilitySettings(updated)
+            }
+        )
+    }
+
+    private var reduceMotionBinding: Binding<Bool> {
+        Binding(
+            get: { renderingSettingsStore.accessibilitySettings.reduceMotion },
+            set: { next in
+                var updated = renderingSettingsStore.accessibilitySettings
+                guard updated.reduceMotion != next else { return }
+                updated.reduceMotion = next
+                persistAccessibilitySettings(updated)
+            }
+        )
     }
 
     var body: some View {
@@ -109,12 +127,22 @@ struct AccessibilitySettingsView: View {
 
     private var content: some View {
         Form {
+            if let settingsFeedback {
+                Section {
+                    AccessibleStatusBanner(
+                        settingsFeedback.key.localized(in: locale),
+                        role: settingsFeedback.role
+                    )
+                }
+            }
+
             Section {
-                Picker(L10n.Shell.Accessibility.textSize.key, selection: $stagedTextScale) {
+                Picker(L10n.Shell.Accessibility.textSize.key, selection: textScaleBinding) {
                     ForEach(AccessibilityTextScale.allCases, id: \.self) { scale in
-                        Text(scale.displayName).tag(scale)
+                        Text(textScaleTitleKey(scale).key).tag(scale)
                     }
                 }
+                .frame(minHeight: 48)
                 .accessibilityLabel(L10n.Shell.Accessibility.textSize.key)
                 Text(AppLocalization.string("accessibility.text_size_note", locale: locale, placeholders: ["size": "\(effectiveSize(base: 16))"]))
                     .linkpointFont(.footnote)
@@ -125,11 +153,12 @@ struct AccessibilitySettingsView: View {
             }
 
             Section {
-                Picker(L10n.Shell.Accessibility.colourblindPreset.key, selection: $stagedColourblind) {
+                Picker(L10n.Shell.Accessibility.colourblindPreset.key, selection: colourblindBinding) {
                     ForEach(AccessibilityColourblindPreset.allCases, id: \.self) { preset in
-                        Text(preset.displayName).tag(preset)
+                        Text(colourblindTitleKey(preset).key).tag(preset)
                     }
                 }
+                .frame(minHeight: 48)
                 .accessibilityLabel(L10n.Shell.Accessibility.colourblindPreset.key)
                 Text(L10n.Shell.Accessibility.oneOkabeItoCueMapping.key)
                     .linkpointFont(.footnote)
@@ -142,9 +171,10 @@ struct AccessibilitySettingsView: View {
             Section {
                 AccessibleSwitchRow(
                     title: L10n.Shell.Accessibility.highContrast.localized(in: locale),
-                    isOn: $stagedHighContrast,
+                    isOn: highContrastBinding,
                     summary: L10n.Shell.Accessibility.highContrastThemeArrivesWith.localized(in: locale)
                 )
+                .frame(minHeight: 48)
             } header: {
                 Text(L10n.Shell.Accessibility.highContrast.key)
                     .accessibilityAddTraits(.isHeader)
@@ -153,20 +183,30 @@ struct AccessibilitySettingsView: View {
             Section {
                 AccessibleSwitchRow(
                     title: L10n.Shell.Accessibility.reduceMotion.localized(in: locale),
-                    isOn: $stagedReduceMotion,
+                    isOn: reduceMotionBinding,
                     summary: L10n.Shell.Accessibility.onUiTransitionsBecomeCrossfades.localized(in: locale)
                 )
+                .frame(minHeight: 48)
             } header: {
                 Text(L10n.Shell.Accessibility.reduceMotion.key)
                     .accessibilityAddTraits(.isHeader)
             }
 
             Section {
-                NavigationLink("Remap keys & buttons") {
-                    AccessibilityRemapView()
+                NavigationLink(L10n.Shell.Accessibility.remapKeysAndButtons.key) {
+                    WorldInputSettingsView(
+                        controller: renderingSettingsStore.worldInputController,
+                        onChange: { next in
+                            _ = renderingSettingsStore.applyWorldInputConfig(next)
+                        },
+                        onControlStyleChange: { next in
+                            renderingSettingsStore.setMovementControlStyle(next)
+                        }
+                    )
                 }
-                .accessibilityLabel("Remap keys and buttons")
-                Text(L10n.Shell.Accessibility.keyboardTableWithAHold.key)
+                .frame(minHeight: 48)
+                .accessibilityLabel(L10n.Shell.Accessibility.remapKeysAndButtonsA11y.key)
+                Text(L10n.Shell.Accessibility.inputRemappingControlsNote.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             } header: {
@@ -178,13 +218,22 @@ struct AccessibilitySettingsView: View {
                 Text(AppLocalization.string("accessibility.active_preset_fov", locale: locale, placeholders: ["preset": cameraDirectorStore.cameraPresetSettings.activePreset().name, "fov": String(format: "%.1f", activeFovDegrees)]))
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
-                AccessibleSwitchRow(
-                    title: L10n.Shell.Accessibility.resetToStandard60On.localized(in: locale),
-                    isOn: $stagedResetFovToStandard,
-                    summary: L10n.Shell.Accessibility.standardIsTheOfficial60.localized(in: locale),
-                    enabled: !fovAlreadyStandard,
-                    accessibilityLabelOverride: "Reset field of view to Standard on Apply"
-                )
+                Button(L10n.Shell.Accessibility.resetFovToStandard.key) {
+                    resetComfortFovToStandard()
+                }
+                .buttonStyle(.bordered)
+                .frame(minHeight: 48)
+                .disabled(fovAlreadyStandard)
+                .accessibilityLabel(L10n.Shell.Accessibility.resetFovToStandardA11y.key)
+                Text(L10n.Shell.Accessibility.standardIsTheOfficial60.key)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                if let fovFeedback {
+                    AccessibleStatusBanner(
+                        fovFeedback.key.localized(in: locale),
+                        role: fovFeedback.role
+                    )
+                }
             } header: {
                 Text(L10n.Shell.Accessibility.comfortFieldOfView.key)
                     .accessibilityAddTraits(.isHeader)
@@ -209,22 +258,9 @@ struct AccessibilitySettingsView: View {
             }
 
             Section {
-                // APPLY (D-LANG-3 pattern): the section's
-                // own button, never piggybacked on any SAVE
-                // CHANGES. The pickers + toggles above are
-                // staged until here.
-                Button(L10n.Shell.Common.apply.key) {
-                    applyStaged()
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(!hasStagedChange)
-                .accessibilityLabel("Apply accessibility settings")
                 Text(L10n.Shell.Accessibility.savedForThisAccountThe.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
-                if let statusLine {
-                    AccessibleStatusBanner(statusLine, role: statusIsError ? .error : .status)
-                }
             }
         }
         .linkpointFormSurface()
@@ -237,228 +273,79 @@ struct AccessibilitySettingsView: View {
                 }
             }
         }
-        .onAppear {
-            seedStaged()
-        }
-        .onChange(of: renderingSettingsStore.accessibilitySettings) { _, _ in
-            seedStaged()
-        }
     }
 
-    /// Seed the staged values from the saved settings — on
-    /// appear, and whenever the saved settings change (an
-    /// Apply, a login load). Staging never overwrites the
-    /// saved value; it only follows it. The field-of-view
-    /// reset is never seeded — it is a one-shot staged
-    /// action, cleared by Apply.
-    private func seedStaged() {
-        stagedTextScale = renderingSettingsStore.accessibilitySettings.textScale
-        stagedColourblind = renderingSettingsStore.accessibilitySettings.colourblind
-        stagedHighContrast = renderingSettingsStore.accessibilitySettings.highContrast
-        stagedReduceMotion = renderingSettingsStore.accessibilitySettings.reduceMotion
-    }
-
-    /// Apply the staged values: write-then-update through
-    /// the bridge (the file persists FIRST; a failed write
-    /// stops before the session value changes). The
-    /// field-of-view reset rides the same Apply through
-    /// the existing camera path.
-    private func applyStaged() {
-        let staged = AccessibilitySettingsValue(
-            textScale: stagedTextScale,
-            colourblind: stagedColourblind,
-            highContrast: stagedHighContrast,
-            reduceMotion: stagedReduceMotion,
-            captionsMode: .unavailable
-        )
-        switch renderingSettingsStore.applyAccessibilitySettings(staged) {
+    /// Persist a preference change immediately using write-then-update:
+    /// if the disk write fails, `renderingSettingsStore.accessibilitySettings`
+    /// keeps the prior saved value and an error banner is shown.
+    private func persistAccessibilitySettings(_ next: AccessibilitySettingsValue) {
+        switch renderingSettingsStore.applyAccessibilitySettings(next) {
         case .saved:
-            break
+            settingsFeedback = StatusFeedback(
+                key: L10n.Shell.Accessibility.statusSaved,
+                role: .status
+            )
         case .saveFailed:
-            statusIsError = true
-            statusLine = "Could not save the accessibility settings."
-            return
+            settingsFeedback = StatusFeedback(
+                key: L10n.Shell.Accessibility.statusSaveFailed,
+                role: .error
+            )
         }
-        if stagedResetFovToStandard {
-            switch cameraDirectorStore.applyComfortFovStandard() {
-            case .applied:
-                statusIsError = false
-                statusLine = "Accessibility settings saved for this account — field of view reset to Standard (60°)."
-            case .savedOffline:
-                statusIsError = false
-                statusLine = "Accessibility settings saved for this account — field of view reset to Standard (60°), applied when you connect."
-            case .alreadyStandard:
-                statusIsError = false
-                statusLine = "Accessibility settings saved for this account — the field of view was already Standard."
-            case .noAccount:
-                statusIsError = false
-                statusLine = "Accessibility settings saved for this account — no account to reset the field of view for yet."
-            case .saveFailed:
-                statusIsError = true
-                statusLine = "Accessibility settings saved, but the field-of-view reset could not be saved."
-                stagedResetFovToStandard = false
-                return
-            }
-        } else {
-            statusIsError = false
-            statusLine = "Accessibility settings saved for this account."
+    }
+
+    /// Reset the active camera preset's field of view to Standard (60°)
+    /// immediately through `CameraDirectorStore`.
+    private func resetComfortFovToStandard() {
+        switch cameraDirectorStore.applyComfortFovStandard() {
+        case .applied:
+            fovFeedback = StatusFeedback(
+                key: L10n.Shell.Accessibility.fovStatusApplied,
+                role: .status
+            )
+        case .savedOffline:
+            fovFeedback = StatusFeedback(
+                key: L10n.Shell.Accessibility.fovStatusSavedOffline,
+                role: .status
+            )
+        case .alreadyStandard:
+            fovFeedback = StatusFeedback(
+                key: L10n.Shell.Accessibility.fovStatusAlreadyStandard,
+                role: .status
+            )
+        case .noAccount:
+            fovFeedback = StatusFeedback(
+                key: L10n.Shell.Accessibility.fovStatusNoAccount,
+                role: .status
+            )
+        case .saveFailed:
+            fovFeedback = StatusFeedback(
+                key: L10n.Shell.Accessibility.fovStatusSaveFailed,
+                role: .error
+            )
         }
-        stagedResetFovToStandard = false
+    }
+
+    private func textScaleTitleKey(_ scale: AccessibilityTextScale) -> L10nKey {
+        switch scale {
+        case .system: return L10n.Shell.Accessibility.textScaleSystem
+        case .large: return L10n.Shell.Accessibility.textScaleLarge
+        case .extraLarge: return L10n.Shell.Accessibility.textScaleExtraLarge
+        }
+    }
+
+    private func colourblindTitleKey(_ preset: AccessibilityColourblindPreset) -> L10nKey {
+        switch preset {
+        case .off: return L10n.Shell.Accessibility.colourblindOff
+        case .protan: return L10n.Shell.Accessibility.colourblindProtan
+        case .deutan: return L10n.Shell.Accessibility.colourblindDeutan
+        case .tritan: return L10n.Shell.Accessibility.colourblindTritan
+        }
     }
 
     /// The effective size of a base point size at the
-    /// staged text scale (T2/T3: 16 pt → 20.0 / 24.0 pt).
+    /// active text scale (T2/T3: 16 pt → 20.0 / 24.0 pt).
     /// One decimal, like the spec's computed vectors.
     private func effectiveSize(base: Double) -> String {
-        String(format: "%.1f", base * stagedTextScale.multiplier)
-    }
-}
-
-/// The input remap editor: the Avatar-mode keyboard table
-/// with a hold/toggle column and a conflict banner. The
-/// table + hold/toggle choices are LIVE as editor (they
-/// persist on Apply); key rebind capture waits on the
-/// GameController / UIKeyCommand input path — no capture
-/// button is shipped that cannot capture.
-struct AccessibilityRemapView: View {
-    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
-
-    /// The staged table — what Apply will save. Seeded
-    /// from the bridge on appear and whenever the saved
-    /// table changes.
-    @State private var stagedTable: AccessibilityRemapTable = .default
-    /// The transient Apply status line, or nil before the
-    /// first Apply.
-    @State private var statusLine: String?
-    @State private var statusIsError = false
-
-    /// The staged table's conflicts (action-vs-action —
-    /// one key, two actions). Apply is blocked while any
-    /// conflict stands: the file is never written with a
-    /// conflict in it.
-    private var conflicts: [(key: String, labels: [String])] {
-        stagedTable.conflicts()
-    }
-
-    var body: some View {
-        Form {
-            if let first = conflicts.first {
-                Section {
-                    AccessibleStatusBanner(
-                        "“\(first.key)” is bound to \(first.labels.joined(separator: "” and “")) — the first action keeps the key and the other is unbound. Nothing is saved while a conflict stands.",
-                        role: .warning
-                    )
-                    Button("Replace — unbind \(first.labels.dropFirst().joined(separator: " and "))") {
-                        replaceConflict(first)
-                    }
-                    .accessibilityLabel("Replace — unbind the other action")
-                    Text(L10n.Shell.Accessibility.swapExchangeTheTwoBindings.key)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                } header: {
-                    Text(L10n.Shell.Accessibility.conflict.key)
-                        .accessibilityAddTraits(.isHeader)
-                }
-            }
-
-            Section {
-                Text(LocalizedStringKey("accessibility.legacy_remap_footer"))
-                    .linkpointFont(.footnote)
-                    .foregroundStyle(.secondary)
-                ForEach(AccessibilityRemapAction.avatarActions, id: \.label) { action in
-                    HStack {
-                        Text(action.label)
-                            .linkpointFont(.body)
-                        Spacer()
-                        Text(stagedTable.key(for: action) ?? "Unbound")
-                            .linkpointFont(.body)
-                            .foregroundStyle(.secondary)
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel("\(action.label), bound to \(stagedTable.key(for: action) ?? "nothing")")
-                    if action.toggleable {
-                        Picker(L10n.Shell.Accessibility.holdOrToggle.key, selection: bindingForHoldToggle(action)) {
-                            Text(L10n.Shell.Accessibility.hold.key).tag(AccessibilityHoldToggle.hold)
-                            Text(L10n.Shell.Accessibility.toggle.key).tag(AccessibilityHoldToggle.toggle)
-                        }
-                        .pickerStyle(.segmented)
-                        .accessibilityLabel("\(action.label) hold or toggle")
-                    } else {
-                        Text(L10n.Shell.Accessibility.holdOnly.key)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            } header: {
-                Text(LocalizedStringKey("shell.accessibility.keyboard_avatar_mode"))
-                    .accessibilityAddTraits(.isHeader)
-            }
-
-            Section {
-                Button(L10n.Shell.Common.apply.key) {
-                    applyStaged()
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(!conflicts.isEmpty || stagedTable == renderingSettingsStore.remapTable)
-                .accessibilityLabel("Apply remap table")
-                Text(L10n.Shell.Accessibility.savedForThisAccountIn.key)
-                    .linkpointFont(.footnote)
-                    .foregroundStyle(.secondary)
-                if let statusLine {
-                    AccessibleStatusBanner(statusLine, role: statusIsError ? .error : .status)
-                }
-            }
-        }
-        .linkpointFormSurface()
-        .linkpointFont(.body)
-        .navigationTitle("Remap keys & buttons")
-        .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            stagedTable = renderingSettingsStore.remapTable
-        }
-        .onChange(of: renderingSettingsStore.remapTable) { _, _ in
-            stagedTable = renderingSettingsStore.remapTable
-        }
-    }
-
-    /// A binding for one action's hold/toggle picker that
-    /// writes into the staged table.
-    private func bindingForHoldToggle(
-        _ action: AccessibilityRemapAction
-    ) -> Binding<AccessibilityHoldToggle> {
-        Binding(
-            get: { stagedTable.holdToggle(for: action) },
-            set: { choice in
-                stagedTable = stagedTable.withHoldToggle(choice, for: action)
-            }
-        )
-    }
-
-    /// Replace: the first action keeps the key; every
-    /// other action on it is unbound ("steal the key").
-    private func replaceConflict(_ conflict: (key: String, labels: [String])) {
-        for label in conflict.labels.dropFirst() {
-            guard let action = AccessibilityRemapAction.avatarActions.first(where: { $0.label == label }) else { continue }
-            stagedTable = stagedTable.withKey(nil, for: action)
-        }
-    }
-
-    /// Apply the staged table: write the mappings file
-    /// through the bridge. Blocked while a conflict stands
-    /// (the button disables then, so this is a second
-    /// guard, not the only one).
-    private func applyStaged() {
-        guard conflicts.isEmpty else {
-            statusIsError = true
-            statusLine = "Resolve the key conflict first — nothing is saved while two actions share a key."
-            return
-        }
-        if renderingSettingsStore.applyRemapTable(stagedTable) {
-            statusIsError = false
-            statusLine = "Remap table saved for this account."
-        } else {
-            statusIsError = true
-            statusLine = "Could not save the remap table."
-        }
+        String(format: "%.1f", base * renderingSettingsStore.accessibilitySettings.textScale.multiplier)
     }
 }
