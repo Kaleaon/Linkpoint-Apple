@@ -362,5 +362,47 @@ final class StagedMaterialPreloadPolicyTests: XCTestCase {
         XCTAssertEqual(attached, ["good"])
         XCTAssertTrue(reported.isEmpty)
     }
+
+    // Cycle 644 post-first-frame pump: the 7 optionals drain
+    // in catalog order at the per-frame budget (2), so the
+    // first frame renders core-only and staging completes
+    // four ticks later; a name leaves exactly once.
+    func testStagingQueueDrainsAtFrameBudgetInOrder() {
+        var queue = OptionalMaterialStagingQueue()
+        XCTAssertFalse(queue.isComplete)
+        XCTAssertEqual(queue.nextBatch(),
+                       ["beacon", "prim_lit_skinned"])
+        XCTAssertEqual(queue.nextBatch(),
+                       ["prim_lit_skinned_mask",
+                        "prim_unlit_skinned"])
+        XCTAssertEqual(queue.nextBatch(),
+                       ["aurora_sky", "god_rays"])
+        XCTAssertEqual(queue.nextBatch(), ["weather_precip"])
+        XCTAssertTrue(queue.isComplete)
+        XCTAssertEqual(queue.nextBatch(), [])
+    }
+
+    func testStagingQueueGateAndCancel() {
+        XCTAssertFalse(OptionalMaterialStagingQueue.shouldStage(
+            hasRenderedFirstFrame: false,
+            isForegroundActive: true, isDestroyed: false))
+        XCTAssertFalse(OptionalMaterialStagingQueue.shouldStage(
+            hasRenderedFirstFrame: true,
+            isForegroundActive: false, isDestroyed: false))
+        XCTAssertFalse(OptionalMaterialStagingQueue.shouldStage(
+            hasRenderedFirstFrame: true,
+            isForegroundActive: true, isDestroyed: true))
+        XCTAssertTrue(OptionalMaterialStagingQueue.shouldStage(
+            hasRenderedFirstFrame: true,
+            isForegroundActive: true, isDestroyed: false))
+        var queue = OptionalMaterialStagingQueue()
+        _ = queue.nextBatch()
+        queue.cancel()
+        XCTAssertTrue(queue.isComplete)
+        XCTAssertEqual(queue.nextBatch(), [])
+        var zero = OptionalMaterialStagingQueue(names: ["a"])
+        XCTAssertEqual(zero.nextBatch(maxCount: 0), [])
+        XCTAssertEqual(zero.pending, ["a"])
+    }
 }
 

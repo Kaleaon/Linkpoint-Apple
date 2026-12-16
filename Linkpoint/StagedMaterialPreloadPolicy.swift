@@ -36,9 +36,10 @@
 //   loading overlay — first frame renders with core materials.
 // UNVERIFIED-ON-APPLE: no Xcode on the Linux VM. Cycle 643 wired
 // the runner into FilamentWorldRenderEngine's synchronous init
-// (core materials fatal, optional materials non-fatal); the async
-// form remains the contract for a future staged post-first-frame
-// loader. Appetize verdict owed on the wiring commit.
+// (core materials fatal, optional materials non-fatal); cycle
+// 644 defers the optionals to a budgeted post-first-frame pump
+// (OptionalMaterialStagingQueue below), so init loads core only.
+// Appetize verdict owed on the wiring commits.
 import Foundation
 
 // MARK: - Catalog partition (Materials.kt companion, verbatim order)
@@ -309,8 +310,9 @@ public struct StagedOptionalRunSummary: Equatable {
 }
 
 /// The runner the live iOS Filament/Metal material loader wires
-/// into (cycle 643: FilamentWorldRenderEngine init, synchronous
-/// form below; async form for staged post-first-frame loading).
+/// into (cycle 644: FilamentWorldRenderEngine's post-first-frame
+/// display-link pump, synchronous form below in budgeted
+/// batches; async form kept for a future off-main prepare).
 /// iOS parameters:
 /// prepare is payload I/O / .mat compile and must not touch
 /// the Filament Engine; attach and warm-up run on the main
@@ -362,15 +364,15 @@ public enum StagedOptionalMaterialRunner {
         )
     }
 
-    /// Synchronous form for engine init, which cannot await:
-    /// FilamentWorldRenderEngine creates its bridge and core
-    /// materials on the init thread, so optional prepare/attach
-    /// run on that same thread (exactly where all 20 materials
-    /// loaded before cycle 643) — only the failure policy
-    /// changes: an optional failure is recorded and staging
-    /// continues instead of destroying the engine. No
-    /// cancellation checkpoint exists in a synchronous init;
-    /// lifecycle cancellation belongs to the async form.
+    /// Synchronous form for the display-link pump, which cannot
+    /// await inside a frame tick: prepare/attach run on the
+    /// main thread between frames, in batches of at most
+    /// `FrameCompileBudget.defaultFrameBudget` (cycle 644;
+    /// cycle 643 ran all 7 at engine init). An optional failure
+    /// is recorded and staging continues instead of destroying
+    /// the engine. Lifecycle cancellation is the queue's:
+    /// backgrounding stops the display link, teardown cancels
+    /// the queue, so no batch starts while either holds.
     public static func runSynchronously<Payload>(
         names: [String] = StagedMaterialCatalog.optionalNames,
         prepare: (String) throws -> Payload,
@@ -406,6 +408,54 @@ public enum StagedOptionalMaterialRunner {
             attached: attached, skipped: skipped,
             failures: failures
         )
+    }
+}
+
+// MARK: - Post-first-frame staging queue (cycle 644)
+
+/// Deterministic queue for the live loader's deferred optional
+/// attach: engine init loads only the 13 core materials, the
+/// first frame renders core-only, and each later display-link
+/// tick stages at most `FrameCompileBudget.defaultFrameBudget`
+/// (2) optionals in catalog order until the queue drains.
+/// iOS lifecycle: the pump runs on the main run loop's display
+/// link, so scenePhase .background (which stops the link) and
+/// teardown (which cancels the queue) both halt staging with
+/// no background GPU work; a name leaves the queue exactly
+/// once, so a failed optional is never retried per frame.
+public struct OptionalMaterialStagingQueue: Equatable {
+    public private(set) var pending: [String]
+    public init(
+        names: [String] = StagedMaterialCatalog.optionalNames
+    ) {
+        pending = names
+    }
+    public var isComplete: Bool { pending.isEmpty }
+
+    /// First frame must render before any optional work, and
+    /// staging never runs while backgrounded or destroyed.
+    public static func shouldStage(
+        hasRenderedFirstFrame: Bool,
+        isForegroundActive: Bool,
+        isDestroyed: Bool
+    ) -> Bool {
+        hasRenderedFirstFrame && isForegroundActive
+            && !isDestroyed
+    }
+
+    /// Remove and return the next batch, in catalog order.
+    public mutating func nextBatch(
+        maxCount: Int = FrameCompileBudget.defaultFrameBudget
+    ) -> [String] {
+        let count = min(max(maxCount, 0), pending.count)
+        let batch = Array(pending.prefix(count))
+        pending.removeFirst(count)
+        return batch
+    }
+
+    /// Teardown: drop everything not yet staged.
+    public mutating func cancel() {
+        pending.removeAll()
     }
 }
 

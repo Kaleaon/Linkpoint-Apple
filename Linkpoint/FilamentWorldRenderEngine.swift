@@ -229,14 +229,23 @@
         private let camera: LPFilamentCamera
         private let sunEntity: LPFilamentEntity
 
-        // Loaded v81 .filamat materials: all 13 core, plus each
-        // optional that attached (cycle 643 — an optional failure
-        // no longer aborts engine init; downstream lookups already
-        // fall back, e.g. skinned -> prim_lit/prim, weather if-let).
+        // Loaded v81 .filamat materials: all 13 core from init,
+        // plus each optional as the post-first-frame pump stages
+        // it (cycle 644; cycle 643 staged all 7 at init).
+        // Downstream lookups already fall back while an optional
+        // is pending or failed, e.g. skinned -> prim_lit/prim,
+        // weather if-let.
         private(set) var loadedMaterials: [String: LPFilamentMaterial] = [:]
-        /// Optional materials that failed to prepare/attach at
-        /// init, in staging order (empty when all 7 attached).
+        /// Optional materials that failed to prepare/attach while
+        /// staging, in staging order (empty when all 7 attached).
         private(set) var optionalMaterialFailures: [StagedOptionalFailure] = []
+        /// Bundle the optional .filamat payloads load from, kept
+        /// for the deferred pump (init loads core only).
+        private let materialBundle: Bundle
+        /// Optionals not yet staged; drained 2 per display-link
+        /// tick after the first rendered frame.
+        private var optionalStagingQueue = OptionalMaterialStagingQueue()
+        private var hasRenderedFirstFrame = false
         private var sharedInstances: [String: LPFilamentMaterialInstance] = [:]
 
         // Dynamic terrain heightfield buffers (rebuilt when `terrainHeights` updates)
@@ -347,14 +356,18 @@
             }
             self.bridge = createdBridge
 
-            // 2. Load pre-compiled v81 .filamat bundles, partitioned
-            // (cycle 643, Android #856 non-fatal optional half): the
-            // 13 core materials are fatal — first frame cannot
-            // render without them — while the 7 optional materials
-            // stage through StagedOptionalMaterialRunner and a
-            // failure skips that material instead of destroying
-            // the engine (which previously forced the Reduced
-            // Metal fallback for e.g. a corrupt weather bundle).
+            // 2. Load the 13 core pre-compiled v81 .filamat bundles
+            // (fatal — first frame cannot render without them).
+            // The 7 optional materials no longer load here (cycle
+            // 644, completing Android #856's staged half; cycle
+            // 643 made them non-fatal at init): they stage through
+            // StagedOptionalMaterialRunner in budgeted batches on
+            // display-link ticks after the first rendered frame
+            // (pumpOptionalMaterialStaging), and a failure skips
+            // that material instead of destroying the engine
+            // (which previously forced the Reduced Metal fallback
+            // for e.g. a corrupt weather bundle).
+            self.materialBundle = materialBundle
             var compiledMaterials: [String: LPFilamentMaterial] = [:]
             compiledMaterials.reserveCapacity(MaterialBundlePolicy.catalog.count)
             for name in StagedMaterialCatalog.coreNames {
@@ -373,20 +386,6 @@
                     throw InitError.materialLoadFailed("\(name): \(error.localizedDescription)")
                 }
             }
-            let optionalSummary = StagedOptionalMaterialRunner.runSynchronously(
-                prepare: { name in
-                    try FilamentMaterialCatalog.loadPrecompiledBundle(
-                        name: name, from: materialBundle
-                    )
-                },
-                attach: { name, pkg in
-                    compiledMaterials[name] = try createdBridge.createMaterial(
-                        withPackageData: pkg.data
-                    )
-                    return true
-                }
-            )
-            self.optionalMaterialFailures = optionalSummary.failures
             self.loadedMaterials = compiledMaterials
 
             // 3. Create Scene, Main View, Camera, and Sun Light
@@ -594,6 +593,7 @@
             guard !isDestroyed else { return }
             isDestroyed = true
             isForegroundActive = false
+            optionalStagingQueue.cancel()
             textureUploadCoordinator.budget.isSceneActive = false
             super.tearDown()
 
@@ -787,6 +787,54 @@
             displayLink = nil
         }
 
+        /// Deferred optional-material staging (cycle 644): after
+        /// the first rendered frame, each display-link tick
+        /// stages at most `FrameCompileBudget.defaultFrameBudget`
+        /// (2) optionals in catalog order, between frames on the
+        /// main thread — the only thread that touches the
+        /// Filament bridge. Backgrounding stops the display link
+        /// and teardown cancels the queue, so staging halts with
+        /// the lifecycle; failures record and never retry.
+        /// Attach upgrades: weather_precip installs its shared
+        /// instance/renderable, a skinned variant rebuilds prim
+        /// entities so avatars leave the prim_lit fallback.
+        private func pumpOptionalMaterialStaging() {
+            guard !optionalStagingQueue.isComplete,
+                  OptionalMaterialStagingQueue.shouldStage(
+                      hasRenderedFirstFrame: hasRenderedFirstFrame,
+                      isForegroundActive: isForegroundActive,
+                      isDestroyed: isDestroyed
+                  ) else { return }
+            let batch = optionalStagingQueue.nextBatch()
+            let bundle = materialBundle
+            let summary = StagedOptionalMaterialRunner.runSynchronously(
+                names: batch,
+                prepare: { name in
+                    try FilamentMaterialCatalog.loadPrecompiledBundle(
+                        name: name, from: bundle
+                    )
+                },
+                attach: { name, pkg in
+                    self.loadedMaterials[name] =
+                        try self.bridge.createMaterial(
+                            withPackageData: pkg.data
+                        )
+                    return true
+                }
+            )
+            optionalMaterialFailures.append(
+                contentsOf: summary.failures
+            )
+            if summary.attached.contains("weather_precip") {
+                installWeatherMaterialIfNeeded()
+            }
+            if summary.attached.contains(where: {
+                StagedMaterialCatalog.skinnedNames.contains($0)
+            }) {
+                rebuildPrimEntities(from: scenePrims)
+            }
+        }
+
         func handleDisplayLinkTick(_ link: CADisplayLink) {
             guard SwapChainFrameGate.shouldRunFrame(started: isRunning && isForegroundActive, destroyed: isDestroyed) else {
                 return
@@ -804,6 +852,11 @@
 
             // Pump bounded streamed 2D texture uploads on the main/Filament thread
             pumpAndUploadTextures()
+
+            // Stage deferred optional materials between frames
+            // (never inside beginFrame/endFrame), at most the
+            // per-frame budget per tick after first frame.
+            pumpOptionalMaterialStaging()
 
             // beginFrame gating: update and render only inside a successful beginFrame.
             guard bridge.beginFrame(with: activeSwapChain) else {
@@ -886,6 +939,7 @@
 
             // Render main View
             bridge.renderView(mainView)
+            hasRenderedFirstFrame = true
 
             // Update live SceneDiagnosticsSnapshot fields & FPS telemetry
             updateFpsAndDiagnostics(now: link.timestamp, step: step)
@@ -956,26 +1010,10 @@
                 bridge.add(waterEntity, to: scene)
             }
 
-            // Weather precipitation volume (weather_precip.filamat)
-            if let weatherMat = loadedMaterials["weather_precip"],
-               let weatherMi = bridge.createMaterialInstance(from: weatherMat, name: "weather_precip") {
-                sharedInstances["weather_precip"] = weatherMi
-                bridge.buildRenderable(
-                    on: weatherEntity,
-                    vertexBuffer: weatherVertexBuffer,
-                    indexBuffer: weatherIndexBuffer,
-                    materialInstance: weatherMi,
-                    boundsMin: SIMD3<Float>(-256, -256, -64),
-                    boundsMax: SIMD3<Float>(512, 512, 512),
-                    layerMaskSelect: UInt8(WaterRenderLayers.defaultLayerMask),
-                    layerMaskValues: UInt8(WaterRenderLayers.defaultLayerMask),
-                    culling: false,
-                    castShadows: false,
-                    receiveShadows: false,
-                    boneCount: 0
-                )
-                bridge.add(weatherEntity, to: scene)
-            }
+            // Weather precipitation volume: installed when the
+            // optional weather_precip material attaches (cycle
+            // 644 — normally from the staging pump, not init).
+            installWeatherMaterialIfNeeded()
 
             // Sun light with 4-split CSM
             bridge.buildSunLight(
@@ -991,6 +1029,33 @@
                 split2: 0.50
             )
             bridge.add(sunEntity, to: scene)
+        }
+
+        /// Install the weather precipitation volume once the
+        /// optional weather_precip material has attached; a
+        /// no-op before attach or after install (cycle 644).
+        private func installWeatherMaterialIfNeeded() {
+            guard sharedInstances["weather_precip"] == nil,
+                  let weatherMat = loadedMaterials["weather_precip"],
+                  let weatherMi = bridge.createMaterialInstance(
+                      from: weatherMat, name: "weather_precip"
+                  ) else { return }
+            sharedInstances["weather_precip"] = weatherMi
+            bridge.buildRenderable(
+                on: weatherEntity,
+                vertexBuffer: weatherVertexBuffer,
+                indexBuffer: weatherIndexBuffer,
+                materialInstance: weatherMi,
+                boundsMin: SIMD3<Float>(-256, -256, -64),
+                boundsMax: SIMD3<Float>(512, 512, 512),
+                layerMaskSelect: UInt8(WaterRenderLayers.defaultLayerMask),
+                layerMaskValues: UInt8(WaterRenderLayers.defaultLayerMask),
+                culling: false,
+                castShadows: false,
+                receiveShadows: false,
+                boneCount: 0
+            )
+            bridge.add(weatherEntity, to: scene)
         }
 
         private func configureTerrainMaterialInstance(_ terrainMi: LPFilamentMaterialInstance) {
