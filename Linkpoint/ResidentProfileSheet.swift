@@ -32,6 +32,7 @@ struct ResidentProfileSheet: View {
     @State private var actionBanner: String?
     @State private var actionBannerIsError = false
     @State private var showingEditSheet = false
+    @State private var showingSharePicker = false
 
     init(target: ResidentProfileTarget) {
         self.initialTarget = target
@@ -192,6 +193,15 @@ struct ResidentProfileSheet: View {
                     }
                 )
             }
+            .sheet(isPresented: $showingSharePicker) {
+                InventorySharePickerSheetView(
+                    recipientId: profile.id,
+                    recipientName: resolvedName
+                ) { message in
+                    actionBannerIsError = false
+                    actionBanner = message
+                }
+            }
             .onAppear {
                 if profile.hasValidUUID && profile.loadState == .loading {
                     socialChatStore.refreshProfile(id: profile.id, fallbackName: resolvedName)
@@ -330,6 +340,16 @@ struct ResidentProfileSheet: View {
                 }
                 .buttonStyle(.bordered)
                 .accessibilityIdentifier("resident_profile_pay_button")
+
+                Button {
+                    showingSharePicker = true
+                } label: {
+                    Label("Share Inventory", systemImage: "gift")
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Share inventory with \(resolvedName)")
+                .accessibilityIdentifier("resident_profile_share_inventory_button")
 
                 #if canImport(UIKit)
                     ResidentSocialActionsSection(
