@@ -759,6 +759,10 @@
 		A1B2C3D4E5F60F14 /* SoundSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F15 /* SoundSettingsView.swift */; };
 		A1B2C3D4E5F6F310 /* CalendarEventComposerModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F311 /* CalendarEventComposerModel.swift */; };
 		A1B2C3D4E5F6F312 /* CalendarEventComposerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F313 /* CalendarEventComposerView.swift */; };
+		A1B2C3D4E5F6F410 /* EventReminderStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F411 /* EventReminderStore.swift */; };
+		A1B2C3D4E5F6F412 /* EventKitCalendarCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F413 /* EventKitCalendarCoordinator.swift */; };
+		A1B2C3D4E5F6F414 /* EventReminderNotificationCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F415 /* EventReminderNotificationCoordinator.swift */; };
+		A1B2C3D4E5F6F416 /* EventReminderStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F417 /* EventReminderStoreTests.swift */; };
 		A1B2C3D4E5F6F314 /* ContactsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F315 /* ContactsView.swift */; };
 		A1B2C3D4E5F6F216 /* DeveloperSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F217 /* DeveloperSettingsView.swift */; };
 		A1B2C3D4E5F6F218 /* LocalContactsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F219 /* LocalContactsStore.swift */; };
@@ -1578,6 +1582,10 @@
 		A1B2C3D4E5F60F15 /* SoundSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundSettingsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F311 /* CalendarEventComposerModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarEventComposerModel.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F313 /* CalendarEventComposerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarEventComposerView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F411 /* EventReminderStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventReminderStore.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F413 /* EventKitCalendarCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventKitCalendarCoordinator.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F415 /* EventReminderNotificationCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventReminderNotificationCoordinator.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F417 /* EventReminderStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventReminderStoreTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F315 /* ContactsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F217 /* DeveloperSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeveloperSettingsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F219 /* LocalContactsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalContactsStore.swift; sourceTree = "<group>"; };
@@ -2114,6 +2122,9 @@
 				A1B2C3D4E5F6F20D /* VoiceSharedComponents.swift */,
 				A1B2C3D4E5F6F311 /* CalendarEventComposerModel.swift */,
 				A1B2C3D4E5F6F313 /* CalendarEventComposerView.swift */,
+				A1B2C3D4E5F6F411 /* EventReminderStore.swift */,
+				A1B2C3D4E5F6F413 /* EventKitCalendarCoordinator.swift */,
+				A1B2C3D4E5F6F415 /* EventReminderNotificationCoordinator.swift */,
 				A1B2C3D4E5F6F315 /* ContactsView.swift */,
 				A1B2C3D4E5F6F217 /* DeveloperSettingsView.swift */,
 				A1B2C3D4E5F6F219 /* LocalContactsStore.swift */,
@@ -2180,6 +2191,7 @@
 				A1B2C3D4E5F6F102 /* IndexedLRUCacheTests.swift */,
 				A1B2C3D4E5F6030F /* MoreHubStyleTests.swift */,
 				A1B2C3D4E5F6F21F /* MoreViewsModelsTests.swift */,
+				A1B2C3D4E5F6F417 /* EventReminderStoreTests.swift */,
 				A1B2C3D4E5F60313 /* DesignPackShellsTests.swift */,
 				A1B2C3D4E5F60319 /* NotecardLocomotionTests.swift */,
 				A1B2C3D4E5F6031D /* FeaturedDesignComboTests.swift */,
@@ -3024,6 +3036,9 @@
 				A1B2C3D4E5F6F20C /* VoiceSharedComponents.swift in Sources */,
 				A1B2C3D4E5F6F310 /* CalendarEventComposerModel.swift in Sources */,
 				A1B2C3D4E5F6F312 /* CalendarEventComposerView.swift in Sources */,
+				A1B2C3D4E5F6F410 /* EventReminderStore.swift in Sources */,
+				A1B2C3D4E5F6F412 /* EventKitCalendarCoordinator.swift in Sources */,
+				A1B2C3D4E5F6F414 /* EventReminderNotificationCoordinator.swift in Sources */,
 				A1B2C3D4E5F6F314 /* ContactsView.swift in Sources */,
 				A1B2C3D4E5F6F216 /* DeveloperSettingsView.swift in Sources */,
 				A1B2C3D4E5F6F218 /* LocalContactsStore.swift in Sources */,
@@ -3076,6 +3091,7 @@
 				A1B2C3D4E5F6F103 /* IndexedLRUCacheTests.swift in Sources */,
 				A1B2C3D4E5F6030E /* MoreHubStyleTests.swift in Sources */,
 				A1B2C3D4E5F6F21E /* MoreViewsModelsTests.swift in Sources */,
+				A1B2C3D4E5F6F416 /* EventReminderStoreTests.swift in Sources */,
 				A1B2C3D4E5F60312 /* DesignPackShellsTests.swift in Sources */,
 				A1B2C3D4E5F60318 /* NotecardLocomotionTests.swift in Sources */,
 				A1B2C3D4E5F6031C /* FeaturedDesignComboTests.swift in Sources */,

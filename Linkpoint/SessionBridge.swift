@@ -46,6 +46,8 @@ final class SessionBridge {
     let cameraDirectorStore: CameraDirectorStore
     let commerceInventoryStore: CommerceInventoryStore
     let renderingSettingsStore: RenderingSettingsStore
+    let eventReminderStore = EventReminderStore()
+    let eventReminderNotificationCoordinator = EventReminderNotificationCoordinator()
 
     /// App Store update controller (mirror cycle 76).
     var updates: AppUpdateController { lifecycleStore.updates }
@@ -785,14 +787,53 @@ final class SessionBridge {
                 }
             }
         #endif
-        // Register the LINKPOINT_VOICE_INCOMING_CALL and ChatDirectReplyPolicy notification
-        // categories, multiplex UNUserNotificationCenter responses, and bind CallKit
-        // credential resolution, accept, decline, ringing sync, mute, and end-call actions.
-        self.voiceCallKitCoordinator.registerIncomingCallNotificationCategory()
-        self.registerDirectReplyNotificationCategories()
+        // Register the LINKPOINT_VOICE_INCOMING_CALL, ChatDirectReplyPolicy, and
+        // EVENT_TELEPORT_REMINDER notification categories in a single atomic
+        // batch, multiplex UNUserNotificationCenter responses, and bind CallKit
+        // credential resolution, accept, decline, ringing sync, mute, and
+        // end-call actions.
+        self.registerAllNotificationCategories()
+        self.eventReminderNotificationCoordinator.onTeleportSlurl = { [weak self] slurl in
+            _ = self?.handleExternalSlurl(slurl)
+        }
+        self.eventReminderNotificationCoordinator.onSnoozeReminder = { [weak self] reminderId, minutes in
+            guard let self,
+                  let snoozed = self.eventReminderStore.snooze(
+                      id: reminderId,
+                      byMinutes: minutes,
+                      notify: false
+                  )
+            else {
+                return
+            }
+            let locale = self.renderingSettingsStore.appLocale
+            _ = await self.eventReminderNotificationCoordinator.scheduleNotification(
+                for: snoozed,
+                locale: locale
+            )
+        }
+        self.eventReminderStore.onReminderScheduled = { [weak self] reminder in
+            guard let self else { return }
+            let locale = self.renderingSettingsStore.appLocale
+            Task { @MainActor [weak self] in
+                _ = await self?.eventReminderNotificationCoordinator.scheduleNotification(
+                    for: reminder,
+                    locale: locale
+                )
+            }
+        }
+        self.eventReminderStore.onReminderCancelled = { [weak self] reminderId in
+            self?.eventReminderNotificationCoordinator.cancelNotification(for: reminderId)
+        }
         #if canImport(UserNotifications)
             self.voiceCallKitCoordinator.onUnhandledNotificationResponse = { [weak self] response, completionHandler in
                 guard let self else { return false }
+                if self.eventReminderNotificationCoordinator.handleNotificationResponse(
+                    response,
+                    completionHandler: completionHandler
+                ) {
+                    return true
+                }
                 return self.handleDirectReplyNotificationResponse(
                     response,
                     completionHandler: completionHandler
@@ -4933,8 +4974,31 @@ final class SessionBridge {
 
     // MARK: - ChatDirectReplyPolicy (Inline Notification Reply & Reconnect)
 
-    private func registerDirectReplyNotificationCategories() {
+    private func registerAllNotificationCategories() {
         #if canImport(UserNotifications)
+            var categories: [UNNotificationCategory] = []
+            if let incomingCallCategory = self.voiceCallKitCoordinator.prepareIncomingCallNotificationCategory() {
+                categories.append(incomingCallCategory)
+            }
+            categories.append(contentsOf: self.makeDirectReplyNotificationCategories())
+            categories.append(
+                self.eventReminderNotificationCoordinator.makeNotificationCategory(
+                    locale: self.renderingSettingsStore.appLocale
+                )
+            )
+            let center = UNUserNotificationCenter.current()
+            center.getNotificationCategories { existing in
+                var updated = existing
+                for category in categories {
+                    updated.update(with: category)
+                }
+                center.setNotificationCategories(updated)
+            }
+        #endif
+    }
+
+    #if canImport(UserNotifications)
+        private func makeDirectReplyNotificationCategories() -> [UNNotificationCategory] {
             let replyTitle = NSLocalizedString(
                 ChatDirectReplyPolicy.replyLabelKey,
                 value: "Reply",
@@ -4976,16 +5040,9 @@ final class SessionBridge {
                 intentIdentifiers: [],
                 options: []
             )
-            let center = UNUserNotificationCenter.current()
-            center.getNotificationCategories { existing in
-                var updated = existing
-                updated.update(with: privateImCategory)
-                updated.update(with: groupChatCategory)
-                updated.update(with: disconnectedCategory)
-                center.setNotificationCategories(updated)
-            }
-        #endif
-    }
+            return [privateImCategory, groupChatCategory, disconnectedCategory]
+        }
+    #endif
 
     #if canImport(UserNotifications)
         private func handleDirectReplyNotificationResponse(

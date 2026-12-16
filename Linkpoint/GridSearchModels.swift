@@ -137,6 +137,7 @@ public struct GridSearchEventResult: Equatable, Identifiable {
     public var name: String
     public var category: String
     public var dateText: String
+    public var dateUtc: UInt32
     public var durationMinutes: Int
     public var coverAmount: Int
     public var description: String
@@ -151,6 +152,7 @@ public struct GridSearchEventResult: Equatable, Identifiable {
         name: String,
         category: String = "General",
         dateText: String = "",
+        dateUtc: UInt32 = 0,
         durationMinutes: Int = 60,
         coverAmount: Int = 0,
         description: String = "",
@@ -164,6 +166,7 @@ public struct GridSearchEventResult: Equatable, Identifiable {
         self.name = name
         self.category = category
         self.dateText = dateText
+        self.dateUtc = dateUtc
         self.durationMinutes = durationMinutes
         self.coverAmount = coverAmount
         self.description = description
@@ -469,7 +472,7 @@ public enum DirectoryWireCodec {
               let category = readVariableString(from: body, offset: &offset, lengthBytes: 1),
               let desc = readVariableString(from: body, offset: &offset, lengthBytes: 2),
               let dateText = readVariableString(from: body, offset: &offset, lengthBytes: 1),
-              readUInt32LE(from: body, offset: &offset) != nil, // dateUtc
+              let dateUtc = readUInt32LE(from: body, offset: &offset),
               let duration = readUInt32LE(from: body, offset: &offset),
               let cover = readUInt32LE(from: body, offset: &offset),
               let amount = readUInt32LE(from: body, offset: &offset),
@@ -485,6 +488,7 @@ public enum DirectoryWireCodec {
             name: name,
             category: category.isEmpty ? "General" : category,
             dateText: dateText,
+            dateUtc: dateUtc,
             durationMinutes: Int(duration),
             coverAmount: cover > 0 ? Int(amount) : 0,
             description: desc,

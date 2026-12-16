@@ -140,6 +140,8 @@ struct LinkpointApp: App {
                     .environment(bridge.cameraDirectorStore)
                     .environment(bridge.commerceInventoryStore)
                     .environment(bridge.renderingSettingsStore)
+                    .environment(bridge.eventReminderStore)
+                    .environment(bridge.eventReminderNotificationCoordinator)
                     .environment(navigationCoordinator)
                     .environment(shellCommandRouter)
                     .environment(bridge.parcelAudioPlayer)
@@ -181,6 +183,10 @@ struct LinkpointApp: App {
                         configureAutomationWiring()
                         automationCoordinator.updateAppForeground(scenePhase != .background)
                         navigationCoordinator.setForegroundActive(scenePhase == .active)
+                        _ = bridge.eventReminderStore.pruneExpired()
+                        Task { @MainActor in
+                            _ = await bridge.eventReminderNotificationCoordinator.refreshAuthorizationStatus()
+                        }
                         if xrSessionController.state == .idle {
                             xrSessionController.probeRuntime()
                         }
@@ -343,6 +349,10 @@ struct LinkpointApp: App {
                 automationCoordinator.updateAppForeground(false)
             } else if phase == .active {
                 automationCoordinator.updateAppForeground(true)
+                _ = bridge.eventReminderStore.pruneExpired()
+                Task {
+                    await bridge.eventReminderNotificationCoordinator.refreshAuthorizationStatus()
+                }
             }
         }
 
