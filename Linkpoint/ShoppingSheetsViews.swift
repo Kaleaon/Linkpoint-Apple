@@ -28,6 +28,8 @@ import SwiftUI
 /// returns the result for feedback/dismiss handling.
 struct ObjectBuySheetView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
     let objectName: String
     let saleType: Int
     let saleTypeLabel: String
@@ -35,17 +37,29 @@ struct ObjectBuySheetView: View {
     let balance: Int?
     /// nil = loading, [] = none reported.
     let contents: [ShoppingTaskItem]?
+    var buyCurrencyURL: String?
     let onAppearRequest: () -> Void
+    var onRefreshBalance: () -> Void = {}
     let onConfirmBuy: () async -> BuyObjectResult
     let onPurchased: (String) -> Void
     let onDismiss: () -> Void
 
     @State private var submitting = false
     @State private var feedbackError: String?
+    @State private var lateInsufficientBalance = false
+    @State private var browserTripOutstanding = false
 
     private var price: Int { ObjectBuySheetLogic.clampedPrice(salePrice) }
     private var unaffordable: Bool {
         ObjectBuySheetLogic.isUnaffordable(balance: balance, price: price)
+    }
+
+    private var buyLindenOffer: BuyLindenOffer? {
+        BuyLindenShortfallPolicy.objectBuyOffer(
+            unaffordable: unaffordable,
+            lateInsufficientBalance: lateInsufficientBalance,
+            rawBuyCurrencyURL: buyCurrencyURL
+        )
     }
 
     var body: some View {
@@ -56,12 +70,32 @@ struct ObjectBuySheetView: View {
                     balanceStrip
                     contentsSection
                     deliveryLine
-                    if unaffordable { insufficientBanner }
+                    if unaffordable {
+                        insufficientBanner
+                        if let offer = buyLindenOffer,
+                           offer.placement == .objectBuyShortfallCard {
+                            BuyLindenShortfallButton(
+                                offer: offer,
+                                isDisabled: browserTripOutstanding
+                            ) {
+                                launchBuyLinden(offer)
+                            }
+                        }
+                    }
                     if let feedbackError {
                         Text(feedbackError)
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.red)
                             .linkpointPoliteStatus(feedbackError)
+                        if let offer = buyLindenOffer,
+                           offer.placement == .objectBuyLateFeedback {
+                            BuyLindenShortfallButton(
+                                offer: offer,
+                                isDisabled: browserTripOutstanding
+                            ) {
+                                launchBuyLinden(offer)
+                            }
+                        }
                     }
                     footer
                 }
@@ -86,6 +120,36 @@ struct ObjectBuySheetView: View {
         .presentationDetents([.medium, .large])
         .accessibilityIdentifier("object_buy_sheet")
         .onAppear { onAppearRequest() }
+        .onChange(of: balance) { _, newBalance in
+            if lateInsufficientBalance,
+               BuyLindenShortfallPolicy.objectLateErrorClears(
+                   balance: newBalance,
+                   price: price
+               ) {
+                lateInsufficientBalance = false
+                feedbackError = nil
+            }
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            guard newPhase == .active, browserTripOutstanding else { return }
+            browserTripOutstanding = false
+            if BuyLindenShortfallPolicy.returnPlan.refreshBalance {
+                onRefreshBalance()
+            }
+        }
+    }
+
+    private func launchBuyLinden(_ offer: BuyLindenOffer) {
+        switch BuyLindenShortfallPolicy.launchDecision(
+            offer: offer,
+            browserTripOutstanding: browserTripOutstanding
+        ) {
+        case .open(let url):
+            browserTripOutstanding = true
+            openURL(url)
+        case .ignoreDuplicateTap, .noOffer:
+            break
+        }
     }
 
     private var header: some View {
@@ -210,9 +274,15 @@ struct ObjectBuySheetView: View {
                 else { return }
                 submitting = true
                 feedbackError = nil
+                lateInsufficientBalance = false
                 Task {
                     let result = await onConfirmBuy()
                     submitting = false
+                    if case .insufficientBalance = result {
+                        lateInsufficientBalance = true
+                    } else {
+                        lateInsufficientBalance = false
+                    }
                     if let error = ObjectBuySheetLogic.feedbackError(for: result) {
                         feedbackError = error
                     } else {
