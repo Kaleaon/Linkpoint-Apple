@@ -655,6 +655,24 @@ enum LindenPaymentModalDefaults {
         return "L$ —"
     }
 
+    /// Mirror cycle 681: Android PR #1245 spend-guardrail
+    /// evaluation for the payment sheet (daily cap, single
+    /// threshold, rapid-duplicate alert). Pure delegation —
+    /// the sheet binds banner/block presentation separately.
+    static func spendGuardrailEvaluation(
+        amount: Int,
+        targetId: UUID?,
+        targetName: String,
+        ledger: [PaymentNotice],
+        config: LindenSpendGuardrailConfig,
+        nowMs: Int64
+    ) -> SpendGuardrailEvaluation {
+        LindenSpendGuardrailEvaluator.evaluate(
+            amount: amount, targetId: targetId, targetName: targetName,
+            ledger: ledger, config: config, nowMs: nowMs
+        )
+    }
+
     static func visiblePresetAmounts(isResident: Bool, payPrice: ObjectPayPrice?) -> [Int] {
         if isResident { return ObjectPayPrice.defaultButtons }
         return payPrice?.visiblePresetButtons ?? []
