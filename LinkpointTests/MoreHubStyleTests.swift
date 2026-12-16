@@ -6,6 +6,7 @@
 // Every table value below is read from the Kotlin blob, not
 // from the staged file — the tests fail if the staged file
 // drifts from the trunk.
+import Foundation
 import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
@@ -380,5 +381,81 @@ final class MoreHubStyleTests: XCTestCase {
         XCTAssertFalse(notice.title.isEmpty)
         XCTAssertFalse(notice.message.isEmpty)
         XCTAssertFalse(notice.sfSymbol.isEmpty)
+    }
+
+    // MARK: Capability-aware parcel copy
+
+    func testMoreScreenParcelCopyReflectsMutationAvailability() {
+        XCTAssertEqual(
+            MoreScreen.parcel.label(parcelMutationAvailable: false),
+            "Land & parcel info"
+        )
+        XCTAssertEqual(
+            MoreScreen.parcel.subtitle(parcelMutationAvailable: false),
+            "Parcel details & media (read-only)"
+        )
+        XCTAssertEqual(
+            MoreScreen.parcel.labelKey(parcelMutationAvailable: false),
+            "more_parcel_read_only_label"
+        )
+        XCTAssertEqual(
+            MoreScreen.parcel.subtitleKey(parcelMutationAvailable: false),
+            "more_parcel_read_only_subtitle"
+        )
+
+        XCTAssertEqual(
+            MoreScreen.parcel.label(parcelMutationAvailable: true),
+            "Land & parcel admin"
+        )
+        XCTAssertEqual(
+            MoreScreen.parcel.subtitle(parcelMutationAvailable: true),
+            "Parcel info, media & access tools"
+        )
+        XCTAssertEqual(
+            MoreScreen.parcel.labelKey(parcelMutationAvailable: true),
+            "more_parcel_label"
+        )
+        XCTAssertEqual(
+            MoreScreen.parcel.subtitleKey(parcelMutationAvailable: true),
+            "more_parcel_subtitle"
+        )
+
+        // Non-parcel destinations are unaffected by parcel mutation availability.
+        for screen in MoreScreen.allCases where screen != .parcel {
+            XCTAssertEqual(screen.label(parcelMutationAvailable: false), screen.label)
+            XCTAssertEqual(screen.subtitle(parcelMutationAvailable: false), screen.subtitle)
+            XCTAssertEqual(screen.labelKey(parcelMutationAvailable: false), screen.labelKey)
+            XCTAssertEqual(screen.subtitleKey(parcelMutationAvailable: false), screen.subtitleKey)
+        }
+    }
+
+    func testMoreScreenParcelReadOnlyCatalogLocalizationsExistInEnFrJa() throws {
+        let catalogURL = URL(fileURLWithPath: "\(#filePath)")
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Linkpoint")
+            .appendingPathComponent("Localizable.xcstrings")
+        let data = try Data(contentsOf: catalogURL)
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let strings = try XCTUnwrap(root["strings"] as? [String: Any])
+
+        let expectedEnglish: [String: String] = [
+            "more_parcel_read_only_label": "Land & parcel info",
+            "more_parcel_read_only_subtitle": "Parcel details & media (read-only)",
+        ]
+
+        for (key, englishValue) in expectedEnglish {
+            let entry = try XCTUnwrap(strings[key] as? [String: Any], "Missing catalog entry for \(key)")
+            let localizations = try XCTUnwrap(entry["localizations"] as? [String: Any])
+            for locale in ["en", "fr", "ja"] {
+                let localeObj = try XCTUnwrap(localizations[locale] as? [String: Any], "Missing \(locale) for \(key)")
+                let unit = try XCTUnwrap(localeObj["stringUnit"] as? [String: Any])
+                let value = try XCTUnwrap(unit["value"] as? String)
+                XCTAssertFalse(value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                if locale == "en" {
+                    XCTAssertEqual(value, englishValue)
+                }
+            }
+        }
     }
 }

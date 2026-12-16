@@ -123,6 +123,91 @@ final class LaunchModalAndLoginValidationTests: XCTestCase {
         XCTAssertTrue(LoginFormValidator.canSubmit(nonCustomWithLeftoverText))
     }
 
+    func testLoginFormValidatorBlocksUnrecognizedAndMismatchedCustomStartGridHosts() {
+        let unknownDest = SlurlParser.parse("hop://unknown.opensim.example:8002/Plaza/128/128/25")
+        XCTAssertNotNil(unknownDest)
+
+        // 1. Unrecognized hop:// host blocks login even when credentials and ToS are valid.
+        let unrecognizedInput = LoginFormValidator.Input(
+            isWorking: false,
+            avatarName: "Test Resident",
+            password: "secret",
+            tosAccepted: true,
+            customStartMode: true,
+            customStartInput: "hop://unknown.opensim.example:8002/Plaza/128/128/25",
+            selectedDestination: unknownDest,
+            gridKey: "agni",
+            gridOrigin: .builtIn
+        )
+        XCTAssertFalse(LoginFormValidator.canSubmit(unrecognizedInput))
+        XCTAssertEqual(
+            LoginFormValidator.blockingReason(for: unrecognizedInput),
+            .unrecognizedCustomStartGrid(host: "unknown.opensim.example:8002")
+        )
+        XCTAssertTrue(
+            LoginGatingPolicy.disabledReason(for: unrecognizedInput)?.contains("unknown.opensim.example:8002") == true
+        )
+
+        // 2. Recognized built-in hop:// host mismatched against active grid blocks login.
+        let osgridDest = SlurlParser.parse("hop://grid.osgrid.org:8002/Wright%20Plaza/128/128/24")
+        XCTAssertNotNil(osgridDest)
+        let mismatchedBuiltIn = LoginFormValidator.Input(
+            isWorking: false,
+            avatarName: "Test Resident",
+            password: "secret",
+            tosAccepted: true,
+            customStartMode: true,
+            customStartInput: "hop://grid.osgrid.org:8002/Wright%20Plaza/128/128/24",
+            selectedDestination: osgridDest,
+            gridKey: "agni",
+            gridOrigin: .builtIn
+        )
+        XCTAssertFalse(LoginFormValidator.canSubmit(mismatchedBuiltIn))
+        XCTAssertEqual(
+            LoginFormValidator.blockingReason(for: mismatchedBuiltIn),
+            .mismatchedCustomStartGrid(host: "grid.osgrid.org:8002")
+        )
+        XCTAssertTrue(
+            LoginGatingPolicy.disabledReason(for: mismatchedBuiltIn)?.contains("grid.osgrid.org:8002") == true
+        )
+
+        // 3. Once the matching custom grid is saved and selected, login unblocks.
+        let savedGrid = CustomGridRecord(
+            key: "custom:new-opensim",
+            label: "New OpenSim",
+            loginUrl: "https://unknown.opensim.example:8002/"
+        )
+        let resolvedCustomInput = LoginFormValidator.Input(
+            isWorking: false,
+            avatarName: "Test Resident",
+            password: "secret",
+            tosAccepted: true,
+            customStartMode: true,
+            customStartInput: "hop://unknown.opensim.example:8002/Plaza/128/128/25",
+            selectedDestination: unknownDest,
+            gridKey: savedGrid.key,
+            gridOrigin: .custom,
+            customGrids: [savedGrid]
+        )
+        XCTAssertTrue(LoginFormValidator.canSubmit(resolvedCustomInput))
+        XCTAssertNil(LoginFormValidator.blockingReason(for: resolvedCustomInput))
+        XCTAssertNil(LoginGatingPolicy.disabledReason(for: resolvedCustomInput))
+
+        // 4. Leaving custom start mode clears any unrecognized-host blocker.
+        let switchedToHome = LoginFormValidator.Input(
+            isWorking: false,
+            avatarName: "Test Resident",
+            password: "secret",
+            tosAccepted: true,
+            customStartMode: false,
+            customStartInput: "hop://unknown.opensim.example:8002/Plaza/128/128/25",
+            selectedDestination: unknownDest,
+            gridKey: "agni",
+            gridOrigin: .builtIn
+        )
+        XCTAssertTrue(LoginFormValidator.canSubmit(switchedToHome))
+    }
+
     func testLoginFormValidatorEnforcesMfaTokenWhenNeedsMfa() {
         let emptyMfa = LoginFormValidator.Input(
             isWorking: false,

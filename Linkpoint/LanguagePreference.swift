@@ -233,8 +233,11 @@ struct LanguagePreferenceValue: Equatable {
 /// queue) joins by being added to the available set, with no
 /// code change here.
 enum LanguageResolverValue {
-    /// Catalogue codes with a shipped translation in this chunk.
-    static let supported: [String] = ["en", "fr", "ja"]
+    /// Catalogue codes with a shipped translation, derived dynamically
+    /// from `LocalePackCatalogPolicy.bundledLocalizations`.
+    static var supported: [String] {
+        LocalePackCatalogPolicy.bundledCanonicalTags
+    }
 
     /// Community catalogue codes Aurora ships at release
     /// (known, unshipped here — the resolver knows them,
@@ -245,32 +248,30 @@ enum LanguageResolverValue {
     ]
 
     /// The catalogue codes the picker offers: System default
-    /// (the `"default"` code) + the shipped catalogues. The
-    /// community codes are NOT offered — a row appears only
-    /// when its catalogue ships (Aurora: adding a file adds the
-    /// language).
-    static let pickerCodes: [String] = [LanguagePreferenceValue.defaultCode] + supported
+    /// (the `"default"` code) + the shipped catalogues from
+    /// `LocalePackCatalogPolicy`. Unbundled codes are NOT offered —
+    /// a row appears only when its catalogue passes the parity gate
+    /// and joins `LocalePackCatalogPolicy.bundledLocalizations`.
+    static var pickerCodes: [String] {
+        [LanguagePreferenceValue.defaultCode] + supported
+    }
 
     /// The native name shown in a Preferences list
-    /// (`日本語 (ja)` — Aurora's convention).
+    /// (`日本語 (ja)` — Aurora's convention), sourced from
+    /// `LocalePackCatalogPolicy` for all 11 canonical tags.
     static func nativeName(_ code: String) -> String {
+        if let entry = LocalePackCatalogPolicy.entry(forCanonicalTag: code)
+            ?? LocalePackCatalogPolicy.entry(forBundleLocalization: code) {
+            return entry.nativeName
+        }
         switch code {
-        case "en": return "English (US)"
         case "en-GB": return "English (UK)"
         case "en-AU": return "English (AU)"
-        case "fr": return "Français"
-        case "ja": return "日本語"
-        case "de": return "Deutsch"
-        case "es": return "Español"
-        case "it": return "Italiano"
         case "nb": return "Norsk (bokmål)"
         case "pl": return "Polski"
-        case "pt-BR": return "Português (Brasil)"
         case "pt-PT": return "Português (Portugal)"
-        case "ru": return "Русский"
         case "tr": return "Türkçe"
         case "uk": return "Українська"
-        case "zh-Hans": return "中文 (简体)"
         case "zh-Hant": return "中文 (繁體)"
         default: return code
         }
@@ -335,23 +336,26 @@ enum LanguageResolverValue {
         systemLanguage: String,
         available: [String] = supported
     ) -> String {
-        let wanted = mapRegional(
-            preference == LanguagePreferenceValue.defaultCode ? systemLanguage : preference
-        )
-        if available.contains(wanted) { return wanted }
-        var cur = wanted
-        while cur.contains("-") {
-            cur = String(cur.split(separator: "-").dropLast().joined(separator: "-"))
-            if available.contains(cur) { return cur }
+        let rawWanted = preference == LanguagePreferenceValue.defaultCode ? systemLanguage : preference
+        switch LocalePackCatalogPolicy.normalize(rawWanted) {
+        case .canonical(let canonicalTag):
+            if available.contains(canonicalTag) { return canonicalTag }
+            let bundleId = LocalePackCatalogPolicy.bundleLocalization(forCanonicalTag: canonicalTag)
+            if available.contains(bundleId) { return bundleId }
+            if available.contains("en") { return "en" }
+            return available.first ?? "en"
+        case .systemDefault:
+            if available.contains("en") { return "en" }
+            return available.first ?? "en"
+        case .unsupported:
+            // Preserve unsupported script/region choices (e.g. pt-PT, zh-Hant)
+            // without collapsing into pt-BR or zh-CN; fall back to English for
+            // display unless the exact mapped code is explicitly in `available`.
+            let mapped = mapRegional(rawWanted)
+            if available.contains(mapped) { return mapped }
+            if available.contains("en") { return "en" }
+            return available.first ?? "en"
         }
-        let primary = wanted.components(separatedBy: "-").first ?? wanted
-        if let same = available.first(where: {
-            ($0.components(separatedBy: "-").first ?? $0).lowercased() == primary.lowercased()
-        }) {
-            return same
-        }
-        if available.contains("en") { return "en" }
-        return available.first ?? "en"
     }
 
     /// The grid code for a resolved language: the first subtag

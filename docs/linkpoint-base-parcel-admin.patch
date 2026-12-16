@@ -242,9 +242,13 @@ index c4a29c2..cf625c9 100644
      data class MapBlocks(val blocks: List<MapBlockInfo>) : Incoming()
      data class KickUser(val reason: String) : Incoming()
      data object LogoutReply : Incoming()
-@@ -1074,6 +1082,131 @@ object Messages {
-         true,
-     )
+@@ -1115,10 +1123,135 @@ object Messages {
+     fun eventInfoRequest(agentId: Uuid, sessionId: Uuid, eventId: Long) =
+         Outgoing(
+             Msg.EventInfoRequest,
+             agentData(agentId, sessionId).u32(eventId and 0xFFFFFFFFL).toByteArray(),
+             true,
+         )
  
 +    private fun truncateUtf8(text: String, maxBytes: Int = 254): String {
 +        if (text.encodeToByteArray().size <= maxBytes) return text

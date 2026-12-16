@@ -359,7 +359,12 @@ struct ParcelInfoView: View {
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
-            .navigationTitle(MoreScreen.parcel.label)
+            .navigationTitle(
+                MoreScreen.parcel.localizedLabel(
+                    in: locale,
+                    parcelMutationAvailable: teleportStore.supportsParcelMutation
+                )
+            )
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

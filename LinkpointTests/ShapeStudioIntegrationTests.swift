@@ -543,4 +543,156 @@ final class ShapeStudioIntegrationTests: XCTestCase {
         XCTAssertEqual(store.quickPrefsHoverHeight, 0, accuracy: 0.0001)
         XCTAssertEqual(store.hoverSyncCoordinator.gate.localHover, 0, accuracy: 0.0001)
     }
+
+    // MARK: - 5. SSA Shape Capability Derivation, Preflight & Legacy Failure
+
+    @MainActor
+    func testSupportsBodyShapeSaveAndPreflightsReflectSsaCapabilities() {
+        let store = CommerceInventoryStore()
+        XCTAssertFalse(store.supportsBodyShapeSave)
+
+        store.bindSession(gridKey: "agni", name: "Test Resident", agentId: UUID())
+        // Without SSA capabilities, save remains disabled.
+        XCTAssertFalse(store.supportsBodyShapeSave)
+
+        // With UpdateAvatarAppearance + UpdateAgentInventory + NewFileAgentInventory, both preflights succeed.
+        store.applyCapabilities([
+            SsaShapeSaveBakePolicy.ssaCap: "https://sim.example/cap/UpdateAvatarAppearance",
+            BodyShapeEditorPolicy.updateAgentInventoryCap: "https://sim.example/cap/UpdateAgentInventory",
+            SsaShapeSaveBakePolicy.companionCap: "https://sim.example/cap/NewFileAgentInventory",
+        ])
+        XCTAssertTrue(store.supportsBodyShapeSave)
+
+        let inPlace = store.evaluateShapeInPlacePreflight(
+            rlvaBlocked: false,
+            hasWornShape: true,
+            canModify: true
+        )
+        if case .success(_, let usedUdpFallback) = inPlace {
+            XCTAssertFalse(usedUdpFallback)
+        } else {
+            XCTFail("Expected in-place preflight success when SSA capabilities are present")
+        }
+
+        let saveAs = store.evaluateShapeSaveAsPreflight(
+            rlvaBlocked: false,
+            hasBodyPartsFolder: true
+        )
+        if case .success(_, let usedUdpFallback) = saveAs {
+            XCTAssertFalse(usedUdpFallback)
+        } else {
+            XCTFail("Expected save-as preflight success when SSA capabilities are present")
+        }
+    }
+
+    @MainActor
+    func testSaveShapeFailsExplicitlyWhenUpdateAvatarAppearanceMissing() async {
+        let transport = StubCapabilityHTTPTransport { _ in
+            return (Data(), 200)
+        }
+        let coordinator = SsaShapeSyncCoordinator(transport: transport)
+        let request = SsaShapeSaveRequest(
+            editedParams: [33: 0.8],
+            saveAsNew: false,
+            newShapeName: nil,
+            newShapeDescription: nil,
+            existingAsset: nil,
+            existingFetchFailed: false,
+            wornItemId: UUID(),
+            wornItemName: "Legacy Shape",
+            wornItemKnown: true,
+            wornItemCanModify: true,
+            bodyPartsFolderId: UUID(),
+            cofVersion: 1,
+            ownerId: UUID().uuidString.lowercased(),
+            creatorId: UUID().uuidString.lowercased(),
+            rlvaBlocked: false
+        )
+
+        // Even when supportsLiveWearablePackets is true, missing UpdateAvatarAppearance returns explicit failure.
+        let outcome = await coordinator.saveShape(
+            request: request,
+            connected: true,
+            capabilities: [
+                BodyShapeEditorPolicy.updateAgentInventoryCap: "https://sim.example/cap/UpdateAgentInventory",
+            ],
+            supportsLiveWearablePackets: true,
+            onLinkNewShapeToCof: { _, _, _, _ in nil }
+        )
+
+        if case .error(let reason) = outcome.result {
+            XCTAssertTrue(reason.contains("UpdateAvatarAppearance"))
+        } else {
+            XCTFail("Expected explicit .error when UpdateAvatarAppearance is missing, got \(outcome.result)")
+        }
+        if case .failed(_, let requiresSaveAsNew, let retryable) = outcome.state {
+            XCTAssertFalse(requiresSaveAsNew)
+            XCTAssertFalse(retryable)
+        } else {
+            XCTFail("Expected .failed sync state when UpdateAvatarAppearance is missing")
+        }
+        XCTAssertEqual(transport.requests.count, 0)
+    }
+
+    @MainActor
+    func testLiveShapePreviewPublishesAndClearsOnCancelOrLogout() {
+        let store = CommerceInventoryStore()
+        XCTAssertNil(store.liveShapePreviewVisualParams)
+
+        var draft = ShapeSliderCatalog.neutralVisualParams()
+        draft[AppearanceWire148Policy.idxHeight] = 240
+        store.updateLiveShapePreview(visualParams: draft)
+        XCTAssertEqual(store.liveShapePreviewVisualParams?.count, BodyShapeEditorPolicy.standardParamCount)
+        XCTAssertEqual(store.liveShapePreviewVisualParams?[AppearanceWire148Policy.idxHeight], 240)
+
+        store.clearLiveShapePreview()
+        XCTAssertNil(store.liveShapePreviewVisualParams)
+
+        store.updateLiveShapePreview(visualParams: draft)
+        XCTAssertNotNil(store.liveShapePreviewVisualParams)
+        store.resetForLogout()
+        XCTAssertNil(store.liveShapePreviewVisualParams)
+    }
+
+    @MainActor
+    func testCameraDirectorStoreLocalSelfPoserOverridesAndPresets() {
+        let store = CameraDirectorStore()
+        XCTAssertTrue(store.supportsLocalSelfPoser)
+        XCTAssertFalse(store.hasActiveSelfPoserOverrides)
+        XCTAssertEqual(store.activeSelfPoserPreset, .neutral)
+
+        // Setting a bone rotation updates self overrides only; remote avatars stay empty.
+        let dirtied = store.setSelfPoserBoneRotation(
+            boneName: SelfPoserJoint.mHead.rawValue,
+            pitchDegrees: 25,
+            yawDegrees: -15,
+            rollDegrees: 10,
+            trackedAvatarIds: [101, 202]
+        )
+        XCTAssertEqual(dirtied, [101, 202])
+        XCTAssertTrue(store.hasActiveSelfPoserOverrides)
+        XCTAssertNotNil(store.selfPoserOverridesForAvatar(isSelf: true)["mHead"])
+        XCTAssertTrue(store.selfPoserOverridesForAvatar(isSelf: false).isEmpty)
+
+        // Single-bone reset clears only that bone.
+        store.setSelfPoserBoneRotation(
+            boneName: SelfPoserJoint.mShoulderLeft.rawValue,
+            pitchDegrees: -40,
+            yawDegrees: 0,
+            rollDegrees: 0
+        )
+        store.resetSelfPoserBone(SelfPoserJoint.mHead.rawValue)
+        XCTAssertNil(store.selfPoserOverridesForAvatar(isSelf: true)["mHead"])
+        XCTAssertNotNil(store.selfPoserOverridesForAvatar(isSelf: true)["mShoulderLeft"])
+
+        // Presets populate self overrides and full reset restores neutral.
+        store.applySelfPoserPreset(.wave)
+        XCTAssertEqual(store.activeSelfPoserPreset, .wave)
+        XCTAssertNotNil(store.selfPoserOverridesForAvatar(isSelf: true)["mShoulderRight"])
+
+        store.resetAllSelfPoserOverrides()
+        XCTAssertFalse(store.hasActiveSelfPoserOverrides)
+        XCTAssertEqual(store.activeSelfPoserPreset, .neutral)
+        XCTAssertTrue(store.selfPoserOverridesForAvatar(isSelf: true).isEmpty)
+    }
 }

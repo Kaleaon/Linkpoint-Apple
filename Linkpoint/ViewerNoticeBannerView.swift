@@ -11,6 +11,7 @@ import SwiftUI
 struct ViewerNoticeBannerView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         if !lifecycleStore.viewerNotices.isEmpty {
@@ -45,7 +46,7 @@ struct ViewerNoticeBannerView: View {
                     }
                     .padding(12)
                     .background(
-                        .regularMaterial,
+                        theme.translucentSurfaceStyle(.regularMaterial, reduceTransparency: reduceTransparency),
                         in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                     )
                     .accessibilityElement(children: .contain)
