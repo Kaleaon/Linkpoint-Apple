@@ -117,6 +117,7 @@ let package = Package(
                 "GraphicsSettingsView.swift",
                 "GroupChatView.swift",
                 "HelpAndAboutView.swift",
+                "InWorldAudioEngine.swift",
                 "InWorldSoundCoordinator.swift",
                 "InWorldSpatialAudioEngine.swift",
                 "InventoryAssetPickerSheetView.swift",

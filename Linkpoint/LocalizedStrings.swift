@@ -2361,6 +2361,7 @@ extension LocalizedStrings.Shell {
         public static let dataSaverRepauseAccessibility = L10nKey(rawValue: "shell.sound.data_saver_repause_accessibility")
         public static let disconnected = L10nKey(rawValue: "shell.sound.disconnected")
         public static let effectsVolume = L10nKey(rawValue: "shell.sound.effects_volume")
+        public static let gestureVolume = L10nKey(rawValue: "shell.sound.gesture_volume")
         public static let headTrackedSpatialAudio = L10nKey(rawValue: "shell.sound.head_tracked_spatial_audio")
         public static let live = L10nKey(rawValue: "shell.sound.live")
         public static let masterAudio = L10nKey(rawValue: "shell.sound.master_audio")
@@ -2390,7 +2391,7 @@ extension LocalizedStrings.Shell {
         public static let voiceProcessingFooter = L10nKey(rawValue: "shell.sound.voice_processing_footer")
         public static let voiceSection = L10nKey(rawValue: "shell.sound.voice_section")
         public static let voiceVolume = L10nKey(rawValue: "shell.sound.voice_volume")
-        public static let allKeys: [L10nKey] = [ambientVolume, dataSaverOverrideDetail, dataSaverOverrideTitle, dataSaverPausedDetail, dataSaverPausedTitle, dataSaverPlayAnyway, dataSaverPlayAnywayAccessibility, dataSaverRepause, dataSaverRepauseAccessibility, disconnected, effectsVolume, headTrackedSpatialAudio, live, masterAudio, masterVolume, microphone, muteAllAudio, muted, openVoiceMixer, parcelMediaStream, parcelMediaUnavailable, parcelMusicStream, sfxVolume, spatialAudioSection, spatialEarsAtCamera, spatialRoute, spatialStatusActive, spatialStatusDisabled, spatialStatusDisabledHeadphonesReady, spatialStatusNoHeadTracker, spatialStatusSystemOff, spatialStatusUnsupported, streamStatus, uiInteractionSounds, uiSounds, uiVolume, unavailable, voiceProcessingFooter, voiceSection, voiceVolume]
+        public static let allKeys: [L10nKey] = [ambientVolume, dataSaverOverrideDetail, dataSaverOverrideTitle, dataSaverPausedDetail, dataSaverPausedTitle, dataSaverPlayAnyway, dataSaverPlayAnywayAccessibility, dataSaverRepause, dataSaverRepauseAccessibility, disconnected, effectsVolume, gestureVolume, headTrackedSpatialAudio, live, masterAudio, masterVolume, microphone, muteAllAudio, muted, openVoiceMixer, parcelMediaStream, parcelMediaUnavailable, parcelMusicStream, sfxVolume, spatialAudioSection, spatialEarsAtCamera, spatialRoute, spatialStatusActive, spatialStatusDisabled, spatialStatusDisabledHeadphonesReady, spatialStatusNoHeadTracker, spatialStatusSystemOff, spatialStatusUnsupported, streamStatus, uiInteractionSounds, uiSounds, uiVolume, unavailable, voiceProcessingFooter, voiceSection, voiceVolume]
     }
 
     public enum SpotShadow {

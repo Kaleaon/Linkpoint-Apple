@@ -186945,6 +186945,76 @@
         }
       }
     },
+    "shell.sound.gesture_volume": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مستوى صوت الإيماءات"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gestenlautstärke"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesture volume"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volumen de gestos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume des gestes"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume dei gesti"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ジェスチャー音量"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "제스처 음량"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume de gestos"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Громкость жестов"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手势音量"
+          }
+        }
+      }
+    },
     "shell.sound.head_tracked_spatial_audio": {
       "localizations": {
         "ar": {
@@ -187717,28 +187787,10 @@
     },
     "shell.sound.sfx_volume": {
       "localizations": {
-        "en": {
+        "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sound effects volume"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Volume des effets sonores"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "効果音の音量"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Volumen de efectos de sonido"
+            "value": "مستوى صوت المؤثرات الصوتية"
           }
         },
         "de": {
@@ -187747,10 +187799,40 @@
             "value": "Lautstärke der Soundeffekte"
           }
         },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sound effects volume"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volumen de efectos de sonido"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume des effets sonores"
+          }
+        },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Volume effetti sonori"
+            "value": "Volume degli effetti sonori"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "効果音の音量"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "효과음 음량"
           }
         },
         "pt-BR": {
@@ -187765,22 +187847,10 @@
             "value": "Громкость звуковых эффектов"
           }
         },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "효과음 음량"
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "音效音量"
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "مستوى صوت المؤثرات الصوتية"
           }
         }
       }

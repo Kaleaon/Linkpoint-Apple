@@ -453,6 +453,9 @@
 		C557557557557460 /* FilamentHandleLifecyclePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C557557557557461 /* FilamentHandleLifecyclePolicy.swift */; };
 		C558558558558460 /* RenderPipelineHygienePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C558558558558461 /* RenderPipelineHygienePolicy.swift */; };
 		C559559559559460 /* BinauralHrtfMixerPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C559559559559461 /* BinauralHrtfMixerPolicy.swift */; };
+		C710000000000001 /* OggVorbisCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = C710000000000002 /* OggVorbisCodec.swift */; };
+		C710000000000003 /* InWorldAudioCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = C710000000000004 /* InWorldAudioCache.swift */; };
+		C710000000000005 /* InWorldAudioEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = C710000000000006 /* InWorldAudioEngine.swift */; };
 		C561561561561460 /* GyroCameraController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C561561561561461 /* GyroCameraController.swift */; };
 		C562562562562460 /* InventoryGiveConsolidationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C562562562562461 /* InventoryGiveConsolidationPolicy.swift */; };
 		C563563563563460 /* MapReplyArbitrationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C563563563563461 /* MapReplyArbitrationPolicy.swift */; };
@@ -542,6 +545,7 @@
 		C557557557557462 /* FilamentHandleLifecyclePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C557557557557463 /* FilamentHandleLifecyclePolicyTests.swift */; };
 		C558558558558462 /* RenderPipelineHygienePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C558558558558463 /* RenderPipelineHygienePolicyTests.swift */; };
 		C559559559559462 /* BinauralHrtfMixerPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C559559559559463 /* BinauralHrtfMixerPolicyTests.swift */; };
+		C710000000000007 /* InWorldAudioAndCodecTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C710000000000008 /* InWorldAudioAndCodecTests.swift */; };
 		C561561561561462 /* GyroCameraControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C561561561561463 /* GyroCameraControllerTests.swift */; };
 		C562562562562462 /* InventoryGiveConsolidationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C562562562562463 /* InventoryGiveConsolidationPolicyTests.swift */; };
 		C563563563563462 /* MapReplyArbitrationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C563563563563463 /* MapReplyArbitrationPolicyTests.swift */; };
@@ -736,6 +740,10 @@
 		A1B2C3D4E5F67007 /* VoiceEngineIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F67008 /* VoiceEngineIntegrationTests.swift */; };
 		A1B2C3D4E5F603D9 /* WebRTC.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = D113100000000001 /* WebRTC.xcframework */; platformFilters = (ios, macos, xros, ); };
 		D113100000000003 /* WebRTC.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = D113100000000001 /* WebRTC.xcframework */; platformFilters = (ios, macos, xros, ); settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		D113800000000002 /* ogg.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = D113800000000001 /* ogg.xcframework */; platformFilters = (ios, macos, ); };
+		D113800000000003 /* ogg.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = D113800000000001 /* ogg.xcframework */; platformFilters = (ios, macos, ); settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		D113800000000005 /* vorbis.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = D113800000000004 /* vorbis.xcframework */; platformFilters = (ios, macos, ); };
+		D113800000000006 /* vorbis.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = D113800000000004 /* vorbis.xcframework */; platformFilters = (ios, macos, ); settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		A1B2C3D4E5F603DD /* AvAudioSessionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000005 /* AvAudioSessionCoordinator.swift */; };
 		C482C4110000000000000001 /* VoiceCallKitCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = C482C4110000000000000002 /* VoiceCallKitCoordinator.swift */; };
 		A1B2C3D4E5F603DF /* IosWebRtcVoiceEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000009 /* IosWebRtcVoiceEngine.swift */; };
@@ -838,6 +846,8 @@
 			dstSubfolderSpec = 10;
 			files = (
 				D113100000000003 /* WebRTC.xcframework in Embed Frameworks */,
+				D113800000000003 /* ogg.xcframework in Embed Frameworks */,
+				D113800000000006 /* vorbis.xcframework in Embed Frameworks */,
 			);
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1301,6 +1311,9 @@
 		C557557557557461 /* FilamentHandleLifecyclePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentHandleLifecyclePolicy.swift; sourceTree = "<group>"; };
 		C558558558558461 /* RenderPipelineHygienePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderPipelineHygienePolicy.swift; sourceTree = "<group>"; };
 		C559559559559461 /* BinauralHrtfMixerPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BinauralHrtfMixerPolicy.swift; sourceTree = "<group>"; };
+		C710000000000002 /* OggVorbisCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OggVorbisCodec.swift; sourceTree = "<group>"; };
+		C710000000000004 /* InWorldAudioCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InWorldAudioCache.swift; sourceTree = "<group>"; };
+		C710000000000006 /* InWorldAudioEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InWorldAudioEngine.swift; sourceTree = "<group>"; };
 		C561561561561461 /* GyroCameraController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GyroCameraController.swift; sourceTree = "<group>"; };
 		C562562562562461 /* InventoryGiveConsolidationPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryGiveConsolidationPolicy.swift; sourceTree = "<group>"; };
 		C563563563563461 /* MapReplyArbitrationPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapReplyArbitrationPolicy.swift; sourceTree = "<group>"; };
@@ -1390,6 +1403,7 @@
 		C557557557557463 /* FilamentHandleLifecyclePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentHandleLifecyclePolicyTests.swift; sourceTree = "<group>"; };
 		C558558558558463 /* RenderPipelineHygienePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderPipelineHygienePolicyTests.swift; sourceTree = "<group>"; };
 		C559559559559463 /* BinauralHrtfMixerPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BinauralHrtfMixerPolicyTests.swift; sourceTree = "<group>"; };
+		C710000000000008 /* InWorldAudioAndCodecTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InWorldAudioAndCodecTests.swift; sourceTree = "<group>"; };
 		C561561561561463 /* GyroCameraControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GyroCameraControllerTests.swift; sourceTree = "<group>"; };
 		C562562562562463 /* InventoryGiveConsolidationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryGiveConsolidationPolicyTests.swift; sourceTree = "<group>"; };
 		C563563563563463 /* MapReplyArbitrationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapReplyArbitrationPolicyTests.swift; sourceTree = "<group>"; };
@@ -1588,6 +1602,8 @@
 		A1B2C3D4E5F67006 /* VoiceSessionCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceSessionCoordinator.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F67008 /* VoiceEngineIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceEngineIntegrationTests.swift; sourceTree = "<group>"; };
 		D113100000000001 /* WebRTC.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/WebRTC.xcframework; sourceTree = "<group>"; };
+		D113800000000001 /* ogg.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/ogg.xcframework; sourceTree = "<group>"; };
+		D113800000000004 /* vorbis.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/vorbis.xcframework; sourceTree = "<group>"; };
 		D113100000000005 /* AvAudioSessionCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvAudioSessionCoordinator.swift; sourceTree = "<group>"; };
 		C482C4110000000000000002 /* VoiceCallKitCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceCallKitCoordinator.swift; sourceTree = "<group>"; };
 		D113100000000009 /* IosWebRtcVoiceEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosWebRtcVoiceEngine.swift; sourceTree = "<group>"; };
@@ -1692,6 +1708,8 @@
 			files = (
 				A1B2C3D4E5F600D2 /* linkpoint_base.xcframework in Frameworks */,
 				A1B2C3D4E5F603D9 /* WebRTC.xcframework in Frameworks */,
+				D113800000000002 /* ogg.xcframework in Frameworks */,
+				D113800000000005 /* vorbis.xcframework in Frameworks */,
 				A1B2C3D4E5F60501 /* Metal.framework in Frameworks */,
 				A1B2C3D4E5F60503 /* QuartzCore.framework in Frameworks */,
 				A1B2C3D4E5F60446 /* CoreVideo.framework in Frameworks */,
@@ -1940,6 +1958,9 @@
 				C557557557557461 /* FilamentHandleLifecyclePolicy.swift */,
 				C558558558558461 /* RenderPipelineHygienePolicy.swift */,
 				C559559559559461 /* BinauralHrtfMixerPolicy.swift */,
+				C710000000000002 /* OggVorbisCodec.swift */,
+				C710000000000004 /* InWorldAudioCache.swift */,
+				C710000000000006 /* InWorldAudioEngine.swift */,
 				C561561561561461 /* GyroCameraController.swift */,
 				C562562562562461 /* InventoryGiveConsolidationPolicy.swift */,
 				C563563563563461 /* MapReplyArbitrationPolicy.swift */,
@@ -2181,6 +2202,8 @@
 				D71000000000000000000002 /* Info-visionOS.plist */,
 				A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */,
 				D113100000000001 /* WebRTC.xcframework */,
+				D113800000000001 /* ogg.xcframework */,
+				D113800000000004 /* vorbis.xcframework */,
 				F18100000000000000000001 /* Filament.xcframework */,
 				D113100000000005 /* AvAudioSessionCoordinator.swift */,
 				C482C4110000000000000002 /* VoiceCallKitCoordinator.swift */,
@@ -2418,6 +2441,7 @@
 				C557557557557463 /* FilamentHandleLifecyclePolicyTests.swift */,
 				C558558558558463 /* RenderPipelineHygienePolicyTests.swift */,
 				C559559559559463 /* BinauralHrtfMixerPolicyTests.swift */,
+				C710000000000008 /* InWorldAudioAndCodecTests.swift */,
 				C561561561561463 /* GyroCameraControllerTests.swift */,
 				C562562562562463 /* InventoryGiveConsolidationPolicyTests.swift */,
 				C563563563563463 /* MapReplyArbitrationPolicyTests.swift */,
@@ -2892,6 +2916,9 @@
 				C557557557557460 /* FilamentHandleLifecyclePolicy.swift in Sources */,
 				C558558558558460 /* RenderPipelineHygienePolicy.swift in Sources */,
 				C559559559559460 /* BinauralHrtfMixerPolicy.swift in Sources */,
+				C710000000000001 /* OggVorbisCodec.swift in Sources */,
+				C710000000000003 /* InWorldAudioCache.swift in Sources */,
+				C710000000000005 /* InWorldAudioEngine.swift in Sources */,
 				C561561561561460 /* GyroCameraController.swift in Sources */,
 				C562562562562460 /* InventoryGiveConsolidationPolicy.swift in Sources */,
 				C563563563563460 /* MapReplyArbitrationPolicy.swift in Sources */,
@@ -3346,6 +3373,7 @@
 				C557557557557462 /* FilamentHandleLifecyclePolicyTests.swift in Sources */,
 				C558558558558462 /* RenderPipelineHygienePolicyTests.swift in Sources */,
 				C559559559559462 /* BinauralHrtfMixerPolicyTests.swift in Sources */,
+				C710000000000007 /* InWorldAudioAndCodecTests.swift in Sources */,
 				C561561561561462 /* GyroCameraControllerTests.swift in Sources */,
 				C562562562562462 /* InventoryGiveConsolidationPolicyTests.swift in Sources */,
 				C563563563563462 /* MapReplyArbitrationPolicyTests.swift in Sources */,
@@ -3519,16 +3547,22 @@
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/ios-arm64",
 					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/ios-arm64",
+					"$(PROJECT_DIR)/Frameworks/ogg.xcframework/ios-arm64",
+					"$(PROJECT_DIR)/Frameworks/vorbis.xcframework/ios-arm64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/ios-arm64-simulator",
 					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/ios-x86_64_arm64-simulator",
+					"$(PROJECT_DIR)/Frameworks/ogg.xcframework/ios-arm64_x86_64-simulator",
+					"$(PROJECT_DIR)/Frameworks/vorbis.xcframework/ios-arm64_x86_64-simulator",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=macosx*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/macos-arm64",
 					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/macos-x86_64_arm64",
+					"$(PROJECT_DIR)/Frameworks/ogg.xcframework/macos-arm64_x86_64",
+					"$(PROJECT_DIR)/Frameworks/vorbis.xcframework/macos-arm64_x86_64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=xros*]" = (
 					"$(inherited)",
@@ -3630,16 +3664,22 @@
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/ios-arm64",
 					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/ios-arm64",
+					"$(PROJECT_DIR)/Frameworks/ogg.xcframework/ios-arm64",
+					"$(PROJECT_DIR)/Frameworks/vorbis.xcframework/ios-arm64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/ios-arm64-simulator",
 					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/ios-x86_64_arm64-simulator",
+					"$(PROJECT_DIR)/Frameworks/ogg.xcframework/ios-arm64_x86_64-simulator",
+					"$(PROJECT_DIR)/Frameworks/vorbis.xcframework/ios-arm64_x86_64-simulator",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=macosx*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/macos-arm64",
 					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/macos-x86_64_arm64",
+					"$(PROJECT_DIR)/Frameworks/ogg.xcframework/macos-arm64_x86_64",
+					"$(PROJECT_DIR)/Frameworks/vorbis.xcframework/macos-arm64_x86_64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=xros*]" = (
 					"$(inherited)",
@@ -3838,16 +3878,22 @@
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/ios-arm64",
 					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/ios-arm64",
+					"$(PROJECT_DIR)/Frameworks/ogg.xcframework/ios-arm64",
+					"$(PROJECT_DIR)/Frameworks/vorbis.xcframework/ios-arm64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/ios-arm64-simulator",
 					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/ios-x86_64_arm64-simulator",
+					"$(PROJECT_DIR)/Frameworks/ogg.xcframework/ios-arm64_x86_64-simulator",
+					"$(PROJECT_DIR)/Frameworks/vorbis.xcframework/ios-arm64_x86_64-simulator",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=macosx*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/macos-arm64",
 					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/macos-x86_64_arm64",
+					"$(PROJECT_DIR)/Frameworks/ogg.xcframework/macos-arm64_x86_64",
+					"$(PROJECT_DIR)/Frameworks/vorbis.xcframework/macos-arm64_x86_64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=xros*]" = (
 					"$(inherited)",
@@ -3900,16 +3946,22 @@
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/ios-arm64",
 					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/ios-arm64",
+					"$(PROJECT_DIR)/Frameworks/ogg.xcframework/ios-arm64",
+					"$(PROJECT_DIR)/Frameworks/vorbis.xcframework/ios-arm64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/ios-arm64-simulator",
 					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/ios-x86_64_arm64-simulator",
+					"$(PROJECT_DIR)/Frameworks/ogg.xcframework/ios-arm64_x86_64-simulator",
+					"$(PROJECT_DIR)/Frameworks/vorbis.xcframework/ios-arm64_x86_64-simulator",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=macosx*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/macos-arm64",
 					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/macos-x86_64_arm64",
+					"$(PROJECT_DIR)/Frameworks/ogg.xcframework/macos-arm64_x86_64",
+					"$(PROJECT_DIR)/Frameworks/vorbis.xcframework/macos-arm64_x86_64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=xros*]" = (
 					"$(inherited)",

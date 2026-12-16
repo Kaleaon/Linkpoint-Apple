@@ -6,6 +6,9 @@
 // and direct entry to `VoiceMixerView`.
 
 import SwiftUI
+#if canImport(UIKit)
+    import UIKit
+#endif
 
 struct SoundSettingsView: View {
     var embeddedInNavigationStack: Bool = false
@@ -122,6 +125,32 @@ struct SoundSettingsView: View {
                 )
                 .accessibilityIdentifier("sound_settings_sfx_volume")
 
+                AccessibleLabeledSlider(
+                    label: L10n.Shell.Sound.ambientVolume.localized(in: locale),
+                    value: Binding(
+                        get: { voiceStore.soundAudioSettings.ambientVolume },
+                        set: { voiceStore.setAmbientVolume($0) }
+                    ),
+                    range: 0.0 ... 1.0,
+                    step: 0.05,
+                    unit: .percent,
+                    enabled: !voiceStore.soundAudioSettings.mainMuted
+                )
+                .accessibilityIdentifier("sound_settings_ambient_volume")
+
+                AccessibleLabeledSlider(
+                    label: L10n.Shell.Sound.gestureVolume.localized(in: locale),
+                    value: Binding(
+                        get: { voiceStore.soundAudioSettings.gestureVolume },
+                        set: { voiceStore.setGestureVolume($0) }
+                    ),
+                    range: 0.0 ... 1.0,
+                    step: 0.05,
+                    unit: .percent,
+                    enabled: !voiceStore.soundAudioSettings.mainMuted
+                )
+                .accessibilityIdentifier("sound_settings_gesture_volume")
+
                 AccessibleSwitchRow(
                     title: L10n.Shell.Sound.parcelMusicStream.localized(in: locale),
                     isOn: Binding(
@@ -210,20 +239,6 @@ struct SoundSettingsView: View {
                         set: { voiceStore.setEarsAtCamera($0) }
                     )
                 )
-
-                AccessibleLabeledSlider(
-                    label: L10n.Shell.Sound.ambientVolume
-                        .localized(in: locale),
-                    value: Binding(
-                        get: { voiceStore.soundAudioSettings.ambientVolume },
-                        set: { voiceStore.setAmbientVolume($0) }
-                    ),
-                    range: 0.0 ... 1.0,
-                    step: 0.05,
-                    unit: .percent,
-                    enabled: !voiceStore.soundAudioSettings.mainMuted
-                )
-                .accessibilityIdentifier("sound_settings_ambient_volume")
 
                 AccessibleLabeledSlider(
                     label: L10n.Shell.Sound.effectsVolume
@@ -341,6 +356,12 @@ struct SoundSettingsView: View {
         .linkpointFormSurface()
         .linkpointFont(.body)
         .navigationTitle(MoreScreen.sound.label)
+        .onChange(of: voiceStore.latestSpatialAudioAnnouncement) { _, announcement in
+            guard let announcement else { return }
+            #if canImport(UIKit)
+                UIAccessibility.post(notification: .announcement, argument: announcement.text)
+            #endif
+        }
         .sheet(isPresented: $showingVoiceMixer) {
             VoiceMixerView()
                 .linkpointScreenSurface()

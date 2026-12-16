@@ -34,6 +34,7 @@ struct SoundAudioSettings: Equatable {
     var parcelStreamVolume: Float
     var sfxVolume: Float
     var ambientVolume: Float
+    var gestureVolume: Float
     var uiVolume: Float
     var effectsVolume: Float
     var earsAtCamera: Bool
@@ -56,8 +57,9 @@ struct SoundAudioSettings: Equatable {
         parcelStreamEnabled: Bool = true,
         uiSoundsOn: Bool = true,
         uiInteractionSoundsOn: Bool = true,
-        headTrackedSpatialAudio: Bool = HeadTrackedSpatialAudioPolicy.preferenceDefault,
         sfxVolume: Float = 1.0,
+        gestureVolume: Float = 1.0,
+        headTrackedSpatialAudio: Bool = HeadTrackedSpatialAudioPolicy.preferenceDefault,
         ambientVolume: Float = 0.7,
         uiVolume: Float = 0.7,
         effectsVolume: Float = 0.8
@@ -68,6 +70,7 @@ struct SoundAudioSettings: Equatable {
         self.parcelStreamVolume = parcelStreamVolume
         self.sfxVolume = sfxVolume
         self.ambientVolume = ambientVolume
+        self.gestureVolume = gestureVolume
         self.uiVolume = uiVolume
         self.effectsVolume = effectsVolume
         self.earsAtCamera = earsAtCamera
@@ -86,8 +89,9 @@ struct SoundAudioSettings: Equatable {
         parcelStreamEnabled: true,
         uiSoundsOn: true,
         uiInteractionSoundsOn: true,
-        headTrackedSpatialAudio: HeadTrackedSpatialAudioPolicy.preferenceDefault,
         sfxVolume: 1.0,
+        gestureVolume: 1.0,
+        headTrackedSpatialAudio: HeadTrackedSpatialAudioPolicy.preferenceDefault,
         ambientVolume: 0.7,
         uiVolume: 0.7,
         effectsVolume: 0.8
@@ -103,8 +107,9 @@ struct SoundAudioSettings: Equatable {
             parcelStreamEnabled: parcelStreamEnabled,
             uiSoundsOn: uiSoundsOn,
             uiInteractionSoundsOn: uiInteractionSoundsOn,
-            headTrackedSpatialAudio: headTrackedSpatialAudio,
             sfxVolume: Self.clampUnit(sfxVolume, fallback: Self.default.sfxVolume),
+            gestureVolume: Self.clampUnit(gestureVolume, fallback: Self.default.gestureVolume),
+            headTrackedSpatialAudio: headTrackedSpatialAudio,
             ambientVolume: Self.clampUnit(ambientVolume, fallback: Self.default.ambientVolume),
             uiVolume: Self.clampUnit(uiVolume, fallback: Self.default.uiVolume),
             effectsVolume: Self.clampUnit(effectsVolume, fallback: Self.default.effectsVolume)
@@ -150,10 +155,16 @@ struct SoundAudioSettings: Equatable {
         return safe.mainMuted ? 0.0 : (safe.mainVolume * safe.sfxVolume)
     }
 
-    /// Effective ambient channel gain in `[0.0, 1.0]`.
+    /// Effective in-world ambient channel gain in `[0.0, 1.0]`.
     var effectiveAmbientGain: Float {
         let safe = clamped()
         return safe.mainMuted ? 0.0 : (safe.mainVolume * safe.ambientVolume)
+    }
+
+    /// Effective in-world avatar gesture sound gain in `[0.0, 1.0]`.
+    var effectiveGestureGain: Float {
+        let safe = clamped()
+        return safe.mainMuted ? 0.0 : (safe.mainVolume * safe.gestureVolume)
     }
 
     /// Effective UI channel gain in `[0.0, 1.0]`.
@@ -198,6 +209,7 @@ enum SoundAudioSettingsStore {
         static let parcelStreamVolume = "linkpoint.sound.parcelStreamVolume"
         static let sfxVolume = "linkpoint.sound.sfxVolume"
         static let ambientVolume = "linkpoint.sound.ambientVolume"
+        static let gestureVolume = "linkpoint.sound.gestureVolume"
         static let uiVolume = "linkpoint.sound.uiVolume"
         static let earsAtCamera = "linkpoint.sound.earsAtCamera"
         static let parcelStreamEnabled = "linkpoint.sound.parcelStreamEnabled"
@@ -215,6 +227,7 @@ enum SoundAudioSettingsStore {
         let parcelStreamVolume = defaults.object(forKey: Keys.parcelStreamVolume) as? Float ?? def.parcelStreamVolume
         let sfxVolume = defaults.object(forKey: Keys.sfxVolume) as? Float ?? def.sfxVolume
         let ambientVolume = defaults.object(forKey: Keys.ambientVolume) as? Float ?? def.ambientVolume
+        let gestureVolume = defaults.object(forKey: Keys.gestureVolume) as? Float ?? def.gestureVolume
         let uiVolume = defaults.object(forKey: Keys.uiVolume) as? Float ?? def.uiVolume
         let effectsVolume = defaults.object(forKey: Keys.effectsVolume) as? Float ?? def.effectsVolume
         let earsAtCamera = defaults.object(forKey: Keys.earsAtCamera) as? Bool ?? def.earsAtCamera
@@ -232,8 +245,9 @@ enum SoundAudioSettingsStore {
             parcelStreamEnabled: parcelStreamEnabled,
             uiSoundsOn: uiSoundsOn,
             uiInteractionSoundsOn: uiInteractionSoundsOn,
-            headTrackedSpatialAudio: headTrackedSpatialAudio,
             sfxVolume: sfxVolume,
+            gestureVolume: gestureVolume,
+            headTrackedSpatialAudio: headTrackedSpatialAudio,
             ambientVolume: ambientVolume,
             uiVolume: uiVolume,
             effectsVolume: effectsVolume
@@ -248,6 +262,7 @@ enum SoundAudioSettingsStore {
         defaults.set(clamped.parcelStreamVolume, forKey: Keys.parcelStreamVolume)
         defaults.set(clamped.sfxVolume, forKey: Keys.sfxVolume)
         defaults.set(clamped.ambientVolume, forKey: Keys.ambientVolume)
+        defaults.set(clamped.gestureVolume, forKey: Keys.gestureVolume)
         defaults.set(clamped.uiVolume, forKey: Keys.uiVolume)
         defaults.set(clamped.effectsVolume, forKey: Keys.effectsVolume)
         defaults.set(clamped.earsAtCamera, forKey: Keys.earsAtCamera)
