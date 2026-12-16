@@ -117,7 +117,8 @@ enum FlexiblePrimUpdatePolicy {
         let maxBendZ = (abs(flex.gravity) * 0.45 + abs(flex.force.z))
             * flexScale * 0.5
         let maxLocalBend = sqrt(
-            maxBendX * maxBendX + maxBendY * maxBendY + maxBendZ * maxBendZ)
+            maxBendX * maxBendX + maxBendY * maxBendY + maxBendZ * maxBendZ
+        )
         let maxScale = max(abs(scale.x), abs(scale.y), abs(scale.z), 0.01)
         return max(baseRadius + maxLocalBend * maxScale, minFrustumRadius)
     }
@@ -157,15 +158,24 @@ enum FlexiblePrimUpdatePolicy {
         if distSq > maxDistanceMeters * maxDistanceMeters { return false }
         if let frustumCuller, distSq > nearCameraGuardDistSq {
             let radius = expandedBoundingRadius(
-                worldHalfExtents: worldHalfExtents, scale: scale, flex: flex)
+                worldHalfExtents: worldHalfExtents,
+                scale: scale,
+                flex: flex
+            )
             let center = SIMD3<Float>(
-                worldCenterPos.x, worldCenterPos.y, worldCenterPos.z)
+                worldCenterPos.x,
+                worldCenterPos.y,
+                worldCenterPos.z
+            )
             if !frustumCuller.intersectsSphere(center: center, radius: radius) {
                 return false
             }
         }
         return shouldStepOnFrame(
-            localId: localId, frameIndex: frameIndex, stepDivisor: stepDivisor)
+            localId: localId,
+            frameIndex: frameIndex,
+            stepDivisor: stepDivisor
+        )
     }
 
     /// Java Math.floorMod semantics for a positive divisor.
