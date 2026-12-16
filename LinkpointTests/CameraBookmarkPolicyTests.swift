@@ -140,4 +140,117 @@ final class CameraBookmarkPolicyTests: XCTestCase {
         XCTAssertEqual(P.load(from: defaults).map(\.id), ["b"])
         defaults.removePersistentDomain(forName: suite)
     }
+
+    // MARK: Preset naming + overwrite (cycle 673)
+
+    func testSanitizeNameCollapsesAndTruncates() {
+        XCTAssertEqual(
+            P.sanitizeName("   Sunset   Portrait\t 50mm   "),
+            "Sunset Portrait 50mm")
+        let overlong = String(
+            repeating: "A", count: P.maxNameLength + 20)
+        XCTAssertEqual(P.sanitizeName(overlong).count,
+                       P.maxNameLength)
+        XCTAssertEqual(P.sanitizeName("  \t\n "), "")
+    }
+
+    func testResolvePresetNameCustomAndFallback() {
+        XCTAssertEqual(
+            P.resolvePresetName(
+                rawInput: "  Hero   Shot ", existing: [],
+                fovDeg: 50, rollDeg: 0),
+            "Hero Shot")
+        XCTAssertEqual(
+            P.resolvePresetName(
+                rawInput: "", existing: [],
+                fovDeg: 60, rollDeg: 0),
+            "Shot #1 (60°, 0°)")
+        XCTAssertEqual(
+            P.resolvePresetName(
+                rawInput: "   \t\n  ",
+                existing: [bm("b1", "Shot #1 (60°, 0°)")],
+                fovDeg: 60, rollDeg: 0),
+            "Shot #2 (60°, 0°)")
+        XCTAssertEqual(
+            P.resolvePresetName(
+                rawInput: "  ", existing: [],
+                fovDeg: 35, rollDeg: 12),
+            "Shot #1 (35°, +12°)")
+        // Deleted #1 is reused; surviving #2 never collides.
+        XCTAssertEqual(
+            P.resolvePresetName(
+                rawInput: "",
+                existing: [bm("b2", "Shot #2 (60°, 0°)")],
+                fovDeg: 60, rollDeg: 0),
+            "Shot #1 (60°, 0°)")
+        XCTAssertEqual(
+            P.resolvePresetName(
+                rawInput: "",
+                existing: [bm("b1", "Shot #1 (60°, 0°)"),
+                           bm("b2", "Shot #2 (60°, 0°)")],
+                fovDeg: 60, rollDeg: 0),
+            "Shot #3 (60°, 0°)")
+    }
+
+    func testCaptureAndOverwritePreservesIdAndName() {
+        let original = CameraBookmark(
+            id: "preset-42", name: "Hero Close-Up",
+            yaw: 0.25, pitch: 0.10, distance: 4,
+            fovDegrees: 60, mode: .orbit, rollDegrees: 0)
+        let overwritten = P.capturePreset(
+            id: original.id, name: original.name,
+            yaw: 1.75, pitch: -0.35, distance: 2.2,
+            fovDegrees: 35, mode: .freePan,
+            focusTarget: nil,
+            freeOffset: CameraVec3(x: 1, y: 2, z: 3),
+            rollDegrees: -8)
+        let persisted = P.addOrReplace([original], overwritten)
+        XCTAssertEqual(persisted.count, 1)
+        XCTAssertEqual(persisted[0].id, "preset-42")
+        XCTAssertEqual(persisted[0].name, "Hero Close-Up")
+        XCTAssertEqual(persisted[0].yaw, 1.75, accuracy: 1e-5)
+        XCTAssertEqual(persisted[0].pitch, -0.35, accuracy: 1e-5)
+        XCTAssertEqual(persisted[0].distance, 2.2, accuracy: 1e-5)
+        XCTAssertEqual(persisted[0].fovDegrees, 35)
+        XCTAssertEqual(persisted[0].rollDegrees, -8)
+        XCTAssertEqual(persisted[0].mode, .freePan)
+        XCTAssertEqual(persisted[0].freeOffset,
+                       CameraVec3(x: 1, y: 2, z: 3))
+    }
+
+    func testAddOrReplaceByNameCapAndBlankNoOp() {
+        // Same sanitized name replaces even under a new id,
+        // and the replacement moves to the end.
+        let replaced = P.addOrReplace(
+            [bm("a", "Alpha"), bm("b", "Beta")],
+            bm("c", "  Alpha  "))
+        XCTAssertEqual(replaced.map(\.id), ["b", "c"])
+        // Blank name keeps the list untouched.
+        XCTAssertEqual(
+            P.addOrReplace([bm("a", "Alpha")], bm("x", "   "))
+                .map(\.id),
+            ["a"])
+        // At cap a new preset drops the oldest, not itself.
+        let full = (0 ..< P.maxSavedBookmarks).map {
+            bm("id\($0)", "B\($0)")
+        }
+        let capped = P.addOrReplace(full, bm("new", "Newest"))
+        XCTAssertEqual(capped.count, P.maxSavedBookmarks)
+        XCTAssertEqual(capped.first?.name, "B1")
+        XCTAssertEqual(capped.last?.name, "Newest")
+    }
+
+    func testStoreAddOrReplaceOverwrite() {
+        let suite = "CameraBookmarkPolicyTests673"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        XCTAssertEqual(
+            P.addOrReplace(bm("a", "Alpha"), to: defaults).count, 1)
+        let stored = P.addOrReplace(
+            bm("a", "Alpha", yaw: 1.0), to: defaults)
+        XCTAssertEqual(stored.count, 1)
+        XCTAssertEqual(stored[0].yaw, 1.0, accuracy: 1e-5)
+        XCTAssertEqual(P.load(from: defaults), stored)
+        defaults.removePersistentDomain(forName: suite)
+    }
 }
