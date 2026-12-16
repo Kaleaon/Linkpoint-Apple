@@ -2239,7 +2239,8 @@ final class SessionBridge {
             mfaHash: resolvedMfaHash,
             deviceId: deviceId,
             platformVersion: PlatformBridge.platformVersionString,
-            platform: PlatformBridge.platformName
+            platform: PlatformBridge.platformName,
+            allowCleartextHttp: allowInsecureHTTP
         )
         let loginHttp = Self.makeLoginHttpClient(for: grid)
         LoginClient.shared.login(http: loginHttp, req: request) { [weak self] result, error in
@@ -2433,7 +2434,8 @@ final class SessionBridge {
             mfaHash: resolvedMfaHash,
             deviceId: deviceId,
             platformVersion: PlatformBridge.platformVersionString,
-            platform: PlatformBridge.platformName
+            platform: PlatformBridge.platformName,
+            allowCleartextHttp: target.allowInsecureHTTP
         )
         // Cycle 655: mint at dispatch - this attempt
         // supersedes any reconnect still in flight.
@@ -4234,7 +4236,8 @@ final class SessionBridge {
             mfaHash: resolvedMfaHash,
             deviceId: deviceId,
             platformVersion: PlatformBridge.platformVersionString,
-            platform: PlatformBridge.platformName
+            platform: PlatformBridge.platformName,
+            allowCleartextHttp: target.allowInsecureHTTP
         )
         let loginHttp = Self.makeLoginHttpClient(for: grid)
         LoginClient.shared.login(http: loginHttp, req: loginRequest) { [weak self] result, error in

@@ -2656,7 +2656,7 @@ struct AssetBlacklistManagerView: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.entry.name.isEmpty ? row.entry.id.uuidString : row.entry.name)
-                    .linkpointFont(.body.weight(.medium))
+                    .linkpointFont(.body, weight: .medium)
                     .lineLimit(1)
                 HStack(spacing: 6) {
                     Text(row.entry.type.label)
