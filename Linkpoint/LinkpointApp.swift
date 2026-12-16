@@ -24,6 +24,7 @@
 
 import SwiftUI
 #if os(visionOS) && canImport(RealityKit)
+    import CoreGraphics
     import RealityKit
 #endif
 #if canImport(UIKit)
@@ -35,17 +36,42 @@ enum LinkpointXrSpace {
     static let immersiveSpaceId = "LinkpointImmersiveWorld"
 }
 
-/// Bridges iOS system visual accessibility environment settings
-/// (`colorSchemeContrast`, `accessibilityDifferentiateWithoutColor`) with
-/// per-account `RenderingSettingsStore.accessibilitySettings`, keeping
+/// Routes macOS menu bar commands to the active session shell
+/// (`SessionShellHost` or `DockedSessionHost`).
+@MainActor
+@Observable
+final class ShellCommandRouter {
+    enum Command: Equatable {
+        case openSettings
+        case openLocalChat
+        case openInventory
+        case openWorldMap
+        case toggleHud
+    }
+
+    private(set) var lastCommand: Command?
+    private(set) var sequence: Int = 0
+
+    func send(_ command: Command) {
+        lastCommand = command
+        sequence &+= 1
+    }
+}
+
+/// Bridges Apple system visual accessibility environment settings
+/// (`colorSchemeContrast`, `accessibilityDifferentiateWithoutColor`,
+/// `accessibilityReduceTransparency`) with per-account
+/// `RenderingSettingsStore.accessibilitySettings`, keeping
 /// `appearanceTheme` synchronized and publishing `linkpointHighContrast`,
-/// `linkpointColourblindPreset`, and `linkpointDifferentiateWithoutColor`.
+/// `linkpointColourblindPreset`, `linkpointDifferentiateWithoutColor`,
+/// and `linkpointReduceTransparency`.
 private struct LinkpointAccessibilityEnvironmentBridge<Content: View>: View {
     let renderingSettingsStore: RenderingSettingsStore
     @ViewBuilder let content: () -> Content
 
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.accessibilityDifferentiateWithoutColor) private var systemDifferentiateWithoutColor
+    @Environment(\.accessibilityReduceTransparency) private var systemReduceTransparency
 
     private var systemIncreasedContrast: Bool {
         colorSchemeContrast == .increased
@@ -72,11 +98,16 @@ private struct LinkpointAccessibilityEnvironmentBridge<Content: View>: View {
             .environment(\.linkpointHighContrast, effectiveHighContrast)
             .environment(\.linkpointColourblindPreset, colourblindPreset)
             .environment(\.linkpointDifferentiateWithoutColor, differentiateWithoutColor)
+            .environment(\.linkpointReduceTransparency, systemReduceTransparency)
             .onAppear {
                 renderingSettingsStore.setSystemHighContrast(systemIncreasedContrast)
+                renderingSettingsStore.setSystemReduceTransparency(systemReduceTransparency)
             }
             .onChange(of: colorSchemeContrast) { _, newContrast in
                 renderingSettingsStore.setSystemHighContrast(newContrast == .increased)
+            }
+            .onChange(of: systemReduceTransparency) { _, newReduceTransparency in
+                renderingSettingsStore.setSystemReduceTransparency(newReduceTransparency)
             }
     }
 }
@@ -86,12 +117,14 @@ struct LinkpointApp: App {
     @State private var bridge = SessionBridge()
     @State private var xrSessionController = XrSessionController(probe: XrRuntimeProbeFactory.makeDefault())
     @State private var navigationCoordinator = NavigationCoordinator()
+    @State private var shellCommandRouter = ShellCommandRouter()
     /// D261 client-side AO (mirror cycle 339, fork (b)): the
     /// per-account profile store + the live session adapter.
     /// App-level so the sheet, the world view, and the login
     /// follow all share one instance.
     @State private var clientAoStore = ClientAoStore()
     @State private var clientAoAdapter = ClientAoSessionAdapter()
+    @State private var automationCoordinator = AutomationCoordinator()
     private var crtEffects = CrtEffectsPreference.shared
     @Environment(\.scenePhase) private var scenePhase
 
@@ -108,11 +141,29 @@ struct LinkpointApp: App {
                     .environment(bridge.cameraDirectorStore)
                     .environment(bridge.commerceInventoryStore)
                     .environment(bridge.renderingSettingsStore)
+                    .environment(bridge.eventReminderStore)
+                    .environment(bridge.eventReminderNotificationCoordinator)
                     .environment(navigationCoordinator)
+                    .environment(shellCommandRouter)
                     .environment(bridge.parcelAudioPlayer)
+                    .environment(bridge.networkDataSaverMonitor)
                     .environment(bridge.launchModals)
                     .environment(clientAoStore)
                     .environment(clientAoAdapter)
+                    .environment(automationCoordinator)
+                    .overlay(alignment: .bottom) {
+                        if let banner = automationCoordinator.bannerState {
+                            AutomationStatusBannerView(
+                                banner: banner,
+                                onStop: { automationCoordinator.stopActiveRoutine() },
+                                onUndo: { _ = automationCoordinator.undoLastAutomationExecution() },
+                                onDismiss: { automationCoordinator.dismissBanner() }
+                            )
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 16)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                        }
+                    }
                     .onAppear {
                         navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge, coordinator: navigationCoordinator))
                         bridge.renderingSettingsStore.autoPilotStateProvider = { [weak navigationCoordinator] in
@@ -131,7 +182,13 @@ struct LinkpointApp: App {
                             navigationCoordinator.teleportHome()
                             return true
                         }
+                        configureAutomationWiring()
+                        automationCoordinator.updateAppForeground(scenePhase != .background)
                         navigationCoordinator.setForegroundActive(scenePhase == .active)
+                        _ = bridge.eventReminderStore.pruneExpired()
+                        Task { @MainActor in
+                            _ = await bridge.eventReminderNotificationCoordinator.refreshAuthorizationStatus()
+                        }
                         if xrSessionController.state == .idle {
                             xrSessionController.probeRuntime()
                         }
@@ -152,6 +209,10 @@ struct LinkpointApp: App {
                         if case .connected = state {
                             clientAoStore.setAccount(bridge.lifecycleStore.signedInDisplayName)
                             clientAoAdapter.attach(store: bridge.commerceInventoryStore)
+                            automationCoordinator.setAccount(
+                                gridKey: bridge.lifecycleStore.lastGridKey,
+                                accountName: bridge.lifecycleStore.signedInDisplayName
+                            )
                             let notifAgent = bridge.lifecycleStore.selfId?.uuidString
                                 ?? bridge.lifecycleStore.signedInDisplayName
                                 ?? "default"
@@ -161,18 +222,39 @@ struct LinkpointApp: App {
                         } else {
                             clientAoAdapter.detach()
                             clientAoStore.setAccount(nil)
+                            automationCoordinator.setAccount(gridKey: nil, accountName: nil)
+                            automationCoordinator.updateLocation(
+                                regionName: nil,
+                                regionHandle: nil,
+                                parcelLocalId: nil,
+                                parcelName: nil
+                            )
                             navigationCoordinator.resetForDisconnect()
                         }
                     }
+                    .onChange(of: bridge.teleportStore.minimapSnapshot?.regionHandle) { _, _ in
+                        syncAutomationLocation()
+                    }
+                    .onChange(of: bridge.teleportStore.minimapSnapshot?.regionName) { _, _ in
+                        syncAutomationLocation()
+                    }
+                    .onChange(of: bridge.teleportStore.currentParcel?.localId) { _, _ in
+                        syncAutomationLocation()
+                    }
+                    .onChange(of: bridge.teleportStore.currentParcel?.name) { _, _ in
+                        syncAutomationLocation()
+                    }
                     // U-63 live switch (D-LANG-4): the root injects
                     // `.environment(\.locale, bridge.renderingSettingsStore.appLocale)`
+                    // and `.environment(\.layoutDirection, bridge.renderingSettingsStore.appLayoutDirection)`
                     // so SwiftUI controls using `LocalizedStringKey`
-                    // (`L10n.*.key`) and computed strings using
-                    // `LocalizedStrings.resolve(_:locale:)` (via
-                    // `LocalizedStringResource`) re-render live with
-                    // no app restart. Bare `String(localized:)` does
-                    // NOT follow `.environment(\.locale)`.
+                    // (`L10n.*.key`), computed strings using
+                    // `LocalizedStrings.resolve(_:locale:)`, and RTL
+                    // locales (Arabic) re-render live with no app restart.
+                    // Bare `String(localized:)` does NOT follow
+                    // `.environment(\.locale)`.
                     .environment(\.locale, bridge.renderingSettingsStore.appLocale)
+                    .environment(\.layoutDirection, bridge.renderingSettingsStore.appLayoutDirection)
                     // CRT host pref (mirror cycle 353, Root.kt:76,81):
                     // the shared pref feeds the environment value.
                     .environment(\.crtEffectsEnabled, crtEffects.isEnabled)
@@ -207,38 +289,443 @@ struct LinkpointApp: App {
         #if os(macOS)
         .defaultSize(width: 1280, height: 800)
         .commands {
+            let hasSession = bridge.lifecycleStore.activeShellSession != nil
+
+            CommandGroup(replacing: .appSettings) {
+                Button(L10n.Screen.settings.key) {
+                    shellCommandRouter.send(.openSettings)
+                }
+                .keyboardShortcut(",", modifiers: [.command])
+                .disabled(!hasSession)
+            }
+
+            CommandGroup(after: .toolbar) {
+                Divider()
+                Button(L10n.Shell.AppShell.menuLocalChat.key) {
+                    shellCommandRouter.send(.openLocalChat)
+                }
+                .keyboardShortcut("1", modifiers: [.command])
+                .disabled(!hasSession)
+
+                Button(L10n.Screen.inventory.key) {
+                    shellCommandRouter.send(.openInventory)
+                }
+                .keyboardShortcut("i", modifiers: [.command, .shift])
+                .disabled(!hasSession)
+
+                Button(L10n.Shell.WorldMap.modeWorldMap.key) {
+                    shellCommandRouter.send(.openWorldMap)
+                }
+                .keyboardShortcut("m", modifiers: [.command, .shift])
+                .disabled(!hasSession)
+
+                Divider()
+                Button(L10n.Shell.AppShell.menuHideShowHud.key) {
+                    shellCommandRouter.send(.toggleHud)
+                }
+                .keyboardShortcut("u", modifiers: [.command, .shift])
+                .disabled(!hasSession)
+            }
+
             CommandMenu(L10n.Shell.AppShell.menuWorld.key) {
+                Button(L10n.Shell.AppShell.menuToggleVoiceMute.key) {
+                    bridge.voiceStore.toggleVoiceMicrophoneMute()
+                }
+                .keyboardShortcut("m", modifiers: [.command, .option])
+                .disabled(!hasSession)
+
+                Divider()
+
                 Button(L10n.Shell.AppShell.teleportHome.key) {
                     bridge.teleportStore.teleportHome()
                 }
                 .keyboardShortcut("h", modifiers: [.command, .shift])
-                .disabled(bridge.lifecycleStore.activeShellSession == nil)
+                .disabled(!hasSession)
             }
         }
         #endif
         .onChange(of: scenePhase) { _, phase in
             bridge.lifecycleStore.scenePhaseChanged(phase)
             navigationCoordinator.setForegroundActive(phase == .active)
+            if phase == .background {
+                automationCoordinator.updateAppForeground(false)
+            } else if phase == .active {
+                automationCoordinator.updateAppForeground(true)
+                _ = bridge.eventReminderStore.pruneExpired()
+                Task {
+                    await bridge.eventReminderNotificationCoordinator.refreshAuthorizationStatus()
+                }
+            }
         }
 
         #if os(visionOS)
             ImmersiveSpace(id: LinkpointXrSpace.immersiveSpaceId) {
                 VisionOsImmersiveWorldView(xrController: xrSessionController)
                     .environment(\.locale, bridge.renderingSettingsStore.appLocale)
+                    .environment(\.layoutDirection, bridge.renderingSettingsStore.appLayoutDirection)
                     .environment(bridge.lifecycleStore)
                     .environment(bridge.cameraDirectorStore)
+                    .environment(bridge.commerceInventoryStore)
                     .environment(bridge.renderingSettingsStore)
                     .environment(bridge.teleportStore)
             }
         #endif
     }
+
+    @MainActor
+    private func syncAutomationLocation() {
+        let minimap = bridge.teleportStore.minimapSnapshot
+        let parcel = bridge.teleportStore.currentParcel
+        automationCoordinator.updateLocation(
+            regionName: minimap?.regionName,
+            regionHandle: minimap?.regionHandle,
+            parcelLocalId: parcel?.localId,
+            parcelName: parcel?.name
+        )
+    }
+
+    @MainActor
+    private func configureAutomationWiring() {
+        let rendering = bridge.renderingSettingsStore
+        let social = bridge.socialChatStore
+        let lifecycle = bridge.lifecycleStore
+        let aoStore = clientAoStore
+
+        automationCoordinator.captureUndoSnapshot = {
+            AutomationUndoSnapshot(
+                drawDistance: rendering.drawDistance,
+                glowOn: rendering.glowOn,
+                batterySaverEnabled: rendering.graphicsRenderPreferences.batterySaverEnabled,
+                maxAvatarComplexity: rendering.quickPrefsMaxAvatarComplexity,
+                cameraPresetRaw: rendering.quickPrefsCameraPreset.rawValue,
+                skyPresetRaw: rendering.quickPrefsSkyPreset.rawValue,
+                presenceStatusRaw: social.presenceConfig.status.rawValue,
+                aoEnabled: aoStore.profile.enabled,
+                aoActiveSetId: aoStore.profile.activeSetId,
+                capturedAtMs: Int64(Date().timeIntervalSince1970 * 1_000)
+            )
+        }
+
+        automationCoordinator.restoreUndoSnapshot = { snapshot in
+            rendering.setDrawDistance(snapshot.drawDistance)
+            rendering.setGlowOn(snapshot.glowOn)
+            rendering.setQuickPrefsBatterySaver(snapshot.batterySaverEnabled)
+            rendering.setQuickPrefsMaxAvatarComplexity(snapshot.maxAvatarComplexity)
+            if let cam = QuickCameraPreset(rawValue: snapshot.cameraPresetRaw) {
+                _ = rendering.applyQuickCameraPreset(cam)
+                rendering.quickPrefsCameraPreset = cam
+            }
+            if let sky = QuickSkyPreset(rawValue: snapshot.skyPresetRaw) {
+                rendering.applyQuickSkyPreset(sky)
+            }
+            if let presence = PresenceStatus(rawValue: snapshot.presenceStatusRaw) {
+                social.setPresenceStatus(presence)
+            }
+            if !snapshot.aoActiveSetId.isEmpty {
+                aoStore.selectSet(id: snapshot.aoActiveSetId)
+            }
+            aoStore.setEnabled(snapshot.aoEnabled)
+        }
+
+        automationCoordinator.stepExecutor = { step in
+            switch step.toolName {
+            case AutomationStepKind.aoSet.toolName:
+                let setId = step.stringArg("setId")
+                let setName = step.stringArg("setName")
+                if !setId.isEmpty {
+                    aoStore.selectSet(id: setId)
+                } else if !setName.isEmpty,
+                          let matched = aoStore.profile.sets.first(where: {
+                              $0.name.caseInsensitiveCompare(setName) == .orderedSame
+                          }) ?? aoStore.profile.sets.first(where: {
+                              $0.name.localizedCaseInsensitiveContains(setName)
+                          }) {
+                    aoStore.selectSet(id: matched.id)
+                }
+                if let enabled = step.arguments["enabled"]?.boolValue {
+                    aoStore.setEnabled(enabled)
+                }
+                return AutomationStepExecutionResult(isError: false, message: "Updated AO set")
+
+            case AutomationStepKind.eepEnvironment.toolName:
+                let mode = step.stringArg("mode").lowercased()
+                let preset = step.stringArg("preset").lowercased()
+                if mode == "shared" || mode == "region" || preset == "region" {
+                    rendering.applyQuickSkyPreset(.region)
+                } else if let matched = QuickSkyPreset(rawValue: preset) {
+                    rendering.applyQuickSkyPreset(matched)
+                } else {
+                    rendering.applyQuickSkyPreset(.midday)
+                }
+                return AutomationStepExecutionResult(isError: false, message: "Applied sky environment")
+
+            case AutomationStepKind.camera.toolName:
+                let raw = step.stringArg("preset").lowercased()
+                let mapped: QuickCameraPreset = QuickCameraPreset(rawValue: raw) ?? .rear
+                _ = rendering.applyQuickCameraPreset(mapped)
+                rendering.quickPrefsCameraPreset = mapped
+                return AutomationStepExecutionResult(isError: false, message: "Applied camera preset \(mapped.label)")
+
+            case AutomationStepKind.presence.toolName:
+                let raw = step.stringArg("presence").uppercased()
+                let status = PresenceStatus(rawValue: raw) ?? .online
+                social.setPresenceStatus(status)
+                return AutomationStepExecutionResult(isError: false, message: "Presence set to \(status.shortLabel)")
+
+            case AutomationStepKind.graphics.toolName:
+                let presetRaw = step.stringArg("graphicsPreset").lowercased()
+                if !presetRaw.isEmpty {
+                    let targetPreset: GraphicsPreset?
+                    switch presetRaw {
+                    case "low":
+                        targetPreset = .low
+                    case "medium", "mid":
+                        targetPreset = .mid
+                    case "high":
+                        targetPreset = .high
+                    case "ultra":
+                        targetPreset = .ultra
+                    default:
+                        targetPreset = nil
+                    }
+                    if let targetPreset {
+                        let updated = rendering.graphicsRenderPreferences.applyingPreset(targetPreset)
+                        rendering.updateGraphicsRenderPreferences(updated)
+                    }
+                }
+                if let draw = step.intArg("drawDistanceMeters") {
+                    rendering.setDrawDistance(draw)
+                }
+                if let batterySaver = step.arguments["batterySaverEnabled"]?.boolValue {
+                    rendering.setQuickPrefsBatterySaver(batterySaver)
+                }
+                if let glow = step.arguments["glowEnabled"]?.boolValue {
+                    rendering.setGlowOn(glow)
+                }
+                return AutomationStepExecutionResult(isError: false, message: "Applied graphics settings")
+
+            case AutomationStepKind.stopMovement.toolName:
+                rendering.stopMovementDispatch()
+                return AutomationStepExecutionResult(isError: false, message: "Stopped avatar movement")
+
+            case AutomationStepKind.landmark.toolName:
+                let destination = step.stringArg("destination")
+                if !destination.isEmpty {
+                    _ = lifecycle.handleExternalSlurl(destination)
+                }
+                return AutomationStepExecutionResult(isError: false, message: "Requested teleport")
+
+            default:
+                return AutomationStepExecutionResult(isError: false, message: "Executed \(step.label)")
+            }
+        }
+    }
 }
 
 #if os(visionOS)
-    /// visionOS `ImmersiveSpace` scene host backed by `MetalWorldRenderEngine`
-    /// prim updates and `XrSessionController` / `XrCameraRig` head-pose transforms.
+    #if canImport(RealityKit)
+        /// Geometry signature used to avoid rebuilding RealityKit `MeshResource`s
+        /// when a prim only moved, rotated, or changed color.
+        private struct VisionOsPrimGeometryKey: Equatable {
+            var isAvatar: Bool
+            var isAnimesh: Bool
+            var sculptAssetId: UUID?
+            var primParams: PrimParams
+            var scaleZ: Float
+
+            init(prim: WorldRenderPrim) {
+                self.isAvatar = prim.isAvatar
+                self.isAnimesh = prim.isAnimesh
+                self.sculptAssetId = prim.sculptAssetId
+                self.primParams = prim.primParams
+                self.scaleZ = prim.isAvatar ? prim.scale.z : 1.0
+            }
+        }
+
+        private struct VisionOsPreparedMeshPayload: @unchecked Sendable {
+            let descriptors: [MeshDescriptor]
+            let faceIndices: [Int]
+        }
+
+        /// Off-main-actor RealityKit geometry and RGBA8 texture builder for visionOS.
+        private enum VisionOsPbrAssetBuilder {
+            /// Convert Second Life Z-up coordinates into RealityKit Y-up coordinates.
+            @inline(__always)
+            static func slToRealityKitPosition(_ p: SIMD3<Float>) -> SIMD3<Float> {
+                SIMD3<Float>(p.x, p.z, -p.y)
+            }
+
+            @inline(__always)
+            static func slToRealityKitNormal(_ n: SIMD3<Float>) -> SIMD3<Float> {
+                let mapped = SIMD3<Float>(n.x, n.z, -n.y)
+                let len = simd_length(mapped)
+                return len > 1e-5 ? (mapped / len) : SIMD3<Float>(0, 1, 0)
+            }
+
+            static func buildPrimDescriptors(
+                prim: WorldRenderPrim,
+                meshSupply: WaterPrimMeshSupply?
+            ) -> VisionOsPreparedMeshPayload {
+                if prim.isAvatar && prim.sculptAssetId == nil {
+                    let rig = WorldAvatarRigBuilder.buildArticulatedAvatarRig(
+                        heightMeters: max(prim.scale.z, 0.5),
+                        isAnimesh: prim.isAnimesh,
+                        accentColor: prim.color
+                    )
+                    if let descriptor = makeDescriptor(
+                        name: "avatar_\(prim.localId)",
+                        vertices: rig.vertices,
+                        indices: rig.indices
+                    ) {
+                        return VisionOsPreparedMeshPayload(
+                            descriptors: [descriptor],
+                            faceIndices: [0]
+                        )
+                    }
+                }
+
+                let submeshes = WorldPrimGeometryBuilder.buildSubmeshes(
+                    for: prim,
+                    meshSupply: meshSupply
+                )
+                var descriptors: [MeshDescriptor] = []
+                var faceIndices: [Int] = []
+                descriptors.reserveCapacity(submeshes.count)
+                faceIndices.reserveCapacity(submeshes.count)
+
+                for submesh in submeshes {
+                    guard let descriptor = makeDescriptor(
+                        name: "prim_\(prim.localId)_face_\(submesh.faceIndex)",
+                        vertices: submesh.vertices,
+                        indices: submesh.indices
+                    ) else {
+                        continue
+                    }
+                    descriptors.append(descriptor)
+                    faceIndices.append(submesh.faceIndex)
+                }
+                return VisionOsPreparedMeshPayload(
+                    descriptors: descriptors,
+                    faceIndices: faceIndices
+                )
+            }
+
+            static func buildTerrainDescriptor(
+                heights: [Float],
+                waterHeight: Float,
+                avatarOrigin: SIMD3<Float>
+            ) -> MeshDescriptor? {
+                let rawMesh = WorldProceduralGeometry.buildHeightfieldTerrainMesh(
+                    heights: heights,
+                    waterHeight: waterHeight,
+                    maxCellsPerSide: 64
+                ) ?? WorldProceduralGeometry.buildTerrainMesh(
+                    centerX: avatarOrigin.x,
+                    centerY: avatarOrigin.y,
+                    extentMeters: 192.0,
+                    cellsPerSide: 32
+                )
+                let shiftedVertices = rawMesh.vertices.map { vertex in
+                    WorldLitVertex(
+                        position: vertex.position - avatarOrigin,
+                        normal: vertex.normal,
+                        color: vertex.color,
+                        uv: vertex.uv
+                    )
+                }
+                return makeDescriptor(
+                    name: "region_terrain",
+                    vertices: shiftedVertices,
+                    indices: rawMesh.indices
+                )
+            }
+
+            static func buildWaterPlaneDescriptor(extentMeters: Float = 256.0) -> MeshDescriptor? {
+                let half = extentMeters * 0.5
+                let positions: [SIMD3<Float>] = [
+                    SIMD3<Float>(-half, 0, -half),
+                    SIMD3<Float>(half, 0, -half),
+                    SIMD3<Float>(half, 0, half),
+                    SIMD3<Float>(-half, 0, half),
+                ]
+                let normals = Array(repeating: SIMD3<Float>(0, 1, 0), count: 4)
+                let uvs: [SIMD2<Float>] = [
+                    SIMD2<Float>(0, 0),
+                    SIMD2<Float>(8, 0),
+                    SIMD2<Float>(8, 8),
+                    SIMD2<Float>(0, 8),
+                ]
+                let indices: [UInt32] = [0, 2, 1, 0, 3, 2]
+                var descriptor = MeshDescriptor(name: "region_water")
+                descriptor.positions = MeshBuffer(positions)
+                descriptor.normals = MeshBuffer(normals)
+                descriptor.textureCoordinates = MeshBuffer(uvs)
+                descriptor.primitives = .triangles(indices)
+                return descriptor
+            }
+
+            static func makeDescriptor(
+                name: String,
+                vertices: [WorldLitVertex],
+                indices: [UInt32]
+            ) -> MeshDescriptor? {
+                guard !vertices.isEmpty, indices.count >= 3 else { return nil }
+                var positions: [SIMD3<Float>] = []
+                var normals: [SIMD3<Float>] = []
+                var uvs: [SIMD2<Float>] = []
+                positions.reserveCapacity(vertices.count)
+                normals.reserveCapacity(vertices.count)
+                uvs.reserveCapacity(vertices.count)
+
+                for v in vertices {
+                    positions.append(slToRealityKitPosition(v.position))
+                    normals.append(slToRealityKitNormal(v.normal))
+                    uvs.append(v.uv)
+                }
+
+                var descriptor = MeshDescriptor(name: name)
+                descriptor.positions = MeshBuffer(positions)
+                descriptor.normals = MeshBuffer(normals)
+                descriptor.textureCoordinates = MeshBuffer(uvs)
+                descriptor.primitives = .triangles(indices)
+                return descriptor
+            }
+
+            static func makeCGImage(from texture: PooledTextureData) -> CGImage? {
+                guard texture.width > 0, texture.height > 0,
+                      let level0 = texture.levels.first,
+                      level0.count >= texture.width * texture.height * 4 else {
+                    return nil
+                }
+                let bytesPerRow = texture.width * 4
+                let colorSpace = CGColorSpaceCreateDeviceRGB()
+                let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue)
+                guard let provider = CGDataProvider(data: level0 as CFData) else {
+                    return nil
+                }
+                return CGImage(
+                    width: texture.width,
+                    height: texture.height,
+                    bitsPerComponent: 8,
+                    bitsPerPixel: 32,
+                    bytesPerRow: bytesPerRow,
+                    space: colorSpace,
+                    bitmapInfo: bitmapInfo,
+                    provider: provider,
+                    decode: nil,
+                    shouldInterpolate: true,
+                    intent: .defaultIntent
+                )
+            }
+        }
+    #endif
+
+    /// visionOS `ImmersiveSpace` scene host backed by live `WorldRenderPrim` geometry,
+    /// terrain heightfields, water planes, streamed PBR textures (`PhysicallyBasedMaterial`),
+    /// and `XrSessionController` head-pose transforms.
     private struct VisionOsImmersiveWorldView: View {
         let xrController: XrSessionController
+        @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
         @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
         @Environment(TeleportStore.self) private var teleportStore
         @Environment(SessionLifecycleStore.self) private var lifecycleStore
@@ -248,11 +735,22 @@ struct LinkpointApp: App {
         #if canImport(RealityKit)
             @State private var sceneRootEntity = Entity()
             @State private var primEntities: [Int64: ModelEntity] = [:]
+            @State private var primGeometryKeys: [Int64: VisionOsPrimGeometryKey] = [:]
+            @State private var primFaceIndices: [Int64: [Int]] = [:]
+            @State private var pendingPrimBuildIds: Set<Int64> = []
+            @State private var terrainEntity: ModelEntity?
+            @State private var lastTerrainSignature: Int = 0
+            @State private var waterEntity: ModelEntity?
+            @State private var textureResources: [UUID: TextureResource] = [:]
+            @State private var inFlightTextureIds: Set<UUID> = []
             @State private var renderEngine: MetalWorldRenderEngine?
             @State private var scenePrims: [WorldRenderPrim] = []
+            @State private var latestTerrainHeights: [Float] = []
+            @State private var latestWaterState: WorldWaterSurfaceState = .default
             @State private var headPosition: [Double] = [0.0, 0.0, 0.0]
             @State private var headOrientation: [Double] = [0.0, 0.0, 0.0, 1.0]
             @State private var syncTask: Task<Void, Never>?
+            @State private var assetTasks: [Task<Void, Never>] = []
         #endif
 
         var body: some View {
@@ -261,9 +759,11 @@ struct LinkpointApp: App {
                     sceneRootEntity.name = "linkpoint_world_root"
                     content.add(sceneRootEntity)
                     reconcileSceneEntities(prims: scenePrims)
+                    reconcileEnvironmentEntities()
                     applyHeadPoseTransform()
                 } update: { _ in
                     reconcileSceneEntities(prims: scenePrims)
+                    reconcileEnvironmentEntities()
                     applyHeadPoseTransform()
                 }
                 .onAppear {
@@ -309,6 +809,8 @@ struct LinkpointApp: App {
 
                 if renderEngine == nil,
                    let engine = try? MetalWorldRenderEngine(requestedBackend: .metalReduced) {
+                    engine.textureFetchSource = commerceInventoryStore.textureFetchSource
+                    engine.meshSupply = renderingSettingsStore.waterPrimMeshSupply
                     engine.onScenePrimsUpdated = { updatedPrims in
                         Task { @MainActor in
                             scenePrims = updatedPrims
@@ -319,6 +821,7 @@ struct LinkpointApp: App {
                 }
 
                 syncLiveSnapshotFromStores()
+                reconcileEnvironmentEntities()
                 syncTask?.cancel()
                 syncTask = Task { @MainActor in
                     while !Task.isCancelled {
@@ -332,11 +835,24 @@ struct LinkpointApp: App {
             private func stopImmersivePipeline() {
                 syncTask?.cancel()
                 syncTask = nil
+                for task in assetTasks {
+                    task.cancel()
+                }
+                assetTasks.removeAll()
+                pendingPrimBuildIds.removeAll()
+                inFlightTextureIds.removeAll()
                 xrController.onHeadPoseUpdated = nil
                 renderEngine?.onScenePrimsUpdated = nil
                 renderEngine?.tearDown()
                 renderEngine = nil
                 primEntities.removeAll()
+                primGeometryKeys.removeAll()
+                primFaceIndices.removeAll()
+                terrainEntity?.removeFromParent()
+                terrainEntity = nil
+                waterEntity?.removeFromParent()
+                waterEntity = nil
+                textureResources.removeAll()
                 sceneRootEntity.children.removeAll()
                 if xrController.state == .sessionRunning {
                     xrController.endSession()
@@ -349,7 +865,12 @@ struct LinkpointApp: App {
             @MainActor
             private func syncLiveSnapshotFromStores() {
                 guard let engine = renderEngine else { return }
+                engine.textureFetchSource = commerceInventoryStore.textureFetchSource
+                engine.meshSupply = renderingSettingsStore.waterPrimMeshSupply
                 let heights = teleportStore.currentRegionTerrainHeights
+                let waterState = WorldWaterSurfaceState(settings: renderingSettingsStore.currentWaterFogSettings)
+                latestTerrainHeights = heights
+                latestWaterState = waterState
                 if lifecycleStore.hasLiveSession {
                     let snapshot = renderingSettingsStore.fetchLiveSceneSnapshot(terrainHeights: heights)
                         ?? WorldLiveSceneSnapshot(
@@ -357,11 +878,89 @@ struct LinkpointApp: App {
                             prims: [],
                             wornHuds: [],
                             terrainHeights: heights,
-                            waterState: WorldWaterSurfaceState(settings: renderingSettingsStore.currentWaterFogSettings)
+                            waterState: waterState
                         )
+                    latestTerrainHeights = snapshot.terrainHeights
+                    latestWaterState = snapshot.waterState
                     engine.syncLiveScene(snapshot)
                 } else {
                     scenePrims = engine.scenePrims
+                }
+                reconcileEnvironmentEntities()
+            }
+
+            @MainActor
+            private func reconcileEnvironmentEntities() {
+                let avatarOrigin = renderEngine?.avatarPosition ?? SIMD3<Float>(128, 128, 22)
+                let heights = latestTerrainHeights
+                let waterHeight = latestWaterState.waterHeight
+
+                var hasher = Hasher()
+                hasher.combine(heights.count)
+                if let first = heights.first { hasher.combine(first.bitPattern) }
+                if let mid = heights.dropFirst(heights.count / 2).first { hasher.combine(mid.bitPattern) }
+                if let last = heights.last { hasher.combine(last.bitPattern) }
+                hasher.combine(Int(avatarOrigin.x.rounded()))
+                hasher.combine(Int(avatarOrigin.y.rounded()))
+                let terrainSig = hasher.finalize()
+
+                if terrainEntity == nil || terrainSig != lastTerrainSignature {
+                    lastTerrainSignature = terrainSig
+                    let task = Task.detached(priority: .utility) {
+                        guard let descriptor = VisionOsPbrAssetBuilder.buildTerrainDescriptor(
+                                  heights: heights,
+                                  waterHeight: waterHeight,
+                                  avatarOrigin: avatarOrigin
+                              ),
+                              let mesh = try? MeshResource.generate(from: [descriptor]) else {
+                            return
+                        }
+                        await MainActor.run {
+                            var terrainMaterial = PhysicallyBasedMaterial()
+                            terrainMaterial.baseColor = PhysicallyBasedMaterial.BaseColor(
+                                tint: UIColor(red: 0.36, green: 0.50, blue: 0.33, alpha: 1.0)
+                            )
+                            terrainMaterial.roughness = PhysicallyBasedMaterial.Roughness(floatLiteral: 0.90)
+                            terrainMaterial.metallic = PhysicallyBasedMaterial.Metallic(floatLiteral: 0.0)
+                            if let existing = terrainEntity {
+                                existing.model = ModelComponent(mesh: mesh, materials: [terrainMaterial])
+                            } else {
+                                let entity = ModelEntity(mesh: mesh, materials: [terrainMaterial])
+                                entity.name = "linkpoint_region_terrain"
+                                sceneRootEntity.addChild(entity)
+                                terrainEntity = entity
+                            }
+                        }
+                    }
+                    assetTasks.append(task)
+                }
+
+                if waterEntity == nil {
+                    let task = Task.detached(priority: .utility) {
+                        guard let descriptor = VisionOsPbrAssetBuilder.buildWaterPlaneDescriptor(),
+                              let mesh = try? MeshResource.generate(from: [descriptor]) else {
+                            return
+                        }
+                        await MainActor.run {
+                            var waterMaterial = PhysicallyBasedMaterial()
+                            waterMaterial.baseColor = PhysicallyBasedMaterial.BaseColor(
+                                tint: UIColor(red: 0.14, green: 0.42, blue: 0.62, alpha: 0.72)
+                            )
+                            waterMaterial.roughness = PhysicallyBasedMaterial.Roughness(floatLiteral: 0.12)
+                            waterMaterial.metallic = PhysicallyBasedMaterial.Metallic(floatLiteral: 0.18)
+                            waterMaterial.blending = .transparent(
+                                opacity: PhysicallyBasedMaterial.Opacity(floatLiteral: 0.72)
+                            )
+                            let entity = ModelEntity(mesh: mesh, materials: [waterMaterial])
+                            entity.name = "linkpoint_region_water"
+                            entity.position = SIMD3<Float>(0, waterHeight - avatarOrigin.z, 0)
+                            sceneRootEntity.addChild(entity)
+                            waterEntity = entity
+                        }
+                    }
+                    assetTasks.append(task)
+                } else {
+                    waterEntity?.position = SIMD3<Float>(0, waterHeight - avatarOrigin.z, 0)
                 }
             }
 
@@ -369,45 +968,212 @@ struct LinkpointApp: App {
             private func reconcileSceneEntities(prims: [WorldRenderPrim]) {
                 var activeIds = Set<Int64>()
                 let avatarOrigin = renderEngine?.avatarPosition ?? SIMD3<Float>(0, 0, 0)
+                let meshSupply = renderingSettingsStore.waterPrimMeshSupply
 
                 for prim in prims where !prim.isSelfAvatar {
                     activeIds.insert(prim.localId)
-                    let entity: ModelEntity
-                    if let existing = primEntities[prim.localId] {
-                        entity = existing
-                    } else {
-                        let mesh = MeshResource.generateBox(size: 1.0)
-                        let color = UIColor(
-                            red: CGFloat(prim.color.x),
-                            green: CGFloat(prim.color.y),
-                            blue: CGFloat(prim.color.z),
-                            alpha: CGFloat(max(prim.color.w, 0.2))
-                        )
-                        let material = SimpleMaterial(color: color, isMetallic: false)
-                        let created = ModelEntity(mesh: mesh, materials: [material])
-                        created.name = prim.name
-                        sceneRootEntity.addChild(created)
-                        primEntities[prim.localId] = created
-                        entity = created
-                    }
+                    let geometryKey = VisionOsPrimGeometryKey(prim: prim)
 
-                    // Convert Second Life Z-up coordinates relative to the avatar
-                    // into RealityKit Y-up world coordinates.
-                    let rel = prim.position - avatarOrigin
-                    entity.position = SIMD3<Float>(rel.x, rel.z, -rel.y)
-                    entity.scale = SIMD3<Float>(
-                        max(prim.scale.x, 0.05),
-                        max(prim.scale.z, 0.05),
-                        max(prim.scale.y, 0.05)
-                    )
-                    let q = prim.rotation.vector
-                    entity.orientation = simd_quatf(ix: q.x, iy: q.z, iz: -q.y, r: q.w)
+                    if let existing = primEntities[prim.localId] {
+                        applyTransform(of: prim, avatarOrigin: avatarOrigin, to: existing)
+                        if primGeometryKeys[prim.localId] != geometryKey,
+                           !pendingPrimBuildIds.contains(prim.localId) {
+                            scheduleAsyncPrimMeshBuild(
+                                prim: prim,
+                                geometryKey: geometryKey,
+                                avatarOrigin: avatarOrigin,
+                                meshSupply: meshSupply
+                            )
+                        } else if let faceIndices = primFaceIndices[prim.localId] {
+                            let materials = buildPbrMaterials(for: prim, faceIndices: faceIndices)
+                            existing.model?.materials = materials
+                        }
+                    } else if !pendingPrimBuildIds.contains(prim.localId) {
+                        scheduleAsyncPrimMeshBuild(
+                            prim: prim,
+                            geometryKey: geometryKey,
+                            avatarOrigin: avatarOrigin,
+                            meshSupply: meshSupply
+                        )
+                    }
                 }
 
                 for (localId, entity) in primEntities where !activeIds.contains(localId) {
                     entity.removeFromParent()
                     primEntities.removeValue(forKey: localId)
+                    primGeometryKeys.removeValue(forKey: localId)
+                    primFaceIndices.removeValue(forKey: localId)
                 }
+            }
+
+            @MainActor
+            private func scheduleAsyncPrimMeshBuild(
+                prim: WorldRenderPrim,
+                geometryKey: VisionOsPrimGeometryKey,
+                avatarOrigin: SIMD3<Float>,
+                meshSupply: WaterPrimMeshSupply?
+            ) {
+                pendingPrimBuildIds.insert(prim.localId)
+                let task = Task.detached(priority: .userInitiated) {
+                    let payload = VisionOsPbrAssetBuilder.buildPrimDescriptors(
+                        prim: prim,
+                        meshSupply: meshSupply
+                    )
+                    guard !payload.descriptors.isEmpty,
+                          let mesh = try? MeshResource.generate(from: payload.descriptors) else {
+                        await MainActor.run {
+                            pendingPrimBuildIds.remove(prim.localId)
+                        }
+                        return
+                    }
+                    await MainActor.run {
+                        pendingPrimBuildIds.remove(prim.localId)
+                        let materials = buildPbrMaterials(for: prim, faceIndices: payload.faceIndices)
+                        if let existing = primEntities[prim.localId] {
+                            existing.model = ModelComponent(mesh: mesh, materials: materials)
+                            applyTransform(of: prim, avatarOrigin: avatarOrigin, to: existing)
+                        } else {
+                            let created = ModelEntity(mesh: mesh, materials: materials)
+                            created.name = prim.name
+                            applyTransform(of: prim, avatarOrigin: avatarOrigin, to: created)
+                            sceneRootEntity.addChild(created)
+                            primEntities[prim.localId] = created
+                        }
+                        primGeometryKeys[prim.localId] = geometryKey
+                        primFaceIndices[prim.localId] = payload.faceIndices
+                    }
+                }
+                assetTasks.append(task)
+            }
+
+            @MainActor
+            private func applyTransform(
+                of prim: WorldRenderPrim,
+                avatarOrigin: SIMD3<Float>,
+                to entity: ModelEntity
+            ) {
+                // Convert Second Life Z-up coordinates relative to the avatar
+                // into RealityKit Y-up world coordinates.
+                let rel = prim.position - avatarOrigin
+                entity.position = SIMD3<Float>(rel.x, rel.z, -rel.y)
+                if prim.isAvatar && prim.sculptAssetId == nil {
+                    entity.scale = SIMD3<Float>(repeating: 1.0)
+                } else {
+                    entity.scale = SIMD3<Float>(
+                        max(prim.scale.x, 0.05),
+                        max(prim.scale.z, 0.05),
+                        max(prim.scale.y, 0.05)
+                    )
+                }
+                let q = prim.rotation.vector
+                entity.orientation = simd_quatf(ix: q.x, iy: q.z, iz: -q.y, r: q.w)
+            }
+
+            @MainActor
+            private func buildPbrMaterials(
+                for prim: WorldRenderPrim,
+                faceIndices: [Int]
+            ) -> [any Material] {
+                faceIndices.map { faceIndex in
+                    let appearance = prim.appearance(forFace: faceIndex)
+                    let alpha = max(min(appearance.color.w, 1.0), 0.05)
+                    let tint = UIColor(
+                        red: CGFloat(max(min(appearance.color.x, 1.0), 0.0)),
+                        green: CGFloat(max(min(appearance.color.y, 1.0), 0.0)),
+                        blue: CGFloat(max(min(appearance.color.z, 1.0), 0.0)),
+                        alpha: CGFloat(alpha)
+                    )
+
+                    var material = PhysicallyBasedMaterial()
+                    if let texId = appearance.textureId {
+                        if let cached = textureResources[texId] {
+                            material.baseColor = PhysicallyBasedMaterial.BaseColor(
+                                tint: tint,
+                                texture: MaterialParameters.Texture(cached)
+                            )
+                        } else {
+                            material.baseColor = PhysicallyBasedMaterial.BaseColor(tint: tint)
+                            requestAsyncTexture(id: texId)
+                        }
+                    } else {
+                        material.baseColor = PhysicallyBasedMaterial.BaseColor(tint: tint)
+                    }
+
+                    if prim.isWaterPrim {
+                        material.roughness = PhysicallyBasedMaterial.Roughness(floatLiteral: 0.14)
+                        material.metallic = PhysicallyBasedMaterial.Metallic(floatLiteral: 0.20)
+                    } else {
+                        material.roughness = PhysicallyBasedMaterial.Roughness(floatLiteral: 0.65)
+                        material.metallic = PhysicallyBasedMaterial.Metallic(floatLiteral: 0.04)
+                    }
+
+                    if appearance.fullbright {
+                        material.emissiveColor = PhysicallyBasedMaterial.EmissiveColor(color: tint)
+                        material.emissiveIntensity = 0.85
+                    }
+
+                    if alpha < 0.99 || prim.isWaterPrim {
+                        material.blending = .transparent(
+                            opacity: PhysicallyBasedMaterial.Opacity(floatLiteral: Float(alpha))
+                        )
+                    }
+                    return material
+                }
+            }
+
+            @MainActor
+            private func requestAsyncTexture(id: UUID) {
+                guard textureResources[id] == nil,
+                      !inFlightTextureIds.contains(id),
+                      let source = commerceInventoryStore.textureFetchSource else {
+                    return
+                }
+                if let cached = source.peek(id: id) ?? source.peekMip(id: id) {
+                    scheduleTextureUpload(id: id, data: cached)
+                    return
+                }
+                inFlightTextureIds.insert(id)
+                let started = source.observeFullAsync(
+                    id: id,
+                    targetMaxDimension: min(source.maxDimension, 1024),
+                    highPriority: true,
+                    onReady: { decoded in
+                        Task { @MainActor in
+                            scheduleTextureUpload(id: id, data: decoded)
+                        }
+                    },
+                    onFailed: {
+                        Task { @MainActor in
+                            inFlightTextureIds.remove(id)
+                        }
+                    }
+                )
+                if !started {
+                    inFlightTextureIds.remove(id)
+                }
+            }
+
+            @MainActor
+            private func scheduleTextureUpload(id: UUID, data: PooledTextureData) {
+                inFlightTextureIds.insert(id)
+                let task = Task.detached(priority: .utility) {
+                    guard let cgImage = VisionOsPbrAssetBuilder.makeCGImage(from: data),
+                          let resource = try? TextureResource.generate(
+                              from: cgImage,
+                              options: .init(semantic: .color)
+                          ) else {
+                        await MainActor.run {
+                            inFlightTextureIds.remove(id)
+                        }
+                        return
+                    }
+                    await MainActor.run {
+                        inFlightTextureIds.remove(id)
+                        textureResources[id] = resource
+                        reconcileSceneEntities(prims: scenePrims)
+                    }
+                }
+                assetTasks.append(task)
             }
 
             @MainActor
@@ -1199,7 +1965,10 @@ struct SessionShellContainer<Content: View>: View {
         case .tool(let tool):
             SessionToolSheetDestinationView(tool: tool, session: session)
         case .hub(.settings):
-            UnifiedSettingsHubView(session: session)
+            UnifiedSettingsHubView(
+                session: session,
+                initialDestination: modalCoordinator.pendingSettingsDestinationId.flatMap(SettingsDestination.init(rawValue:))
+            )
         case .hub(let hub):
             SessionToolHubSheetView(hub: hub, session: session)
         case .unavailable(let notice):
@@ -1313,15 +2082,18 @@ enum SettingsDestination: String, Hashable, Identifiable, CaseIterable {
     case quickPrefs
     case assetStreaming
     case controls
+    case sound
     case voiceModeration
     case privacy
     case messageRules
     case savedAccounts
+    case presence
     case cache
     case diagnostics
     case bugReports
     case helpAndAbout
     case updates
+    case developerSettings
 
     var id: String { rawValue }
 }
@@ -1330,14 +2102,45 @@ enum SettingsDestination: String, Hashable, Identifiable, CaseIterable {
 /// and `DockedSessionHost` via a single `NavigationStack`.
 struct UnifiedSettingsHubView: View {
     let session: ConnectedSession
+    let initialDestination: SettingsDestination?
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var powerStatus: IOSBackgroundPowerStatus = currentIOSBackgroundPowerStatus()
+    @State private var navigationPath: [SettingsDestination]
+    @State private var searchQuery: String = ""
+
+    init(
+        session: ConnectedSession,
+        initialDestination: SettingsDestination? = nil
+    ) {
+        self.session = session
+        self.initialDestination = initialDestination
+        _navigationPath = State(initialValue: initialDestination.map { [$0] } ?? [])
+    }
+
+    private struct SettingsRowDescriptor: Identifiable {
+        let title: String
+        let subtitle: String
+        let systemImage: String
+        let role: SettingsSectionRole
+        let destination: SettingsDestination
+        var accessibilityId: String?
+
+        var id: SettingsDestination { destination }
+    }
+
+    private struct SettingsSectionDescriptor: Identifiable {
+        let id: String
+        let headerKey: L10nKey
+        let panelKey: SettingsPanelKey?
+        let rows: [SettingsRowDescriptor]
+    }
 
     private var activeNotificationCategories: Int {
         NotificationsConnectionSettingsPolicy.activeCategoryCount(
@@ -1358,171 +2161,278 @@ struct UnifiedSettingsHubView: View {
         )
     }
 
+    private var allSections: [SettingsSectionDescriptor] {
+        [
+            SettingsSectionDescriptor(
+                id: "appearance_interface",
+                headerKey: L10n.Shell.AppShell.sectionAppearanceInterface,
+                panelKey: nil,
+                rows: [
+                    SettingsRowDescriptor(
+                        title: "Appearance",
+                        subtitle: "Themes, palettes & layout packs",
+                        systemImage: "paintpalette.fill",
+                        role: .appearance,
+                        destination: .appearance
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Docked layout",
+                        subtitle: "Opt-in multi-panel workspace on next login",
+                        systemImage: "rectangle.split.3x1",
+                        role: .appearance,
+                        destination: .dockedLayout
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Language",
+                        subtitle: "App language & script sharing",
+                        systemImage: "globe",
+                        role: .appearance,
+                        destination: .language
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Accessibility",
+                        subtitle: "Text scale, reduce motion & remaps",
+                        systemImage: "accessibility",
+                        role: .appearance,
+                        destination: .accessibility
+                    ),
+                ]
+            ),
+            SettingsSectionDescriptor(
+                id: SettingsPanelKey.notifications.rawValue,
+                headerKey: L10n.Shell.AppShell.notificationsTitle,
+                panelKey: .notifications,
+                rows: [
+                    SettingsRowDescriptor(
+                        title: "Notifications",
+                        subtitle: notificationsPanelSubtitle,
+                        systemImage: "bell.badge.fill",
+                        role: .notifications,
+                        destination: .notifications
+                    ),
+                ]
+            ),
+            SettingsSectionDescriptor(
+                id: SettingsPanelKey.connection.rawValue,
+                headerKey: L10n.Shell.AppShell.sectionConnectionBackground,
+                panelKey: .connection,
+                rows: [
+                    SettingsRowDescriptor(
+                        title: "Connection & Background",
+                        subtitle: connectionPanelSubtitle,
+                        systemImage: "wifi",
+                        role: .connectivity,
+                        destination: .connectionBackground,
+                        accessibilityId: "session_background_settings_button"
+                    ),
+                ]
+            ),
+            SettingsSectionDescriptor(
+                id: SettingsPanelKey.graphics.rawValue,
+                headerKey: L10n.Shell.AppShell.sectionGraphicsRendering,
+                panelKey: .graphics,
+                rows: [
+                    SettingsRowDescriptor(
+                        title: "Graphics",
+                        subtitle: "Render backend, LOD, shadows, glow & motion",
+                        systemImage: "sparkles",
+                        role: .graphics,
+                        destination: .graphics
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Quick-Prefs",
+                        subtitle: "Fast render & complexity adjustments",
+                        systemImage: "slider.horizontal.3",
+                        role: .graphics,
+                        destination: .quickPrefs,
+                        accessibilityId: "world_quick_prefs_chip"
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Asset streaming",
+                        subtitle: "Priority streaming & diagnostics",
+                        systemImage: "arrow.down.circle",
+                        role: .graphics,
+                        destination: .assetStreaming
+                    ),
+                ]
+            ),
+            SettingsSectionDescriptor(
+                id: "controls_voice_privacy",
+                headerKey: L10n.Shell.AppShell.sectionControlsVoicePrivacy,
+                panelKey: nil,
+                rows: [
+                    SettingsRowDescriptor(
+                        title: "Controls",
+                        subtitle: "Movement pad, joystick & input settings",
+                        systemImage: "gamecontroller.fill",
+                        role: .controls,
+                        destination: .controls
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Sound, voice & media",
+                        subtitle: "Master volume, spatial audio & voice processing",
+                        systemImage: "speaker.wave.3.fill",
+                        role: .controls,
+                        destination: .sound
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Voice moderation",
+                        subtitle: "Parcel voice moderation & audio processing",
+                        systemImage: "speaker.wave.2.fill",
+                        role: .controls,
+                        destination: .voiceModeration
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Privacy",
+                        subtitle: "Nearby recording consent settings",
+                        systemImage: "hand.raised.fill",
+                        role: .controls,
+                        destination: .privacy
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Message rules",
+                        subtitle: "Omnifilter chat & alert rules",
+                        systemImage: "line.3.horizontal.decrease.circle",
+                        role: .controls,
+                        destination: .messageRules
+                    ),
+                ]
+            ),
+            SettingsSectionDescriptor(
+                id: "account_system",
+                headerKey: L10n.Shell.AppShell.sectionAccountSystem,
+                panelKey: nil,
+                rows: [
+                    SettingsRowDescriptor(
+                        title: "Saved accounts",
+                        subtitle: "Switch or remove saved logins",
+                        systemImage: "person.2.fill",
+                        role: .overview,
+                        destination: .savedAccounts
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Presence & auto-reply",
+                        subtitle: "Online, Away & Busy messages",
+                        systemImage: "person.crop.circle.badge.checkmark",
+                        role: .overview,
+                        destination: .presence
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Cache",
+                        subtitle: "Storage usage & cache clearing",
+                        systemImage: "internaldrive",
+                        role: .advanced,
+                        destination: .cache
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Diagnostics",
+                        subtitle: "Live session metrics & health",
+                        systemImage: "waveform.path.ecg",
+                        role: .advanced,
+                        destination: .diagnostics,
+                        accessibilityId: "session_diagnostics_button"
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Bug reports",
+                        subtitle: "Crash logs & issue submission",
+                        systemImage: "ladybug.fill",
+                        role: .advanced,
+                        destination: .bugReports
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Help & About",
+                        subtitle: "Version, renderer info & support links",
+                        systemImage: "questionmark.circle",
+                        role: .advanced,
+                        destination: .helpAndAbout,
+                        accessibilityId: "session_help_about_button"
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Updates",
+                        subtitle: "App version & update checks",
+                        systemImage: "arrow.triangle.2.circlepath",
+                        role: .advanced,
+                        destination: .updates
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Developer settings",
+                        subtitle: "Performance monitor HUD & render stats",
+                        systemImage: "wrench.and.screwdriver",
+                        role: .advanced,
+                        destination: .developerSettings
+                    ),
+                ]
+            ),
+        ]
+    }
+
+    private var filteredSections: [SettingsSectionDescriptor] {
+        guard !MoreHubSearch.normalizedTokens(from: searchQuery).isEmpty else {
+            return allSections
+        }
+        return allSections.compactMap { section in
+            let sectionTitle = section.headerKey.localized(in: locale)
+            let matchedRows = section.rows.filter { row in
+                MoreHubSearch.matchesSetting(
+                    destinationId: row.destination.rawValue,
+                    title: row.title,
+                    subtitle: row.subtitle,
+                    sectionTitle: sectionTitle,
+                    query: searchQuery
+                )
+            }
+            guard !matchedRows.isEmpty else { return nil }
+            return SettingsSectionDescriptor(
+                id: section.id,
+                headerKey: section.headerKey,
+                panelKey: section.panelKey,
+                rows: matchedRows
+            )
+        }
+    }
+
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $navigationPath) {
             ScrollViewReader { proxy in
                 List {
-                    Section(L10n.Shell.AppShell.sectionAppearanceInterface.key) {
-                        settingsRow(
-                            title: "Appearance",
-                            subtitle: "Themes, palettes & layout packs",
-                            systemImage: "paintpalette.fill",
-                            role: .appearance,
-                            destination: .appearance
-                        )
-                        settingsRow(
-                            title: "Docked layout",
-                            subtitle: "Opt-in multi-panel workspace on next login",
-                            systemImage: "rectangle.split.3x1",
-                            role: .appearance,
-                            destination: .dockedLayout
-                        )
-                        settingsRow(
-                            title: "Language",
-                            subtitle: "App language & script sharing",
-                            systemImage: "globe",
-                            role: .appearance,
-                            destination: .language
-                        )
-                        settingsRow(
-                            title: "Accessibility",
-                            subtitle: "Text scale, reduce motion & remaps",
-                            systemImage: "accessibility",
-                            role: .appearance,
-                            destination: .accessibility
-                        )
-                    }
-
-                    Section(L10n.Shell.AppShell.notificationsTitle.key) {
-                        settingsRow(
-                            title: "Notifications",
-                            subtitle: notificationsPanelSubtitle,
-                            systemImage: "bell.badge.fill",
-                            role: .notifications,
-                            destination: .notifications
-                        )
-                    }
-                    .id(SettingsPanelKey.notifications.rawValue)
-                    .accessibilityIdentifier(SettingsPanelKey.notifications.rawValue)
-
-                    Section(L10n.Shell.AppShell.sectionConnectionBackground.key) {
-                        settingsRow(
-                            title: "Connection & Background",
-                            subtitle: connectionPanelSubtitle,
-                            systemImage: "wifi",
-                            role: .connectivity,
-                            destination: .connectionBackground,
-                            accessibilityId: "session_background_settings_button"
-                        )
-                    }
-                    .id(SettingsPanelKey.connection.rawValue)
-                    .accessibilityIdentifier(SettingsPanelKey.connection.rawValue)
-
-                    Section(L10n.Shell.AppShell.sectionGraphicsRendering.key) {
-                        settingsRow(
-                            title: "Graphics",
-                            subtitle: "Render backend, LOD, shadows, glow & motion",
-                            systemImage: "sparkles",
-                            role: .graphics,
-                            destination: .graphics
-                        )
-                        settingsRow(
-                            title: "Quick-Prefs",
-                            subtitle: "Fast render & complexity adjustments",
-                            systemImage: "slider.horizontal.3",
-                            role: .graphics,
-                            destination: .quickPrefs,
-                            accessibilityId: "world_quick_prefs_chip"
-                        )
-                        settingsRow(
-                            title: "Asset streaming",
-                            subtitle: "Priority streaming & diagnostics",
-                            systemImage: "arrow.down.circle",
-                            role: .graphics,
-                            destination: .assetStreaming
-                        )
-                    }
-                    .id(SettingsPanelKey.graphics.rawValue)
-                    .accessibilityIdentifier(SettingsPanelKey.graphics.rawValue)
-
-                    Section(L10n.Shell.AppShell.sectionControlsVoicePrivacy.key) {
-                        settingsRow(
-                            title: "Controls",
-                            subtitle: "Movement pad, joystick & input settings",
-                            systemImage: "gamecontroller.fill",
-                            role: .controls,
-                            destination: .controls
-                        )
-                        settingsRow(
-                            title: "Voice moderation",
-                            subtitle: "Parcel voice moderation & audio processing",
-                            systemImage: "speaker.wave.2.fill",
-                            role: .controls,
-                            destination: .voiceModeration
-                        )
-                        settingsRow(
-                            title: "Privacy",
-                            subtitle: "Nearby recording consent settings",
-                            systemImage: "hand.raised.fill",
-                            role: .controls,
-                            destination: .privacy
-                        )
-                        settingsRow(
-                            title: "Message rules",
-                            subtitle: "Omnifilter chat & alert rules",
-                            systemImage: "line.3.horizontal.decrease.circle",
-                            role: .controls,
-                            destination: .messageRules
-                        )
-                    }
-
-                    Section(L10n.Shell.AppShell.sectionAccountSystem.key) {
-                        settingsRow(
-                            title: "Saved accounts",
-                            subtitle: "Switch or remove saved logins",
-                            systemImage: "person.2.fill",
-                            role: .overview,
-                            destination: .savedAccounts
-                        )
-                        settingsRow(
-                            title: "Cache",
-                            subtitle: "Storage usage & cache clearing",
-                            systemImage: "internaldrive",
-                            role: .advanced,
-                            destination: .cache
-                        )
-                        settingsRow(
-                            title: "Diagnostics",
-                            subtitle: "Live session metrics & health",
-                            systemImage: "waveform.path.ecg",
-                            role: .advanced,
-                            destination: .diagnostics,
-                            accessibilityId: "session_diagnostics_button"
-                        )
-                        settingsRow(
-                            title: "Bug reports",
-                            subtitle: "Crash logs & issue submission",
-                            systemImage: "ladybug.fill",
-                            role: .advanced,
-                            destination: .bugReports
-                        )
-                        settingsRow(
-                            title: "Help & About",
-                            subtitle: "Version, renderer info & support links",
-                            systemImage: "questionmark.circle",
-                            role: .advanced,
-                            destination: .helpAndAbout,
-                            accessibilityId: "session_help_about_button"
-                        )
-                        settingsRow(
-                            title: "Updates",
-                            subtitle: "App version & update checks",
-                            systemImage: "arrow.triangle.2.circlepath",
-                            role: .advanced,
-                            destination: .updates
-                        )
+                    if filteredSections.isEmpty {
+                        ContentUnavailableView.search(text: searchQuery)
+                            .accessibilityIdentifier("settings_hub_search_empty")
+                    } else {
+                        ForEach(filteredSections) { section in
+                            if let panelKey = section.panelKey {
+                                Section(section.headerKey.key) {
+                                    ForEach(section.rows) { row in
+                                        settingsRow(
+                                            title: row.title,
+                                            subtitle: row.subtitle,
+                                            systemImage: row.systemImage,
+                                            role: row.role,
+                                            destination: row.destination,
+                                            accessibilityId: row.accessibilityId
+                                        )
+                                    }
+                                }
+                                .id(panelKey.rawValue)
+                                .accessibilityIdentifier(panelKey.rawValue)
+                            } else {
+                                Section(section.headerKey.key) {
+                                    ForEach(section.rows) { row in
+                                        settingsRow(
+                                            title: row.title,
+                                            subtitle: row.subtitle,
+                                            systemImage: row.systemImage,
+                                            role: row.role,
+                                            destination: row.destination,
+                                            accessibilityId: row.accessibilityId
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
+                .searchable(text: $searchQuery, prompt: L10n.Common.search.key)
                 .onAppear {
                     powerStatus = currentIOSBackgroundPowerStatus()
                     consumeScrollTargetIfNeeded(using: proxy)
@@ -1632,6 +2542,8 @@ struct UnifiedSettingsHubView: View {
                     renderingSettingsStore.setMovementControlStyle(next)
                 }
             )
+        case .sound:
+            SoundSettingsView(embeddedInNavigationStack: true)
         case .voiceModeration:
             VoiceModerationView(embeddedInNavigationStack: true)
         case .privacy:
@@ -1640,6 +2552,11 @@ struct UnifiedSettingsHubView: View {
             OmnifilterSettingsView(embeddedInNavigationStack: true)
         case .savedAccounts:
             SavedAccountsSheet(embeddedInNavigationStack: true)
+        case .presence:
+            PresenceSettingsView(
+                config: socialChatStore.presenceConfig,
+                embeddedInNavigationStack: true
+            )
         case .cache:
             CacheSettingsView(embeddedInNavigationStack: true)
         case .diagnostics:
@@ -1659,6 +2576,8 @@ struct UnifiedSettingsHubView: View {
                 controller: lifecycleStore.updates,
                 embeddedInNavigationStack: true
             )
+        case .developerSettings:
+            DeveloperSettingsView(embeddedInNavigationStack: true)
         }
     }
 }
@@ -1669,6 +2588,7 @@ struct DockedSessionHost: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(ShellCommandRouter.self) private var shellCommandRouter
     let groupTargetTrigger: Int
 
     init(session: ConnectedSession, layoutPackKey: String, groupTargetTrigger: Int = 0) {
@@ -1753,6 +2673,22 @@ struct DockedSessionHost: View {
         }
         .onChange(of: socialChatStore.openSettingsRequestCount) { _, _ in
             window.raisePanel("settings")
+        }
+        .onChange(of: shellCommandRouter.sequence) { _, _ in
+            guard let command = shellCommandRouter.lastCommand else { return }
+            switch command {
+            case .openSettings:
+                window.raisePanel("settings")
+            case .openLocalChat:
+                window.chatMode = .local
+                window.raisePanel("chat")
+            case .openInventory:
+                window.raisePanel("inventory")
+            case .openWorldMap:
+                window.raisePanel("map")
+            case .toggleHud:
+                window.toggleZen()
+            }
         }
     }
 
@@ -1898,16 +2834,12 @@ private struct KeyedWorldViewportHost: View {
     var onOpenAreaSearch: (() -> Void)?
 
     var body: some View {
-        #if canImport(UIKit)
-            WorldViewportHostView(
-                onOpenGraphicsSettings: onOpenGraphicsSettings,
-                onOpenVoiceControls: onOpenVoiceControls,
-                onOpenAreaSearch: onOpenAreaSearch
-            )
-            .id(renderingSettingsStore.renderBackend)
-        #else
-            EmptyView()
-        #endif
+        WorldViewportHostView(
+            onOpenGraphicsSettings: onOpenGraphicsSettings,
+            onOpenVoiceControls: onOpenVoiceControls,
+            onOpenAreaSearch: onOpenAreaSearch
+        )
+        .id(renderingSettingsStore.renderBackend)
     }
 }
 
@@ -1916,6 +2848,7 @@ private struct KeyedWorldViewportHost: View {
 private struct SessionToolSheetDestinationView: View {
     let tool: SessionToolSheet
     let session: ConnectedSession
+    var embeddedInNavigationStack: Bool = false
 
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SocialChatStore.self) private var socialChatStore
@@ -1927,7 +2860,7 @@ private struct SessionToolSheetDestinationView: View {
     var body: some View {
         switch tool {
         case .macroConsole:
-            MacroConsoleView()
+            MacroConsoleView(embeddedInNavigationStack: embeddedInNavigationStack)
         case .textMode:
             TextModeView()
                 .environment(navigationCoordinator)
@@ -1939,9 +2872,9 @@ private struct SessionToolSheetDestinationView: View {
             MapTabView()
                 .environment(navigationCoordinator)
         case .camera:
-            CameraView()
+            CameraView(embeddedInNavigationStack: embeddedInNavigationStack)
         case .director:
-            DirectorView()
+            DirectorView(embeddedInNavigationStack: embeddedInNavigationStack)
         case .lodSettings:
             LodSettingsView()
         case .voiceMixer:
@@ -1971,7 +2904,11 @@ private struct SessionToolSheetDestinationView: View {
                 )
             }
         case .clientAo:
-            ClientAoSettingsView(store: clientAoStore, adapter: clientAoAdapter)
+            ClientAoSettingsView(
+                store: clientAoStore,
+                adapter: clientAoAdapter,
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
         case .shadowDetail:
             SpotShadowView()
         case .graphicsSettings:
@@ -2005,7 +2942,7 @@ private struct SessionToolSheetDestinationView: View {
         case .savedAccounts:
             SavedAccountsSheet()
         case .chatLogs:
-            ChatLogHistoryView()
+            ChatLogHistoryView(embeddedInNavigationStack: embeddedInNavigationStack)
         case .notifications:
             NotificationCenterSheetView()
         case .inventory:
@@ -2081,6 +3018,7 @@ struct SessionShellHost: View {
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(SessionModalCoordinator.self) private var modalCoordinator
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
+    @Environment(ShellCommandRouter.self) private var shellCommandRouter
 
     @State private var selectedTab: DesignPackTab = .chat
     @State private var isKeyboardVisible = false
@@ -2158,7 +3096,10 @@ struct SessionShellHost: View {
                     displayName: lifecycleStore.signedInDisplayName
                 )
             },
-            onOpenScreen: handleMoreScreen
+            onOpenScreen: handleMoreScreen,
+            onOpenSettingsDestination: { destinationId in
+                modalCoordinator.presentSettings(destinationId: destinationId)
+            }
         )
     }
 
@@ -2197,6 +3138,22 @@ struct SessionShellHost: View {
         .onChange(of: socialChatStore.openSettingsRequestCount) { _, _ in
             selectedTab = .more
             modalCoordinator.present(.hub(.settings))
+        }
+        .onChange(of: shellCommandRouter.sequence) { _, _ in
+            guard let command = shellCommandRouter.lastCommand else { return }
+            switch command {
+            case .openSettings:
+                modalCoordinator.present(.hub(.settings))
+            case .openLocalChat:
+                selectedTab = .chat
+            case .openInventory:
+                modalCoordinator.present(.tool(.inventory))
+            case .openWorldMap:
+                selectedTab = .map
+            case .toggleHud:
+                isWorldZenMode.toggle()
+                renderingSettingsStore.worldInputController.onAction?(.toggleHud)
+            }
         }
         .onDisappear {
             isKeyboardVisible = AppContentDispatcher.nextKeyboardVisibility(
@@ -2272,17 +3229,16 @@ struct SessionShellHost: View {
     }
 }
 
-/// Grouped tool/settings hub sheet presented from `MoreHubView`.
-/// Presents each child tool via `.sheet(item:)` so existing views
-/// that manage their own `NavigationStack` and `@Environment(\.dismiss)`
-/// work identically to how `ConnectedView` presented them.
+/// Grouped live-tool hub sheet presented from `MoreHubView`.
+/// Pushes each live child tool onto the hub's `NavigationStack`
+/// rather than presenting nested modal sheets.
 private struct SessionToolHubSheetView: View {
     let hub: SessionHubSheet
     let session: ConnectedSession
 
+    @Environment(SessionModalCoordinator.self) private var modalCoordinator
     @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
-    @State private var activeTool: SessionToolSheet?
 
     private struct ToolRow: Identifiable {
         let title: String
@@ -2305,11 +3261,7 @@ private struct SessionToolHubSheetView: View {
         switch hub {
         case .settings: return "Settings"
         case .controls: return "Controls & Camera"
-        case .diagnostics: return "Diagnostics & Reports"
-        case .privacyAndRules: return "Privacy & Message Rules"
-        case .accountsAndLogs: return "Accounts & Chat Logs"
-        case .tools: return "Tools & Automation"
-        case .outfits: return "Outfits & Avatar"
+        case .diagnostics: return "Diagnostics & Tools"
         }
     }
 
@@ -2321,56 +3273,16 @@ private struct SessionToolHubSheetView: View {
         case .controls:
             return [
                 ToolSection(title: "Controls & Camera", rows: [
-                    ToolRow(title: "Controls", subtitle: "Movement pad, joystick & input settings", systemImage: "gamecontroller.fill", tool: .controls),
                     ToolRow(title: "Camera", subtitle: "Camera presets, zoom & FoV", systemImage: "camera.fill", tool: .camera),
                     ToolRow(title: "Director", subtitle: "Camera tracks & cinematic playback", systemImage: "film", tool: .director),
                     ToolRow(title: "Animation overrider", subtitle: "Client-side AO profiles & states", systemImage: "figure.walk", tool: .clientAo),
-                    ToolRow(title: "Quick-Prefs", subtitle: "Fast render & complexity adjustments", systemImage: "slider.horizontal.3", tool: .quickPrefs, accessibilityId: "world_quick_prefs_chip"),
                 ]),
             ]
         case .diagnostics:
             return [
-                ToolSection(title: "Diagnostics & Reports", rows: [
-                    ToolRow(title: "Diagnostics", subtitle: "Live session metrics & health", systemImage: "waveform.path.ecg", tool: .diagnostics, accessibilityId: "session_diagnostics_button"),
-                    ToolRow(title: "Bug reports", subtitle: "Crash logs & issue submission", systemImage: "ladybug.fill", tool: .bugReports),
-                    ToolRow(title: "Help & About", subtitle: "Version, renderer info & support links", systemImage: "questionmark.circle", tool: .helpAndAbout, accessibilityId: "session_help_about_button"),
-                    ToolRow(title: "Updates", subtitle: "App version & update checks", systemImage: "arrow.triangle.2.circlepath", tool: .updates),
+                ToolSection(title: "Logs & Automation", rows: [
                     ToolRow(title: "Chat logs", subtitle: "Searchable transcript history", systemImage: "text.bubble", tool: .chatLogs),
                     ToolRow(title: "Automation (/lua)", subtitle: "Run & manage macro scripts", systemImage: "terminal.fill", tool: .macroConsole),
-                ]),
-            ]
-        case .privacyAndRules:
-            return [
-                ToolSection(title: "Privacy & Message Rules", rows: [
-                    ToolRow(title: "Message rules", subtitle: "Omnifilter chat & alert rules", systemImage: "line.3.horizontal.decrease.circle", tool: .omnifilter),
-                    ToolRow(title: "Privacy", subtitle: "Nearby recording consent settings", systemImage: "hand.raised.fill", tool: .privacy),
-                ]),
-            ]
-        case .accountsAndLogs:
-            return [
-                ToolSection(title: "Account & Transcripts", rows: [
-                    ToolRow(title: "Saved accounts", subtitle: "Switch or remove saved logins", systemImage: "person.2.fill", tool: .savedAccounts),
-                    ToolRow(title: "Presence & auto-reply", subtitle: "Online, Away & Busy messages", systemImage: "person.crop.circle.badge.checkmark", tool: .presenceSettings),
-                    ToolRow(title: "Chat logs", subtitle: "Searchable transcript history", systemImage: "text.bubble", tool: .chatLogs),
-                    ToolRow(title: "L$ Balance & payments", subtitle: "View balance & payment history", systemImage: "dollarsign.circle", tool: .balance),
-                ]),
-            ]
-        case .tools:
-            return [
-                ToolSection(title: "Tools & Automation", rows: [
-                    ToolRow(title: "Automation (/lua)", subtitle: "Run & manage macro scripts", systemImage: "terminal.fill", tool: .macroConsole),
-                    ToolRow(title: "Text mode", subtitle: "Nearby objects, sit/stand & text verbs", systemImage: "doc.plaintext", tool: .textMode),
-                    ToolRow(title: "Chat logs", subtitle: "Searchable transcript history", systemImage: "text.bubble", tool: .chatLogs),
-                    ToolRow(title: "Groups", subtitle: "Group chat, notices & .ics events", systemImage: "person.3", tool: .groups),
-                ]),
-            ]
-        case .outfits:
-            return [
-                ToolSection(title: "Outfits & Avatar", rows: [
-                    ToolRow(title: "Outfits", subtitle: "Currently worn, attachments & saved looks", systemImage: "hanger", tool: .outfits),
-                    ToolRow(title: "Animation overrider", subtitle: "Client-side AO profiles & states", systemImage: "figure.walk", tool: .clientAo),
-                    ToolRow(title: "Inventory", subtitle: "Folders, wearables & items", systemImage: "archivebox", tool: .inventory),
-                    ToolRow(title: "Gestures", subtitle: "Trigger animations, sounds & text", systemImage: "mic.fill", tool: .gestures, accessibilityId: "session_gestures_button"),
                 ]),
             ]
         }
@@ -2382,9 +3294,7 @@ private struct SessionToolHubSheetView: View {
                 ForEach(sections) { section in
                     Section(section.title) {
                         ForEach(section.rows) { row in
-                            Button {
-                                activeTool = row.tool
-                            } label: {
+                            NavigationLink(value: row.tool) {
                                 HStack(spacing: 12) {
                                     Image(systemName: row.systemImage)
                                         .frame(width: 24)
@@ -2396,16 +3306,32 @@ private struct SessionToolHubSheetView: View {
                                             .linkpointFont(.caption)
                                             .foregroundStyle(.secondary)
                                     }
-                                    Spacer()
-                                    Image(systemName: "chevron.right")
-                                        .linkpointFont(.caption)
-                                        .foregroundStyle(.tertiary)
                                 }
                                 .frame(minHeight: 44)
                             }
                             .accessibilityIdentifier(row.accessibilityId ?? "settings_tool_\(row.tool.rawValue)")
                         }
                     }
+                }
+
+                Section(L10n.Screen.settings.key) {
+                    Button {
+                        modalCoordinator.transition(to: .hub(.settings))
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "gear")
+                                .frame(width: 24)
+                                .foregroundStyle(.tint)
+                            Text(L10n.Login.openSettings.key)
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.tertiary)
+                        }
+                        .frame(minHeight: 44)
+                    }
+                    .accessibilityIdentifier("tool_hub_open_settings_button")
                 }
             }
             .navigationTitle(navigationTitle)
@@ -2415,8 +3341,12 @@ private struct SessionToolHubSheetView: View {
                     Button(L10n.Shell.Common.done.key) { dismiss() }
                 }
             }
-            .sheet(item: $activeTool) { tool in
-                SessionToolSheetDestinationView(tool: tool, session: session)
+            .navigationDestination(for: SessionToolSheet.self) { tool in
+                SessionToolSheetDestinationView(
+                    tool: tool,
+                    session: session,
+                    embeddedInNavigationStack: true
+                )
             }
         }
     }

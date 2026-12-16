@@ -106,6 +106,9 @@ struct TextModeObject: Identifiable, Equatable {
     let saleType: Int
     let salePrice: Int
     let parentId: Int64
+    let x: Double?
+    let y: Double?
+    let z: Double?
 
     var id: Int64 { localId }
 
@@ -122,7 +125,10 @@ struct TextModeObject: Identifiable, Equatable {
         ownerName: String? = nil,
         saleType: Int = 0,
         salePrice: Int = 0,
-        parentId: Int64 = 0
+        parentId: Int64 = 0,
+        x: Double? = nil,
+        y: Double? = nil,
+        z: Double? = nil
     ) {
         self.localId = localId
         self.fullId = fullId
@@ -137,6 +143,9 @@ struct TextModeObject: Identifiable, Equatable {
         self.saleType = saleType
         self.salePrice = max(0, salePrice)
         self.parentId = parentId
+        self.x = x
+        self.y = y
+        self.z = z
     }
 
     var displayName: String {
@@ -322,10 +331,9 @@ final class SessionLifecycleStore {
     /// `WorldViewportHostView` observes this alongside `scenePhase` to stop
     /// `CADisplayLink` and retire the `CAMetalLayer` swapchain on background.
     private(set) var isSceneForegroundActive: Bool = true
-    /// Plain-language disconnect notice surfaced on the login screen
-    /// when foreground reconciliation detects that a backgrounded
-    /// session died or expired.
-    private(set) var sessionDisconnectNotice: String?
+    /// Typed disconnect notice surfaced on the login screen when an unexpected
+    /// disconnect returns the user to login.
+    private(set) var sessionDisconnectNotice: NetworkHandoverRecoveryPolicy.DisconnectNotice?
     /// True while `scenePhase == .active`; observed by the Filament Metal
     /// `CADisplayLink` render loop and background workers to pause GPU
     /// submission when backgrounded.
@@ -408,6 +416,10 @@ final class SessionLifecycleStore {
     private(set) var isAutoReconnecting: Bool = false
     private(set) var reconnectingStatusText: String = BackgroundSessionPolicy.statusReconnecting
     private(set) var reconnectingAttempt: Int = 0
+    @ObservationIgnored private var kickGate = DisconnectOrderingPolicy.KickGate()
+    @ObservationIgnored let boundedKnownNamesCache = BoundedLruMap<UUID, String>(maxEntries: SessionCacheCaps.knownNames)
+    @ObservationIgnored let boundedGroupNamesCache = BoundedLruMap<UUID, String>(maxEntries: SessionCacheCaps.groupNames)
+    @ObservationIgnored private(set) var inMemoryLoginDraft: LoginFormDraft?
     /// c648: latest base recoveryState snapshot (nil until the
     /// base feed first emits; stays nil on XCFrameworks that
     /// predate linkpoint-base PR #33 — no fabricated state).
@@ -421,6 +433,7 @@ final class SessionLifecycleStore {
     private(set) var startLocation: String
     private(set) var savedProfiles: [LoginProfile] = []
     private(set) var pendingLoginDestination: SlurlDestination?
+    private(set) var pendingLoginGridResolution: SlurlGridResolution?
     private(set) var sessionCapabilities: [String: String] = [:]
 
     // MARK: - Wave 3: Endpoint Security, MFA Hardening, Redaction & Handover
@@ -456,6 +469,7 @@ final class SessionLifecycleStore {
     private let keychain: KeychainStore
 
     // Coordinator hooks (wired by SessionBridge)
+    @ObservationIgnored var onCancelLoginRequested: (() -> Void)?
     @ObservationIgnored var onLogoutRequested: (() -> Void)?
     @ObservationIgnored var onReconnectRequested: ((_ password: String?, _ mfaToken: String) -> Void)?
     /// c648: returns true when base retryRecovery was invoked.
@@ -466,6 +480,7 @@ final class SessionLifecycleStore {
     @ObservationIgnored var onCapabilitiesChanged: (([String: String]) -> Void)?
     @ObservationIgnored var onBackgroundSessionSettingsChanged: ((BackgroundSessionPolicy.Settings) -> Void)?
     @ObservationIgnored var onSwitchSavedAccount: (() -> Void)?
+    @ObservationIgnored var onRemoveSavedAccount: ((LoginProfile) -> Void)?
     @ObservationIgnored var onPlayAlertFeedback: (() -> Void)?
     @ObservationIgnored var onSyncNotificationRead: ((String) -> Void)?
     @ObservationIgnored var onSyncWebLinkOpened: ((String) -> Void)?
@@ -558,9 +573,42 @@ final class SessionLifecycleStore {
         }
     }
 
-    func setSessionDisconnectNotice(_ notice: String?) {
+    func setSessionDisconnectNotice(
+        _ notice: NetworkHandoverRecoveryPolicy.DisconnectNotice?,
+        userInitiatedLogout: Bool = false
+    ) {
+        guard let notice else {
+            dismissSessionDisconnectNotice()
+            return
+        }
+        guard NetworkHandoverRecoveryPolicy.shouldRecordDisconnectNotice(
+            userInitiatedLogout: userInitiatedLogout
+        ) else {
+            return
+        }
         guard notice != sessionDisconnectNotice else { return }
         sessionDisconnectNotice = notice
+    }
+
+    func recordUnexpectedDisconnectNotice(
+        reason: String,
+        regionName: String? = nil,
+        timestampMs: Int64 = Int64(Date().timeIntervalSince1970 * 1_000),
+        userInitiatedLogout: Bool = false
+    ) {
+        guard NetworkHandoverRecoveryPolicy.shouldRecordDisconnectNotice(
+            userInitiatedLogout: userInitiatedLogout
+        ) else {
+            return
+        }
+        setSessionDisconnectNotice(
+            NetworkHandoverRecoveryPolicy.DisconnectNotice(
+                reason: reason,
+                regionName: regionName,
+                timestampMs: timestampMs
+            ),
+            userInitiatedLogout: false
+        )
     }
 
     /// Dismisses the session-disconnect notice on the login screen.
@@ -636,11 +684,17 @@ final class SessionLifecycleStore {
             rememberName: Bool? = nil,
             allowInsecureHTTP: Bool = false
         ) {
+            dismissSessionDisconnectNotice()
             onLoginRequested?(grid, name, password, start, mfaToken, rememberName ?? self.rememberName, allowInsecureHTTP)
         }
     #endif
 
+    func cancelLogin() {
+        onCancelLoginRequested?()
+    }
+
     func logout() {
+        dismissSessionDisconnectNotice()
         onLogoutRequested?()
     }
 
@@ -716,6 +770,15 @@ final class SessionLifecycleStore {
             name: profile.name,
             keychain: keychain
         )
+        if let onRemoveSavedAccount {
+            onRemoveSavedAccount(profile)
+        } else {
+            OutfitLookbookStore.clearPersistedAccountData(
+                gridKey: profile.gridKey,
+                name: profile.name,
+                defaults: defaults
+            )
+        }
     }
 
     func switchToSavedAccount(_ profile: LoginProfile) {
@@ -871,6 +934,94 @@ final class SessionLifecycleStore {
         }
     }
 
+    @discardableResult
+    func beginConnectionGeneration() -> Int {
+        kickGate.beginConnection()
+    }
+
+    var mayAutoReconnectAfterDisconnect: Bool {
+        kickGate.mayAutoReconnect()
+    }
+
+    @discardableResult
+    func handleSimulatorKick(reason: String, generation: Int) -> DisconnectOrderingPolicy.KickDecision? {
+        guard let decision = kickGate.handleKick(generation: generation) else { return nil }
+        let sequence = DisconnectOrderingPolicy.kickEventSequence(reason: reason)
+        for case .kickNotice(let resolvedReason, _) in sequence {
+            sessionDisconnectNotice = resolvedReason
+        }
+        if decision.cancelAutoReconnect {
+            applyReloginState(
+                active: false,
+                statusText: DisconnectOrderingPolicy.defaultStatusText,
+                attempt: 0
+            )
+        }
+        return decision
+    }
+
+    func resetBoundedSessionCaches(clearKnownNames: Bool) {
+        let plan = BoundedSessionCachesPolicy.resetPlan(clearKnownNames: clearKnownNames)
+        if plan.clearKnownNames {
+            boundedKnownNamesCache.clear()
+        }
+        if plan.clearGroupNames {
+            boundedGroupNamesCache.clear()
+        }
+    }
+
+    func syncLoginFormDraft(
+        gridKey: String,
+        avatarName: String,
+        password: String,
+        passwordVisible: Bool,
+        passwordEditedManually: Bool,
+        now: TimeInterval = Date().timeIntervalSince1970
+    ) {
+        let accountKey = LoginDraftAccountKey(gridKey: gridKey, avatarName: avatarName)
+        inMemoryLoginDraft = LoginDraftRestorePolicy.syncedDraft(
+            accountKey: accountKey,
+            password: password,
+            passwordVisible: passwordVisible,
+            passwordEditedManually: passwordEditedManually,
+            unlockedAccountKey: nil,
+            now: now
+        )
+    }
+
+    func loginFormRestorePlan(
+        gridKey: String,
+        avatarName: String,
+        hasSavedPassword: Bool,
+        biometricGateEnabled: Bool,
+        now: TimeInterval = Date().timeIntervalSince1970
+    ) -> LoginDraftRestorePolicy.RestorePlan? {
+        let accountKey = LoginDraftAccountKey(gridKey: gridKey, avatarName: avatarName)
+        return LoginDraftRestorePolicy.restorePlan(
+            draft: inMemoryLoginDraft,
+            accountKey: accountKey,
+            hasSavedPassword: hasSavedPassword,
+            biometricGateEnabled: biometricGateEnabled,
+            now: now
+        )
+    }
+
+    func clearLoginFormDraft(on event: LoginDraftRestorePolicy.ClearEvent) {
+        if LoginDraftRestorePolicy.shouldClear(on: event) {
+            inMemoryLoginDraft = nil
+        }
+    }
+
+    func loginLanguageButtonPlan(
+        selectedTag: String,
+        systemTag: String
+    ) -> LoginDraftRestorePolicy.LanguageButtonPlan {
+        LoginDraftRestorePolicy.languageButtonPlan(
+            selectedTag: selectedTag,
+            systemTag: systemTag
+        )
+    }
+
     // MARK: - SLurl Deep Links
 
     @discardableResult
@@ -902,6 +1053,7 @@ final class SessionLifecycleStore {
         if trimmedHost.isEmpty {
             defaults.set(dest.toStartLocationUri(), forKey: Prefs.startLocation)
             startLocation = dest.toStartLocationUri()
+            pendingLoginGridResolution = .unspecified
             pendingLoginDestination = dest
             return
         }
@@ -916,6 +1068,7 @@ final class SessionLifecycleStore {
             lastCustomGridLabel = ""
             defaults.set(dest.toStartLocationUri(), forKey: Prefs.startLocation)
             startLocation = dest.toStartLocationUri()
+            pendingLoginGridResolution = .builtIn(gridKey: key)
             pendingLoginDestination = dest
         case .custom(let record):
             defaults.set(record.key, forKey: Prefs.gridKey)
@@ -926,17 +1079,20 @@ final class SessionLifecycleStore {
             lastCustomGridLabel = record.label
             defaults.set(dest.toStartLocationUri(), forKey: Prefs.startLocation)
             startLocation = dest.toStartLocationUri()
+            pendingLoginGridResolution = .custom(record)
             pendingLoginDestination = dest
         case .ambiguous, .unknown:
             // Do not overwrite the active grid or start location when the host
             // cannot be resolved unambiguously; LoginView surfaces an inline
             // recovery notice for the pending destination.
+            pendingLoginGridResolution = SlurlGridResolver.resolve(gridHost: dest.gridHost, in: defaults)
             pendingLoginDestination = dest
         }
     }
 
     func consumePendingLoginDestination() {
         pendingLoginDestination = nil
+        pendingLoginGridResolution = nil
     }
 
     // MARK: - Scene Lifecycle
@@ -944,6 +1100,9 @@ final class SessionLifecycleStore {
     func scenePhaseChanged(_ phase: ScenePhase) {
         isSceneForegroundActive = (phase == .active)
         isAppActive = (phase == .active)
+        if phase == .background {
+            clearLoginFormDraft(on: .sceneBackgrounded)
+        }
         onScenePhaseChanged?(phase)
         if phase == .active {
             onSceneBecameActive?()

@@ -169,6 +169,15 @@ struct LoginView: View {
         SessionBridge.gridOrigin(for: grid)
     }
 
+    private var customStartGridMismatch: SlurlGridMismatch? {
+        guard customStartMode else { return nil }
+        return SlurlGridResolver.mismatch(
+            for: selectedDest,
+            activeGridKey: grid.key,
+            customGrids: customGrids
+        )
+    }
+
     private var loginValidationInput: LoginFormValidator.Input {
         LoginFormValidator.Input(
             isWorking: working,
@@ -181,7 +190,9 @@ struct LoginView: View {
             needsMfa: mfaMessage != nil,
             mfaInput: mfaCode,
             gridKey: grid.key,
-            gridOrigin: gridOrigin
+            gridOrigin: gridOrigin,
+            customGrids: customGrids,
+            customStartGridMismatch: customStartGridMismatch
         )
     }
 
@@ -252,6 +263,54 @@ struct LoginView: View {
         defaults.set(isCustom ? candidate.label : "", forKey: SessionBridge.Prefs.customGridLabel)
     }
 
+    /// Resolves a parsed custom-start SLurl through `SlurlGridResolver` before
+    /// updating active grid or start state. Matched built-in and saved custom
+    /// grids switch via `selectGrid(_:)` (which reloads per-grid ToS and clears
+    /// MFA codes). Unrecognized hosts fail closed without overwriting `grid` or
+    /// `start`.
+    private func applyResolvedCustomStartDestination(_ dest: SlurlDestination, persistStart: Bool) {
+        let latestCustomGrids = CustomGridStore.load()
+        customGrids = latestCustomGrids
+        selectedDest = dest
+        let resolution = SlurlGridResolver.resolve(gridHost: dest.gridHost, customGrids: latestCustomGrids)
+        switch resolution {
+        case .unspecified:
+            start = dest.toStartLocationUri()
+            if persistStart {
+                UserDefaults.standard.set(start, forKey: SessionBridge.Prefs.startLocation)
+            }
+        case .builtIn(let key):
+            selectGrid(SessionBridge.grid(forKey: key))
+            start = dest.toStartLocationUri()
+            if persistStart {
+                UserDefaults.standard.set(start, forKey: SessionBridge.Prefs.startLocation)
+            }
+        case .custom(let record):
+            selectGrid(linkpoint_base.Grid(key: record.key, label: record.label, loginUrl: record.loginUrl))
+            start = dest.toStartLocationUri()
+            if persistStart {
+                UserDefaults.standard.set(start, forKey: SessionBridge.Prefs.startLocation)
+            }
+        case .unrecognized:
+            // Fail closed: keep the prior grid and start location intact while
+            // surfacing the inline warning and Add Custom Grid onboarding action.
+            break
+        }
+    }
+
+    private func prefillCustomGridForm(forHost host: String) {
+        if let prefill = SlurlGridResolver.prefillCustomGrid(forHost: host) {
+            customGridName = prefill.label
+            customGridUri = prefill.loginUrl
+        } else {
+            customGridName = host
+            customGridUri = ""
+        }
+        customGridAllowInsecureHTTP = false
+        customGridError = nil
+        addingCustomGrid = true
+    }
+
     private func saveCustomGridFromForm() {
         let trimmedName = customGridName.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedUri = customGridUri.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -282,6 +341,12 @@ struct LoginView: View {
         customGridUri = ""
         customGridAllowInsecureHTTP = false
         addingCustomGrid = false
+
+        // Re-evaluate any pending custom start destination so saving a matching
+        // custom grid immediately clears the warning and applies the target region.
+        if customStartMode, let pendingDest = selectedDest ?? SlurlParser.parse(customStartInput) {
+            applyResolvedCustomStartDestination(pendingDest, persistStart: true)
+        }
     }
 
     private func deleteSelectedCustomGrid() {
@@ -309,6 +374,8 @@ struct LoginView: View {
     /// notice on unknown/ambiguous hosts without overwriting the
     /// active start location.
     private func applyPendingLoginDestination(_ dest: SlurlDestination) {
+        customStartMode = true
+        customStartInput = SlurlGridResolver.editableInput(for: dest)
         applySlurlDestination(dest, fromExternalLink: true)
         lifecycleStore.consumePendingLoginDestination()
     }
@@ -332,8 +399,10 @@ struct LoginView: View {
             selectGrid(linkpoint_base.Grid(key: record.key, label: record.label, loginUrl: record.loginUrl))
             applyResolvedDestination(dest, fromExternalLink: fromExternalLink)
         case .ambiguous(let records):
+            selectedDest = dest
             unresolvedSlurlNotice = .ambiguous(host: trimmedHost, records: records, destination: dest)
         case .unknown(let host):
+            selectedDest = dest
             unresolvedSlurlNotice = .unknown(host: host, destination: dest)
         }
     }
@@ -342,8 +411,9 @@ struct LoginView: View {
         selectedDest = dest
         start = dest.toStartLocationUri()
         if fromExternalLink {
+            UserDefaults.standard.set(start, forKey: SessionBridge.Prefs.startLocation)
             customStartMode = true
-            customStartInput = dest.toCoordinatePath()
+            customStartInput = SlurlGridResolver.editableInput(for: dest)
         }
     }
 
@@ -452,8 +522,13 @@ struct LoginView: View {
             .linkpointScreenSurface()
         }
         .sheet(isPresented: $languageSheetOpen) {
-            LanguageSettingsView()
-                .linkpointScreenSurface()
+            LanguagePickerSheet(
+                selectedTag: renderingSettingsStore.activeLanguagePickerTag,
+                onSelect: { tag in
+                    renderingSettingsStore.applyAppLanguageSelection(tag: tag)
+                }
+            )
+            .linkpointScreenSurface()
         }
         .sheet(isPresented: $appearanceSheetOpen) {
             AppearanceView()
@@ -471,6 +546,9 @@ struct LoginView: View {
         .onAppear {
             lifecycleStore.refreshDiagnosticsState()
             launchModals.setExternalOverlayOpen(isAnySecondarySheetOpen)
+            if let pendingDest = lifecycleStore.pendingLoginDestination {
+                applyPendingLoginDestination(pendingDest)
+            }
         }
         .onChange(of: isAnySecondarySheetOpen) { _, open in
             launchModals.setExternalOverlayOpen(open)
@@ -1096,6 +1174,52 @@ struct LoginView: View {
                     Text(LocalizedStringKey("shell.login.custom_start_hint"))
                         .linkpointFont(13)
                         .foregroundStyle(.secondary)
+                } else if unresolvedSlurlNotice == nil, let mismatch = customStartGridMismatch {
+                    switch mismatch {
+                    case .unrecognizedHost(let host):
+                        let warningText = L10n.Shell.Login.unrecognizedGridHostWarning.formatted(
+                            in: locale,
+                            values: ["host": host]
+                        )
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(warningText)
+                                .linkpointFont(13)
+                                .foregroundStyle(.orange)
+                                .linkpointPoliteStatus(warningText)
+                                .accessibilityIdentifier("login_custom_start_unrecognized_host_warning")
+                            Button(L10n.Login.addCustomGrid.key) {
+                                prefillCustomGridForm(forHost: host)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.large)
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .disabled(working)
+                            .accessibilityIdentifier("login_custom_start_add_grid")
+                        }
+                    case .mismatchedGrid(let host, let expectedGridKey):
+                        let warningText = L10n.Shell.Login.mismatchedGridHostWarning.formatted(
+                            in: locale,
+                            values: ["host": host]
+                        )
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(warningText)
+                                .linkpointFont(13)
+                                .foregroundStyle(.orange)
+                                .linkpointPoliteStatus(warningText)
+                                .accessibilityIdentifier("login_custom_start_mismatched_grid_warning")
+                            Button(L10n.Shell.Login.switchToMatchedGrid.key) {
+                                selectGrid(SessionBridge.grid(forKey: expectedGridKey))
+                                if let dest = selectedDest {
+                                    applyResolvedCustomStartDestination(dest, persistStart: false)
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.large)
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .disabled(working)
+                            .accessibilityIdentifier("login_custom_start_switch_grid")
+                        }
+                    }
                 } else if let dest = selectedDest {
                     Text(L10n.Shell.Login.destinationValue.formatted(in: locale, values: ["destination": dest.toDisplayLabel()]))
                         .linkpointFont(13)
@@ -1189,9 +1313,13 @@ struct LoginView: View {
     private var loginStatusActionsSection: some View {
         if let disconnectNotice = lifecycleStore.sessionDisconnectNotice {
             ActionErrorBanner(
-                message: disconnectNotice,
+                message: disconnectNotice.formattedDetail(),
+                retryLabel: disconnectNotice.reconnectLabel,
+                onRetry: canSubmitLogin ? { attemptLogin() } : nil,
                 onDismiss: { lifecycleStore.dismissSessionDisconnectNotice() },
-                messageAccessibilityIdentifier: "login_disconnect_notice"
+                messageAccessibilityIdentifier: "login_disconnect_notice",
+                retryAccessibilityIdentifier: "login_disconnect_reconnect",
+                dismissAccessibilityIdentifier: "login_disconnect_dismiss"
             )
         }
 
@@ -1208,28 +1336,47 @@ struct LoginView: View {
                 .linkpointAssertiveAlert(failureMessage)
         }
 
-        Button {
-            attemptLogin()
-        } label: {
-            if working {
-                ProgressView()
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    // Mirror cycle 90 (PR #12): the working
-                    // state is an indeterminate progress
-                    // with a polite live region on the trunk
-                    // (LinkpointLoadingState) — the iOS
-                    // translation speaks "Logging in" when
-                    // the spinner appears.
-                    .linkpointLoadingStatus(L10n.Shell.Login.loggingIn.localized(in: locale))
-            } else {
+        if working {
+            HStack(spacing: 12) {
+                Button {} label: {
+                    ProgressView()
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        // Mirror cycle 90 (PR #12): the working
+                        // state is an indeterminate progress
+                        // with a polite live region on the trunk
+                        // (LinkpointLoadingState) — the iOS
+                        // translation speaks "Logging in" when
+                        // the spinner appears.
+                        .linkpointLoadingStatus(L10n.Shell.Login.loggingIn.localized(in: locale))
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(true)
+
+                Button(role: .cancel) {
+                    lifecycleStore.cancelLogin()
+                } label: {
+                    Text(L10n.Common.cancel.key)
+                        .linkpointFont(.body)
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .accessibilityIdentifier("login_cancel_button")
+                .accessibilityLabel(L10n.Common.cancel.localized(in: locale))
+            }
+        } else {
+            Button {
+                attemptLogin()
+            } label: {
                 Text(mfaMessage != nil ? L10n.Shell.Login.verifyAndLogIn.key : L10n.Shell.Login.logIn.key)
                     .linkpointFont(.body)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(!canSubmitLogin)
         }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.large)
-        .disabled(!canSubmitLogin)
 
         if let loginDisabledReason {
             Text(loginDisabledReason)
@@ -1251,22 +1398,39 @@ struct LoginView: View {
             .accessibilityIdentifier("login_linden_disclosure")
     }
 
+    private var loginLanguagePillPlan: AppLanguagePillPolicy.PillPlan {
+        AppLanguagePillPolicy.pillPlan(
+            selectedTag: renderingSettingsStore.activeLanguagePickerTag,
+            systemTag: LanguageResolverValue.systemLanguageCode()
+        )
+    }
+
     @ToolbarContentBuilder
     private var loginToolbarContent: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            Menu {
-                Button {
-                    languageSheetOpen = true
-                } label: {
-                    Label {
-                        Text(L10n.Shell.Language.title.key)
-                    } icon: {
-                        Image(systemName: "globe")
-                    }
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Button {
+                languageSheetOpen = true
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: loginLanguagePillPlan.symbolName)
+                    Text(verbatim: loginLanguagePillPlan.code)
+                        .linkpointFont(.caption)
+                        .fontWeight(.semibold)
                 }
-                .accessibilityHint(Text(LocalizedStringKey("login.open_settings")))
-                .accessibilityIdentifier("language-settings")
+                .padding(.horizontal, 10)
+                .frame(
+                    minWidth: CGFloat(loginLanguagePillPlan.minTouchTargetPt),
+                    minHeight: CGFloat(loginLanguagePillPlan.minTouchTargetPt)
+                )
+                .background(.ultraThinMaterial, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(working)
+            .accessibilityLabel(L10n.Shell.Language.pickerTitle.key)
+            .accessibilityValue(Text(verbatim: loginLanguagePillPlan.accessibilityValue))
+            .accessibilityIdentifier(loginLanguagePillPlan.accessibilityIdentifier)
 
+            Menu {
                 Button {
                     appearanceSheetOpen = true
                 } label: {

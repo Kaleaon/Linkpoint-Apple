@@ -108,6 +108,7 @@ struct ParcelAudioStreamStateMachine: Equatable, Sendable {
     private(set) var loadedStreamURL: URL?
     private(set) var isVoiceActive: Bool = false
     private(set) var isAudioInterrupted: Bool = false
+    private(set) var isPausedByDataSaver: Bool = false
     private(set) var backendStatus: BackendStatus = .idle
 
     var playbackState: ParcelAudioStreamPlaybackState {
@@ -121,6 +122,9 @@ struct ParcelAudioStreamStateMachine: Equatable, Sendable {
             if hasInvalidRawParcelURL {
                 return .error("Unsupported audio stream URL")
             }
+            return .stopped
+        }
+        if isPausedByDataSaver {
             return .stopped
         }
         if isVoiceActive {
@@ -182,8 +186,8 @@ struct ParcelAudioStreamStateMachine: Equatable, Sendable {
             return hadLoaded ? .stopAndRelease : .none
         }
 
-        if isVoiceActive || isAudioInterrupted {
-            // Defer loading the new parcel's stream until voice/interruption ends,
+        if isVoiceActive || isAudioInterrupted || isPausedByDataSaver {
+            // Defer loading the new parcel's stream until voice/interruption/Data Saver ends,
             // releasing any stale previous stream item immediately.
             let hadLoaded = loadedStreamURL != nil
             loadedStreamURL = nil
@@ -227,6 +231,21 @@ struct ParcelAudioStreamStateMachine: Equatable, Sendable {
         return reconcilePlaybackAction()
     }
 
+    /// Applies non-destructive Data Saver gating without mutating `playbackEnabled`.
+    /// Releases any active player immediately when paused so cellular buffering stops,
+    /// and resumes automatically when Data Saver is lifted or overridden.
+    mutating func setPausedByDataSaver(_ paused: Bool) -> Action {
+        guard isPausedByDataSaver != paused else { return .none }
+        isPausedByDataSaver = paused
+        if paused {
+            let hadLoaded = loadedStreamURL != nil
+            loadedStreamURL = nil
+            backendStatus = .idle
+            return hadLoaded ? .stopAndRelease : .none
+        }
+        return reconcilePlaybackAction()
+    }
+
     mutating func noteBackendStatus(_ status: BackendStatus) {
         if case .failed = status {
             loadedStreamURL = nil
@@ -242,12 +261,13 @@ struct ParcelAudioStreamStateMachine: Equatable, Sendable {
         loadedStreamURL = nil
         isVoiceActive = false
         isAudioInterrupted = false
+        isPausedByDataSaver = false
         backendStatus = .idle
         return hadLoaded ? .stopAndRelease : .none
     }
 
     private mutating func reconcilePlaybackAction() -> Action {
-        guard playbackEnabled, !isVoiceActive, !isAudioInterrupted else {
+        guard playbackEnabled, !isVoiceActive, !isAudioInterrupted, !isPausedByDataSaver else {
             return .none
         }
         guard let targetURL = currentParcelURL else {

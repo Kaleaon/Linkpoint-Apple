@@ -345,4 +345,50 @@ final class WorldViewportActionCoordinatorTests: XCTestCase {
         XCTAssertEqual(poser.tool, .poser)
         XCTAssertEqual(poser.action, .presentPoserSheet)
     }
+
+    func testResolveToolsMenuBuildStudioPropagatesPickedFullId() {
+        let objectId = UUID()
+        let pick = WorldPickResult(
+            localId: 77,
+            fullId: objectId,
+            label: "Sculpted Bench",
+            isHudPrim: false,
+            isAvatar: false,
+            face: 2,
+            uv: .zero,
+            st: .zero,
+            worldPosition: .zero,
+            distanceMeters: 2.5
+        )
+        let resolved = WorldViewportActionCoordinator.resolveToolsMenuAction(
+            item: .buildStudio,
+            selectedPick: pick,
+            canOpenEepEditor: true
+        )
+        XCTAssertEqual(resolved.tool, .buildStudio)
+        XCTAssertEqual(
+            resolved.action,
+            .presentBuildStudio(
+                localId: 77,
+                objectId: objectId,
+                label: "Sculpted Bench",
+                initialFaceIndex: 2
+            )
+        )
+
+        let unselected = WorldViewportActionCoordinator.resolveToolsMenuAction(
+            item: .buildStudio,
+            selectedPick: nil,
+            canOpenEepEditor: true
+        )
+        XCTAssertEqual(
+            unselected.action,
+            .presentBuildStudio(
+                localId: 0,
+                objectId: nil,
+                label: "Selected Object",
+                initialFaceIndex: -1
+            )
+        )
+    }
 }

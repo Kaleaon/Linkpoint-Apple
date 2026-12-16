@@ -307,19 +307,9 @@ final class NavigationCoordinator {
 
     func teleportFromInspector(name: String, simName: String, coords: MapSearchTeleportPolicy.DirectoryCoords) {
         inspectorError = nil
-        switch MapSearchTeleportPolicy.inspectorTeleport(name: name, simName: simName, coords: coords) {
-        case .byHandle(let handle, let x, let y, let z, let label):
-            if !simName.trimmingCharacters(in: .whitespaces).isEmpty {
-                teleport(to: .namedRegion(regionName: simName, x: x, y: y, z: z, gridHost: nil))
-            } else {
-                teleport(to: .regionHandle(handle: handle, x: x, y: y, z: z, label: label))
-            }
-        case .bySimName(let sim, let x, let y, let z):
-            teleport(to: .namedRegion(regionName: sim, x: x, y: y, z: z, gridHost: nil))
-        case .unavailable:
-            let message = MapSearchTeleportPolicy.inspectorFailureMessage(name: name, reason: nil)
-            inspectorError = message
-            lastNavigationNotice = message
+        if let failure = teleportStore.teleportFromInspector(name: name, simName: simName, coords: coords) {
+            inspectorError = failure
+            lastNavigationNotice = failure
         }
     }
 
