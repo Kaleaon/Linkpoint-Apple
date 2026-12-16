@@ -1,0 +1,436 @@
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+index 2ca0d30..fe6f4af 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+@@ -95,6 +95,9 @@ private const val TELEPORT_ARRIVAL_TIMEOUT_MS = 12_000L
+ /** How long a properties request waits for its answers (the search verbs' 15 s budget). */
+ private const val PROPERTIES_TIMEOUT_MS = 15_000L
+ 
++/** How long directory group search and inspector detail waits allow before timing out (8 s). */
++private const val DIRECTORY_INSPECTOR_TIMEOUT_MS = 8_000L
++
+ /**
+  * How many object-properties requests may be outstanding at once
+  * (Firestorm's Area Search per-region cap: MAX_OBJECTS_PER_PACKET
+@@ -327,6 +330,28 @@ class ViewerSession(
+     /** Events searches in flight, by the query id the grid answers under: (hits, reply status). */
+     private val eventsWaits = SynchronizedMap<Uuid, CompletableDeferred<Pair<List<app.linkpoint.core.directory.EventHit>, Int>>>()
+ 
++    /** Groups searches in flight, by the query id the grid answers under. */
++    private val groupsWaits = SynchronizedMap<Uuid, CompletableDeferred<List<app.linkpoint.core.directory.GroupHit>>>()
++
++    /** Parcel info inspector waits in flight, keyed by parcel id. */
++    private val parcelInfoWaits = SynchronizedMap<Uuid, CompletableDeferred<app.linkpoint.core.directory.DirectoryParcelInfo>>()
++
++    /** Event info inspector waits in flight, keyed by event id. */
++    private val eventInfoWaits = SynchronizedMap<Long, CompletableDeferred<app.linkpoint.core.directory.DirectoryEventInfo>>()
++
++    /** Group profile inspector waits in flight, keyed by group id. */
++    private val groupProfileWaits = SynchronizedMap<Uuid, CompletableDeferred<GroupProfile>>()
++
++    private fun cancelDirectoryAndInspectorWaiters() {
++        peopleWaits.valuesSnapshot().forEach { it.cancel() }; peopleWaits.clear()
++        placesWaits.valuesSnapshot().forEach { it.cancel() }; placesWaits.clear()
++        eventsWaits.valuesSnapshot().forEach { it.cancel() }; eventsWaits.clear()
++        groupsWaits.valuesSnapshot().forEach { it.cancel() }; groupsWaits.clear()
++        parcelInfoWaits.valuesSnapshot().forEach { it.cancel() }; parcelInfoWaits.clear()
++        eventInfoWaits.valuesSnapshot().forEach { it.cancel() }; eventInfoWaits.clear()
++        groupProfileWaits.valuesSnapshot().forEach { it.cancel() }; groupProfileWaits.clear()
++    }
++
+     /**
+      * Per-conversation unread counts and typing state (U-18), keyed by
+      * the IM session id the chat entries carry; see
+@@ -830,6 +855,7 @@ class ViewerSession(
+         _groups.value = emptyList(); groupStore.clear(); muteStore.clear(); nameStore.clear(); directoryStore.clear(); conversationStore.clear(); chatHistoryStore.clear(); chatHistoryRefreshJobs.values.forEach { it.cancel() }; chatHistoryRefreshJobs.clear(); transactionHistory.clear(); profileStore.clear(); propertiesStore.clear(); derenderStore.clear(); _activeConversation.value = null; requestedNames.clear(); requestedProperties.clear(); xfer.clear(); _parcel.value = null; _offers.value = emptyList()
+         capsSettled = CompletableDeferred(); offlineMessagesRequested = false; chatHistoryRequested = false; orphanRecoveryDone = false
+         objectPayPrices.clear(); payPriceWaits.valuesSnapshot().forEach { it.cancel() }; payPriceWaits.clear()
++        cancelDirectoryAndInspectorWaiters()
+         recordingConsentFlag = true; lastMotionTickMs = 0L
+         inFlightOnDemandTextures.valuesSnapshot().forEach { it.cancel() }; inFlightOnDemandTextures.clear()
+         _taskInventories.value = emptyMap(); _objectProperties.value = emptyMap()
+@@ -1757,6 +1783,15 @@ class ViewerSession(
+             is Incoming.EventsSearchResults -> {
+                 eventsWaits.remove(m.queryId)?.complete(m.hits to m.status)
+             }
++            is Incoming.GroupsSearchResults -> {
++                groupsWaits.remove(m.queryId)?.complete(m.hits)
++            }
++            is Incoming.ParcelInfoReply -> {
++                parcelInfoWaits.remove(m.info.parcelId)?.complete(m.info)
++            }
++            is Incoming.EventInfoReply -> {
++                eventInfoWaits.remove(m.info.eventId)?.complete(m.info)
++            }
+             is Incoming.ObjectPropertiesFamily -> {
+                 // The reply lands in the store whether or not a
+                 // request is still outstanding for it — a late answer
+@@ -1934,7 +1969,10 @@ class ViewerSession(
+                 )
+             }
+             is Incoming.GroupNoticesList -> groupStore.applyNoticesList(m.groupId, m.entries)
+-            is Incoming.GroupProfileReply -> groupStore.applyProfile(m.profile)
++            is Incoming.GroupProfileReply -> {
++                groupStore.applyProfile(m.profile)
++                groupProfileWaits.remove(m.profile.id)?.complete(m.profile)
++            }
+             is Incoming.GroupCreated -> system(
+                 if (m.success) (m.message.ifBlank { "Group created" })
+                 else "Group creation failed: ${m.message.ifBlank { "the grid refused" }}",
+@@ -2481,6 +2519,72 @@ class ViewerSession(
+         return page
+     }
+ 
++    /**
++     * Search the groups directory (DirFindQuery with the Groups flag):
++     * one page of group hits, or null when the grid does not answer in time.
++     */
++    suspend fun searchGroups(
++        text: String,
++        queryStart: Int = 0,
++        flags: Int = app.linkpoint.core.names.DirFindFlags.GROUPS or app.linkpoint.core.names.DirFindFlags.INCLUDE_ALL_MATURITIES,
++        timeoutMs: Long = DIRECTORY_INSPECTOR_TIMEOUT_MS,
++    ): app.linkpoint.core.directory.DirectoryPage<app.linkpoint.core.directory.GroupHit>? {
++        requireConnected()
++        val queryId = Uuid.random()
++        val wait = CompletableDeferred<List<app.linkpoint.core.directory.GroupHit>>()
++        groupsWaits[queryId]?.cancel()
++        groupsWaits[queryId] = wait
++        circuit!!.send(Messages.dirFindQuery(agentId, sessionId, queryId, text.trim(), flags, queryStart))
++        val hits = try {
++            withTimeoutOrNull(timeoutMs) { wait.await() }
++        } finally {
++            if (groupsWaits[queryId] === wait) groupsWaits.remove(queryId)
++        } ?: return null
++        val page = app.linkpoint.core.directory.DirectoryPage(queryId, queryStart, hits, 0)
++        directoryStore.recordGroups(page)
++        return page
++    }
++
++    /**
++     * Sends ParcelInfoRequest (Low 54) and awaits ParcelInfoReply (Low 55)
++     * up to [timeoutMs], returning null on timeout.
++     */
++    suspend fun requestParcelInfo(
++        parcelId: Uuid,
++        timeoutMs: Long = DIRECTORY_INSPECTOR_TIMEOUT_MS,
++    ): app.linkpoint.core.directory.DirectoryParcelInfo? {
++        requireConnected()
++        val wait = CompletableDeferred<app.linkpoint.core.directory.DirectoryParcelInfo>()
++        parcelInfoWaits[parcelId]?.cancel()
++        parcelInfoWaits[parcelId] = wait
++        circuit!!.send(Messages.parcelInfoRequest(agentId, sessionId, parcelId))
++        return try {
++            withTimeoutOrNull(timeoutMs) { wait.await() }
++        } finally {
++            if (parcelInfoWaits[parcelId] === wait) parcelInfoWaits.remove(parcelId)
++        }
++    }
++
++    /**
++     * Sends EventInfoRequest (Low 179) and awaits EventInfoReply (Low 180)
++     * up to [timeoutMs], returning null on timeout.
++     */
++    suspend fun requestEventInfo(
++        eventId: Long,
++        timeoutMs: Long = DIRECTORY_INSPECTOR_TIMEOUT_MS,
++    ): app.linkpoint.core.directory.DirectoryEventInfo? {
++        requireConnected()
++        val wait = CompletableDeferred<app.linkpoint.core.directory.DirectoryEventInfo>()
++        eventInfoWaits[eventId]?.cancel()
++        eventInfoWaits[eventId] = wait
++        circuit!!.send(Messages.eventInfoRequest(agentId, sessionId, eventId))
++        return try {
++            withTimeoutOrNull(timeoutMs) { wait.await() }
++        } finally {
++            if (eventInfoWaits[eventId] === wait) eventInfoWaits.remove(eventId)
++        }
++    }
++
+     // ---- object properties + area search (U-51) -----------------------------------------------------
+ 
+     /**
+@@ -4828,6 +4932,26 @@ class ViewerSession(
+         circuit!!.send(Messages.groupProfileRequest(agentId, sessionId, groupId))
+     }
+ 
++    /**
++     * Sends GroupProfileRequest (Low 351) and awaits GroupProfileReply (Low 352)
++     * up to [timeoutMs], returning null on timeout.
++     */
++    suspend fun requestGroupProfile(
++        groupId: Uuid,
++        timeoutMs: Long = DIRECTORY_INSPECTOR_TIMEOUT_MS,
++    ): GroupProfile? {
++        requireConnected()
++        val wait = CompletableDeferred<GroupProfile>()
++        groupProfileWaits[groupId]?.cancel()
++        groupProfileWaits[groupId] = wait
++        circuit!!.send(Messages.groupProfileRequest(agentId, sessionId, groupId))
++        return try {
++            withTimeoutOrNull(timeoutMs) { wait.await() }
++        } finally {
++            if (groupProfileWaits[groupId] === wait) groupProfileWaits.remove(groupId)
++        }
++    }
++
+     /** Ask for a group's roles; the answer fills `groupStore.roles`. */
+     fun requestGroupRoles(groupId: Uuid) {
+         requireConnected()
+@@ -6429,6 +6553,7 @@ class ViewerSession(
+         ownAppearance.onDisconnected()
+         _wornWearables.value = emptyMap(); wearableSerial = 1L; wearablesSyncedFromServer = false
+         objectPayPrices.clear(); payPriceWaits.valuesSnapshot().forEach { it.cancel() }; payPriceWaits.clear()
++        cancelDirectoryAndInspectorWaiters()
+         recordingConsentFlag = true; lastMotionTickMs = 0L
+         inFlightOnDemandTextures.valuesSnapshot().forEach { it.cancel() }; inFlightOnDemandTextures.clear()
+         _ownAvatarSitStatus.value = OwnAvatarSitStatus(); lastSignaledOwnAnimations = emptySet()
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/directory/Directory.kt b/src/commonMain/kotlin/app/linkpoint/core/directory/Directory.kt
+index 484bb7e..36ef36f 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/directory/Directory.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/directory/Directory.kt
+@@ -38,6 +38,61 @@ data class EventHit(
+     val flags: Int,
+ )
+ 
++/**
++ * One hit of a groups directory search (DirGroupsReply's QueryReplies
++ * block, field for field).
++ */
++data class GroupHit(
++    val groupId: Uuid,
++    val name: String,
++    val members: Int,
++    val searchOrder: Float,
++)
++
++/**
++ * Detailed parcel metadata from ParcelInfoReply (Low 55) used for
++ * on-demand search inspector hydration and teleport resolution.
++ */
++data class DirectoryParcelInfo(
++    val parcelId: Uuid,
++    val ownerId: Uuid,
++    val name: String,
++    val description: String,
++    val actualArea: Int,
++    val billableArea: Int,
++    val flags: Int,
++    val globalX: Float,
++    val globalY: Float,
++    val globalZ: Float,
++    val simName: String,
++    val snapshotId: Uuid,
++    val dwell: Float,
++    val salePrice: Int = 0,
++    val auctionId: Int = 0,
++)
++
++/**
++ * Detailed event metadata from EventInfoReply (Low 180) used for
++ * on-demand search inspector hydration and teleport resolution.
++ */
++data class DirectoryEventInfo(
++    val eventId: Long,
++    val creator: String,
++    val name: String,
++    val category: String,
++    val description: String,
++    val date: String,
++    val dateUtc: Long,
++    val durationMinutes: Int,
++    val cover: Int,
++    val amount: Int,
++    val simName: String,
++    val globalX: Double,
++    val globalY: Double,
++    val globalZ: Double,
++    val eventFlags: Long,
++)
++
+ /** An event's maturity rating (DirEventsReply's EventFlags): the official viewer's EVENT_FLAG_* / LibreMetaverse's EventFlags. */
+ object DirEventFlags {
+     const val PG = 0
+@@ -169,6 +224,9 @@ class DirectoryStore {
+     private val _eventsPage = MutableStateFlow<DirectoryPage<EventHit>?>(null)
+     val eventsPage: StateFlow<DirectoryPage<EventHit>?> = _eventsPage
+ 
++    private val _groupsPage = MutableStateFlow<DirectoryPage<GroupHit>?>(null)
++    val groupsPage: StateFlow<DirectoryPage<GroupHit>?> = _groupsPage
++
+     fun recordPeople(page: DirectoryPage<PeopleHit>) {
+         _peoplePage.value = page
+     }
+@@ -181,10 +239,15 @@ class DirectoryStore {
+         _eventsPage.value = page
+     }
+ 
++    fun recordGroups(page: DirectoryPage<GroupHit>) {
++        _groupsPage.value = page
++    }
++
+     fun clear() {
+         _peoplePage.value = null
+         _placesPage.value = null
+         _eventsPage.value = null
++        _groupsPage.value = null
+     }
+ 
+     companion object {
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+index c4a29c2..134f2e9 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+@@ -5,7 +5,10 @@ import app.linkpoint.core.model.GroupInfo
+ import app.linkpoint.core.model.InventoryFolder
+ import app.linkpoint.core.model.InventoryItem
+ import app.linkpoint.core.money.MoneyTransaction
++import app.linkpoint.core.directory.DirectoryEventInfo
++import app.linkpoint.core.directory.DirectoryParcelInfo
+ import app.linkpoint.core.directory.EventHit
++import app.linkpoint.core.directory.GroupHit
+ import app.linkpoint.core.directory.PlaceHit
+ import app.linkpoint.core.names.PeopleHit
+ import app.linkpoint.core.model.GroupMember
+@@ -344,6 +347,15 @@ sealed class Incoming {
+      */
+     data class EventsSearchResults(val queryId: Uuid, val hits: List<EventHit>, val status: Int) : Incoming()
+ 
++    /** One packet of a groups directory search (DirGroupsReply, Low 38, zerocoded). */
++    data class GroupsSearchResults(val queryId: Uuid, val hits: List<GroupHit>) : Incoming()
++
++    /** Detailed parcel metadata (ParcelInfoReply, Low 55). */
++    data class ParcelInfoReply(val info: DirectoryParcelInfo) : Incoming()
++
++    /** Detailed event metadata (EventInfoReply, Low 180). */
++    data class EventInfoReply(val info: DirectoryEventInfo) : Incoming()
++
+     /**
+      * One object's extended properties (ObjectPropertiesFamily,
+      * Medium 10, zerocoded): the reply to a
+@@ -1074,6 +1086,14 @@ object Messages {
+         true,
+     )
+ 
++    /** Request detailed parcel metadata (ParcelInfoRequest, Low 54). */
++    fun parcelInfoRequest(agentId: Uuid, sessionId: Uuid, parcelId: Uuid) =
++        Outgoing(Msg.ParcelInfoRequest, agentData(agentId, sessionId).uuid(parcelId).toByteArray(), true)
++
++    /** Request detailed event metadata (EventInfoRequest, Low 179). */
++    fun eventInfoRequest(agentId: Uuid, sessionId: Uuid, eventId: Long) =
++        Outgoing(Msg.EventInfoRequest, agentData(agentId, sessionId).u32(eventId and 0xFFFFFFFFL).toByteArray(), true)
++
+     fun moneyBalanceRequest(agentId: Uuid, sessionId: Uuid) =
+         Outgoing(Msg.MoneyBalanceRequest, agentData(agentId, sessionId).uuid(NULL_UUID).toByteArray(), true)
+ 
+@@ -1845,6 +1865,87 @@ object Messages {
+                 val status = if (r.remaining >= 1 && r.u8() > 0) r.s32() else 0
+                 Incoming.EventsSearchResults(queryId, hits, status)
+             }
++            Msg.DirGroupsReply -> {
++                r.uuid() // AgentData: our agent id
++                val queryId = r.uuid()
++                val n = r.u8()
++                val hits = List(n) { GroupHit(r.uuid(), r.str1(), r.s32(), r.f32()) }
++                Incoming.GroupsSearchResults(queryId, hits)
++            }
++            Msg.ParcelInfoReply -> {
++                r.uuid() // AgentData: our agent id
++                val parcelId = r.uuid()
++                val ownerId = r.uuid()
++                val name = r.str1()
++                val desc = r.str1()
++                val actualArea = r.s32()
++                val billableArea = r.s32()
++                val flags = r.u8()
++                val globalX = r.f32()
++                val globalY = r.f32()
++                val globalZ = r.f32()
++                val simName = r.str1()
++                val snapshotId = r.uuid()
++                val dwell = r.f32()
++                val salePrice = if (r.remaining >= 4) r.s32() else 0
++                val auctionId = if (r.remaining >= 4) r.s32() else 0
++                Incoming.ParcelInfoReply(
++                    DirectoryParcelInfo(
++                        parcelId = parcelId,
++                        ownerId = ownerId,
++                        name = name,
++                        description = desc,
++                        actualArea = actualArea,
++                        billableArea = billableArea,
++                        flags = flags,
++                        globalX = globalX,
++                        globalY = globalY,
++                        globalZ = globalZ,
++                        simName = simName,
++                        snapshotId = snapshotId,
++                        dwell = dwell,
++                        salePrice = salePrice,
++                        auctionId = auctionId,
++                    ),
++                )
++            }
++            Msg.EventInfoReply -> {
++                r.uuid() // AgentData: our agent id
++                val eventId = r.u32()
++                val creator = r.str1()
++                val name = r.str1()
++                val category = r.str1()
++                val desc = r.str2()
++                val date = r.str1()
++                val dateUtc = r.u32()
++                val duration = r.u32().toInt()
++                val cover = r.u32().toInt()
++                val amount = r.u32().toInt()
++                val simName = r.str1()
++                val globalX = r.f64()
++                val globalY = r.f64()
++                val globalZ = r.f64()
++                val eventFlags = r.u32()
++                Incoming.EventInfoReply(
++                    DirectoryEventInfo(
++                        eventId = eventId,
++                        creator = creator,
++                        name = name,
++                        category = category,
++                        description = desc,
++                        date = date,
++                        dateUtc = dateUtc,
++                        durationMinutes = duration,
++                        cover = cover,
++                        amount = amount,
++                        simName = simName,
++                        globalX = globalX,
++                        globalY = globalY,
++                        globalZ = globalZ,
++                        eventFlags = eventFlags,
++                    ),
++                )
++            }
+             Msg.ObjectPropertiesFamily -> {
+                 // ObjectData is Single: no count byte. Field order
+                 // is the template's — RequestFlags, ObjectID,
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+index 7c2157a..ffea125 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+@@ -67,6 +67,9 @@ object Msg {
+     val DirPlacesReply = low(35)
+     val DirPeopleReply = low(36)
+     val DirEventsReply = low(37)
++    val DirGroupsReply = low(38)
++    val ParcelInfoRequest = low(54)
++    val ParcelInfoReply = low(55)
+     val GroupNoticesListRequest = low(58)
+     val GroupNoticesListReply = low(59)
+     val GroupNoticeRequest = low(60)
+@@ -120,6 +123,8 @@ object Msg {
+     val AvatarNotesReply = low(176)
+     val AvatarNotesUpdate = low(177)
+     val AvatarPicksReply = low(178)
++    val EventInfoRequest = low(179)
++    val EventInfoReply = low(180)
+     val PickInfoReply = low(184)
+     val AvatarClassifiedReply = low(42)
+     val ClassifiedInfoRequest = low(43)

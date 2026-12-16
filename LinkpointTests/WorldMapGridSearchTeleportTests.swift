@@ -590,6 +590,374 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
         XCTAssertEqual(dispatchedHandle, coords.regionHandle)
     }
 
+    // MARK: - DirectoryWireCodec ParcelInfo (55) & EventInfo (180) Round-Trips
+
+    func testDirectoryWireCodecParcelInfoAndEventInfoRoundTrips() {
+        let agentId = UUID()
+        let parcelId = UUID()
+        let ownerId = UUID()
+        let snapshotId = UUID()
+
+        func appendUUID(_ uuid: UUID, to data: inout Data) {
+            withUnsafeBytes(of: uuid.uuid) { data.append(contentsOf: $0) }
+        }
+        func appendVarStr1(_ text: String, to data: inout Data) {
+            var bytes = Array(text.utf8)
+            bytes.append(0)
+            data.append(UInt8(bytes.count))
+            data.append(contentsOf: bytes)
+        }
+        func appendVarStr2(_ text: String, to data: inout Data) {
+            var bytes = Array(text.utf8)
+            bytes.append(0)
+            var len = UInt16(bytes.count).littleEndian
+            withUnsafeBytes(of: &len) { data.append(contentsOf: $0) }
+            data.append(contentsOf: bytes)
+        }
+        func appendInt32LE(_ value: Int32, to data: inout Data) {
+            var le = value.littleEndian
+            withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
+        }
+        func appendUInt32LE(_ value: UInt32, to data: inout Data) {
+            var le = value.littleEndian
+            withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
+        }
+        func appendFloat32LE(_ value: Float, to data: inout Data) {
+            var bits = value.bitPattern.littleEndian
+            withUnsafeBytes(of: &bits) { data.append(contentsOf: $0) }
+        }
+        func appendFloat64LE(_ value: Double, to data: inout Data) {
+            var bits = value.bitPattern.littleEndian
+            withUnsafeBytes(of: &bits) { data.append(contentsOf: $0) }
+        }
+
+        // ParcelInfoReply (Low 55)
+        var parcelBody = Data()
+        appendUUID(agentId, to: &parcelBody)
+        appendUUID(parcelId, to: &parcelBody)
+        appendUUID(ownerId, to: &parcelBody)
+        appendVarStr1("Skyline Hub", to: &parcelBody)
+        appendVarStr1("Welcome plaza", to: &parcelBody)
+        appendInt32LE(4096, to: &parcelBody) // actualArea
+        appendInt32LE(4096, to: &parcelBody) // billableArea
+        parcelBody.append(0x01) // flags (Moderate)
+        appendFloat32LE(256_128.0, to: &parcelBody)
+        appendFloat32LE(256_064.0, to: &parcelBody)
+        appendFloat32LE(28.0, to: &parcelBody)
+        appendVarStr1("SkylineSim", to: &parcelBody)
+        appendUUID(snapshotId, to: &parcelBody)
+        appendFloat32LE(512.5, to: &parcelBody)
+
+        let decodedPlace = DirectoryWireCodec.decodeParcelInfoReply(parcelBody)
+        XCTAssertEqual(decodedPlace?.id, parcelId.uuidString)
+        XCTAssertEqual(decodedPlace?.name, "Skyline Hub")
+        XCTAssertEqual(decodedPlace?.description, "Welcome plaza")
+        XCTAssertEqual(decodedPlace?.simName, "SkylineSim")
+        XCTAssertEqual(decodedPlace?.globalX, 256_128.0)
+        XCTAssertEqual(decodedPlace?.globalY, 256_064.0)
+        XCTAssertEqual(decodedPlace?.globalZ, 28.0)
+        XCTAssertEqual(decodedPlace?.area, 4096)
+        XCTAssertEqual(decodedPlace?.dwell, 512.5)
+        XCTAssertEqual(decodedPlace?.needsDetailHydration, false)
+        XCTAssertNotEqual(decodedPlace?.inspectorTeleport, .unavailable)
+        XCTAssertNil(DirectoryWireCodec.decodeParcelInfoReply(Data([1, 2, 3])))
+
+        // EventInfoReply (Low 180)
+        var eventBody = Data()
+        appendUUID(agentId, to: &eventBody)
+        appendUInt32LE(9001, to: &eventBody) // eventId
+        appendVarStr1("Host Resident", to: &eventBody) // creator
+        appendVarStr1("Live Jazz Night", to: &eventBody) // name
+        appendVarStr1("Live Music", to: &eventBody) // category
+        appendVarStr2("Smooth acoustic set by the pier.", to: &eventBody) // desc
+        appendVarStr1("08/15 19:00", to: &eventBody) // date
+        appendUInt32LE(1_755_284_400, to: &eventBody) // dateUtc
+        appendUInt32LE(90, to: &eventBody) // duration
+        appendUInt32LE(1, to: &eventBody) // cover flag
+        appendUInt32LE(50, to: &eventBody) // amount
+        appendVarStr1("JazzHarbor", to: &eventBody) // simName
+        appendFloat64LE(256_200.0, to: &eventBody)
+        appendFloat64LE(256_150.0, to: &eventBody)
+        appendFloat64LE(24.0, to: &eventBody)
+        appendUInt32LE(0x01, to: &eventBody) // flags
+
+        let decodedEvent = DirectoryWireCodec.decodeEventInfoReply(eventBody)
+        XCTAssertEqual(decodedEvent?.id, 9001)
+        XCTAssertEqual(decodedEvent?.name, "Live Jazz Night")
+        XCTAssertEqual(decodedEvent?.category, "Live Music")
+        XCTAssertEqual(decodedEvent?.dateText, "08/15 19:00")
+        XCTAssertEqual(decodedEvent?.durationMinutes, 90)
+        XCTAssertEqual(decodedEvent?.coverAmount, 50)
+        XCTAssertEqual(decodedEvent?.description, "Smooth acoustic set by the pier.")
+        XCTAssertEqual(decodedEvent?.simName, "JazzHarbor")
+        XCTAssertEqual(decodedEvent?.globalX, 256_200.0)
+        XCTAssertEqual(decodedEvent?.globalY, 256_150.0)
+        XCTAssertEqual(decodedEvent?.globalZ, 24.0)
+        XCTAssertEqual(decodedEvent?.needsDetailHydration, false)
+        XCTAssertNotEqual(decodedEvent?.inspectorTeleport, .unavailable)
+        XCTAssertNil(DirectoryWireCodec.decodeEventInfoReply(Data([1, 2, 3])))
+    }
+
+    // MARK: - Gateway Detail Hydration, Caching, Timeout & Groups Fallback
+
+    func testDirectorySearchGatewayDetailHydrationAndGroupsUnsupportedFallback() {
+        let pending = PendingBaseDirectorySearchGateway()
+        let parcelId = UUID()
+        let groupId = UUID()
+
+        var placeOutcome: DirectoryGatewayOutcome<GridSearchPlaceResult>?
+        pending.fetchPlaceDetail(parcelId: parcelId, hasSession: true) { placeOutcome = $0 }
+        if case .unsupported = placeOutcome {} else {
+            XCTFail("Expected .unsupported for PendingBaseDirectorySearchGateway.fetchPlaceDetail")
+        }
+
+        var eventOutcome: DirectoryGatewayOutcome<GridSearchEventResult>?
+        pending.fetchEventDetail(eventId: 77, hasSession: false) { eventOutcome = $0 }
+        if case .failed = eventOutcome {} else {
+            XCTFail("Expected .failed when disconnected")
+        }
+
+        var groupOutcome: DirectoryGatewayOutcome<GridSearchGroupResult>?
+        pending.fetchGroupProfile(groupId: groupId, hasSession: true) { groupOutcome = $0 }
+        if case .unsupported = groupOutcome {} else {
+            XCTFail("Expected .unsupported for PendingBaseDirectorySearchGateway.fetchGroupProfile")
+        }
+
+        let resolvedPlace = GridSearchPlaceResult(
+            id: parcelId.uuidString,
+            name: "Art Pier",
+            simName: "PierRegion",
+            globalX: 256_100,
+            globalY: 256_120,
+            globalZ: 22
+        )
+        let resolvedGroup = GridSearchGroupResult(
+            id: groupId,
+            name: "Creators Guild",
+            charter: "Share builds.",
+            memberCount: 42,
+            roleCount: 4,
+            openEnrollment: true,
+            membershipFee: 25,
+            isMember: false
+        )
+        let liveGateway = LiveDirectorySearchGateway(
+            hasSessionProvider: { true },
+            searchHandler: { tab, _, completion in
+                if tab == .groups {
+                    completion(.unsupported)
+                } else {
+                    completion(.live(.empty))
+                }
+            },
+            joinGroupHandler: { _, completion in completion(.live(true)) },
+            activateGroupTagHandler: { _, completion in completion(.live(true)) },
+            placeDetailHandler: { _, completion in completion(.live(resolvedPlace)) },
+            groupProfileHandler: { _, completion in completion(.live(resolvedGroup)) }
+        )
+
+        var groupsSearch: DirectoryGatewayOutcome<GridSearchResultsPage>?
+        liveGateway.searchDirectory(tab: .groups, query: "Guild", hasSession: true) { groupsSearch = $0 }
+        if case .unsupported = groupsSearch {} else {
+            XCTFail("Expected .unsupported for groups when grid lacks DirGroupsQuery")
+        }
+
+        var livePlace: DirectoryGatewayOutcome<GridSearchPlaceResult>?
+        liveGateway.fetchPlaceDetail(parcelId: parcelId, hasSession: true) { livePlace = $0 }
+        if case .live(let place) = livePlace {
+            XCTAssertEqual(place.simName, "PierRegion")
+            XCTAssertEqual(place.globalX, 256_100)
+        } else {
+            XCTFail("Expected .live place detail")
+        }
+
+        var liveEvent: DirectoryGatewayOutcome<GridSearchEventResult>?
+        liveGateway.fetchEventDetail(eventId: 77, hasSession: true) { liveEvent = $0 }
+        if case .unsupported = liveEvent {} else {
+            XCTFail("Expected .unsupported when eventDetailHandler is omitted")
+        }
+
+        var liveGroup: DirectoryGatewayOutcome<GridSearchGroupResult>?
+        liveGateway.fetchGroupProfile(groupId: groupId, hasSession: true) { liveGroup = $0 }
+        if case .live(let group) = liveGroup {
+            XCTAssertEqual(group.membershipFee, 25)
+            XCTAssertEqual(group.charter, "Share builds.")
+            XCTAssertEqual(group.roleCount, 4)
+        } else {
+            XCTFail("Expected .live group profile")
+        }
+    }
+
+    @MainActor
+    func testTeleportStoreInspectorHydrationCacheHitsCoalescingAndLogoutClear() async {
+        let store = TeleportStore()
+        store.bindSession(gridKey: "agni", name: "Resident")
+
+        let parcelId = UUID()
+        let rawPlace = GridSearchPlaceResult(id: parcelId.uuidString, name: "Harbor", simName: "")
+        XCTAssertTrue(rawPlace.needsDetailHydration)
+        XCTAssertEqual(rawPlace.inspectorTeleport, .unavailable)
+
+        var placeFetchCount = 0
+        store.placeDetailHandler = { id, completion in
+            placeFetchCount += 1
+            XCTAssertEqual(id, parcelId)
+            completion(.success(GridSearchPlaceResult(
+                id: parcelId.uuidString,
+                name: "Harbor",
+                description: "Dockside landing",
+                simName: "HarborSim",
+                globalX: 256_128,
+                globalY: 256_128,
+                globalZ: 25,
+                flags: 0x01
+            )))
+        }
+
+        var firstPlace: GridSearchPlaceResult?
+        store.hydratePlaceDetail(rawPlace) { result in
+            if case .success(let value) = result { firstPlace = value }
+        }
+        await Task.yield()
+        XCTAssertEqual(placeFetchCount, 1)
+        XCTAssertEqual(firstPlace?.simName, "HarborSim")
+        XCTAssertEqual(firstPlace?.needsDetailHydration, false)
+        XCTAssertNotEqual(firstPlace?.inspectorTeleport, .unavailable)
+
+        // Second open reuses session cache with zero additional UDP requests
+        var secondPlace: GridSearchPlaceResult?
+        store.hydratePlaceDetail(rawPlace) { result in
+            if case .success(let value) = result { secondPlace = value }
+        }
+        XCTAssertEqual(placeFetchCount, 1)
+        XCTAssertEqual(secondPlace?.simName, "HarborSim")
+
+        // Concurrent event hydration coalesces into a single request
+        let rawEvent = GridSearchEventResult(id: 4242, name: "Concert", simName: "")
+        XCTAssertTrue(rawEvent.needsDetailHydration)
+        var eventFetchCount = 0
+        var capturedEventCompletion: ((Result<GridSearchEventResult, Error>) -> Void)?
+        store.eventDetailHandler = { id, completion in
+            eventFetchCount += 1
+            XCTAssertEqual(id, 4242)
+            capturedEventCompletion = completion
+        }
+
+        var eventResults: [GridSearchEventResult] = []
+        store.hydrateEventDetail(rawEvent) { if case .success(let value) = $0 { eventResults.append(value) } }
+        store.hydrateEventDetail(rawEvent) { if case .success(let value) = $0 { eventResults.append(value) } }
+        XCTAssertEqual(eventFetchCount, 1)
+        capturedEventCompletion?(.success(GridSearchEventResult(
+            id: 4242,
+            name: "Concert",
+            simName: "MusicIsle",
+            globalX: 256_090,
+            globalY: 256_110,
+            globalZ: 26
+        )))
+        await Task.yield()
+        XCTAssertEqual(eventResults.count, 2)
+        XCTAssertEqual(eventResults.first?.simName, "MusicIsle")
+
+        // Group profile hydration populates enrollment fee, charter, roles, and caches
+        let groupId = UUID()
+        let rawGroup = GridSearchGroupResult(id: groupId, name: "Explorers", memberCount: 15, isMember: false)
+        var groupFetchCount = 0
+        store.groupProfileHandler = { id, completion in
+            groupFetchCount += 1
+            XCTAssertEqual(id, groupId)
+            completion(.success(GridSearchGroupResult(
+                id: groupId,
+                name: "Explorers",
+                charter: "Chart every grid.",
+                memberCount: 18,
+                roleCount: 3,
+                openEnrollment: true,
+                membershipFee: 100,
+                isMember: false
+            )))
+        }
+
+        var hydratedGroup: GridSearchGroupResult?
+        store.hydrateGroupProfile(rawGroup) { if case .success(let value) = $0 { hydratedGroup = value } }
+        await Task.yield()
+        XCTAssertEqual(groupFetchCount, 1)
+        XCTAssertEqual(hydratedGroup?.membershipFee, 100)
+        XCTAssertEqual(hydratedGroup?.roleCount, 3)
+        XCTAssertEqual(hydratedGroup?.charter, "Chart every grid.")
+        XCTAssertNotNil(store.cachedGroupProfile(groupId: groupId))
+
+        // Logout clears session-scoped inspector caches
+        store.resetForLogout()
+        XCTAssertNil(store.cachedPlaceDetail(parcelId: parcelId))
+        XCTAssertNil(store.cachedEventDetail(eventId: 4242))
+        XCTAssertNil(store.cachedGroupProfile(groupId: groupId))
+    }
+
+    @MainActor
+    func testTeleportStoreInspectorHydrationTimeoutDoesNotFabricateFields() async {
+        XCTAssertEqual(MapSearchTeleportPolicy.inspectorTimeoutSeconds, 8)
+        let store = TeleportStore()
+        store.bindSession(gridKey: "agni", name: "Resident")
+        store.inspectorDetailTimeoutSeconds = 0.05
+
+        let parcelId = UUID()
+        let rawPlace = GridSearchPlaceResult(id: parcelId.uuidString, name: "Silent Parcel", simName: "")
+        store.placeDetailHandler = { _, _ in
+            // Simulate unresponsive grid (never invokes completion)
+        }
+
+        var timeoutError: String?
+        store.hydratePlaceDetail(rawPlace) { result in
+            if case .failure(let error) = result {
+                timeoutError = error.localizedDescription
+            }
+        }
+
+        try? await Task.sleep(for: .milliseconds(120))
+        XCTAssertNotNil(timeoutError)
+        XCTAssertTrue(timeoutError?.contains("8 seconds") == true)
+        XCTAssertNil(store.cachedPlaceDetail(parcelId: parcelId))
+    }
+
+    @MainActor
+    func testGroupsUnsupportedFallbackUsesLocalMembershipsAndWiringAudit() throws {
+        let store = TeleportStore()
+        store.bindSession(gridKey: "opensim", name: "Resident")
+        let joinedId = UUID()
+        store.groupMembershipsProvider = {
+            [GroupMembership(id: joinedId, name: "Local Builders", acceptNotices: true)]
+        }
+
+        let fallback = store.localSessionSearchResults(
+            query: "Builders",
+            statusNote: "Showing your joined groups — live group directory search is unavailable on this grid."
+        )
+        XCTAssertEqual(fallback.groups.count, 1)
+        XCTAssertEqual(fallback.groups.first?.id, joinedId)
+        XCTAssertEqual(fallback.groups.first?.isMember, true)
+        XCTAssertTrue(fallback.statusNote?.contains("joined groups") == true)
+
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let sessionBridge = try String(
+            contentsOf: repoRoot.appendingPathComponent("Linkpoint/SessionBridge.swift"),
+            encoding: .utf8
+        )
+        XCTAssertFalse(sessionBridge.contains("func performLiveDirectorySearch("))
+        XCTAssertTrue(sessionBridge.contains("teleportStore.placeDetailHandler"))
+        XCTAssertTrue(sessionBridge.contains("teleportStore.eventDetailHandler"))
+        XCTAssertTrue(sessionBridge.contains("teleportStore.groupProfileHandler"))
+
+        let buildScript = try String(
+            contentsOf: repoRoot.appendingPathComponent("scripts/build-linkpoint-base-xcframework.sh"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(buildScript.contains("linkpoint-base-directory-discovery.patch"))
+        XCTAssertTrue(buildScript.contains("suspend fun searchGroups("))
+    }
+
     @MainActor
     func testTeleportStoreLazyInspectorResolutionAndSessionCache() async {
         let store = TeleportStore()

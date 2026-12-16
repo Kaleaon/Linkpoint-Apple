@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
@@ -382,5 +383,98 @@ final class SavedAccountProfilesTests: XCTestCase {
         XCTAssertEqual(store.lastCustomGridLabel, "Example OpenSim")
         XCTAssertEqual(defaults.string(forKey: SessionLifecycleStore.Prefs.customGridUrl), "https://grid.example.org:8002/")
         XCTAssertEqual(defaults.string(forKey: SessionLifecycleStore.Prefs.customGridLabel), "Example OpenSim")
+    }
+
+    @MainActor
+    func testSwitchToSavedAccountBiometricUnlockAutoSignsInAndRespectsTosAndTransport() async {
+        let defaults = makeTestDefaults()
+        let backend = MockKeychainBackend()
+        let keychain = KeychainStore(backend: backend, logError: { _ in })
+
+        final class StubBiometricEvaluator: BiometricAuthEvaluating {
+            var calls = 0
+            var outcome: BiometricUnlockOutcome = .cancelled
+
+            func unlockSavedPassword(
+                gridKey: String,
+                avatarName: String,
+                reason: String,
+                keychain: KeychainStore
+            ) async -> BiometricUnlockOutcome {
+                calls += 1
+                return outcome
+            }
+        }
+
+        let biometric = StubBiometricEvaluator()
+        let store = SessionLifecycleStore(
+            defaults: defaults,
+            keychain: keychain,
+            biometricEvaluator: biometric
+        )
+
+        var autoLoginCapture: (gridKey: String, name: String, password: String, start: String)?
+        store.onAltSwitchAutoLoginRequested = { gridKey, _, _, name, password, start, _ in
+            autoLoginCapture = (gridKey, name, password, start)
+        }
+
+        let alt = LoginProfile.sanitized(
+            name: "Alt Resident",
+            gridKey: "agni",
+            customUrl: "",
+            start: "home",
+            lastLoginMs: 500
+        )
+
+        // 1. No saved password -> immediate fallback without biometric prompt.
+        let noPasswordOutcome = await store.switchToSavedAccountAsync(alt)
+        XCTAssertEqual(noPasswordOutcome, .fallbackToLogin(reason: .noSavedPassword))
+        XCTAssertEqual(biometric.calls, 0)
+        XCTAssertNil(autoLoginCapture)
+
+        // 2. Saved password present, but ToS not accepted -> fallback without biometric prompt.
+        XCTAssertEqual(store.savePassword("AltSecret!", gridKey: "agni", avatarName: "Alt Resident"), errSecSuccess)
+        TosAcceptance.setAccepted(false, gridKey: "agni", defaults: defaults)
+        let missingTosOutcome = await store.switchToSavedAccountAsync(alt)
+        XCTAssertEqual(missingTosOutcome, .fallbackToLogin(reason: .missingTermsAcceptance))
+        XCTAssertEqual(biometric.calls, 0)
+        XCTAssertNil(autoLoginCapture)
+
+        // 3. ToS accepted, biometric cancelled -> fallback to pre-filled LoginView.
+        TosAcceptance.setAccepted(true, gridKey: "agni", defaults: defaults)
+        biometric.outcome = .cancelled
+        let cancelledOutcome = await store.switchToSavedAccountAsync(alt)
+        XCTAssertEqual(cancelledOutcome, .fallbackToLogin(reason: .biometricCancelled))
+        XCTAssertEqual(biometric.calls, 1)
+        XCTAssertNil(autoLoginCapture)
+        XCTAssertEqual(store.rememberedName, "Alt Resident")
+        XCTAssertEqual(store.lastGridKey, "agni")
+        XCTAssertEqual(store.startLocation, "home")
+
+        // 4. ToS accepted + biometric succeeds -> triggers auto-sign-in with unlocked password.
+        biometric.outcome = .unlocked("AltSecret!")
+        let successOutcome = await store.switchToSavedAccountAsync(alt)
+        XCTAssertEqual(successOutcome, .autoSignedIn)
+        XCTAssertEqual(biometric.calls, 2)
+        XCTAssertEqual(autoLoginCapture?.gridKey, "agni")
+        XCTAssertEqual(autoLoginCapture?.name, "Alt Resident")
+        XCTAssertEqual(autoLoginCapture?.password, "AltSecret!")
+        XCTAssertEqual(autoLoginCapture?.start, "home")
+
+        // 5. Custom grid with cleartext HTTP without opt-in -> rejected without biometric prompt.
+        let insecureKey = CustomGridRecord.makeKey(id: "insecure-alt")
+        let insecureAlt = LoginProfile.sanitized(
+            name: "Http Resident",
+            gridKey: insecureKey,
+            customUrl: "http://grid.example.org:8002/",
+            customGridLabel: "Insecure Grid",
+            start: "last",
+            lastLoginMs: 600
+        )
+        XCTAssertEqual(store.savePassword("HttpSecret!", gridKey: insecureKey, avatarName: "Http Resident"), errSecSuccess)
+        TosAcceptance.setAccepted(true, gridKey: insecureKey, defaults: defaults)
+        let transportOutcome = await store.switchToSavedAccountAsync(insecureAlt)
+        XCTAssertEqual(transportOutcome, .fallbackToLogin(reason: .transportRejected))
+        XCTAssertEqual(biometric.calls, 2)
     }
 }

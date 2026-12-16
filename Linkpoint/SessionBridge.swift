@@ -189,6 +189,8 @@ final class SessionBridge {
     private let inWorldSoundCoordinator = InWorldSoundCoordinator()
     /// Native `AVPlayer` parcel audio controller observing `TeleportStore.currentParcel`.
     let parcelAudioPlayer: ParcelAudioPlayerController
+    /// Hybrid `HRTFHQ` + software binaural in-world sound engine.
+    let worldSoundEngine: WorldSoundEngine
     /// Adaptive Cellular & iOS Low Data Mode Saver + Apple Thermal/Power observer.
     let networkDataSaverMonitor = NetworkDataSaverMonitor()
     /// Native `AVAudioEnvironmentNode` (`HRTFHQ`) + `CMHeadphoneMotionManager` engine
@@ -756,12 +758,26 @@ final class SessionBridge {
         self.parcelAudioPlayer = ParcelAudioPlayerController(
             audioSessionCoordinator: audioSessionCoordinator
         )
+        self.worldSoundEngine = WorldSoundEngine(
+            assetPipeline: WorldSoundAssetPipeline(
+                diskCacheProvider: { anchor.bridge?.renderingSettingsStore.soundsDiskCache },
+                capabilityUrlProvider: { anchor.bridge?.lifecycleStore.sessionCapabilities["ViewerAsset"] },
+                policyProvider: { anchor.bridge?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly },
+                isAssetFetchAllowed: { !(anchor.bridge?.socialChatStore.textModePreferences.noAssetFetch ?? false) },
+                blacklistedSoundIdsProvider: { anchor.bridge?.assetBlacklistSnapshot.soundIds ?? [] }
+            )
+        )
 
         anchor.bridge = self
         self.socialChatStore.residentProfileGateway = residentProfileGateway
             ?? LiveResidentProfileGateway(bridge: self, agentProfileFallback: httpProfileGateway)
 
         wireStoreCallbacks()
+        self.worldSoundEngine.onSpatialStatusChanged = { [weak self] status in
+            self?.voiceStore.applySpatialAudioStatus(status)
+        }
+        self.worldSoundEngine.applySoundAudioSettings(self.voiceStore.soundAudioSettings)
+        self.voiceStore.applySpatialAudioStatus(self.worldSoundEngine.sceneController.spatialStatus)
         self.parcelAudioCoordinator.applySoundAudioSettings(self.voiceStore.soundAudioSettings)
         self.inWorldSoundCoordinator.rawAssetProvider = { [weak self] soundId in
             guard let self else { return nil }
@@ -837,12 +853,14 @@ final class SessionBridge {
         self.spatialAudioEngine.onStatusChanged = { [weak self] status in
             self?.voiceStore.applySpatialAudioStatus(status)
         }
+        // Dispatch AVAudioSession route, interruption, and audio-focus suspension updates on MainActor.
         self.audioSessionCoordinator.onRouteChanged = { [weak self] _ in
             self?.spatialAudioEngine.refreshStatus()
+            self?.worldSoundEngine.handleRouteChanged()
         }
-        // Dispatch AVAudioSession interruption and audio-focus suspension updates to VoiceStore on MainActor.
         self.audioSessionCoordinator.onInterruptionChanged = { [weak self] interrupted in
             guard let self else { return }
+            self.worldSoundEngine.setInterrupted(interrupted)
             self.voiceStore.applyVoiceAudioInterrupted(interrupted)
             self.spatialAudioEngine.setAudioInterrupted(interrupted)
             if interrupted {
@@ -1008,7 +1026,7 @@ final class SessionBridge {
 
     private func wireStoreCallbacks() {
         // Lifecycle callbacks
-        lifecycleStore.onLoginRequested = { [weak self] grid, name, password, start, mfaToken, rememberName, allowInsecureHTTP in
+        lifecycleStore.onLoginRequested = { [weak self] grid, name, password, start, mfaToken, rememberName, savePassword, allowInsecureHTTP in
             self?.login(
                 grid: grid,
                 name: name,
@@ -1016,6 +1034,7 @@ final class SessionBridge {
                 start: start,
                 mfaToken: mfaToken,
                 rememberName: rememberName,
+                savePassword: savePassword,
                 allowInsecureHTTP: allowInsecureHTTP
             )
         }
@@ -1056,6 +1075,26 @@ final class SessionBridge {
             self?.lifecycleStore.resetNotificationPresentation()
             self?.backgroundController.clearForLogoutOrAltSwitch()
             self?.clearReconnectContextAndBackgroundTask()
+        }
+        lifecycleStore.onAltSwitchAutoLoginRequested = { [weak self] gridKey, customUrl, customLabel, name, password, start, allowInsecureHTTP in
+            guard let self else { return }
+            let targetGrid = Self.grid(
+                forKey: gridKey,
+                fallbackCustomUrl: customUrl.isEmpty ? nil : customUrl,
+                fallbackLabel: customLabel.isEmpty ? nil : customLabel
+            )
+            self.logout { [weak self] in
+                self?.login(
+                    grid: targetGrid,
+                    name: name,
+                    password: password,
+                    start: start,
+                    mfaToken: "",
+                    rememberName: true,
+                    savePassword: true,
+                    allowInsecureHTTP: allowInsecureHTTP
+                )
+            }
         }
         lifecycleStore.onRemoveSavedAccount = { [weak self] profile in
             self?.commerceInventoryStore.outfitLookbookStore.clearAccountData(
@@ -1101,9 +1140,12 @@ final class SessionBridge {
                     case .live(let page):
                         completion(.success(page))
                     case .unsupported:
+                        let note = tab == .groups
+                            ? "Showing your joined groups — live group directory search is unavailable on this grid."
+                            : "Showing active session results — live directory queries are unavailable on this grid."
                         let fallback = self.teleportStore.localSessionSearchResults(
                             query: query,
-                            statusNote: "Showing active session results — live directory queries are unavailable on this grid."
+                            statusNote: note
                         )
                         completion(.success(fallback))
                     case .failed(let message):
@@ -1188,17 +1230,17 @@ final class SessionBridge {
                 }
             }
         }
-        teleportStore.fetchParcelInfoHandler = { [weak self] parcelId, completion in
+        teleportStore.placeDetailHandler = { [weak self] parcelId, completion in
             guard let self else { return }
             let hasSession = self.session != nil
-            self.directoryGateway.fetchParcelInfo(parcelId: parcelId, hasSession: hasSession) { outcome in
+            self.directoryGateway.fetchPlaceDetail(parcelId: parcelId, hasSession: hasSession) { outcome in
                 Task { @MainActor in
                     switch outcome {
                     case .live(let place):
                         completion(.success(place))
                     case .unsupported:
                         completion(.failure(DirectoryBridgeError(
-                            message: "Place details are not available on this grid."
+                            message: "Place details (ParcelInfo Low \(MapSearchTeleportPolicy.parcelInfoRequestLow)/\(MapSearchTeleportPolicy.parcelInfoReplyLow)) are unavailable on this grid."
                         )))
                     case .failed(let message):
                         completion(.failure(DirectoryBridgeError(message: message)))
@@ -1206,17 +1248,18 @@ final class SessionBridge {
                 }
             }
         }
-        teleportStore.fetchEventInfoHandler = { [weak self] eventId, completion in
+        teleportStore.fetchParcelInfoHandler = teleportStore.placeDetailHandler
+        teleportStore.eventDetailHandler = { [weak self] eventId, completion in
             guard let self else { return }
             let hasSession = self.session != nil
-            self.directoryGateway.fetchEventInfo(eventId: eventId, hasSession: hasSession) { outcome in
+            self.directoryGateway.fetchEventDetail(eventId: eventId, hasSession: hasSession) { outcome in
                 Task { @MainActor in
                     switch outcome {
                     case .live(let event):
                         completion(.success(event))
                     case .unsupported:
                         completion(.failure(DirectoryBridgeError(
-                            message: "Event details are not available on this grid."
+                            message: "Event details (EventInfo Low \(MapSearchTeleportPolicy.eventInfoRequestLow)/\(MapSearchTeleportPolicy.eventInfoReplyLow)) are unavailable on this grid."
                         )))
                     case .failed(let message):
                         completion(.failure(DirectoryBridgeError(message: message)))
@@ -1224,7 +1267,8 @@ final class SessionBridge {
                 }
             }
         }
-        teleportStore.fetchGroupProfileHandler = { [weak self] groupId, completion in
+        teleportStore.fetchEventInfoHandler = teleportStore.eventDetailHandler
+        teleportStore.groupProfileHandler = { [weak self] groupId, completion in
             guard let self else { return }
             let hasSession = self.session != nil
             self.directoryGateway.fetchGroupProfile(groupId: groupId, hasSession: hasSession) { outcome in
@@ -1234,7 +1278,7 @@ final class SessionBridge {
                         completion(.success(group))
                     case .unsupported:
                         completion(.failure(DirectoryBridgeError(
-                            message: "Group profile details are not available on this grid."
+                            message: "Group profile details are unavailable on this grid."
                         )))
                     case .failed(let message):
                         completion(.failure(DirectoryBridgeError(message: message)))
@@ -1242,6 +1286,7 @@ final class SessionBridge {
                 }
             }
         }
+        teleportStore.fetchGroupProfileHandler = teleportStore.groupProfileHandler
         teleportStore.saveParcelPropertiesHandler = { [weak self] request, authority in
             guard let self else { return .failed("Session unavailable.") }
             return self.parcelAdminGateway.updateParcelProperties(
@@ -1269,24 +1314,38 @@ final class SessionBridge {
         teleportStore.onRequestParcelAccessLists = { [weak self] localId in
             guard let self, let session = self.session else { return nil }
             let obj = session as NSObject
-            guard obj.responds(to: NSSelectorFromString(LinkpointBaseParcelAdminGateway.requestParcelAccessListSelector)) else {
-                return nil
+            if obj.responds(to: NSSelectorFromString(LinkpointBaseParcelAdminGateway.requestParcelAccessListSelector)) {
+                guard let lists = try? await session.requestParcelAccessList(
+                    localId: Int32(localId),
+                    timeoutMs: 5_000
+                ) else {
+                    return nil
+                }
+                let allowed = lists.allowed.compactMap { entry -> ParcelAccessEntry? in
+                    guard let uuid = UUID(uuidString: "\(entry.id)") else { return nil }
+                    return ParcelAccessEntry(id: uuid, name: "", flags: Int(entry.flags))
+                }
+                let banned = lists.banned.compactMap { entry -> ParcelAccessEntry? in
+                    guard let uuid = UUID(uuidString: "\(entry.id)") else { return nil }
+                    return ParcelAccessEntry(id: uuid, name: "", flags: Int(entry.flags))
+                }
+                return (allowed: allowed, banned: banned)
             }
-            guard let lists = try? await session.requestParcelAccessList(
-                localId: Int32(localId),
-                timeoutMs: 5_000
-            ) else {
-                return nil
-            }
-            let allowed = lists.allowed.compactMap { entry -> ParcelAccessEntry? in
-                guard let uuid = UUID(uuidString: "\(entry.id)") else { return nil }
-                return ParcelAccessEntry(id: uuid, name: "", flags: Int(entry.flags))
-            }
-            let banned = lists.banned.compactMap { entry -> ParcelAccessEntry? in
-                guard let uuid = UUID(uuidString: "\(entry.id)") else { return nil }
-                return ParcelAccessEntry(id: uuid, name: "", flags: Int(entry.flags))
-            }
-            return (allowed: allowed, banned: banned)
+            let allowOutcome = self.parcelAdminGateway.requestParcelAccessList(
+                parcelLocalId: localId,
+                isBanList: false,
+                hasSession: true
+            )
+            let banOutcome = self.parcelAdminGateway.requestParcelAccessList(
+                parcelLocalId: localId,
+                isBanList: true,
+                hasSession: true
+            )
+            guard allowOutcome == .sent || banOutcome == .sent else { return nil }
+            return (
+                allowed: self.teleportStore.parcelAccessList,
+                banned: self.teleportStore.parcelBanList
+            )
         }
         renderingSettingsStore.onVerifiedHeadingYaw = { [weak self] bodyYaw in
             self?.teleportStore.noteVerifiedHeadingYaw(bodyYaw)
@@ -1403,6 +1462,7 @@ final class SessionBridge {
             self?.voiceEngine?.applySoundAudioSettings(settings)
             self?.parcelAudioCoordinator.applySoundAudioSettings(settings)
             self?.parcelAudioPlayer.applySoundAudioSettings(settings)
+            self?.worldSoundEngine.applySoundAudioSettings(settings)
             self?.inWorldSoundCoordinator.applySoundAudioSettings(settings)
             self?.spatialAudioEngine.applySoundAudioSettings(settings)
         }
@@ -2515,40 +2575,6 @@ final class SessionBridge {
 
     // MARK: - Live Capability Gateway Handlers
 
-    private func performLiveJoinGroup(
-        groupId: UUID,
-        completion: @escaping (DirectoryGatewayOutcome<Bool>) -> Void
-    ) {
-        guard let session, let coreId = Uuid.companion.parse(text: groupId.uuidString.lowercased()) else {
-            completion(.failed("Not connected to grid"))
-            return
-        }
-        let timeoutMs = Int64(MapSearchTeleportPolicy.inspectorTimeoutSeconds * 1000)
-        Task { @MainActor in
-            do {
-                guard let joined = try await session.joinGroupAsync(groupId: coreId, timeoutMs: timeoutMs) else {
-                    completion(.failed("Group join request timed out."))
-                    return
-                }
-                completion(.live(joined.boolValue))
-            } catch {
-                completion(.failed(error.localizedDescription))
-            }
-        }
-    }
-
-    private func performLiveActivateGroupTag(
-        groupId: UUID,
-        completion: @escaping (DirectoryGatewayOutcome<Bool>) -> Void
-    ) {
-        guard let session, let coreId = Uuid.companion.parse(text: groupId.uuidString.lowercased()) else {
-            completion(.failed("Not connected to grid"))
-            return
-        }
-        session.activateGroup(groupId: coreId)
-        completion(.live(true))
-    }
-
     private func fetchCoreUdpResidentProfile(avatarId: UUID) async -> ResidentProfilePayload? {
         guard let session, let coreId = Uuid.companion.parse(text: avatarId.uuidString.lowercased()) else {
             return nil
@@ -2595,6 +2621,7 @@ final class SessionBridge {
         start: String,
         mfaToken: String,
         rememberName: Bool? = nil,
+        savePassword: Bool = false,
         allowInsecureHTTP: Bool = false
     ) {
         let phase = lifecycleStore.state.attemptPhase
@@ -2691,6 +2718,7 @@ final class SessionBridge {
                         name: name,
                         start: start,
                         rememberName: resolvedRememberName,
+                        savePassword: savePassword,
                         password: password,
                         allowInsecureHTTP: allowInsecureHTTP,
                         result: result
@@ -2863,11 +2891,16 @@ final class SessionBridge {
                 ) == .applied else { return }
                 guard case .disconnected = self.lifecycleStore.state else { return }
                 if let result {
+                    let keepSavedPassword = self.lifecycleStore.savePasswordPreference(
+                        gridKey: grid.key,
+                        avatarName: context.avatarName
+                    )
                     self.finishLogin(
                         grid: grid,
                         name: context.avatarName,
                         start: context.startLocation,
                         rememberName: self.lifecycleStore.rememberName,
+                        savePassword: keepSavedPassword,
                         password: effectivePassword,
                         allowInsecureHTTP: target.allowInsecureHTTP,
                         result: result,
@@ -2953,12 +2986,24 @@ final class SessionBridge {
         name: String,
         start: String,
         rememberName: Bool,
+        savePassword: Bool = false,
         password: String,
         allowInsecureHTTP: Bool = false,
         result: LoginResult,
         reconnectingFrom: DisconnectedSession? = nil
     ) {
         lifecycleStore.setRememberName(rememberName)
+        let origin = Self.gridOrigin(for: grid)
+        if !LocalSimulatorAutoStartPolicy.isPasswordOptional(gridKey: grid.key, origin: origin) {
+            if savePassword, !password.isEmpty {
+                _ = lifecycleStore.savePassword(password, gridKey: grid.key, avatarName: name)
+            } else {
+                lifecycleStore.setSavePasswordPreference(false, gridKey: grid.key, avatarName: name)
+                if lifecycleStore.hasSavedPassword(gridKey: grid.key, avatarName: name) {
+                    _ = lifecycleStore.clearSavedPassword(gridKey: grid.key, avatarName: name)
+                }
+            }
+        }
         let existingMfaHash: String?
         if rememberName {
             switch KeychainStore.shared.readResult(
@@ -2982,7 +3027,6 @@ final class SessionBridge {
         } else if !rememberName || existingMfaHash != nil {
             deleteMfaHash(gridKey: grid.key, name: name)
         }
-        let origin = Self.gridOrigin(for: grid)
         let isCustomGrid = origin == .custom || CustomGridRecord.isCustomGridKey(grid.key)
         lifecycleStore.persistLoginSuccessPrefs(
             gridKey: grid.key,
@@ -3242,7 +3286,7 @@ final class SessionBridge {
     }
 
     /// Mirrors ViewerHost.logout: session.logout() then back to idle.
-    func logout() {
+    func logout(completion: (() -> Void)? = nil) {
         loginAttemptCoordinator.cancelActiveAttempt()
         connectRetention653.clearForLogout()
         reconnectToken655.invalidate()
@@ -3257,6 +3301,7 @@ final class SessionBridge {
 
         guard let session else {
             clearLiveSessionState(nextState: .idle)
+            completion?()
             return
         }
         lifecycleStore.updateState(.working)
@@ -3264,6 +3309,7 @@ final class SessionBridge {
             guard let self else { return }
             Task { @MainActor in
                 self.clearLiveSessionState(nextState: .idle)
+                completion?()
             }
         }
     }
@@ -3306,6 +3352,7 @@ final class SessionBridge {
         resetAllStoresForLogout()
         networkDataSaverMonitor.resetSessionOverridesForDisconnect()
         parcelAudioPlayer.stopAndResetForLogout()
+        worldSoundEngine.stopAllForDisconnect()
         syncDataSaverPolicyToRuntime()
         spatialAudioEngine.stopAndReset()
         audioSessionCoordinator.releaseAllAudioFocus()
@@ -4435,6 +4482,7 @@ final class SessionBridge {
         case .background:
             isSceneInBackground = true
             currentScenePhase = .background
+            worldSoundEngine.setForeground(false)
             voiceStore.applyVoiceScenePhase(.background)
             bridgeLifecycleCoordinator.recordBackground()
             teleportStore.cancelParcelSaveWaitForBackground()
@@ -4486,6 +4534,7 @@ final class SessionBridge {
         case .active:
             isSceneInBackground = false
             currentScenePhase = .active
+            worldSoundEngine.setForeground(true)
             voiceStore.applyVoiceScenePhase(.active)
             audioSessionCoordinator.handleSceneDidBecomeActive()
             parcelAudioPlayer.resumeFromBackground()
@@ -4571,6 +4620,9 @@ final class SessionBridge {
             },
             isFatalAuthFailure: { [weak self] in
                 self?.lastAutoReloginFatalAuth ?? false
+            },
+            savePasswordPreference: { [weak self] gridKey, name in
+                self?.lifecycleStore.savePasswordPreference(gridKey: gridKey, avatarName: name) ?? false
             },
             performRelogin: { [weak self] gridKey, name, secret, request in
                 self?.performAutoRelogin(
@@ -4675,6 +4727,7 @@ final class SessionBridge {
                 start: request.start,
                 mfaToken: request.mfaToken,
                 rememberName: lifecycleStore.rememberName,
+                savePassword: request.savePassword,
                 allowInsecureHTTP: target.allowInsecureHTTP
             )
             return
@@ -4778,6 +4831,7 @@ final class SessionBridge {
                         name: name,
                         start: request.start,
                         rememberName: self.lifecycleStore.rememberName,
+                        savePassword: request.savePassword,
                         password: secret,
                         allowInsecureHTTP: target.allowInsecureHTTP,
                         result: result,
@@ -5579,7 +5633,7 @@ final class SessionBridge {
         let sessionProvider: () -> ViewerSession?
 
         var capabilityStatus: CapabilityAvailability { .available }
-        var supportsTeleportRequest: Bool { false }
+        var supportsTeleportRequest: Bool { true }
 
         func offerTeleport(toId: UUID, message: String, hasSession: Bool) -> SocialActionResult {
             guard hasSession, let session = sessionProvider() else {
@@ -5593,13 +5647,14 @@ final class SessionBridge {
         }
 
         func requestTeleport(toId: UUID, message: String, hasSession: Bool) -> SocialActionResult {
-            _ = (toId, message)
-            guard hasSession, sessionProvider() != nil else {
+            guard hasSession, let session = sessionProvider() else {
                 return .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason)
             }
-            return .unsupported(
-                reason: "Teleport requests (IM dialog 26) require a newer linkpoint-base runtime."
-            )
+            guard let id = Uuid.companion.parse(text: toId.uuidString) else {
+                return .failed(reason: "Invalid resident UUID.")
+            }
+            session.requestTeleport(toId: id, message: message)
+            return .succeeded(message: "Teleport request sent.")
         }
 
         func offerFriendship(toId: UUID, message: String, hasSession: Bool) -> SocialActionResult {
@@ -5685,6 +5740,7 @@ final class SessionBridge {
         // case nothing is collected and no state is fabricated —
         // the shell auto-relogin feed keeps driving the banner.
         startBaseRecoveryCollector648(for: session)
+        startWorldSoundCollectors(for: session)
 
         // 0. ConnectionState StateFlow (feeds foreground health checks & live disconnect-edge recovery)
         FlowBridge.collectStateFlow(
@@ -5702,6 +5758,7 @@ final class SessionBridge {
             }
             if connectionState == linkpoint_base.ConnectionState.disconnected {
                 self.parcelAudioCoordinator.stopAndRelease()
+                self.worldSoundEngine.stopAllForDisconnect()
                 self.lifecycleStore.resetNotificationPresentation()
                 self.renderingSettingsStore.resetMovementWireState()
                 self.sitPauseHandoverExecutor.teardown()
@@ -6297,6 +6354,20 @@ final class SessionBridge {
                         continue
                     }
                     offerRows.append(.lure(id: uuid, fromId: fromId, fromName: offer.fromName, text: offer.text))
+                } else if offer is linkpoint_base.PendingOffer.TeleportRequest {
+                    if let store = socialChatStore,
+                       store.presenceConfig.status == .busy && store.presenceConfig.busyAutoDeclineTp {
+                        self?.session?.declineOffer(offer: offer)
+                        store.recordBusyAutoDeclinedTeleportRequest(
+                            offerId: idString,
+                            fromId: fromId.uuidString,
+                            fromName: offer.fromName,
+                            text: offer.text,
+                            nowMs: nowMs
+                        )
+                        continue
+                    }
+                    offerRows.append(.teleportRequest(id: uuid, fromId: fromId, fromName: offer.fromName, text: offer.text))
                 } else if offer is linkpoint_base.PendingOffer.Friend {
                     offerRows.append(.friend(id: uuid, fromId: fromId, fromName: offer.fromName, text: offer.text))
                 } else if let inventory = offer as? linkpoint_base.PendingOffer.Inventory {
@@ -6477,6 +6548,7 @@ final class SessionBridge {
             let mapped = state.map { Self.mapCameraState($0) }
             cameraDirectorStore?.applyCoreCameraState(mapped)
             teleportStore?.applyCameraState(mapped)
+            self?.updateWorldSoundListenerPose()
             self?.syncInWorldSoundListenerPose()
         }
     }
@@ -6735,6 +6807,170 @@ final class SessionBridge {
             isOnline: (field("isOnline") as? NSNumber)?.boolValue ?? true,
             canRetry: (field("canRetry") as? NSNumber)?.boolValue ?? false
         )
+    }
+
+    // MARK: - In-World Sound Protocol Collectors (`SoundTrigger`, `AttachedSound`, `AttachedSoundGainChange`, `PreloadSound`)
+
+    func handleWorldSoundEvent(_ event: WorldSoundEvent) {
+        worldSoundEngine.handleEvent(event)
+    }
+
+    private func updateWorldSoundListenerPose() {
+        let earsAtCamera = voiceStore.soundAudioSettings.earsAtCamera
+        var listenerPos = BinauralHrtfMixerPolicy.Vec3.zero
+        var forward = BinauralHrtfMixerPolicy.Vec3(x: 1, y: 0, z: 0)
+        let up = BinauralHrtfMixerPolicy.Vec3(x: 0, y: 0, z: 1)
+
+        if let cam = latestCoreCameraState {
+            let eye = BinauralHrtfMixerPolicy.Vec3(
+                x: cam.position.x,
+                y: cam.position.y,
+                z: cam.position.z
+            )
+            let dx = cam.focus.x - cam.position.x
+            let dy = cam.focus.y - cam.position.y
+            let dz = cam.focus.z - cam.position.z
+            let len = (dx * dx + dy * dy + dz * dz).squareRoot()
+            if len.isFinite, len > 1e-4 {
+                forward = BinauralHrtfMixerPolicy.Vec3(x: dx / len, y: dy / len, z: dz / len)
+            }
+            if earsAtCamera {
+                listenerPos = eye
+            }
+        }
+
+        if !earsAtCamera, let pos = latestCoreRegionInfo?.position, pos.size >= 3 {
+            listenerPos = BinauralHrtfMixerPolicy.Vec3(
+                x: pos.get(index: 0),
+                y: pos.get(index: 1),
+                z: pos.get(index: 2)
+            )
+        }
+
+        worldSoundEngine.updateListenerPose(
+            WorldSoundListenerPose(position: listenerPos, forward: forward, up: up)
+        )
+    }
+
+    /// Dynamically subscribes to `linkpoint-base` in-world sound event SharedFlows
+    /// (`SoundTrigger`, `AttachedSound`, `AttachedSoundGainChange`, `PreloadSound`)
+    /// when exposed by the vendored XCFramework.
+    private func startWorldSoundCollectors(for session: ViewerSession) {
+        let obj = session as NSObject
+        let candidateSelectors = [
+            "soundEvents",
+            "worldSoundEvents",
+            "soundTriggers",
+            "attachedSounds",
+            "preloadSounds",
+        ]
+        for selectorName in candidateSelectors {
+            guard obj.responds(to: NSSelectorFromString(selectorName)),
+                  let flow = obj.value(forKey: selectorName) as? Kotlinx_coroutines_coreSharedFlow
+            else {
+                continue
+            }
+            FlowBridge.collectSharedFlow(
+                flow,
+                as: NSObject.self,
+                in: flowSubscriptions
+            ) { [weak self] payload in
+                guard let self, self.session === session, let payload,
+                      let event = Self.mapBaseSoundEvent(from: payload)
+                else { return }
+                self.handleWorldSoundEvent(event)
+            }
+        }
+    }
+
+    private static func mapBaseSoundEvent(from obj: NSObject) -> WorldSoundEvent? {
+        func field(_ key: String) -> Any? {
+            obj.responds(to: NSSelectorFromString(key)) ? obj.value(forKey: key) : nil
+        }
+
+        func uuidField(_ key: String) -> UUID? {
+            guard let raw = field(key) else { return nil }
+            if let uuid = raw as? UUID { return uuid }
+            if let str = raw as? String { return UUID(uuidString: str) }
+            return UUID(uuidString: String(describing: raw))
+        }
+
+        func floatField(_ key: String, default fallback: Float) -> Float {
+            if let num = field(key) as? NSNumber { return num.floatValue }
+            return fallback
+        }
+
+        func vec3Field(_ key: String) -> BinauralHrtfMixerPolicy.Vec3 {
+            guard let vec = field(key) as? NSObject else { return .zero }
+            func comp(_ name: String) -> Float {
+                guard vec.responds(to: NSSelectorFromString(name)),
+                      let num = vec.value(forKey: name) as? NSNumber
+                else { return 0 }
+                return num.floatValue
+            }
+            return BinauralHrtfMixerPolicy.Vec3(x: comp("x"), y: comp("y"), z: comp("z"))
+        }
+
+        let className = NSStringFromClass(type(of: obj))
+
+        if className.contains("PreloadSound") {
+            var ids: [UUID] = []
+            if let list = field("soundIds") as? [Any] {
+                for item in list {
+                    if let uuid = item as? UUID {
+                        ids.append(uuid)
+                    } else if let uuid = UUID(uuidString: String(describing: item)) {
+                        ids.append(uuid)
+                    }
+                }
+            } else if let single = uuidField("soundId") {
+                ids.append(single)
+            }
+            guard !ids.isEmpty else { return nil }
+            return .preloadSound(
+                objectId: uuidField("objectId"),
+                ownerId: uuidField("ownerId"),
+                soundIds: ids
+            )
+        }
+
+        if className.contains("AttachedSoundGainChange") {
+            guard let objectId = uuidField("objectId") else { return nil }
+            return .attachedSoundGainChange(
+                objectId: objectId,
+                gain: floatField("gain", default: 1.0)
+            )
+        }
+
+        if className.contains("AttachedSound") {
+            guard let objectId = uuidField("objectId"),
+                  let soundId = uuidField("soundId")
+            else { return nil }
+            let rawFlags = (field("flags") as? NSNumber)?.uint8Value ?? 0
+            return .attachedSound(
+                objectId: objectId,
+                soundId: soundId,
+                ownerId: uuidField("ownerId"),
+                position: vec3Field("position"),
+                gain: floatField("gain", default: 1.0),
+                flags: WorldSoundFlags(rawValue: rawFlags),
+                radius: floatField("radius", default: 0)
+            )
+        }
+
+        if className.contains("SoundTrigger") || uuidField("soundId") != nil {
+            guard let soundId = uuidField("soundId") else { return nil }
+            return .soundTrigger(
+                soundId: soundId,
+                ownerId: uuidField("ownerId"),
+                objectId: uuidField("objectId"),
+                position: vec3Field("position"),
+                gain: floatField("gain", default: 1.0),
+                radius: floatField("radius", default: 0)
+            )
+        }
+
+        return nil
     }
 
     /// c648: invoke base `retryRecovery()` (Kotlin suspend ->

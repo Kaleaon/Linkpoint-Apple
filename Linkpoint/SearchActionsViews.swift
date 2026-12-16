@@ -36,18 +36,39 @@ struct GridSearchGroupModalView: View {
     let onGroupChat: () -> Void
     let onDismiss: () -> Void
     var statusMessage: String?
+    var isLoadingDetails: Bool = false
+    var detailErrorMessage: String?
+    var onRetryDetails: (() -> Void)?
+    var canAttemptJoin: Bool = true
     var isLoadingProfile: Bool = false
     var joinDisabled: Bool = false
+
+    private var isLoadingGroupDetails: Bool {
+        isLoadingDetails || isLoadingProfile
+    }
 
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
                 headerCard
-                if isLoadingProfile {
+                if isLoadingGroupDetails {
                     AccessibleLoadingStateView("Loading group details…")
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
                 } else {
+                    if let detailErrorMessage, !detailErrorMessage.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(detailErrorMessage)
+                                .linkpointFont(.footnote)
+                                .foregroundStyle(.secondary)
+                            if let onRetryDetails {
+                                Button("Retry", action: onRetryDetails)
+                                    .buttonStyle(.bordered)
+                                    .frame(minHeight: SearchActionsPolicy.actionMinHeightPt)
+                                    .accessibilityIdentifier("grid_search_group_retry")
+                            }
+                        }
+                    }
                     charterSection
                     if SearchActionsPolicy.feeBannerVisible(
                         profile, isMember: isMember
@@ -227,7 +248,7 @@ struct GridSearchGroupModalView: View {
                 Button(SearchActionsPolicy.joinLabel(profile),
                        action: onJoin)
                     .buttonStyle(.borderedProminent)
-                    .disabled(isLoadingProfile || joinDisabled)
+                    .disabled(isLoadingGroupDetails || joinDisabled || !canAttemptJoin)
                     .frame(minHeight: SearchActionsPolicy
                         .actionMinHeightPt)
                     .accessibilityIdentifier(

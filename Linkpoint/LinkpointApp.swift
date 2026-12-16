@@ -1351,6 +1351,17 @@ private struct ReconnectRecoveryBannerView: View {
     @Environment(\.locale) private var locale
     @State private var password = ""
     @State private var mfaCode = ""
+    @State private var hasSavedPassword = false
+    @State private var isUnlockingSavedPassword = false
+
+    private var reconnectGridKey: String {
+        lifecycleStore.lastGridKey
+    }
+
+    private var reconnectAccountName: String {
+        let remembered = lifecycleStore.rememberedName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return remembered.isEmpty ? disconnected.session.displayName : remembered
+    }
 
     private var minTouchTarget: CGFloat {
         CGFloat(BackgroundGraceReconnectPolicy.minTouchTargetPt)
@@ -1456,6 +1467,24 @@ private struct ReconnectRecoveryBannerView: View {
                 }
 
                 if disconnected.needsPassword {
+                    if hasSavedPassword {
+                        Button {
+                            unlockSavedPasswordAndReconnect()
+                        } label: {
+                            Label {
+                                Text(L10n.Shell.Login.unlockSavedPassword.key)
+                            } icon: {
+                                Image(systemName: "faceid")
+                            }
+                            .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .disabled(disconnected.isReconnecting || isUnlockingSavedPassword)
+                        .accessibilityIdentifier("reconnect_biometric_unlock_button")
+                        .accessibilityLabel(L10n.Shell.Login.unlockSavedPassword.localized(in: locale))
+                    }
+
                     AccessibleLabeledSecureField(
                         L10n.Login.password.key,
                         text: $password,
@@ -1530,14 +1559,53 @@ private struct ReconnectRecoveryBannerView: View {
             Divider()
         }
         .linkpointPoliteStatus(reconnectAnnouncement)
+        .onAppear {
+            refreshSavedPasswordAvailability()
+        }
         .onChange(of: disconnected.needsPassword) { _, needsPassword in
             if needsPassword {
                 password = ""
+                refreshSavedPasswordAvailability()
             }
         }
         .onDisappear {
             password = ""
             mfaCode = ""
+        }
+    }
+
+    private func refreshSavedPasswordAvailability() {
+        hasSavedPassword = lifecycleStore.hasSavedPassword(
+            gridKey: reconnectGridKey,
+            avatarName: reconnectAccountName
+        )
+    }
+
+    private func unlockSavedPasswordAndReconnect() {
+        guard !isUnlockingSavedPassword else { return }
+        isUnlockingSavedPassword = true
+        let targetGridKey = reconnectGridKey
+        let targetName = reconnectAccountName
+        let reason = L10n.Shell.Login.biometricUnlockReason.formatted(
+            in: locale,
+            values: ["name": targetName]
+        )
+        Task { @MainActor in
+            defer { isUnlockingSavedPassword = false }
+            let outcome = await lifecycleStore.unlockSavedPassword(
+                gridKey: targetGridKey,
+                avatarName: targetName,
+                reason: reason
+            )
+            switch outcome {
+            case .unlocked(let unlockedPassword):
+                let enteredMfa = MfaHardeningPolicy.sanitizeMfaToken(mfaCode)
+                lifecycleStore.reconnectSession(password: unlockedPassword, mfaToken: enteredMfa)
+            case .notFound:
+                hasSavedPassword = false
+            case .cancelled, .unavailable, .failed:
+                break
+            }
         }
     }
 }

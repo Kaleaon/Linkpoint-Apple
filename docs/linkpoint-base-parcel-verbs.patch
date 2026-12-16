@@ -1,0 +1,155 @@
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+index ce97c8c..7b4e912 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+@@ -7622,6 +7622,66 @@ class ViewerSession(
+         rebindProbeBreakSignal?.complete(Unit)
+     }
+ 
++    // ---- Parcel Administration Verbs (Slice 2) ------------------------------------------------------
++    // Note: GroupInfo.powers is already exported on GroupInfo in pinned linkpoint-base (4fa5741c).
++
++    /** Estate owner UUID for the current region (exposed for Swift parcel-admin authority gating). */
++    val estateOwnerId: Uuid?
++        get() = _region.value?.simOwner
++
++    /** Whether the current session holds godlike authority (exposed for Swift parcel-admin gating). */
++    val isGodlike: Boolean
++        get() = moderationContext()?.isGodlike == true
++
++    /**
++     * Update parcel properties (`ParcelPropertiesUpdate`, Low 198).
++     * Objective-C selector: `updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:`.
++     */
++    fun updateParcelProperties(
++        localId: Int,
++        name: String,
++        description: String,
++        musicUrl: String,
++        mediaUrl: String,
++        flags: Int,
++    ): Boolean {
++        if (_state.value != ConnectionState.CONNECTED) return false
++        val c = circuit ?: return false
++        return c.sendConfirmed(
++            Messages.parcelPropertiesUpdate(agentId, sessionId, localId, name, description, musicUrl, mediaUrl, flags)
++        )
++    }
++
++    /**
++     * Update parcel Allow or Ban access list (`ParcelAccessListUpdate`, Low 217).
++     * Objective-C selector: `updateParcelAccessListLocalId:isBanList:entries:`.
++     */
++    fun updateParcelAccessList(localId: Int, isBanList: Boolean, entries: List<Uuid>): Boolean {
++        if (_state.value != ConnectionState.CONNECTED) return false
++        val c = circuit ?: return false
++        return c.sendConfirmed(Messages.parcelAccessListUpdate(agentId, sessionId, localId, isBanList, entries))
++    }
++
++    /**
++     * Return parcel objects by category (`ParcelReturnObjects`, Low 199).
++     * [returnType]: 2 = owner, 4 = group, 8 = other.
++     * Objective-C selector: `returnParcelObjectsLocalId:returnType:`.
++     */
++    fun returnParcelObjects(localId: Int, returnType: Int): Boolean {
++        if (_state.value != ConnectionState.CONNECTED) return false
++        val c = circuit ?: return false
++        return c.sendConfirmed(Messages.parcelReturnObjects(agentId, sessionId, localId, returnType))
++    }
++
++    /**
++     * Request parcel Allow or Ban access list (`ParcelAccessListRequest`, Low 215).
++     * Objective-C selector: `requestParcelAccessListLocalId:isBanList:`.
++     */
++    fun requestParcelAccessList(localId: Int, isBanList: Boolean): Boolean {
++        if (_state.value != ConnectionState.CONNECTED) return false
++        val c = circuit ?: return false
++        return c.sendConfirmed(Messages.parcelAccessListRequest(agentId, sessionId, localId, isBanList))
++    }
++
+     /**
+      * Rebind the UDP socket on the SAME simulator circuit after a network
+      * interface handover and probe up to [probeTimeoutMs] for inbound traffic
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+index c4a29c2..5e8a310 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+@@ -565,6 +565,78 @@ object Messages {
+     fun agentResume(agentId: Uuid, sessionId: Uuid, serial: Long): Outgoing =
+         Outgoing(Msg.AgentResume, agentData(agentId, sessionId).u32(serial).toByteArray(), true)
+ 
++    private fun parcelLowMessageId(lowNumber: Int): Int = (0xFFFF shl 16) or (lowNumber and 0xFFFF)
++
++    /**
++     * ParcelPropertiesUpdate (Low 198, reliable):
++     * AgentData (AgentID, SessionID) + ParcelData (LocalID, Flags, ParcelFlags, SalePrice,
++     * Name, Desc, MusicURL, MediaURL, MediaID, MediaAutoScale, GroupID, PassPrice, PassHours,
++     * Category, AuthBuyerID, SnapshotID, UserLocation, UserLookAt, LandingType).
++     */
++    fun parcelPropertiesUpdate(
++        agentId: Uuid,
++        sessionId: Uuid,
++        localId: Int,
++        name: String,
++        description: String,
++        musicUrl: String,
++        mediaUrl: String,
++        flags: Int,
++    ): Outgoing {
++        val w = agentData(agentId, sessionId)
++            .s32(localId)
++            .u32(1L) // PF_USE_FLAGS so ParcelFlags is applied by the simulator
++            .u32(flags.toLong() and 0xFFFFFFFFL)
++            .s32(0) // SalePrice
++            .str1(name)
++            .str1(description)
++            .str1(musicUrl)
++            .str1(mediaUrl)
++            .uuid(Uuid.ZERO) // MediaID
++            .u8(0) // MediaAutoScale
++            .uuid(Uuid.ZERO) // GroupID
++            .s32(0) // PassPrice
++            .u32(0L) // PassHours (IEEE 754 0.0f)
++            .u8(0) // Category
++            .uuid(Uuid.ZERO) // AuthBuyerID
++            .uuid(Uuid.ZERO) // SnapshotID
++            .vec3(0f, 0f, 0f) // UserLocation
++            .vec3(0f, 0f, 0f) // UserLookAt
++            .u8(0) // LandingType
++        return Outgoing(parcelLowMessageId(198), w.toByteArray(), true)
++    }
++
++    /**
++     * ParcelReturnObjects (Low 199, reliable):
++     * AgentData + ParcelData (LocalID, ReturnType) + OwnerIDs (0) + TaskIDs (0).
++     */
++    fun parcelReturnObjects(agentId: Uuid, sessionId: Uuid, localId: Int, returnType: Int): Outgoing {
++        val w = agentData(agentId, sessionId)
++            .s32(localId)
++            .u32(returnType.toLong() and 0xFFFFFFFFL)
++            .u8(0) // OwnerIDs count
++            .u8(0) // TaskIDs count
++        return Outgoing(parcelLowMessageId(199), w.toByteArray(), true)
++    }
++
++    /** ParcelAccessListRequest (Low 215, reliable): AgentData + Data (SequenceID, Flags, LocalID). */
++    fun parcelAccessListRequest(agentId: Uuid, sessionId: Uuid, localId: Int, isBanList: Boolean): Outgoing {
++        val listFlags = if (isBanList) 2L else 1L // AL_BAN = 2, AL_ACCESS = 1
++        val w = agentData(agentId, sessionId).s32(1).u32(listFlags).s32(localId)
++        return Outgoing(parcelLowMessageId(215), w.toByteArray(), true)
++    }
++
++    /** ParcelAccessListUpdate (Low 217, reliable): AgentData + Data + List (Variable). */
++    fun parcelAccessListUpdate(agentId: Uuid, sessionId: Uuid, localId: Int, isBanList: Boolean, entries: List<Uuid>): Outgoing {
++        val listFlags = if (isBanList) 2L else 1L
++        val capped = entries.take(255)
++        val w = agentData(agentId, sessionId)
++            .u32(listFlags).s32(localId).uuid(Uuid.ZERO).s32(1).s32(1)
++            .u8(capped.size)
++        for (entryId in capped) { w.uuid(entryId).s32(0).u32(0L) }
++        return Outgoing(parcelLowMessageId(217), w.toByteArray(), true)
++    }
++
+     /** chatType: 0 whisper, 1 normal, 2 shout. */
+     fun chatFromViewer(agentId: Uuid, sessionId: Uuid, text: String, chatType: Int, channel: Int) =
+         Outgoing(Msg.ChatFromViewer, agentData(agentId, sessionId).str2(text).u8(chatType).s32(channel).toByteArray(), true)

@@ -194,6 +194,16 @@ final class IosTextureFetchSource: TextureFetchSource {
         isPreviewMip: Bool
     ) -> PooledTextureData? {
         guard !data.isEmpty else { return nil }
+        // Mirror cycle 679 (Android PR #1196): validate the JPEG 2000 SIZ
+        // header before ImageIO sees it, so hostile dimensions/components/
+        // tiles cannot drive large allocations inside the decoder.
+        // Non-JPEG-2000 data passes through (.notJpeg2000).
+        switch J2kSizValidationPolicy.validate(data) {
+        case .ok, .notJpeg2000:
+            break
+        case .invalidInput, .unsupported, .imageTooLarge:
+            return nil
+        }
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
             return nil
         }
