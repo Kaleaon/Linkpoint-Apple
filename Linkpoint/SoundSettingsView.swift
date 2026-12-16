@@ -150,7 +150,8 @@ struct SoundSettingsView: View {
                 )
 
                 AccessibleLabeledSlider(
-                    label: "Ambient Volume",
+                    label: L10n.Shell.Sound.ambientVolume
+                        .localized(in: locale),
                     value: Binding(
                         get: { voiceStore.soundAudioSettings.ambientVolume },
                         set: { voiceStore.setAmbientVolume($0) }
@@ -163,7 +164,8 @@ struct SoundSettingsView: View {
                 .accessibilityIdentifier("sound_settings_ambient_volume")
 
                 AccessibleLabeledSlider(
-                    label: "World Effects Volume",
+                    label: L10n.Shell.Sound.effectsVolume
+                        .localized(in: locale),
                     value: Binding(
                         get: { voiceStore.soundAudioSettings.effectsVolume },
                         set: { voiceStore.setEffectsVolume($0) }
@@ -186,7 +188,8 @@ struct SoundSettingsView: View {
                 .accessibilityIdentifier("sound_settings_ui_sounds_toggle")
 
                 AccessibleLabeledSlider(
-                    label: "UI Volume",
+                    label: L10n.Shell.Sound.uiVolume
+                        .localized(in: locale),
                     value: Binding(
                         get: { voiceStore.soundAudioSettings.uiVolume },
                         set: { voiceStore.setUiVolume($0) }
@@ -219,9 +222,10 @@ struct SoundSettingsView: View {
             }
 
             // Head-tracked 3D spatial audio (D627 Appendix C.8 contract)
-            Section("3D Spatial Audio") {
+            Section(L10n.Shell.Sound.spatialAudioSection.localized(in: locale)) {
                 AccessibleSwitchRow(
-                    title: "Head-Tracked Spatial Audio",
+                    title: L10n.Shell.Sound.headTrackedSpatialAudio
+                        .localized(in: locale),
                     isOn: Binding(
                         get: { voiceStore.soundAudioSettings.headTrackedSpatialAudio },
                         set: { voiceStore.setHeadTrackedSpatialAudio($0) }
@@ -230,7 +234,7 @@ struct SoundSettingsView: View {
                 .accessibilityIdentifier(HeadTrackedSpatialAudioPolicy.toggleIdentifier)
 
                 HStack {
-                    Text("Spatial Route")
+                    Text(L10n.Shell.Sound.spatialRoute.localized(in: locale))
                     Spacer()
                     let chip = HeadTrackedSpatialAudioPolicy.routeChip(
                         for: voiceStore.spatialAudioStatus
