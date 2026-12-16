@@ -9,13 +9,15 @@
 // 5. `WorldMovementPad` (BottomStart joystick / D-pad)
 // 6. `WorldBottomEndCluster` (BottomEnd Cam/Hover, Fly, HUD scale)
 //
-// Multiplatform host view (`iOS`, `macOS`, `visionOS`); UIKit-only snapshot
-// capture helpers remain guarded with `#if canImport(UIKit)`.
+// Multiplatform host view (`iOS`, `macOS`, `visionOS`); UIKit and AppKit
+// snapshot capture helpers are guarded with `#if canImport(UIKit)` / `#if canImport(AppKit)`.
 
 import Observation
 import SwiftUI
 #if canImport(UIKit)
     import UIKit
+#elseif canImport(AppKit)
+    import AppKit
 #endif
 
 // MARK: - Host Controller (owns engine lifecycle & HUD state)
@@ -121,7 +123,7 @@ final class WorldViewportHostController {
         let createdEngine: any WorldRenderEngine
         let resolvedStatus: RenderBackendStatus
 
-        #if os(iOS)
+        #if os(iOS) || os(macOS)
             if selection.backend == .metal && renderingStore.experimentalFilamentEngineEnabled {
                 // Arm the interrupted-start marker before native engine
                 // creation (mirror cycle 641, Android #856): a process
@@ -478,10 +480,15 @@ struct WorldViewportHostView: View {
         @State private var capturedSnapshotImage: UIImage?
         @State private var hideHudBeforeSnapshotCapture = false
         @State private var viewportCaptureAnchor = SnapshotViewportCaptureBox()
+    #elseif canImport(AppKit)
+        @State private var showingSnapshotPreviewSheet = false
+        @State private var capturedSnapshotImage: NSImage?
+        @State private var hideHudBeforeSnapshotCapture = false
+        @State private var viewportCaptureAnchor = SnapshotViewportCaptureBox()
     #endif
 
     private var isSnapshotPreviewPresented: Bool {
-        #if canImport(UIKit)
+        #if canImport(UIKit) || canImport(AppKit)
             showingSnapshotPreviewSheet
         #else
             false
@@ -670,7 +677,7 @@ struct WorldViewportHostView: View {
             .sheet(item: $buildStudioTarget) { target in
                 BuildStudioSheetView(target: target)
             }
-        #if canImport(UIKit)
+        #if canImport(UIKit) || canImport(AppKit)
             .onChange(of: showingSnapshotPreviewSheet) { _, isPresented in
                 controller.setSnapshotPreviewPresented(isPresented)
                 if !isPresented {
@@ -770,7 +777,7 @@ struct WorldViewportHostView: View {
 
     @ViewBuilder
     private var snapshotCaptureBackground: some View {
-        #if canImport(UIKit)
+        #if canImport(UIKit) || canImport(AppKit)
             SnapshotViewportCaptureAnchor(box: viewportCaptureAnchor)
         #else
             EmptyView()
@@ -1297,7 +1304,7 @@ struct WorldViewportHostView: View {
         )
         switch resolution.action {
         case .presentSnapshotPreview:
-            #if canImport(UIKit)
+            #if canImport(UIKit) || canImport(AppKit)
                 Task { @MainActor in
                     capturedSnapshotImage = await captureFrozenViewportFrame(
                         hideHud: hideHudBeforeSnapshotCapture
@@ -1364,6 +1371,20 @@ struct WorldViewportHostView: View {
             }
             return viewportCaptureAnchor.captureImage()
         }
+    #elseif canImport(AppKit)
+        @MainActor
+        private func captureFrozenViewportFrame(hideHud: Bool) async -> NSImage? {
+            if hideHud {
+                suppressHudForSnapshotCapture = true
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            defer {
+                if hideHud {
+                    suppressHudForSnapshotCapture = false
+                }
+            }
+            return viewportCaptureAnchor.captureImage()
+        }
     #endif
 
     #if os(visionOS)
@@ -1382,40 +1403,6 @@ struct WorldViewportHostView: View {
                             isImmersiveSpaceOpen = true
                         }
                     }
-
-                    Button {
-                        if renderingSettingsStore.onDerenderObject?(
-                            pick.localId,
-                            pick.label,
-                            pick.isAvatar,
-                            false
-                        ) == true {
-                            controller.dismissPick()
-                        }
-                    } label: {
-                        Label("Derender", systemImage: "eye.slash")
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityLabel("Temporarily derender \(pick.label)")
-                    .accessibilityIdentifier("world_pick_derender_temp_button")
-
-                    Button(role: .destructive) {
-                        if renderingSettingsStore.onDerenderObject?(
-                            pick.localId,
-                            pick.label,
-                            pick.isAvatar,
-                            true
-                        ) == true {
-                            controller.dismissPick()
-                        }
-                    } label: {
-                        Label("Blacklist", systemImage: "hand.raised.slash")
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityLabel("Permanently blacklist \(pick.label)")
-                    .accessibilityIdentifier("world_pick_derender_perm_button")
                 }
             } label: {
                 Label(
@@ -1703,6 +1690,49 @@ struct WorldViewportHostView: View {
 
         func updateUIView(_ uiView: UIView, context: Context) {
             box.anchorView = uiView
+        }
+    }
+#elseif canImport(AppKit)
+    /// Holds a weak reference to the viewport anchor `NSView` so Phototools can
+    /// freeze the hosting window content view's viewport bounds on macOS without
+    /// capturing presented sheets or surrounding window chrome.
+    @MainActor
+    private final class SnapshotViewportCaptureBox {
+        weak var anchorView: NSView?
+
+        func captureImage() -> NSImage? {
+            guard let anchor = anchorView else {
+                return nil
+            }
+            let targetView = anchor.window?.contentView ?? anchor.superview ?? anchor
+            guard targetView.bounds.width > 0,
+                  targetView.bounds.height > 0 else {
+                return nil
+            }
+
+            let cropRect = anchor.convert(anchor.bounds, to: targetView)
+            guard cropRect.width > 0, cropRect.height > 0,
+                  let rep = targetView.bitmapImageRepForCachingDisplay(in: cropRect) else {
+                return nil
+            }
+            targetView.cacheDisplay(in: cropRect, to: rep)
+            let image = NSImage(size: cropRect.size)
+            image.addRepresentation(rep)
+            return image
+        }
+    }
+
+    private struct SnapshotViewportCaptureAnchor: NSViewRepresentable {
+        let box: SnapshotViewportCaptureBox
+
+        func makeNSView(context: Context) -> NSView {
+            let view = NSView(frame: .zero)
+            box.anchorView = view
+            return view
+        }
+
+        func updateNSView(_ nsView: NSView, context: Context) {
+            box.anchorView = nsView
         }
     }
 #endif

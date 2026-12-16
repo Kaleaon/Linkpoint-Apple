@@ -311,27 +311,91 @@ if [ -f "$MOVEMENT_SIT_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
-# Apply staged visionOS Kotlin/Native targets patch (xrosArm64, xrosSimulatorArm64)
-# if upstream linkpoint-base has not landed them yet (idempotent) — ONLY when
-# an xros/visionOS slice was actually requested. The pinned Kotlin (2.4.21)
-# does not resolve xrosArm64/xrosSimulatorArm64 in the base build script, so
-# applying this patch unconditionally broke Gradle script compilation for
-# EVERY XCFramework job (simulator, iphoneos, macOS included — Appetize
-# 49630145716), not just the visionOS one. iOS/macOS slices must not carry
-# visionOS targets they never build.
-VISIONOS_PATCH="$REPO_ROOT/docs/linkpoint-base-visionos-targets.patch"
-BUILD_GRADLE_KTS="$BASE/build.gradle.kts"
-case " ${LINKPOINT_BASE_SLICES:-} " in
-  *" xros"*|*" visionos"*)
-    if [ -f "$VISIONOS_PATCH" ] && [ -f "$BUILD_GRADLE_KTS" ]; then
-      if ! grep -q "xrosSimulatorArm64" "$BUILD_GRADLE_KTS"; then
-        echo "Applying staged visionOS targets patch to $BASE"
-        git -C "$BASE" apply --check "$VISIONOS_PATCH"
-        git -C "$BASE" apply "$VISIONOS_PATCH"
-      fi
+# Note on visionOS (xrosArm64 / xrosSimulatorArm64):
+# Stock Kotlin/Native (including the pinned 2.4.21 toolchain in linkpoint-base)
+# does not ship native xrosArm64 / xrosSimulatorArm64 targets, so applying
+# docs/linkpoint-base-visionos-targets.patch breaks Gradle script compilation.
+# When a caller requests xrosSimulatorArm64 or xrosArm64 in LINKPOINT_BASE_SLICES
+# and linkpoint-base does not yet expose a native Gradle linkReleaseFrameworkXros*
+# task, we build the ABI-identical arm64 iOS framework (iosSimulatorArm64 or
+# iosArm64) and retag its Mach-O LC_BUILD_VERSION and Info.plist for visionOS
+# (PLATFORM_XROSSIMULATOR = 12, PLATFORM_XROS = 11) using Apple's vtool.
+synthesize_visionos_framework() {
+  _src_fw="$1"
+  _dst_fw="$2"
+  _vtool_platform="$3"
+  _sdk_name="$4"
+  _plist_platform="$5"
+  _min_os="2.0"
+
+  _sdk_ver="$(xcrun --sdk "$_sdk_name" --show-sdk-version 2>/dev/null || printf '%s' "$_min_os")"
+  rm -rf "$_dst_fw"
+  mkdir -p "$(dirname "$_dst_fw")"
+  cp -R "$_src_fw" "$_dst_fw"
+
+  _bin="$_dst_fw/linkpoint_base"
+  if [ ! -f "$_bin" ]; then
+    echo "FAIL: Expected framework binary at $_bin" >&2
+    return 1
+  fi
+
+  if file -b "$_bin" | grep -qi "ar archive"; then
+    _obj_dir="$(dirname "$_dst_fw")/objs"
+    rm -rf "$_obj_dir"
+    mkdir -p "$_obj_dir"
+    ( cd "$_obj_dir" && ar x "$_bin" )
+    _obj_count=0
+    for _obj in "$_obj_dir"/*; do
+      [ -f "$_obj" ] || continue
+      case "$(basename "$_obj")" in
+        __.SYMDEF*) rm -f "$_obj"; continue ;;
+      esac
+      vtool -set-build-version "$_vtool_platform" "$_min_os" "$_sdk_ver" -replace -output "${_obj}.retagged" "$_obj"
+      mv "${_obj}.retagged" "$_obj"
+      _obj_count=$((_obj_count + 1))
+    done
+    if [ "$_obj_count" -eq 0 ]; then
+      echo "FAIL: No object files extracted from static archive $_bin" >&2
+      return 1
     fi
-    ;;
-esac
+    rm -f "$_bin"
+    libtool -static -o "$_bin" "$_obj_dir"/*
+    rm -rf "$_obj_dir"
+  else
+    vtool -set-build-version "$_vtool_platform" "$_min_os" "$_sdk_ver" -replace -output "${_bin}.retagged" "$_bin"
+    mv "${_bin}.retagged" "$_bin"
+    codesign --force --sign - "$_bin" >/dev/null 2>&1 || true
+  fi
+
+  _plist="$_dst_fw/Info.plist"
+  if [ -f "$_plist" ]; then
+    python3 - "$_plist" "$_plist_platform" "$_sdk_name" "$_sdk_ver" "$_min_os" <<'PYEOF'
+import plistlib, sys
+
+plist_path, platform_name, sdk_name, sdk_ver, min_os = sys.argv[1:6]
+with open(plist_path, "rb") as f:
+    data = plistlib.load(f)
+data["CFBundleSupportedPlatforms"] = [platform_name]
+data["MinimumOSVersion"] = min_os
+if "DTPlatformName" in data:
+    data["DTPlatformName"] = sdk_name
+if "DTSDKName" in data:
+    data["DTSDKName"] = f"{sdk_name}{sdk_ver}"
+with open(plist_path, "wb") as f:
+    plistlib.dump(data, f)
+PYEOF
+  fi
+
+  echo "Synthesized visionOS framework (${_sdk_name}, platform=${_vtool_platform}, sdk=${_sdk_ver}): $_dst_fw"
+}
+
+add_gradle_task_once() {
+  _task="$1"
+  case " $GRADLE_TASKS " in
+    *" $_task "*) ;;
+    *) GRADLE_TASKS="$GRADLE_TASKS $_task" ;;
+  esac
+}
 
 # Kotlin/Native framework tasks. Release is used so neither Appetize nor device
 # builds link a -Onone debug core.
@@ -343,6 +407,7 @@ if [ -n "${LINKPOINT_BASE_SLICES:-}" ]; then
 
   GRADLE_TASKS=""
   BUILT_TARGETS=""
+  SYNTH_VISIONOS_TARGETS=""
   for target in $REQUESTED_SLICES; do
     # Uppercase first character in POSIX sh: iosSimulatorArm64 -> IosSimulatorArm64
     first_char="$(printf '%s' "$target" | cut -c1 | tr '[:lower:]' '[:upper:]')"
@@ -350,13 +415,21 @@ if [ -n "${LINKPOINT_BASE_SLICES:-}" ]; then
     task_name="linkReleaseFramework${first_char}${rest_chars}"
 
     if printf '%s\n' "$AVAILABLE_TASKS" | grep -Eq "(^|[[:space:]]):?${task_name}([[:space:]]|$)"; then
-      GRADLE_TASKS="$GRADLE_TASKS :$task_name"
+      add_gradle_task_once ":$task_name"
       BUILT_TARGETS="$BUILT_TARGETS $target"
     elif [ "$target" = "iosSimulatorArm64" ]; then
       # Always attempt iosSimulatorArm64 (required for Appetize & iOS simulator CI)
       # even if `tasks --all` output was unavailable.
-      GRADLE_TASKS="$GRADLE_TASKS :$task_name"
+      add_gradle_task_once ":$task_name"
       BUILT_TARGETS="$BUILT_TARGETS $target"
+    elif [ "$target" = "xrosSimulatorArm64" ] || [ "$target" = "visionosSimulatorArm64" ]; then
+      echo "Kotlin/Native :$task_name not available in $BASE; will synthesize xros-arm64-simulator from iosSimulatorArm64 via vtool."
+      add_gradle_task_once ":linkReleaseFrameworkIosSimulatorArm64"
+      SYNTH_VISIONOS_TARGETS="$SYNTH_VISIONOS_TARGETS xrosSimulatorArm64"
+    elif [ "$target" = "xrosArm64" ] || [ "$target" = "visionosArm64" ]; then
+      echo "Kotlin/Native :$task_name not available in $BASE; will synthesize xros-arm64 from iosArm64 via vtool."
+      add_gradle_task_once ":linkReleaseFrameworkIosArm64"
+      SYNTH_VISIONOS_TARGETS="$SYNTH_VISIONOS_TARGETS xrosArm64"
     elif [ "$REQUIRE_ALL" = "1" ]; then
       echo "FAIL: Gradle task :$task_name not found in $BASE" >&2
       exit 1
@@ -382,6 +455,21 @@ if [ -n "${LINKPOINT_BASE_SLICES:-}" ]; then
     set -- "$@" -framework "$FW"
   done
 
+  SYNTH_ROOT="$WORK/visionos-synthesized"
+  for vtarget in $SYNTH_VISIONOS_TARGETS; do
+    if [ "$vtarget" = "xrosSimulatorArm64" ]; then
+      SRC_FW="$(find_framework "$BASE/build/bin/iosSimulatorArm64")"
+      DST_FW="$SYNTH_ROOT/xrosSimulatorArm64/linkpoint_base.framework"
+      synthesize_visionos_framework "$SRC_FW" "$DST_FW" 12 xrsimulator XRSimulator
+      set -- "$@" -framework "$DST_FW"
+    elif [ "$vtarget" = "xrosArm64" ]; then
+      SRC_FW="$(find_framework "$BASE/build/bin/iosArm64")"
+      DST_FW="$SYNTH_ROOT/xrosArm64/linkpoint_base.framework"
+      synthesize_visionos_framework "$SRC_FW" "$DST_FW" 11 xros XROS
+      set -- "$@" -framework "$DST_FW"
+    fi
+  done
+
   if [ "$#" -eq 0 ]; then
     echo "FAIL: No .framework slices were collected." >&2
     exit 1
@@ -390,6 +478,20 @@ if [ -n "${LINKPOINT_BASE_SLICES:-}" ]; then
   rm -rf "$OUT"
   mkdir -p "$(dirname "$OUT")"
   xcodebuild -create-xcframework "$@" -output "$OUT"
+  rm -rf "$SYNTH_ROOT"
+
+  for vtarget in $SYNTH_VISIONOS_TARGETS; do
+    if [ "$vtarget" = "xrosSimulatorArm64" ] && [ ! -d "$OUT/xros-arm64-simulator" ]; then
+      echo "FAIL: XCFramework is missing xros-arm64-simulator slice" >&2
+      ls -la "$OUT" >&2
+      exit 1
+    fi
+    if [ "$vtarget" = "xrosArm64" ] && [ ! -d "$OUT/xros-arm64" ]; then
+      echo "FAIL: XCFramework is missing xros-arm64 slice" >&2
+      ls -la "$OUT" >&2
+      exit 1
+    fi
+  done
 elif [ "$WITH_DEVICE" = "1" ]; then
   echo "Building dual-slice linkpoint_base (iosSimulatorArm64 + iosArm64)"
   ./gradlew --no-daemon :linkReleaseFrameworkIosSimulatorArm64 :linkReleaseFrameworkIosArm64
