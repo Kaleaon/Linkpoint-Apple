@@ -147,7 +147,7 @@ struct LinkpointApp: App {
                             return true
                         }
                         configureAutomationWiring()
-                        automationCoordinator.updateAppForeground(scenePhase == .active)
+                        automationCoordinator.updateAppForeground(scenePhase != .background)
                         navigationCoordinator.setForegroundActive(scenePhase == .active)
                         if xrSessionController.state == .idle {
                             xrSessionController.probeRuntime()
@@ -379,6 +379,26 @@ struct LinkpointApp: App {
                 return AutomationStepExecutionResult(isError: false, message: "Presence set to \(status.shortLabel)")
 
             case AutomationStepKind.graphics.toolName:
+                let presetRaw = step.stringArg("graphicsPreset").lowercased()
+                if !presetRaw.isEmpty {
+                    let targetPreset: GraphicsPreset?
+                    switch presetRaw {
+                    case "low":
+                        targetPreset = .low
+                    case "medium", "mid":
+                        targetPreset = .mid
+                    case "high":
+                        targetPreset = .high
+                    case "ultra":
+                        targetPreset = .ultra
+                    default:
+                        targetPreset = nil
+                    }
+                    if let targetPreset {
+                        let updated = rendering.graphicsRenderPreferences.applyingPreset(targetPreset)
+                        rendering.updateGraphicsRenderPreferences(updated)
+                    }
+                }
                 if let draw = step.intArg("drawDistanceMeters") {
                     rendering.setDrawDistance(draw)
                 }

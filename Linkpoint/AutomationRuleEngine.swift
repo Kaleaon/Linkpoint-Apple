@@ -98,6 +98,7 @@ final class AutomationRuleEngine {
     private var pendingDebounces: [String: AutomationCancellable] = [:]
     private var lastFiredAtMs: [String: Int64] = [:]
     private var activeExecutionTask: Task<Void, Never>?
+    private var activeExecutionId: UInt64 = 0
     private var stopRequested: Bool = false
     private var stopReason: String = AutomationRuleEngine.defaultStopReason
     private var nextExecutionId: UInt64 = 1
@@ -204,6 +205,19 @@ final class AutomationRuleEngine {
         lastFiredAtMs.removeAll()
     }
 
+    /// Reset transient per-account automation state (pending debounces, active
+    /// routine, cooldowns, undo snapshot, status banner, and event log) when
+    /// switching accounts.
+    func resetForAccountChange() {
+        cancelAllPendingDebounces()
+        stopActiveRoutine(reason: "Account changed")
+        lastFiredAtMs.removeAll()
+        lastUndoSnapshot = nil
+        updateBannerState(nil)
+        events.removeAll()
+        updateRoutineStatus(.idle)
+    }
+
     // MARK: - Emergency Kill Switch
 
     /// Engage the Emergency Kill Switch: immediately cancels all pending debounced
@@ -259,6 +273,8 @@ final class AutomationRuleEngine {
 
         stopRequested = false
         stopReason = Self.defaultStopReason
+        activeExecutionId &+= 1
+        let executionId = activeExecutionId
         let firstStep = routine.steps[0]
         updateRoutineStatus(
             .running(
@@ -274,7 +290,7 @@ final class AutomationRuleEngine {
 
         activeExecutionTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            await self.executeRoutineSteps(routine, triggerSource: triggerSource)
+            await self.executeRoutineSteps(routine, triggerSource: triggerSource, executionId: executionId)
         }
         return true
     }
@@ -296,6 +312,7 @@ final class AutomationRuleEngine {
     func stopActiveRoutine(reason: String = AutomationRuleEngine.defaultStopReason) {
         stopRequested = true
         stopReason = reason
+        activeExecutionId &+= 1
         activeExecutionTask?.cancel()
         if case .running(let routineId, let routineName, let stepIndex, _, _, _, _) = routineStatus {
             updateRoutineStatus(
@@ -402,6 +419,10 @@ final class AutomationRuleEngine {
         }
 
         guard isConditionActive(rule: rule, snapshot: snapshot) else { return }
+        guard !routineStatus.isRunning && !routine.steps.isEmpty else { return }
+
+        let previousUndoSnapshot = lastUndoSnapshot
+        let previousBannerState = bannerState
 
         // Capture Undo Snapshot before executing the automatic rule.
         if let captured = captureUndoProvider?() {
@@ -433,16 +454,20 @@ final class AutomationRuleEngine {
                 )
             )
         } else {
-            updateBannerState(nil)
+            lastUndoSnapshot = previousUndoSnapshot
+            updateBannerState(previousBannerState)
         }
     }
 
     private func executeRoutineSteps(
         _ routine: QuickRoutine,
-        triggerSource: String?
+        triggerSource: String?,
+        executionId: UInt64
     ) async {
         var completedSteps = 0
         for (index, step) in routine.steps.enumerated() {
+            guard executionId == activeExecutionId else { return }
+
             if stopRequested || Task.isCancelled || isKillSwitchEngaged {
                 let reason = isKillSwitchEngaged ? Self.killSwitchReason : stopReason
                 updateRoutineStatus(
@@ -470,6 +495,8 @@ final class AutomationRuleEngine {
             )
 
             let result = await stepExecutor(step)
+
+            guard executionId == activeExecutionId else { return }
 
             if stopRequested || Task.isCancelled || isKillSwitchEngaged {
                 let reason = isKillSwitchEngaged ? Self.killSwitchReason : stopReason
@@ -503,6 +530,8 @@ final class AutomationRuleEngine {
 
             completedSteps += 1
         }
+
+        guard executionId == activeExecutionId else { return }
 
         updateRoutineStatus(
             .completed(
@@ -766,8 +795,13 @@ final class AutomationCoordinator {
     func setAccount(gridKey: String?, accountName: String?) {
         let resolvedGrid = (gridKey?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 } ?? "default"
         let resolvedName = (accountName?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 } ?? "workspace"
+        let accountChanged = resolvedGrid != activeGridKey || resolvedName != activeAccountName
         activeGridKey = resolvedGrid
         activeAccountName = resolvedName
+        if accountChanged {
+            engine?.resetForAccountChange()
+            recentEvents.removeAll()
+        }
         loadForAccount(gridKey: resolvedGrid, accountName: resolvedName)
     }
 

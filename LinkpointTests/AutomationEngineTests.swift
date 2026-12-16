@@ -551,8 +551,212 @@ final class AutomationEngineTests: XCTestCase {
 
         let completedStatus = await engine.runRoutineAndWait(routine)
         XCTAssertFalse(completedStatus.isRunning)
-        XCTAssertEqual(completedStatus.completedSteps, 2)
-        XCTAssertEqual(completedStatus.failedSteps, 0)
+        if case .completed(let routineId, _, let stepsExecuted, _, _) = completedStatus {
+            XCTAssertEqual(routineId, "custom_seq")
+            XCTAssertEqual(stepsExecuted, 2)
+        } else {
+            XCTFail("Expected .completed status, got \(completedStatus)")
+        }
         XCTAssertEqual(executedTools, ["set_camera_preset", "send_social_message"])
+    }
+
+    func testCancelledRoutineResumingDoesNotClobberNewRoutineStatus() async {
+        var stepAContinuation: CheckedContinuation<AutomationStepExecutionResult, Never>?
+        let routineA = QuickRoutine(
+            id: "routine_a",
+            name: "Routine A",
+            summary: "Slow step",
+            icon: .tune,
+            steps: [AutomationStepBuilders.cameraStep(preset: "front")],
+            isBuiltIn: false
+        )
+        let routineB = QuickRoutine(
+            id: "routine_b",
+            name: "Routine B",
+            summary: "Fast step",
+            icon: .tune,
+            steps: [AutomationStepBuilders.presenceStep(presence: "online")],
+            isBuiltIn: false
+        )
+
+        let engine = AutomationRuleEngine(
+            rulesProvider: { [] },
+            routinesProvider: { [routineA, routineB] },
+            stepExecutor: { step in
+                if step.toolName == "set_camera_preset" {
+                    return await withCheckedContinuation { continuation in
+                        stepAContinuation = continuation
+                    }
+                }
+                return AutomationStepExecutionResult(isError: false, message: "OK")
+            }
+        )
+
+        XCTAssertTrue(engine.startRoutine(routineA))
+        for _ in 0 ..< 10 where stepAContinuation == nil {
+            await Task.yield()
+        }
+        XCTAssertNotNil(stepAContinuation)
+
+        engine.stopActiveRoutine(reason: "User stopped A")
+        XCTAssertFalse(engine.routineStatus.isRunning)
+
+        let statusB = await engine.runRoutineAndWait(routineB)
+        if case .completed(let routineId, _, let stepsExecuted, _, _) = statusB {
+            XCTAssertEqual(routineId, "routine_b")
+            XCTAssertEqual(stepsExecuted, 1)
+        } else {
+            XCTFail("Expected routine B .completed status, got \(statusB)")
+        }
+
+        // Now resume cancelled routine A; it must not overwrite routine B's status.
+        stepAContinuation?.resume(returning: AutomationStepExecutionResult(isError: false, message: "Late A"))
+        await Task.yield()
+
+        if case .completed(let routineId, _, let stepsExecuted, _, _) = engine.routineStatus {
+            XCTAssertEqual(routineId, "routine_b")
+            XCTAssertEqual(stepsExecuted, 1)
+        } else {
+            XCTFail("Expected routine B status to remain intact, got \(engine.routineStatus)")
+        }
+    }
+
+    func testFiringRuleWhileRoutineRunningPreservesUndoSnapshotAndBanner() async {
+        var stepContinuation: CheckedContinuation<AutomationStepExecutionResult, Never>?
+        let routine1 = QuickRoutine(
+            id: "routine_1",
+            name: "Routine 1",
+            summary: "First",
+            icon: .tune,
+            steps: [AutomationStepBuilders.cameraStep(preset: "front")],
+            isBuiltIn: false
+        )
+        let routine2 = QuickRoutine(
+            id: "routine_2",
+            name: "Routine 2",
+            summary: "Second",
+            icon: .tune,
+            steps: [AutomationStepBuilders.presenceStep(presence: "away")],
+            isBuiltIn: false
+        )
+        let rule1 = AutomationRule(
+            id: "rule_1",
+            name: "Rule 1",
+            triggerType: .lowPowerMode,
+            routineId: "routine_1",
+            debounceMs: 0,
+            cooldownMs: 0,
+            enabled: true
+        )
+        let rule2 = AutomationRule(
+            id: "rule_2",
+            name: "Rule 2",
+            triggerType: .thermalThrottle,
+            routineId: "routine_2",
+            debounceMs: 0,
+            cooldownMs: 0,
+            enabled: true
+        )
+
+        var captureCount = 0
+        let engine = AutomationRuleEngine(
+            rulesProvider: { [rule1, rule2] },
+            routinesProvider: { [routine1, routine2] },
+            stepExecutor: { _ in
+                await withCheckedContinuation { continuation in
+                    stepContinuation = continuation
+                }
+            },
+            captureUndoProvider: {
+                captureCount += 1
+                return AutomationUndoSnapshot(drawDistance: captureCount == 1 ? 128 : 64)
+            }
+        )
+
+        engine.onContextChanged(AutomationContextSnapshot())
+        engine.onContextChanged(AutomationContextSnapshot(lowPowerModeActive: true))
+        for _ in 0 ..< 10 where stepContinuation == nil {
+            await Task.yield()
+        }
+        XCTAssertNotNil(stepContinuation)
+
+        XCTAssertTrue(engine.routineStatus.isRunning)
+        XCTAssertEqual(engine.lastUndoSnapshot?.drawDistance, 128)
+        XCTAssertEqual(engine.bannerState?.ruleName, "Rule 1")
+        XCTAssertEqual(engine.bannerState?.isRunning, true)
+
+        // Fire rule 2 while routine 1 is still running: must not clobber undo snapshot or banner.
+        engine.onContextChanged(
+            AutomationContextSnapshot(lowPowerModeActive: true, thermalThrottlingActive: true)
+        )
+
+        XCTAssertEqual(captureCount, 1)
+        XCTAssertEqual(engine.lastUndoSnapshot?.drawDistance, 128)
+        XCTAssertEqual(engine.bannerState?.ruleName, "Rule 1")
+        XCTAssertEqual(engine.bannerState?.isRunning, true)
+
+        stepContinuation?.resume(returning: AutomationStepExecutionResult(isError: false, message: "OK"))
+        await Task.yield()
+    }
+
+    func testResetForAccountChangeClearsTransientState() {
+        var scheduledActions: [() -> Void] = []
+        let bgRule = AutomationRule(
+            id: "rule_bg",
+            name: "Background Rule",
+            triggerType: .appBackground,
+            routineId: BuiltInRoutines.stealthAway.id,
+            debounceMs: 5_000,
+            cooldownMs: 60_000,
+            enabled: true
+        )
+        let powerRule = AutomationRule(
+            id: "rule_power",
+            name: "Power Rule",
+            triggerType: .lowPowerMode,
+            routineId: BuiltInRoutines.batterySaver.id,
+            debounceMs: 5_000,
+            cooldownMs: 60_000,
+            enabled: true
+        )
+        let engine = AutomationRuleEngine(
+            rulesProvider: { [bgRule, powerRule] },
+            routinesProvider: { BuiltInRoutines.all },
+            captureUndoProvider: { AutomationUndoSnapshot(drawDistance: 96) },
+            clockMs: { 10_000 },
+            debounceScheduler: { _, action in
+                scheduledActions.append(action)
+                return AutomationCancellable {}
+            }
+        )
+
+        engine.onContextChanged(AutomationContextSnapshot(appInForeground: true))
+        engine.onContextChanged(AutomationContextSnapshot(appInForeground: false))
+        XCTAssertEqual(engine.pendingDebounceCount, 1)
+
+        // Fire bgRule immediately to populate cooldown, undo snapshot, banner, and events.
+        scheduledActions.first?()
+        XCTAssertNotNil(engine.lastUndoSnapshot)
+        XCTAssertNotNil(engine.bannerState)
+        XCTAssertFalse(engine.events.isEmpty)
+
+        // Schedule a pending debounce for powerRule while bgRule is on cooldown.
+        engine.onContextChanged(
+            AutomationContextSnapshot(lowPowerModeActive: true, appInForeground: false)
+        )
+        XCTAssertEqual(engine.pendingDebounceCount, 1)
+
+        engine.resetForAccountChange()
+        XCTAssertEqual(engine.pendingDebounceCount, 0)
+        XCTAssertFalse(engine.routineStatus.isRunning)
+        XCTAssertEqual(engine.routineStatus, .idle)
+        XCTAssertNil(engine.lastUndoSnapshot)
+        XCTAssertNil(engine.bannerState)
+        XCTAssertTrue(engine.events.isEmpty)
+
+        // Cooldown for bgRule was cleared, so a new transition at the same timestamp schedules again.
+        engine.onContextChanged(AutomationContextSnapshot(appInForeground: true))
+        engine.onContextChanged(AutomationContextSnapshot(appInForeground: false))
+        XCTAssertEqual(engine.pendingDebounceCount, 1)
     }
 }

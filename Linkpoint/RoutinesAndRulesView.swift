@@ -94,6 +94,46 @@ struct AutomationStatusBannerView: View {
     }
 }
 
+// MARK: - Sheet presentation modes
+
+private enum RoutineSheetMode: Identifiable {
+    case create
+    case edit(QuickRoutine)
+
+    var id: String {
+        switch self {
+        case .create: return "create"
+        case .edit(let routine): return "edit-\(routine.id)"
+        }
+    }
+
+    var initialRoutine: QuickRoutine? {
+        switch self {
+        case .create: return nil
+        case .edit(let routine): return routine
+        }
+    }
+}
+
+private enum RuleSheetMode: Identifiable {
+    case create
+    case edit(AutomationRule)
+
+    var id: String {
+        switch self {
+        case .create: return "create"
+        case .edit(let rule): return "edit-\(rule.id)"
+        }
+    }
+
+    var initialRule: AutomationRule? {
+        switch self {
+        case .create: return nil
+        case .edit(let rule): return rule
+        }
+    }
+}
+
 // MARK: - Main Studio View
 
 struct RoutinesAndRulesView: View {
@@ -103,10 +143,8 @@ struct RoutinesAndRulesView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var selectedTab: AutomationStudioTab
-    @State private var editingRoutine: QuickRoutine?
-    @State private var showRoutineBuilder: Bool = false
-    @State private var editingRule: AutomationRule?
-    @State private var showRuleEditor: Bool = false
+    @State private var routineSheetMode: RoutineSheetMode?
+    @State private var ruleSheetMode: RuleSheetMode?
     @State private var pendingDeleteRoutine: QuickRoutine?
     @State private var pendingDeleteRule: AutomationRule?
 
@@ -167,11 +205,9 @@ struct RoutinesAndRulesView: View {
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         if selectedTab == .routines {
-                            editingRoutine = nil
-                            showRoutineBuilder = true
+                            routineSheetMode = .create
                         } else {
-                            editingRule = nil
-                            showRuleEditor = true
+                            ruleSheetMode = .create
                         }
                     } label: {
                         Label("New", systemImage: "plus")
@@ -184,18 +220,18 @@ struct RoutinesAndRulesView: View {
             .onAppear {
                 automation.refreshSystemPowerAndThermal(notifyEngine: false)
             }
-            .sheet(isPresented: $showRoutineBuilder) {
+            .sheet(item: $routineSheetMode) { mode in
                 RoutineBuilderSheet(
-                    initialRoutine: editingRoutine,
+                    initialRoutine: mode.initialRoutine,
                     availableAoSetNames: clientAoStore.profile.sets.map(\.name),
                     onSave: { routine in
                         automation.saveCustomRoutine(routine)
                     }
                 )
             }
-            .sheet(isPresented: $showRuleEditor) {
+            .sheet(item: $ruleSheetMode) { mode in
                 RuleEditorSheet(
-                    initialRule: editingRule,
+                    initialRule: mode.initialRule,
                     availableRoutines: automation.allRoutines,
                     onSave: { rule in
                         automation.saveAutomationRule(rule)
@@ -471,8 +507,7 @@ struct RoutinesAndRulesView: View {
                     .accessibilityLabel("Move \(routine.name) down")
 
                     Button {
-                        editingRoutine = routine
-                        showRoutineBuilder = true
+                        routineSheetMode = .edit(routine)
                     } label: {
                         Image(systemName: "pencil")
                     }
@@ -563,8 +598,7 @@ struct RoutinesAndRulesView: View {
                 Spacer()
 
                 Button {
-                    editingRule = rule
-                    showRuleEditor = true
+                    ruleSheetMode = .edit(rule)
                 } label: {
                     Label("Edit", systemImage: "pencil")
                         .linkpointFont(.footnote, weight: .semibold)
@@ -617,7 +651,7 @@ struct RoutineBuilderSheet: View {
     @State private var selectedKind: AutomationStepKind = .eepEnvironment
     @State private var outfitQuery: String = ""
     @State private var aoSetName: String = ""
-    @State private var eepPreset: String = "Midday"
+    @State private var eepPreset: QuickSkyPreset = .midday
     @State private var landmarkDestination: String = ""
     @State private var presenceChoice: String = "away"
     @State private var cameraChoice: String = "rear"
@@ -757,8 +791,8 @@ struct RoutineBuilderSheet: View {
             }
         case .eepEnvironment:
             Picker("Sky Preset", selection: $eepPreset) {
-                ForEach(["Region", "Sunrise", "Midday", "Portrait", "Sunset", "Midnight"], id: \.self) { preset in
-                    Text(preset).tag(preset)
+                ForEach(QuickSkyPreset.allCases, id: \.self) { preset in
+                    Text(preset.label).tag(preset)
                 }
             }
         case .landmark:
@@ -807,8 +841,8 @@ struct RoutineBuilderSheet: View {
         case .aoSet:
             return AutomationStepBuilders.aoSetStep(setName: aoSetName)
         case .eepEnvironment:
-            let mode = eepPreset.caseInsensitiveCompare("Region") == .orderedSame ? "shared" : "preset"
-            return AutomationStepBuilders.eepEnvironmentStep(mode: mode, preset: eepPreset)
+            let mode = eepPreset == .region ? "shared" : "preset"
+            return AutomationStepBuilders.eepEnvironmentStep(mode: mode, preset: eepPreset.label)
         case .landmark:
             return AutomationStepBuilders.landmarkStep(destination: landmarkDestination)
         case .presence:
