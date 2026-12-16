@@ -35,17 +35,42 @@ enum LinkpointXrSpace {
     static let immersiveSpaceId = "LinkpointImmersiveWorld"
 }
 
-/// Bridges iOS system visual accessibility environment settings
-/// (`colorSchemeContrast`, `accessibilityDifferentiateWithoutColor`) with
-/// per-account `RenderingSettingsStore.accessibilitySettings`, keeping
+/// Routes macOS menu bar commands to the active session shell
+/// (`SessionShellHost` or `DockedSessionHost`).
+@MainActor
+@Observable
+final class ShellCommandRouter {
+    enum Command: Equatable {
+        case openSettings
+        case openLocalChat
+        case openInventory
+        case openWorldMap
+        case toggleHud
+    }
+
+    private(set) var lastCommand: Command?
+    private(set) var sequence: Int = 0
+
+    func send(_ command: Command) {
+        lastCommand = command
+        sequence &+= 1
+    }
+}
+
+/// Bridges Apple system visual accessibility environment settings
+/// (`colorSchemeContrast`, `accessibilityDifferentiateWithoutColor`,
+/// `accessibilityReduceTransparency`) with per-account
+/// `RenderingSettingsStore.accessibilitySettings`, keeping
 /// `appearanceTheme` synchronized and publishing `linkpointHighContrast`,
-/// `linkpointColourblindPreset`, and `linkpointDifferentiateWithoutColor`.
+/// `linkpointColourblindPreset`, `linkpointDifferentiateWithoutColor`,
+/// and `linkpointReduceTransparency`.
 private struct LinkpointAccessibilityEnvironmentBridge<Content: View>: View {
     let renderingSettingsStore: RenderingSettingsStore
     @ViewBuilder let content: () -> Content
 
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.accessibilityDifferentiateWithoutColor) private var systemDifferentiateWithoutColor
+    @Environment(\.accessibilityReduceTransparency) private var systemReduceTransparency
 
     private var systemIncreasedContrast: Bool {
         colorSchemeContrast == .increased
@@ -72,11 +97,16 @@ private struct LinkpointAccessibilityEnvironmentBridge<Content: View>: View {
             .environment(\.linkpointHighContrast, effectiveHighContrast)
             .environment(\.linkpointColourblindPreset, colourblindPreset)
             .environment(\.linkpointDifferentiateWithoutColor, differentiateWithoutColor)
+            .environment(\.linkpointReduceTransparency, systemReduceTransparency)
             .onAppear {
                 renderingSettingsStore.setSystemHighContrast(systemIncreasedContrast)
+                renderingSettingsStore.setSystemReduceTransparency(systemReduceTransparency)
             }
             .onChange(of: colorSchemeContrast) { _, newContrast in
                 renderingSettingsStore.setSystemHighContrast(newContrast == .increased)
+            }
+            .onChange(of: systemReduceTransparency) { _, newReduceTransparency in
+                renderingSettingsStore.setSystemReduceTransparency(newReduceTransparency)
             }
     }
 }
@@ -86,6 +116,7 @@ struct LinkpointApp: App {
     @State private var bridge = SessionBridge()
     @State private var xrSessionController = XrSessionController(probe: XrRuntimeProbeFactory.makeDefault())
     @State private var navigationCoordinator = NavigationCoordinator()
+    @State private var shellCommandRouter = ShellCommandRouter()
     /// D261 client-side AO (mirror cycle 339, fork (b)): the
     /// per-account profile store + the live session adapter.
     /// App-level so the sheet, the world view, and the login
@@ -109,6 +140,7 @@ struct LinkpointApp: App {
                     .environment(bridge.commerceInventoryStore)
                     .environment(bridge.renderingSettingsStore)
                     .environment(navigationCoordinator)
+                    .environment(shellCommandRouter)
                     .environment(bridge.parcelAudioPlayer)
                     .environment(bridge.launchModals)
                     .environment(clientAoStore)
@@ -207,12 +239,58 @@ struct LinkpointApp: App {
         #if os(macOS)
         .defaultSize(width: 1280, height: 800)
         .commands {
+            let hasSession = bridge.lifecycleStore.activeShellSession != nil
+
+            CommandGroup(replacing: .appSettings) {
+                Button(L10n.Screen.settings.key) {
+                    shellCommandRouter.send(.openSettings)
+                }
+                .keyboardShortcut(",", modifiers: [.command])
+                .disabled(!hasSession)
+            }
+
+            CommandGroup(after: .toolbar) {
+                Divider()
+                Button("Local Chat") {
+                    shellCommandRouter.send(.openLocalChat)
+                }
+                .keyboardShortcut("1", modifiers: [.command])
+                .disabled(!hasSession)
+
+                Button("Inventory") {
+                    shellCommandRouter.send(.openInventory)
+                }
+                .keyboardShortcut("i", modifiers: [.command, .shift])
+                .disabled(!hasSession)
+
+                Button("World Map") {
+                    shellCommandRouter.send(.openWorldMap)
+                }
+                .keyboardShortcut("m", modifiers: [.command, .shift])
+                .disabled(!hasSession)
+
+                Divider()
+                Button("Hide / Show HUD") {
+                    shellCommandRouter.send(.toggleHud)
+                }
+                .keyboardShortcut("u", modifiers: [.command, .shift])
+                .disabled(!hasSession)
+            }
+
             CommandMenu(L10n.Shell.AppShell.menuWorld.key) {
+                Button("Toggle Voice Mute") {
+                    bridge.voiceStore.toggleVoiceMicrophoneMute()
+                }
+                .keyboardShortcut("m", modifiers: [.command, .option])
+                .disabled(!hasSession)
+
+                Divider()
+
                 Button(L10n.Shell.AppShell.teleportHome.key) {
                     bridge.teleportStore.teleportHome()
                 }
                 .keyboardShortcut("h", modifiers: [.command, .shift])
-                .disabled(bridge.lifecycleStore.activeShellSession == nil)
+                .disabled(!hasSession)
             }
         }
         #endif
@@ -1622,6 +1700,7 @@ struct DockedSessionHost: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(ShellCommandRouter.self) private var shellCommandRouter
     let groupTargetTrigger: Int
 
     init(session: ConnectedSession, layoutPackKey: String, groupTargetTrigger: Int = 0) {
@@ -1706,6 +1785,22 @@ struct DockedSessionHost: View {
         }
         .onChange(of: socialChatStore.openSettingsRequestCount) { _, _ in
             window.raisePanel("settings")
+        }
+        .onChange(of: shellCommandRouter.sequence) { _, _ in
+            guard let command = shellCommandRouter.lastCommand else { return }
+            switch command {
+            case .openSettings:
+                window.raisePanel("settings")
+            case .openLocalChat:
+                window.chatMode = .local
+                window.raisePanel("chat")
+            case .openInventory:
+                window.raisePanel("inventory")
+            case .openWorldMap:
+                window.raisePanel("map")
+            case .toggleHud:
+                window.toggleZen()
+            }
         }
     }
 
@@ -2034,6 +2129,7 @@ struct SessionShellHost: View {
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(SessionModalCoordinator.self) private var modalCoordinator
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
+    @Environment(ShellCommandRouter.self) private var shellCommandRouter
 
     @State private var selectedTab: DesignPackTab = .chat
     @State private var isKeyboardVisible = false
@@ -2150,6 +2246,22 @@ struct SessionShellHost: View {
         .onChange(of: socialChatStore.openSettingsRequestCount) { _, _ in
             selectedTab = .more
             modalCoordinator.present(.hub(.settings))
+        }
+        .onChange(of: shellCommandRouter.sequence) { _, _ in
+            guard let command = shellCommandRouter.lastCommand else { return }
+            switch command {
+            case .openSettings:
+                modalCoordinator.present(.hub(.settings))
+            case .openLocalChat:
+                selectedTab = .chat
+            case .openInventory:
+                modalCoordinator.present(.tool(.inventory))
+            case .openWorldMap:
+                selectedTab = .map
+            case .toggleHud:
+                isWorldZenMode.toggle()
+                renderingSettingsStore.worldInputController.onAction?(.toggleHud)
+            }
         }
         .onDisappear {
             isKeyboardVisible = AppContentDispatcher.nextKeyboardVisibility(

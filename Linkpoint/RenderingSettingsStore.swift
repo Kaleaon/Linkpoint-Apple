@@ -228,6 +228,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     private(set) var appearancePaletteKey: String = AppearanceValue.default.paletteKey
     private(set) var glassEffectsEnabled: Bool = AppearanceValue.default.glassEffectsEnabled
     private(set) var systemHighContrast: Bool = false
+    private(set) var systemReduceTransparency: Bool = false
     private(set) var accessibilitySettings: AccessibilitySettingsValue = .default
     @ObservationIgnored private var pendingPreLoginAccessibility: AccessibilitySettingsValue?
     @ObservationIgnored private var themeCache: LinkpointThemeCache = LinkpointThemeCache(
@@ -248,6 +249,12 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             inApp: accessibilitySettings.highContrast,
             systemIncreasedContrast: systemHighContrast
         )
+    }
+
+    /// Effective glass-effects state combining the per-account preference
+    /// with Apple Reduce Transparency (`systemReduceTransparency`).
+    var effectiveGlassEffectsEnabled: Bool {
+        glassEffectsEnabled && !systemReduceTransparency
     }
 
     // MARK: - Quick-Prefs & World Input / Movement (cycles 78, 344, 346, 347)
@@ -299,9 +306,6 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     #if !SWIFT_PACKAGE
         private(set) var languagePreference: LanguagePreferenceValue = .default
         private(set) var languagePush: LanguagePushResult = .noSession
-    #endif
-    #if canImport(UIKit)
-        private(set) var remapTable: AccessibilityRemapTable = .default
     #endif
 
     #if !SWIFT_PACKAGE
@@ -411,9 +415,6 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             let langText = LanguagePreferenceStore.load(gridKey: account.gridKey, name: account.name)
             languagePreference = LanguagePreferenceValue.parse(langText)
         #endif
-        #if canImport(UIKit)
-            remapTable = AccessibilityRemapStore.load(gridKey: account.gridKey, name: account.name)
-        #endif
     }
 
     // MARK: - Session Binding
@@ -483,9 +484,6 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             animeshAccount = (gridKey: gridKey, name: name)
             animeshPreferences = AnimeshPreferences.load(gridKey: gridKey, name: name)
             onApplyCoreAnimeshSettings?(animeshPreferences)
-        #endif
-        #if canImport(UIKit)
-            remapTable = AccessibilityRemapStore.load(gridKey: gridKey, name: name)
         #endif
         #if !SWIFT_PACKAGE
             languageAccount = (gridKey: gridKey, name: name)
@@ -1163,6 +1161,12 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         refreshAppearanceTheme()
     }
 
+    func setSystemReduceTransparency(_ enabled: Bool) {
+        guard systemReduceTransparency != enabled else { return }
+        systemReduceTransparency = enabled
+        refreshAppearanceTheme()
+    }
+
     private func refreshAppearanceTheme() {
         applyAppearance(
             layoutKey: appearanceLayoutKey,
@@ -1184,7 +1188,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         let nextTheme = themeCache.resolve(
             paletteKey: appearancePaletteKey,
             layoutKey: appearanceLayoutKey,
-            glassEffectsEnabled: self.glassEffectsEnabled,
+            glassEffectsEnabled: effectiveGlassEffectsEnabled,
             highContrast: effectiveHighContrast
         )
         if appearanceTheme != nextTheme {
@@ -1393,16 +1397,35 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     // MARK: - Quick-Prefs & World Input / Movement
 
+    private static func legacyHoldToggleMigrationKey(gridKey: String, name: String) -> String {
+        let safeGrid = AccessibilityRemapStore.sanitize(gridKey)
+        let safeName = AccessibilityRemapStore.sanitize(name)
+        return "linkpoint.worldInput.migratedLegacyHoldToggle.\(safeGrid)_\(safeName)"
+    }
+
     func loadWorldInputSettings() {
         guard let account = worldInputAccount else { return }
-        #if canImport(UIKit)
-            if let stored = WorldInputSettingsStore.load(
+        #if !SWIFT_PACKAGE
+            var resolved = WorldInputSettingsStore.load(
                 gridKey: account.gridKey, name: account.name
-            ) {
-                worldInputController.updateConfig(stored)
-            } else {
-                worldInputController.updateConfig(.default)
+            ) ?? .default
+            let migrationKey = Self.legacyHoldToggleMigrationKey(
+                gridKey: account.gridKey, name: account.name
+            )
+            if !UserDefaults.standard.bool(forKey: migrationKey) {
+                let legacyTable = AccessibilityRemapStore.load(
+                    gridKey: account.gridKey, name: account.name
+                )
+                let migrated = resolved.mergingLegacyHoldToggle(legacyTable)
+                if migrated != resolved {
+                    resolved = migrated
+                    _ = WorldInputSettingsStore.save(
+                        resolved, gridKey: account.gridKey, name: account.name
+                    )
+                }
+                UserDefaults.standard.set(true, forKey: migrationKey)
             }
+            worldInputController.updateConfig(resolved)
         #else
             _ = account
             worldInputController.updateConfig(.default)
@@ -1411,7 +1434,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     @discardableResult
     func applyWorldInputConfig(_ next: WorldInputConfig) -> Bool {
-        #if canImport(UIKit)
+        #if !SWIFT_PACKAGE
             if let account = worldInputAccount {
                 guard WorldInputSettingsStore.save(
                     next, gridKey: account.gridKey, name: account.name
@@ -1829,18 +1852,6 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
                     self?.languagePush = result
                 }
             }
-        }
-    #endif
-
-    #if canImport(UIKit)
-        func applyRemapTable(_ staged: AccessibilityRemapTable) -> Bool {
-            remapTable = staged
-            if let account = accessibilityAccount {
-                return AccessibilityRemapStore.save(staged, gridKey: account.gridKey, name: account.name)
-            } else if let remembered = onRememberedAccount?() {
-                return AccessibilityRemapStore.save(staged, gridKey: remembered.gridKey, name: remembered.name)
-            }
-            return true
         }
     #endif
 

@@ -452,6 +452,8 @@ struct WorldViewportHostView: View {
     @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.openWorldAreaSearch) private var openWorldAreaSearch
     @Environment(\.onWorldZenModeChanged) private var onWorldZenModeChanged
     #if os(visionOS)
@@ -1491,7 +1493,10 @@ struct WorldViewportHostView: View {
             }
         }
         .padding(10)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .background(
+            theme.translucentSurfaceStyle(.ultraThinMaterial, reduceTransparency: reduceTransparency),
+            in: RoundedRectangle(cornerRadius: 10)
+        )
         .accessibilityIdentifier("render_fallback_banner")
     }
 
@@ -1625,7 +1630,10 @@ struct WorldViewportHostView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .background(
+            theme.translucentSurfaceStyle(.regularMaterial, reduceTransparency: reduceTransparency),
+            in: RoundedRectangle(cornerRadius: 12)
+        )
         .accessibilityIdentifier("world_pick_card")
     }
 }
