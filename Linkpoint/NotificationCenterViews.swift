@@ -195,15 +195,21 @@ private struct NotificationCardRowView: View {
     }
 
     private var matchingDialog: ScriptDialog? {
-        guard let ref = item.referenceId else { return nil }
-        return socialChatStore.scriptDialogs.first { dialog in
-            let receivedMs = Int64(dialog.receivedAt.timeIntervalSince1970 * 1000)
-            return NotificationCenterPolicy.scriptDialogRefId(
-                objectId: dialog.objectId.uuidString,
-                channel: dialog.channel,
-                receivedAt: receivedMs
-            ) == ref
-        }
+        #if canImport(UIKit)
+            guard let ref = item.referenceId else { return nil }
+            return socialChatStore.scriptDialogs.first { dialog in
+                let receivedMs = Int64(dialog.receivedAt.timeIntervalSince1970 * 1000)
+                return NotificationCenterPolicy.scriptDialogRefId(
+                    objectId: dialog.objectId.uuidString,
+                    channel: dialog.channel,
+                    receivedAt: receivedMs
+                ) == ref
+            }
+        #else
+            // SocialChatStore.scriptDialogs is UIKit-gated; no live
+            // dialog feed exists on native macOS yet.
+            return nil
+        #endif
     }
 
     private var actionKind: NotificationCenterPolicy.CardAction {
@@ -357,9 +363,11 @@ private struct NotificationCardRowView: View {
         case .dialogButtons, .dialogTextBox:
             HStack(spacing: 8) {
                 Button(L10n.Common.dismiss.key) {
-                    if let dialog = matchingDialog {
-                        socialChatStore.dismissScriptDialog(dialog)
-                    }
+                    #if canImport(UIKit)
+                        if let dialog = matchingDialog {
+                            socialChatStore.dismissScriptDialog(dialog)
+                        }
+                    #endif
                     socialChatStore.dismissNotification(id: item.id)
                 }
                 .buttonStyle(.bordered)

@@ -1837,6 +1837,12 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         cameraState.clearSitCameraForSceneReconnect()
     }
 
+    /// Stand-up / scene-reconnect path: drop any sit-camera
+    /// override held by the camera state.
+    func clearSitCameraForSceneReconnect() {
+        cameraState.clearSitCameraForSceneReconnect()
+    }
+
     func resumeFromBackground() {
         isRunning = true
     }

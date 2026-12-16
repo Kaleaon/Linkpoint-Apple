@@ -749,11 +749,15 @@ import Foundation
             if let existing = factory {
                 return existing
             }
-            // App owns AVAudioSession via AvAudioSessionCoordinator; disable
-            // automatic audio-session takeover in WebRTC's ADM.
-            let rtcAudio = RTCAudioSession.sharedInstance()
-            rtcAudio.useManualAudio = true
-            rtcAudio.isAudioEnabled = true
+            #if os(iOS) || os(visionOS) || targetEnvironment(macCatalyst)
+                // App owns AVAudioSession via AvAudioSessionCoordinator; disable
+                // automatic audio-session takeover in WebRTC's ADM.
+                // RTCAudioSession does not exist in the native-macOS
+                // WebRTC slice.
+                let rtcAudio = RTCAudioSession.sharedInstance()
+                rtcAudio.useManualAudio = true
+                rtcAudio.isAudioEnabled = true
+            #endif
             let created = RTCPeerConnectionFactory()
             factory = created
             return created

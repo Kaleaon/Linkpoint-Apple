@@ -298,4 +298,30 @@ enum OverlayAlertAccessibilityPolicy {
             }
         }
     }
+#elseif canImport(SwiftUI)
+    extension View {
+        /// Native-macOS variant: the named accessibility container
+        /// without the UIKit live-region announce (no
+        /// linkpointPoliteStatus off UIKit). VoiceOver still reads
+        /// the pane label when focus enters the drawer.
+        func linkpointOverlayPane(
+            _ kind: OverlayPaneKind, localizedTitle: String? = nil
+        ) -> some View {
+            let semantics = OverlayAlertAccessibilityPolicy.paneSemantics(
+                kind: kind, localizedTitle: localizedTitle
+            )
+            return self
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(semantics.title)
+                .accessibilitySortPriority(semantics.sortPriority)
+        }
+
+        /// No live-region announce off UIKit; the toast itself
+        /// remains in the accessibility tree.
+        func linkpointAlertToastLiveRegion(
+            _ record: NotificationRecord
+        ) -> some View {
+            self
+        }
+    }
 #endif

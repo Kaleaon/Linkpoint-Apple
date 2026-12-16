@@ -195,7 +195,7 @@ final class WorldViewportHostController {
         createdEngine.isFlying = renderingStore.quickPrefsIsFlying
         createdEngine.textureFetchSource = commerceStore.textureFetchSource
         createdEngine.meshSupply = renderingStore.waterPrimMeshSupply
-        createdEngine.applyGraphicsSettings(renderingStore.graphicsRenderPreferences.toSnapshot())
+        createdEngine.applyGraphicsSettings(renderingStore.graphicsRenderPreferences.snapshot())
         if let baseEngine = createdEngine as? BaseWorldRenderEngine {
             baseEngine.locomotionProvider = { [weak renderingStore] in
                 renderingStore?.movementLocomotion ?? .neutral
@@ -297,7 +297,7 @@ final class WorldViewportHostController {
         if let engine {
             engine.isFlying = renderingStore.quickPrefsIsFlying
             engine.hoverHeight = renderingStore.quickPrefsHoverHeight
-            engine.applyGraphicsSettings(renderingStore.graphicsRenderPreferences.toSnapshot())
+            engine.applyGraphicsSettings(renderingStore.graphicsRenderPreferences.snapshot())
             syncLiveScene(
                 renderingStore: renderingStore,
                 teleportStore: teleportStore,
@@ -511,6 +511,10 @@ struct WorldViewportHostView: View {
     }
 
     var body: some View {
+        hostSheets
+    }
+
+    private var hostLifecycle: some View {
         ZStack {
             // 1. Live MetalKit 3D viewport + accessible WorldSurfaceView
             viewportLayer
@@ -629,6 +633,10 @@ struct WorldViewportHostView: View {
                 controller.focusController?.noteOverlayClosed()
             }
         }
+    }
+
+    private var hostSheets: some View {
+        hostLifecycle
         .sheet(isPresented: $showingGesturesSheet) {
             GesturesView()
         }
