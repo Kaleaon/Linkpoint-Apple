@@ -217,26 +217,30 @@ struct AssetUploadView: View {
                 }
             )
         }
-        .sheet(isPresented: $showGlbSaver, onDismiss: {
-            cleanupPreparedGlbExport()
-        }) {
-            #if canImport(UIKit)
-                if let fileURL = preparedGlbExportURL {
-                    GlbSaverView(fileURL: fileURL)
-                }
-            #else
-                if case let .mesh(mesh) = inspection, let glb = mesh.glbBytes {
-                    GlbSaverView(
-                        data: glb,
-                        fileName: "\(mesh.conversionResult?.modelName ?? "model").glb",
-                        onError: { message in
-                            showGlbSaver = false
-                            errorText = message
-                        }
-                    )
-                }
-            #endif
-        }
+        .sheet(
+            isPresented: $showGlbSaver,
+            onDismiss: {
+                cleanupPreparedGlbExport()
+            },
+            content: {
+                #if canImport(UIKit)
+                    if let fileURL = preparedGlbExportURL {
+                        GlbSaverView(fileURL: fileURL)
+                    }
+                #else
+                    if case let .mesh(mesh) = inspection, let glb = mesh.glbBytes {
+                        GlbSaverView(
+                            data: glb,
+                            fileName: "\(mesh.conversionResult?.modelName ?? "model").glb",
+                            onError: { message in
+                                showGlbSaver = false
+                                errorText = message
+                            }
+                        )
+                    }
+                #endif
+            }
+        )
         .alert(
             pendingUploadConfirmation.map { pending in
                 pending.quote.uploadPrice > 0
