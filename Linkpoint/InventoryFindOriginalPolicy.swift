@@ -35,6 +35,14 @@ import Foundation
 // alert; broken is VoiceOver-readable failure, never colour
 // alone. No lifecycle assumption: resolution is a pure function
 // of the snapshot handed in. UNVERIFIED-ON-APPLE.
+//
+// Mirror cycle 676: the sheet row is wired (InventoryView
+// inventory_sheet_find_original); `presentation(for:linkName:)`
+// maps a resolution to what the single-window touch sheet does
+// next -- navigate + highlight/scroll, or a readable message.
+// A Library original is reported, not navigated to the wrong
+// (personal) root, until the bridge supplies Library fields and
+// a Library tab exists to adopt the path.
 
 /// Pure outcome of a Find Original / reveal request.
 enum FindOriginalResolution: Equatable {
@@ -49,6 +57,19 @@ enum FindOriginalResolution: Equatable {
     /// Target is missing after a complete crawl, cyclic, or has
     /// no valid UUID.
     case broken(targetId: UUID?, isFolder: Bool)
+}
+
+/// What the inventory sheet does with a resolution (cycle 676).
+enum FindOriginalPresentation: Equatable {
+    /// Adopt `navigationPath`, highlight and scroll to target.
+    case navigate(targetId: UUID, isFolder: Bool, navigationPath: [UUID])
+    /// Original lives in Library; no Library tab to reveal it in
+    /// yet, so say so instead of navigating the personal tree.
+    case libraryUnsupported(message: String)
+    /// Crawl incomplete; keep loading, retry later.
+    case stillLoading(message: String)
+    /// Complete crawl / cycle / invalid id: readable failure.
+    case brokenLink(message: String)
 }
 
 enum InventoryFindOriginalPolicy {
@@ -161,6 +182,21 @@ enum InventoryFindOriginalPolicy {
         return crawlComplete
             ? .broken(targetId: itemId, isFolder: false)
             : .notYetLoaded(targetId: itemId, isFolder: false)
+    }
+
+    /// Cycle 676 sheet presentation for a resolution.
+    static func presentation(for resolution: FindOriginalResolution, linkName: String) -> FindOriginalPresentation {
+        switch resolution {
+        case .resolved(let targetId, let isFolder, let isLibrary, let navigationPath):
+            if isLibrary {
+                return .libraryUnsupported(message: "The original of \(linkName) is in the Library, which cannot be opened here yet.")
+            }
+            return .navigate(targetId: targetId, isFolder: isFolder, navigationPath: navigationPath)
+        case .notYetLoaded:
+            return .stillLoading(message: "The original of \(linkName) has not loaded yet. Try again once inventory finishes loading.")
+        case .broken:
+            return .brokenLink(message: "The original of \(linkName) could not be found. The link may be broken.")
+        }
     }
 
     /// Android `isLibraryFolder`: the Library root or any folder

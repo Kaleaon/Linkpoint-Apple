@@ -199,4 +199,11 @@ final class InventoryFindOriginalPolicyTests: XCTestCase {
             state: state(items: [orphan]), item: orphan,
             libraryRootId: nil, libraryOwnerId: nil))
     }
+
+    func testPresentationNavigateLibraryLoadingBroken() {
+        XCTAssertEqual(InventoryFindOriginalPolicy.presentation(for: .resolved(targetId: shirtId, isFolder: false, isLibrary: false, navigationPath: [userId, childId]), linkName: "Shirt link"), .navigate(targetId: shirtId, isFolder: false, navigationPath: [userId, childId]))
+        XCTAssertEqual(InventoryFindOriginalPolicy.presentation(for: .resolved(targetId: shirtId, isFolder: false, isLibrary: true, navigationPath: []), linkName: "Shirt link"), .libraryUnsupported(message: "The original of Shirt link is in the Library, which cannot be opened here yet."))
+        XCTAssertEqual(InventoryFindOriginalPolicy.presentation(for: .notYetLoaded(targetId: shirtId, isFolder: false), linkName: "Shirt link"), .stillLoading(message: "The original of Shirt link has not loaded yet. Try again once inventory finishes loading."))
+        XCTAssertEqual(InventoryFindOriginalPolicy.presentation(for: .broken(targetId: nil, isFolder: true), linkName: "Folder link"), .brokenLink(message: "The original of Folder link could not be found. The link may be broken."))
+    }
 }
