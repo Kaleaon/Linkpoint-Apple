@@ -544,18 +544,15 @@ struct RoutinesAndRulesView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                Toggle(
-                    "Enable \(rule.name)",
+                AccessibleInlineToggle(
                     isOn: Binding(
                         get: { rule.enabled },
                         set: { automation.setAutomationRuleEnabled(id: rule.id, enabled: $0) }
-                    )
+                    ),
+                    accessibilityLabel: "Enable auto rule \(rule.name)",
+                    enabled: !automation.isKillSwitchEngaged,
+                    accessibilityIdentifier: "automation_rule_toggle_\(rule.id)"
                 )
-                .labelsHidden()
-                .disabled(automation.isKillSwitchEngaged)
-                .linkpointTouchTarget(minWidth: 48, minHeight: 48)
-                .accessibilityLabel("Enable auto rule \(rule.name)")
-                .accessibilityIdentifier("automation_rule_toggle_\(rule.id)")
             }
 
             HStack(spacing: 12) {
@@ -792,7 +789,10 @@ struct RoutineBuilderSheet: View {
                 Text("High").tag("high")
             }
             Stepper("Draw Distance: \(drawDistanceDraft) m", value: $drawDistanceDraft, in: 64 ... 256, step: 32)
-            Toggle("Battery Saver (30 FPS)", isOn: $batterySaverDraft)
+            AccessibleSwitchRow(
+                title: "Battery Saver (30 FPS)",
+                isOn: $batterySaverDraft
+            )
         case .stopMovement, .avatarPose, .cinematicLook:
             Text("Applies \(selectedKind.displayName) safely with default parameters.")
                 .linkpointFont(.footnote)
@@ -898,8 +898,10 @@ struct RuleEditorSheet: View {
                         .linkpointFont(.body)
                         .accessibilityIdentifier("rule_editor_name_field")
 
-                    Toggle("Enabled", isOn: $enabled)
-                        .linkpointTouchTarget(minWidth: 48, minHeight: 48)
+                    AccessibleSwitchRow(
+                        title: "Enabled",
+                        isOn: $enabled
+                    )
                 }
 
                 Section("When") {
