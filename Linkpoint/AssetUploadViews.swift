@@ -654,7 +654,7 @@ struct AssetUploadView: View {
             if let existingCodestream = SnapshotCaptureLogic.extractJ2kCodestream(fromJp2: rawBytes) {
                 return existingCodestream
             }
-            guard let uiImage = UIImage(data: rawBytes) else {
+            guard let uiImage = PlatformImage(data: rawBytes) else {
                 throw AssetUploadBridgeError.invalidImagePayload
             }
             return try await Task.detached(priority: .userInitiated) {

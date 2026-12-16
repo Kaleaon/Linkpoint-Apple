@@ -899,4 +899,153 @@
             quoteTask = nil
         }
     }
+#elseif canImport(AppKit)
+    import AppKit
+    import Foundation
+    import ImageIO
+    import UniformTypeIdentifiers
+
+    // MARK: - macOS Image Rendering & ISO 15444-1 J2K Encoding
+
+    /// Native-macOS counterpart of the UIKit renderer above, for the
+    /// shared asset-upload image path (`AssetUploadViews` compiles in
+    /// the macOS app target, where `UIImage` does not exist). Same
+    /// policy math (`SnapshotCaptureLogic`) and same ImageIO JPEG 2000
+    /// destination; framing is drawn into a `CGContext` with a flipped
+    /// CTM so top-left placement rects match the UIKit form. The
+    /// snapshot sheet / Photos saver stay iOS-only — nothing here
+    /// fakes them on macOS.
+    enum SnapshotImageRenderer {
+        static func pixelDimensions(of image: NSImage) -> SnapshotPreviewPolicy.Dimensions {
+            if let rep = image.representations.compactMap({ $0 as? NSBitmapImageRep }).first,
+               rep.pixelsWide > 0, rep.pixelsHigh > 0 {
+                return SnapshotPreviewPolicy.Dimensions(
+                    width: rep.pixelsWide,
+                    height: rep.pixelsHigh
+                )
+            }
+            let w = Int(image.size.width.rounded())
+            let h = Int(image.size.height.rounded())
+            return SnapshotPreviewPolicy.Dimensions(width: max(w, 1), height: max(h, 1))
+        }
+
+        /// Encodes a power-of-two `<= 1024×1024` ISO 15444-1 `.j2c`
+        /// codestream for Second Life `NewFileAgentInventory` upload,
+        /// mirroring the UIKit form's dimensions and validation.
+        static func encodeJ2kCodestream(
+            source: NSImage,
+            resolution: SnapshotPreviewPolicy.Resolution,
+            framingMode: SnapshotPreviewPolicy.FramingMode
+        ) throws -> (bytes: Data, dimensions: SnapshotPreviewPolicy.Dimensions) {
+            let srcDims = pixelDimensions(of: source)
+            let uploadDims = SnapshotCaptureLogic.computeUploadDimensions(
+                sourceWidth: srcDims.width,
+                sourceHeight: srcDims.height,
+                resolution: resolution
+            )
+            guard let cgImage = renderFramedCGImage(
+                source: source,
+                target: uploadDims,
+                framingMode: framingMode
+            ) else {
+                throw SnapshotUploadError.invalidJ2kPayload
+            }
+
+            let jp2Data = NSMutableData()
+            let jp2Type = UTType("public.jpeg-2000")?.identifier ?? "public.jpeg-2000"
+            guard let destination = CGImageDestinationCreateWithData(
+                jp2Data as CFMutableData,
+                jp2Type as CFString,
+                1,
+                nil
+            ) else {
+                throw SnapshotUploadError.invalidJ2kPayload
+            }
+            let options: [CFString: Any] = [
+                kCGImageDestinationLossyCompressionQuality: 0.88,
+            ]
+            CGImageDestinationAddImage(destination, cgImage, options as CFDictionary)
+            guard CGImageDestinationFinalize(destination) else {
+                throw SnapshotUploadError.invalidJ2kPayload
+            }
+
+            guard let codestream = SnapshotCaptureLogic.extractJ2kCodestream(fromJp2: jp2Data as Data),
+                  SnapshotCaptureLogic.isValidJ2kPayload(
+                      bytes: codestream,
+                      width: uploadDims.width,
+                      height: uploadDims.height
+                  ) else {
+                throw SnapshotUploadError.invalidJ2kPayload
+            }
+            return (codestream, uploadDims)
+        }
+
+        private static func renderFramedCGImage(
+            source: NSImage,
+            target: SnapshotPreviewPolicy.Dimensions,
+            framingMode: SnapshotPreviewPolicy.FramingMode
+        ) -> CGImage? {
+            var proposedRect = CGRect(origin: .zero, size: source.size)
+            guard let cgSource = source.cgImage(
+                forProposedRect: &proposedRect,
+                context: nil,
+                hints: nil
+            ), target.width > 0, target.height > 0 else {
+                return nil
+            }
+            guard let context = CGContext(
+                data: nil,
+                width: target.width,
+                height: target.height,
+                bitsPerComponent: 8,
+                bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else {
+                return nil
+            }
+            let targetRect = CGRect(x: 0, y: 0, width: target.width, height: target.height)
+            context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
+            context.fill(targetRect)
+            // Flip to top-left coordinates so the shared placement
+            // rects mean the same thing as in the UIKit renderer and
+            // the drawn image stays upright.
+            context.translateBy(x: 0, y: CGFloat(target.height))
+            context.scaleBy(x: 1, y: -1)
+
+            switch framingMode {
+            case .crop:
+                guard let crop = SnapshotCaptureLogic.computeCenterCropRect(
+                    sourceWidth: cgSource.width,
+                    sourceHeight: cgSource.height,
+                    targetWidth: target.width,
+                    targetHeight: target.height
+                ) else { return nil }
+                let cropCGRect = CGRect(
+                    x: crop.left,
+                    y: crop.top,
+                    width: crop.width,
+                    height: crop.height
+                )
+                guard let croppedCG = cgSource.cropping(to: cropCGRect) else { return nil }
+                context.draw(croppedCG, in: targetRect)
+
+            case .fit:
+                guard let fit = SnapshotCaptureLogic.computeFitPlacement(
+                    sourceWidth: cgSource.width,
+                    sourceHeight: cgSource.height,
+                    targetWidth: target.width,
+                    targetHeight: target.height
+                ) else { return nil }
+                let destRect = CGRect(
+                    x: fit.left,
+                    y: fit.top,
+                    width: fit.width,
+                    height: fit.height
+                )
+                context.draw(cgSource, in: destRect)
+            }
+            return context.makeImage()
+        }
+    }
 #endif
