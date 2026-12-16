@@ -664,7 +664,22 @@ private extension GroupNoticeRow {
 /// bridge, never rendered as another kind.
 struct PendingOffersBannerView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.hudMeasuredTopSlots) private var hudMeasuredTopSlots
     @Environment(SocialChatStore.self) private var socialChatStore
+
+    /// Measured top-center banner slot width (G-528-1, mirror
+    /// cycle 661): the dispatcher solves it from the viewport
+    /// width and safe areas (460 pt cap, 12 pt side margins), so
+    /// on tablet widths the banner stops stretching edge to
+    /// edge. Hosts that publish no slot geometry (chat sheet,
+    /// app root) keep the full-width banner.
+    private var bannerSlotMaxWidth: CGFloat {
+        guard let bounds = hudMeasuredTopSlots?.bannerBounds else {
+            return .infinity
+        }
+        let width = bounds.right - bounds.left
+        return width.isFinite && width > 0 ? CGFloat(width) : .infinity
+    }
 
     var body: some View {
         if GroupSnoozeNotificationFilter.shouldShowOfferBanner(doNotDisturb: socialChatStore.notificationDoNotDisturb),
@@ -718,6 +733,8 @@ struct PendingOffersBannerView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .background(Color.accentColor.opacity(0.15))
+            .frame(maxWidth: bannerSlotMaxWidth)
+            .frame(maxWidth: .infinity, alignment: .center)
             .accessibilityIdentifier("pending_offers_banner")
             .linkpointPoliteStatus(offerAnnouncement(for: first))
         }

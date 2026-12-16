@@ -1473,6 +1473,7 @@ extension EnvironmentValues {
                 DesignPackShellHost(layout: layout, context: context) {
                     VStack(spacing: 0) {
                         PendingOffersBannerView()
+                            .environment(\.hudMeasuredTopSlots, hudSlots)
                         ZStack(alignment: .topTrailing) {
                             HStack(spacing: 0) {
                                 activeContent
