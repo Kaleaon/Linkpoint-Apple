@@ -154,6 +154,12 @@ final class SessionBridge {
     }
 
     private let flowSubscriptions = FlowSubscriptionBag()
+    /// Mirror cycle 653: retained initial-connect result
+    /// (attempt token, supersede-at-dispatch, MFA
+    /// single-owner). A late/duplicate login callback for
+    /// a superseded or logged-out attempt is dropped
+    /// instead of overwriting the current surface state.
+    private var connectRetention653 = ConnectResultRetention653()
     /// Shared `AVAudioSession` coordinator owned by the app shell.
     private let audioSessionCoordinator = AvAudioSessionCoordinator()
     /// Native `AVPlayer` parcel audio stream coordinator.
@@ -2180,6 +2186,10 @@ final class SessionBridge {
     ) {
         let phase = lifecycleStore.state.attemptPhase
         guard canAttemptLogin(phase: phase, hasActiveSession: session != nil) else { return }
+        // Cycle 653: supersede at dispatch - any prior
+        // failure/MFA outcome is replaced by this attempt
+        // before async work starts.
+        let attempt653 = connectRetention653.begin()
         lifecycleStore.dismissSessionDisconnectNotice()
         let origin = Self.gridOrigin(for: grid)
         // TPV compliance + local simulator auto-start policy + transport
@@ -2195,6 +2205,8 @@ final class SessionBridge {
             tosAccepted: TosAcceptance.isAccepted(gridKey: grid.key),
             allowInsecureHTTP: allowInsecureHTTP
         ) {
+            _ = connectRetention653.complete(
+                token: attempt653, outcome: .failed(code: "login_rejected"))
             lifecycleStore.updateState(.failed(message: message))
             return
         }
@@ -2226,6 +2238,29 @@ final class SessionBridge {
         LoginClient.shared.login(http: loginHttp, req: request) { [weak self] result, error in
             guard let self else { return }
             Task { @MainActor in
+                // Cycle 653: only the current attempt may
+                // land its terminal. A superseded, MFA-
+                // resubmitted or logged-out attempt's late
+                // callback is dropped with no state write.
+                let verdict653: ConnectResultRetention653.Verdict
+                if result != nil {
+                    verdict653 = self.connectRetention653
+                        .completeSuccess(token: attempt653)
+                } else if let failure = error as? LoginFailure {
+                    if failure.mfaRequired {
+                        verdict653 = self.connectRetention653.complete(
+                            token: attempt653, outcome: .mfaPending)
+                    } else {
+                        verdict653 = self.connectRetention653.complete(
+                            token: attempt653,
+                            outcome: .failed(code: failure.code))
+                    }
+                } else {
+                    verdict653 = self.connectRetention653.complete(
+                        token: attempt653,
+                        outcome: .failed(code: "connect_failed"))
+                }
+                guard verdict653 == .applied else { return }
                 if let result {
                     self.finishLogin(
                         grid: grid,
@@ -2720,6 +2755,7 @@ final class SessionBridge {
 
     /// Mirrors ViewerHost.logout: session.logout() then back to idle.
     func logout() {
+        connectRetention653.clearForLogout()
         lifecycleStore.dismissSessionDisconnectNotice()
         lifecycleStore.resetNotificationPresentation()
         backgroundController.clearForLogoutOrAltSwitch()
@@ -2746,6 +2782,7 @@ final class SessionBridge {
     /// preferences or queued device-scoped diagnostic reports. Shared by explicit
     /// `logout()` and foreground dead-session recovery in `AppLifecycleCoordinator`.
     func clearLiveSessionState(nextState: LoginState = .idle) {
+        connectRetention653.clearForLogout()
         flowSubscriptions.cancelAll()
         parcelAudioCoordinator.stopAndRelease()
         stopVoiceSpatialTick()
