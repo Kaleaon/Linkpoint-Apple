@@ -2021,6 +2021,7 @@ private struct InventoryActionSheetView: View {
     let onFindOriginal: (InventoryItemInfo) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     private var caps: InventoryActionCapabilities {
         InventoryActionLogic.capabilitiesFor(state: snapshot, target: target)
@@ -2069,10 +2070,12 @@ private struct InventoryActionSheetView: View {
                             Button {
                                 onFindOriginal(item)
                             } label: {
-                                Label("Find Original", systemImage: "magnifyingglass.circle")
+                                Label(L10n.Shell.Inventory.findOriginal.key, systemImage: "magnifyingglass.circle")
                                     .frame(minHeight: 48)
                             }
-                            .accessibilityLabel("Find original item for \(item.name)")
+                            .accessibilityLabel(
+                                L10n.Shell.Inventory.findOriginalItemA11y.formatted(in: locale, values: ["name": item.name])
+                            )
                             .accessibilityIdentifier("inventory_sheet_find_original")
                         }
                         // Mirror cycle 140: the pc's "★ Favourite"

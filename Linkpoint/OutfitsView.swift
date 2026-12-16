@@ -177,7 +177,7 @@ private struct OutfitsContentView: View {
                         Button {
                             lookbookFilter = .all
                         } label: {
-                            Text("All (\(outfits.count))")
+                            Text(L10n.Shell.Outfits.allCount.formatted(in: locale, values: ["count": "\(outfits.count)"]))
                                 .linkpointFont(.footnote, weight: lookbookFilter == .all ? .semibold : .regular)
                                 .foregroundStyle(
                                     lookbookFilter == .all
@@ -202,7 +202,7 @@ private struct OutfitsContentView: View {
                         Button {
                             lookbookFilter = .pinned
                         } label: {
-                            Text("Pinned (\(pinnedOutfitCount))")
+                            Text(L10n.Shell.Outfits.pinnedCount.formatted(in: locale, values: ["count": "\(pinnedOutfitCount)"]))
                                 .linkpointFont(.footnote, weight: lookbookFilter == .pinned ? .semibold : .regular)
                                 .foregroundStyle(
                                     lookbookFilter == .pinned
@@ -290,7 +290,7 @@ private struct OutfitsContentView: View {
                                                     .linkpointFont(.body)
                                                     .lineLimit(1)
                                                 if entry.isActive {
-                                                    Text("Active")
+                                                    Text(L10n.Shell.Common.active.key)
                                                         .linkpointFont(.caption2, weight: .semibold)
                                                         .foregroundStyle(theme.scheme.onPrimary.color)
                                                         .padding(.horizontal, 6)
@@ -301,9 +301,13 @@ private struct OutfitsContentView: View {
                                                         )
                                                 }
                                             }
-                                            Text("\(entry.itemCount) item\(entry.itemCount == 1 ? "" : "s")")
-                                                .linkpointFont(.caption)
-                                                .foregroundStyle(.secondary)
+                                            Text(
+                                                entry.itemCount == 1
+                                                    ? L10n.Shell.Outfits.itemCountOne.localized(in: locale)
+                                                    : L10n.Shell.Outfits.itemCountMany.formatted(in: locale, values: ["count": "\(entry.itemCount)"])
+                                            )
+                                            .linkpointFont(.caption)
+                                            .foregroundStyle(.secondary)
                                         }
                                         Spacer()
                                         Image(systemName: "chevron.right")
@@ -355,7 +359,7 @@ private struct OutfitsContentView: View {
                                     Button {
                                         refreshOutfitThumbnail(for: folder)
                                     } label: {
-                                        Label("Refresh Thumbnail", systemImage: "camera.fill")
+                                        Label(L10n.Shell.Outfits.refreshThumbnail.key, systemImage: "camera.fill")
                                     }
                                 }
                                 Button {
@@ -760,7 +764,12 @@ private struct WornWearableRow: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Find original for \(WearableResolutionPolicy.isBlank(entry.name) ? entry.slot.label : entry.name)")
+            .accessibilityLabel(
+                L10n.Shell.Outfits.findOriginalA11y.formatted(
+                    in: locale,
+                    values: ["name": WearableResolutionPolicy.isBlank(entry.name) ? entry.slot.label : entry.name]
+                )
+            )
             .accessibilityIdentifier("outfits_find_original_slot_\(entry.slot.code)")
 
             if chipActions.editInShapeStudio {
@@ -802,6 +811,7 @@ private struct WornWearableRow: View {
 }
 
 private struct WornAttachmentRow: View {
+    @Environment(\.locale) private var locale
     let item: InventoryItemInfo
     let resolvedName: String
     let livePacketsAvailable: Bool
@@ -829,7 +839,12 @@ private struct WornAttachmentRow: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Find original for \(WearableResolutionPolicy.isBlank(resolvedName) ? item.name : resolvedName)")
+            .accessibilityLabel(
+                L10n.Shell.Outfits.findOriginalA11y.formatted(
+                    in: locale,
+                    values: ["name": WearableResolutionPolicy.isBlank(resolvedName) ? item.name : resolvedName]
+                )
+            )
             .accessibilityIdentifier("outfits_find_original_attachment_\(item.id.uuidString)")
 
             Button {
@@ -887,6 +902,7 @@ private struct OutfitMiniThumbnailView: View {
 
 private struct OutfitLookbookCardTile: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
     let entry: OutfitLookbookEntry
     let lookbookStore: OutfitLookbookStore
     let canRefreshThumbnail: Bool
@@ -905,11 +921,11 @@ private struct OutfitLookbookCardTile: View {
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Open actions for \(entry.folder.name)")
+                .accessibilityLabel(L10n.Shell.Outfits.openActionsA11y.formatted(in: locale, values: ["name": entry.folder.name]))
 
                 HStack(spacing: 4) {
                     if entry.isActive {
-                        Text("Active")
+                        Text(L10n.Shell.Common.active.key)
                             .linkpointFont(.caption2, weight: .semibold)
                             .foregroundStyle(theme.scheme.onPrimary.color)
                             .padding(.horizontal, 6)
@@ -945,10 +961,14 @@ private struct OutfitLookbookCardTile: View {
                         .linkpointFont(.subheadline, weight: .semibold)
                         .foregroundStyle(theme.scheme.onSurface.color)
                         .lineLimit(1)
-                    Text("\(entry.itemCount) item\(entry.itemCount == 1 ? "" : "s")")
-                        .linkpointFont(.caption)
-                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                        .lineLimit(1)
+                    Text(
+                        entry.itemCount == 1
+                            ? L10n.Shell.Outfits.itemCountOne.localized(in: locale)
+                            : L10n.Shell.Outfits.itemCountMany.formatted(in: locale, values: ["count": "\(entry.itemCount)"])
+                    )
+                    .linkpointFont(.caption)
+                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                    .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
@@ -972,14 +992,14 @@ private struct OutfitLookbookCardTile: View {
             }
             if canRefreshThumbnail {
                 Button(action: onRefreshThumbnail) {
-                    Label("Refresh Thumbnail", systemImage: "camera.fill")
+                    Label(L10n.Shell.Outfits.refreshThumbnail.key, systemImage: "camera.fill")
                 }
             }
             Button(action: onRename) {
-                Label("Rename Outfit", systemImage: "pencil")
+                Label(L10n.Shell.Outfits.renameOutfit.key, systemImage: "pencil")
             }
             Button(role: .destructive, action: onDelete) {
-                Label("Delete Outfit", systemImage: "trash")
+                Label(L10n.Shell.Outfits.deleteOutfit.key, systemImage: "trash")
             }
         }
         .accessibilityIdentifier("outfits_card_\(entry.id.uuidString)")
@@ -1108,7 +1128,7 @@ private struct OutfitActionSheetView: View {
                         Button {
                             onRefreshThumbnail()
                         } label: {
-                            Label("Refresh Thumbnail", systemImage: "camera.fill")
+                            Label(L10n.Shell.Outfits.refreshThumbnail.key, systemImage: "camera.fill")
                                 .frame(minHeight: 48)
                         }
                         .accessibilityIdentifier("outfits_sheet_refresh_thumbnail")
@@ -1132,7 +1152,7 @@ private struct OutfitActionSheetView: View {
                 }
 
                 if !folderItems.isEmpty {
-                    Section("Outfit Items (\(folderItems.count))") {
+                    Section(L10n.Shell.Outfits.outfitItemsCount.formatted(in: locale, values: ["count": "\(folderItems.count)"])) {
                         ForEach(folderItems) { item in
                             HStack(spacing: 8) {
                                 Text(item.name)
@@ -1143,12 +1163,12 @@ private struct OutfitActionSheetView: View {
                                 Button {
                                     onFindOriginalItem(item)
                                 } label: {
-                                    Label("Find Original", systemImage: "magnifyingglass")
+                                    Label(L10n.Shell.Inventory.findOriginal.key, systemImage: "magnifyingglass")
                                         .linkpointFont(.footnote, weight: .medium)
                                         .frame(minHeight: 48)
                                 }
                                 .buttonStyle(.bordered)
-                                .accessibilityLabel("Find original for \(item.name)")
+                                .accessibilityLabel(L10n.Shell.Outfits.findOriginalA11y.formatted(in: locale, values: ["name": item.name]))
                                 .accessibilityIdentifier("outfits_sheet_find_original_\(item.id.uuidString)")
                             }
                         }

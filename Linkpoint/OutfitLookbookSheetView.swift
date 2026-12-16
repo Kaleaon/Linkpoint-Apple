@@ -12,6 +12,7 @@ import SwiftUI
 /// leaving the 3D world.
 struct OutfitLookbookSheetView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
     @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
@@ -130,7 +131,7 @@ struct OutfitLookbookSheetView: View {
 
     private var headerBar: some View {
         HStack(spacing: 8) {
-            Label("Outfits", systemImage: "tshirt.fill")
+            Label(L10n.Shell.Outfits.title.key, systemImage: "tshirt.fill")
                 .linkpointFont(.title3, weight: .semibold)
                 .foregroundStyle(theme.scheme.onSurface.color)
                 .lineLimit(1)
@@ -163,7 +164,7 @@ struct OutfitLookbookSheetView: View {
             Button {
                 openSaveAsSheet()
             } label: {
-                Label("Save As", systemImage: "square.and.arrow.down")
+                Label(L10n.Shell.Outfits.saveAs.key, systemImage: "square.and.arrow.down")
                     .linkpointFont(.subheadline, weight: .semibold)
                     .foregroundStyle(theme.scheme.onPrimary.color)
                     .padding(.horizontal, 12)
@@ -175,7 +176,7 @@ struct OutfitLookbookSheetView: View {
             }
             .buttonStyle(.plain)
             .disabled(wearables.isBusy)
-            .accessibilityLabel("Save current outfit as new lookbook entry")
+            .accessibilityLabel(L10n.Shell.Outfits.saveAsLookbookA11y.key)
             .accessibilityIdentifier("outfit_lookbook_save_as_button")
 
             Button {
@@ -188,7 +189,7 @@ struct OutfitLookbookSheetView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Close Outfit Lookbook")
+            .accessibilityLabel(L10n.Shell.Outfits.closeLookbookA11y.key)
             .accessibilityIdentifier("outfit_lookbook_close_button")
         }
         .padding(.horizontal, 12)
@@ -203,12 +204,12 @@ struct OutfitLookbookSheetView: View {
                 .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                 .accessibilityHidden(true)
 
-            TextField("Filter outfits by name", text: $searchQuery)
+            TextField(L10n.Shell.Outfits.filterByName.key, text: $searchQuery)
                 .linkpointFont(.body)
                 .foregroundStyle(theme.scheme.onSurface.color)
                 .textInputAutocapitalization(.never)
                 .disableAutocorrection(true)
-                .accessibilityLabel("Filter outfits by name")
+                .accessibilityLabel(L10n.Shell.Outfits.filterByName.key)
                 .accessibilityIdentifier("outfit_lookbook_search_field")
 
             if !searchQuery.isEmpty {
@@ -222,7 +223,7 @@ struct OutfitLookbookSheetView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Clear outfit search")
+                .accessibilityLabel(L10n.Shell.Outfits.clearSearchA11y.key)
             }
         }
         .padding(.horizontal, 12)
@@ -258,7 +259,7 @@ struct OutfitLookbookSheetView: View {
             if wearables.isBusy {
                 ProgressView()
                     .controlSize(.small)
-                    .accessibilityLabel("Updating outfit")
+                    .accessibilityLabel(L10n.Shell.Outfits.updatingOutfit.key)
             }
         }
         .padding(.horizontal, 12)
@@ -322,7 +323,7 @@ struct OutfitLookbookSheetView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Dismiss outfit notice")
+            .accessibilityLabel(L10n.Shell.Outfits.dismissNoticeA11y.key)
         }
         .padding(.leading, 12)
         .padding(.trailing, 4)
@@ -395,7 +396,7 @@ struct OutfitLookbookSheetView: View {
 
                 HStack(spacing: 4) {
                     if entry.isActive {
-                        Text("Active")
+                        Text(L10n.Shell.Common.active.key)
                             .linkpointFont(.caption2, weight: .semibold)
                             .foregroundStyle(theme.scheme.onPrimary.color)
                             .padding(.horizontal, 8)
@@ -404,7 +405,7 @@ struct OutfitLookbookSheetView: View {
                                 Capsule()
                                     .fill(theme.scheme.primary.color)
                             )
-                            .accessibilityLabel("Currently active outfit")
+                            .accessibilityLabel(L10n.Shell.Outfits.currentlyActiveOutfitA11y.key)
                     }
 
                     Spacer(minLength: 4)
@@ -440,10 +441,14 @@ struct OutfitLookbookSheetView: View {
                     .foregroundStyle(theme.scheme.onSurface.color)
                     .lineLimit(1)
 
-                Text("\(entry.itemCount) item\(entry.itemCount == 1 ? "" : "s")")
-                    .linkpointFont(.caption)
-                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                    .lineLimit(1)
+                Text(
+                    entry.itemCount == 1
+                        ? L10n.Shell.Outfits.itemCountOne.localized(in: locale)
+                        : L10n.Shell.Outfits.itemCountMany.formatted(in: locale, values: ["count": "\(entry.itemCount)"])
+                )
+                .linkpointFont(.caption)
+                .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                .lineLimit(1)
             }
             .padding(.horizontal, 4)
 
@@ -456,7 +461,7 @@ struct OutfitLookbookSheetView: View {
                         }
                     }
                 } label: {
-                    Text("Wear")
+                    Text(L10n.Shell.Outfits.wear.key)
                         .linkpointFont(.subheadline, weight: .semibold)
                         .foregroundStyle(theme.scheme.onPrimary.color)
                         .frame(maxWidth: .infinity, minHeight: 48)
@@ -467,8 +472,8 @@ struct OutfitLookbookSheetView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(wearables.isBusy)
-                .accessibilityLabel("Wear \(entry.folder.name)")
-                .accessibilityHint("Replaces your current outfit with \(entry.folder.name)")
+                .accessibilityLabel(L10n.Shell.Outfits.wearA11y.formatted(in: locale, values: ["name": entry.folder.name]))
+                .accessibilityHint(L10n.Shell.Outfits.wearHintA11y.formatted(in: locale, values: ["name": entry.folder.name]))
 
                 Button {
                     Task {
@@ -478,7 +483,7 @@ struct OutfitLookbookSheetView: View {
                         }
                     }
                 } label: {
-                    Text("Add")
+                    Text(L10n.Shell.Common.add.key)
                         .linkpointFont(.subheadline, weight: .semibold)
                         .foregroundStyle(theme.scheme.onSecondaryContainer.color)
                         .frame(maxWidth: .infinity, minHeight: 48)
@@ -489,7 +494,7 @@ struct OutfitLookbookSheetView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(wearables.isBusy)
-                .accessibilityLabel("Add \(entry.folder.name) to current outfit")
+                .accessibilityLabel(L10n.Shell.Outfits.addToOutfitA11y.formatted(in: locale, values: ["name": entry.folder.name]))
             }
         }
         .padding(8)
@@ -507,13 +512,13 @@ struct OutfitLookbookSheetView: View {
             Button {
                 Task { _ = await wearables.wearOutfitFolder(entry.folder, replace: true) }
             } label: {
-                Label("Wear (Replace)", systemImage: "tshirt.fill")
+                Label(L10n.Shell.Outfits.wearReplace.key, systemImage: "tshirt.fill")
             }
 
             Button {
                 Task { _ = await wearables.wearOutfitFolder(entry.folder, replace: false) }
             } label: {
-                Label("Add to Outfit", systemImage: "plus.circle")
+                Label(L10n.Shell.Outfits.addToOutfit.key, systemImage: "plus.circle")
             }
 
             Button {
@@ -526,7 +531,7 @@ struct OutfitLookbookSheetView: View {
                 Button {
                     refreshThumbnail(for: entry.folder)
                 } label: {
-                    Label("Refresh Thumbnail", systemImage: "camera.fill")
+                    Label(L10n.Shell.Outfits.refreshThumbnail.key, systemImage: "camera.fill")
                 }
             }
         }
@@ -541,7 +546,7 @@ struct OutfitLookbookSheetView: View {
                     .scaledToFill()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipped()
-                    .accessibilityLabel("Thumbnail for \(entry.folder.name)")
+                    .accessibilityLabel(L10n.Shell.Outfits.thumbnailForA11y.formatted(in: locale, values: ["name": entry.folder.name]))
             } else {
                 fallbackThumbnail(for: entry)
             }
@@ -562,7 +567,12 @@ struct OutfitLookbookSheetView: View {
                     .foregroundStyle(theme.scheme.onSurfaceVariant.color)
             }
         }
-        .accessibilityLabel("\(entry.folder.name), \(entry.itemCount) items, no thumbnail")
+        .accessibilityLabel(
+            L10n.Shell.Outfits.thumbnailPlaceholderA11y.formatted(
+                in: locale,
+                values: ["name": entry.folder.name, "count": "\(entry.itemCount)"]
+            )
+        )
     }
 
     // MARK: - Save As & Thumbnail Capture
@@ -598,26 +608,27 @@ struct OutfitLookbookSheetView: View {
     private var saveAsSheetContent: some View {
         NavigationStack {
             Form {
-                Section("Outfit Name") {
-                    TextField("e.g. Evening Look", text: $saveAsName)
+                Section(L10n.Shell.Outfits.outfitName.key) {
+                    TextField(L10n.Shell.Outfits.newOutfitPlaceholder.key, text: $saveAsName)
                         .linkpointFont(.body)
-                        .accessibilityLabel("New outfit name")
+                        .accessibilityLabel(L10n.Shell.Outfits.newOutfitNameA11y.key)
                         .accessibilityIdentifier("outfit_lookbook_save_name_field")
                 }
 
                 if canCaptureThumbnail {
-                    Section("Lookbook Thumbnail") {
-                        Toggle("Capture viewport thumbnail", isOn: $captureThumbnailOnSave)
-                            .linkpointFont(.body)
-                            .frame(minHeight: 48)
-                            .accessibilityIdentifier("outfit_lookbook_capture_toggle")
+                    Section(L10n.Shell.Outfits.lookbookThumbnailSection.key) {
+                        AccessibleSwitchRow(
+                            title: L10n.Shell.Outfits.captureViewportThumbnail.localized(in: locale),
+                            isOn: $captureThumbnailOnSave,
+                            accessibilityIdentifier: "outfit_lookbook_capture_toggle"
+                        )
 
                         #if canImport(UIKit)
                             if captureThumbnailOnSave {
                                 if isCapturingThumbnail {
                                     HStack(spacing: 8) {
                                         ProgressView()
-                                        Text("Capturing viewport snapshot...")
+                                        Text(L10n.Shell.Outfits.capturingViewportSnapshot.key)
                                             .linkpointFont(.footnote)
                                             .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                                     }
@@ -630,7 +641,7 @@ struct OutfitLookbookSheetView: View {
                                             .scaledToFill()
                                             .frame(width: 120, height: 160)
                                             .clipShape(RoundedRectangle(cornerRadius: 10))
-                                            .accessibilityLabel("Captured viewport thumbnail preview")
+                                            .accessibilityLabel(L10n.Shell.Outfits.capturedThumbnailPreviewA11y.key)
                                         Spacer()
                                     }
                                 }
@@ -640,16 +651,16 @@ struct OutfitLookbookSheetView: View {
                 }
             }
             .linkpointFormSurface()
-            .navigationTitle("Save Current Outfit")
+            .navigationTitle(L10n.Shell.Outfits.saveCurrentOutfit.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
+                    Button(L10n.Common.cancel.key) {
                         showingSaveAsSheet = false
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
+                    Button(L10n.Common.save.key) {
                         let nameToSave = saveAsName
                         let shouldSaveThumbnail = captureThumbnailOnSave
                         #if canImport(UIKit)

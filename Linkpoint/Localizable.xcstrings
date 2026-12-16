@@ -15104,28 +15104,28 @@
         }
       }
     },
-      "parcel.add_entry": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Add Entry"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Ajouter une entrée"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "エントリを追加"
-            }
+    "parcel.add_entry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Entry"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter une entrée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エントリを追加"
           }
         }
-      },
+      }
+    },
     "parcel.audio_stream": {
       "localizations": {
         "en": {
@@ -15193,28 +15193,28 @@
         }
       }
     },
-      "parcel.description": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Description"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Description"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "説明"
-            }
+    "parcel.description": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Description"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Description"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "説明"
           }
         }
-      },
+      }
+    },
     "parcel.media": {
       "localizations": {
         "en": {
@@ -16279,71 +16279,71 @@
       }
     },
     "profile.first_life": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "First Life"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Première vie"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "ファーストライフ"
-            }
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First Life"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Première vie"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファーストライフ"
           }
         }
-      },
-      "profile.grid_profile_unavailable": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Grid profile details are not available in this session."
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Les détails du profil de la grille ne sont pas disponibles dans cette session."
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "このセッションではグリッドプロフィールの詳細を利用できません。"
-            }
+      }
+    },
+    "profile.grid_profile_unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid profile details are not available in this session."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les détails du profil de la grille ne sont pas disponibles dans cette session."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このセッションではグリッドプロフィールの詳細を利用できません。"
           }
         }
-      },
-      "profile.muted_suffix": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "· Muted"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "· En sourdine"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "· ミュート中"
-            }
+      }
+    },
+    "profile.muted_suffix": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· Muted"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· En sourdine"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· ミュート中"
           }
         }
-      },
+      }
+    },
     "profile.offer_teleport": {
       "localizations": {
         "en": {
@@ -16366,28 +16366,28 @@
         }
       }
     },
-      "profile.resident": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Resident"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Résident"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "住民"
-            }
+    "profile.resident": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resident"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Résident"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "住民"
           }
         }
-      },
+      }
+    },
     "profile.section.bio": {
       "localizations": {
         "en": {
@@ -16476,28 +16476,28 @@
         }
       }
     },
-      "profile.your_account": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Your account"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Votre compte"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "あなたのアカウント"
-            }
+    "profile.your_account": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your account"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre compte"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "あなたのアカウント"
           }
         }
-      },
+      }
+    },
     "radar.action.instant_message": {
       "localizations": {
         "en": {
@@ -24038,28 +24038,28 @@
         }
       }
     },
-      "shell.asset_blacklist.derender_entry": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Derender Entry"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Entrée de dé-rendu"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "非表示エントリ"
-            }
+    "shell.asset_blacklist.derender_entry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Derender Entry"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entrée de dé-rendu"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "非表示エントリ"
           }
         }
-      },
+      }
+    },
     "shell.asset_blacklist.derendered_count": {
       "localizations": {
         "en": {
@@ -24104,50 +24104,50 @@
         }
       }
     },
-      "shell.asset_blacklist.mute_entry": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Mute Entry"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Entrée de sourdine"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "ミュートエントリ"
-            }
+    "shell.asset_blacklist.mute_entry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mute Entry"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entrée de sourdine"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ミュートエントリ"
           }
         }
-      },
-      "shell.asset_blacklist.mute_sync_unavailable": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Server mute-list sync is not available in this build yet. Local Asset Blacklist derendering is active in the Asset Blacklist tab."
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "La synchronisation de la liste de sourdine du serveur n'est pas encore disponible dans cette version. Le dé-rendu local de la liste noire d'assets est actif dans l'onglet Liste noire d'assets."
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "サーバーのミュートリスト同期はこのビルドではまだ利用できません。ローカルのアセットブラックリスト非表示は「アセットブラックリスト」タブで有効です。"
-            }
+      }
+    },
+    "shell.asset_blacklist.mute_sync_unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server mute-list sync is not available in this build yet. Local Asset Blacklist derendering is active in the Asset Blacklist tab."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La synchronisation de la liste de sourdine du serveur n'est pas encore disponible dans cette version. Le dé-rendu local de la liste noire d'assets est actif dans l'onglet Liste noire d'assets."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サーバーのミュートリスト同期はこのビルドではまだ利用できません。ローカルのアセットブラックリスト非表示は「アセットブラックリスト」タブで有効です。"
           }
         }
-      },
+      }
+    },
     "shell.asset_blacklist.no_derendered_assets": {
       "localizations": {
         "en": {
@@ -24214,28 +24214,28 @@
         }
       }
     },
-      "shell.asset_blacklist.restore_session_temporary_confirm": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Restore all session-temporary derendered objects and avatars?"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Restaurer tous les objets et avatars dé-rendus temporairement pendant la session ?"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "セッション中一時的に非表示にしたオブジェクトとアバターをすべて復元しますか？"
-            }
+    "shell.asset_blacklist.restore_session_temporary_confirm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore all session-temporary derendered objects and avatars?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restaurer tous les objets et avatars dé-rendus temporairement pendant la session ?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "セッション中一時的に非表示にしたオブジェクトとアバターをすべて復元しますか？"
           }
         }
-      },
+      }
+    },
     "shell.asset_blacklist.scope": {
       "localizations": {
         "en": {
@@ -24280,50 +24280,50 @@
         }
       }
     },
-      "shell.asset_blacklist.session": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Session"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Session"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "セッション"
-            }
+    "shell.asset_blacklist.session": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "セッション"
           }
         }
-      },
-      "shell.asset_blacklist.session_derenders_footer": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Session derenders clear automatically on logout or region change. Permanent entries persist per account and grid."
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Les dé-rendus de session sont effacés automatiquement à la déconnexion ou au changement de région. Les entrées permanentes persistent par compte et par grille."
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "セッションの非表示は、ログアウトまたはリージョン変更時に自動的にクリアされます。永続エントリはアカウントとグリッドごとに保持されます。"
-            }
+      }
+    },
+    "shell.asset_blacklist.session_derenders_footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session derenders clear automatically on logout or region change. Permanent entries persist per account and grid."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les dé-rendus de session sont effacés automatiquement à la déconnexion ou au changement de région. Les entrées permanentes persistent par compte et par grille."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "セッションの非表示は、ログアウトまたはリージョン変更時に自動的にクリアされます。永続エントリはアカウントとグリッドごとに保持されます。"
           }
         }
-      },
+      }
+    },
     "shell.asset_blacklist.temporary": {
       "localizations": {
         "en": {
@@ -39248,6 +39248,52 @@
         }
       }
     },
+    "shell.inventory.find_original": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find Original"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trouver l’original"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オリジナルを表示"
+          }
+        }
+      }
+    },
+    "shell.inventory.find_original_item_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find original item for {name}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trouver l’élément original pour {name}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name} のオリジナルアイテムを表示"
+          }
+        }
+      }
+    },
     "shell.inventory.folder_name": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -46373,72 +46419,72 @@
         }
       }
     },
-      "shell.notifications.ios_background_power_status": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "iOS Background & Power Status"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "État de l'arrière-plan et de l'alimentation iOS"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "iOSのバックグラウンドと電源の状態"
-            }
+    "shell.notifications.ios_background_power_status": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS Background & Power Status"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "État de l'arrière-plan et de l'alimentation iOS"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOSのバックグラウンドと電源の状態"
           }
         }
-      },
-      "shell.notifications.ios_notification_settings": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "iOS Notification Settings"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Réglages de notification iOS"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "iOSの通知設定"
-            }
+      }
+    },
+    "shell.notifications.ios_notification_settings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS Notification Settings"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réglages de notification iOS"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOSの通知設定"
           }
         }
-      },
-      "shell.notifications.ios_notification_settings_hint": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Manage banners, sounds, and badges in system Settings"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Gérez les bannières, les sons et les badges dans les Réglages du système"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "システム設定でバナー、サウンド、バッジを管理"
-            }
+      }
+    },
+    "shell.notifications.ios_notification_settings_hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage banners, sounds, and badges in system Settings"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gérez les bannières, les sons et les badges dans les Réglages du système"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "システム設定でバナー、サウンド、バッジを管理"
           }
         }
-      },
+      }
+    },
     "shell.notifications.live_protocol_notice": {
       "localizations": {
         "en": {
@@ -46506,28 +46552,28 @@
         }
       }
     },
-      "shell.notifications.notification_categories": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Notification Categories"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Catégories de notifications"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "通知カテゴリ"
-            }
+    "shell.notifications.notification_categories": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notification Categories"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Catégories de notifications"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通知カテゴリ"
           }
         }
-      },
+      }
+    },
     "shell.notifications.object_field": {
       "localizations": {
         "en": {
@@ -46683,50 +46729,50 @@
         }
       }
     },
-      "shell.notifications.system_notifications": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "System Notifications"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Notifications système"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "システム通知"
-            }
+    "shell.notifications.system_notifications": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System Notifications"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications système"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "システム通知"
           }
         }
-      },
-      "shell.notifications.system_notifications_body": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "iOS manages alert presentation for Linkpoint through one app-level notification setting. Local alerts deliver only while Linkpoint remains active during iOS's brief background grace window."
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "iOS gère la présentation des alertes de Linkpoint via un seul réglage de notification au niveau de l'application. Les alertes locales ne sont livrées que pendant que Linkpoint reste actif durant le bref délai de grâce en arrière-plan d'iOS."
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "iOSは、アプリレベルの通知設定1つでLinkpointのアラート表示を管理します。ローカルアラートは、iOSの短いバックグラウンド猶予期間中にLinkpointがアクティブな場合にのみ配信されます。"
-            }
+      }
+    },
+    "shell.notifications.system_notifications_body": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS manages alert presentation for Linkpoint through one app-level notification setting. Local alerts deliver only while Linkpoint remains active during iOS's brief background grace window."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS gère la présentation des alertes de Linkpoint via un seul réglage de notification au niveau de l'application. Les alertes locales ne sont livrées que pendant que Linkpoint reste actif durant le bref délai de grâce en arrière-plan d'iOS."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOSは、アプリレベルの通知設定1つでLinkpointのアラート表示を管理します。ローカルアラートは、iOSの短いバックグラウンド猶予期間中にLinkpointがアクティブな場合にのみ配信されます。"
           }
         }
-      },
+      }
+    },
     "shell.notifications.title": {
       "extractionState": "manual",
       "localizations": {
@@ -49269,6 +49315,75 @@
         }
       }
     },
+    "shell.outfits.add_to_outfit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to Outfit"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter à la tenue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アウトフィットに追加"
+          }
+        }
+      }
+    },
+    "shell.outfits.add_to_outfit_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add {name} to current outfit"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter {name} à la tenue actuelle"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name} を現在のアウトフィットに追加"
+          }
+        }
+      }
+    },
+    "shell.outfits.all_count": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All ({count})"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toutes ({count})"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべて ({count})"
+          }
+        }
+      }
+    },
     "shell.outfits.attachment": {
       "localizations": {
         "en": {
@@ -49353,6 +49468,144 @@
           "stringUnit": {
             "state": "translated",
             "value": "BoM"
+          }
+        }
+      }
+    },
+    "shell.outfits.capture_viewport_thumbnail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture viewport thumbnail"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capturer une vignette de la vue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ビューポートのサムネイルを撮影"
+          }
+        }
+      }
+    },
+    "shell.outfits.captured_thumbnail_preview_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Captured viewport thumbnail preview"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aperçu de la vignette capturée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "撮影したビューポートサムネイルのプレビュー"
+          }
+        }
+      }
+    },
+    "shell.outfits.capturing_viewport_snapshot": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capturing viewport snapshot..."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture de la vue en cours…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ビューポートのスナップショットを撮影中…"
+          }
+        }
+      }
+    },
+    "shell.outfits.clear_search_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear outfit search"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effacer la recherche de tenue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アウトフィットの検索をクリア"
+          }
+        }
+      }
+    },
+    "shell.outfits.close_lookbook_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close Outfit Lookbook"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fermer le catalogue de tenues"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アウトフィットルックブックを閉じる"
+          }
+        }
+      }
+    },
+    "shell.outfits.currently_active_outfit_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Currently active outfit"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tenue actuellement portée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現在着用中のアウトフィット"
           }
         }
       }
@@ -49511,6 +49764,29 @@
         }
       }
     },
+    "shell.outfits.dismiss_notice_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss outfit notice"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fermer la notification de tenue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アウトフィットの通知を閉じる"
+          }
+        }
+      }
+    },
     "shell.outfits.edit": {
       "localizations": {
         "en": {
@@ -49555,6 +49831,52 @@
         }
       }
     },
+    "shell.outfits.filter_by_name": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter outfits by name"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtrer les tenues par nom"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名前でアウトフィットを絞り込む"
+          }
+        }
+      }
+    },
+    "shell.outfits.find_original_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find original for {name}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trouver l’original pour {name}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name} のオリジナルを表示"
+          }
+        }
+      }
+    },
     "shell.outfits.folder_empty": {
       "localizations": {
         "en": {
@@ -49573,6 +49895,75 @@
           "stringUnit": {
             "state": "translated",
             "value": "{name} にはまだ装着可能なアイテムが読み込まれていません。"
+          }
+        }
+      }
+    },
+    "shell.outfits.item_count_many": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{count} items"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{count} éléments"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{count} 個のアイテム"
+          }
+        }
+      }
+    },
+    "shell.outfits.item_count_one": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 item"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 élément"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 個のアイテム"
+          }
+        }
+      }
+    },
+    "shell.outfits.lookbook_thumbnail_section": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lookbook Thumbnail"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vignette du catalogue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ルックブックのサムネイル"
           }
         }
       }
@@ -49687,6 +50078,52 @@
         }
       }
     },
+    "shell.outfits.new_outfit_name_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New outfit name"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nom de la nouvelle tenue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しいアウトフィット名"
+          }
+        }
+      }
+    },
+    "shell.outfits.new_outfit_placeholder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "e.g. Evening Look"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ex. Tenue de soirée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "例：イブニングルック"
+          }
+        }
+      }
+    },
     "shell.outfits.no_additional_attachments": {
       "localizations": {
         "en": {
@@ -49753,6 +50190,52 @@
         }
       }
     },
+    "shell.outfits.open_actions_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open actions for {name}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir les actions pour {name}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name} の操作を開く"
+          }
+        }
+      }
+    },
+    "shell.outfits.outfit_items_count": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outfit Items ({count})"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Éléments de la tenue ({count})"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アウトフィットのアイテム ({count})"
+          }
+        }
+      }
+    },
     "shell.outfits.outfit_name": {
       "localizations": {
         "en": {
@@ -49775,6 +50258,29 @@
         }
       }
     },
+    "shell.outfits.pinned_count": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinned ({count})"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Épinglées ({count})"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ピン留め ({count})"
+          }
+        }
+      }
+    },
     "shell.outfits.refresh_outfits": {
       "localizations": {
         "en": {
@@ -49793,6 +50299,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "アウトフィットを更新"
+          }
+        }
+      }
+    },
+    "shell.outfits.refresh_thumbnail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh Thumbnail"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualiser la vignette"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サムネイルを更新"
           }
         }
       }
@@ -49995,6 +50524,52 @@
         }
       }
     },
+    "shell.outfits.save_as": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save As"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrer sous"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名前を付けて保存"
+          }
+        }
+      }
+    },
+    "shell.outfits.save_as_lookbook_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save current outfit as new lookbook entry"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrer la tenue actuelle dans le catalogue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現在のアウトフィットを新しいルックブック項目として保存"
+          }
+        }
+      }
+    },
     "shell.outfits.save_current_outfit": {
       "localizations": {
         "en": {
@@ -50105,6 +50680,52 @@
         }
       }
     },
+    "shell.outfits.thumbnail_for_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thumbnail for {name}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vignette pour {name}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name} のサムネイル"
+          }
+        }
+      }
+    },
+    "shell.outfits.thumbnail_placeholder_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name}, {count} items, no thumbnail"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name}, {count} éléments, aucune vignette"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name}、{count} 個のアイテム、サムネイルなし"
+          }
+        }
+      }
+    },
     "shell.outfits.title": {
       "localizations": {
         "en": {
@@ -50145,6 +50766,98 @@
           "stringUnit": {
             "state": "translated",
             "value": "アウトフィットを更新中"
+          }
+        }
+      }
+    },
+    "shell.outfits.wear": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wear"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porter"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "着用"
+          }
+        }
+      }
+    },
+    "shell.outfits.wear_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wear {name}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porter {name}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name} を着用"
+          }
+        }
+      }
+    },
+    "shell.outfits.wear_hint_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replaces your current outfit with {name}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remplace votre tenue actuelle par {name}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現在のアウトフィットを {name} に置き換えます"
+          }
+        }
+      }
+    },
+    "shell.outfits.wear_replace": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wear (Replace)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porter (Remplacer)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "着用（置き換え）"
           }
         }
       }
@@ -60840,28 +61553,28 @@
         }
       }
     },
-      "world.viewport_ios_only": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Metal 3D viewport is currently available on iOS."
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "La vue 3D Metal est actuellement disponible sur iOS."
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Metal 3Dビューポートは現在iOSで利用できます。"
-            }
+    "world.viewport_ios_only": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metal 3D viewport is currently available on iOS."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La vue 3D Metal est actuellement disponible sur iOS."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metal 3Dビューポートは現在iOSで利用できます。"
           }
         }
-      },
+      }
+    },
     "world_build_studio_apply_texture_color": {
       "localizations": {
         "en": {
