@@ -148,7 +148,8 @@ struct SoundSettingsView: View {
                 )
 
                 AccessibleSwitchRow(
-                    title: "UI sounds",
+                    title: L10n.Shell.Sound.uiSounds
+                        .localized(in: locale),
                     isOn: Binding(
                         get: { voiceStore.soundAudioSettings.uiSoundsOn },
                         set: { voiceStore.setUiSoundsOn($0) }
@@ -157,7 +158,8 @@ struct SoundSettingsView: View {
                 .accessibilityIdentifier("sound_settings_ui_sounds_toggle")
 
                 AccessibleSwitchRow(
-                    title: "UI interaction sounds",
+                    title: L10n.Shell.Sound.uiInteractionSounds
+                        .localized(in: locale),
                     isOn: Binding(
                         get: {
                             voiceStore.soundAudioSettings

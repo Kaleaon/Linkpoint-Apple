@@ -16,6 +16,7 @@ import SwiftUI
 struct NotificationBellButton: View {
     @Environment(\.linkpointTheme) private var theme
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(VoiceStore.self) private var voiceStore
 
     private var unread: Int { socialChatStore.unreadNotificationCount }
     private var hasCaution: Bool { socialChatStore.hasCautionNotification }
@@ -24,6 +25,10 @@ struct NotificationBellButton: View {
 
     var body: some View {
         Button {
+            UiInteractionCuePlayer.shared.play(
+                .buttonTap,
+                settings: voiceStore.soundAudioSettings
+            )
             socialChatStore.showingNotificationDrawer = true
         } label: {
             ZStack(alignment: .topTrailing) {
@@ -66,6 +71,7 @@ struct NotificationBellButton: View {
 struct NotificationCenterDrawerView: View {
     @Environment(\.linkpointTheme) private var theme
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(VoiceStore.self) private var voiceStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
@@ -86,7 +92,17 @@ struct NotificationCenterDrawerView: View {
                     title: L10n.Shell.Notifications.doNotDisturb.localized(in: locale),
                     isOn: Binding(
                         get: { socialChatStore.notificationDoNotDisturb },
-                        set: { socialChatStore.setNotificationDoNotDisturb($0) }
+                        set: { next in
+                            socialChatStore
+                                .setNotificationDoNotDisturb(next)
+                            UiInteractionCuePlayer.shared.play(
+                                UiInteractionCuePolicy.toggleCue(
+                                    next: next
+                                ),
+                                settings: voiceStore
+                                    .soundAudioSettings
+                            )
+                        }
                     ),
                     summary: L10n.Shell.Notifications.dndSummary.localized(in: locale),
                     accessibilityIdentifier: "notification_dnd_toggle"
@@ -103,6 +119,14 @@ struct NotificationCenterDrawerView: View {
                 .padding(.horizontal, 12)
                 .padding(.bottom, 8)
                 .accessibilityIdentifier("notification_filter_tabs")
+                .onChange(of: selectedTab) { oldTab, newTab in
+                    UiInteractionCuePlayer.shared.play(
+                        UiInteractionCuePolicy.selectionCue(
+                            changed: oldTab != newTab
+                        ),
+                        settings: voiceStore.soundAudioSettings
+                    )
+                }
 
                 Divider()
 
@@ -137,6 +161,16 @@ struct NotificationCenterDrawerView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(L10n.Common.close.key) {
+                        // Exactly one drawer-close cue, zero
+                        // button-tap (cycle 667 invariant).
+                        for cue in UiInteractionCuePolicy
+                            .drawerCloseCues(owner: .drawer) {
+                            UiInteractionCuePlayer.shared.play(
+                                cue,
+                                settings: voiceStore
+                                    .soundAudioSettings
+                            )
+                        }
                         socialChatStore.showingNotificationDrawer = false
                         dismiss()
                     }
@@ -148,6 +182,11 @@ struct NotificationCenterDrawerView: View {
                         hasHandler: onOpenSettings != nil
                     ) {
                         Button {
+                            UiInteractionCuePlayer.shared.play(
+                                .buttonTap,
+                                settings: voiceStore
+                                    .soundAudioSettings
+                            )
                             onOpenSettings?()
                             dismiss()
                         } label: {

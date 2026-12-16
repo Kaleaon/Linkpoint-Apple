@@ -53211,6 +53211,50 @@
         }
       }
     },
+    "shell.sound.ui_interaction_sounds": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UI interaction sounds"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sons d’interaction de l’interface"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UI操作音"
+          }
+        }
+      }
+    },
+    "shell.sound.ui_sounds": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UI sounds"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sons de l’interface"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UIサウンド"
+          }
+        }
+      }
+    },
     "shell.sound.voice_processing_footer": {
       "localizations": {
         "en": {

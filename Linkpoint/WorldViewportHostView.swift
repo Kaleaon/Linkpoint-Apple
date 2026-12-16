@@ -442,6 +442,7 @@ final class WorldViewportHostController {
 /// `renderingSettingsStore.renderBackend` so switching backends cleanly tears down and
 /// recreates the engine.
 struct WorldViewportHostView: View {
+    @Environment(VoiceStore.self) private var voiceStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
@@ -883,6 +884,13 @@ struct WorldViewportHostView: View {
                     WorldZenToggle(
                         zenMode: $controller.cockpit.zenMode,
                         onToggleZen: {
+                            UiInteractionCuePlayer.shared.play(
+                                UiInteractionCuePolicy.toggleCue(
+                                    next: controller.cockpit.zenMode
+                                ),
+                                settings: voiceStore
+                                    .soundAudioSettings
+                            )
                             if controller.cockpit.zenMode {
                                 controller.cockpit.closeTool()
                                 controller.dismissPick()
