@@ -467,6 +467,17 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
 
     private let sessionProvider: () -> ViewerSession?
 
+    private static let requestAccessListSelector = NSSelectorFromString(
+        "requestParcelAccessListLocalId:isBanList:"
+    )
+
+    private typealias RequestAccessListIMP = @convention(c) (
+        AnyObject,
+        Selector,
+        Int32,
+        ObjCBool
+    ) -> ObjCBool
+
     init(sessionProvider: @escaping () -> ViewerSession?) {
         self.sessionProvider = sessionProvider
     }
@@ -566,5 +577,29 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
             returnType: returnType
         )
         return sent ? .sent : .failed("Failed to send parcel object return request to simulator.")
+    }
+
+    func requestParcelAccessList(
+        parcelLocalId: Int,
+        isBanList: Bool,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        guard hasSession, let session = sessionProvider() as NSObject? else {
+            return .failed("Not connected to grid")
+        }
+        guard session.responds(to: Self.requestAccessListSelector),
+              let imp = session.method(for: Self.requestAccessListSelector) else {
+            return .unsupported(
+                "Parcel access-list request verbs are not yet exported by this linkpoint-base build."
+            )
+        }
+        let invoke = unsafeBitCast(imp, to: RequestAccessListIMP.self)
+        let sent = invoke(
+            session,
+            Self.requestAccessListSelector,
+            Int32(truncatingIfNeeded: parcelLocalId),
+            ObjCBool(isBanList)
+        ).boolValue
+        return sent ? .sent : .failed("Failed to request parcel access list from simulator.")
     }
 }

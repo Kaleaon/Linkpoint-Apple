@@ -85,8 +85,16 @@ struct DecodedTextureImage {
 /// `ImageIO` (`CGImageSource`) framework — no bundled C/C++ J2K decoder.
 enum ImageIOTextureDecoder {
     static func decode(data: Data, maxDimension: Int = 1024) -> DecodedTextureImage? {
-        guard !data.isEmpty,
-              let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+        guard !data.isEmpty else {
+            return nil
+        }
+        switch J2kSizValidationPolicy.validate(data) {
+        case .ok, .notJpeg2000:
+            break
+        case .invalidInput, .unsupported, .imageTooLarge:
+            return nil
+        }
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
             return nil
         }
 

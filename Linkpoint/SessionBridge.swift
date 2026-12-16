@@ -1314,24 +1314,38 @@ final class SessionBridge {
         teleportStore.onRequestParcelAccessLists = { [weak self] localId in
             guard let self, let session = self.session else { return nil }
             let obj = session as NSObject
-            guard obj.responds(to: NSSelectorFromString(LinkpointBaseParcelAdminGateway.requestParcelAccessListSelector)) else {
-                return nil
+            if obj.responds(to: NSSelectorFromString(LinkpointBaseParcelAdminGateway.requestParcelAccessListSelector)) {
+                guard let lists = try? await session.requestParcelAccessList(
+                    localId: Int32(localId),
+                    timeoutMs: 5_000
+                ) else {
+                    return nil
+                }
+                let allowed = lists.allowed.compactMap { entry -> ParcelAccessEntry? in
+                    guard let uuid = UUID(uuidString: "\(entry.id)") else { return nil }
+                    return ParcelAccessEntry(id: uuid, name: "", flags: Int(entry.flags))
+                }
+                let banned = lists.banned.compactMap { entry -> ParcelAccessEntry? in
+                    guard let uuid = UUID(uuidString: "\(entry.id)") else { return nil }
+                    return ParcelAccessEntry(id: uuid, name: "", flags: Int(entry.flags))
+                }
+                return (allowed: allowed, banned: banned)
             }
-            guard let lists = try? await session.requestParcelAccessList(
-                localId: Int32(localId),
-                timeoutMs: 5_000
-            ) else {
-                return nil
-            }
-            let allowed = lists.allowed.compactMap { entry -> ParcelAccessEntry? in
-                guard let uuid = UUID(uuidString: "\(entry.id)") else { return nil }
-                return ParcelAccessEntry(id: uuid, name: "", flags: Int(entry.flags))
-            }
-            let banned = lists.banned.compactMap { entry -> ParcelAccessEntry? in
-                guard let uuid = UUID(uuidString: "\(entry.id)") else { return nil }
-                return ParcelAccessEntry(id: uuid, name: "", flags: Int(entry.flags))
-            }
-            return (allowed: allowed, banned: banned)
+            let allowOutcome = self.parcelAdminGateway.requestParcelAccessList(
+                parcelLocalId: localId,
+                isBanList: false,
+                hasSession: true
+            )
+            let banOutcome = self.parcelAdminGateway.requestParcelAccessList(
+                parcelLocalId: localId,
+                isBanList: true,
+                hasSession: true
+            )
+            guard allowOutcome == .sent || banOutcome == .sent else { return nil }
+            return (
+                allowed: self.teleportStore.parcelAccessList,
+                banned: self.teleportStore.parcelBanList
+            )
         }
         renderingSettingsStore.onVerifiedHeadingYaw = { [weak self] bodyYaw in
             self?.teleportStore.noteVerifiedHeadingYaw(bodyYaw)
