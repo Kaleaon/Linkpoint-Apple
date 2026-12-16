@@ -183,6 +183,8 @@
 		C502502502502460 /* FireTriggerZoomPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C502502502502461 /* FireTriggerZoomPolicy.swift */; };
 		C508508508508460 /* TextureCompressionPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C508508508508461 /* TextureCompressionPolicy.swift */; };
 		C509509509509460 /* ThermalHeadroomPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C509509509509461 /* ThermalHeadroomPolicy.swift */; };
+		D10970000000000000000001 /* CellularDataSaverPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10970000000000000000002 /* CellularDataSaverPolicy.swift */; };
+		D10970000000000000000003 /* NetworkDataSaverMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10970000000000000000004 /* NetworkDataSaverMonitor.swift */; };
 		C665665665665460 /* FlexiblePrimUpdatePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C665665665665461 /* FlexiblePrimUpdatePolicy.swift */; };
 		C667667667667460 /* UiInteractionCuePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C667667667667461 /* UiInteractionCuePolicy.swift */; };
 		C668668668668460 /* UiInteractionCuePlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C668668668668461 /* UiInteractionCuePlayer.swift */; };
@@ -391,6 +393,7 @@
 		C502502502502462 /* FireTriggerZoomPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C502502502502463 /* FireTriggerZoomPolicyTests.swift */; };
 		C508508508508462 /* TextureCompressionPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C508508508508463 /* TextureCompressionPolicyTests.swift */; };
 		C509509509509462 /* ThermalHeadroomPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C509509509509463 /* ThermalHeadroomPolicyTests.swift */; };
+		D10970000000000000000005 /* CellularDataSaverPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10970000000000000000006 /* CellularDataSaverPolicyTests.swift */; };
 		C665665665665462 /* FlexiblePrimUpdatePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C665665665665463 /* FlexiblePrimUpdatePolicyTests.swift */; };
 		C667667667667462 /* UiInteractionCuePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C667667667667463 /* UiInteractionCuePolicyTests.swift */; };
 		C510510510510462 /* FocusRingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C510510510510463 /* FocusRingPolicyTests.swift */; };
@@ -980,6 +983,8 @@
 		C502502502502461 /* FireTriggerZoomPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FireTriggerZoomPolicy.swift; sourceTree = "<group>"; };
 		C508508508508461 /* TextureCompressionPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextureCompressionPolicy.swift; sourceTree = "<group>"; };
 		C509509509509461 /* ThermalHeadroomPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThermalHeadroomPolicy.swift; sourceTree = "<group>"; };
+		D10970000000000000000002 /* CellularDataSaverPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CellularDataSaverPolicy.swift; sourceTree = "<group>"; };
+		D10970000000000000000004 /* NetworkDataSaverMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkDataSaverMonitor.swift; sourceTree = "<group>"; };
 		C665665665665461 /* FlexiblePrimUpdatePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlexiblePrimUpdatePolicy.swift; sourceTree = "<group>"; };
 		C667667667667461 /* UiInteractionCuePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UiInteractionCuePolicy.swift; sourceTree = "<group>"; };
 		C668668668668461 /* UiInteractionCuePlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UiInteractionCuePlayer.swift; sourceTree = "<group>"; };
@@ -1188,6 +1193,7 @@
 		C502502502502463 /* FireTriggerZoomPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FireTriggerZoomPolicyTests.swift; sourceTree = "<group>"; };
 		C508508508508463 /* TextureCompressionPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextureCompressionPolicyTests.swift; sourceTree = "<group>"; };
 		C509509509509463 /* ThermalHeadroomPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThermalHeadroomPolicyTests.swift; sourceTree = "<group>"; };
+		D10970000000000000000006 /* CellularDataSaverPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CellularDataSaverPolicyTests.swift; sourceTree = "<group>"; };
 		C665665665665463 /* FlexiblePrimUpdatePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlexiblePrimUpdatePolicyTests.swift; sourceTree = "<group>"; };
 		C667667667667463 /* UiInteractionCuePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UiInteractionCuePolicyTests.swift; sourceTree = "<group>"; };
 		C510510510510463 /* FocusRingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusRingPolicyTests.swift; sourceTree = "<group>"; };
@@ -1785,6 +1791,8 @@
 				C502502502502461 /* FireTriggerZoomPolicy.swift */,
 				C508508508508461 /* TextureCompressionPolicy.swift */,
 				C509509509509461 /* ThermalHeadroomPolicy.swift */,
+				D10970000000000000000002 /* CellularDataSaverPolicy.swift */,
+				D10970000000000000000004 /* NetworkDataSaverMonitor.swift */,
 				C665665665665461 /* FlexiblePrimUpdatePolicy.swift */,
 				C667667667667461 /* UiInteractionCuePolicy.swift */,
 				C668668668668461 /* UiInteractionCuePlayer.swift */,
@@ -2233,6 +2241,7 @@
 				C502502502502463 /* FireTriggerZoomPolicyTests.swift */,
 				C508508508508463 /* TextureCompressionPolicyTests.swift */,
 				C509509509509463 /* ThermalHeadroomPolicyTests.swift */,
+				D10970000000000000000006 /* CellularDataSaverPolicyTests.swift */,
 				C665665665665463 /* FlexiblePrimUpdatePolicyTests.swift */,
 				C667667667667463 /* UiInteractionCuePolicyTests.swift */,
 				C510510510510463 /* FocusRingPolicyTests.swift */,
@@ -2685,6 +2694,8 @@
 				C502502502502460 /* FireTriggerZoomPolicy.swift in Sources */,
 				C508508508508460 /* TextureCompressionPolicy.swift in Sources */,
 				C509509509509460 /* ThermalHeadroomPolicy.swift in Sources */,
+				D10970000000000000000001 /* CellularDataSaverPolicy.swift in Sources */,
+				D10970000000000000000003 /* NetworkDataSaverMonitor.swift in Sources */,
 				C665665665665460 /* FlexiblePrimUpdatePolicy.swift in Sources */,
 				C667667667667460 /* UiInteractionCuePolicy.swift in Sources */,
 				C668668668668460 /* UiInteractionCuePlayer.swift in Sources */,
@@ -3110,6 +3121,7 @@
 				C502502502502462 /* FireTriggerZoomPolicyTests.swift in Sources */,
 				C508508508508462 /* TextureCompressionPolicyTests.swift in Sources */,
 				C509509509509462 /* ThermalHeadroomPolicyTests.swift in Sources */,
+				D10970000000000000000005 /* CellularDataSaverPolicyTests.swift in Sources */,
 				C665665665665462 /* FlexiblePrimUpdatePolicyTests.swift in Sources */,
 				C667667667667462 /* UiInteractionCuePolicyTests.swift in Sources */,
 				C510510510510462 /* FocusRingPolicyTests.swift in Sources */,

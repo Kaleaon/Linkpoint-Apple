@@ -110,6 +110,7 @@ struct LinkpointApp: App {
                     .environment(bridge.renderingSettingsStore)
                     .environment(navigationCoordinator)
                     .environment(bridge.parcelAudioPlayer)
+                    .environment(bridge.networkDataSaverMonitor)
                     .environment(bridge.launchModals)
                     .environment(clientAoStore)
                     .environment(clientAoAdapter)

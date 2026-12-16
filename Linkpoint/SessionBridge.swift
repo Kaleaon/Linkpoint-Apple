@@ -171,6 +171,8 @@ final class SessionBridge {
     private let parcelAudioCoordinator = ParcelAudioStreamCoordinator()
     /// Native `AVPlayer` parcel audio controller observing `TeleportStore.currentParcel`.
     let parcelAudioPlayer: ParcelAudioPlayerController
+    /// Adaptive Cellular & iOS Low Data Mode Saver + Apple Thermal/Power observer.
+    let networkDataSaverMonitor = NetworkDataSaverMonitor()
     /// CallKit (`CXProvider`/`CXCallController`) + fallback notification
     /// coordinator for active-call background audio persistence and incoming calls.
     private lazy var voiceCallKitCoordinator = VoiceCallKitCoordinator(
@@ -703,6 +705,11 @@ final class SessionBridge {
         self.audioSessionCoordinator.onMediaAudioStateChanged = { [weak self] state, suspension in
             self?.parcelAudioPlayer.applyMediaAudioState(state, suspension: suspension)
         }
+        self.networkDataSaverMonitor.onStateChanged = { [weak self] in
+            self?.syncDataSaverPolicyToRuntime()
+        }
+        self.networkDataSaverMonitor.startMonitoring()
+        self.syncDataSaverPolicyToRuntime()
         // Dispatch AVAudioSession interruption and audio-focus suspension updates to VoiceStore on MainActor.
         self.audioSessionCoordinator.onInterruptionChanged = { [weak self] interrupted in
             guard let self else { return }
@@ -2852,9 +2859,23 @@ final class SessionBridge {
         bridgeLifecycleCoordinator.reset()
         DiagnosticsReporter.shared.clearContext()
         resetAllStoresForLogout()
+        networkDataSaverMonitor.resetSessionOverridesForDisconnect()
         parcelAudioPlayer.stopAndResetForLogout()
         audioSessionCoordinator.releaseAllAudioFocus()
         lifecycleStore.updateState(nextState)
+    }
+
+    private func syncDataSaverPolicyToRuntime() {
+        let caps = networkDataSaverMonitor.runtimeCaps(
+            savedMaxTextureDimension: CellularDataSaverPolicy.defaultSavedMaxTextureDimension,
+            savedPredictivePreloadingEnabled: renderingSettingsStore.graphicsRenderPreferences.predictiveTexturePreloading,
+            savedParcelAudioEnabled: voiceStore.soundAudioSettings.parcelStreamEnabled
+        )
+        renderingSettingsStore.applyDataSaverCaps(caps)
+        parcelAudioPlayer.applyDataSaverAudioPolicy(
+            pausedByDataSaver: caps.pauseMeteredParcelAudio,
+            reason: caps.pauseMeteredParcelAudio ? caps.triggerReason.shortTriggerLabel : nil
+        )
     }
 
     private func resetAllStoresForLogout() {

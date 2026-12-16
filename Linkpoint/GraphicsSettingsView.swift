@@ -55,6 +55,7 @@ import SwiftUI
 struct GraphicsSettingsView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(NetworkDataSaverMonitor.self) private var dataSaverMonitor
     @Environment(\.locale) private var locale
     @State private var prefs: GraphicsRenderPreferences = .default
     @State private var showSavePresetDialog = false
@@ -225,6 +226,7 @@ struct GraphicsSettingsView: View {
                         .accessibilityIdentifier("settings_vsync_live_summary")
                         .linkpointPoliteStatus("\(prefs.vsyncMode.summary). Live target: \(liveVSyncDecision.statusBadge)")
                 }
+                appleThermalPowerBadgeRow
             } header: {
                 Text(L10n.Shell.Graphics.powerEfficiencyAdaptiveVSync.key)
                     .accessibilityAddTraits(.isHeader)
@@ -428,6 +430,12 @@ struct GraphicsSettingsView: View {
                         : "Off — textures load only after objects enter the active viewport.",
                     accessibilityIdentifier: "settings_predictive_preload_toggle"
                 )
+                if renderingSettingsStore.dataSaverCaps.suspendPredictivePreloading {
+                    Text("Paused by Data Saver (\(renderingSettingsStore.dataSaverCaps.triggerReason.shortTriggerLabel)) — your saved Wi-Fi preference is preserved.")
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.orange)
+                        .accessibilityIdentifier("settings_predictive_preload_data_saver_note")
+                }
             } header: {
                 Text(L10n.Shell.Graphics.general.key)
                     .accessibilityAddTraits(.isHeader)
@@ -728,6 +736,7 @@ struct GraphicsSettingsView: View {
         .linkpointFormSurface()
         .linkpointFont(.body)
         .onAppear {
+            dataSaverMonitor.refreshThermalPowerGuidance()
             prefs = renderingSettingsStore.graphicsRenderPreferences
             qualityLevelDraft = Float(WorldRenderOptimization.nearestPresetLevel(
                 prefs.snapshot(shadowDetail: renderingSettingsStore.shadowDetail, glowOn: renderingSettingsStore.glowOn)
@@ -769,6 +778,55 @@ struct GraphicsSettingsView: View {
             title: "Graphics & Quality",
             embeddedInNavigationStack: embeddedInNavigationStack
         )
+    }
+
+    private var appleThermalPowerBadgeColor: Color {
+        switch dataSaverMonitor.thermalPowerGuidance.mode {
+        case .ecoCap30Fps:
+            return .orange
+        case .thermalFairBalanced:
+            return .yellow
+        case .nativeUnconstrained:
+            return .green
+        }
+    }
+
+    private var appleThermalPowerBadgeIcon: String {
+        switch dataSaverMonitor.thermalPowerGuidance.mode {
+        case .ecoCap30Fps:
+            return dataSaverMonitor.thermalPowerGuidance.isLowPowerModeEnabled ? "battery.25" : "thermometer.high"
+        case .thermalFairBalanced:
+            return "thermometer.medium"
+        case .nativeUnconstrained:
+            return "bolt.fill"
+        }
+    }
+
+    private var appleThermalPowerBadgeRow: some View {
+        let guidance = dataSaverMonitor.thermalPowerGuidance
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text("Apple Thermal & Power Performance")
+                    .linkpointFont(.subheadline)
+                Spacer()
+                Label(guidance.badgeText, systemImage: appleThermalPowerBadgeIcon)
+                    .linkpointFont(.caption)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(
+                        Capsule()
+                            .fill(appleThermalPowerBadgeColor.opacity(0.18))
+                    )
+                    .foregroundStyle(appleThermalPowerBadgeColor)
+            }
+            Text(guidance.detailText)
+                .linkpointFont(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        .frame(minHeight: CellularDataSaverPolicy.minTouchTargetPt, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(guidance.voiceOverLabel)
+        .accessibilityIdentifier("settings_apple_thermal_power_badge")
     }
 
     @ViewBuilder
