@@ -254,7 +254,9 @@ final class SessionModalCoordinatorTests: XCTestCase {
         XCTAssertEqual(socialChatStore.profileTarget, target)
         XCTAssertNil(coordinator.activeModal, "AccountHubSheet must dismiss before ResidentProfileSheet presents")
         XCTAssertEqual(coordinator.pendingTransition, target.map { .residentProfile($0) })
-        XCTAssertNotEqual(coordinator.pendingTransition, .hub(.accountsAndLogs))
+        if case .hub = coordinator.pendingTransition {
+            XCTFail("My Profile must not transition to a grouped hub sheet")
+        }
 
         let dismissed = coordinator.handleDismiss()
         XCTAssertEqual(dismissed, .accountHub)
@@ -276,7 +278,9 @@ final class SessionModalCoordinatorTests: XCTestCase {
         XCTAssertEqual(target, ResidentProfileTarget(id: selfId, name: "More Hub User", loadState: .unavailable("Not connected to Second Life.")))
         XCTAssertEqual(coordinator.activeModal, target.map { .residentProfile($0) })
         XCTAssertNil(coordinator.pendingTransition)
-        XCTAssertNotEqual(coordinator.activeModal, .hub(.accountsAndLogs))
+        if case .hub = coordinator.activeModal {
+            XCTFail("My Profile must not present a grouped hub sheet")
+        }
     }
 
     func testOpenMyProfileWithoutSelfIdDismissesAccountHubWithoutPresentingHub() {
@@ -372,5 +376,22 @@ final class SessionModalCoordinatorTests: XCTestCase {
             shellHostBody.contains(".hub(.accountsAndLogs)"),
             "SessionShellHost must not route My Profile to .hub(.accountsAndLogs)"
         )
+    }
+
+    func testSessionHubSheetRetainsOnlyActiveHubs() {
+        XCTAssertEqual(SessionHubSheet.allCases, [.settings, .controls, .diagnostics])
+    }
+
+    func testPresentSettingsRecordsAndClearsPendingDestinationId() {
+        let coordinator = SessionModalCoordinator()
+
+        coordinator.presentSettings(destinationId: "developerSettings")
+        XCTAssertEqual(coordinator.activeModal, .hub(.settings))
+        XCTAssertEqual(coordinator.pendingSettingsDestinationId, "developerSettings")
+
+        coordinator.dismiss()
+        let dismissed = coordinator.handleDismiss()
+        XCTAssertEqual(dismissed, .hub(.settings))
+        XCTAssertNil(coordinator.pendingSettingsDestinationId)
     }
 }

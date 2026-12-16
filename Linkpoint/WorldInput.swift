@@ -182,6 +182,17 @@ enum WorldAction: String, CaseIterable, Hashable {
             return false
         }
     }
+
+    /// Whether this hold action supports Hold vs. Toggle latching
+    /// (U-74 motor accessibility: press once to start, press again to stop).
+    var supportsHoldToggle: Bool {
+        switch self {
+        case .moveForward, .moveBackward, .jumpFlyUp, .crouchFlyDown:
+            return true
+        default:
+            return false
+        }
+    }
 }
 
 /// A keyboard key, identified by its `UIKeyCommand` input string where
@@ -552,6 +563,8 @@ struct WorldInputConfig: Equatable {
     var keyboardEnabled: Bool
     var gamepadEnabled: Bool
     var leftStickMode: GamepadLeftStickMode
+    /// Per-action hold-vs-toggle modes for toggleable avatar actions (diffs only: absent = `.hold`).
+    var holdToggleModes: [WorldAction: AccessibilityHoldToggle] = [:]
 
     static let defaultKeys: [WorldAction: [WorldKeyChord]] = [
         .moveForward: [WorldKeyChord(key: .w), WorldKeyChord(key: .dpadUp)],
@@ -674,6 +687,58 @@ struct WorldInputConfig: Equatable {
         }
         var copy = self
         copy.gamepadBindings = updated
+        return copy
+    }
+
+    /// The hold-vs-toggle mode for `action` (`.hold` by default or for non-toggleable actions).
+    func holdToggleMode(for action: WorldAction) -> AccessibilityHoldToggle {
+        guard action.supportsHoldToggle else { return .hold }
+        return holdToggleModes[action] ?? .hold
+    }
+
+    /// Return an updated config with `action`'s hold-vs-toggle mode set (diffs only: `.hold` removes the entry).
+    func withHoldToggle(_ mode: AccessibilityHoldToggle, for action: WorldAction) -> WorldInputConfig {
+        guard action.supportsHoldToggle else { return self }
+        var copy = self
+        if mode == .hold {
+            copy.holdToggleModes.removeValue(forKey: action)
+        } else {
+            copy.holdToggleModes[action] = mode
+        }
+        return copy
+    }
+
+    /// Maps legacy `AccessibilityRemapTable` hold-vs-toggle choices onto `WorldAction` values.
+    static func migratedHoldToggleModes(
+        from legacyTable: AccessibilityRemapTable
+    ) -> [WorldAction: AccessibilityHoldToggle] {
+        let labelMap: [String: WorldAction] = [
+            "Advance forward": .moveForward,
+            "Advance back": .moveBackward,
+            "Fly up": .jumpFlyUp,
+            "Fly down": .crouchFlyDown,
+        ]
+        var migrated: [WorldAction: AccessibilityHoldToggle] = [:]
+        for (label, rawChoice) in legacyTable.holdToggle {
+            guard let action = labelMap[label],
+                  action.supportsHoldToggle,
+                  AccessibilityHoldToggle(rawValue: rawChoice) == .toggle else {
+                continue
+            }
+            migrated[action] = .toggle
+        }
+        return migrated
+    }
+
+    /// Returns a copy with any toggle-mode choices from `legacyTable` merged in
+    /// without overwriting entries already configured in `holdToggleModes`.
+    func mergingLegacyHoldToggle(_ legacyTable: AccessibilityRemapTable) -> WorldInputConfig {
+        let migrated = Self.migratedHoldToggleModes(from: legacyTable)
+        guard !migrated.isEmpty else { return self }
+        var copy = self
+        for (action, mode) in migrated where copy.holdToggleModes[action] == nil {
+            copy.holdToggleModes[action] = mode
+        }
         return copy
     }
 
@@ -803,6 +868,9 @@ struct WorldInputConfig: Equatable {
             let chords = (keyBindings[action] ?? []).map { $0.serialize() }.joined(separator: ",")
             lines.append("k.\(action.rawValue)=\(chords)")
             lines.append("g.\(action.rawValue)=\(gamepadBindings[action]??.rawValue ?? "")")
+            if holdToggleMode(for: action) == .toggle {
+                lines.append("ht.\(action.rawValue)=\(AccessibilityHoldToggle.toggle.rawValue)")
+            }
         }
         return lines.joined(separator: "\n") + "\n"
     }
@@ -831,6 +899,7 @@ struct WorldInputConfig: Equatable {
         var leftStick = WorldInputConfig.default.leftStickMode
         var keys = defaultKeys
         var pads = defaultGamepadButtons
+        var holdToggle: [WorldAction: AccessibilityHoldToggle] = [:]
 
         for line in raw.split(separator: "\n", omittingEmptySubsequences: false) {
             guard let eq = line.firstIndex(of: "=") else { continue }
@@ -860,6 +929,15 @@ struct WorldInputConfig: Equatable {
                     } else {
                         pads.removeValue(forKey: act)
                     }
+                } else if k.hasPrefix("ht.") {
+                    guard let act = Self.resolveWorldAction(String(k.dropFirst(3))),
+                          act.supportsHoldToggle,
+                          let mode = AccessibilityHoldToggle(rawValue: v) else { continue }
+                    if mode == .toggle {
+                        holdToggle[act] = .toggle
+                    } else {
+                        holdToggle.removeValue(forKey: act)
+                    }
                 }
             }
         }
@@ -868,7 +946,8 @@ struct WorldInputConfig: Equatable {
             stickDeadzone: deadzone, lookSensitivity: sensitivity,
             turnSpeedRadPerSec: turnSpeed, invertLookY: invertY,
             invertLookX: invertX, keyboardEnabled: kb, gamepadEnabled: pad,
-            leftStickMode: leftStick
+            leftStickMode: leftStick,
+            holdToggleModes: holdToggle
         )
     }
 
@@ -1006,6 +1085,9 @@ final class WorldInputController {
     }
 
     @ObservationIgnored private var heldActions = Set<WorldAction>()
+    /// Shell-side hold-vs-toggle latch (U-74): latches toggle-enabled
+    /// hold actions on first press and releases them on the next press.
+    @ObservationIgnored private var holdLatch = AccessibilityRemapLatch()
     /// Hold actions currently held via the hardware keyboard
     /// (cycle 502): keyboard zoom-in must survive right-trigger
     /// suppression even while R2 is held.
@@ -1031,8 +1113,18 @@ final class WorldInputController {
     }
 
     func updateConfig(_ next: WorldInputConfig) {
+        let holdToggleChanged = config.holdToggleModes != next.holdToggleModes
         config = next
-        recomputeAxes()
+        if holdToggleChanged {
+            clearHeld()
+        } else {
+            recomputeAxes()
+        }
+    }
+
+    /// True when `action` is currently latched active in toggle mode.
+    func isActionLatched(_ action: WorldAction) -> Bool {
+        config.holdToggleMode(for: action) == .toggle && holdLatch.isActive(label: action.rawValue)
     }
 
     /// Pure-logic entry used by tests & programmatic input; shares exact logic with the key-event path.
@@ -1188,34 +1280,58 @@ final class WorldInputController {
         }
 
         lastHardwareMs = Date().timeIntervalSince1970
+        let isToggleMode = matchedAction.isHold && config.holdToggleMode(for: matchedAction) == .toggle
         switch action {
         case .down:
             if matchedAction.isHold {
-                // A first key-down of a hold action emits a movement
-                // pulse (W2): rapid taps where down + up arrive
-                // between frame ticks still step. Repeats do not
-                // re-emit (trunk: `newlyPressed && repeatCount == 0`).
-                let newlyPressed = heldActions.insert(matchedAction).inserted
-                if !isGamepad { heldKeyboardActions.insert(matchedAction) }
-                if newlyPressed && repeatCount == 0 {
-                    onMovementPulse?(matchedAction)
+                if isToggleMode {
+                    guard repeatCount == 0 else { return true }
+                    let isActive = holdLatch.press(label: matchedAction.rawValue, toggleable: true)
+                    if isActive {
+                        heldActions.insert(matchedAction)
+                        if !isGamepad { heldKeyboardActions.insert(matchedAction) }
+                        onMovementPulse?(matchedAction)
+                    } else {
+                        heldActions.remove(matchedAction)
+                        if !isGamepad { heldKeyboardActions.remove(matchedAction) }
+                    }
+                    recomputeAxes()
+                } else {
+                    // A first key-down of a hold action emits a movement
+                    // pulse (W2): rapid taps where down + up arrive
+                    // between frame ticks still step. Repeats do not
+                    // re-emit (trunk: `newlyPressed && repeatCount == 0`).
+                    holdLatch.press(label: matchedAction.rawValue, toggleable: false)
+                    let newlyPressed = heldActions.insert(matchedAction).inserted
+                    if !isGamepad { heldKeyboardActions.insert(matchedAction) }
+                    if newlyPressed && repeatCount == 0 {
+                        onMovementPulse?(matchedAction)
+                    }
+                    recomputeAxes()
                 }
-                recomputeAxes()
             } else if repeatCount == 0 {
                 onAction?(matchedAction)
             }
         case .up:
             if matchedAction.isHold {
-                if !isGamepad { heldKeyboardActions.remove(matchedAction) }
-                let removed = heldActions.remove(matchedAction) != nil
-                // A key-up with changed modifiers still releases a
-                // held action bound to this physical key (W2); when
-                // it released something it already recomputed the
-                // axes, so do not recompute twice. Keyboard only:
-                // the trunk guards this with `if (!isGamepad)`.
-                let releasedOthers = isGamepad ? false : releaseAllHoldingKey(key: key)
-                if removed && !releasedOthers {
-                    recomputeAxes()
+                if isToggleMode {
+                    holdLatch.release(label: matchedAction.rawValue, toggleable: true)
+                    if !isGamepad {
+                        releaseAllHoldingKey(key: key)
+                    }
+                } else {
+                    holdLatch.release(label: matchedAction.rawValue, toggleable: false)
+                    if !isGamepad { heldKeyboardActions.remove(matchedAction) }
+                    let removed = heldActions.remove(matchedAction) != nil
+                    // A key-up with changed modifiers still releases a
+                    // held action bound to this physical key (W2); when
+                    // it released something it already recomputed the
+                    // axes, so do not recompute twice. Keyboard only:
+                    // the trunk guards this with `if (!isGamepad)`.
+                    let releasedOthers = isGamepad ? false : releaseAllHoldingKey(key: key)
+                    if removed && !releasedOthers {
+                        recomputeAxes()
+                    }
                 }
             } else {
                 // Release any other hold action sharing this physical key
@@ -1249,25 +1365,44 @@ final class WorldInputController {
         guard let matchedAction = resolveGamepadAction(button: button) else { return false }
 
         lastHardwareMs = Date().timeIntervalSince1970
+        let isToggleMode = matchedAction.isHold && config.holdToggleMode(for: matchedAction) == .toggle
         switch action {
         case .down:
             if matchedAction.isHold {
-                // Same W2 pulse rule as the keyboard path (the trunk
-                // emits from the shared key handler): first press
-                // only, no repeats. Gamepad key-up never calls
-                // `releaseAllHoldingKey` (trunk: `if (!isGamepad)`).
-                let newlyPressed = heldActions.insert(matchedAction).inserted
-                if newlyPressed && repeatCount == 0 {
-                    onMovementPulse?(matchedAction)
+                if isToggleMode {
+                    guard repeatCount == 0 else { return true }
+                    let isActive = holdLatch.press(label: matchedAction.rawValue, toggleable: true)
+                    if isActive {
+                        heldActions.insert(matchedAction)
+                        onMovementPulse?(matchedAction)
+                    } else {
+                        heldActions.remove(matchedAction)
+                    }
+                    recomputeAxes()
+                } else {
+                    // Same W2 pulse rule as the keyboard path (the trunk
+                    // emits from the shared key handler): first press
+                    // only, no repeats. Gamepad key-up never calls
+                    // `releaseAllHoldingKey` (trunk: `if (!isGamepad)`).
+                    holdLatch.press(label: matchedAction.rawValue, toggleable: false)
+                    let newlyPressed = heldActions.insert(matchedAction).inserted
+                    if newlyPressed && repeatCount == 0 {
+                        onMovementPulse?(matchedAction)
+                    }
+                    recomputeAxes()
                 }
-                recomputeAxes()
             } else if repeatCount == 0 {
                 onAction?(matchedAction)
             }
         case .up:
             if matchedAction.isHold {
-                heldActions.remove(matchedAction)
-                recomputeAxes()
+                if isToggleMode {
+                    holdLatch.release(label: matchedAction.rawValue, toggleable: true)
+                } else {
+                    holdLatch.release(label: matchedAction.rawValue, toggleable: false)
+                    heldActions.remove(matchedAction)
+                    recomputeAxes()
+                }
             }
         }
         return true
@@ -1292,6 +1427,7 @@ final class WorldInputController {
 
     func clearHeld() {
         heldActions.removeAll()
+        holdLatch = AccessibilityRemapLatch()
         heldKeyboardActions.removeAll()
         heldGamepadButtons.removeAll()
         touchJoystickState = .neutral
@@ -1309,6 +1445,8 @@ final class WorldInputController {
     private func releaseAllHoldingKey(key: WorldKey) -> Bool {
         var changed = false
         for act in heldActions where (config.keyBindings[act] ?? []).contains(where: { $0.key == key }) {
+            guard config.holdToggleMode(for: act) != .toggle else { continue }
+            holdLatch.release(label: act.rawValue, toggleable: false)
             heldActions.remove(act)
             heldKeyboardActions.remove(act)
             changed = true

@@ -131,6 +131,18 @@ enum CacheBucket: String, CaseIterable, Sendable {
     /// `dirName`).
     var dirName: String { rawValue }
 
+    /// Corresponding global-quota bucket (cycle 584).
+    var quotaBucket: CacheQuotaBucket {
+        switch self {
+        case .downloads: return .downloads
+        case .sounds: return .sounds
+        case .streaming: return .streaming
+        case .meshesAssets: return .meshesAssets
+        case .textures: return .textures
+        case .gltfAssets: return .gltfAssets
+        }
+    }
+
     /// The settings-section label (trunk `label`).
     var label: String {
         switch self {
@@ -1239,6 +1251,40 @@ final class AssetCacheManager: @unchecked Sendable {
             remaining = max(0, remaining - res.bytesFreed)
         }
         return total
+    }
+
+    /// Compute the global multi-grid quota sweep plan across the active
+    /// cache and inactive grids (cycle 584).
+    func planGlobalQuotaSweep(
+        inactiveGrids: [InactiveGridInfo],
+        activeGridKey: String,
+        sceneActive: Bool,
+        forceSweep: Bool = false
+    ) -> GlobalQuotaSweepPlan {
+        let inactive = GlobalCacheQuotaPolicy.orderedInactiveGrids(
+            inactiveGrids,
+            activeGridKey: activeGridKey
+        )
+        let inactiveBytes = inactive.reduce(Int64(0)) { $0 + max($1.bytesUsed, 0) }
+        let policy = diskSpacePolicy()
+        let activeBytes = cycle120PolicyState.withLock { _ in totalBytesUsedLocked() }
+        return GlobalCacheQuotaPolicy.sweepPlan(
+            allGridsBytesUsed: activeBytes + inactiveBytes,
+            totalLimitBytes: totalLimitBytes(),
+            highWaterRatio: Double(policy.highWaterRatio),
+            lowWaterRatio: Double(policy.lowWaterRatio),
+            forceSweep: forceSweep,
+            sceneActive: sceneActive
+        )
+    }
+
+    /// Split the downloads bucket budget into non-overlapping thirds
+    /// (managed, HTTP, Coil) under the global cache quota policy (cycle 584).
+    func downloadsBudgetSplit(downloadsEnabled: Bool) -> DownloadsBudgetSplit {
+        GlobalCacheQuotaPolicy.downloadsSplit(
+            totalDownloadsBytes: downloads.maxBytes(),
+            downloadsEnabled: downloadsEnabled
+        )
     }
 
     /// The cycle-120 `overview()` fields, from the policy state.

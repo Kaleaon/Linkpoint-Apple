@@ -40,7 +40,10 @@ final class UiInteractionCuePlayer {
         ) else {
             return
         }
-        playTone(UiInteractionCuePolicy.tone(for: cue))
+        playTone(
+            UiInteractionCuePolicy.tone(for: cue),
+            gain: settings.effectiveUiGain
+        )
     }
 
     /// Master-mute call site: muting falls, unmuting rises,
@@ -57,9 +60,9 @@ final class UiInteractionCuePlayer {
         )
     }
 
-    private func playTone(_ tone: UiInteractionCueTone) {
+    private func playTone(_ tone: UiInteractionCueTone, gain: Float = 1.0) {
         #if canImport(AVFoundation)
-            guard let buffer = makeBuffer(tone: tone) else {
+            guard gain > 0.0, let buffer = makeBuffer(tone: tone) else {
                 return
             }
             if !isAttached {
@@ -71,6 +74,7 @@ final class UiInteractionCuePlayer {
                 )
                 isAttached = true
             }
+            node.volume = min(1.0, max(0.0, gain))
             if !engine.isRunning {
                 try? engine.start()
             }
