@@ -391,32 +391,20 @@ final class SsaShapeSyncCoordinator {
 
         switch plan {
         case .legacyAgentSetAppearance:
-            guard supportsLiveWearablePackets else {
-                let state = SsaAppearanceSyncState.failed(
-                    message: "This region does not advertise UpdateAvatarAppearance for Server-Side Appearance.",
-                    requiresSaveAsNew: false,
-                    retryable: false
-                )
-                return finishIfCurrent(
-                    token: token,
-                    outcome: SsaShapeSaveOutcome(
-                        result: .error(reason: "This region does not advertise UpdateAvatarAppearance for Server-Side Appearance."),
-                        state: state,
-                        savedItemId: nil,
-                        savedAssetId: nil,
-                        savedName: nil
-                    )
-                )
-            }
-            let state = SsaAppearanceSyncState.defaultSucceeded
+            let message = "This region does not advertise UpdateAvatarAppearance for Server-Side Appearance."
+            let state = SsaAppearanceSyncState.failed(
+                message: message,
+                requiresSaveAsNew: false,
+                retryable: false
+            )
             return finishIfCurrent(
                 token: token,
                 outcome: SsaShapeSaveOutcome(
-                    result: .success(assetId: "", usedUdpFallback: true),
+                    result: .error(reason: message),
                     state: state,
-                    savedItemId: request.wornItemId,
+                    savedItemId: nil,
                     savedAssetId: nil,
-                    savedName: request.wornItemName
+                    savedName: nil
                 )
             )
 

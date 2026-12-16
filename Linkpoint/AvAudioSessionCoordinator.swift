@@ -13,6 +13,9 @@
 // Excluded from `LinkpointCore` in `Package.swift` so `swift test`
 // stays platform-independent.
 
+#if os(macOS) && canImport(AppKit)
+    import AppKit
+#endif
 #if canImport(AVFAudio)
     import AVFAudio
 #endif
@@ -138,6 +141,19 @@ import Foundation
                 activationHandler?(false, AVAudioSession.sharedInstance())
             }
             focusCore.release()
+        }
+
+        /// Suspends parcel media (and voice if `hasAudioBackgroundMode` is false)
+        /// when the app enters `.background`, releasing `AVAudioSession` with
+        /// `.notifyOthersOnDeactivation` when no active voice call holds background audio.
+        func handleSceneDidEnterBackground(hasAudioBackgroundMode: Bool) {
+            focusCore.enterBackground(hasAudioBackgroundMode: hasAudioBackgroundMode)
+        }
+
+        /// Clears background suspension on `.active` and restores parcel media if
+        /// still wanted and no external interruption holds.
+        func handleSceneDidBecomeActive() {
+            focusCore.returnToForeground()
         }
 
         // MARK: - VoiceAdapterAudioSession
@@ -481,6 +497,10 @@ import Foundation
             private var engine: AVAudioEngine?
             private var configChangeObserver: NSObjectProtocol?
         #endif
+        #if os(macOS) && canImport(AppKit)
+            private var sleepObserver: NSObjectProtocol?
+            private var wakeObserver: NSObjectProtocol?
+        #endif
 
         /// Called on the main actor when an audio interruption begins (`true`) or ends (`false`).
         var onInterruptionChanged: (@MainActor (Bool) -> Void)?
@@ -557,6 +577,14 @@ import Foundation
             focusCore.release()
         }
 
+        func handleSceneDidEnterBackground(hasAudioBackgroundMode: Bool) {
+            focusCore.enterBackground(hasAudioBackgroundMode: hasAudioBackgroundMode)
+        }
+
+        func handleSceneDidBecomeActive() {
+            focusCore.returnToForeground()
+        }
+
         func beginVoiceAudioSession() {
             lock.lock()
             guard !isVoiceActive else {
@@ -581,6 +609,19 @@ import Foundation
 
         func activateVoiceSession(managedByCallKit: Bool) -> Bool {
             lock.lock()
+            installCoreAudioObserversLocked()
+            lock.unlock()
+            return true
+        }
+
+        func activateMediaSession() -> Bool {
+            lock.lock()
+            installCoreAudioObserversLocked()
+            lock.unlock()
+            return true
+        }
+
+        private func installCoreAudioObserversLocked() {
             #if canImport(AVFAudio)
                 if engine == nil {
                     let audioEngine = AVAudioEngine()
@@ -596,12 +637,35 @@ import Foundation
                     }
                 }
             #endif
-            lock.unlock()
-            return true
-        }
-
-        func activateMediaSession() -> Bool {
-            true
+            #if os(macOS) && canImport(AppKit)
+                let workspaceCenter = NSWorkspace.shared.notificationCenter
+                if sleepObserver == nil {
+                    sleepObserver = workspaceCenter.addObserver(
+                        forName: NSWorkspace.willSleepNotification,
+                        object: nil,
+                        queue: nil
+                    ) { [weak self] _ in
+                        guard let self else { return }
+                        self.focusCore.interruptionBegan()
+                        Task { @MainActor [weak self] in
+                            self?.onInterruptionChanged?(true)
+                        }
+                    }
+                }
+                if wakeObserver == nil {
+                    wakeObserver = workspaceCenter.addObserver(
+                        forName: NSWorkspace.didWakeNotification,
+                        object: nil,
+                        queue: nil
+                    ) { [weak self] _ in
+                        guard let self else { return }
+                        self.focusCore.interruptionEnded(shouldResume: true)
+                        Task { @MainActor [weak self] in
+                            self?.onInterruptionChanged?(false)
+                        }
+                    }
+                }
+            #endif
         }
 
         func deactivateSessionNotifyOthers() {
@@ -613,6 +677,17 @@ import Foundation
                 }
                 engine?.stop()
                 engine = nil
+            #endif
+            #if os(macOS) && canImport(AppKit)
+                let workspaceCenter = NSWorkspace.shared.notificationCenter
+                if let observer = sleepObserver {
+                    workspaceCenter.removeObserver(observer)
+                    sleepObserver = nil
+                }
+                if let observer = wakeObserver {
+                    workspaceCenter.removeObserver(observer)
+                    wakeObserver = nil
+                }
             #endif
             lock.unlock()
         }

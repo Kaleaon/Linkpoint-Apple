@@ -359,7 +359,12 @@ struct ParcelInfoView: View {
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
-            .navigationTitle(MoreScreen.parcel.label)
+            .navigationTitle(
+                MoreScreen.parcel.localizedLabel(
+                    in: locale,
+                    parcelMutationAvailable: teleportStore.supportsParcelMutation
+                )
+            )
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -685,7 +690,7 @@ struct ParcelInfoView: View {
                 groups: adminGroups
             )
             saving = false
-            statusMessage = ParcelSaveSyncWait.message(
+            statusMessage = teleportStore.parcelAdminStatusMessage ?? ParcelSaveSyncWait.message(
                 for: outcome,
                 confirmedMessage: ParcelAdminGatingPolicy.savedMessage
             )
@@ -701,7 +706,7 @@ struct ParcelInfoView: View {
             )
             statusMessage = ok
                 ? "Requested \(kind.label.lowercased())."
-                : ParcelAdminGatingPolicy.notAuthorizedMessage
+                : (teleportStore.parcelAdminStatusMessage ?? ParcelAdminGatingPolicy.notAuthorizedMessage)
         }
     }
 
@@ -864,7 +869,7 @@ private struct ParcelAccessListSheetView: View {
                 newResidentName = ""
                 statusMessage = "Updated \(selectedTab.rawValue.lowercased()) list."
             } else {
-                statusMessage = ParcelAdminGatingPolicy.notAuthorizedMessage
+                statusMessage = teleportStore.parcelAdminStatusMessage ?? ParcelAdminGatingPolicy.notAuthorizedMessage
             }
         }
     }
@@ -881,7 +886,7 @@ private struct ParcelAccessListSheetView: View {
             )
             statusMessage = ok
                 ? "Removed \(entry.displayName)."
-                : ParcelAdminGatingPolicy.notAuthorizedMessage
+                : (teleportStore.parcelAdminStatusMessage ?? ParcelAdminGatingPolicy.notAuthorizedMessage)
         }
     }
 }

@@ -344,6 +344,23 @@ struct LayoutPack: Equatable {
     /// PIP_BOY / STARGATE_COMMAND / M3_EXPRESSIVE → bold,
     /// BOTTOM_EDITORIAL / LIQUID_GLASS and the rest → semibold.
     var headlineWeight: Font.Weight
+
+    /// Semantic look tokens for this layout pack (cycle 544).
+    var semanticLook: LayoutLook {
+        let canonicalKey = SemanticLookPrimitivesPolicy.resolveCanonicalKey(key) ?? key
+        if let match = SemanticLookPrimitivesPolicy.canonicalLooks.first(where: { $0.key == canonicalKey }) {
+            return match.look
+        }
+        return LayoutLook(head: .stack, card: .soft, seg: .fill, chips: true, gap: Double(spacingUnit))
+    }
+
+    /// Resolved progress-track shape token for this layout pack (cycle 581).
+    var progressTrackShape: ProgressTrackTokensPolicy.TrackShape {
+        ProgressTrackTokensPolicy.progressTrackShape(
+            card: semanticLook.card,
+            cornerSmall: Double(cornerSmall)
+        )
+    }
 }
 
 enum LayoutPacks {
@@ -1061,6 +1078,18 @@ struct LinkpointTheme: Equatable {
     /// Card outline stroke width: raises thin hairlines to at least 2.0 pt in high-contrast mode.
     var effectiveCardBorderWidth: CGFloat {
         highContrast ? max(layout.borderWidth, 2.0) : layout.borderWidth
+    }
+
+    /// Resolves a translucent SwiftUI material to an opaque themed surface
+    /// whenever Apple Reduce Transparency or disabled glass effects are active.
+    func translucentSurfaceStyle(
+        _ material: Material,
+        reduceTransparency: Bool
+    ) -> AnyShapeStyle {
+        if reduceTransparency || !glassEffectsEnabled {
+            return AnyShapeStyle(scheme.surface.color)
+        }
+        return AnyShapeStyle(material)
     }
 
     /// The accent slots a matched on-colour can be resolved for —

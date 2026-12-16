@@ -311,6 +311,31 @@ if [ -f "$MOVEMENT_SIT_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged directory, inspector, and profile group verbs patch
+# (requestParcelInfo, requestEventInfo, searchGroups, and UDP AvatarGroupsReply
+# population on AvatarProfile.groups) if upstream linkpoint-base has not
+# landed it yet (idempotent).
+DIRECTORY_INSPECTOR_PATCH="$REPO_ROOT/docs/linkpoint-base-directory-inspector-verbs.patch"
+if [ -f "$DIRECTORY_INSPECTOR_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "suspend fun requestParcelInfo(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged directory/inspector/profile-groups patch to $BASE"
+    git -C "$BASE" apply --check "$DIRECTORY_INSPECTOR_PATCH"
+    git -C "$BASE" apply "$DIRECTORY_INSPECTOR_PATCH"
+  fi
+fi
+
+# Apply staged parcel administration patch (updateParcelProperties,
+# updateParcelAccessList, requestParcelAccessList, returnParcelObjects)
+# if upstream linkpoint-base has not landed it yet (idempotent).
+PARCEL_ADMIN_PATCH="$REPO_ROOT/docs/linkpoint-base-parcel-admin.patch"
+if [ -f "$PARCEL_ADMIN_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun updateParcelProperties(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged parcel admin patch to $BASE"
+    git -C "$BASE" apply --check "$PARCEL_ADMIN_PATCH"
+    git -C "$BASE" apply "$PARCEL_ADMIN_PATCH"
+  fi
+fi
+
 # Apply staged visionOS Kotlin/Native targets patch (xrosArm64, xrosSimulatorArm64)
 # if upstream linkpoint-base has not landed them yet (idempotent) — ONLY when
 # an xros/visionOS slice was actually requested. The pinned Kotlin (2.4.21)

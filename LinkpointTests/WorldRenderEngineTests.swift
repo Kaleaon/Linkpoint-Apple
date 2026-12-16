@@ -614,6 +614,46 @@ final class WorldRenderEngineTests: XCTestCase {
             XCTAssertLessThan(Int(idx), rig.vertices.count)
         }
 
+        // Live shape preview visualParams change avatar height/proportions.
+        var shortParams = ShapeSliderCatalog.neutralVisualParams()
+        shortParams[AppearanceWire148Policy.idxHeight] = 10
+        var tallParams = ShapeSliderCatalog.neutralVisualParams()
+        tallParams[AppearanceWire148Policy.idxHeight] = 245
+
+        let shortRig = WorldAvatarRigBuilder.buildArticulatedAvatarRig(shapeVisualParams: shortParams)
+        let tallRig = WorldAvatarRigBuilder.buildArticulatedAvatarRig(shapeVisualParams: tallParams)
+        let shortMaxZ = shortRig.vertices.map(\.position.z).max() ?? 0
+        let tallMaxZ = tallRig.vertices.map(\.position.z).max() ?? 0
+        XCTAssertGreaterThan(tallMaxZ, shortMaxZ + 0.25)
+
+        // Self-poser bone overrides visibly rotate limb vertices vs neutral.
+        let neutralRig = WorldAvatarRigBuilder.buildArticulatedAvatarRig()
+        let posedRig = WorldAvatarRigBuilder.buildArticulatedAvatarRig(
+            boneOverrides: [
+                "mShoulderRight": PoserEulerAngles(pitchDegrees: -60, yawDegrees: 15, rollDegrees: 30).toPoserQuat(),
+                "mHead": PoserEulerAngles(pitchDegrees: 20, yawDegrees: -25, rollDegrees: 0).toPoserQuat(),
+            ]
+        )
+        XCTAssertEqual(neutralRig.vertices.count, posedRig.vertices.count)
+        let movedVertexCount = zip(neutralRig.vertices, posedRig.vertices).filter { lhs, rhs in
+            simd_length(lhs.position - rhs.position) > 0.01
+        }.count
+        XCTAssertGreaterThan(movedVertexCount, 10)
+
+        // BaseWorldRenderEngine tracks self-only overrides & shape preview revisions.
+        let baseEngine = BaseWorldRenderEngine(backend: .metalReduced)
+        XCTAssertFalse(baseEngine.hasCustomSelfAvatarRig)
+        let initialRevision = baseEngine.selfAvatarRigRevision
+        baseEngine.updateSelfShapePreview(visualParams: tallParams)
+        XCTAssertTrue(baseEngine.hasCustomSelfAvatarRig)
+        XCTAssertEqual(baseEngine.selfAvatarRigRevision, initialRevision + 1)
+        baseEngine.updateSelfPoserOverrides(["mHead": PoserEulerAngles(pitchDegrees: 15, yawDegrees: 0, rollDegrees: 0).toPoserQuat()])
+        XCTAssertEqual(baseEngine.selfAvatarRigRevision, initialRevision + 2)
+        XCTAssertTrue(baseEngine.selfPoserOverrides.overrides(isSelf: false).isEmpty)
+        baseEngine.updateSelfShapePreview(visualParams: nil)
+        baseEngine.updateSelfPoserOverrides([:])
+        XCTAssertFalse(baseEngine.hasCustomSelfAvatarRig)
+
         // Exercise MeshSkinner through WorldAvatarRigBuilder.skinFace.
         let face = MeshFace(
             faceIndex: 0,
