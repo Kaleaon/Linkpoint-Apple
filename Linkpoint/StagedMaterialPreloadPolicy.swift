@@ -263,6 +263,104 @@ public enum StagedMaterialPreloaderPolicy {
     }
 }
 
+// MARK: - Optional staging runner (Android #856 non-fatal half)
+
+/// Phase at which an optional material failed. Android
+/// `StagedMaterialPreloader` (#856, `fa32f3cc`) wraps prepare,
+/// attach and warm-up in one per-material try: a failure skips
+/// that material, reports `onOptionalFailure`, and keeps
+/// staging the rest — the engine is already published and
+/// renders without it. Cancellation is the one exception: it
+/// always propagates and stops staging.
+public enum StagedOptionalFailurePhase: String, Equatable {
+    case prepare
+    case attach
+    case warm
+}
+
+public struct StagedOptionalFailure: Equatable {
+    public let name: String
+    public let phase: StagedOptionalFailurePhase
+    public let message: String
+    public init(name: String,
+                phase: StagedOptionalFailurePhase,
+                message: String) {
+        self.name = name
+        self.phase = phase
+        self.message = message
+    }
+}
+
+public struct StagedOptionalRunSummary: Equatable {
+    /// Materials whose attach succeeded, in staging order. A
+    /// warm-up failure still counts here (the material is
+    /// attached) and also appears in `failures`.
+    public let attached: [String]
+    /// Materials whose attach declined (returned false):
+    /// no warm-up, no failure record, staging continues.
+    public let skipped: [String]
+    public let failures: [StagedOptionalFailure]
+    public init(attached: [String], skipped: [String],
+                failures: [StagedOptionalFailure]) {
+        self.attached = attached
+        self.skipped = skipped
+        self.failures = failures
+    }
+}
+
+/// The runner a live iOS Filament/Metal material loader wires
+/// into (none exists yet — cycle 471 header). iOS parameters:
+/// prepare is payload I/O / .mat compile and must not touch
+/// the Filament Engine; attach and warm-up run on the main
+/// actor with the single world window's engine. Cancellation
+/// (scenePhase .background, backend/window teardown) is
+/// checked before each prepare and before each attach,
+/// mirroring Android's ensureActive() points, and is never
+/// converted into a per-material failure.
+public enum StagedOptionalMaterialRunner {
+    @MainActor
+    public static func run<Payload>(
+        names: [String] = StagedMaterialCatalog.optionalNames,
+        prepare: (String) async throws -> Payload,
+        attach: @MainActor (String, Payload) throws -> Bool,
+        warm: @MainActor (String) throws -> Void = { _ in },
+        onFailure: @MainActor (StagedOptionalFailure) -> Void = { _ in }
+    ) async throws -> StagedOptionalRunSummary {
+        var attached: [String] = []
+        var skipped: [String] = []
+        var failures: [StagedOptionalFailure] = []
+        for name in names {
+            var phase = StagedOptionalFailurePhase.prepare
+            do {
+                try Task.checkCancellation()
+                let payload = try await prepare(name)
+                phase = .attach
+                try Task.checkCancellation()
+                guard try attach(name, payload) else {
+                    skipped.append(name)
+                    continue
+                }
+                attached.append(name)
+                phase = .warm
+                try warm(name)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                let failure = StagedOptionalFailure(
+                    name: name, phase: phase,
+                    message: String(describing: error)
+                )
+                failures.append(failure)
+                onFailure(failure)
+            }
+        }
+        return StagedOptionalRunSummary(
+            attached: attached, skipped: skipped,
+            failures: failures
+        )
+    }
+}
+
 // MARK: - Per-frame compile/attach budget (GlesShaderLibrary)
 
 /// Android compiles 4 core GLES programs synchronously and

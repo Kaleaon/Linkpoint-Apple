@@ -229,4 +229,91 @@ final class StagedMaterialPreloadPolicyTests: XCTestCase {
             effectiveStrength: 0.5, materialAttached: false
         ))
     }
+
+    // Android #856 RenderAttemptRecoveryTest
+    // .optionalMaterialFailureDoesNotAbortStaging, iOS form.
+    @MainActor
+    func testOptionalPrepareFailureDoesNotAbortStaging() async throws {
+        var reported: [StagedOptionalFailure] = []
+        let summary = try await StagedOptionalMaterialRunner.run(
+            names: ["broken", "good"],
+            prepare: { name in
+                if name == "broken" {
+                    throw NSError(
+                        domain: "test", code: 1,
+                        userInfo: [
+                            NSLocalizedDescriptionKey: "compile failed",
+                        ]
+                    )
+                }
+                return name
+            },
+            attach: { _, _ in true },
+            onFailure: { reported.append($0) }
+        )
+        XCTAssertEqual(summary.attached, ["good"])
+        XCTAssertEqual(summary.skipped, [])
+        XCTAssertEqual(summary.failures.map(\.name), ["broken"])
+        XCTAssertEqual(summary.failures.map(\.phase), [.prepare])
+        XCTAssertEqual(reported, summary.failures)
+    }
+
+    @MainActor
+    func testAttachDeclineSkipsWarmAndWarmFailureKeepsAttached(
+    ) async throws {
+        var warmed: [String] = []
+        let summary = try await StagedOptionalMaterialRunner.run(
+            names: ["declined", "attachFails", "warmFails", "good"],
+            prepare: { name in name },
+            attach: { name, _ in
+                if name == "attachFails" {
+                    throw NSError(domain: "test", code: 2)
+                }
+                return name != "declined"
+            },
+            warm: { name in
+                warmed.append(name)
+                if name == "warmFails" {
+                    throw NSError(domain: "test", code: 3)
+                }
+            }
+        )
+        XCTAssertEqual(summary.attached, ["warmFails", "good"])
+        XCTAssertEqual(summary.skipped, ["declined"])
+        XCTAssertEqual(summary.failures.map(\.name),
+                       ["attachFails", "warmFails"])
+        XCTAssertEqual(summary.failures.map(\.phase),
+                       [.attach, .warm])
+        // Declined and attach-failed materials never warm up.
+        XCTAssertEqual(warmed, ["warmFails", "good"])
+    }
+
+    @MainActor
+    func testCancellationPropagatesAndStopsStaging() async {
+        var attached: [String] = []
+        var reported: [StagedOptionalFailure] = []
+        do {
+            _ = try await StagedOptionalMaterialRunner.run(
+                names: ["good", "cancelled", "never"],
+                prepare: { name in
+                    if name == "cancelled" {
+                        throw CancellationError()
+                    }
+                    return name
+                },
+                attach: { name, _ in
+                    attached.append(name)
+                    return true
+                },
+                onFailure: { reported.append($0) }
+            )
+            XCTFail("cancellation must propagate")
+        } catch is CancellationError {
+            // Expected: never a per-material failure record.
+        } catch {
+            XCTFail("unexpected error: \(error)")
+        }
+        XCTAssertEqual(attached, ["good"])
+        XCTAssertTrue(reported.isEmpty)
+    }
 }
