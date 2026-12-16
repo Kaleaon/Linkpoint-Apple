@@ -381,4 +381,46 @@ final class MoreHubStyleTests: XCTestCase {
         XCTAssertFalse(notice.message.isEmpty)
         XCTAssertFalse(notice.sfSymbol.isEmpty)
     }
+
+    // MARK: Hub search
+
+    func testMoreHubSearchCatalogContainsAllTwentyTwoSettingsDestinations() {
+        let ids = MoreHubSearch.allSettingsItems.map(\.destinationId)
+        XCTAssertEqual(ids.count, 22)
+        XCTAssertEqual(Set(ids).count, 22)
+        XCTAssertTrue(ids.contains("sound"))
+        XCTAssertTrue(ids.contains("presence"))
+        XCTAssertTrue(ids.contains("developerSettings"))
+    }
+
+    func testMoreHubSearchFiltersSettingsByTitleSubtitleSectionAndKeywords() {
+        XCTAssertEqual(MoreHubSearch.filterSettings(query: "").count, 22)
+
+        let audioMatches = MoreHubSearch.filterSettings(query: "volume")
+        XCTAssertTrue(audioMatches.contains { $0.destinationId == "sound" })
+
+        let presenceMatches = MoreHubSearch.filterSettings(query: "auto-reply")
+        XCTAssertTrue(presenceMatches.contains { $0.destinationId == "presence" })
+
+        let devMatches = MoreHubSearch.filterSettings(query: "performance monitor")
+        XCTAssertTrue(devMatches.contains { $0.destinationId == "developerSettings" })
+
+        let sectionMatches = MoreHubSearch.filterSettings(query: "Graphics & Rendering")
+        XCTAssertEqual(
+            Set(sectionMatches.map(\.destinationId)),
+            Set(["graphics", "quickPrefs", "assetStreaming"])
+        )
+
+        XCTAssertTrue(MoreHubSearch.filterSettings(query: "zzznonexistentquery").isEmpty)
+    }
+
+    func testMoreHubSearchFiltersQuickTilesAndSections() {
+        let quickMatches = MoreHubSearch.filterQuickTiles(query: "outfits")
+        XCTAssertEqual(quickMatches, [.outfits])
+
+        let sectionMatches = MoreHubSearch.filterSectionItems(.avatarCreation, query: "gestures")
+        XCTAssertEqual(sectionMatches, [.gestures])
+
+        XCTAssertTrue(MoreHubSearch.filterQuickTiles(query: "zzznonexistentquery").isEmpty)
+    }
 }

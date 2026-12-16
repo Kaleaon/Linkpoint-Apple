@@ -65,14 +65,10 @@ enum SessionToolSheet: String, Identifiable, Equatable, Hashable {
 
 /// Grouped hub sheets opened from `MoreHubView` when a `MoreScreen`
 /// destination aggregates multiple live iOS tools or settings panes.
-enum SessionHubSheet: String, Identifiable, Equatable, Hashable {
+enum SessionHubSheet: String, Identifiable, Equatable, Hashable, CaseIterable {
     case settings
     case controls
     case diagnostics
-    case privacyAndRules
-    case accountsAndLogs
-    case tools
-    case outfits
 
     var id: String { rawValue }
 }
@@ -185,9 +181,20 @@ final class SessionModalCoordinator {
     /// True between clearing `activeModal` and UIKit invoking `handleDismiss()`.
     private(set) var isDismissing: Bool = false
 
+    /// Optional `SettingsDestination.rawValue` to push immediately when
+    /// presenting `.hub(.settings)` from a `MoreHubView` search result.
+    private(set) var pendingSettingsDestinationId: String?
+
     @ObservationIgnored private var dismissingModal: SessionModalDestination?
 
     init() {}
+
+    /// Present `UnifiedSettingsHubView` optionally pushed directly to a
+    /// `SettingsDestination` raw value (e.g. from `MoreHubView` search).
+    func presentSettings(destinationId: String? = nil) {
+        pendingSettingsDestinationId = destinationId
+        present(.hub(.settings))
+    }
 
     /// Present a modal immediately when idle, or hand off cleanly via
     /// `transition(to:)` if another modal is currently active or dismissing.
@@ -290,6 +297,10 @@ final class SessionModalCoordinator {
         isDismissing = false
         activeModal = nil
 
+        if dismissed == .hub(.settings), pendingTransition != .hub(.settings) {
+            pendingSettingsDestinationId = nil
+        }
+
         if let next = pendingTransition {
             pendingTransition = nil
             activeModal = next
@@ -307,6 +318,7 @@ final class SessionModalCoordinator {
         promptQueue.removeAll()
         isDismissing = false
         dismissingModal = nil
+        pendingSettingsDestinationId = nil
     }
 
     /// Route a My Profile request through `SocialChatStore.openMyProfile` and

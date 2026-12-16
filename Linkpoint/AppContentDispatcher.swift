@@ -109,6 +109,7 @@ struct MoreMountInputs {
     var presenceStatus: MorePresenceStatus
     var onOpenProfile: () -> Void = {}
     var onOpenScreen: (MoreScreen) -> Void = { _ in }
+    var onOpenSettingsDestination: (String) -> Void = { _ in }
 }
 
 /// Host inputs for the shell frame (D353-9, closed by this
@@ -1648,7 +1649,8 @@ extension EnvironmentValues {
                             case .hostHandled:
                                 more.onOpenScreen(screen)
                             }
-                        }
+                        },
+                        onOpenSettingsDestination: more.onOpenSettingsDestination
                     )
                     .opacity(activeTab == .more ? 1 : 0)
                     .allowsHitTesting(activeTab == .more)

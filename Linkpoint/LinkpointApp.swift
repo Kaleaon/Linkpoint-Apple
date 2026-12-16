@@ -1189,7 +1189,10 @@ struct SessionShellContainer<Content: View>: View {
         case .tool(let tool):
             SessionToolSheetDestinationView(tool: tool, session: session)
         case .hub(.settings):
-            UnifiedSettingsHubView(session: session)
+            UnifiedSettingsHubView(
+                session: session,
+                initialDestination: modalCoordinator.pendingSettingsDestinationId.flatMap(SettingsDestination.init(rawValue:))
+            )
         case .hub(let hub):
             SessionToolHubSheetView(hub: hub, session: session)
         case .unavailable(let notice):
@@ -1266,15 +1269,18 @@ enum SettingsDestination: String, Hashable, Identifiable, CaseIterable {
     case quickPrefs
     case assetStreaming
     case controls
+    case sound
     case voiceModeration
     case privacy
     case messageRules
     case savedAccounts
+    case presence
     case cache
     case diagnostics
     case bugReports
     case helpAndAbout
     case updates
+    case developerSettings
 
     var id: String { rawValue }
 }
@@ -1283,14 +1289,45 @@ enum SettingsDestination: String, Hashable, Identifiable, CaseIterable {
 /// and `DockedSessionHost` via a single `NavigationStack`.
 struct UnifiedSettingsHubView: View {
     let session: ConnectedSession
+    let initialDestination: SettingsDestination?
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var powerStatus: IOSBackgroundPowerStatus = currentIOSBackgroundPowerStatus()
+    @State private var navigationPath: [SettingsDestination]
+    @State private var searchQuery: String = ""
+
+    init(
+        session: ConnectedSession,
+        initialDestination: SettingsDestination? = nil
+    ) {
+        self.session = session
+        self.initialDestination = initialDestination
+        _navigationPath = State(initialValue: initialDestination.map { [$0] } ?? [])
+    }
+
+    private struct SettingsRowDescriptor: Identifiable {
+        let title: String
+        let subtitle: String
+        let systemImage: String
+        let role: SettingsSectionRole
+        let destination: SettingsDestination
+        var accessibilityId: String?
+
+        var id: SettingsDestination { destination }
+    }
+
+    private struct SettingsSectionDescriptor: Identifiable {
+        let id: String
+        let headerKey: L10nKey
+        let panelKey: SettingsPanelKey?
+        let rows: [SettingsRowDescriptor]
+    }
 
     private var activeNotificationCategories: Int {
         NotificationsConnectionSettingsPolicy.activeCategoryCount(
@@ -1311,171 +1348,278 @@ struct UnifiedSettingsHubView: View {
         )
     }
 
+    private var allSections: [SettingsSectionDescriptor] {
+        [
+            SettingsSectionDescriptor(
+                id: "appearance_interface",
+                headerKey: L10n.Shell.AppShell.sectionAppearanceInterface,
+                panelKey: nil,
+                rows: [
+                    SettingsRowDescriptor(
+                        title: "Appearance",
+                        subtitle: "Themes, palettes & layout packs",
+                        systemImage: "paintpalette.fill",
+                        role: .appearance,
+                        destination: .appearance
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Docked layout",
+                        subtitle: "Opt-in multi-panel workspace on next login",
+                        systemImage: "rectangle.split.3x1",
+                        role: .appearance,
+                        destination: .dockedLayout
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Language",
+                        subtitle: "App language & script sharing",
+                        systemImage: "globe",
+                        role: .appearance,
+                        destination: .language
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Accessibility",
+                        subtitle: "Text scale, reduce motion & remaps",
+                        systemImage: "accessibility",
+                        role: .appearance,
+                        destination: .accessibility
+                    ),
+                ]
+            ),
+            SettingsSectionDescriptor(
+                id: SettingsPanelKey.notifications.rawValue,
+                headerKey: L10n.Shell.AppShell.notificationsTitle,
+                panelKey: .notifications,
+                rows: [
+                    SettingsRowDescriptor(
+                        title: "Notifications",
+                        subtitle: notificationsPanelSubtitle,
+                        systemImage: "bell.badge.fill",
+                        role: .notifications,
+                        destination: .notifications
+                    ),
+                ]
+            ),
+            SettingsSectionDescriptor(
+                id: SettingsPanelKey.connection.rawValue,
+                headerKey: L10n.Shell.AppShell.sectionConnectionBackground,
+                panelKey: .connection,
+                rows: [
+                    SettingsRowDescriptor(
+                        title: "Connection & Background",
+                        subtitle: connectionPanelSubtitle,
+                        systemImage: "wifi",
+                        role: .connectivity,
+                        destination: .connectionBackground,
+                        accessibilityId: "session_background_settings_button"
+                    ),
+                ]
+            ),
+            SettingsSectionDescriptor(
+                id: SettingsPanelKey.graphics.rawValue,
+                headerKey: L10n.Shell.AppShell.sectionGraphicsRendering,
+                panelKey: .graphics,
+                rows: [
+                    SettingsRowDescriptor(
+                        title: "Graphics",
+                        subtitle: "Render backend, LOD, shadows, glow & motion",
+                        systemImage: "sparkles",
+                        role: .graphics,
+                        destination: .graphics
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Quick-Prefs",
+                        subtitle: "Fast render & complexity adjustments",
+                        systemImage: "slider.horizontal.3",
+                        role: .graphics,
+                        destination: .quickPrefs,
+                        accessibilityId: "world_quick_prefs_chip"
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Asset streaming",
+                        subtitle: "Priority streaming & diagnostics",
+                        systemImage: "arrow.down.circle",
+                        role: .graphics,
+                        destination: .assetStreaming
+                    ),
+                ]
+            ),
+            SettingsSectionDescriptor(
+                id: "controls_voice_privacy",
+                headerKey: L10n.Shell.AppShell.sectionControlsVoicePrivacy,
+                panelKey: nil,
+                rows: [
+                    SettingsRowDescriptor(
+                        title: "Controls",
+                        subtitle: "Movement pad, joystick & input settings",
+                        systemImage: "gamecontroller.fill",
+                        role: .controls,
+                        destination: .controls
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Sound, voice & media",
+                        subtitle: "Master volume, spatial audio & voice processing",
+                        systemImage: "speaker.wave.3.fill",
+                        role: .controls,
+                        destination: .sound
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Voice moderation",
+                        subtitle: "Parcel voice moderation & audio processing",
+                        systemImage: "speaker.wave.2.fill",
+                        role: .controls,
+                        destination: .voiceModeration
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Privacy",
+                        subtitle: "Nearby recording consent settings",
+                        systemImage: "hand.raised.fill",
+                        role: .controls,
+                        destination: .privacy
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Message rules",
+                        subtitle: "Omnifilter chat & alert rules",
+                        systemImage: "line.3.horizontal.decrease.circle",
+                        role: .controls,
+                        destination: .messageRules
+                    ),
+                ]
+            ),
+            SettingsSectionDescriptor(
+                id: "account_system",
+                headerKey: L10n.Shell.AppShell.sectionAccountSystem,
+                panelKey: nil,
+                rows: [
+                    SettingsRowDescriptor(
+                        title: "Saved accounts",
+                        subtitle: "Switch or remove saved logins",
+                        systemImage: "person.2.fill",
+                        role: .overview,
+                        destination: .savedAccounts
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Presence & auto-reply",
+                        subtitle: "Online, Away & Busy messages",
+                        systemImage: "person.crop.circle.badge.checkmark",
+                        role: .overview,
+                        destination: .presence
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Cache",
+                        subtitle: "Storage usage & cache clearing",
+                        systemImage: "internaldrive",
+                        role: .advanced,
+                        destination: .cache
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Diagnostics",
+                        subtitle: "Live session metrics & health",
+                        systemImage: "waveform.path.ecg",
+                        role: .advanced,
+                        destination: .diagnostics,
+                        accessibilityId: "session_diagnostics_button"
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Bug reports",
+                        subtitle: "Crash logs & issue submission",
+                        systemImage: "ladybug.fill",
+                        role: .advanced,
+                        destination: .bugReports
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Help & About",
+                        subtitle: "Version, renderer info & support links",
+                        systemImage: "questionmark.circle",
+                        role: .advanced,
+                        destination: .helpAndAbout,
+                        accessibilityId: "session_help_about_button"
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Updates",
+                        subtitle: "App version & update checks",
+                        systemImage: "arrow.triangle.2.circlepath",
+                        role: .advanced,
+                        destination: .updates
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Developer settings",
+                        subtitle: "Performance monitor HUD & render stats",
+                        systemImage: "wrench.and.screwdriver",
+                        role: .advanced,
+                        destination: .developerSettings
+                    ),
+                ]
+            ),
+        ]
+    }
+
+    private var filteredSections: [SettingsSectionDescriptor] {
+        guard !MoreHubSearch.normalizedTokens(from: searchQuery).isEmpty else {
+            return allSections
+        }
+        return allSections.compactMap { section in
+            let sectionTitle = section.headerKey.localized(in: locale)
+            let matchedRows = section.rows.filter { row in
+                MoreHubSearch.matchesSetting(
+                    destinationId: row.destination.rawValue,
+                    title: row.title,
+                    subtitle: row.subtitle,
+                    sectionTitle: sectionTitle,
+                    query: searchQuery
+                )
+            }
+            guard !matchedRows.isEmpty else { return nil }
+            return SettingsSectionDescriptor(
+                id: section.id,
+                headerKey: section.headerKey,
+                panelKey: section.panelKey,
+                rows: matchedRows
+            )
+        }
+    }
+
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $navigationPath) {
             ScrollViewReader { proxy in
                 List {
-                    Section(L10n.Shell.AppShell.sectionAppearanceInterface.key) {
-                        settingsRow(
-                            title: "Appearance",
-                            subtitle: "Themes, palettes & layout packs",
-                            systemImage: "paintpalette.fill",
-                            role: .appearance,
-                            destination: .appearance
-                        )
-                        settingsRow(
-                            title: "Docked layout",
-                            subtitle: "Opt-in multi-panel workspace on next login",
-                            systemImage: "rectangle.split.3x1",
-                            role: .appearance,
-                            destination: .dockedLayout
-                        )
-                        settingsRow(
-                            title: "Language",
-                            subtitle: "App language & script sharing",
-                            systemImage: "globe",
-                            role: .appearance,
-                            destination: .language
-                        )
-                        settingsRow(
-                            title: "Accessibility",
-                            subtitle: "Text scale, reduce motion & remaps",
-                            systemImage: "accessibility",
-                            role: .appearance,
-                            destination: .accessibility
-                        )
-                    }
-
-                    Section(L10n.Shell.AppShell.notificationsTitle.key) {
-                        settingsRow(
-                            title: "Notifications",
-                            subtitle: notificationsPanelSubtitle,
-                            systemImage: "bell.badge.fill",
-                            role: .notifications,
-                            destination: .notifications
-                        )
-                    }
-                    .id(SettingsPanelKey.notifications.rawValue)
-                    .accessibilityIdentifier(SettingsPanelKey.notifications.rawValue)
-
-                    Section(L10n.Shell.AppShell.sectionConnectionBackground.key) {
-                        settingsRow(
-                            title: "Connection & Background",
-                            subtitle: connectionPanelSubtitle,
-                            systemImage: "wifi",
-                            role: .connectivity,
-                            destination: .connectionBackground,
-                            accessibilityId: "session_background_settings_button"
-                        )
-                    }
-                    .id(SettingsPanelKey.connection.rawValue)
-                    .accessibilityIdentifier(SettingsPanelKey.connection.rawValue)
-
-                    Section(L10n.Shell.AppShell.sectionGraphicsRendering.key) {
-                        settingsRow(
-                            title: "Graphics",
-                            subtitle: "Render backend, LOD, shadows, glow & motion",
-                            systemImage: "sparkles",
-                            role: .graphics,
-                            destination: .graphics
-                        )
-                        settingsRow(
-                            title: "Quick-Prefs",
-                            subtitle: "Fast render & complexity adjustments",
-                            systemImage: "slider.horizontal.3",
-                            role: .graphics,
-                            destination: .quickPrefs,
-                            accessibilityId: "world_quick_prefs_chip"
-                        )
-                        settingsRow(
-                            title: "Asset streaming",
-                            subtitle: "Priority streaming & diagnostics",
-                            systemImage: "arrow.down.circle",
-                            role: .graphics,
-                            destination: .assetStreaming
-                        )
-                    }
-                    .id(SettingsPanelKey.graphics.rawValue)
-                    .accessibilityIdentifier(SettingsPanelKey.graphics.rawValue)
-
-                    Section(L10n.Shell.AppShell.sectionControlsVoicePrivacy.key) {
-                        settingsRow(
-                            title: "Controls",
-                            subtitle: "Movement pad, joystick & input settings",
-                            systemImage: "gamecontroller.fill",
-                            role: .controls,
-                            destination: .controls
-                        )
-                        settingsRow(
-                            title: "Voice moderation",
-                            subtitle: "Parcel voice moderation & audio processing",
-                            systemImage: "speaker.wave.2.fill",
-                            role: .controls,
-                            destination: .voiceModeration
-                        )
-                        settingsRow(
-                            title: "Privacy",
-                            subtitle: "Nearby recording consent settings",
-                            systemImage: "hand.raised.fill",
-                            role: .controls,
-                            destination: .privacy
-                        )
-                        settingsRow(
-                            title: "Message rules",
-                            subtitle: "Omnifilter chat & alert rules",
-                            systemImage: "line.3.horizontal.decrease.circle",
-                            role: .controls,
-                            destination: .messageRules
-                        )
-                    }
-
-                    Section(L10n.Shell.AppShell.sectionAccountSystem.key) {
-                        settingsRow(
-                            title: "Saved accounts",
-                            subtitle: "Switch or remove saved logins",
-                            systemImage: "person.2.fill",
-                            role: .overview,
-                            destination: .savedAccounts
-                        )
-                        settingsRow(
-                            title: "Cache",
-                            subtitle: "Storage usage & cache clearing",
-                            systemImage: "internaldrive",
-                            role: .advanced,
-                            destination: .cache
-                        )
-                        settingsRow(
-                            title: "Diagnostics",
-                            subtitle: "Live session metrics & health",
-                            systemImage: "waveform.path.ecg",
-                            role: .advanced,
-                            destination: .diagnostics,
-                            accessibilityId: "session_diagnostics_button"
-                        )
-                        settingsRow(
-                            title: "Bug reports",
-                            subtitle: "Crash logs & issue submission",
-                            systemImage: "ladybug.fill",
-                            role: .advanced,
-                            destination: .bugReports
-                        )
-                        settingsRow(
-                            title: "Help & About",
-                            subtitle: "Version, renderer info & support links",
-                            systemImage: "questionmark.circle",
-                            role: .advanced,
-                            destination: .helpAndAbout,
-                            accessibilityId: "session_help_about_button"
-                        )
-                        settingsRow(
-                            title: "Updates",
-                            subtitle: "App version & update checks",
-                            systemImage: "arrow.triangle.2.circlepath",
-                            role: .advanced,
-                            destination: .updates
-                        )
+                    if filteredSections.isEmpty {
+                        ContentUnavailableView.search(text: searchQuery)
+                            .accessibilityIdentifier("settings_hub_search_empty")
+                    } else {
+                        ForEach(filteredSections) { section in
+                            if let panelKey = section.panelKey {
+                                Section(section.headerKey.key) {
+                                    ForEach(section.rows) { row in
+                                        settingsRow(
+                                            title: row.title,
+                                            subtitle: row.subtitle,
+                                            systemImage: row.systemImage,
+                                            role: row.role,
+                                            destination: row.destination,
+                                            accessibilityId: row.accessibilityId
+                                        )
+                                    }
+                                }
+                                .id(panelKey.rawValue)
+                                .accessibilityIdentifier(panelKey.rawValue)
+                            } else {
+                                Section(section.headerKey.key) {
+                                    ForEach(section.rows) { row in
+                                        settingsRow(
+                                            title: row.title,
+                                            subtitle: row.subtitle,
+                                            systemImage: row.systemImage,
+                                            role: row.role,
+                                            destination: row.destination,
+                                            accessibilityId: row.accessibilityId
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
+                .searchable(text: $searchQuery, prompt: L10n.Common.search.key)
                 .onAppear {
                     powerStatus = currentIOSBackgroundPowerStatus()
                     consumeScrollTargetIfNeeded(using: proxy)
@@ -1585,6 +1729,8 @@ struct UnifiedSettingsHubView: View {
                     renderingSettingsStore.setMovementControlStyle(next)
                 }
             )
+        case .sound:
+            SoundSettingsView(embeddedInNavigationStack: true)
         case .voiceModeration:
             VoiceModerationView(embeddedInNavigationStack: true)
         case .privacy:
@@ -1593,6 +1739,11 @@ struct UnifiedSettingsHubView: View {
             OmnifilterSettingsView(embeddedInNavigationStack: true)
         case .savedAccounts:
             SavedAccountsSheet(embeddedInNavigationStack: true)
+        case .presence:
+            PresenceSettingsView(
+                config: socialChatStore.presenceConfig,
+                embeddedInNavigationStack: true
+            )
         case .cache:
             CacheSettingsView(embeddedInNavigationStack: true)
         case .diagnostics:
@@ -1612,6 +1763,8 @@ struct UnifiedSettingsHubView: View {
                 controller: lifecycleStore.updates,
                 embeddedInNavigationStack: true
             )
+        case .developerSettings:
+            DeveloperSettingsView(embeddedInNavigationStack: true)
         }
     }
 }
@@ -1869,6 +2022,7 @@ private struct KeyedWorldViewportHost: View {
 private struct SessionToolSheetDestinationView: View {
     let tool: SessionToolSheet
     let session: ConnectedSession
+    var embeddedInNavigationStack: Bool = false
 
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SocialChatStore.self) private var socialChatStore
@@ -1880,7 +2034,7 @@ private struct SessionToolSheetDestinationView: View {
     var body: some View {
         switch tool {
         case .macroConsole:
-            MacroConsoleView()
+            MacroConsoleView(embeddedInNavigationStack: embeddedInNavigationStack)
         case .textMode:
             TextModeView()
                 .environment(navigationCoordinator)
@@ -1892,9 +2046,9 @@ private struct SessionToolSheetDestinationView: View {
             MapTabView()
                 .environment(navigationCoordinator)
         case .camera:
-            CameraView()
+            CameraView(embeddedInNavigationStack: embeddedInNavigationStack)
         case .director:
-            DirectorView()
+            DirectorView(embeddedInNavigationStack: embeddedInNavigationStack)
         case .lodSettings:
             LodSettingsView()
         case .voiceMixer:
@@ -1924,7 +2078,11 @@ private struct SessionToolSheetDestinationView: View {
                 )
             }
         case .clientAo:
-            ClientAoSettingsView(store: clientAoStore, adapter: clientAoAdapter)
+            ClientAoSettingsView(
+                store: clientAoStore,
+                adapter: clientAoAdapter,
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
         case .shadowDetail:
             SpotShadowView()
         case .graphicsSettings:
@@ -1958,7 +2116,7 @@ private struct SessionToolSheetDestinationView: View {
         case .savedAccounts:
             SavedAccountsSheet()
         case .chatLogs:
-            ChatLogHistoryView()
+            ChatLogHistoryView(embeddedInNavigationStack: embeddedInNavigationStack)
         case .notifications:
             NotificationCenterSheetView()
         case .inventory:
@@ -2111,7 +2269,10 @@ struct SessionShellHost: View {
                     displayName: lifecycleStore.signedInDisplayName
                 )
             },
-            onOpenScreen: handleMoreScreen
+            onOpenScreen: handleMoreScreen,
+            onOpenSettingsDestination: { destinationId in
+                modalCoordinator.presentSettings(destinationId: destinationId)
+            }
         )
     }
 
@@ -2225,17 +2386,16 @@ struct SessionShellHost: View {
     }
 }
 
-/// Grouped tool/settings hub sheet presented from `MoreHubView`.
-/// Presents each child tool via `.sheet(item:)` so existing views
-/// that manage their own `NavigationStack` and `@Environment(\.dismiss)`
-/// work identically to how `ConnectedView` presented them.
+/// Grouped live-tool hub sheet presented from `MoreHubView`.
+/// Pushes each live child tool onto the hub's `NavigationStack`
+/// rather than presenting nested modal sheets.
 private struct SessionToolHubSheetView: View {
     let hub: SessionHubSheet
     let session: ConnectedSession
 
+    @Environment(SessionModalCoordinator.self) private var modalCoordinator
     @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
-    @State private var activeTool: SessionToolSheet?
 
     private struct ToolRow: Identifiable {
         let title: String
@@ -2258,11 +2418,7 @@ private struct SessionToolHubSheetView: View {
         switch hub {
         case .settings: return "Settings"
         case .controls: return "Controls & Camera"
-        case .diagnostics: return "Diagnostics & Reports"
-        case .privacyAndRules: return "Privacy & Message Rules"
-        case .accountsAndLogs: return "Accounts & Chat Logs"
-        case .tools: return "Tools & Automation"
-        case .outfits: return "Outfits & Avatar"
+        case .diagnostics: return "Diagnostics & Tools"
         }
     }
 
@@ -2274,56 +2430,16 @@ private struct SessionToolHubSheetView: View {
         case .controls:
             return [
                 ToolSection(title: "Controls & Camera", rows: [
-                    ToolRow(title: "Controls", subtitle: "Movement pad, joystick & input settings", systemImage: "gamecontroller.fill", tool: .controls),
                     ToolRow(title: "Camera", subtitle: "Camera presets, zoom & FoV", systemImage: "camera.fill", tool: .camera),
                     ToolRow(title: "Director", subtitle: "Camera tracks & cinematic playback", systemImage: "film", tool: .director),
                     ToolRow(title: "Animation overrider", subtitle: "Client-side AO profiles & states", systemImage: "figure.walk", tool: .clientAo),
-                    ToolRow(title: "Quick-Prefs", subtitle: "Fast render & complexity adjustments", systemImage: "slider.horizontal.3", tool: .quickPrefs, accessibilityId: "world_quick_prefs_chip"),
                 ]),
             ]
         case .diagnostics:
             return [
-                ToolSection(title: "Diagnostics & Reports", rows: [
-                    ToolRow(title: "Diagnostics", subtitle: "Live session metrics & health", systemImage: "waveform.path.ecg", tool: .diagnostics, accessibilityId: "session_diagnostics_button"),
-                    ToolRow(title: "Bug reports", subtitle: "Crash logs & issue submission", systemImage: "ladybug.fill", tool: .bugReports),
-                    ToolRow(title: "Help & About", subtitle: "Version, renderer info & support links", systemImage: "questionmark.circle", tool: .helpAndAbout, accessibilityId: "session_help_about_button"),
-                    ToolRow(title: "Updates", subtitle: "App version & update checks", systemImage: "arrow.triangle.2.circlepath", tool: .updates),
+                ToolSection(title: "Logs & Automation", rows: [
                     ToolRow(title: "Chat logs", subtitle: "Searchable transcript history", systemImage: "text.bubble", tool: .chatLogs),
                     ToolRow(title: "Automation (/lua)", subtitle: "Run & manage macro scripts", systemImage: "terminal.fill", tool: .macroConsole),
-                ]),
-            ]
-        case .privacyAndRules:
-            return [
-                ToolSection(title: "Privacy & Message Rules", rows: [
-                    ToolRow(title: "Message rules", subtitle: "Omnifilter chat & alert rules", systemImage: "line.3.horizontal.decrease.circle", tool: .omnifilter),
-                    ToolRow(title: "Privacy", subtitle: "Nearby recording consent settings", systemImage: "hand.raised.fill", tool: .privacy),
-                ]),
-            ]
-        case .accountsAndLogs:
-            return [
-                ToolSection(title: "Account & Transcripts", rows: [
-                    ToolRow(title: "Saved accounts", subtitle: "Switch or remove saved logins", systemImage: "person.2.fill", tool: .savedAccounts),
-                    ToolRow(title: "Presence & auto-reply", subtitle: "Online, Away & Busy messages", systemImage: "person.crop.circle.badge.checkmark", tool: .presenceSettings),
-                    ToolRow(title: "Chat logs", subtitle: "Searchable transcript history", systemImage: "text.bubble", tool: .chatLogs),
-                    ToolRow(title: "L$ Balance & payments", subtitle: "View balance & payment history", systemImage: "dollarsign.circle", tool: .balance),
-                ]),
-            ]
-        case .tools:
-            return [
-                ToolSection(title: "Tools & Automation", rows: [
-                    ToolRow(title: "Automation (/lua)", subtitle: "Run & manage macro scripts", systemImage: "terminal.fill", tool: .macroConsole),
-                    ToolRow(title: "Text mode", subtitle: "Nearby objects, sit/stand & text verbs", systemImage: "doc.plaintext", tool: .textMode),
-                    ToolRow(title: "Chat logs", subtitle: "Searchable transcript history", systemImage: "text.bubble", tool: .chatLogs),
-                    ToolRow(title: "Groups", subtitle: "Group chat, notices & .ics events", systemImage: "person.3", tool: .groups),
-                ]),
-            ]
-        case .outfits:
-            return [
-                ToolSection(title: "Outfits & Avatar", rows: [
-                    ToolRow(title: "Outfits", subtitle: "Currently worn, attachments & saved looks", systemImage: "hanger", tool: .outfits),
-                    ToolRow(title: "Animation overrider", subtitle: "Client-side AO profiles & states", systemImage: "figure.walk", tool: .clientAo),
-                    ToolRow(title: "Inventory", subtitle: "Folders, wearables & items", systemImage: "archivebox", tool: .inventory),
-                    ToolRow(title: "Gestures", subtitle: "Trigger animations, sounds & text", systemImage: "mic.fill", tool: .gestures, accessibilityId: "session_gestures_button"),
                 ]),
             ]
         }
@@ -2335,9 +2451,7 @@ private struct SessionToolHubSheetView: View {
                 ForEach(sections) { section in
                     Section(section.title) {
                         ForEach(section.rows) { row in
-                            Button {
-                                activeTool = row.tool
-                            } label: {
+                            NavigationLink(value: row.tool) {
                                 HStack(spacing: 12) {
                                     Image(systemName: row.systemImage)
                                         .frame(width: 24)
@@ -2349,16 +2463,32 @@ private struct SessionToolHubSheetView: View {
                                             .linkpointFont(.caption)
                                             .foregroundStyle(.secondary)
                                     }
-                                    Spacer()
-                                    Image(systemName: "chevron.right")
-                                        .linkpointFont(.caption)
-                                        .foregroundStyle(.tertiary)
                                 }
                                 .frame(minHeight: 44)
                             }
                             .accessibilityIdentifier(row.accessibilityId ?? "settings_tool_\(row.tool.rawValue)")
                         }
                     }
+                }
+
+                Section(L10n.Screen.settings.key) {
+                    Button {
+                        modalCoordinator.transition(to: .hub(.settings))
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "gear")
+                                .frame(width: 24)
+                                .foregroundStyle(.tint)
+                            Text(L10n.Login.openSettings.key)
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.tertiary)
+                        }
+                        .frame(minHeight: 44)
+                    }
+                    .accessibilityIdentifier("tool_hub_open_settings_button")
                 }
             }
             .navigationTitle(navigationTitle)
@@ -2368,8 +2498,12 @@ private struct SessionToolHubSheetView: View {
                     Button(L10n.Shell.Common.done.key) { dismiss() }
                 }
             }
-            .sheet(item: $activeTool) { tool in
-                SessionToolSheetDestinationView(tool: tool, session: session)
+            .navigationDestination(for: SessionToolSheet.self) { tool in
+                SessionToolSheetDestinationView(
+                    tool: tool,
+                    session: session,
+                    embeddedInNavigationStack: true
+                )
             }
         }
     }
