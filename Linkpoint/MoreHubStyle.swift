@@ -296,16 +296,44 @@ enum MoreScreen: String, CaseIterable {
         }
     }
 
-    func localizedLabel(in locale: Locale) -> String {
-        AppLocalization.string(labelKey, locale: locale)
+    func label(parcelMutationAvailable: Bool) -> String {
+        if self == .parcel, !parcelMutationAvailable {
+            return "Land & parcel info"
+        }
+        return label
+    }
+
+    func subtitle(parcelMutationAvailable: Bool) -> String {
+        if self == .parcel, !parcelMutationAvailable {
+            return "Parcel details & media (read-only)"
+        }
+        return subtitle
+    }
+
+    func labelKey(parcelMutationAvailable: Bool) -> String {
+        if self == .parcel, !parcelMutationAvailable {
+            return "more_parcel_read_only_label"
+        }
+        return labelKey
+    }
+
+    func subtitleKey(parcelMutationAvailable: Bool) -> String? {
+        if self == .parcel, !parcelMutationAvailable {
+            return "more_parcel_read_only_subtitle"
+        }
+        return subtitleKey
+    }
+
+    func localizedLabel(in locale: Locale, parcelMutationAvailable: Bool = true) -> String {
+        AppLocalization.string(labelKey(parcelMutationAvailable: parcelMutationAvailable), locale: locale)
     }
 
     func localizedShortTitle(in locale: Locale) -> String {
         AppLocalization.string(shortTitleKey, locale: locale)
     }
 
-    func localizedSubtitle(in locale: Locale) -> String {
-        guard let subtitleKey else { return "" }
+    func localizedSubtitle(in locale: Locale, parcelMutationAvailable: Bool = true) -> String {
+        guard let subtitleKey = subtitleKey(parcelMutationAvailable: parcelMutationAvailable) else { return "" }
         return AppLocalization.string(subtitleKey, locale: locale)
     }
 
@@ -1011,6 +1039,7 @@ struct MoreHubView: View {
 
     let accountLabel: String
     let presenceStatus: MorePresenceStatus
+    var parcelMutationAvailable: Bool = false
     let onOpenProfile: () -> Void
     let onOpenScreen: (MoreScreen) -> Void
 
@@ -1231,10 +1260,13 @@ struct MoreHubView: View {
                     .linkpointFont(MoreHubStyle.rowIconSize)
                     .foregroundStyle(theme.scheme.primary.color)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(screen.localizedLabel(in: locale))
+                    Text(screen.localizedLabel(in: locale, parcelMutationAvailable: parcelMutationAvailable))
                         .linkpointFont(.body)
                         .lineLimit(1)
-                    let localizedSub = screen.localizedSubtitle(in: locale)
+                    let localizedSub = screen.localizedSubtitle(
+                        in: locale,
+                        parcelMutationAvailable: parcelMutationAvailable
+                    )
                     if !localizedSub.isEmpty {
                         Text(localizedSub)
                             .linkpointFont(.subheadline)

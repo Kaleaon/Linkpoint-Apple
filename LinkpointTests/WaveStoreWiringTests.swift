@@ -67,6 +67,12 @@ final class WaveStoreWiringTests: XCTestCase {
         XCTAssertFalse(store.supportsLiveNotificationProtocols)
         XCTAssertFalse(store.supportsDirectoryParcelTeleport)
 
+        store.applyMuteCapabilities(LinkpointBaseCapabilities(directoryParcelTeleport: true))
+        XCTAssertTrue(store.supportsDirectoryParcelTeleport)
+
+        store.applyMuteCapabilities(.none)
+        XCTAssertFalse(store.supportsDirectoryParcelTeleport)
+
         let record = NotificationRecord(
             id: "wave2-test-1",
             category: .links,

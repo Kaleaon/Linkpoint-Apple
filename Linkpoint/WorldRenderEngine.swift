@@ -445,6 +445,8 @@ protocol WorldRenderEngine: AnyObject {
     var waterPrims: [WorldWaterPrimSurface] { get }
     var animeshRecords: [WorldAnimeshRecord] { get }
     var hudTextureIds: [Int64: UUID] { get }
+    var selfPoserOverrides: PoseRiggedUnifyPolicy.SelfPoserOverrides { get }
+    var selfShapePreviewVisualParams: [UInt8]? { get }
     var textureFetchSource: TextureFetchSource? { get set }
     var meshSupply: WaterPrimMeshSupply? { get set }
     var cameraPose: WorldEngineCameraPose { get }
@@ -492,6 +494,10 @@ protocol WorldRenderEngine: AnyObject {
     /// Apply live graphics quality settings (SSAO, SSR, anti-aliasing, shadows, glow, draw distance)
     /// to the active renderer without recreating the engine.
     func applyGraphicsSettings(_ snapshot: GraphicsQualitySnapshot)
+    /// Update local self-avatar bone rotation overrides (never applied to remote avatars or Animesh).
+    func updateSelfPoserOverrides(_ overrides: [String: PoserQuat])
+    /// Update draft 249-byte `visualParams` for live self-avatar shape preview (`nil` restores worn shape).
+    func updateSelfShapePreview(visualParams: [UInt8]?)
     /// Ray-pick at a viewport point (top-left origin, points).
     func pickObject(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> WorldPickResult?
 }
@@ -1051,13 +1057,75 @@ enum WorldPrimGeometryBuilder {
 
 // MARK: - Avatar & Animesh Rig Builder (MeshSkinner + PoseRiggedUnifyPolicy)
 
+/// Proportional multipliers derived from a 249-byte `visualParams` array
+/// for client-side live 3D body shape preview on the self avatar rig.
+struct SelfAvatarShapePreview: Equatable, Sendable {
+    var heightMeters: Float
+    var bodyWidthScale: Float
+    var bodyDepthScale: Float
+    var shoulderWidthScale: Float
+    var torsoLengthScale: Float
+    var armLengthScale: Float
+    var legLengthScale: Float
+    var hipWidthScale: Float
+    var headSizeScale: Float
+    var headStretchScale: Float
+    var footSizeScale: Float
+
+    static let neutral = SelfAvatarShapePreview(
+        heightMeters: 1.8,
+        bodyWidthScale: 1.0,
+        bodyDepthScale: 1.0,
+        shoulderWidthScale: 1.0,
+        torsoLengthScale: 1.0,
+        armLengthScale: 1.0,
+        legLengthScale: 1.0,
+        hipWidthScale: 1.0,
+        headSizeScale: 1.0,
+        headStretchScale: 1.0,
+        footSizeScale: 1.0
+    )
+
+    static func from(visualParams: [UInt8]) -> SelfAvatarShapePreview {
+        let canonical = WearableCodecPolicy.ensureStandardParamArray(visualParams)
+        let size = AppearanceWire148Policy.estimateAvatarSize(visualParams: canonical)
+        let clampedHeight = min(max(Float(size.z), 1.1), 2.5)
+
+        func normalized(_ index: Int, defaultValue: Float = 0.5) -> Float {
+            guard canonical.indices.contains(index) else { return defaultValue }
+            return Float(canonical[index]) / 255.0
+        }
+        func centeredScale(_ index: Int, minScale: Float, maxScale: Float) -> Float {
+            let t = normalized(index)
+            return minScale + (maxScale - minScale) * t
+        }
+
+        let thickness = centeredScale(26, minScale: 0.78, maxScale: 1.32)
+        let fat = 1.0 + normalized(99, defaultValue: 0.0) * 0.28
+        return SelfAvatarShapePreview(
+            heightMeters: clampedHeight,
+            bodyWidthScale: thickness * (0.92 + 0.16 * fat),
+            bodyDepthScale: thickness * fat,
+            shoulderWidthScale: centeredScale(28, minScale: 0.80, maxScale: 1.26),
+            torsoLengthScale: centeredScale(30, minScale: 0.82, maxScale: 1.22),
+            armLengthScale: centeredScale(120, minScale: 0.80, maxScale: 1.25),
+            legLengthScale: centeredScale(119, minScale: 0.80, maxScale: 1.25),
+            hipWidthScale: centeredScale(29, minScale: 0.80, maxScale: 1.26),
+            headSizeScale: centeredScale(116, minScale: 0.78, maxScale: 1.28),
+            headStretchScale: centeredScale(103, minScale: 0.82, maxScale: 1.22),
+            footSizeScale: centeredScale(83, minScale: 0.80, maxScale: 1.28)
+        )
+    }
+}
+
 /// Pure-Swift articulated & skinned avatar/animesh geometry builder driven by
 /// `MeshSkinner` and `PoseRiggedUnifyPolicy`.
 enum WorldAvatarRigBuilder {
     /// Articulated humanoid limb segment in local avatar space (feet at z = 0, head top at z ≈ 1.8).
     private struct BodyPartSpec {
         let name: String
-        let offset: SIMD3<Float>
+        let parentName: String?
+        let offsetFromParent: SIMD3<Float>
         let scale: SIMD3<Float>
         let color: SIMD4<Float>
         let params: PrimParams
@@ -1146,18 +1214,26 @@ enum WorldAvatarRigBuilder {
     /// Build an articulated multi-part humanoid rig (pelvis, torso, chest, head,
     /// arms, legs) composed via `MeshSkinner.mul4` and `MeshSkinner.translation`
     /// and governed by `PoseRiggedUnifyPolicy.fallbackPoseScaleZ`.
+    /// Optional `shapeVisualParams` and `boneOverrides` apply live client-side
+    /// shape proportions and self-avatar bone rotations.
     static func buildArticulatedAvatarRig(
         heightMeters: Float = 1.8,
         isAnimesh: Bool = false,
         isFlying: Bool = false,
-        accentColor: SIMD4<Float> = SIMD4<Float>(0.24, 0.54, 0.84, 1.0)
+        accentColor: SIMD4<Float> = SIMD4<Float>(0.24, 0.54, 0.84, 1.0),
+        shapeVisualParams: [UInt8]? = nil,
+        boneOverrides: [String: PoserQuat] = [:]
     ) -> (vertices: [WorldLitVertex], indices: [UInt32]) {
+        let shapePreview = shapeVisualParams.map { SelfAvatarShapePreview.from(visualParams: $0) }
+        let requestedHeight = shapePreview?.heightMeters ?? heightMeters
         let resolvedHeight = PoseRiggedUnifyPolicy.fallbackPoseScaleZ(
             isAnimesh: isAnimesh,
-            scaleZ: max(heightMeters, 0.5)
+            scaleZ: max(requestedHeight, 0.5)
         )
         let s = resolvedHeight / 1.8
-        let pelvisMatrix = MeshSkinner.translation(0, 0, 0.94 * s)
+        let p = shapePreview ?? .neutral
+        let pelvisZ = 0.94 * s * (0.5 + 0.5 * p.legLengthScale)
+        let pelvisRootMatrix = MeshSkinner.translation(0, 0, pelvisZ)
 
         let skinTone = SIMD4<Float>(0.88, 0.74, 0.64, 1.0)
         let pantsColor = SIMD4<Float>(0.20, 0.24, 0.34, 1.0)
@@ -1172,33 +1248,115 @@ enum WorldAvatarRigBuilder {
         sphereParams.pathCurve = 0x20
         sphereParams.profileCurve = 5 // half-circle (sphere)
 
-        let armZOffset: Float = isFlying ? 0.28 * s : 0.22 * s
-        let legZOffset: Float = isFlying ? -0.34 * s : -0.44 * s
+        let chestZ: Float = 0.28 * s * p.torsoLengthScale
+        let headFromChestZ: Float = 0.36 * s * p.torsoLengthScale
+        let armFromChestZ: Float = (isFlying ? 0.0 : -0.06) * s
+        let shoulderY: Float = 0.27 * s * p.shoulderWidthScale
+        let legZOffset: Float = (isFlying ? -0.34 : -0.44) * s * p.legLengthScale
+        let hipY: Float = 0.10 * s * p.hipWidthScale
+        let footFromHipZ: Float = (-0.84 * s * p.legLengthScale) - legZOffset
 
         let parts: [BodyPartSpec] = [
-            // Pelvis
-            BodyPartSpec(name: "mPelvis", offset: SIMD3<Float>(0, 0, 0), scale: SIMD3<Float>(0.26 * s, 0.34 * s, 0.20 * s), color: pantsColor, params: cylinderParams),
-            // Torso / Chest
-            BodyPartSpec(name: "mChest", offset: SIMD3<Float>(0, 0, 0.28 * s), scale: SIMD3<Float>(0.28 * s, 0.42 * s, 0.42 * s), color: shirtColor, params: cylinderParams),
-            // Neck + Head
-            BodyPartSpec(name: "mHead", offset: SIMD3<Float>(0, 0, 0.64 * s), scale: SIMD3<Float>(0.24 * s, 0.22 * s, 0.26 * s), color: skinTone, params: sphereParams),
-            // Left & Right Arms
-            BodyPartSpec(name: "mShoulderLeft", offset: SIMD3<Float>(0, 0.27 * s, armZOffset), scale: SIMD3<Float>(0.11 * s, 0.11 * s, 0.56 * s), color: shirtColor, params: cylinderParams),
-            BodyPartSpec(name: "mShoulderRight", offset: SIMD3<Float>(0, -0.27 * s, armZOffset), scale: SIMD3<Float>(0.11 * s, 0.11 * s, 0.56 * s), color: shirtColor, params: cylinderParams),
-            // Left & Right Legs
-            BodyPartSpec(name: "mHipLeft", offset: SIMD3<Float>(0, 0.10 * s, legZOffset), scale: SIMD3<Float>(0.14 * s, 0.14 * s, 0.72 * s), color: pantsColor, params: cylinderParams),
-            BodyPartSpec(name: "mHipRight", offset: SIMD3<Float>(0, -0.10 * s, legZOffset), scale: SIMD3<Float>(0.14 * s, 0.14 * s, 0.72 * s), color: pantsColor, params: cylinderParams),
-            // Left & Right Boots
-            BodyPartSpec(name: "mFootLeft", offset: SIMD3<Float>(0.04 * s, 0.10 * s, -0.84 * s), scale: SIMD3<Float>(0.24 * s, 0.13 * s, 0.14 * s), color: bootColor, params: PrimParams()),
-            BodyPartSpec(name: "mFootRight", offset: SIMD3<Float>(0.04 * s, -0.10 * s, -0.84 * s), scale: SIMD3<Float>(0.24 * s, 0.13 * s, 0.14 * s), color: bootColor, params: PrimParams()),
+            // Pelvis (root)
+            BodyPartSpec(
+                name: "mPelvis",
+                parentName: nil,
+                offsetFromParent: SIMD3<Float>(0, 0, 0),
+                scale: SIMD3<Float>(0.26 * s * p.bodyDepthScale, 0.34 * s * p.hipWidthScale * p.bodyWidthScale, 0.20 * s),
+                color: pantsColor,
+                params: cylinderParams
+            ),
+            // Torso / Chest (child of mPelvis)
+            BodyPartSpec(
+                name: "mChest",
+                parentName: "mPelvis",
+                offsetFromParent: SIMD3<Float>(0, 0, chestZ),
+                scale: SIMD3<Float>(0.28 * s * p.bodyDepthScale, 0.42 * s * p.shoulderWidthScale * p.bodyWidthScale, 0.42 * s * p.torsoLengthScale),
+                color: shirtColor,
+                params: cylinderParams
+            ),
+            // Neck + Head (child of mChest)
+            BodyPartSpec(
+                name: "mHead",
+                parentName: "mChest",
+                offsetFromParent: SIMD3<Float>(0, 0, headFromChestZ),
+                scale: SIMD3<Float>(0.24 * s * p.headSizeScale, 0.22 * s * p.headSizeScale, 0.26 * s * p.headSizeScale * p.headStretchScale),
+                color: skinTone,
+                params: sphereParams
+            ),
+            // Left & Right Arms (children of mChest)
+            BodyPartSpec(
+                name: "mShoulderLeft",
+                parentName: "mChest",
+                offsetFromParent: SIMD3<Float>(0, shoulderY, armFromChestZ),
+                scale: SIMD3<Float>(0.11 * s * p.bodyWidthScale, 0.11 * s * p.bodyWidthScale, 0.56 * s * p.armLengthScale),
+                color: shirtColor,
+                params: cylinderParams
+            ),
+            BodyPartSpec(
+                name: "mShoulderRight",
+                parentName: "mChest",
+                offsetFromParent: SIMD3<Float>(0, -shoulderY, armFromChestZ),
+                scale: SIMD3<Float>(0.11 * s * p.bodyWidthScale, 0.11 * s * p.bodyWidthScale, 0.56 * s * p.armLengthScale),
+                color: shirtColor,
+                params: cylinderParams
+            ),
+            // Left & Right Legs (children of mPelvis)
+            BodyPartSpec(
+                name: "mHipLeft",
+                parentName: "mPelvis",
+                offsetFromParent: SIMD3<Float>(0, hipY, legZOffset),
+                scale: SIMD3<Float>(0.14 * s * p.bodyWidthScale, 0.14 * s * p.bodyWidthScale, 0.72 * s * p.legLengthScale),
+                color: pantsColor,
+                params: cylinderParams
+            ),
+            BodyPartSpec(
+                name: "mHipRight",
+                parentName: "mPelvis",
+                offsetFromParent: SIMD3<Float>(0, -hipY, legZOffset),
+                scale: SIMD3<Float>(0.14 * s * p.bodyWidthScale, 0.14 * s * p.bodyWidthScale, 0.72 * s * p.legLengthScale),
+                color: pantsColor,
+                params: cylinderParams
+            ),
+            // Left & Right Boots (children of mHipLeft / mHipRight)
+            BodyPartSpec(
+                name: "mFootLeft",
+                parentName: "mHipLeft",
+                offsetFromParent: SIMD3<Float>(0.04 * s, 0, footFromHipZ),
+                scale: SIMD3<Float>(0.24 * s * p.footSizeScale, 0.13 * s * p.footSizeScale, 0.14 * s),
+                color: bootColor,
+                params: PrimParams()
+            ),
+            BodyPartSpec(
+                name: "mFootRight",
+                parentName: "mHipRight",
+                offsetFromParent: SIMD3<Float>(0.04 * s, 0, footFromHipZ),
+                scale: SIMD3<Float>(0.24 * s * p.footSizeScale, 0.13 * s * p.footSizeScale, 0.14 * s),
+                color: bootColor,
+                params: PrimParams()
+            ),
         ]
 
+        var worldTransformsByBone: [String: [Float]] = [:]
         var allVertices: [WorldLitVertex] = []
         var allIndices: [UInt32] = []
 
         for part in parts {
-            let jointLocal = MeshSkinner.translation(part.offset.x, part.offset.y, part.offset.z)
-            let jointWorld = MeshSkinner.mul4(pelvisMatrix, jointLocal)
+            let parentMatrix = part.parentName.flatMap { worldTransformsByBone[$0] } ?? pelvisRootMatrix
+            let localTranslation = MeshSkinner.translation(
+                part.offsetFromParent.x,
+                part.offsetFromParent.y,
+                part.offsetFromParent.z
+            )
+            let jointLocal: [Float]
+            if let overrideQuat = boneOverrides[part.name], overrideQuat != .identity {
+                jointLocal = MeshSkinner.mul4(localTranslation, MeshSkinner.rotation(from: overrideQuat))
+            } else {
+                jointLocal = localTranslation
+            }
+            let jointWorld = MeshSkinner.mul4(parentMatrix, jointLocal)
+            worldTransformsByBone[part.name] = jointWorld
+
             let partMesh = PrimVolume.build(params: part.params)
             for face in partMesh.faces {
                 let baseVertex = UInt32(allVertices.count)
@@ -1211,11 +1369,14 @@ enum WorldAvatarRigBuilder {
                     let nx = (i * 3 + 2 < face.normals.count) ? face.normals[i * 3] : 0
                     let ny = (i * 3 + 2 < face.normals.count) ? face.normals[i * 3 + 1] : 0
                     let nz = (i * 3 + 2 < face.normals.count) ? face.normals[i * 3 + 2] : 1
+                    let rotNorm = transformVector(jointWorld, nx, ny, nz)
+                    let nLen = simd_length(rotNorm)
+                    let finalNorm = nLen > 1e-5 ? (rotNorm / nLen) : SIMD3<Float>(0, 0, 1)
                     let u = (i * 2 + 1 < face.uvs.count) ? face.uvs[i * 2] : 0
                     let v = (i * 2 + 1 < face.uvs.count) ? face.uvs[i * 2 + 1] : 0
                     allVertices.append(WorldLitVertex(
                         position: pos,
-                        normal: SIMD3<Float>(nx, ny, nz),
+                        normal: finalNorm,
                         color: part.color,
                         uv: SIMD2<Float>(u, v)
                     ))
@@ -1617,6 +1778,9 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     private(set) var animeshRecords: [WorldAnimeshRecord] = []
     private(set) var hudTextureIds: [Int64: UUID] = [:]
     private(set) var selfAvatarLocalId: Int64?
+    private(set) var selfPoserOverrides = PoseRiggedUnifyPolicy.SelfPoserOverrides()
+    private(set) var selfShapePreviewVisualParams: [UInt8]?
+    private(set) var selfAvatarRigRevision: UInt64 = 0
     private(set) var lastSyncedSceneVersion: Int64 = -1
     private(set) var appliedGraphicsSettings: GraphicsQualitySnapshot = GraphicsPreset.recommended.toSnapshot()
 
@@ -1831,6 +1995,41 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     func start() {
         isRunning = true
     }
+
+    var hasCustomSelfAvatarRig: Bool {
+        selfShapePreviewVisualParams != nil || !selfPoserOverrides.overrides(isSelf: true).isEmpty
+    }
+
+    func updateSelfPoserOverrides(_ overrides: [String: PoserQuat]) {
+        guard PoseRiggedUnifyPolicy.shouldForwardPoserState(old: selfPoserOverrides.map, new: overrides) else {
+            return
+        }
+        let trackedIds = selfAvatarLocalId.map { [$0] } ?? []
+        _ = selfPoserOverrides.set(overrides, trackedAvatarIds: trackedIds)
+        selfAvatarRigRevision &+= 1
+        onSelfAvatarRigDidChange()
+    }
+
+    func updateSelfShapePreview(visualParams: [UInt8]?) {
+        let normalized = visualParams.map { WearableCodecPolicy.ensureStandardParamArray($0) }
+        guard selfShapePreviewVisualParams != normalized else { return }
+        selfShapePreviewVisualParams = normalized
+        selfAvatarRigRevision &+= 1
+        onSelfAvatarRigDidChange()
+    }
+
+    /// Builds the self avatar articulated rig with active draft shape preview and
+    /// local self-poser overrides (`overrides(isSelf: true)` only).
+    func buildSelfAvatarRig(isFlying: Bool) -> (vertices: [WorldLitVertex], indices: [UInt32]) {
+        WorldAvatarRigBuilder.buildArticulatedAvatarRig(
+            isFlying: isFlying,
+            shapeVisualParams: selfShapePreviewVisualParams,
+            boneOverrides: selfPoserOverrides.overrides(isSelf: true)
+        )
+    }
+
+    /// Overridable hook notified whenever local self-avatar shape preview or poser overrides change.
+    func onSelfAvatarRigDidChange() {}
 
     func pauseForBackground() {
         isRunning = false

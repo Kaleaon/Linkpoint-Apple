@@ -138,7 +138,7 @@ struct GridSearchView: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(place.name)
                                         .linkpointFont(.headline)
-                                    Text("\(place.simName) · \(place.directoryCoords.maturityLabel)")
+                                    Text(place.rowSubtitle)
                                         .linkpointFont(.subheadline)
                                         .foregroundStyle(.secondary)
                                 }
@@ -200,7 +200,7 @@ struct GridSearchView: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(event.name)
                                         .linkpointFont(.headline)
-                                    Text("\(event.category) · \(event.simName) · \(event.directoryCoords.maturityLabel)")
+                                    Text(event.rowSubtitle)
                                         .linkpointFont(.subheadline)
                                         .foregroundStyle(.secondary)
                                 }
@@ -292,7 +292,6 @@ struct GridSearchView: View {
 struct GridSearchInspectorSheet: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SocialChatStore.self) private var socialChatStore
-    @Environment(NavigationCoordinator.self) private var navigation
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
@@ -318,6 +317,17 @@ struct GridSearchInspectorSheet: View {
             NavigationStack {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
+                        if isLoadingDetails {
+                            AccessibleLoadingStateView(
+                                AppLocalization.string(
+                                    .searchSearchingProgress,
+                                    locale: locale,
+                                    placeholders: ["name": inspectorTitle.lowercased()]
+                                )
+                            )
+                            .frame(maxWidth: .infinity)
+                        }
+
                         switch selection {
                         case .place(let place):
                             placeInspector(resolvedPlace ?? place)
@@ -354,7 +364,7 @@ struct GridSearchInspectorSheet: View {
                 }
             }
             .accessibilityIdentifier(inspectorDialogTag)
-            .onAppear {
+            .task(id: selection.id) {
                 resolveDetailsIfNeeded()
             }
         }
@@ -509,8 +519,11 @@ struct GridSearchInspectorSheet: View {
             }
 
             Button(AppLocalization.string(.searchActionTeleportToPlace, locale: locale)) {
-                navigation.teleportFromInspector(name: place.name, simName: place.simName, coords: coords)
-                if let failure = navigation.inspectorError {
+                if let failure = teleportStore.teleportFromInspector(
+                    name: place.name,
+                    simName: place.simName,
+                    coords: coords
+                ) {
                     feedbackMessage = failure
                 } else {
                     dismiss()
@@ -645,8 +658,11 @@ struct GridSearchInspectorSheet: View {
             }
 
             Button(AppLocalization.string(.searchActionTeleportToEvent, locale: locale)) {
-                navigation.teleportFromInspector(name: event.name, simName: event.simName, coords: coords)
-                if let failure = navigation.inspectorError {
+                if let failure = teleportStore.teleportFromInspector(
+                    name: event.name,
+                    simName: event.simName,
+                    coords: coords
+                ) {
                     feedbackMessage = failure
                 } else {
                     dismiss()

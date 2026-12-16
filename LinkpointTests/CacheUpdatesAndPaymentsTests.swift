@@ -554,6 +554,42 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
     }
 
     @MainActor
+    func testCommerceInventoryStoreCanSendLiveLindenTransfer() {
+        let selfId = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
+        let store = CommerceInventoryStore()
+        store.maintainerLiveTransfersEnabled = false
+
+        // Fail-closed when unbound (nil activeGridKey).
+        XCTAssertFalse(store.canSendLiveLindenTransfer)
+
+        // Restricted Second Life grids stay blocked without maintainer override.
+        for restrictedGrid in ["agni", "aditi", "secondlife"] {
+            store.bindSession(gridKey: restrictedGrid, name: "Tester Resident", agentId: selfId)
+            XCTAssertFalse(
+                store.canSendLiveLindenTransfer,
+                "Expected \(restrictedGrid) to disallow live L$ transfers when maintainer override is disabled"
+            )
+        }
+
+        // Maintainer override unlocks restricted grids.
+        store.maintainerLiveTransfersEnabled = true
+        store.bindSession(gridKey: "agni", name: "Tester Resident", agentId: selfId)
+        XCTAssertTrue(store.canSendLiveLindenTransfer)
+        store.bindSession(gridKey: "aditi", name: "Tester Resident", agentId: selfId)
+        XCTAssertTrue(store.canSendLiveLindenTransfer)
+
+        // OpenSim and local test grids remain allowed even with maintainer override disabled.
+        store.maintainerLiveTransfersEnabled = false
+        for openSimGrid in ["osgrid", "kitely", "local-region"] {
+            store.bindSession(gridKey: openSimGrid, name: "Tester Resident", agentId: selfId)
+            XCTAssertTrue(
+                store.canSendLiveLindenTransfer,
+                "Expected \(openSimGrid) to allow live L$ transfers"
+            )
+        }
+    }
+
+    @MainActor
     func testCommerceInventoryStoreSubmitConfirmedPaymentGridGatingAndNotices() {
         let selfId = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
         let residentId = UUID(uuidString: "22222222-2222-2222-2222-222222222222")!

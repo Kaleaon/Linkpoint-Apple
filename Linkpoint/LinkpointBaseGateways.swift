@@ -10,13 +10,13 @@ import linkpoint_base
 // MARK: - Live Directory Search & Group Enrollment Gateway
 
 /// Live `linkpoint_base` implementation of `DirectorySearchGateway` backed by
-/// `ViewerSession.searchPlaces`, `searchPeople`, `searchEvents`, `joinGroup`,
-/// and `activateGroup`.
+/// `ViewerSession.searchPlaces`, `searchPeople`, `searchEvents`, `searchGroups`,
+/// `requestParcelInfo`, `requestEventInfo`, `joinGroup`, and `activateGroup`.
 ///
 /// When the connected grid does not answer a directory query (e.g. stock OpenSim
-/// without a search module, where `linkpoint_base` returns `nil`) or for tabs
-/// whose core query is not yet exported (`groups`), this gateway returns
-/// `.unsupported` so `SessionBridge` cleanly falls back to local session caches.
+/// without a search module, where `linkpoint_base` returns `nil`), this gateway
+/// returns `.unsupported` so `SessionBridge` cleanly falls back to local session
+/// caches.
 final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
     private let sessionProvider: @MainActor () -> ViewerSession?
     private let groupMembershipsProvider: @MainActor () -> [GroupMembership]
@@ -158,14 +158,16 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
                         return
                     }
                     let memberIds = Set(groupMembershipsProvider().map(\.id))
-                    let hits = (page.hits as? [GroupSearchHit]) ?? []
+                    let hits = (page.hits as? [GroupHit]) ?? []
                     let groups: [GridSearchGroupResult] = hits.compactMap { hit in
-                        guard let groupId = UUID(uuidString: "\(hit.groupId)") else { return nil }
+                        guard let groupId = UUID(uuidString: "\(hit.groupId)") else {
+                            return nil
+                        }
                         return GridSearchGroupResult(
                             id: groupId,
                             name: hit.groupName,
                             charter: "",
-                            memberCount: Int(hit.members),
+                            memberCount: max(0, Int(hit.members)),
                             roleCount: 0,
                             openEnrollment: false,
                             membershipFee: 0,
@@ -177,6 +179,116 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
                 } catch {
                     completion(.failed(error.localizedDescription))
                 }
+            }
+        }
+    }
+
+    func fetchPlaceDetails(
+        parcelId: UUID,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchPlaceResult>) -> Void
+    ) {
+        guard hasSession else {
+            completion(.failed("Not connected to grid"))
+            return
+        }
+        guard let coreParcelId = Uuid.companion.parse(text: parcelId.uuidString.lowercased()) else {
+            completion(.failed("Invalid parcel identifier."))
+            return
+        }
+        Task { @MainActor [sessionProvider] in
+            guard let session = sessionProvider() else {
+                completion(.failed("Not connected to grid"))
+                return
+            }
+            var completed = false
+            let finish: @MainActor (DirectoryGatewayOutcome<GridSearchPlaceResult>) -> Void = { outcome in
+                guard !completed else { return }
+                completed = true
+                completion(outcome)
+            }
+            let timeoutTask = Task { @MainActor in
+                try? await Task.sleep(for: .seconds(MapSearchTeleportPolicy.inspectorTimeoutSeconds))
+                guard !Task.isCancelled else { return }
+                finish(.failed("Parcel details timed out after \(Int(MapSearchTeleportPolicy.inspectorTimeoutSeconds)) seconds."))
+            }
+            do {
+                guard let info = try await session.requestParcelInfo(parcelId: coreParcelId) else {
+                    timeoutTask.cancel()
+                    finish(.unsupported)
+                    return
+                }
+                timeoutTask.cancel()
+                let place = GridSearchPlaceResult(
+                    id: "\(info.parcelId)",
+                    name: info.name,
+                    description: info.desc,
+                    simName: info.simName,
+                    globalX: Double(info.globalX),
+                    globalY: Double(info.globalY),
+                    globalZ: Double(info.globalZ),
+                    flags: Int64(info.flags),
+                    dwell: info.dwell,
+                    area: max(0, Int(info.actualArea))
+                )
+                finish(.live(place))
+            } catch {
+                timeoutTask.cancel()
+                finish(.failed(error.localizedDescription))
+            }
+        }
+    }
+
+    func fetchEventDetails(
+        eventId: UInt32,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchEventResult>) -> Void
+    ) {
+        guard hasSession else {
+            completion(.failed("Not connected to grid"))
+            return
+        }
+        Task { @MainActor [sessionProvider] in
+            guard let session = sessionProvider() else {
+                completion(.failed("Not connected to grid"))
+                return
+            }
+            var completed = false
+            let finish: @MainActor (DirectoryGatewayOutcome<GridSearchEventResult>) -> Void = { outcome in
+                guard !completed else { return }
+                completed = true
+                completion(outcome)
+            }
+            let timeoutTask = Task { @MainActor in
+                try? await Task.sleep(for: .seconds(MapSearchTeleportPolicy.inspectorTimeoutSeconds))
+                guard !Task.isCancelled else { return }
+                finish(.failed("Event details timed out after \(Int(MapSearchTeleportPolicy.inspectorTimeoutSeconds)) seconds."))
+            }
+            do {
+                guard let info = try await session.requestEventInfo(eventId: Int64(eventId)) else {
+                    timeoutTask.cancel()
+                    finish(.unsupported)
+                    return
+                }
+                timeoutTask.cancel()
+                let event = GridSearchEventResult(
+                    id: UInt32(truncatingIfNeeded: info.eventId),
+                    name: info.name,
+                    category: info.category.isEmpty ? "General" : info.category,
+                    dateText: info.date,
+                    durationMinutes: max(0, Int(info.duration)),
+                    coverAmount: info.cover > 0 ? max(0, Int(info.amount)) : 0,
+                    description: info.desc,
+                    simName: info.simName,
+                    globalX: info.globalX,
+                    globalY: info.globalY,
+                    globalZ: info.globalZ,
+                    flags: Int64(info.eventFlags)
+                )
+                finish(.live(event))
+            } catch {
+                timeoutTask.cancel()
+                finish(.failed(error.localizedDescription))
             }
         }
     }
@@ -242,44 +354,7 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
         hasSession: Bool,
         completion: @escaping (DirectoryGatewayOutcome<GridSearchPlaceResult>) -> Void
     ) {
-        guard hasSession else {
-            completion(.failed("Not connected to grid"))
-            return
-        }
-        guard let coreParcelId = Uuid.companion.parse(text: parcelId.uuidString) else {
-            completion(.failed("Invalid parcel identifier."))
-            return
-        }
-        Task { @MainActor [sessionProvider] in
-            guard let session = sessionProvider() else {
-                completion(.failed("Not connected to grid"))
-                return
-            }
-            do {
-                guard let info = try await session.requestParcelInfo(
-                    parcelId: coreParcelId,
-                    timeoutMs: Self.inspectorTimeoutMs
-                ) else {
-                    completion(.unsupported)
-                    return
-                }
-                let place = GridSearchPlaceResult(
-                    id: "\(info.parcelId)",
-                    name: info.name,
-                    description: info.description_,
-                    simName: info.simName,
-                    globalX: Double(info.globalX),
-                    globalY: Double(info.globalY),
-                    globalZ: Double(info.globalZ),
-                    flags: Int64(info.flags),
-                    dwell: info.dwell,
-                    area: max(0, Int(info.actualArea))
-                )
-                completion(.live(place))
-            } catch {
-                completion(.failed(error.localizedDescription))
-            }
-        }
+        fetchPlaceDetails(parcelId: parcelId, hasSession: hasSession, completion: completion)
     }
 
     func fetchEventInfo(
@@ -287,42 +362,7 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
         hasSession: Bool,
         completion: @escaping (DirectoryGatewayOutcome<GridSearchEventResult>) -> Void
     ) {
-        guard hasSession else {
-            completion(.failed("Not connected to grid"))
-            return
-        }
-        Task { @MainActor [sessionProvider] in
-            guard let session = sessionProvider() else {
-                completion(.failed("Not connected to grid"))
-                return
-            }
-            do {
-                guard let info = try await session.requestEventInfo(
-                    eventId: Int64(eventId),
-                    timeoutMs: Self.inspectorTimeoutMs
-                ) else {
-                    completion(.unsupported)
-                    return
-                }
-                let event = GridSearchEventResult(
-                    id: UInt32(truncatingIfNeeded: info.eventId),
-                    name: info.name,
-                    category: info.category.isEmpty ? "General" : info.category,
-                    dateText: info.date,
-                    durationMinutes: Int(info.durationMinutes),
-                    coverAmount: info.cover > 0 ? Int(info.amount) : 0,
-                    description: info.description_,
-                    simName: info.simName,
-                    globalX: info.globalX,
-                    globalY: info.globalY,
-                    globalZ: info.globalZ,
-                    flags: info.flags
-                )
-                completion(.live(event))
-            } catch {
-                completion(.failed(error.localizedDescription))
-            }
-        }
+        fetchEventDetails(eventId: eventId, hasSession: hasSession, completion: completion)
     }
 
     func fetchGroupProfile(
