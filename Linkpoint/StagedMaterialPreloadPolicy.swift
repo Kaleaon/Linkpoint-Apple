@@ -430,6 +430,7 @@ public struct OptionalMaterialStagingQueue: Equatable {
     ) {
         pending = names
     }
+
     public var isComplete: Bool { pending.isEmpty }
 
     /// First frame must render before any optional work, and
@@ -593,4 +594,3 @@ public enum DeferredGpuAllocation {
             && materialAttached
     }
 }
-

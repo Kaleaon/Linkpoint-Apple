@@ -385,16 +385,20 @@ final class StagedMaterialPreloadPolicyTests: XCTestCase {
     func testStagingQueueGateAndCancel() {
         XCTAssertFalse(OptionalMaterialStagingQueue.shouldStage(
             hasRenderedFirstFrame: false,
-            isForegroundActive: true, isDestroyed: false))
+            isForegroundActive: true,
+            isDestroyed: false))
         XCTAssertFalse(OptionalMaterialStagingQueue.shouldStage(
             hasRenderedFirstFrame: true,
-            isForegroundActive: false, isDestroyed: false))
+            isForegroundActive: false,
+            isDestroyed: false))
         XCTAssertFalse(OptionalMaterialStagingQueue.shouldStage(
             hasRenderedFirstFrame: true,
-            isForegroundActive: true, isDestroyed: true))
+            isForegroundActive: true,
+            isDestroyed: true))
         XCTAssertTrue(OptionalMaterialStagingQueue.shouldStage(
             hasRenderedFirstFrame: true,
-            isForegroundActive: true, isDestroyed: false))
+            isForegroundActive: true,
+            isDestroyed: false))
         var queue = OptionalMaterialStagingQueue()
         _ = queue.nextBatch()
         queue.cancel()
@@ -405,4 +409,3 @@ final class StagedMaterialPreloadPolicyTests: XCTestCase {
         XCTAssertEqual(zero.pending, ["a"])
     }
 }
-
