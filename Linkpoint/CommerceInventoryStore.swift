@@ -89,10 +89,20 @@ final class CommerceInventoryStore {
     /// (BF-83-1: AIS3 DELETE `category/{id}/children`, else UDP
     /// `PurgeInventoryDescendents`). Enables Empty Trash in `InventoryView`.
     let supportsPurgeInventoryFolder = true
-    /// `linkpoint-base` does not yet export UDP task-inventory and `deleteObject`
-    /// verbs needed for automated box unpacking (D342.1). Gates `Unpack Box`
-    /// in `InventoryView` while keeping `Rez in World` available.
-    let supportsQuickUnpack = false
+    /// True when `SessionBridge` wired every Quick Unpacker handler
+    /// (rez / candidates / task-inventory request+read / folder create /
+    /// copyTaskInventoryToFolder / deleteObject — base verbs landed in
+    /// linkpoint-base 4fa5741c, closing D342.1). Gates `Unpack Box` in
+    /// `InventoryView`; unwired stores keep the honest pending error.
+    var supportsQuickUnpack: Bool {
+        onRezInventoryItem != nil
+            && onRezzedObjectCandidates != nil
+            && onRequestTaskInventory != nil
+            && onTaskInventoryItems != nil
+            && onCreateInventoryFolderReturningId != nil
+            && onCopyTaskInventoryToFolder != nil
+            && onDeleteObject != nil
+    }
     /// True when connected and the region advertises `UpdateNotecardAgentInventory`.
     /// Gates notecard editing UI in `InventoryView` so unavailable edit flows
     /// stay hidden.

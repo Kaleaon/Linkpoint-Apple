@@ -5995,7 +5995,8 @@ final class SessionBridge {
             ]),
             taskInventory: hasAnySelector([
                 "requestTaskInventoryLocalId:",
-                "copyTaskInventoryToFolderLocalId:folderId:itemIds:",
+                "copyTaskInventoryToFolderLocalId:itemId:folderId:",
+                "taskInventoryForTaskId:",
                 "taskInventories",
             ]),
             buyObject: hasAnySelector([
@@ -6003,12 +6004,11 @@ final class SessionBridge {
                 "buyObjectLocalId:saleType:salePrice:",
             ]),
             deleteObject: hasAnySelector([
-                "deleteObjectLocalId:",
-                "objectDeleteLocalId:",
+                "deleteObjectLocalId:force:",
             ]),
             notecardWrite: hasAnySelector([
-                "createNotecardAsyncFolderId:name:body:completionHandler:",
-                "saveNotecardTextItemId:body:completionHandler:",
+                "createNotecardAsyncFolderId:name:bodyText:description:completionHandler:",
+                "saveNotecardTextItemId:bodyText:completionHandler:",
             ]),
             groupPowers: linkpoint_base.GroupInfo.instancesRespond(to: NSSelectorFromString("powers"))
                 || linkpoint_base.GroupInfo.instancesRespond(to: NSSelectorFromString("groupPowers")),
