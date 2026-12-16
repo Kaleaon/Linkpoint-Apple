@@ -1,0 +1,332 @@
+// Linkpoint for iOS — recipient-first inventory share picker sheet.
+//
+// Mirror cycle 677 (Android PR #1178 InventorySharePickerSheet):
+// opened from a resident profile (the canonical entry point every
+// Friends / IM / nearby surface already routes through) to choose
+// an inventory item or folder to offer that resident. iOS
+// parameters: SwiftUI sheet in the single window, searchable list,
+// 48pt touch rows, safe areas, VoiceOver-readable blocked reasons.
+// Validation is InventorySharePickerPolicy; dispatch goes through
+// CommerceInventoryStore.shareInventoryTarget (the same verb the
+// inventory-first bulk share uses). Direct IM/friend-row entries
+// are catch-up G-677-1. UNVERIFIED-ON-APPLE (no Xcode).
+
+import SwiftUI
+
+struct InventorySharePickerSheetView: View {
+    @Environment(CommerceInventoryStore.self) private var store
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(\.dismiss) private var dismiss
+
+    let recipientId: UUID
+    let recipientName: String
+    let onShared: (String) -> Void
+
+    @State private var currentFolderId: UUID?
+    @State private var query = ""
+    @State private var pendingTarget: InventoryTarget?
+    @State private var isVerifyingSubtree = false
+    @State private var isSending = false
+    @State private var feedback: String?
+    @State private var feedbackIsError = false
+
+    private var snapshot: InventorySnapshot { store.inventorySnapshot }
+
+    private var guardMessage: String? {
+        if !lifecycleStore.hasLiveSession {
+            return "Not connected. Reconnect before sharing inventory."
+        }
+        if recipientId == InventorySnapshot.zeroUUID
+            || recipientId == lifecycleStore.selfId {
+            return "Inventory cannot be shared with this resident."
+        }
+        if !store.supportsInventoryShare {
+            return "Inventory sharing is not available."
+        }
+        return nil
+    }
+
+    private var activeFolderId: UUID? {
+        currentFolderId ?? snapshot.rootId
+    }
+
+    private var visible: InventoryVisibleEntries {
+        guard let activeFolderId else {
+            return InventoryVisibleEntries(
+                isGlobalSearch: false, folders: [], items: [])
+        }
+        return InventorySharePickerPolicy.filterEntries(
+            state: snapshot, currentFolderId: activeFolderId, query: query)
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let guardMessage {
+                    Section {
+                        AccessibleStatusBanner(guardMessage, role: .error)
+                            .accessibilityIdentifier("inventory_share_picker_guard_banner")
+                    }
+                } else if let feedback {
+                    Section {
+                        AccessibleStatusBanner(
+                            feedback, role: feedbackIsError ? .error : .status)
+                            .accessibilityIdentifier("inventory_share_picker_feedback_banner")
+                    }
+                }
+
+                if !visible.isGlobalSearch, let activeFolderId {
+                    Section {
+                        HStack(spacing: 8) {
+                            if activeFolderId != snapshot.rootId,
+                               let parentId = snapshot.folders[activeFolderId]?.parentId {
+                                Button {
+                                    currentFolderId = parentId
+                                } label: {
+                                    Image(systemName: "chevron.left")
+                                        .frame(minWidth: 48, minHeight: 48)
+                                }
+                                .accessibilityLabel("Up one folder")
+                                .accessibilityIdentifier("inventory_share_picker_up")
+                            }
+                            Text(snapshot.folderBreadcrumb(activeFolderId))
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                        }
+                    }
+                }
+
+                Section {
+                    if visible.folders.isEmpty && visible.items.isEmpty {
+                        Text("Nothing to share here yet. Pull to refresh after inventory loads.")
+                            .linkpointFont(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .frame(minHeight: 48)
+                            .accessibilityIdentifier("inventory_share_picker_empty")
+                    }
+                    ForEach(visible.folders) { folder in
+                        folderRow(folder)
+                    }
+                    ForEach(visible.items) { item in
+                        itemRow(item)
+                    }
+                }
+            }
+            .searchable(text: $query, prompt: "Search inventory")
+            .navigationTitle("Share with \(recipientName)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("inventory_share_picker_close")
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        refreshCurrentFolder()
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .accessibilityLabel("Refresh folder")
+                    .accessibilityIdentifier("inventory_share_picker_refresh")
+                }
+            }
+            .alert(item: $pendingTarget) { target in
+                confirmAlert(target)
+            }
+            .task(id: activeFolderId) {
+                if let activeFolderId, !snapshot.loaded.contains(activeFolderId) {
+                    await fetchFolder(activeFolderId)
+                }
+            }
+            .task(id: pendingTarget?.id) {
+                await verifyPendingSubtree()
+            }
+        }
+        .accessibilityIdentifier("inventory_share_picker_sheet")
+    }
+
+    private func folderRow(_ folder: InventoryFolderInfo) -> some View {
+        let evaluation = InventorySharePickerPolicy.evaluateFolder(
+            state: snapshot, folder: folder)
+        return HStack(spacing: 8) {
+            Button {
+                currentFolderId = folder.id
+                query = ""
+            } label: {
+                Label(folder.name, systemImage: "folder")
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Open folder \(folder.name)")
+            Button {
+                pendingTarget = .folder(folder)
+            } label: {
+                Image(systemName: "gift")
+                    .frame(minWidth: 48, minHeight: 48)
+            }
+            .buttonStyle(.bordered)
+            .disabled(isSending)
+            .accessibilityLabel(
+                evaluation.canShare
+                    ? "Share folder \(folder.name) with \(recipientName)"
+                    : "Share folder \(folder.name): \(evaluation.blockedReason?.message ?? "")")
+            .accessibilityIdentifier("inventory_share_picker_folder_\(folder.id.uuidString)")
+        }
+    }
+
+    private func itemRow(_ item: InventoryItemInfo) -> some View {
+        let evaluation = InventorySharePickerPolicy.evaluateItem(
+            state: snapshot, item: item)
+        return Button {
+            shareItem(item, evaluation: evaluation)
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Label(item.name, systemImage: "gift")
+                    .lineLimit(2)
+                if let blocked = evaluation.blockedReason {
+                    Text(blocked.message)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                } else if evaluation.requiresNoCopyConfirm {
+                    Text("No-copy: sharing gives away your only copy.")
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+        }
+        .buttonStyle(.plain)
+        .disabled(isSending)
+        .accessibilityLabel("Share \(item.name) with \(recipientName)")
+        .accessibilityIdentifier("inventory_share_picker_item_\(item.id.uuidString)")
+    }
+
+    private func confirmAlert(_ target: InventoryTarget) -> Alert {
+        let evaluation: InventoryShareCandidateEvaluation
+        switch target {
+        case .folder(let folder):
+            evaluation = InventorySharePickerPolicy.evaluateFolder(
+                state: snapshot, folder: folder)
+        case .item(let item):
+            evaluation = InventorySharePickerPolicy.evaluateItem(
+                state: snapshot, item: item)
+        }
+        let blocked = guardMessage ?? evaluation.blockedReason?.message
+        let message: String
+        if isVerifyingSubtree {
+            message = "Verifying subfolders before sharing…"
+        } else if let blocked {
+            message = blocked
+        } else if evaluation.requiresNoCopyConfirm {
+            message = "\(target.name) is no-copy. Sharing it with "
+                + "\(recipientName) gives away your only copy."
+        } else {
+            message = "Share \(target.name) with \(recipientName)?"
+        }
+        return Alert(
+            title: Text(evaluation.requiresNoCopyConfirm
+                ? "Share no-copy item?" : "Share inventory?"),
+            message: Text(message),
+            primaryButton: .default(Text("Share")) {
+                dispatch(target)
+            },
+            secondaryButton: .cancel()
+        )
+    }
+
+    private func shareItem(
+        _ item: InventoryItemInfo,
+        evaluation: InventoryShareCandidateEvaluation
+    ) {
+        if let guardMessage {
+            feedback = guardMessage
+            feedbackIsError = true
+            return
+        }
+        if let blocked = evaluation.blockedReason {
+            feedback = blocked.message
+            feedbackIsError = true
+            return
+        }
+        if evaluation.requiresNoCopyConfirm {
+            pendingTarget = .item(item)
+        } else {
+            dispatch(.item(item))
+        }
+    }
+
+    private func dispatch(_ target: InventoryTarget) {
+        if let guardMessage {
+            feedback = guardMessage
+            feedbackIsError = true
+            return
+        }
+        if isVerifyingSubtree {
+            feedback = "Still verifying subfolders. Try again in a moment."
+            feedbackIsError = true
+            return
+        }
+        let evaluation: InventoryShareCandidateEvaluation
+        switch target {
+        case .folder(let folder):
+            evaluation = InventorySharePickerPolicy.evaluateFolder(
+                state: snapshot, folder: folder)
+        case .item(let item):
+            evaluation = InventorySharePickerPolicy.evaluateItem(
+                state: snapshot, item: item)
+        }
+        if let blocked = evaluation.blockedReason {
+            feedback = blocked.message
+            feedbackIsError = true
+            return
+        }
+        isSending = true
+        store.shareInventoryTarget(target, recipientId: recipientId) { error in
+            isSending = false
+            if let error {
+                feedback = error.localizedDescription
+                feedbackIsError = true
+            } else {
+                onShared("Shared \(target.name) with \(recipientName).")
+                dismiss()
+            }
+        }
+    }
+
+    /// Folder offers must not dispatch on an unverified subtree:
+    /// fetch every unloaded descendant (bounded), then the alert
+    /// re-evaluates against the refreshed snapshot (Android
+    /// `onFetchSubtree` verifying state).
+    private func verifyPendingSubtree() async {
+        guard let pendingTarget, case .folder(let folder) = pendingTarget else {
+            return
+        }
+        let unloaded = snapshot.subtreeFolderIds(folder.id)
+            .filter { !snapshot.loaded.contains($0) }
+        guard !unloaded.isEmpty else { return }
+        isVerifyingSubtree = true
+        for folderId in unloaded.prefix(200) {
+            if Task.isCancelled { break }
+            await fetchFolder(folderId)
+        }
+        isVerifyingSubtree = false
+    }
+
+    private func refreshCurrentFolder() {
+        guard let activeFolderId else { return }
+        Task { await fetchFolder(activeFolderId) }
+    }
+
+    private func fetchFolder(_ folderId: UUID) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            store.fetchInventoryFolder(id: folderId) { _ in
+                continuation.resume()
+            }
+        }
+    }
+}
