@@ -20,14 +20,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import pathlib
 import re
+import subprocess
 import sys
 from collections import deque
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 LINKPOINT_DIR = REPO_ROOT / "Linkpoint"
 BASELINE_PATH = REPO_ROOT / "scripts" / "policy-reachability-baseline.json"
+ALLOWLIST_PATH = REPO_ROOT / "scripts" / "reachability-allowlist.json"
 
 EXCLUDED_DIRS = {"Linkpoint.xcodeproj", "Frameworks", "Materials"}
 
@@ -195,12 +198,168 @@ def compute_policy_reachability() -> tuple[set[str], set[str], set[str], dict[st
     return policy_files, wired_policies, unwired_policies, dead_islands
 
 
+class DuplicateJsonKeyError(ValueError):
+    """Raised when a JSON object contains duplicate keys."""
+
+
+def load_json_strict(text: str, source_label: str) -> dict:
+    """Parse JSON while rejecting duplicate keys at any nesting level."""
+    duplicates: list[str] = []
+
+    def _reject_duplicates(pairs: list[tuple[str, object]]) -> dict[str, object]:
+        obj: dict[str, object] = {}
+        for key, value in pairs:
+            if key in obj:
+                duplicates.append(key)
+            obj[key] = value
+        return obj
+
+    data = json.loads(text, object_pairs_hook=_reject_duplicates)
+    if duplicates:
+        unique_dups = sorted(set(duplicates))
+        raise DuplicateJsonKeyError(
+            f"Duplicate JSON key(s) in {source_label}: {', '.join(unique_dups)}"
+        )
+    if not isinstance(data, dict):
+        raise ValueError(f"Expected top-level JSON object in {source_label}")
+    return data
+
+
+def resolve_base_ref(cli_base_ref: str | None, no_base_diff: bool) -> tuple[str | None, bool]:
+    """Return (git_ref, is_explicit) for no-new-entries diff checks."""
+    if no_base_diff:
+        return None, False
+    if cli_base_ref:
+        return cli_base_ref, True
+    gh_base = os.environ.get("GITHUB_BASE_REF", "").strip()
+    if gh_base:
+        candidate = f"origin/{gh_base}"
+        res = subprocess.run(
+            ["git", "rev-parse", "--verify", "--quiet", candidate],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if res.returncode == 0:
+            return candidate, False
+    return None, False
+
+
+def check_no_new_baseline_entries(
+    current_allowlisted: dict,
+    current_max: int | None,
+    base_ref: str,
+    rel_manifest_path: str,
+) -> list[str]:
+    """Forbid adding new unwired policy entries or raising max_unwired_policies relative to base_ref."""
+    errors: list[str] = []
+    res = subprocess.run(
+        ["git", "show", f"{base_ref}:{rel_manifest_path}"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if res.returncode != 0:
+        errors.append(
+            f"Could not read {rel_manifest_path} at base ref '{base_ref}': "
+            f"{res.stderr.strip() or 'git show failed'}"
+        )
+        return errors
+    try:
+        base_data = json.loads(res.stdout)
+    except json.JSONDecodeError as exc:
+        errors.append(f"Invalid base JSON in {base_ref}:{rel_manifest_path}: {exc}")
+        return errors
+
+    base_policies = base_data.get("unwired_policies")
+    if isinstance(base_policies, dict):
+        added = sorted(set(current_allowlisted.keys()) - set(base_policies.keys()))
+        if added:
+            errors.append(
+                f"New allowlisted *Policy.swift entries forbidden relative to {base_ref} "
+                f"(wire these policies into a live caller instead of expanding {rel_manifest_path}):\n"
+                + "\n".join(f"  - {rel}" for rel in added)
+            )
+    base_max = base_data.get("max_unwired_policies")
+    if (
+        isinstance(base_max, int)
+        and not isinstance(base_max, bool)
+        and isinstance(current_max, int)
+        and not isinstance(current_max, bool)
+        and current_max > base_max
+    ):
+        errors.append(
+            f"max_unwired_policies increased from {base_max} ({base_ref}) to {current_max}; "
+            "ratchet may only stay equal or decrease."
+        )
+    return errors
+
+
+def check_cross_file_parity(
+    allowlisted: dict,
+    allowlist_path: pathlib.Path,
+) -> list[str]:
+    """Validate that unwired_policies matches *Policy.swift entries in reachability-allowlist.json."""
+    errors: list[str] = []
+    if not allowlist_path.is_file():
+        errors.append(
+            f"Missing companion allowlist manifest: {allowlist_path.relative_to(REPO_ROOT)}"
+        )
+        return errors
+    try:
+        allowlist_data = load_json_strict(
+            allowlist_path.read_text(encoding="utf-8"),
+            str(allowlist_path.relative_to(REPO_ROOT)),
+        )
+    except (json.JSONDecodeError, DuplicateJsonKeyError, ValueError) as exc:
+        errors.append(str(exc))
+        return errors
+
+    deferred = allowlist_data.get("deferred_files")
+    if not isinstance(deferred, dict):
+        errors.append(
+            f"{allowlist_path.relative_to(REPO_ROOT)} must contain a 'deferred_files' object."
+        )
+        return errors
+
+    allowlist_policies = {k for k in deferred.keys() if k.endswith("Policy.swift")}
+    baseline_policies = set(allowlisted.keys())
+
+    only_in_allowlist = sorted(allowlist_policies - baseline_policies)
+    only_in_baseline = sorted(baseline_policies - allowlist_policies)
+    if only_in_allowlist:
+        errors.append(
+            "Cross-file parity mismatch: *Policy.swift files in reachability-allowlist.json "
+            "missing from policy-reachability-baseline.json:\n"
+            + "\n".join(f"  - {rel}" for rel in only_in_allowlist)
+        )
+    if only_in_baseline:
+        errors.append(
+            "Cross-file parity mismatch: *Policy.swift files in policy-reachability-baseline.json "
+            "missing from reachability-allowlist.json:\n"
+            + "\n".join(f"  - {rel}" for rel in only_in_baseline)
+        )
+    return errors
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--print-unwired",
         action="store_true",
         help="Print all unwired *Policy.swift files and exit 0.",
+    )
+    parser.add_argument(
+        "--base-ref",
+        default=None,
+        help="Git ref to diff against to forbid adding new allowlisted policies.",
+    )
+    parser.add_argument(
+        "--no-base-diff",
+        action="store_true",
+        help="Disable automatic GITHUB_BASE_REF diffing.",
     )
     args = parser.parse_args()
 
@@ -224,9 +383,12 @@ def main() -> int:
         return 1
 
     try:
-        baseline_data = json.loads(BASELINE_PATH.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
-        print(f"ERROR: Invalid JSON in baseline: {exc}", file=sys.stderr)
+        baseline_data = load_json_strict(
+            BASELINE_PATH.read_text(encoding="utf-8"),
+            str(BASELINE_PATH.relative_to(REPO_ROOT)),
+        )
+    except (json.JSONDecodeError, DuplicateJsonKeyError, ValueError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
         return 1
 
     allowlisted = baseline_data.get("unwired_policies")
@@ -238,6 +400,39 @@ def main() -> int:
         return 1
 
     errors: list[str] = []
+
+    max_unwired = baseline_data.get("max_unwired_policies")
+    if (
+        not isinstance(max_unwired, int)
+        or isinstance(max_unwired, bool)
+        or max_unwired < 0
+    ):
+        errors.append(
+            "baseline JSON must contain a non-negative integer 'max_unwired_policies' ceiling."
+        )
+    else:
+        if len(allowlisted) > max_unwired:
+            errors.append(
+                f"Allowlisted unwired_policies count ({len(allowlisted)}) exceeds "
+                f"max_unwired_policies ceiling ({max_unwired}). Wire policies instead of growing the baseline."
+            )
+        elif len(allowlisted) < max_unwired:
+            errors.append(
+                f"max_unwired_policies ceiling ({max_unwired}) has slack above active "
+                f"unwired_policies count ({len(allowlisted)}). Lower max_unwired_policies to {len(allowlisted)} "
+                "to lock the ratchet."
+            )
+        if len(unwired) > max_unwired:
+            errors.append(
+                f"Unwired *Policy.swift count ({len(unwired)}) exceeds "
+                f"max_unwired_policies ceiling ({max_unwired})."
+            )
+        elif len(unwired) < max_unwired:
+            errors.append(
+                f"max_unwired_policies ceiling ({max_unwired}) exceeds actual unwired "
+                f"policy count ({len(unwired)}). Remove stale entries and lower max_unwired_policies "
+                f"to {len(unwired)}."
+            )
 
     for rel, meta in sorted(allowlisted.items()):
         if not rel.endswith("Policy.swift"):
@@ -275,6 +470,19 @@ def main() -> int:
             + "\n".join(f"  - {rel}" for rel in stale_missing)
         )
 
+    errors.extend(check_cross_file_parity(allowlisted, ALLOWLIST_PATH))
+
+    base_ref, _ = resolve_base_ref(args.base_ref, args.no_base_diff)
+    if base_ref:
+        errors.extend(
+            check_no_new_baseline_entries(
+                allowlisted,
+                max_unwired if isinstance(max_unwired, int) and not isinstance(max_unwired, bool) else None,
+                base_ref,
+                BASELINE_PATH.relative_to(REPO_ROOT).as_posix(),
+            )
+        )
+
     if errors:
         for err in errors:
             print(f"ERROR: {err}", file=sys.stderr)
@@ -282,7 +490,7 @@ def main() -> int:
 
     print(
         f"OK: policy reachability {len(wired)}/{len(all_policies)} *Policy.swift files wired "
-        f"({len(unwired)} allowlisted in baseline, {len(dead_islands)} dead islands)"
+        f"({len(unwired)}/{max_unwired} allowlisted in baseline, {len(dead_islands)} dead islands)"
     )
     return 0
 

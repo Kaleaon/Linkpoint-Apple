@@ -36,12 +36,18 @@ import SwiftUI
 /// the organisation actions for one folder or item at a time.
 struct InventoryView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
+    @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
     var embeddedInNavigationStack: Bool = false
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(NavigationCoordinator.self) private var navigation
     @State private var path: [UUID] = []
     @State private var filterQuery = ""
+    @State private var highlightedEntryId: UUID?
+    @State private var pendingScrollTargetId: UUID?
+    @State private var highlightClearTask: Task<Void, Never>?
     // Mirror cycle 140: the active filter tab — in-memory view
     // state only (the pc keeps it in a panel field too, never
     // persisted). The tab filter composes AFTER the text search,
@@ -335,8 +341,22 @@ struct InventoryView: View {
                     deferModalPresentation {
                         giveTargetItem = item
                     }
+                },
+                onFindOriginal: { item in
+                    activeSheetTarget = nil
+                    handleFindOriginal(for: item)
                 }
             )
+        }
+        .onAppear {
+            consumePendingRevealIfNeeded()
+        }
+        .onChange(of: commerceInventoryStore.pendingInventoryReveal) { _, _ in
+            consumePendingRevealIfNeeded()
+        }
+        .onDisappear {
+            highlightClearTask?.cancel()
+            highlightClearTask = nil
         }
         .sheet(item: $giveTargetItem) { item in
             InventoryGiveSheetView(
@@ -1220,78 +1240,199 @@ struct InventoryView: View {
         }
     }
 
+    private var reduceMotion: Bool {
+        accessibilityReduceMotion || linkpointReduceMotion
+    }
+
     private func entryList(visible: InventoryVisibleEntries) -> some View {
         let isGlobalSearch = visible.isGlobalSearch
         let inMultiSelect = multiSelectState.isMultiSelectMode
-        return List {
-            ForEach(visible.folders) { folder in
-                let isProtected = InventoryMultiSelectBulkPolicy.isProtectedForBulk(
-                    snapshot: snapshot, folder: folder
-                )
-                InventoryFolderRow(
-                    folder: folder,
-                    snapshot: snapshot,
-                    showLocation: isGlobalSearch,
-                    isSelecting: inMultiSelect,
-                    isSelected: multiSelectState.contains(folder.id),
-                    isProtected: isProtected,
-                    onTap: {
-                        switch InventoryMultiSelectBulkPolicy.rowTapDecision(state: multiSelectState) {
-                        case .toggleSelection:
-                            multiSelectState = multiSelectState.toggled(folder.id)
-                        case .inspect:
-                            if isGlobalSearch {
-                                path = snapshot.navigationPathTo(folder.id)
-                                filterQuery = ""
-                            } else {
-                                path.append(folder.id)
+        return ScrollViewReader { proxy in
+            List {
+                ForEach(visible.folders) { folder in
+                    let isProtected = InventoryMultiSelectBulkPolicy.isProtectedForBulk(
+                        snapshot: snapshot, folder: folder
+                    )
+                    InventoryFolderRow(
+                        folder: folder,
+                        snapshot: snapshot,
+                        showLocation: isGlobalSearch,
+                        isSelecting: inMultiSelect,
+                        isSelected: multiSelectState.contains(folder.id),
+                        isProtected: isProtected,
+                        onTap: {
+                            switch InventoryMultiSelectBulkPolicy.rowTapDecision(state: multiSelectState) {
+                            case .toggleSelection:
+                                multiSelectState = multiSelectState.toggled(folder.id)
+                            case .inspect:
+                                highlightClearTask?.cancel()
+                                highlightedEntryId = nil
+                                if isGlobalSearch {
+                                    path = snapshot.navigationPathTo(folder.id)
+                                    filterQuery = ""
+                                } else {
+                                    path.append(folder.id)
+                                }
                             }
+                        },
+                        onLongPress: {
+                            if multiSelectState.isMultiSelectMode {
+                                multiSelectState = multiSelectState.toggled(folder.id)
+                            } else {
+                                multiSelectState = multiSelectState.entered(initialId: folder.id)
+                            }
+                        },
+                        onOpenActions: {
+                            activeSheetTarget = .folder(folder)
                         }
-                    },
-                    onLongPress: {
-                        if multiSelectState.isMultiSelectMode {
-                            multiSelectState = multiSelectState.toggled(folder.id)
-                        } else {
-                            multiSelectState = multiSelectState.entered(initialId: folder.id)
+                    )
+                    .id(folder.id)
+                    .listRowBackground(
+                        highlightedEntryId == folder.id
+                            ? theme.scheme.primaryContainer.color.opacity(0.45)
+                            : Color.clear
+                    )
+                }
+                ForEach(visible.items) { item in
+                    InventoryItemRow(
+                        item: item,
+                        snapshot: snapshot,
+                        showLocation: isGlobalSearch,
+                        isFavourite: commerceInventoryStore.isInventoryFavourite(itemId: item.id),
+                        isSelecting: inMultiSelect,
+                        isSelected: multiSelectState.contains(item.id),
+                        onPrimaryTap: {
+                            switch InventoryMultiSelectBulkPolicy.rowTapDecision(state: multiSelectState) {
+                            case .toggleSelection:
+                                multiSelectState = multiSelectState.toggled(item.id)
+                            case .inspect:
+                                handlePrimaryItemTap(item)
+                            }
+                        },
+                        onLongPress: {
+                            if multiSelectState.isMultiSelectMode {
+                                multiSelectState = multiSelectState.toggled(item.id)
+                            } else {
+                                multiSelectState = multiSelectState.entered(initialId: item.id)
+                            }
+                        },
+                        onOpenActions: {
+                            activeSheetTarget = .item(item)
                         }
-                    },
-                    onOpenActions: {
-                        activeSheetTarget = .folder(folder)
-                    }
-                )
+                    )
+                    .id(item.id)
+                    .listRowBackground(
+                        highlightedEntryId == item.id
+                            ? theme.scheme.primaryContainer.color.opacity(0.45)
+                            : Color.clear
+                    )
+                }
             }
-            ForEach(visible.items) { item in
-                InventoryItemRow(
-                    item: item,
-                    snapshot: snapshot,
-                    showLocation: isGlobalSearch,
-                    isFavourite: commerceInventoryStore.isInventoryFavourite(itemId: item.id),
-                    isSelecting: inMultiSelect,
-                    isSelected: multiSelectState.contains(item.id),
-                    onPrimaryTap: {
-                        switch InventoryMultiSelectBulkPolicy.rowTapDecision(state: multiSelectState) {
-                        case .toggleSelection:
-                            multiSelectState = multiSelectState.toggled(item.id)
-                        case .inspect:
-                            handlePrimaryItemTap(item)
-                        }
-                    },
-                    onLongPress: {
-                        if multiSelectState.isMultiSelectMode {
-                            multiSelectState = multiSelectState.toggled(item.id)
-                        } else {
-                            multiSelectState = multiSelectState.entered(initialId: item.id)
-                        }
-                    },
-                    onOpenActions: {
-                        activeSheetTarget = .item(item)
-                    }
-                )
+            .listStyle(.plain)
+            .refreshable {
+                await refreshCurrentFolder()
+            }
+            .onChange(of: pendingScrollTargetId) { _, targetId in
+                guard let targetId else { return }
+                scrollToRevealedRow(targetId, visible: visible, proxy: proxy)
+            }
+            .onChange(of: visible.folders.map(\.id)) { _, _ in
+                if let targetId = pendingScrollTargetId {
+                    scrollToRevealedRow(targetId, visible: visible, proxy: proxy)
+                }
+            }
+            .onChange(of: visible.items.map(\.id)) { _, _ in
+                if let targetId = pendingScrollTargetId {
+                    scrollToRevealedRow(targetId, visible: visible, proxy: proxy)
+                }
+            }
+            .onAppear {
+                if let targetId = pendingScrollTargetId {
+                    scrollToRevealedRow(targetId, visible: visible, proxy: proxy)
+                }
             }
         }
-        .listStyle(.plain)
-        .refreshable {
-            await refreshCurrentFolder()
+    }
+
+    private func scrollToRevealedRow(
+        _ targetId: UUID,
+        visible: InventoryVisibleEntries,
+        proxy: ScrollViewProxy
+    ) {
+        let isPresent = visible.folders.contains { $0.id == targetId }
+            || visible.items.contains { $0.id == targetId }
+        guard isPresent else { return }
+        if reduceMotion {
+            proxy.scrollTo(targetId, anchor: .center)
+        } else {
+            withAnimation(.easeInOut(duration: 0.25)) {
+                proxy.scrollTo(targetId, anchor: .center)
+            }
+        }
+        pendingScrollTargetId = nil
+    }
+
+    private func consumePendingRevealIfNeeded() {
+        guard let request = commerceInventoryStore.consumePendingInventoryReveal() else {
+            return
+        }
+        applyRevealRequest(request)
+    }
+
+    private func handleFindOriginal(for item: InventoryItemInfo) {
+        let resolution = InventoryFindOriginalPolicy.resolve(state: snapshot, item: item)
+        switch InventoryFindOriginalPolicy.presentation(for: resolution, linkName: item.name) {
+        case .navigate(let targetId, let isFolder, let navigationPath):
+            let request = InventoryRevealRequest(
+                targetId: targetId,
+                isFolder: isFolder,
+                containerFolderId: navigationPath.last ?? snapshot.rootId,
+                navigationPath: navigationPath,
+                isInLibrary: false,
+                label: item.name
+            )
+            applyRevealRequest(request)
+        case .libraryUnsupported(let message), .stillLoading(let message), .brokenLink(let message):
+            highlightClearTask?.cancel()
+            highlightedEntryId = nil
+            error = message
+        }
+    }
+
+    private func applyRevealRequest(_ request: InventoryRevealRequest) {
+        // Clear active search and filters so the original row is visible.
+        filterQuery = ""
+        filterTab = .all
+        viewMode = .all
+        selectedAssetTypes = []
+        error = nil
+        path = request.navigationPath
+
+        if let containerId = request.containerFolderId,
+           !snapshot.loaded.contains(containerId) {
+            commerceInventoryStore.fetchInventoryFolder(id: containerId) { _ in }
+        }
+
+        highlightClearTask?.cancel()
+        if reduceMotion {
+            highlightedEntryId = request.targetId
+        } else {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                highlightedEntryId = request.targetId
+            }
+        }
+        pendingScrollTargetId = request.targetId
+
+        highlightClearTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(2_500))
+            guard !Task.isCancelled else { return }
+            if reduceMotion {
+                highlightedEntryId = nil
+            } else {
+                withAnimation(.easeOut(duration: 0.35)) {
+                    highlightedEntryId = nil
+                }
+            }
         }
     }
 
@@ -1894,8 +2035,12 @@ private struct InventoryActionSheetView: View {
     let onAttach: (InventoryItemInfo) -> Void
     let onDetach: (InventoryItemInfo) -> Void
     let onGiveToResident: (InventoryItemInfo) -> Void
+    /// Mirror cycle 676: reveal a link's original (Android
+    /// PR #1086 sheet row; shown only for AT_LINK items).
+    let onFindOriginal: (InventoryItemInfo) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     private var caps: InventoryActionCapabilities {
         InventoryActionLogic.capabilitiesFor(state: snapshot, target: target)
@@ -1940,6 +2085,18 @@ private struct InventoryActionSheetView: View {
                 }
                 Section {
                     if case .item(let item) = target {
+                        if InventoryFindOriginalPolicy.canFindOriginal(item) {
+                            Button {
+                                onFindOriginal(item)
+                            } label: {
+                                Label(L10n.Shell.Inventory.findOriginal.key, systemImage: "magnifyingglass.circle")
+                                    .frame(minHeight: 48)
+                            }
+                            .accessibilityLabel(
+                                L10n.Shell.Inventory.findOriginalItemA11y.formatted(in: locale, values: ["name": item.name])
+                            )
+                            .accessibilityIdentifier("inventory_sheet_find_original")
+                        }
                         // Mirror cycle 140: the pc's "★ Favourite"
                         // button. The label flips with the state,
                         // like the pc's status line ("Favourited

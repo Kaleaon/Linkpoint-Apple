@@ -3,9 +3,10 @@
 // Each control persists immediately through
 // `RenderingSettingsStore.applyAccessibilitySettings(_:)`
 // (write-then-update: failed writes leave the stored value
-// intact and surface a localized error banner). Presented
-// either as a standalone sheet or embedded in the Settings
-// navigation stack.
+// intact and surface a localized error banner). Pushed inside
+// `UnifiedSettingsHubView` (`embeddedInNavigationStack: true`)
+// and also presentable standalone as a sheet
+// (`embeddedInNavigationStack: false`).
 //
 // Rows (Windows spec §2, iOS reading — see
 // docs/ACCESSIBILITY-IOS.md for the decisions):
@@ -23,8 +24,8 @@
 // - Comfort field of view: active preset's fov in degrees
 //   with an immediate action button to reset to Standard
 //   (60°); Narrow is not offered until its value is pinned.
-// - Live captions: honest-unavailable text, never a toggle
-//   (D-A11Y-5).
+// - Live captions: handoff button to Apple system Live
+//   Captions settings, never an in-app toggle (D-A11Y-5).
 // - Screen reader: informational text, no toggle
 //   (D-A11Y-6).
 //
@@ -32,6 +33,9 @@
 // minimum 48 pt touch target.
 
 import SwiftUI
+#if canImport(UIKit)
+    import UIKit
+#endif
 
 /// The Accessibility settings surface: persists each preference
 /// immediately (write-then-update), routes Input Remapping
@@ -44,6 +48,7 @@ struct AccessibilitySettingsView: View {
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.openURL) private var openURL
 
     private struct StatusFeedback: Equatable {
         let key: L10nKey
@@ -193,7 +198,7 @@ struct AccessibilitySettingsView: View {
             }
 
             Section {
-                NavigationLink(L10n.Shell.Accessibility.remapKeysAndButtons.key) {
+                NavigationLink {
                     WorldInputSettingsView(
                         controller: renderingSettingsStore.worldInputController,
                         onChange: { next in
@@ -203,9 +208,12 @@ struct AccessibilitySettingsView: View {
                             renderingSettingsStore.setMovementControlStyle(next)
                         }
                     )
+                } label: {
+                    Text(L10n.Shell.Accessibility.remapKeysAndButtons.key)
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                 }
-                .frame(minHeight: 48)
                 .accessibilityLabel(L10n.Shell.Accessibility.remapKeysAndButtonsA11y.key)
+                .accessibilityHint(L10n.Shell.Accessibility.inputRemappingControlsNote.key)
                 Text(L10n.Shell.Accessibility.inputRemappingControlsNote.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
@@ -240,9 +248,18 @@ struct AccessibilitySettingsView: View {
             }
 
             Section {
-                Text(L10n.Shell.Accessibility.liveCaptionsUnavailableTheVoice.key)
+                Text(L10n.Shell.Accessibility.liveCaptionsAppleNote.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
+                Button {
+                    openSystemLiveCaptionsSettings()
+                } label: {
+                    Label(L10n.Shell.Accessibility.openLiveCaptionsSettings.key, systemImage: "captions.bubble")
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                }
+                .accessibilityLabel(L10n.Shell.Accessibility.openLiveCaptionsSettings.key)
+                .accessibilityHint(L10n.Shell.Accessibility.openLiveCaptionsSettingsHint.key)
+                .accessibilityIdentifier("accessibility_open_live_captions_button")
             } header: {
                 Text(L10n.Shell.Accessibility.liveCaptions.key)
                     .accessibilityAddTraits(.isHeader)
@@ -347,5 +364,18 @@ struct AccessibilitySettingsView: View {
     /// One decimal, like the spec's computed vectors.
     private func effectiveSize(base: Double) -> String {
         String(format: "%.1f", base * renderingSettingsStore.accessibilitySettings.textScale.multiplier)
+    }
+
+    /// Opens the platform's system Accessibility / Live Captions settings.
+    private func openSystemLiveCaptionsSettings() {
+        #if os(macOS)
+            if let url = URL(string: "x-apple.systempreferences:com.apple.Accessibility-Settings.extension?Captioning") {
+                openURL(url)
+            }
+        #elseif canImport(UIKit)
+            if let url = URL(string: UIApplication.openSettingsURLString) {
+                openURL(url)
+            }
+        #endif
     }
 }
