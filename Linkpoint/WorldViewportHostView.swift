@@ -1349,10 +1349,11 @@ struct WorldViewportHostView: View {
             showingRlvaAuditSheet = true
         case .presentDiagnosticsSheet:
             showingDiagnosticsSheet = true
-        case .presentBuildStudio(let localId, let label, let initialFaceIndex):
+        case .presentBuildStudio(let localId, let objectId, let label, let initialFaceIndex):
             if localId > 0 {
                 buildStudioTarget = BuildStudioTarget(
                     localId: localId,
+                    objectId: objectId,
                     label: label,
                     initialFaceIndex: initialFaceIndex
                 )
@@ -1593,6 +1594,7 @@ struct WorldViewportHostView: View {
                     Button {
                         buildStudioTarget = BuildStudioTarget(
                             localId: pick.localId,
+                            objectId: pick.fullId,
                             label: pick.label,
                             initialFaceIndex: pick.face
                         )

@@ -1828,6 +1828,34 @@ final class SessionBridge {
             session.requestSitOnObject(targetId: targetUuid, offset: nil)
             return true
         }
+        commerceInventoryStore.onApplyLegacyObjectTexture = { [weak self] localId, _, textureEntry in
+            guard let session = self?.session, localId > 0 else { return false }
+            let encoded = textureEntry.encodeData()
+            guard !encoded.isEmpty else { return false }
+            let payload = Self.kotlinByteArray(from: encoded)
+            return session.sendObjectImage(localId: localId, textureEntry: payload)
+        }
+        commerceInventoryStore.onCommitPbrMaterialBatch = { [weak self] objectId, localId, sides, nextState in
+            guard let self, let session = self.session else { return false }
+            let resolvedObjectId: UUID?
+            if let objectId {
+                resolvedObjectId = objectId
+            } else if let localId, localId > 0,
+                      let sceneFullId = session.scene.get(localId: localId)?.fullId {
+                resolvedObjectId = UUID(uuidString: "\(sceneFullId)")
+            } else {
+                resolvedObjectId = nil
+            }
+            guard let resolvedObjectId,
+                  resolvedObjectId != BuildStudioAssetPickerPolicy.nilUuid else {
+                return false
+            }
+            return try await self.commerceInventoryStore.postModifyMaterialParamsBatch(
+                objectId: resolvedObjectId,
+                sides: sides,
+                nextState: nextState
+            )
+        }
         commerceInventoryStore.onStandUp = { [weak self] in
             guard let self, let session = self.session,
                   self.currentSitPauseConnectionState() == .connected else { return }

@@ -408,6 +408,15 @@ final class CommerceInventoryStore {
         return url
     }
 
+    /// The `ModifyMaterialParams` capability URL for batched glTF PBR edits.
+    var modifyMaterialParamsCapUrl: String? {
+        guard let url = capabilities[BuildStudioAssetPickerPolicy.modifyMaterialParamsCap],
+              !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return nil
+        }
+        return url
+    }
+
     /// True when connected and the region advertises `UpdateAvatarAppearance`.
     var hasSsaBakeCapability: Bool {
         guard hasActiveSession else { return false }
@@ -483,7 +492,7 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onSendAgentIsNowWearing: (([WearableResolutionPolicy.Worn]) -> Bool)?
     @ObservationIgnored var onSendAgentSetAppearance: (() -> Bool)?
     @ObservationIgnored var onApplyLegacyObjectTexture: ((Int64, Int, TextureEntry) -> Bool)?
-    @ObservationIgnored var onCommitPbrMaterialBatch: ((UUID?, [Int], BuildStudioPbrEditorState) async throws -> Bool)?
+    @ObservationIgnored var onCommitPbrMaterialBatch: ((UUID?, Int64?, [Int], BuildStudioPbrEditorState) async throws -> Bool)?
     // Slice 1: Objects, Area Search, Task Inventory, Quick Unpacker & Notecard Write callbacks
     @ObservationIgnored var onInspectObjectProperties: ((Int64) async -> WorldObjectMetadata?)?
     @ObservationIgnored var onRemoveTaskInventoryItem: ((Int64, UUID) async -> Bool)?
@@ -1091,13 +1100,57 @@ final class CommerceInventoryStore {
     /// Executes a single batched multi-face PBR material commit via the wired session bridge.
     func commitPbrMaterialBatch(
         objectId: UUID?,
+        localId: Int64? = nil,
         sides: [Int],
         nextState: BuildStudioPbrEditorState
     ) async throws -> Bool {
         guard hasActiveSession, let handler = onCommitPbrMaterialBatch else {
             return false
         }
-        return try await handler(objectId, sides, nextState)
+        return try await handler(objectId, localId, sides, nextState)
+    }
+
+    /// Posts one batched `ModifyMaterialParams` LLSD XML request through
+    /// `capabilityHttpSessionHolder` after validating `capabilities["ModifyMaterialParams"]`
+    /// with `endpointSecurityPolicy.validateUrl`.
+    func postModifyMaterialParamsBatch(
+        objectId: UUID,
+        sides: [Int],
+        nextState: BuildStudioPbrEditorState,
+        urlSession: URLSession? = nil
+    ) async throws -> Bool {
+        guard hasActiveSession,
+              let rawCapUrl = modifyMaterialParamsCapUrl else {
+            return false
+        }
+        let policy = endpointSecurityPolicy
+        guard (try? policy.validateUrl(rawCapUrl)) != nil else {
+            return false
+        }
+        let holder = capabilityHttpSessionHolder
+        let client = ModifyMaterialParamsClient { request in
+            let (data, response): (Data, URLResponse)
+            if let urlSession {
+                (data, response) = try await urlSession.boundedData(
+                    for: request,
+                    maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+                )
+            } else {
+                (data, response) = try await holder.boundedData(
+                    for: request,
+                    maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+                )
+            }
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            return (data, status)
+        }
+        return try await client.commitBatch(
+            capabilityUrl: rawCapUrl,
+            objectId: objectId,
+            sides: sides,
+            state: nextState,
+            endpointPolicy: policy
+        )
     }
 
     /// Updates runtime capability flags probed on `linkpoint_base`.
