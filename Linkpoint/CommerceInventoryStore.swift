@@ -7,6 +7,9 @@ import Observation
 #if canImport(FoundationNetworking)
     import FoundationNetworking
 #endif
+#if canImport(UIKit)
+    import UIKit
+#endif
 
 /// Pure-Swift projection of one item inside an in-world object's task inventory.
 struct TaskInventoryEntry: Identifiable, Equatable {
@@ -370,6 +373,12 @@ final class CommerceInventoryStore {
         return updateAvatarAppearanceCapUrl != nil
     }
 
+    let outfitLookbookStore = OutfitLookbookStore()
+    var pendingInventoryReveal: InventoryRevealRequest?
+    #if canImport(UIKit)
+        @ObservationIgnored var onCaptureViewportThumbnail: (() async -> UIImage?)?
+    #endif
+
     @ObservationIgnored private var hasActiveSession: Bool = false
     @ObservationIgnored private var inventoryFavouritesAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var objectOwnerIds: [UUID: UUID] = [:]
@@ -474,6 +483,8 @@ final class CommerceInventoryStore {
         textureFetchSource.invalidateSession(resettingPolicyTo: endpointSecurityPolicy)
         inventoryFavouritesAccount = (gridKey: gridKey, name: name)
         inventoryFavouriteIds = InventoryFavouritesStore.load(gridKey: gridKey, name: name)
+        outfitLookbookStore.bindAccount(gridKey: gridKey, name: name)
+        pendingInventoryReveal = nil
         rlvaRestrictions.clearAll()
         rlvaOutfitGateBox.update(rlvaRestrictions)
         wearablesController.resetForLogin()
@@ -563,6 +574,45 @@ final class CommerceInventoryStore {
 
     func applyInventorySnapshot(_ snapshot: InventorySnapshot) {
         inventorySnapshot = snapshot
+        if let myOutfitsId = snapshot.myOutfitsFolderId(),
+           snapshot.loaded.contains(myOutfitsId) {
+            let validFolderIds = Set(snapshot.children(of: myOutfitsId).folders.map(\.id))
+            outfitLookbookStore.pruneOrphans(validFolderIds: validFolderIds)
+        }
+    }
+
+    func requestInventoryReveal(_ request: InventoryRevealRequest) {
+        pendingInventoryReveal = request
+    }
+
+    func consumePendingInventoryReveal() -> InventoryRevealRequest? {
+        let current = pendingInventoryReveal
+        pendingInventoryReveal = nil
+        return current
+    }
+
+    @discardableResult
+    func revealOriginal(for item: InventoryItemInfo) -> InventoryFindOriginalResult {
+        let result = InventoryFindOriginalLogic.resolveFindOriginal(
+            item: item,
+            in: inventorySnapshot
+        )
+        if let request = InventoryFindOriginalLogic.makeRevealRequest(from: result) {
+            pendingInventoryReveal = request
+        }
+        return result
+    }
+
+    @discardableResult
+    func revealDirectItem(itemId: UUID) -> InventoryFindOriginalResult {
+        let result = InventoryFindOriginalLogic.resolveDirectItem(
+            itemId: itemId,
+            in: inventorySnapshot
+        )
+        if let request = InventoryFindOriginalLogic.makeRevealRequest(from: result) {
+            pendingInventoryReveal = request
+        }
+        return result
     }
 
     func applyActiveGestureIds(_ ids: Set<UUID>) {
@@ -1738,7 +1788,14 @@ final class CommerceInventoryStore {
             completion(InventoryBridgeError.noSession)
             return
         }
-        handler(folderId, completion)
+        handler(folderId) { [weak self] error in
+            if error == nil {
+                Task { @MainActor in
+                    self?.outfitLookbookStore.removeOutfitArtifacts(for: folderId)
+                }
+            }
+            completion(error)
+        }
     }
 
     func removeInventoryItem(itemId: UUID, completion: @escaping (Error?) -> Void) {
@@ -1754,7 +1811,14 @@ final class CommerceInventoryStore {
             completion(InventoryBridgeError.noSession)
             return
         }
-        handler(folderId, completion)
+        handler(folderId) { [weak self] error in
+            if error == nil {
+                Task { @MainActor in
+                    self?.outfitLookbookStore.removeOutfitArtifacts(for: folderId)
+                }
+            }
+            completion(error)
+        }
     }
 
     /// Dispatches an outbound inventory share (folder or item) to `recipientId`
@@ -2835,6 +2899,8 @@ final class CommerceInventoryStore {
         cancelAppearanceSyncForLifecycleBoundary()
         inventoryFavouritesAccount = nil
         inventoryFavouriteIds = []
+        outfitLookbookStore.unbindAccount()
+        pendingInventoryReveal = nil
         unpackProgress = .idle
         baseCapabilities = .none
         objectPropertiesByLocalId = [:]

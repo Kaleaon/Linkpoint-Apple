@@ -1,0 +1,494 @@
+// OutfitLookbookStore.swift — Pure-Swift per-account Outfit Lookbook store
+// managing pinned favorite outfit folders, proportionally downscaled portrait
+// thumbnails (<= 256x320 px), pinned-first sorting, and orphan cleanup.
+
+import Foundation
+import Observation
+#if canImport(UIKit)
+    import UIKit
+#endif
+
+/// Filter tabs for the Outfit Lookbook grid/list.
+enum OutfitLookbookFilter: String, CaseIterable, Equatable, Sendable {
+    case all
+    case pinned
+}
+
+/// Display layout mode for the Outfits screen.
+enum OutfitLookbookDisplayMode: String, CaseIterable, Equatable, Sendable {
+    case grid
+    case list
+}
+
+/// Supported local thumbnail file formats for outfit lookbook cards.
+enum OutfitLookbookThumbnailFormat: String, CaseIterable, Equatable, Sendable {
+    case jpeg = "jpg"
+    case heic = "heic"
+    case png = "png"
+
+    var fileExtension: String { rawValue }
+}
+
+/// Pure-Swift pixel dimensions for lookbook thumbnail downscaling.
+struct OutfitLookbookPixelSize: Equatable, Sendable {
+    let width: Int
+    let height: Int
+}
+
+/// Pure-Swift proportional portrait thumbnail downscaling math (`<= 256x320` px).
+enum OutfitLookbookThumbnailBounds {
+    static let maxWidth = 256
+    static let maxHeight = 320
+    static let defaultJpegQuality: Double = 0.82
+
+    /// Returns true when both dimensions are positive and within `256x320` px.
+    static func isWithinBounds(width: Int, height: Int) -> Bool {
+        width > 0 && height > 0 && width <= maxWidth && height <= maxHeight
+    }
+
+    /// Proportionally downscales `(width, height)` to fit within `maxWidth x maxHeight`
+    /// (`<= 256x320` px) without upscaling images already within bounds.
+    /// Returns `nil` when either input dimension is `<= 0`.
+    static func scaledSize(
+        width: Int,
+        height: Int,
+        maxWidth: Int = OutfitLookbookThumbnailBounds.maxWidth,
+        maxHeight: Int = OutfitLookbookThumbnailBounds.maxHeight
+    ) -> OutfitLookbookPixelSize? {
+        guard width > 0, height > 0, maxWidth > 0, maxHeight > 0 else {
+            return nil
+        }
+        if width <= maxWidth, height <= maxHeight {
+            return OutfitLookbookPixelSize(width: width, height: height)
+        }
+        let widthRatio = Double(maxWidth) / Double(width)
+        let heightRatio = Double(maxHeight) / Double(height)
+        let scale = min(widthRatio, heightRatio)
+        let scaledW = max(1, min(maxWidth, Int((Double(width) * scale).rounded(.down))))
+        let scaledH = max(1, min(maxHeight, Int((Double(height) * scale).rounded(.down))))
+        return OutfitLookbookPixelSize(width: scaledW, height: scaledH)
+    }
+
+    #if canImport(UIKit)
+        /// Proportionally downscales `image` to `<= 256x320` px (scale 1.0) and encodes
+        /// it as JPEG (with PNG fallback if JPEG encoding fails).
+        static func encodeThumbnail(
+            from image: UIImage,
+            quality: Double = defaultJpegQuality
+        ) -> (data: Data, format: OutfitLookbookThumbnailFormat)? {
+            let sourceWidth = Int((image.size.width * image.scale).rounded())
+            let sourceHeight = Int((image.size.height * image.scale).rounded())
+            guard let target = scaledSize(width: sourceWidth, height: sourceHeight) else {
+                return nil
+            }
+            let targetSize = CGSize(width: target.width, height: target.height)
+            let rendererFormat = UIGraphicsImageRendererFormat()
+            rendererFormat.scale = 1.0
+            rendererFormat.opaque = false
+            let renderer = UIGraphicsImageRenderer(size: targetSize, format: rendererFormat)
+            let resized = renderer.image { _ in
+                image.draw(in: CGRect(origin: .zero, size: targetSize))
+            }
+            if let jpegData = resized.jpegData(compressionQuality: CGFloat(quality)) {
+                return (jpegData, .jpeg)
+            }
+            if let pngData = resized.pngData() {
+                return (pngData, .png)
+            }
+            return nil
+        }
+    #endif
+}
+
+/// View-ready projection of a saved outfit folder for Lookbook grid and list cards.
+struct OutfitLookbookEntry: Identifiable, Equatable, Sendable {
+    let folder: InventoryFolderInfo
+    let itemCount: Int
+    let isPinned: Bool
+    let isActive: Bool
+    let hasThumbnail: Bool
+
+    var id: UUID { folder.id }
+}
+
+/// Per-account Outfit Lookbook store holding pinned favorite outfit folder UUIDs
+/// (`outfit_pinned_v1_<accountScope>`) and app-private portrait thumbnails
+/// (`<= 256x320` px) keyed by account scope and outfit folder UUID.
+@MainActor
+@Observable
+final class OutfitLookbookStore {
+    static let storageCategory = "outfit-lookbook"
+    static let pinnedKeyPrefix = "outfit_pinned_v1_"
+
+    /// Currently active account's pinned outfit folder UUIDs.
+    private(set) var pinnedFolderIds: Set<UUID> = []
+
+    /// Monotonically incremented whenever thumbnails change so SwiftUI views refresh.
+    private(set) var thumbnailRevision: Int = 0
+
+    /// Currently bound account `(gridKey, name)` or `nil` when signed out.
+    private(set) var activeAccount: (gridKey: String, name: String)?
+
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let fileStore: AccountFileStore
+    @ObservationIgnored private let fileManager: FileManager
+
+    init(
+        defaults: UserDefaults = .standard,
+        rootDirectory: URL? = nil,
+        fileManager: FileManager = .default
+    ) {
+        self.defaults = defaults
+        self.fileManager = fileManager
+        self.fileStore = AccountFileStore(
+            category: Self.storageCategory,
+            sanitizationPolicy: .preserveUnderscoreRuns,
+            rootDirectory: rootDirectory,
+            fileManager: fileManager
+        )
+    }
+
+    // MARK: - Account Scope & Persistence Keys
+
+    /// Canonical sanitized account scope `<sanitizedGrid>_<sanitizedName>`.
+    static func accountScope(gridKey: String, name: String) -> String {
+        let sanitizedGrid = AccountFileStore.sanitize(gridKey, policy: .preserveUnderscoreRuns)
+        let sanitizedName = AccountFileStore.sanitize(name, policy: .preserveUnderscoreRuns)
+        return "\(sanitizedGrid)_\(sanitizedName)"
+    }
+
+    /// `UserDefaults` key for an account's pinned outfit folder UUIDs.
+    static func pinnedDefaultsKey(gridKey: String, name: String) -> String {
+        "\(pinnedKeyPrefix)\(accountScope(gridKey: gridKey, name: name))"
+    }
+
+    /// File name for a folder thumbnail in the given format.
+    static func thumbnailFileName(
+        folderId: UUID,
+        format: OutfitLookbookThumbnailFormat = .jpeg
+    ) -> String {
+        "\(folderId.uuidString.lowercased()).\(format.fileExtension)"
+    }
+
+    /// Parses a thumbnail file name back to its outfit folder UUID when valid.
+    static func folderId(fromThumbnailFileName fileName: String) -> UUID? {
+        let lower = fileName.lowercased()
+        for format in OutfitLookbookThumbnailFormat.allCases {
+            let suffix = ".\(format.fileExtension)"
+            if lower.hasSuffix(suffix) {
+                let stem = String(lower.dropLast(suffix.count))
+                return UUID(uuidString: stem)
+            }
+        }
+        return nil
+    }
+
+    // MARK: - Session Binding
+
+    /// Binds the store to `(gridKey, name)` and loads that account's pinned favorites.
+    func bindAccount(gridKey: String, name: String) {
+        activeAccount = (gridKey: gridKey, name: name)
+        pinnedFolderIds = loadPinnedIds(gridKey: gridKey, name: name)
+        thumbnailRevision &+= 1
+    }
+
+    /// Clears in-memory state on logout without deleting persisted per-account files.
+    func unbindAccount() {
+        activeAccount = nil
+        pinnedFolderIds = []
+        thumbnailRevision &+= 1
+    }
+
+    // MARK: - Pinned Favorites
+
+    func isPinned(_ folderId: UUID) -> Bool {
+        pinnedFolderIds.contains(folderId)
+    }
+
+    @discardableResult
+    func togglePin(_ folderId: UUID) -> Bool {
+        let nowPinned = !pinnedFolderIds.contains(folderId)
+        setPinned(folderId, pinned: nowPinned)
+        return nowPinned
+    }
+
+    func setPinned(_ folderId: UUID, pinned: Bool) {
+        if pinned {
+            pinnedFolderIds.insert(folderId)
+        } else {
+            pinnedFolderIds.remove(folderId)
+        }
+        persistPinnedIds()
+    }
+
+    // MARK: - Thumbnail Storage
+
+    /// Saves pre-encoded thumbnail bytes (JPEG/HEIC/PNG) for `folderId` under the
+    /// active account, removing any stale sibling format file for the same folder.
+    @discardableResult
+    func saveThumbnailData(
+        _ data: Data,
+        for folderId: UUID,
+        format: OutfitLookbookThumbnailFormat = .jpeg
+    ) -> Bool {
+        guard !data.isEmpty, let account = activeAccount else {
+            return false
+        }
+        for other in OutfitLookbookThumbnailFormat.allCases where other != format {
+            let staleName = Self.thumbnailFileName(folderId: folderId, format: other)
+            fileStore.remove(
+                fileName: staleName,
+                gridKey: account.gridKey,
+                name: account.name,
+                missingSucceeds: true
+            )
+        }
+        let fileName = Self.thumbnailFileName(folderId: folderId, format: format)
+        let saved = fileStore.saveData(
+            data,
+            fileName: fileName,
+            gridKey: account.gridKey,
+            name: account.name
+        )
+        if saved {
+            thumbnailRevision &+= 1
+        }
+        return saved
+    }
+
+    /// Loads raw thumbnail bytes for `folderId` under the active account, checking
+    /// JPEG, HEIC, and PNG formats.
+    func thumbnailData(for folderId: UUID) -> Data? {
+        guard let account = activeAccount else {
+            return nil
+        }
+        for format in OutfitLookbookThumbnailFormat.allCases {
+            let fileName = Self.thumbnailFileName(folderId: folderId, format: format)
+            if let data = fileStore.loadData(
+                fileName: fileName,
+                gridKey: account.gridKey,
+                name: account.name
+            ) {
+                return data
+            }
+        }
+        return nil
+    }
+
+    /// True when any local thumbnail file exists on disk for `folderId`.
+    func hasThumbnail(for folderId: UUID) -> Bool {
+        guard let account = activeAccount else {
+            return false
+        }
+        for format in OutfitLookbookThumbnailFormat.allCases {
+            let fileName = Self.thumbnailFileName(folderId: folderId, format: format)
+            if fileStore.exists(
+                fileName: fileName,
+                gridKey: account.gridKey,
+                name: account.name
+            ) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// Removes any stored thumbnail files for `folderId` under the active account.
+    func removeThumbnail(for folderId: UUID) {
+        guard let account = activeAccount else {
+            return
+        }
+        var removedAny = false
+        for format in OutfitLookbookThumbnailFormat.allCases {
+            let fileName = Self.thumbnailFileName(folderId: folderId, format: format)
+            if fileStore.exists(fileName: fileName, gridKey: account.gridKey, name: account.name),
+               fileStore.remove(
+                   fileName: fileName,
+                   gridKey: account.gridKey,
+                   name: account.name,
+                   missingSucceeds: true
+               ) {
+                removedAny = true
+            }
+        }
+        if removedAny {
+            thumbnailRevision &+= 1
+        }
+    }
+
+    #if canImport(UIKit)
+        /// Proportionally downscales `image` to `<= 256x320` px and persists it for `folderId`.
+        @discardableResult
+        func saveThumbnail(image: UIImage, for folderId: UUID) -> Bool {
+            guard let encoded = OutfitLookbookThumbnailBounds.encodeThumbnail(from: image) else {
+                return false
+            }
+            return saveThumbnailData(encoded.data, for: folderId, format: encoded.format)
+        }
+
+        /// Loads the stored thumbnail `UIImage` for `folderId`, or `nil` when absent.
+        func thumbnailImage(for folderId: UUID) -> UIImage? {
+            guard let data = thumbnailData(for: folderId) else {
+                return nil
+            }
+            return UIImage(data: data)
+        }
+    #endif
+
+    // MARK: - Orphan Cleanup & Account Removal
+
+    /// Removes pinned state and thumbnail files for a deleted outfit folder.
+    func removeOutfitArtifacts(for folderId: UUID) {
+        if pinnedFolderIds.remove(folderId) != nil {
+            persistPinnedIds()
+        }
+        removeThumbnail(for: folderId)
+    }
+
+    /// Removes orphaned pins and thumbnail files whose outfit folders no longer exist.
+    @discardableResult
+    func pruneOrphans(validFolderIds: Set<UUID>) -> Int {
+        guard let account = activeAccount else {
+            return 0
+        }
+        var removedCount = 0
+
+        let orphanedPins = pinnedFolderIds.subtracting(validFolderIds)
+        if !orphanedPins.isEmpty {
+            pinnedFolderIds.subtract(orphanedPins)
+            persistPinnedIds()
+            removedCount += orphanedPins.count
+        }
+
+        var removedThumbnail = false
+        for fileName in fileStore.listFileNames(gridKey: account.gridKey, name: account.name) {
+            guard let folderId = Self.folderId(fromThumbnailFileName: fileName) else {
+                continue
+            }
+            if !validFolderIds.contains(folderId) {
+                if fileStore.remove(
+                    fileName: fileName,
+                    gridKey: account.gridKey,
+                    name: account.name,
+                    missingSucceeds: true
+                ) {
+                    removedThumbnail = true
+                    removedCount += 1
+                }
+            }
+        }
+        if removedThumbnail {
+            thumbnailRevision &+= 1
+        }
+        return removedCount
+    }
+
+    /// Permanently deletes all pinned favorites and thumbnail files for an account
+    /// (e.g. when a saved account is removed from the device).
+    func clearAccountData(gridKey: String, name: String) {
+        let key = Self.pinnedDefaultsKey(gridKey: gridKey, name: name)
+        defaults.removeObject(forKey: key)
+
+        if let dir = fileStore.directory(gridKey: gridKey, name: name),
+           fileManager.fileExists(atPath: dir.path) {
+            try? fileManager.removeItem(at: dir)
+        }
+
+        if let current = activeAccount,
+           Self.accountScope(gridKey: current.gridKey, name: current.name)
+           == Self.accountScope(gridKey: gridKey, name: name) {
+            pinnedFolderIds = []
+            thumbnailRevision &+= 1
+        }
+    }
+
+    // MARK: - Sorting, Filtering & Active Outfit Resolution
+
+    /// Resolves the currently active base outfit folder UUID from Current Outfit's
+    /// `AT_LINK_FOLDER` (assetType 25) entry when present.
+    static func activeOutfitFolderId(in snapshot: InventorySnapshot) -> UUID? {
+        guard let cofId = snapshot.currentOutfitFolderId() else {
+            return nil
+        }
+        let cofItems = snapshot.items[cofId] ?? []
+        guard let baseLink = cofItems.first(where: {
+            $0.assetType == InventoryFindOriginalLogic.assetLinkFolder && $0.assetId != nil
+        }) else {
+            return nil
+        }
+        return baseLink.assetId
+    }
+
+    /// Produces pinned-first sorted lookbook entries filtered by `filter` and search `query`.
+    func sortedEntries(
+        folders: [InventoryFolderInfo],
+        itemCounts: [UUID: Int] = [:],
+        activeFolderId: UUID? = nil,
+        filter: OutfitLookbookFilter = .all,
+        query: String = ""
+    ) -> [OutfitLookbookEntry] {
+        let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+
+        let filtered = folders.filter { folder in
+            if filter == .pinned, !pinnedFolderIds.contains(folder.id) {
+                return false
+            }
+            if !trimmedQuery.isEmpty,
+               !folder.name.lowercased().contains(trimmedQuery) {
+                return false
+            }
+            return true
+        }
+
+        let sorted = filtered.sorted { lhs, rhs in
+            let lhsPinned = pinnedFolderIds.contains(lhs.id)
+            let rhsPinned = pinnedFolderIds.contains(rhs.id)
+            if lhsPinned != rhsPinned {
+                return lhsPinned
+            }
+            let nameOrder = lhs.name.localizedCaseInsensitiveCompare(rhs.name)
+            if nameOrder != .orderedSame {
+                return nameOrder == .orderedAscending
+            }
+            return lhs.id.uuidString < rhs.id.uuidString
+        }
+
+        return sorted.map { folder in
+            OutfitLookbookEntry(
+                folder: folder,
+                itemCount: itemCounts[folder.id] ?? 0,
+                isPinned: pinnedFolderIds.contains(folder.id),
+                isActive: activeFolderId == folder.id,
+                hasThumbnail: hasThumbnail(for: folder.id)
+            )
+        }
+    }
+
+    /// Counts how many of `folders` are currently pinned.
+    func pinnedCount(in folders: [InventoryFolderInfo]) -> Int {
+        folders.reduce(into: 0) { count, folder in
+            if pinnedFolderIds.contains(folder.id) {
+                count += 1
+            }
+        }
+    }
+
+    // MARK: - Private Helpers
+
+    private func loadPinnedIds(gridKey: String, name: String) -> Set<UUID> {
+        let key = Self.pinnedDefaultsKey(gridKey: gridKey, name: name)
+        guard let rawStrings = defaults.stringArray(forKey: key) else {
+            return []
+        }
+        return Set(rawStrings.compactMap(UUID.init(uuidString:)))
+    }
+
+    private func persistPinnedIds() {
+        guard let account = activeAccount else {
+            return
+        }
+        let key = Self.pinnedDefaultsKey(gridKey: account.gridKey, name: account.name)
+        let sortedStrings = pinnedFolderIds.map { $0.uuidString.lowercased() }.sorted()
+        defaults.set(sortedStrings, forKey: key)
+    }
+}
