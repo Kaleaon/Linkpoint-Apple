@@ -421,6 +421,7 @@ final class SessionLifecycleStore {
     private(set) var startLocation: String
     private(set) var savedProfiles: [LoginProfile] = []
     private(set) var pendingLoginDestination: SlurlDestination?
+    private(set) var pendingLoginGridResolution: SlurlGridResolution?
     private(set) var sessionCapabilities: [String: String] = [:]
 
     // MARK: - Wave 3: Endpoint Security, MFA Hardening, Redaction & Handover
@@ -882,12 +883,35 @@ final class SessionLifecycleStore {
         )
         switch state {
         case .idle, .failed, .needsMfa:
-            if let key = SlurlParser.matchKnownGridKey(dest.gridHost) {
+            let resolution = SlurlGridResolver.resolve(gridHost: dest.gridHost, in: defaults)
+            switch resolution {
+            case .unspecified:
+                defaults.set(dest.toStartLocationUri(), forKey: Prefs.startLocation)
+                startLocation = dest.toStartLocationUri()
+            case .builtIn(let key):
                 defaults.set(key, forKey: Prefs.gridKey)
+                defaults.set("", forKey: Prefs.customGridUrl)
+                defaults.set("", forKey: Prefs.customGridLabel)
                 lastGridKey = key
+                lastCustomGridUrl = ""
+                lastCustomGridLabel = ""
+                defaults.set(dest.toStartLocationUri(), forKey: Prefs.startLocation)
+                startLocation = dest.toStartLocationUri()
+            case .custom(let record):
+                defaults.set(record.key, forKey: Prefs.gridKey)
+                defaults.set(record.loginUrl, forKey: Prefs.customGridUrl)
+                defaults.set(record.label, forKey: Prefs.customGridLabel)
+                lastGridKey = record.key
+                lastCustomGridUrl = record.loginUrl
+                lastCustomGridLabel = record.label
+                defaults.set(dest.toStartLocationUri(), forKey: Prefs.startLocation)
+                startLocation = dest.toStartLocationUri()
+            case .unrecognized:
+                // Fail closed: leave prior grid key and start location untouched
+                // until the resident confirms adding or switching to the grid.
+                break
             }
-            defaults.set(dest.toStartLocationUri(), forKey: Prefs.startLocation)
-            startLocation = dest.toStartLocationUri()
+            pendingLoginGridResolution = resolution
             pendingLoginDestination = dest
             return true
         case .working, .connected, .disconnected:
@@ -898,6 +922,7 @@ final class SessionLifecycleStore {
 
     func consumePendingLoginDestination() {
         pendingLoginDestination = nil
+        pendingLoginGridResolution = nil
     }
 
     // MARK: - Scene Lifecycle

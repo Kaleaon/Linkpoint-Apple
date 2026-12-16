@@ -1643,6 +1643,7 @@ extension LocalizedStrings.Shell {
         public static let lastLocation = L10nKey(rawValue: "shell.login.last_location")
         public static let logIn = L10nKey(rawValue: "shell.login.log_in")
         public static let loggingIn = L10nKey(rawValue: "shell.login.logging_in")
+        public static let mismatchedGridHostWarning = L10nKey(rawValue: "shell.login.mismatched_grid_host_warning")
         public static let passwordsAreSentOnlyTo = L10nKey(rawValue: "shell.login.passwords_are_sent_only_to")
         public static let readTosGrid = L10nKey(rawValue: "shell.login.read_tos_grid")
         public static let readTosWebsite = L10nKey(rawValue: "shell.login.read_tos_website")
@@ -1651,9 +1652,11 @@ extension LocalizedStrings.Shell {
         public static let savedAccounts = L10nKey(rawValue: "shell.login.saved_accounts")
         public static let sendBugReportSaved = L10nKey(rawValue: "shell.login.send_bug_report_saved")
         public static let startAt = L10nKey(rawValue: "shell.login.start_at")
+        public static let switchToMatchedGrid = L10nKey(rawValue: "shell.login.switch_to_matched_grid")
+        public static let unrecognizedGridHostWarning = L10nKey(rawValue: "shell.login.unrecognized_grid_host_warning")
         public static let verifyAndLogIn = L10nKey(rawValue: "shell.login.verify_and_log_in")
         public static let viewerVersion = L10nKey(rawValue: "shell.login.viewer_version")
-        public static let allKeys: [L10nKey] = [authenticatorCode, createAccount, customProfile, customRegionOrSlurl, customStartLabel, deleteCustomGridHint, destinationValue, enterAValidRegionName, forgotPassword, grid, home, iAgreeToTheTerms, lastLocation, logIn, loggingIn, passwordsAreSentOnlyTo, readTosGrid, readTosWebsite, regionRegionXYZ, rememberMyNameOnThis, savedAccounts, sendBugReportSaved, startAt, verifyAndLogIn, viewerVersion]
+        public static let allKeys: [L10nKey] = [authenticatorCode, createAccount, customProfile, customRegionOrSlurl, customStartLabel, deleteCustomGridHint, destinationValue, enterAValidRegionName, forgotPassword, grid, home, iAgreeToTheTerms, lastLocation, logIn, loggingIn, mismatchedGridHostWarning, passwordsAreSentOnlyTo, readTosGrid, readTosWebsite, regionRegionXYZ, rememberMyNameOnThis, savedAccounts, sendBugReportSaved, startAt, switchToMatchedGrid, unrecognizedGridHostWarning, verifyAndLogIn, viewerVersion]
     }
 
     public enum Macro {

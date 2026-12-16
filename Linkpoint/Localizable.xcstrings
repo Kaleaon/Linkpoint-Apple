@@ -43679,6 +43679,29 @@
         }
       }
     },
+    "shell.login.mismatched_grid_host_warning": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This destination targets {host}, which does not match the selected grid."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette destination cible {host}, qui ne correspond pas à la grille sélectionnée."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この目的地は {host} を指しており、選択中のグリッドと一致しません。"
+          }
+        }
+      }
+    },
     "shell.login.password_notice": {
       "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
       "localizations": {
@@ -44070,6 +44093,29 @@
         }
       }
     },
+    "shell.login.switch_to_matched_grid": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch to Matching Grid"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passer à la grille correspondante"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一致するグリッドに切り替え"
+          }
+        }
+      }
+    },
     "shell.login.toggle_off": {
       "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
       "localizations": {
@@ -44181,6 +44227,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "ログインする前に、%1$@ のウェブサイトに掲載されている利用規約をお読みください。"
+          }
+        }
+      }
+    },
+    "shell.login.unrecognized_grid_host_warning": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid host {host} is not saved yet. Add it as a custom grid to log in to this destination."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’hôte de grille {host} n’est pas encore enregistré. Ajoutez-le comme grille personnalisée pour vous connecter à cette destination."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グリッドホスト {host} はまだ保存されていません。この目的地にログインするにはカスタムグリッドとして追加してください。"
           }
         }
       }
