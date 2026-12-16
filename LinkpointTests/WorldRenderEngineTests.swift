@@ -678,6 +678,324 @@ final class WorldRenderEngineTests: XCTestCase {
         XCTAssertNil(skipped)
     }
 
+    // MARK: - Unified CPU-Skinned Avatar Pipeline
+
+    func testClassicAvatarSubmeshesSplitByBakedTextureChannels() {
+        let submeshes = WorldAvatarRigBuilder.buildArticulatedAvatarSubmeshes(
+            heightMeters: 1.8,
+            isAnimesh: false,
+            isFlying: false,
+            includeSkirt: true
+        )
+        let slots = submeshes.map(\.faceIndex)
+        XCTAssertEqual(slots, [8, 9, 10, 11, 19, 20])
+        for sub in submeshes {
+            XCTAssertGreaterThan(sub.vertices.count, 0)
+            XCTAssertGreaterThanOrEqual(sub.indices.count, 3)
+            for vertex in sub.vertices {
+                // Classic body submeshes use white vertex color so bound BoM textures are not tinted.
+                XCTAssertEqual(vertex.color, SIMD4<Float>(1, 1, 1, 1))
+            }
+        }
+
+        // Backward-compatible combined rig still produces non-empty geometry.
+        let combined = WorldAvatarRigBuilder.buildArticulatedAvatarRig(heightMeters: 1.8, isFlying: true)
+        XCTAssertGreaterThan(combined.vertices.count, 0)
+        XCTAssertGreaterThanOrEqual(combined.indices.count, 3)
+    }
+
+    func testBakedChannelResolutionAndAlphaMaskHiding() {
+        let headTex = UUID()
+        let upperTex = UUID()
+        let avatar = WorldRenderPrim(
+            localId: 800,
+            name: "BoM Avatar",
+            position: SIMD3<Float>(128, 128, 22),
+            scale: SIMD3<Float>(0.5, 0.5, 1.8),
+            isAvatar: true,
+            faceAppearances: [
+                8: WorldPrimFaceAppearance(faceIndex: 8, textureId: headTex, color: SIMD4<Float>(1, 1, 1, 1)),
+                9: WorldPrimFaceAppearance(faceIndex: 9, textureId: upperTex, color: SIMD4<Float>(1, 1, 1, 0.0)),
+                10: WorldPrimFaceAppearance(
+                    faceIndex: 10,
+                    textureId: AvatarTextureSlots.imgInvisible,
+                    color: SIMD4<Float>(1, 1, 1, 1)
+                ),
+            ]
+        )
+
+        let headAppearance = avatar.bakedAppearance(forChannelSlot: 8)
+        XCTAssertEqual(headAppearance.textureId, headTex)
+        XCTAssertFalse(WorldAvatarRigBuilder.shouldHideAvatarChannel(slot: 8, appearance: headAppearance))
+
+        // Alpha == 0.0 hides upper body channel under a mesh body.
+        let upperAppearance = avatar.bakedAppearance(forChannelSlot: 9)
+        XCTAssertTrue(WorldAvatarRigBuilder.shouldHideAvatarChannel(slot: 9, appearance: upperAppearance))
+
+        // IMG_INVISIBLE hides lower body channel.
+        let lowerAppearance = avatar.bakedAppearance(forChannelSlot: 10)
+        XCTAssertTrue(WorldAvatarRigBuilder.shouldHideAvatarChannel(slot: 10, appearance: lowerAppearance))
+
+        // Unworn skirt channel (slot 19) resolves to IMG_INVISIBLE and is hidden.
+        let skirtAppearance = avatar.bakedAppearance(forChannelSlot: 19)
+        XCTAssertEqual(skirtAppearance.textureId, AvatarTextureSlots.imgInvisible)
+        XCTAssertTrue(WorldAvatarRigBuilder.shouldHideAvatarChannel(slot: 19, appearance: skirtAppearance))
+    }
+
+    func testWaterPrimMeshSupplyPreservesSkinWeightsJointsAndMeshSkin() throws {
+        let supply = WaterPrimMeshSupply()
+        let assetId = UUID()
+        let identity: [Float] = [
+            1, 0, 0, 0,
+            0, 1, 0, 0,
+            0, 0, 1, 0,
+            0, 0, 0, 1,
+        ]
+        let face = MeshFace(
+            faceIndex: 0,
+            positions: [0, 0, 0, 1, 0, 0, 0, 1, 0],
+            normals: [0, 0, 1, 0, 0, 1, 0, 0, 1],
+            uvs: [0, 0, 1, 0, 0, 1],
+            indices: [0, 1, 2],
+            skinWeights: [1, 0, 0, 0, 0.5, 0.5, 0, 0, 0, 1, 0, 0],
+            skinJoints: [0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0]
+        )
+        let skin = MeshSkin(
+            jointNames: ["mPelvis", "mCustomBentoWing"],
+            bindShape: identity,
+            inverseBind: [identity, identity],
+            pelvisOffset: 0.1
+        )
+        let mesh = PrimMesh(faces: [face], skin: skin)
+
+        supply.noteSupplied(assetId: assetId, mesh: mesh, skin: skin)
+
+        XCTAssertTrue(supply.hasSkin(assetId: assetId))
+        XCTAssertEqual(supply.peekSkin(assetId: assetId), skin)
+        let peeked = try XCTUnwrap(supply.peek(assetId: assetId))
+        XCTAssertEqual(peeked.skin, skin)
+        XCTAssertEqual(peeked.faces.first?.skinWeights, face.skinWeights)
+        XCTAssertEqual(peeked.faces.first?.skinJoints, face.skinJoints)
+
+        // Triangulated water-prim path remains intact alongside skin storage.
+        let triangulated = try XCTUnwrap(supply.peekTriangulated(assetId: assetId))
+        XCTAssertEqual(triangulated.faces.count, 1)
+
+        supply.noteFailed(assetId: assetId)
+        XCTAssertFalse(supply.hasSkin(assetId: assetId))
+        XCTAssertNil(supply.peekSkin(assetId: assetId))
+    }
+
+    func testRiggedAttachmentDecisionAndSkinPrimFacesPreservesUnknownBentoJoints() throws {
+        let identity: [Float] = [
+            1, 0, 0, 0,
+            0, 1, 0, 0,
+            0, 0, 1, 0,
+            0, 0, 0, 1,
+        ]
+        let skin = MeshSkin(
+            jointNames: ["mPelvis", "mCustomBentoTail"],
+            bindShape: identity,
+            inverseBind: [identity, identity],
+            pelvisOffset: 0.2
+        )
+        let visibleFace = MeshFace(
+            faceIndex: 0,
+            positions: [0, 0, 0, 1, 0, 0, 0, 1, 0],
+            normals: [0, 0, 1, 0, 0, 1, 0, 0, 1],
+            uvs: [0, 0, 1, 0, 0, 1],
+            indices: [0, 1, 2],
+            skinWeights: [1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0],
+            skinJoints: [0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]
+        )
+        let hiddenFace = MeshFace(
+            faceIndex: 1,
+            positions: [0, 0, 0, 1, 0, 0, 0, 1, 0],
+            normals: [0, 0, 1, 0, 0, 1, 0, 0, 1],
+            uvs: [0, 0, 1, 0, 0, 1],
+            indices: [0, 1, 2],
+            skinWeights: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0],
+            skinJoints: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        )
+        let ownerAvatar = WorldRenderPrim(
+            localId: 900,
+            name: "Owner Avatar",
+            position: SIMD3<Float>(128, 128, 22),
+            scale: SIMD3<Float>(0.5, 0.5, 1.8),
+            isAvatar: true,
+            isSelfAvatar: true
+        )
+        let riggedAttachment = WorldRenderPrim(
+            localId: 901,
+            name: "Rigged Mesh Body",
+            position: SIMD3<Float>(128, 128, 22),
+            scale: SIMD3<Float>(1, 1, 1),
+            parentId: 900,
+            sculptKind: .mesh,
+            faceAppearances: [
+                1: WorldPrimFaceAppearance(
+                    faceIndex: 1,
+                    textureId: AvatarTextureSlots.imgInvisible,
+                    color: SIMD4<Float>(1, 1, 1, 1)
+                ),
+            ],
+            attachmentPoint: 10,
+            hasSkin: true
+        )
+
+        let decision = try XCTUnwrap(WorldAvatarRigBuilder.riggedDecision(
+            for: riggedAttachment,
+            ownerAvatar: ownerAvatar,
+            selfLocalId: 900,
+            cameraPosition: SIMD3<Float>(120, 128, 22)
+        ))
+        XCTAssertEqual(decision.poseOwnerLocalId, 900)
+        XCTAssertFalse(decision.isAnimesh)
+
+        var poseState = AvatarPoseState(localId: 900)
+        poseState.speedMps = 2.0
+        poseState.phaseSeconds = 0.5
+        let (_, jointMatrices) = WorldAvatarRigBuilder.computeJointMatrices(
+            heightMeters: 1.8,
+            isAnimesh: false,
+            poseState: poseState,
+            skin: skin,
+            isFlying: false
+        )
+        // Known joint mPelvis (index 0) is populated; unknown Bento joint (index 1) is omitted
+        // so `skinFace` preserves it via `MeshSkinner.unknownJointPaletteMatrix`.
+        XCTAssertNotNil(jointMatrices[0])
+        XCTAssertNil(jointMatrices[1])
+
+        let submeshes = WorldAvatarRigBuilder.skinPrimFaces(
+            prim: riggedAttachment,
+            mesh: PrimMesh(faces: [visibleFace, hiddenFace], skin: skin),
+            skin: skin,
+            poseState: poseState,
+            ownerHeightMeters: 1.8,
+            isFlying: false
+        )
+        // Hidden face 1 (IMG_INVISIBLE) is filtered out; visible face 0 is skinned.
+        XCTAssertEqual(submeshes.count, 1)
+        XCTAssertEqual(submeshes[0].faceIndex, 0)
+        XCTAssertEqual(submeshes[0].vertices.count, 3)
+        // Vertex 1 (bound to unknown Bento joint 1) retains its authored X = 1.0 offset.
+        XCTAssertEqual(submeshes[0].vertices[1].position.x, 1.0, accuracy: 1e-4)
+    }
+
+    func testRigidAttachmentModelMatrixAnchorsToParentAvatarBone() {
+        let parent = WorldRenderPrim(
+            localId: 910,
+            name: "Avatar",
+            position: SIMD3<Float>(100, 100, 20.9),
+            rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
+            scale: SIMD3<Float>(0.5, 0.5, 1.8),
+            isAvatar: true
+        )
+        let hat = WorldRenderPrim(
+            localId: 911,
+            name: "Top Hat",
+            position: SIMD3<Float>(100, 100, 20.9),
+            rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
+            scale: SIMD3<Float>(0.3, 0.3, 0.3),
+            parentId: 910,
+            attachmentPoint: 2, // Skull
+            hasSkin: false
+        )
+        let matrix = WorldAvatarRigBuilder.rigidAttachmentModelMatrix(
+            attachment: hat,
+            parentAvatar: parent,
+            isFlying: false
+        )
+        let expectedOffset = WorldAvatarRigBuilder.attachmentPointLocalOffset(
+            for: 2,
+            heightMeters: 1.8,
+            isFlying: false
+        )
+        let expectedZ = (parent.position.z - parent.scale.z * 0.5) + expectedOffset.z
+        XCTAssertEqual(matrix.columns.3.x, 100.0, accuracy: 1e-4)
+        XCTAssertEqual(matrix.columns.3.y, 100.0, accuracy: 1e-4)
+        XCTAssertEqual(matrix.columns.3.z, expectedZ, accuracy: 1e-4)
+
+        // Flight posture lifts arm attachment point offsets compared to standing.
+        let handStanding = WorldAvatarRigBuilder.attachmentPointLocalOffset(for: 5, heightMeters: 1.8, isFlying: false)
+        let handFlying = WorldAvatarRigBuilder.attachmentPointLocalOffset(for: 5, heightMeters: 1.8, isFlying: true)
+        XCTAssertGreaterThan(handFlying.z, handStanding.z)
+    }
+
+    func testStepAvatarPosesHonorsDistanceThrottleAndArcJellyDollGuard() {
+        let engine = BaseWorldRenderEngine(backend: .metalReduced)
+        var prefs = GraphicsRenderPreferences.default
+        prefs.maxAvatarComplexity = 1000
+        engine.applyGraphicsSettings(prefs.snapshot(shadowDetail: 0, glowOn: false))
+
+        let selfAvatar = WorldRenderPrim(
+            localId: 1000,
+            name: "Self",
+            position: SIMD3<Float>(128, 128, 22),
+            scale: SIMD3<Float>(0.5, 0.5, 1.8),
+            isAvatar: true,
+            isSelfAvatar: true,
+            velocity: SIMD3<Float>(2.0, 0, 0)
+        )
+        let nearHeavyAvatar = WorldRenderPrim(
+            localId: 1001,
+            name: "Heavy Remote",
+            position: SIMD3<Float>(138, 128, 22),
+            scale: SIMD3<Float>(0.5, 0.5, 1.8),
+            isAvatar: true,
+            velocity: SIMD3<Float>(1.5, 0, 0)
+        )
+        // Far remote avatar beyond PoseRiggedUnifyPolicy.avatarSkinDistance (48m)
+        let farAvatar = WorldRenderPrim(
+            localId: 1002,
+            name: "Far Remote",
+            position: SIMD3<Float>(210, 128, 22),
+            scale: SIMD3<Float>(0.5, 0.5, 1.8),
+            isAvatar: true,
+            velocity: SIMD3<Float>(1.5, 0, 0)
+        )
+        // One un-supplied attachment adds 200 * 10 = 2000 ARC, exceeding maxAvatarComplexity (1000).
+        let heavyAttachment = WorldRenderPrim(
+            localId: 1003,
+            name: "Heavy Attachment",
+            position: SIMD3<Float>(138, 128, 22),
+            scale: SIMD3<Float>(1, 1, 1),
+            parentId: 1001,
+            attachmentPoint: 1
+        )
+        let selfAttachment = WorldRenderPrim(
+            localId: 1004,
+            name: "Self Attachment",
+            position: SIMD3<Float>(128, 128, 22),
+            scale: SIMD3<Float>(1, 1, 1),
+            parentId: 1000,
+            attachmentPoint: 1
+        )
+
+        engine.syncLiveScene(WorldLiveSceneSnapshot(
+            isConnected: true,
+            prims: [selfAvatar, nearHeavyAvatar, farAvatar, heavyAttachment, selfAttachment],
+            selfAvatarPosition: selfAvatar.position,
+            selfAvatarLocalId: 1000
+        ))
+
+        let cameraPos = SIMD3<Float>(124, 128, 23)
+        engine.stepAvatarPoses(dt: 0.016, cameraPosition: cameraPos)
+        let farRevAfterFirst = engine.avatarPoseCoordinator.state(for: 1002).poseRevision
+        let nearRevAfterFirst = engine.avatarPoseCoordinator.state(for: 1001).poseRevision
+
+        // Second step: near avatar advances poseRevision; far avatar (>48m) is throttled.
+        engine.stepAvatarPoses(dt: 0.016, cameraPosition: cameraPos)
+        XCTAssertGreaterThan(engine.avatarPoseCoordinator.state(for: 1001).poseRevision, nearRevAfterFirst)
+        XCTAssertEqual(engine.avatarPoseCoordinator.state(for: 1002).poseRevision, farRevAfterFirst)
+
+        // Heavy remote avatar is JellyDolled; self avatar is never JellyDolled.
+        XCTAssertTrue(engine.avatarPoseCoordinator.state(for: 1001).jellyDolled)
+        XCTAssertFalse(engine.avatarPoseCoordinator.state(for: 1000).jellyDolled)
+        XCTAssertEqual(engine.diagnosticsSnapshot.jellyDolls, 1)
+    }
+
     // MARK: - Ray Picking Face & UV
 
     func testRayPickerComputesExactHitFaceAndUv() {

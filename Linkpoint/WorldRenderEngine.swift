@@ -230,6 +230,8 @@ struct WorldRenderPrim: Equatable, Identifiable {
     var isWaterPrim: Bool
     var attachmentPoint: Int
     var hasSkin: Bool
+    var isFlying: Bool
+    var velocity: SIMD3<Float>
 
     var id: Int64 { localId }
 
@@ -254,7 +256,9 @@ struct WorldRenderPrim: Equatable, Identifiable {
         isSelfAvatar: Bool = false,
         isWaterPrim: Bool = false,
         attachmentPoint: Int = 0,
-        hasSkin: Bool = false
+        hasSkin: Bool = false,
+        isFlying: Bool = false,
+        velocity: SIMD3<Float> = SIMD3<Float>(0, 0, 0)
     ) {
         self.localId = localId
         self.fullId = fullId
@@ -277,6 +281,8 @@ struct WorldRenderPrim: Equatable, Identifiable {
         self.isWaterPrim = isWaterPrim
         self.attachmentPoint = attachmentPoint
         self.hasSkin = hasSkin
+        self.isFlying = isFlying
+        self.velocity = velocity
     }
 
     /// Resolve texture appearance for a specific face index.
@@ -288,6 +294,49 @@ struct WorldRenderPrim: Equatable, Identifiable {
             faceIndex: faceIndex,
             textureId: defaultTextureId,
             color: color
+        )
+    }
+
+    /// Resolve BoM baked texture appearance for a classic avatar channel TE slot
+    /// (head 8, upper 9, lower 10, eyes 11, skirt 19, hair 20), falling back to
+    /// legacy unbaked wearable slots (`AvatarTextureSlots.fallbackSlots`) before
+    /// `defaultTextureId` or `AvatarTextureSlotRegistryPolicy.unresolvedFaceTexture`.
+    func bakedAppearance(forChannelSlot slot: Int) -> WorldPrimFaceAppearance {
+        if let explicit = faceAppearances[slot] {
+            return explicit
+        }
+        if let fallbacks = AvatarTextureSlots.fallbackSlots[slot] {
+            for fallbackSlot in fallbacks {
+                if let fallback = faceAppearances[fallbackSlot], fallback.textureId != nil {
+                    return WorldPrimFaceAppearance(
+                        faceIndex: slot,
+                        textureId: fallback.textureId,
+                        color: fallback.color,
+                        repeatU: fallback.repeatU,
+                        repeatV: fallback.repeatV,
+                        offsetU: fallback.offsetU,
+                        offsetV: fallback.offsetV,
+                        rotation: fallback.rotation,
+                        fullbright: fallback.fullbright
+                    )
+                }
+            }
+        }
+        if let channel = BakedTextureChannel.allCases.first(where: { $0.teSlot == slot }),
+           let unresolved = AvatarTextureSlotRegistryPolicy.unresolvedFaceTexture(
+               channel: channel,
+               hasSkirt: false
+           ) {
+            return WorldPrimFaceAppearance(
+                faceIndex: slot,
+                textureId: unresolved,
+                color: SIMD4<Float>(1, 1, 1, 1)
+            )
+        }
+        return WorldPrimFaceAppearance(
+            faceIndex: slot,
+            textureId: defaultTextureId,
+            color: defaultTextureId != nil ? SIMD4<Float>(1, 1, 1, 1) : color
         )
     }
 }
@@ -1054,13 +1103,63 @@ enum WorldPrimGeometryBuilder {
 /// Pure-Swift articulated & skinned avatar/animesh geometry builder driven by
 /// `MeshSkinner` and `PoseRiggedUnifyPolicy`.
 enum WorldAvatarRigBuilder {
+    /// Classic avatar body channels rendered as per-slot submeshes
+    /// (`BakedTextureChannel` TE slots: head 8, upper 9, lower 10, eyes 11, skirt 19, hair 20).
+    static let classicBodyChannels: [BakedTextureChannel] = [
+        .head,
+        .upper,
+        .lower,
+        .eyes,
+        .skirt,
+        .hair,
+    ]
+
     /// Articulated humanoid limb segment in local avatar space (feet at z = 0, head top at z ≈ 1.8).
     private struct BodyPartSpec {
         let name: String
+        let channel: BakedTextureChannel
         let offset: SIMD3<Float>
         let scale: SIMD3<Float>
-        let color: SIMD4<Float>
         let params: PrimParams
+    }
+
+    /// Default untextured fallback tint for a baked avatar channel slot when no
+    /// texture has streamed in yet, derived from `BakedTextureChannel.baseRGBA`.
+    static func fallbackColor(
+        forBakedSlot slot: Int,
+        accentColor: SIMD4<Float> = SIMD4<Float>(0.24, 0.54, 0.84, 1.0)
+    ) -> SIMD4<Float> {
+        guard let channel = BakedTextureChannel.allCases.first(where: { $0.teSlot == slot }) else {
+            return accentColor
+        }
+        let rgba = channel.baseRGBA
+        guard rgba.count == 4, rgba[3] > 0 else {
+            return accentColor
+        }
+        return SIMD4<Float>(
+            Float(rgba[0]) / 255.0,
+            Float(rgba[1]) / 255.0,
+            Float(rgba[2]) / 255.0,
+            Float(rgba[3]) / 255.0
+        )
+    }
+
+    /// Evaluate whether a classic avatar body channel submesh should be hidden
+    /// via `GpuSkinningPolicy.shouldHideTransparentFace` (e.g., BoM alpha wearables
+    /// setting `IMG_INVISIBLE` or near-zero alpha under a mesh body, or unworn skirt).
+    static func shouldHideAvatarChannel(
+        slot: Int,
+        appearance: WorldPrimFaceAppearance
+    ) -> Bool {
+        let isInvisible = appearance.textureId == AvatarTextureSlots.imgInvisible
+        return GpuSkinningPolicy.shouldHideTransparentFace(
+            hud: false,
+            isInvisibleTexture: isInvisible,
+            alpha: appearance.color.w,
+            isBom: true,
+            pbrAlphaMode: nil,
+            textureFullyTransparent: false
+        )
     }
 
     /// CPU-skin a `MeshFace` using `MeshSkinner` palette matrices (with the PR #21
@@ -1143,26 +1242,155 @@ enum WorldAvatarRigBuilder {
         return WorldBuiltSubmesh(faceIndex: face.faceIndex, vertices: vertices, indices: indices)
     }
 
-    /// Build an articulated multi-part humanoid rig (pelvis, torso, chest, head,
-    /// arms, legs) composed via `MeshSkinner.mul4` and `MeshSkinner.translation`
-    /// and governed by `PoseRiggedUnifyPolicy.fallbackPoseScaleZ`.
-    static func buildArticulatedAvatarRig(
+    /// Standard SL skeleton rest offsets relative to avatar feet (z = 0, height = 1.8m).
+    private static let knownJointRestOffsets: [String: SIMD3<Float>] = [
+        "mPelvis": SIMD3<Float>(0, 0, 0.94),
+        "mTorso": SIMD3<Float>(0, 0, 1.08),
+        "mChest": SIMD3<Float>(0, 0, 1.24),
+        "mNeck": SIMD3<Float>(0, 0, 1.48),
+        "mHead": SIMD3<Float>(0, 0, 1.58),
+        "mCollarLeft": SIMD3<Float>(0, 0.10, 1.40),
+        "mCollarRight": SIMD3<Float>(0, -0.10, 1.40),
+        "mShoulderLeft": SIMD3<Float>(0, 0.22, 1.38),
+        "mShoulderRight": SIMD3<Float>(0, -0.22, 1.38),
+        "mElbowLeft": SIMD3<Float>(0, 0.27, 1.14),
+        "mElbowRight": SIMD3<Float>(0, -0.27, 1.14),
+        "mWristLeft": SIMD3<Float>(0, 0.29, 0.90),
+        "mWristRight": SIMD3<Float>(0, -0.29, 0.90),
+        "mHipLeft": SIMD3<Float>(0, 0.10, 0.88),
+        "mHipRight": SIMD3<Float>(0, -0.10, 0.88),
+        "mKneeLeft": SIMD3<Float>(0, 0.10, 0.48),
+        "mKneeRight": SIMD3<Float>(0, -0.10, 0.48),
+        "mAnkleLeft": SIMD3<Float>(0, 0.10, 0.10),
+        "mAnkleRight": SIMD3<Float>(0, -0.10, 0.10),
+        "mFootLeft": SIMD3<Float>(0.04, 0.10, 0.04),
+        "mFootRight": SIMD3<Float>(0.04, -0.10, 0.04),
+    ]
+
+    /// Compute per-avatar pelvis and known-joint world matrices for `skinFace`.
+    /// Unknown or custom Bento joints are intentionally omitted from `joints` so
+    /// `skinFace` invokes `MeshSkinner.unknownJointPaletteMatrix` and preserves
+    /// their authored bind pose instead of collapsing onto the pelvis.
+    static func computeJointMatrices(
+        heightMeters: Float,
+        isAnimesh: Bool,
+        poseState: AvatarPoseState,
+        skin: MeshSkin,
+        isFlying: Bool
+    ) -> (pelvis: [Float], joints: [Int: [Float]]) {
+        let resolvedHeight = PoseRiggedUnifyPolicy.fallbackPoseScaleZ(
+            isAnimesh: isAnimesh,
+            scaleZ: max(heightMeters, 0.5)
+        )
+        let s = resolvedHeight / 1.8
+        let strideAmp: Float = isFlying ? 0.06 * s : min(poseState.speedMps * 0.04, 0.14) * s
+        let bobZ: Float = isFlying
+            ? sin(poseState.phaseSeconds * 2.0) * 0.04 * s
+            : abs(sin(poseState.phaseSeconds * 4.0)) * min(poseState.speedMps * 0.015, 0.04) * s
+        let pelvisOffsetZ = (skin.pelvisOffset ?? 0) * s
+        let pelvisOverride = poseState.jointPosOverrides["mPelvis"] ?? SIMD3<Float>(0, 0, 0)
+        let pelvisMatrix = MeshSkinner.translation(
+            pelvisOverride.x,
+            pelvisOverride.y,
+            pelvisOffsetZ + bobZ + pelvisOverride.z
+        )
+
+        var joints: [Int: [Float]] = [:]
+        let swing = sin(poseState.phaseSeconds * 4.0) * strideAmp
+        let flightLift: Float = isFlying ? 0.08 * s : 0
+
+        for (index, name) in skin.jointNames.enumerated() {
+            guard knownJointRestOffsets[name] != nil else {
+                // Unknown / custom Bento joint: leave out of `joints` so `skinFace`
+                // uses `MeshSkinner.unknownJointPaletteMatrix`.
+                continue
+            }
+            let overridePos = poseState.jointPosOverrides[name] ?? SIMD3<Float>(0, 0, 0)
+            var animDelta = SIMD3<Float>(0, 0, 0)
+            switch name {
+            case "mShoulderLeft", "mElbowLeft", "mWristLeft":
+                animDelta = SIMD3<Float>(swing, 0, flightLift)
+            case "mShoulderRight", "mElbowRight", "mWristRight":
+                animDelta = SIMD3<Float>(-swing, 0, flightLift)
+            case "mHipLeft", "mKneeLeft", "mAnkleLeft", "mFootLeft":
+                animDelta = SIMD3<Float>(-swing * 1.1, 0, isFlying ? 0.10 * s : 0)
+            case "mHipRight", "mKneeRight", "mAnkleRight", "mFootRight":
+                animDelta = SIMD3<Float>(swing * 1.1, 0, isFlying ? 0.10 * s : 0)
+            default:
+                break
+            }
+            let localDelta = MeshSkinner.translation(
+                animDelta.x + overridePos.x,
+                animDelta.y + overridePos.y,
+                animDelta.z + overridePos.z
+            )
+            joints[index] = MeshSkinner.mul4(pelvisMatrix, localDelta)
+        }
+        return (pelvisMatrix, joints)
+    }
+
+    /// CPU-skin every visible face of a rigged `PrimMesh` through `skinFace`,
+    /// discarding alpha-hidden faces via `GpuSkinningPolicy.shouldHideTransparentFace`.
+    static func skinPrimFaces(
+        prim: WorldRenderPrim,
+        mesh: PrimMesh,
+        skin: MeshSkin,
+        poseState: AvatarPoseState,
+        ownerHeightMeters: Float? = nil,
+        isFlying: Bool = false
+    ) -> [WorldBuiltSubmesh] {
+        let height = ownerHeightMeters ?? max(prim.scale.z, 0.5)
+        let (pelvisMatrix, jointMatrices) = computeJointMatrices(
+            heightMeters: height,
+            isAnimesh: prim.isAnimesh,
+            poseState: poseState,
+            skin: skin,
+            isFlying: isFlying
+        )
+        var out: [WorldBuiltSubmesh] = []
+        out.reserveCapacity(mesh.faces.count)
+        for face in mesh.faces {
+            let appearance = prim.appearance(forFace: face.faceIndex)
+            let isInvisible = appearance.textureId == AvatarTextureSlots.imgInvisible
+            let isBom = appearance.textureId.map { AvatarTextureSlots.bomUUIDToSlot[$0] != nil } ?? false
+            if GpuSkinningPolicy.shouldHideTransparentFace(
+                hud: false,
+                isInvisibleTexture: isInvisible,
+                alpha: appearance.color.w,
+                isBom: isBom,
+                pbrAlphaMode: nil,
+                textureFullyTransparent: false
+            ) {
+                continue
+            }
+            if let skinned = skinFace(
+                face,
+                skin: skin,
+                pelvisMatrix: pelvisMatrix,
+                jointMatrices: jointMatrices
+            ) {
+                out.append(skinned)
+            }
+        }
+        return out
+    }
+
+    /// Split the classic articulated avatar body into per-channel submeshes with UV
+    /// coordinates mapped to `BakedTextureChannel` TE slots (head 8, upper 9,
+    /// lower 10, eyes 11, skirt 19, hair 20) and white vertex colors so bound BoM
+    /// baked textures render without hardcoded vertex color tinting.
+    static func buildArticulatedAvatarSubmeshes(
         heightMeters: Float = 1.8,
         isAnimesh: Bool = false,
         isFlying: Bool = false,
-        accentColor: SIMD4<Float> = SIMD4<Float>(0.24, 0.54, 0.84, 1.0)
-    ) -> (vertices: [WorldLitVertex], indices: [UInt32]) {
+        includeSkirt: Bool = true
+    ) -> [WorldBuiltSubmesh] {
         let resolvedHeight = PoseRiggedUnifyPolicy.fallbackPoseScaleZ(
             isAnimesh: isAnimesh,
             scaleZ: max(heightMeters, 0.5)
         )
         let s = resolvedHeight / 1.8
         let pelvisMatrix = MeshSkinner.translation(0, 0, 0.94 * s)
-
-        let skinTone = SIMD4<Float>(0.88, 0.74, 0.64, 1.0)
-        let pantsColor = SIMD4<Float>(0.20, 0.24, 0.34, 1.0)
-        let bootColor = SIMD4<Float>(0.16, 0.16, 0.18, 1.0)
-        let shirtColor = accentColor
 
         var cylinderParams = PrimParams()
         cylinderParams.pathCurve = 0x10
@@ -1172,36 +1400,59 @@ enum WorldAvatarRigBuilder {
         sphereParams.pathCurve = 0x20
         sphereParams.profileCurve = 5 // half-circle (sphere)
 
+        var skirtParams = PrimParams()
+        skirtParams.pathCurve = 0x10
+        skirtParams.profileCurve = 0
+        skirtParams.taperX = 0.25
+        skirtParams.taperY = 0.25
+
         let armZOffset: Float = isFlying ? 0.28 * s : 0.22 * s
         let legZOffset: Float = isFlying ? -0.34 * s : -0.44 * s
 
-        let parts: [BodyPartSpec] = [
-            // Pelvis
-            BodyPartSpec(name: "mPelvis", offset: SIMD3<Float>(0, 0, 0), scale: SIMD3<Float>(0.26 * s, 0.34 * s, 0.20 * s), color: pantsColor, params: cylinderParams),
-            // Torso / Chest
-            BodyPartSpec(name: "mChest", offset: SIMD3<Float>(0, 0, 0.28 * s), scale: SIMD3<Float>(0.28 * s, 0.42 * s, 0.42 * s), color: shirtColor, params: cylinderParams),
-            // Neck + Head
-            BodyPartSpec(name: "mHead", offset: SIMD3<Float>(0, 0, 0.64 * s), scale: SIMD3<Float>(0.24 * s, 0.22 * s, 0.26 * s), color: skinTone, params: sphereParams),
-            // Left & Right Arms
-            BodyPartSpec(name: "mShoulderLeft", offset: SIMD3<Float>(0, 0.27 * s, armZOffset), scale: SIMD3<Float>(0.11 * s, 0.11 * s, 0.56 * s), color: shirtColor, params: cylinderParams),
-            BodyPartSpec(name: "mShoulderRight", offset: SIMD3<Float>(0, -0.27 * s, armZOffset), scale: SIMD3<Float>(0.11 * s, 0.11 * s, 0.56 * s), color: shirtColor, params: cylinderParams),
-            // Left & Right Legs
-            BodyPartSpec(name: "mHipLeft", offset: SIMD3<Float>(0, 0.10 * s, legZOffset), scale: SIMD3<Float>(0.14 * s, 0.14 * s, 0.72 * s), color: pantsColor, params: cylinderParams),
-            BodyPartSpec(name: "mHipRight", offset: SIMD3<Float>(0, -0.10 * s, legZOffset), scale: SIMD3<Float>(0.14 * s, 0.14 * s, 0.72 * s), color: pantsColor, params: cylinderParams),
-            // Left & Right Boots
-            BodyPartSpec(name: "mFootLeft", offset: SIMD3<Float>(0.04 * s, 0.10 * s, -0.84 * s), scale: SIMD3<Float>(0.24 * s, 0.13 * s, 0.14 * s), color: bootColor, params: PrimParams()),
-            BodyPartSpec(name: "mFootRight", offset: SIMD3<Float>(0.04 * s, -0.10 * s, -0.84 * s), scale: SIMD3<Float>(0.24 * s, 0.13 * s, 0.14 * s), color: bootColor, params: PrimParams()),
+        var parts: [BodyPartSpec] = [
+            // Head (BakedTextureChannel.head -> slot 8)
+            BodyPartSpec(name: "mNeck", channel: .head, offset: SIMD3<Float>(0, 0, 0.51 * s), scale: SIMD3<Float>(0.11 * s, 0.11 * s, 0.10 * s), params: cylinderParams),
+            BodyPartSpec(name: "mHead", channel: .head, offset: SIMD3<Float>(0, 0, 0.64 * s), scale: SIMD3<Float>(0.24 * s, 0.22 * s, 0.26 * s), params: sphereParams),
+            // Upper body (BakedTextureChannel.upper -> slot 9)
+            BodyPartSpec(name: "mChest", channel: .upper, offset: SIMD3<Float>(0, 0, 0.28 * s), scale: SIMD3<Float>(0.28 * s, 0.42 * s, 0.42 * s), params: cylinderParams),
+            BodyPartSpec(name: "mShoulderLeft", channel: .upper, offset: SIMD3<Float>(0, 0.27 * s, armZOffset), scale: SIMD3<Float>(0.11 * s, 0.11 * s, 0.56 * s), params: cylinderParams),
+            BodyPartSpec(name: "mShoulderRight", channel: .upper, offset: SIMD3<Float>(0, -0.27 * s, armZOffset), scale: SIMD3<Float>(0.11 * s, 0.11 * s, 0.56 * s), params: cylinderParams),
+            // Lower body (BakedTextureChannel.lower -> slot 10)
+            BodyPartSpec(name: "mPelvis", channel: .lower, offset: SIMD3<Float>(0, 0, 0), scale: SIMD3<Float>(0.26 * s, 0.34 * s, 0.20 * s), params: cylinderParams),
+            BodyPartSpec(name: "mHipLeft", channel: .lower, offset: SIMD3<Float>(0, 0.10 * s, legZOffset), scale: SIMD3<Float>(0.14 * s, 0.14 * s, 0.72 * s), params: cylinderParams),
+            BodyPartSpec(name: "mHipRight", channel: .lower, offset: SIMD3<Float>(0, -0.10 * s, legZOffset), scale: SIMD3<Float>(0.14 * s, 0.14 * s, 0.72 * s), params: cylinderParams),
+            BodyPartSpec(name: "mFootLeft", channel: .lower, offset: SIMD3<Float>(0.04 * s, 0.10 * s, -0.84 * s), scale: SIMD3<Float>(0.24 * s, 0.13 * s, 0.14 * s), params: PrimParams()),
+            BodyPartSpec(name: "mFootRight", channel: .lower, offset: SIMD3<Float>(0.04 * s, -0.10 * s, -0.84 * s), scale: SIMD3<Float>(0.24 * s, 0.13 * s, 0.14 * s), params: PrimParams()),
+            // Eyes (BakedTextureChannel.eyes -> slot 11)
+            BodyPartSpec(name: "mEyeLeft", channel: .eyes, offset: SIMD3<Float>(0.10 * s, 0.045 * s, 0.66 * s), scale: SIMD3<Float>(0.04 * s, 0.04 * s, 0.04 * s), params: sphereParams),
+            BodyPartSpec(name: "mEyeRight", channel: .eyes, offset: SIMD3<Float>(0.10 * s, -0.045 * s, 0.66 * s), scale: SIMD3<Float>(0.04 * s, 0.04 * s, 0.04 * s), params: sphereParams),
+            // Hair (BakedTextureChannel.hair -> slot 20)
+            BodyPartSpec(name: "mHair", channel: .hair, offset: SIMD3<Float>(-0.01 * s, 0, 0.67 * s), scale: SIMD3<Float>(0.26 * s, 0.24 * s, 0.27 * s), params: sphereParams),
         ]
 
-        var allVertices: [WorldLitVertex] = []
-        var allIndices: [UInt32] = []
+        if includeSkirt {
+            parts.append(BodyPartSpec(
+                name: "mSkirt",
+                channel: .skirt,
+                offset: SIMD3<Float>(0, 0, -0.18 * s),
+                scale: SIMD3<Float>(0.34 * s, 0.40 * s, 0.42 * s),
+                params: skirtParams
+            ))
+        }
+
+        let white = SIMD4<Float>(1, 1, 1, 1)
+        var verticesBySlot: [Int: [WorldLitVertex]] = [:]
+        var indicesBySlot: [Int: [UInt32]] = [:]
 
         for part in parts {
+            let slot = part.channel.teSlot
+            var channelVerts = verticesBySlot[slot] ?? []
+            var channelIndices = indicesBySlot[slot] ?? []
             let jointLocal = MeshSkinner.translation(part.offset.x, part.offset.y, part.offset.z)
             let jointWorld = MeshSkinner.mul4(pelvisMatrix, jointLocal)
             let partMesh = PrimVolume.build(params: part.params)
             for face in partMesh.faces {
-                let baseVertex = UInt32(allVertices.count)
+                let baseVertex = UInt32(channelVerts.count)
                 let vCount = face.vertexCount
                 for i in 0 ..< vCount {
                     let lx = face.positions[i * 3] * part.scale.x
@@ -1213,31 +1464,175 @@ enum WorldAvatarRigBuilder {
                     let nz = (i * 3 + 2 < face.normals.count) ? face.normals[i * 3 + 2] : 1
                     let u = (i * 2 + 1 < face.uvs.count) ? face.uvs[i * 2] : 0
                     let v = (i * 2 + 1 < face.uvs.count) ? face.uvs[i * 2 + 1] : 0
-                    allVertices.append(WorldLitVertex(
+                    channelVerts.append(WorldLitVertex(
                         position: pos,
                         normal: SIMD3<Float>(nx, ny, nz),
-                        color: part.color,
+                        color: white,
                         uv: SIMD2<Float>(u, v)
                     ))
                 }
                 if face.indices.isEmpty {
                     for i in 0 ..< vCount {
-                        allIndices.append(baseVertex + UInt32(i))
+                        channelIndices.append(baseVertex + UInt32(i))
                     }
                 } else {
                     for idx in face.indices where idx >= 0 && idx < vCount {
-                        allIndices.append(baseVertex + UInt32(idx))
+                        channelIndices.append(baseVertex + UInt32(idx))
                     }
                 }
+            }
+            verticesBySlot[slot] = channelVerts
+            indicesBySlot[slot] = channelIndices
+        }
+
+        var submeshes: [WorldBuiltSubmesh] = []
+        submeshes.reserveCapacity(classicBodyChannels.count)
+        for channel in classicBodyChannels {
+            let slot = channel.teSlot
+            guard let verts = verticesBySlot[slot],
+                  let inds = indicesBySlot[slot],
+                  !verts.isEmpty,
+                  inds.count >= 3 else {
+                continue
+            }
+            submeshes.append(WorldBuiltSubmesh(
+                faceIndex: slot,
+                vertices: verts,
+                indices: inds
+            ))
+        }
+        return submeshes
+    }
+
+    /// Build a combined articulated humanoid rig composed from
+    /// `buildArticulatedAvatarSubmeshes` for backward-compatible callers.
+    static func buildArticulatedAvatarRig(
+        heightMeters: Float = 1.8,
+        isAnimesh: Bool = false,
+        isFlying: Bool = false,
+        accentColor: SIMD4<Float> = SIMD4<Float>(0.24, 0.54, 0.84, 1.0)
+    ) -> (vertices: [WorldLitVertex], indices: [UInt32]) {
+        let submeshes = buildArticulatedAvatarSubmeshes(
+            heightMeters: heightMeters,
+            isAnimesh: isAnimesh,
+            isFlying: isFlying,
+            includeSkirt: false
+        )
+        var allVertices: [WorldLitVertex] = []
+        var allIndices: [UInt32] = []
+        for sub in submeshes {
+            let baseVertex = UInt32(allVertices.count)
+            let channelColor = fallbackColor(forBakedSlot: sub.faceIndex, accentColor: accentColor)
+            for v in sub.vertices {
+                allVertices.append(WorldLitVertex(
+                    position: v.position,
+                    normal: v.normal,
+                    color: channelColor,
+                    uv: v.uv
+                ))
+            }
+            for idx in sub.indices {
+                allIndices.append(baseVertex + idx)
             }
         }
         return (allVertices, allIndices)
     }
 
-    /// Evaluate whether an avatar or animesh object should be rendered via the
-    /// unified rigged/articulated pipeline using `PoseRiggedUnifyPolicy`.
+    /// Canonical attachment point label for `PoseRiggedUnifyPolicy.riggedBuild`.
+    static func attachmentPointName(for pointId: Int) -> String? {
+        guard pointId > 0 else { return nil }
+        return OutfitActionPolicy.attachmentPoints.first { $0.id == pointId }?.label
+    }
+
+    /// Local-space bone offset (feet at z = 0) for a non-HUD SL attachment point ID
+    /// (`1...30`, `39...55`), scaled by avatar height and flight posture.
+    static func attachmentPointLocalOffset(
+        for pointId: Int,
+        heightMeters: Float = 1.8,
+        isFlying: Bool = false
+    ) -> SIMD3<Float> {
+        let s = max(heightMeters, 0.5) / 1.8
+        let armZ: Float = isFlying ? 1.22 * s : 1.16 * s
+        let legZ: Float = isFlying ? 0.60 * s : 0.50 * s
+        switch pointId {
+        case 1: return SIMD3<Float>(0.10 * s, 0, 1.24 * s) // Chest
+        case 2: return SIMD3<Float>(0, 0, 1.66 * s) // Skull
+        case 3: return SIMD3<Float>(0, 0.24 * s, 1.38 * s) // Left Shoulder
+        case 4: return SIMD3<Float>(0, -0.24 * s, 1.38 * s) // Right Shoulder
+        case 5: return SIMD3<Float>(0.04 * s, 0.30 * s, armZ - 0.26 * s) // Left Hand
+        case 6: return SIMD3<Float>(0.04 * s, -0.30 * s, armZ - 0.26 * s) // Right Hand
+        case 7: return SIMD3<Float>(0.04 * s, 0.10 * s, 0.10 * s) // Left Foot
+        case 8: return SIMD3<Float>(0.04 * s, -0.10 * s, 0.10 * s) // Right Foot
+        case 9: return SIMD3<Float>(-0.10 * s, 0, 1.22 * s) // Spine
+        case 10, 40: return SIMD3<Float>(0, 0, 0.94 * s) // Pelvis / Avatar Center
+        case 11, 47, 52: return SIMD3<Float>(0.11 * s, 0, 1.54 * s) // Mouth / Jaw / Tongue
+        case 12: return SIMD3<Float>(0.10 * s, 0, 1.50 * s) // Chin
+        case 13, 48: return SIMD3<Float>(0, 0.11 * s, 1.58 * s) // Left Ear
+        case 14, 49: return SIMD3<Float>(0, -0.11 * s, 1.58 * s) // Right Ear
+        case 15, 50: return SIMD3<Float>(0.10 * s, 0.045 * s, 1.60 * s) // Left Eye
+        case 16, 51: return SIMD3<Float>(0.10 * s, -0.045 * s, 1.60 * s) // Right Eye
+        case 17: return SIMD3<Float>(0.12 * s, 0, 1.58 * s) // Nose
+        case 18: return SIMD3<Float>(0, -0.27 * s, armZ) // R Upper Arm
+        case 19: return SIMD3<Float>(0, -0.29 * s, armZ - 0.14 * s) // R Forearm
+        case 20: return SIMD3<Float>(0, 0.27 * s, armZ) // L Upper Arm
+        case 21: return SIMD3<Float>(0, 0.29 * s, armZ - 0.14 * s) // L Forearm
+        case 22: return SIMD3<Float>(0, -0.16 * s, 0.90 * s) // Right Hip
+        case 23: return SIMD3<Float>(0, -0.10 * s, legZ + 0.18 * s) // R Upper Leg
+        case 24: return SIMD3<Float>(0, -0.10 * s, legZ - 0.14 * s) // R Lower Leg
+        case 25: return SIMD3<Float>(0, 0.16 * s, 0.90 * s) // Left Hip
+        case 26: return SIMD3<Float>(0, 0.10 * s, legZ + 0.18 * s) // L Upper Leg
+        case 27: return SIMD3<Float>(0, 0.10 * s, legZ - 0.14 * s) // L Lower Leg
+        case 28: return SIMD3<Float>(0.10 * s, 0, 1.06 * s) // Stomach
+        case 29: return SIMD3<Float>(0.11 * s, 0.08 * s, 1.24 * s) // Left Pec
+        case 30: return SIMD3<Float>(0.11 * s, -0.08 * s, 1.24 * s) // Right Pec
+        case 39: return SIMD3<Float>(0, 0, 1.46 * s) // Neck
+        case 41: return SIMD3<Float>(0.05 * s, 0.31 * s, armZ - 0.28 * s) // Left Ring Finger
+        case 42: return SIMD3<Float>(0.05 * s, -0.31 * s, armZ - 0.28 * s) // Right Ring Finger
+        case 43: return SIMD3<Float>(-0.14 * s, 0, 0.90 * s) // Tail Base
+        case 44: return SIMD3<Float>(-0.36 * s, 0, 0.78 * s) // Tail Tip
+        case 45: return SIMD3<Float>(-0.14 * s, 0.16 * s, 1.28 * s) // Left Wing
+        case 46: return SIMD3<Float>(-0.14 * s, -0.16 * s, 1.28 * s) // Right Wing
+        case 53: return SIMD3<Float>(0.06 * s, 0, 0.86 * s) // Groin
+        case 54: return SIMD3<Float>(-0.10 * s, 0.10 * s, 0.10 * s) // Left Hind Foot
+        case 55: return SIMD3<Float>(-0.10 * s, -0.10 * s, 0.10 * s) // Right Hind Foot
+        default: return SIMD3<Float>(0, 0, 0.94 * s)
+        }
+    }
+
+    /// Compute world-space model matrix for a non-HUD rigid attachment (`attachmentPoint > 0`,
+    /// not skinned) anchored to its parent avatar's attachment-point bone transform.
+    static func rigidAttachmentModelMatrix(
+        attachment: WorldRenderPrim,
+        parentAvatar: WorldRenderPrim,
+        isFlying: Bool
+    ) -> simd_float4x4 {
+        let rigBasePos = SIMD3<Float>(
+            parentAvatar.position.x,
+            parentAvatar.position.y,
+            parentAvatar.position.z - (parentAvatar.scale.z * 0.5)
+        )
+        let boneLocalOffset = attachmentPointLocalOffset(
+            for: attachment.attachmentPoint,
+            heightMeters: max(parentAvatar.scale.z, 0.5),
+            isFlying: isFlying
+        )
+        let worldBonePos = rigBasePos + parentAvatar.rotation.act(boneLocalOffset)
+        let deltaFromParent = attachment.position - parentAvatar.position
+        let localAttachmentOffset: SIMD3<Float> = simd_length(deltaFromParent) <= 4.0
+            ? deltaFromParent
+            : SIMD3<Float>(0, 0, 0)
+        return WorldCameraMath.modelMatrix(
+            position: worldBonePos + localAttachmentOffset,
+            rotation: attachment.rotation,
+            scale: attachment.scale
+        )
+    }
+
+    /// Evaluate whether an avatar, rigged attachment, or animesh object should be
+    /// rendered via the unified rigged/articulated pipeline using `PoseRiggedUnifyPolicy`.
     static func riggedDecision(
         for prim: WorldRenderPrim,
+        ownerAvatar: WorldRenderPrim? = nil,
         selfLocalId: Int64?,
         cameraPosition: SIMD3<Float>,
         useGpu: Bool = false,
@@ -1256,6 +1651,26 @@ enum WorldAvatarRigBuilder {
                 selfLocalId: selfLocalId,
                 isSelfAttachment: false,
                 attachmentPointName: nil,
+                useGpu: useGpu,
+                jointCount: jointCount,
+                progressiveStreaming: true,
+                distance: dist
+            )
+        }
+        if !prim.isAvatar && prim.attachmentPoint > 0 && !isHudAttachmentPoint(prim.attachmentPoint) && prim.hasSkin {
+            let ownerId = ownerAvatar?.localId ?? (prim.parentId > 0 ? prim.parentId : prim.localId)
+            let ownerScaleZ = ownerAvatar?.scale.z ?? max(prim.scale.z, 1.8)
+            let ownerPos = ownerAvatar?.position ?? prim.position
+            let dist = simd_length(ownerPos - cameraPosition)
+            let isSelfAttach = (ownerAvatar?.isSelfAvatar == true) || (selfLocalId != nil && ownerId == selfLocalId)
+            return PoseRiggedUnifyPolicy.riggedBuild(
+                objectLocalId: prim.localId,
+                objectScaleZ: prim.scale.z,
+                ownerAvatarLocalId: ownerId,
+                ownerScaleZ: ownerScaleZ,
+                selfLocalId: selfLocalId,
+                isSelfAttachment: isSelfAttach,
+                attachmentPointName: attachmentPointName(for: prim.attachmentPoint),
                 useGpu: useGpu,
                 jointCount: jointCount,
                 progressiveStreaming: true,
@@ -1635,6 +2050,8 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     var textureFetchSource: TextureFetchSource?
     /// Optional cached mesh/sculpt geometry supply shared with `WaterPrimRenderer`.
     var meshSupply: WaterPrimMeshSupply?
+    /// Backend-agnostic per-avatar pose coordinator shared by Metal and Filament renderers.
+    let avatarPoseCoordinator = AvatarPoseCoordinator()
 
     /// Measured FPS supplied by the concrete renderer subclass.
     var measuredFps: Int = 0
@@ -1698,15 +2115,66 @@ class BaseWorldRenderEngine: WorldRenderEngine {
                 localId: prim.localId,
                 fullId: prim.fullId ?? UUID(),
                 isAvatar: prim.isAvatar,
-                parentId: nil,
-                attachmentPoint: nil,
-                isHud: false,
+                parentId: prim.parentId > 0 ? prim.parentId : nil,
+                attachmentPoint: prim.attachmentPoint > 0 ? prim.attachmentPoint : nil,
+                isHud: !prim.isAvatar && isHudAttachmentPoint(prim.attachmentPoint),
                 position: prim.position,
                 rotation: prim.rotation,
                 scale: prim.scale,
                 sculptKind: cullSculptKind
             ))
         }
+    }
+
+    /// Step per-avatar and animesh poses in `avatarPoseCoordinator`, evaluating
+    /// ARC JellyDoll thresholds against `avatarPoseCoordinator.maxAvatarComplexity`.
+    func stepAvatarPoses(dt: Float, cameraPosition: SIMD3<Float>) {
+        var activePoseOwners: Set<Int64> = []
+        var attachmentTrianglesByOwner: [Int64: Int] = [:]
+
+        for prim in scenePrims where !prim.isAvatar && prim.attachmentPoint > 0 && !isHudAttachmentPoint(prim.attachmentPoint) {
+            let ownerId = prim.parentId > 0 ? prim.parentId : prim.localId
+            var faceTris = 200
+            if let assetId = prim.sculptAssetId, let mesh = meshSupply?.peek(assetId: assetId) {
+                faceTris = mesh.faces.reduce(0) { acc, face in
+                    let count = face.indices.isEmpty ? face.vertexCount : face.indices.count
+                    return acc + max(count / 3, 1)
+                }
+            }
+            attachmentTrianglesByOwner[ownerId, default: 0] += faceTris
+        }
+
+        for prim in scenePrims {
+            let isTrackedAnimesh = prim.isAnimesh && PoseRiggedUnifyPolicy.tracksAnimesh(sculpt: prim.sculptKind)
+            guard prim.isAvatar || isTrackedAnimesh else { continue }
+            activePoseOwners.insert(prim.localId)
+            let isSelf = prim.isSelfAvatar || (selfAvatarLocalId != nil && prim.localId == selfAvatarLocalId)
+            let avatarIsFlying = isSelf ? (isFlying || prim.isFlying) : prim.isFlying
+            let estimatedArc = (attachmentTrianglesByOwner[prim.localId] ?? 0) * 10
+            let isJellyDolled = prim.isAvatar
+                && !isSelf
+                && estimatedArc > avatarPoseCoordinator.maxAvatarComplexity
+            let dVec = prim.position - cameraPosition
+            let withinDist = isSelf || PoseRiggedUnifyPolicy.withinReskinDistance(
+                dx: dVec.x,
+                dy: dVec.y,
+                dz: dVec.z,
+                isGpuSkinned: false,
+                maxSkinDistance: PoseRiggedUnifyPolicy.avatarSkinDistance,
+                maxGpuSkinDistance: PoseRiggedUnifyPolicy.avatarSkinDistance
+            )
+            if withinDist || !avatarPoseCoordinator.hasState(for: prim.localId) {
+                avatarPoseCoordinator.updateAvatarPose(
+                    localId: prim.localId,
+                    position: prim.position,
+                    velocity: prim.velocity,
+                    dt: dt,
+                    isFlying: avatarIsFlying,
+                    jellyDolled: isJellyDolled
+                )
+            }
+        }
+        avatarPoseCoordinator.pruneAvatars(keeping: activePoseOwners)
     }
 
     /// Query visible prims and avatars via `SceneStore` + `FrustumCuller.fromCamera`.
@@ -1738,7 +2206,9 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             selfLocalId: resolvedSelfId,
             isMouselook: cameraState.mode == .mouselook,
             waterHiddenLocalIds: waterHiddenLocalIds,
-            isJellyDolled: { _ in false }
+            isJellyDolled: { [avatarPoseCoordinator] id in
+                avatarPoseCoordinator.hasState(for: id) && avatarPoseCoordinator.state(for: id).jellyDolled
+            }
         )
     }
 
@@ -1815,13 +2285,16 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             )
         }
         let avatarCount = measuredAvatarCount ?? scenePrims.filter(\.isAvatar).count
+        let jellyDollCount = avatarPoseCoordinator.trackedAvatarIds.reduce(0) { acc, id in
+            acc + (avatarPoseCoordinator.state(for: id).jellyDolled ? 1 : 0)
+        }
         return SceneDiagnostics.buildSnapshot(
             backend: backend,
             drawn: records,
             objectsInRegion: scenePrims.count,
             culled: measuredCulledCount,
             avatars: avatarCount,
-            jellyDolls: 0,
+            jellyDolls: jellyDollCount,
             fps: measuredFps,
             vramUsedMb: measuredVramMb,
             pipelineTelemetry: pipelineTelemetry
@@ -2062,6 +2535,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
 
     func applyGraphicsSettings(_ snapshot: GraphicsQualitySnapshot) {
         appliedGraphicsSettings = snapshot.clamped()
+        avatarPoseCoordinator.maxAvatarComplexity = appliedGraphicsSettings.maxAvatarComplexity
     }
 
     func pickObject(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> WorldPickResult? {

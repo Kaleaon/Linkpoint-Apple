@@ -22,11 +22,6 @@
       "reason_category": "ffi_blocked",
       "dependency": "SwiftUI async container/banner surfaces consume AsyncStateFeedbackPolicy; grid-search timedOut feed, VoiceOver posting, localisation keys (cycle 571)"
     },
-    "Linkpoint/AvatarTextureSlotRegistryPolicy.swift": {
-      "owner_wave": "wave-3-inventory-appearance",
-      "reason_category": "ffi_blocked",
-      "dependency": "Canonical 34-slot avatar wearable texture registry and on-demand BoM legacy baking (cycle 540)"
-    },
     "Linkpoint/BinauralHrtfMixerPolicy.swift": {
       "owner_wave": "wave-3-voice-audio",
       "reason_category": "ffi_blocked",
