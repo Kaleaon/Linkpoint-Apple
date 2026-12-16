@@ -8,10 +8,10 @@
 // and run cleanly on macOS, iOS, visionOS, and Linux.
 
 import Foundation
+import Observation
 #if canImport(Network)
     import Network
 #endif
-import Observation
 
 @MainActor
 @Observable
