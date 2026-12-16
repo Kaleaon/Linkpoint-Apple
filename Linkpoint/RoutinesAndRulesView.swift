@@ -196,86 +196,86 @@ struct RoutinesAndRulesView: View {
             #if canImport(UIKit)
                 .navigationBarTitleDisplayMode(.inline)
             #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
-                        .linkpointTouchTarget(minWidth: 48, minHeight: 48)
-                        .accessibilityIdentifier("routines_rules_close_button")
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        if selectedTab == .routines {
-                            routineSheetMode = .create
-                        } else {
-                            ruleSheetMode = .create
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Done") { dismiss() }
+                            .linkpointTouchTarget(minWidth: 48, minHeight: 48)
+                            .accessibilityIdentifier("routines_rules_close_button")
+                    }
+                    ToolbarItem(placement: .primaryAction) {
+                        Button {
+                            if selectedTab == .routines {
+                                routineSheetMode = .create
+                            } else {
+                                ruleSheetMode = .create
+                            }
+                        } label: {
+                            Label("New", systemImage: "plus")
                         }
-                    } label: {
-                        Label("New", systemImage: "plus")
+                        .linkpointTouchTarget(minWidth: 48, minHeight: 48)
+                        .accessibilityLabel(selectedTab == .routines ? "Create new custom routine" : "Create new auto rule")
+                        .accessibilityIdentifier("routines_rules_new_button")
                     }
-                    .linkpointTouchTarget(minWidth: 48, minHeight: 48)
-                    .accessibilityLabel(selectedTab == .routines ? "Create new custom routine" : "Create new auto rule")
-                    .accessibilityIdentifier("routines_rules_new_button")
                 }
-            }
-            .onAppear {
-                automation.refreshSystemPowerAndThermal(notifyEngine: false)
-            }
-            .sheet(item: $routineSheetMode) { mode in
-                RoutineBuilderSheet(
-                    initialRoutine: mode.initialRoutine,
-                    availableAoSetNames: clientAoStore.profile.sets.map(\.name),
-                    onSave: { routine in
-                        automation.saveCustomRoutine(routine)
+                .onAppear {
+                    automation.refreshSystemPowerAndThermal(notifyEngine: false)
+                }
+                .sheet(item: $routineSheetMode) { mode in
+                    RoutineBuilderSheet(
+                        initialRoutine: mode.initialRoutine,
+                        availableAoSetNames: clientAoStore.profile.sets.map(\.name),
+                        onSave: { routine in
+                            automation.saveCustomRoutine(routine)
+                        }
+                    )
+                }
+                .sheet(item: $ruleSheetMode) { mode in
+                    RuleEditorSheet(
+                        initialRule: mode.initialRule,
+                        availableRoutines: automation.allRoutines,
+                        onSave: { rule in
+                            automation.saveAutomationRule(rule)
+                        }
+                    )
+                }
+                .confirmationDialog(
+                    "Delete Routine?",
+                    isPresented: Binding(
+                        get: { pendingDeleteRoutine != nil },
+                        set: { if !$0 { pendingDeleteRoutine = nil } }
+                    ),
+                    titleVisibility: .visible
+                ) {
+                    if let routine = pendingDeleteRoutine {
+                        Button("Delete \"\(routine.name)\"", role: .destructive) {
+                            automation.deleteCustomRoutine(id: routine.id)
+                            pendingDeleteRoutine = nil
+                        }
                     }
-                )
-            }
-            .sheet(item: $ruleSheetMode) { mode in
-                RuleEditorSheet(
-                    initialRule: mode.initialRule,
-                    availableRoutines: automation.allRoutines,
-                    onSave: { rule in
-                        automation.saveAutomationRule(rule)
-                    }
-                )
-            }
-            .confirmationDialog(
-                "Delete Routine?",
-                isPresented: Binding(
-                    get: { pendingDeleteRoutine != nil },
-                    set: { if !$0 { pendingDeleteRoutine = nil } }
-                ),
-                titleVisibility: .visible
-            ) {
-                if let routine = pendingDeleteRoutine {
-                    Button("Delete \"\(routine.name)\"", role: .destructive) {
-                        automation.deleteCustomRoutine(id: routine.id)
+                    Button("Cancel", role: .cancel) {
                         pendingDeleteRoutine = nil
                     }
+                } message: {
+                    Text("Any automatic rules bound to this custom routine will also be removed.")
                 }
-                Button("Cancel", role: .cancel) {
-                    pendingDeleteRoutine = nil
-                }
-            } message: {
-                Text("Any automatic rules bound to this custom routine will also be removed.")
-            }
-            .confirmationDialog(
-                "Delete Auto Rule?",
-                isPresented: Binding(
-                    get: { pendingDeleteRule != nil },
-                    set: { if !$0 { pendingDeleteRule = nil } }
-                ),
-                titleVisibility: .visible
-            ) {
-                if let rule = pendingDeleteRule {
-                    Button("Delete \"\(rule.name)\"", role: .destructive) {
-                        automation.deleteAutomationRule(id: rule.id)
+                .confirmationDialog(
+                    "Delete Auto Rule?",
+                    isPresented: Binding(
+                        get: { pendingDeleteRule != nil },
+                        set: { if !$0 { pendingDeleteRule = nil } }
+                    ),
+                    titleVisibility: .visible
+                ) {
+                    if let rule = pendingDeleteRule {
+                        Button("Delete \"\(rule.name)\"", role: .destructive) {
+                            automation.deleteAutomationRule(id: rule.id)
+                            pendingDeleteRule = nil
+                        }
+                    }
+                    Button("Cancel", role: .cancel) {
                         pendingDeleteRule = nil
                     }
                 }
-                Button("Cancel", role: .cancel) {
-                    pendingDeleteRule = nil
-                }
-            }
         }
         .accessibilityIdentifier("routines_rules_studio")
     }
@@ -746,29 +746,29 @@ struct RoutineBuilderSheet: View {
             #if canImport(UIKit)
                 .navigationBarTitleDisplayMode(.inline)
             #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                        .linkpointTouchTarget(minWidth: 48, minHeight: 48)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        let routine = QuickRoutine(
-                            id: initialRoutine?.id ?? "custom_\(UUID().uuidString.prefix(8))",
-                            name: name,
-                            summary: AutomationStepBuilders.summarizeSteps(steps),
-                            icon: selectedIcon,
-                            steps: steps,
-                            isBuiltIn: false
-                        )
-                        onSave(routine)
-                        dismiss()
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { dismiss() }
+                            .linkpointTouchTarget(minWidth: 48, minHeight: 48)
                     }
-                    .disabled(!canSave)
-                    .linkpointTouchTarget(minWidth: 48, minHeight: 48)
-                    .accessibilityIdentifier("routine_builder_save_button")
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Save") {
+                            let routine = QuickRoutine(
+                                id: initialRoutine?.id ?? "custom_\(UUID().uuidString.prefix(8))",
+                                name: name,
+                                summary: AutomationStepBuilders.summarizeSteps(steps),
+                                icon: selectedIcon,
+                                steps: steps,
+                                isBuiltIn: false
+                            )
+                            onSave(routine)
+                            dismiss()
+                        }
+                        .disabled(!canSave)
+                        .linkpointTouchTarget(minWidth: 48, minHeight: 48)
+                        .accessibilityIdentifier("routine_builder_save_button")
+                    }
                 }
-            }
         }
     }
 
@@ -997,31 +997,31 @@ struct RuleEditorSheet: View {
             #if canImport(UIKit)
                 .navigationBarTitleDisplayMode(.inline)
             #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                        .linkpointTouchTarget(minWidth: 48, minHeight: 48)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        let rule = AutomationRule(
-                            id: initialRule?.id ?? "rule_\(UUID().uuidString.prefix(8))",
-                            name: name,
-                            routineId: selectedRoutineId,
-                            triggerType: triggerType,
-                            matchValue: triggerType.requiresLocationMatch ? matchValue : "",
-                            enabled: enabled,
-                            debounceMs: Int64(debounceSeconds) * 1_000,
-                            cooldownMs: Int64(cooldownSeconds) * 1_000
-                        )
-                        onSave(rule)
-                        dismiss()
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { dismiss() }
+                            .linkpointTouchTarget(minWidth: 48, minHeight: 48)
                     }
-                    .disabled(!canSave)
-                    .linkpointTouchTarget(minWidth: 48, minHeight: 48)
-                    .accessibilityIdentifier("rule_editor_save_button")
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Save") {
+                            let rule = AutomationRule(
+                                id: initialRule?.id ?? "rule_\(UUID().uuidString.prefix(8))",
+                                name: name,
+                                routineId: selectedRoutineId,
+                                triggerType: triggerType,
+                                matchValue: triggerType.requiresLocationMatch ? matchValue : "",
+                                enabled: enabled,
+                                debounceMs: Int64(debounceSeconds) * 1_000,
+                                cooldownMs: Int64(cooldownSeconds) * 1_000
+                            )
+                            onSave(rule)
+                            dismiss()
+                        }
+                        .disabled(!canSave)
+                        .linkpointTouchTarget(minWidth: 48, minHeight: 48)
+                        .accessibilityIdentifier("rule_editor_save_button")
+                    }
                 }
-            }
         }
     }
 }

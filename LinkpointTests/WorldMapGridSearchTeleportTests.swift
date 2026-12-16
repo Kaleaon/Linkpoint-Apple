@@ -590,6 +590,176 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
         XCTAssertEqual(dispatchedHandle, coords.regionHandle)
     }
 
+    @MainActor
+    func testTeleportStoreLazyInspectorResolutionAndSessionCache() async {
+        let store = TeleportStore()
+        store.bindSession(gridKey: "agni", name: "Resident")
+
+        let parcelId = UUID()
+        var parcelCalls = 0
+        store.fetchParcelInfoHandler = { id, completion in
+            parcelCalls += 1
+            XCTAssertEqual(id, parcelId)
+            completion(.success(GridSearchPlaceResult(
+                id: parcelId.uuidString,
+                name: "Sky Lounge",
+                description: "Live parcel description",
+                simName: "Ahern",
+                globalX: 256_000 + 128,
+                globalY: 256_000 + 64,
+                globalZ: 32,
+                flags: 0x01,
+                dwell: 42.0,
+                area: 2048
+            )))
+        }
+
+        // Initial search hit has empty simName and zero coords -> route is .none
+        let unresolvedPlace = GridSearchPlaceResult(id: parcelId.uuidString, name: "Sky Lounge", simName: "")
+        XCTAssertEqual(
+            SearchActionsPolicy.dialogTeleportRoute(
+                name: unresolvedPlace.name,
+                simName: unresolvedPlace.simName,
+                coords: unresolvedPlace.directoryCoords
+            ),
+            .none
+        )
+
+        var resolvedPlace: GridSearchPlaceResult?
+        store.resolvePlaceDetail(parcelId: parcelId) { result in
+            if case .success(let place) = result {
+                resolvedPlace = place
+            }
+        }
+        await Task.yield()
+        XCTAssertEqual(parcelCalls, 1)
+        XCTAssertEqual(resolvedPlace?.simName, "Ahern")
+        if let place = resolvedPlace {
+            let route = SearchActionsPolicy.dialogTeleportRoute(
+                name: place.name,
+                simName: place.simName,
+                coords: place.directoryCoords
+            )
+            XCTAssertNotEqual(route, .none)
+        } else {
+            XCTFail("Expected resolved place")
+        }
+
+        // Second request hits per-session cache without calling handler again
+        var cachedPlace: GridSearchPlaceResult?
+        store.resolvePlaceDetail(parcelId: parcelId) { result in
+            if case .success(let place) = result {
+                cachedPlace = place
+            }
+        }
+        XCTAssertEqual(parcelCalls, 1)
+        XCTAssertEqual(cachedPlace?.simName, "Ahern")
+
+        // Event resolution + cache
+        var eventCalls = 0
+        store.fetchEventInfoHandler = { eventId, completion in
+            eventCalls += 1
+            XCTAssertEqual(eventId, 777)
+            completion(.success(GridSearchEventResult(
+                id: 777,
+                name: "Jazz Night",
+                category: "Live Music",
+                dateText: "2026-12-16 20:00",
+                durationMinutes: 90,
+                coverAmount: 25,
+                description: "Live quartet",
+                simName: "Morris",
+                globalX: 256_000 + 96,
+                globalY: 256_000 + 96,
+                globalZ: 28,
+                flags: 0x00
+            )))
+        }
+        var resolvedEvent: GridSearchEventResult?
+        store.resolveEventDetail(eventId: 777) { result in
+            if case .success(let event) = result {
+                resolvedEvent = event
+            }
+        }
+        await Task.yield()
+        XCTAssertEqual(eventCalls, 1)
+        XCTAssertEqual(resolvedEvent?.simName, "Morris")
+        XCTAssertEqual(resolvedEvent?.category, "Live Music")
+        XCTAssertEqual(resolvedEvent?.coverAmount, 25)
+
+        // Group profile resolution + fee confirmation policy
+        let groupId = UUID()
+        var groupCalls = 0
+        store.fetchGroupProfileHandler = { id, completion in
+            groupCalls += 1
+            XCTAssertEqual(id, groupId)
+            completion(.success(GridSearchGroupResult(
+                id: groupId,
+                name: "Builders Guild",
+                charter: "Share builds and scripts.",
+                memberCount: 250,
+                roleCount: 5,
+                openEnrollment: true,
+                membershipFee: 50,
+                isMember: false
+            )))
+        }
+        var resolvedGroup: GridSearchGroupResult?
+        store.resolveGroupProfile(groupId: groupId) { result in
+            if case .success(let group) = result {
+                resolvedGroup = group
+            }
+        }
+        await Task.yield()
+        XCTAssertEqual(groupCalls, 1)
+        XCTAssertEqual(resolvedGroup?.charter, "Share builds and scripts.")
+        XCTAssertEqual(resolvedGroup?.membershipFee, 50)
+        XCTAssertTrue(GridSearchGroupJoinPolicy.requiresFeeConfirmation(
+            openEnrollment: resolvedGroup?.openEnrollment ?? false,
+            membershipFee: resolvedGroup?.membershipFee ?? 0,
+            isMember: resolvedGroup?.isMember ?? true
+        ))
+
+        // Logout clears caches so subsequent bindSession re-fetches
+        store.resetForLogout()
+        store.bindSession(gridKey: "agni", name: "Resident")
+        store.resolvePlaceDetail(parcelId: parcelId) { _ in }
+        await Task.yield()
+        XCTAssertEqual(parcelCalls, 2)
+    }
+
+    @MainActor
+    func testTeleportStoreInspectorResolutionTimeoutAndDisconnectCancellation() async {
+        let store = TeleportStore()
+        store.bindSession(gridKey: "agni", name: "Resident")
+        store.inspectorDetailTimeoutSeconds = 0.05
+
+        // Handler that never responds -> times out cleanly
+        store.fetchParcelInfoHandler = { _, _ in }
+        var timeoutError: String?
+        store.resolvePlaceDetail(parcelId: UUID()) { result in
+            if case .failure(let error) = result {
+                timeoutError = error.localizedDescription
+            }
+        }
+        try? await Task.sleep(for: .milliseconds(120))
+        XCTAssertNotNil(timeoutError)
+        XCTAssertTrue(timeoutError?.lowercased().contains("timed out") ?? false)
+
+        // Handler that never responds -> cancelled immediately on disconnect
+        store.inspectorDetailTimeoutSeconds = MapSearchTeleportPolicy.inspectorTimeoutSeconds
+        store.fetchEventInfoHandler = { _, _ in }
+        var disconnectError: String?
+        store.resolveEventDetail(eventId: 999) { result in
+            if case .failure(let error) = result {
+                disconnectError = error.localizedDescription
+            }
+        }
+        store.resetForLogout()
+        XCTAssertNotNil(disconnectError)
+        XCTAssertTrue(disconnectError?.lowercased().contains("disconnected") ?? false)
+    }
+
     func testGridSearchRowSubtitlesOmitBlankSimNameSeparators() {
         let blankSimPlace = GridSearchPlaceResult(
             id: UUID().uuidString,

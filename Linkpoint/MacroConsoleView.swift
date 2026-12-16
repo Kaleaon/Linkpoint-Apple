@@ -39,6 +39,7 @@ import SwiftUI
 /// before one exists (the console can edit while disconnected — it
 /// just cannot run until login).
 struct MacroConsoleView: View {
+    var embeddedInNavigationStack: Bool = false
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
@@ -56,199 +57,16 @@ struct MacroConsoleView: View {
     @State private var settings: MacroPreferences = .default
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextEditor(text: $scriptText)
-                        .linkpointFont(.body, design: .monospaced)
-                        .frame(minHeight: 180)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .accessibilityLabel(L10n.Shell.Macro.automationScriptEditorA11y.key)
-                    HStack {
-                        Button(L10n.Shell.Macro.saveScript.key) {
-                            saveScript()
-                        }
-                        .buttonStyle(.bordered)
-                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        Spacer()
-                        if !saveNote.isEmpty {
-                            AccessibleStatusBanner(
-                                saveNote,
-                                role: saveFailed ? .error : .status,
-                                font: .caption
-                            )
-                        }
-                    }
-                    Button {
-                        runScript()
-                    } label: {
-                        Text(isRunning ? L10n.Shell.Macro.runningEllipsis.key : L10n.Shell.Macro.runScript.key)
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    .disabled(isRunning || scriptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    if isRunning {
-                        AccessibleLoadingRow(L10n.Shell.Macro.runningScriptEllipsis.localized(in: locale), font: .caption)
-                    }
-                    Text(L10n.Shell.Macro.runsOnceAsTheAutomation.key)
-                        .linkpointFont(.caption)
-                        .foregroundStyle(.secondary)
-                } header: {
-                    Text(L10n.Shell.Macro.automationScriptHeader.key)
-                        .accessibilityAddTraits(.isHeader)
+        Group {
+            if embeddedInNavigationStack {
+                consoleContent
+            } else {
+                NavigationStack {
+                    consoleContent
                 }
-
-                Section {
-                    HStack {
-                        TextField(L10n.Shell.Macro.commandPlaceholder.key, text: $commandLine)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                            .accessibilityLabel(L10n.Shell.Macro.singleMacroCommandA11y.key)
-                        Button(L10n.Shell.Macro.run.key) {
-                            runCommandLine()
-                        }
-                        .buttonStyle(.bordered)
-                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .accessibilityLabel(L10n.Shell.Macro.runSingleCommandA11y.key)
-                        .disabled(isRunning || commandLine.trimmingCharacters(in: .whitespaces).isEmpty)
-                        .accessibilityHint(L10n.Shell.Macro.runSingleCommandHint.key)
-                    }
-                    Text(L10n.Shell.Macro.oneCommandDescription.formatted(in: locale, values: ["prefix": settings.commandPrefix]))
-                        .linkpointFont(.caption)
-                        .foregroundStyle(.secondary)
-                } header: {
-                    Text(L10n.Shell.Macro.oneCommandHeader.key)
-                        .accessibilityAddTraits(.isHeader)
-                }
-
-                Section {
-                    if outputLines.isEmpty {
-                        Text(L10n.Shell.Macro.nothingRunYetPrintLines.key)
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(outputLines.indices, id: \.self) { index in
-                            Text(outputLines[index])
-                                .linkpointFont(.body, design: .monospaced)
-                                .textSelection(.enabled)
-                        }
-                    }
-                    if !outputLines.isEmpty {
-                        Button(L10n.Shell.Macro.clearOutput.key, role: .destructive) {
-                            outputLines = []
-                            lastRunStatus = nil
-                            lastRunError = nil
-                        }
-                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    }
-                } header: {
-                    Text(L10n.Shell.Macro.outputHeader.key)
-                        .accessibilityAddTraits(.isHeader)
-                }
-                .linkpointPoliteStatus(lastRunStatus)
-                .linkpointAssertiveAlert(lastRunError)
-
-                Section {
-                    if callbacks.isEmpty {
-                        Text(L10n.Shell.Macro.noOnChatOnIm.key)
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(callbacks) { callback in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(L10n.Shell.Macro.callbackRuleLine.formatted(in: locale, values: [
-                                    "kind": callback.kind,
-                                    "from": callback.fromText,
-                                    "command": callback.commandWord,
-                                ]))
-                                .linkpointFont(.body)
-                                Text(L10n.Shell.Macro.registeredBy.formatted(in: locale, values: ["source": callback.sourceText]))
-                                    .linkpointFont(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .accessibilityElement(children: .combine)
-                        }
-                    }
-                    Button(L10n.Shell.Common.refresh.key) {
-                        refreshCallbacks()
-                    }
-                    .buttonStyle(.bordered)
-                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    .accessibilityLabel(L10n.Shell.Macro.refreshCallbacksA11y.key)
-                    .accessibilityHint(L10n.Shell.Macro.refreshCallbacksHint.key)
-                } header: {
-                    Text(L10n.Shell.Macro.callbacksHeader.key)
-                        .accessibilityAddTraits(.isHeader)
-                }
-
-                Section {
-                    AccessibleLabeledTextField(
-                        L10n.Shell.Macro.commandPrefix.key,
-                        text: $settings.commandPrefix
-                    )
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    AccessibleLabeledTextField(
-                        L10n.Shell.Macro.scriptFileName.key,
-                        text: $settings.automationScriptName
-                    )
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    Stepper(
-                        L10n.Shell.Macro.maxStepsPerRun.formatted(in: locale, values: ["count": "\(settings.maxStepsPerRun)"]),
-                        value: $settings.maxStepsPerRun,
-                        in: MacroPreferences.maxStepsRange
-                    )
-                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    AccessibleSwitchRow(
-                        title: L10n.Shell.Macro.allowLslCommandsTitle.formatted(in: locale, values: ["prefix": settings.lslCommandPrefix]),
-                        isOn: $settings.acceptLslCommands,
-                        summary: settings.acceptLslCommands
-                            ? L10n.Shell.Macro.allowLslCommandsOnSummary.formatted(in: locale, values: ["prefix": settings.lslCommandPrefix])
-                            : L10n.Shell.Macro.offIsTheSafeDefault.localized(in: locale)
-                    )
-                    AccessibleLabeledTextField(
-                        L10n.Shell.Macro.lslPrefix.key,
-                        text: $settings.lslCommandPrefix
-                    )
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    Button(L10n.Shell.Macro.saveSettings.key) {
-                        socialChatStore.updateMacroPreferences(settings.clamped())
-                        settings = socialChatStore.macroPreferences
-                    }
-                    .buttonStyle(.bordered)
-                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    Text(L10n.Shell.Macro.enforcementNoRlvaGateExists.key)
-                        .linkpointFont(.caption)
-                        .foregroundStyle(.secondary)
-                    Text(L10n.Shell.Macro.settingsFileCoreFormat.formatted(in: locale, values: ["text": settings.coreFormatText]))
-                        .linkpointFont(.caption, design: .monospaced)
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                } header: {
-                    Text(L10n.Shell.Macro.settingsHeader.key)
-                        .accessibilityAddTraits(.isHeader)
-                }
-            }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(L10n.Shell.Macro.consoleTitle.key)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.close.key) { dismiss() }
-                }
-                ToolbarItem(placement: .keyboard) {
-                    Button(L10n.Shell.Common.done.key) { dismissKeyboard() }
-                }
+                .presentationDetents([.medium, .large])
             }
         }
-        .presentationDetents([.medium, .large])
         .onAppear {
             settings = socialChatStore.macroPreferences
             loadScript()
@@ -259,6 +77,201 @@ struct MacroConsoleView: View {
             if let loginRun = socialChatStore.consumeAutomationScriptResult() {
                 outputLines.append(L10n.Shell.Macro.ranAtLoginBanner.localized(in: locale))
                 appendSummary(loginRun)
+            }
+        }
+    }
+
+    private var consoleContent: some View {
+        Form {
+            Section {
+                TextEditor(text: $scriptText)
+                    .linkpointFont(.body, design: .monospaced)
+                    .frame(minHeight: 180)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .accessibilityLabel(L10n.Shell.Macro.automationScriptEditorA11y.key)
+                HStack {
+                    Button(L10n.Shell.Macro.saveScript.key) {
+                        saveScript()
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    Spacer()
+                    if !saveNote.isEmpty {
+                        AccessibleStatusBanner(
+                            saveNote,
+                            role: saveFailed ? .error : .status,
+                            font: .caption
+                        )
+                    }
+                }
+                Button {
+                    runScript()
+                } label: {
+                    Text(isRunning ? L10n.Shell.Macro.runningEllipsis.key : L10n.Shell.Macro.runScript.key)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                .disabled(isRunning || scriptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                if isRunning {
+                    AccessibleLoadingRow(L10n.Shell.Macro.runningScriptEllipsis.localized(in: locale), font: .caption)
+                }
+                Text(L10n.Shell.Macro.runsOnceAsTheAutomation.key)
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+            } header: {
+                Text(L10n.Shell.Macro.automationScriptHeader.key)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
+                HStack {
+                    TextField(L10n.Shell.Macro.commandPlaceholder.key, text: $commandLine)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .accessibilityLabel(L10n.Shell.Macro.singleMacroCommandA11y.key)
+                    Button(L10n.Shell.Macro.run.key) {
+                        runCommandLine()
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .accessibilityLabel(L10n.Shell.Macro.runSingleCommandA11y.key)
+                    .disabled(isRunning || commandLine.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .accessibilityHint(L10n.Shell.Macro.runSingleCommandHint.key)
+                }
+                Text(L10n.Shell.Macro.oneCommandDescription.formatted(in: locale, values: ["prefix": settings.commandPrefix]))
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+            } header: {
+                Text(L10n.Shell.Macro.oneCommandHeader.key)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
+                if outputLines.isEmpty {
+                    Text(L10n.Shell.Macro.nothingRunYetPrintLines.key)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(outputLines.indices, id: \.self) { index in
+                        Text(outputLines[index])
+                            .linkpointFont(.body, design: .monospaced)
+                            .textSelection(.enabled)
+                    }
+                }
+                if !outputLines.isEmpty {
+                    Button(L10n.Shell.Macro.clearOutput.key, role: .destructive) {
+                        outputLines = []
+                        lastRunStatus = nil
+                        lastRunError = nil
+                    }
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                }
+            } header: {
+                Text(L10n.Shell.Macro.outputHeader.key)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            .linkpointPoliteStatus(lastRunStatus)
+            .linkpointAssertiveAlert(lastRunError)
+
+            Section {
+                if callbacks.isEmpty {
+                    Text(L10n.Shell.Macro.noOnChatOnIm.key)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(callbacks) { callback in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L10n.Shell.Macro.callbackRuleLine.formatted(in: locale, values: [
+                                "kind": callback.kind,
+                                "from": callback.fromText,
+                                "command": callback.commandWord,
+                            ]))
+                            .linkpointFont(.body)
+                            Text(L10n.Shell.Macro.registeredBy.formatted(in: locale, values: ["source": callback.sourceText]))
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                Button(L10n.Shell.Common.refresh.key) {
+                    refreshCallbacks()
+                }
+                .buttonStyle(.bordered)
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                .accessibilityLabel(L10n.Shell.Macro.refreshCallbacksA11y.key)
+                .accessibilityHint(L10n.Shell.Macro.refreshCallbacksHint.key)
+            } header: {
+                Text(L10n.Shell.Macro.callbacksHeader.key)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
+                AccessibleLabeledTextField(
+                    L10n.Shell.Macro.commandPrefix.key,
+                    text: $settings.commandPrefix
+                )
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                AccessibleLabeledTextField(
+                    L10n.Shell.Macro.scriptFileName.key,
+                    text: $settings.automationScriptName
+                )
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                Stepper(
+                    L10n.Shell.Macro.maxStepsPerRun.formatted(in: locale, values: ["count": "\(settings.maxStepsPerRun)"]),
+                    value: $settings.maxStepsPerRun,
+                    in: MacroPreferences.maxStepsRange
+                )
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Macro.allowLslCommandsTitle.formatted(in: locale, values: ["prefix": settings.lslCommandPrefix]),
+                    isOn: $settings.acceptLslCommands,
+                    summary: settings.acceptLslCommands
+                        ? L10n.Shell.Macro.allowLslCommandsOnSummary.formatted(in: locale, values: ["prefix": settings.lslCommandPrefix])
+                        : L10n.Shell.Macro.offIsTheSafeDefault.localized(in: locale)
+                )
+                AccessibleLabeledTextField(
+                    L10n.Shell.Macro.lslPrefix.key,
+                    text: $settings.lslCommandPrefix
+                )
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                Button(L10n.Shell.Macro.saveSettings.key) {
+                    socialChatStore.updateMacroPreferences(settings.clamped())
+                    settings = socialChatStore.macroPreferences
+                }
+                .buttonStyle(.bordered)
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                Text(L10n.Shell.Macro.enforcementNoRlvaGateExists.key)
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+                Text(L10n.Shell.Macro.settingsFileCoreFormat.formatted(in: locale, values: ["text": settings.coreFormatText]))
+                    .linkpointFont(.caption, design: .monospaced)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            } header: {
+                Text(L10n.Shell.Macro.settingsHeader.key)
+                    .accessibilityAddTraits(.isHeader)
+            }
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .navigationTitle(L10n.Shell.Macro.consoleTitle.key)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !embeddedInNavigationStack {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.Common.close.key) { dismiss() }
+                }
+            }
+            ToolbarItem(placement: .keyboard) {
+                Button(L10n.Shell.Common.done.key) { dismissKeyboard() }
             }
         }
     }
