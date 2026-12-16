@@ -190,206 +190,254 @@ struct TeleportProgressView: View {
     /// as cancel, offered only once the teleport is over).
     let onDismiss: () -> Void
 
+    // Body split into sections (s1378): the single-expression
+    // body timed out the macOS type-checker at this line in CI
+    // (Appetize 49783648043, df17c43f); each section below is
+    // type-checked independently. Rendering is unchanged.
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    // Phase + progress: a determinate bar while the
-                    // teleport is in flight; the terminal phase label
-                    // once it is over.
-                    HStack {
-                        Text(L10n.Screen.teleport.key)
-                            .linkpointFont(.title2)
-                            .linkpointHeading(.h1)
-                        Spacer()
-                        Text(session.phase.displayName)
-                            .linkpointFont(.headline)
-                            .accessibilityLabel("Teleport phase: \(session.phase.displayName)")
-                    }
-                    if !session.phase.isTerminal {
-                        ProgressView(value: Double(session.stepPercent), total: 100)
-                            // Mirror cycle 90 (PR #12): the trunk's
-                            // determinate progress semantics
-                            // (contentDescription "Teleport progress" +
-                            // ProgressBarRangeInfo current = percent /
-                            // 100) — the iOS translation is the label
-                            // + the percent value.
-                            .accessibilityLabel("Teleport progress")
-                            .accessibilityValue("\(session.stepPercent)%")
-                    }
-                    // Milestones (mirror cycle 90, PR #12): the trunk's
-                    // four TELEPORT_MILESTONES stages (Resolve /
-                    // Contact / Prepare / Arrive, thresholds 15 / 40 /
-                    // 65 / 90) with resolveTeleportMilestoneState state
-                    // descriptions + contrast-verified colours. Each
-                    // row is ONE combined VoiceOver stop ("Milestone
-                    // Resolve, In progress"). `reached` is the trunk's
-                    // rule (percent >= the stage's minPercent); the
-                    // error colour is the scheme error (the trunk's
-                    // errColor = cs.error).
-                    VStack(spacing: 8) {
-                        ForEach(Array(TeleportMilestones.all.enumerated()), id: \.element.key) { index, milestone in
-                            let state = AccessibleControlsDefaults.resolveTeleportMilestoneState(
-                                milestoneIndex: index,
-                                thresholds: TeleportMilestones.thresholds,
-                                percent: session.stepPercent,
-                                isFailed: session.phase == .failed
-                            )
-                            let colors = AccessibleControlsDefaults.resolveTeleportMilestoneColors(
-                                reached: session.stepPercent >= milestone.minPercent,
-                                isFailed: session.phase == .failed,
-                                surface: theme.scheme.surface,
-                                surfaceVariant: theme.scheme.surfaceVariant,
-                                onSurface: theme.scheme.onSurface,
-                                onSurfaceVariant: theme.scheme.onSurfaceVariant,
-                                primary: theme.scheme.primary,
-                                error: theme.scheme.error,
-                                outlineVariant: theme.scheme.outlineVariant
-                            )
-                            HStack {
-                                Text(milestone.label)
-                                    .linkpointFont(.subheadline)
-                                Spacer()
-                                Text(state)
-                                    .linkpointFont(.subheadline)
-                                    .fontWeight(.semibold)
-                            }
-                            .padding(.horizontal, 10)
-                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                            .background(colors.itemBackground.color, in: RoundedRectangle(cornerRadius: 8))
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 8).stroke(colors.borderColor.color, lineWidth: 1)
-                            }
-                            .foregroundStyle(colors.textTint.color)
-                            .accessibilityElement(children: .combine)
-                            .accessibilityLabel("Milestone \(milestone.label), \(state)")
-                        }
-                    }
-                    // Destination: the region once known, else the
-                    // starting destination (region / landmark / Home).
-                    // The region gets its own row when it differs from
-                    // the destination (a landmark teleport arriving in
-                    // its region).
-                    HStack {
-                        Text(L10n.Session.teleportDestination.key)
-                            .linkpointFont(.subheadline)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Text(TeleportProgressLogic.destinationDisplay(for: session))
-                            .linkpointFont(.body)
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel("Destination: \(TeleportProgressLogic.destinationDisplay(for: session))")
-                    if let region = session.regionName, region != session.destination {
-                        HStack {
-                            Text(L10n.Shell.Teleport.region.key)
-                                .linkpointFont(.subheadline)
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Text(region)
-                                .linkpointFont(.body)
-                        }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel("Region: \(region)")
-                    }
-                    // Status text from the core / shell mirror, and the
-                    // error when the attempt failed.
-                    if !session.statusText.isEmpty {
-                        Text(session.statusText)
-                            .linkpointFont(.body)
-                            .accessibilityLabel("Status: \(session.statusText)")
-                            // Mirror cycle 90 (PR #12): the status
-                            // text is a polite live region on the trunk.
-                            .linkpointPoliteStatus(session.statusText)
-                    }
-                    if let error = session.error {
-                        Text(error)
-                            .linkpointFont(.body)
-                            .foregroundStyle(.red)
-                            .accessibilityLabel("Error: \(error)")
-                            // Mirror cycle 90 (PR #12): the error
-                            // banner is an assertive live region on
-                            // the trunk.
-                            .linkpointAssertiveAlert(error)
-                    }
-                    // Elapsed time, ticking once a second. The end is
-                    // `completedAt` for a finished attempt, else now.
-                    TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                        HStack {
-                            Text(L10n.Shell.Teleport.elapsed.key)
-                                .linkpointFont(.subheadline)
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Text(TeleportProgressLogic.elapsedText(
-                                from: session.startedAt,
-                                to: session.completedAt ?? timeline.date
-                            ))
-                            .linkpointFont(.body, monospacedDigit: true)
-                        }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel("Elapsed time: \(TeleportProgressLogic.elapsedText(from: session.startedAt, to: session.completedAt ?? timeline.date))")
-                    }
-                    #if DEBUG
-                        // Attempt id — debug display only, never a user
-                        // action. Unstamped (0) means the state came from
-                        // the core flow, which carries no epoch until the
-                        // base s236 port lands.
-                        if let attemptText = TeleportProgressLogic.attemptDebugText(for: session) {
-                            Text(attemptText)
-                                .linkpointFont(.caption)
-                                .foregroundStyle(.secondary)
-                                .accessibilityLabel(attemptText)
-                        }
-                    #endif
-                    if !isConnected && session.phase == .failed {
-                        Text(L10n.Shell.Teleport.notConnectedRetryWillFail.key)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                            .accessibilityLabel("Not connected. Retry will fail immediately.")
-                    }
+                    headerSection
+                    progressSection
+                    milestonesSection
+                    destinationSection
+                    statusSection
+                    elapsedSection
+                    debugSection
+                    notConnectedSection
                 }
                 .padding()
             }
             .safeAreaInset(edge: .bottom) {
-                VStack(spacing: 0) {
-                    Divider()
-                    // Actions: Retry only while FAILED (the cycle-17
-                    // gate); Cancel only while non-terminal; Dismiss
-                    // only once terminal.
-                    VStack(spacing: 10) {
-                        Button(L10n.Shell.Teleport.retryTeleport.key) {
-                            onRetry()
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                        .frame(maxWidth: .infinity)
-                        .disabled(!TeleportProgressLogic.canRetry(session: session))
-                        .accessibilityLabel("Retry teleport to \(TeleportProgressLogic.destinationDisplay(for: session))")
-                        Button(L10n.Common.cancel.key, role: .cancel) {
-                            onCancel()
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.large)
-                        .frame(maxWidth: .infinity)
-                        .disabled(!TeleportProgressLogic.canCancel(session: session))
-                        .accessibilityLabel("Cancel teleport")
-                        if TeleportProgressLogic.canDismiss(session: session) {
-                            Button(L10n.Common.dismiss.key) {
-                                onDismiss()
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.large)
-                            .frame(maxWidth: .infinity)
-                            .accessibilityLabel("Dismiss teleport progress")
-                        }
-                    }
-                    .padding()
-                }
-                .background(.bar)
+                actionsBar
             }
             .navigationTitle(L10n.Screen.teleport.key)
             .navigationBarTitleDisplayMode(.inline)
         }
+    }
+
+    @ViewBuilder
+    private var headerSection: some View {
+        // Phase + progress: a determinate bar while the
+        // teleport is in flight; the terminal phase label
+        // once it is over.
+        HStack {
+            Text(L10n.Screen.teleport.key)
+                .linkpointFont(.title2)
+                .linkpointHeading(.h1)
+            Spacer()
+            Text(session.phase.displayName)
+                .linkpointFont(.headline)
+                .accessibilityLabel("Teleport phase: \(session.phase.displayName)")
+        }
+    }
+
+    @ViewBuilder
+    private var progressSection: some View {
+        if !session.phase.isTerminal {
+            ProgressView(value: Double(session.stepPercent), total: 100)
+                // Mirror cycle 90 (PR #12): the trunk's
+                // determinate progress semantics
+                // (contentDescription "Teleport progress" +
+                // ProgressBarRangeInfo current = percent /
+                // 100) — the iOS translation is the label
+                // + the percent value.
+                .accessibilityLabel("Teleport progress")
+                .accessibilityValue("\(session.stepPercent)%")
+        }
+    }
+
+    @ViewBuilder
+    private var milestonesSection: some View {
+        // Milestones (mirror cycle 90, PR #12): the trunk's
+        // four TELEPORT_MILESTONES stages (Resolve /
+        // Contact / Prepare / Arrive, thresholds 15 / 40 /
+        // 65 / 90) with resolveTeleportMilestoneState state
+        // descriptions + contrast-verified colours. Each
+        // row is ONE combined VoiceOver stop ("Milestone
+        // Resolve, In progress"). `reached` is the trunk's
+        // rule (percent >= the stage's minPercent); the
+        // error colour is the scheme error (the trunk's
+        // errColor = cs.error).
+        VStack(spacing: 8) {
+            ForEach(Array(TeleportMilestones.all.enumerated()), id: \.element.key) { index, milestone in
+                let state = AccessibleControlsDefaults.resolveTeleportMilestoneState(
+                    milestoneIndex: index,
+                    thresholds: TeleportMilestones.thresholds,
+                    percent: session.stepPercent,
+                    isFailed: session.phase == .failed
+                )
+                let colors = AccessibleControlsDefaults.resolveTeleportMilestoneColors(
+                    reached: session.stepPercent >= milestone.minPercent,
+                    isFailed: session.phase == .failed,
+                    surface: theme.scheme.surface,
+                    surfaceVariant: theme.scheme.surfaceVariant,
+                    onSurface: theme.scheme.onSurface,
+                    onSurfaceVariant: theme.scheme.onSurfaceVariant,
+                    primary: theme.scheme.primary,
+                    error: theme.scheme.error,
+                    outlineVariant: theme.scheme.outlineVariant
+                )
+                HStack {
+                    Text(milestone.label)
+                        .linkpointFont(.subheadline)
+                    Spacer()
+                    Text(state)
+                        .linkpointFont(.subheadline)
+                        .fontWeight(.semibold)
+                }
+                .padding(.horizontal, 10)
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                .background(colors.itemBackground.color, in: RoundedRectangle(cornerRadius: 8))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 8).stroke(colors.borderColor.color, lineWidth: 1)
+                }
+                .foregroundStyle(colors.textTint.color)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Milestone \(milestone.label), \(state)")
+            }
+        }
+        // Destination: the region once known, else the
+    }
+
+    @ViewBuilder
+    private var destinationSection: some View {
+        // starting destination (region / landmark / Home).
+        // The region gets its own row when it differs from
+        // the destination (a landmark teleport arriving in
+        // its region).
+        HStack {
+            Text(L10n.Session.teleportDestination.key)
+                .linkpointFont(.subheadline)
+                .foregroundStyle(.secondary)
+            Spacer()
+            Text(TeleportProgressLogic.destinationDisplay(for: session))
+                .linkpointFont(.body)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Destination: \(TeleportProgressLogic.destinationDisplay(for: session))")
+        if let region = session.regionName, region != session.destination {
+            HStack {
+                Text(L10n.Shell.Teleport.region.key)
+                    .linkpointFont(.subheadline)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text(region)
+                    .linkpointFont(.body)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Region: \(region)")
+        }
+    }
+
+    @ViewBuilder
+    private var statusSection: some View {
+        // Status text from the core / shell mirror, and the
+        // error when the attempt failed.
+        if !session.statusText.isEmpty {
+            Text(session.statusText)
+                .linkpointFont(.body)
+                .accessibilityLabel("Status: \(session.statusText)")
+                // Mirror cycle 90 (PR #12): the status
+                // text is a polite live region on the trunk.
+                .linkpointPoliteStatus(session.statusText)
+        }
+        if let error = session.error {
+            Text(error)
+                .linkpointFont(.body)
+                .foregroundStyle(.red)
+                .accessibilityLabel("Error: \(error)")
+                // Mirror cycle 90 (PR #12): the error
+                // banner is an assertive live region on
+                // the trunk.
+                .linkpointAssertiveAlert(error)
+        }
+    }
+
+    @ViewBuilder
+    private var elapsedSection: some View {
+        // Elapsed time, ticking once a second. The end is
+        // `completedAt` for a finished attempt, else now.
+        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+            HStack {
+                Text(L10n.Shell.Teleport.elapsed.key)
+                    .linkpointFont(.subheadline)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text(TeleportProgressLogic.elapsedText(
+                    from: session.startedAt,
+                    to: session.completedAt ?? timeline.date
+                ))
+                .linkpointFont(.body, monospacedDigit: true)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Elapsed time: \(TeleportProgressLogic.elapsedText(from: session.startedAt, to: session.completedAt ?? timeline.date))")
+        }
+    }
+
+    @ViewBuilder
+    private var debugSection: some View {
+        #if DEBUG
+            // Attempt id — debug display only, never a user
+            // action. Unstamped (0) means the state came from
+            // the core flow, which carries no epoch until the
+            // base s236 port lands.
+            if let attemptText = TeleportProgressLogic.attemptDebugText(for: session) {
+                Text(attemptText)
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel(attemptText)
+            }
+        #endif
+    }
+
+    @ViewBuilder
+    private var notConnectedSection: some View {
+        if !isConnected && session.phase == .failed {
+            Text(L10n.Shell.Teleport.notConnectedRetryWillFail.key)
+                .linkpointFont(.footnote)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Not connected. Retry will fail immediately.")
+        }
+    }
+
+    private var actionsBar: some View {
+        VStack(spacing: 0) {
+            Divider()
+            // Actions: Retry only while FAILED (the cycle-17
+            // gate); Cancel only while non-terminal; Dismiss
+            // only once terminal.
+            VStack(spacing: 10) {
+                Button(L10n.Shell.Teleport.retryTeleport.key) {
+                    onRetry()
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .frame(maxWidth: .infinity)
+                .disabled(!TeleportProgressLogic.canRetry(session: session))
+                .accessibilityLabel("Retry teleport to \(TeleportProgressLogic.destinationDisplay(for: session))")
+                Button(L10n.Common.cancel.key, role: .cancel) {
+                    onCancel()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .frame(maxWidth: .infinity)
+                .disabled(!TeleportProgressLogic.canCancel(session: session))
+                .accessibilityLabel("Cancel teleport")
+                if TeleportProgressLogic.canDismiss(session: session) {
+                    Button(L10n.Common.dismiss.key) {
+                        onDismiss()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityLabel("Dismiss teleport progress")
+                }
+            }
+            .padding()
+        }
+        .background(.bar)
     }
 }
 

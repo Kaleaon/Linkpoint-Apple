@@ -295,13 +295,21 @@ enum UiFontScale {
                 UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory($0))
             }
             // scaledFont rounds to whole points (21.25 -> 21 at
-            // .large), breaking the exact shell multiplier and
-            // strict Dynamic Type monotonicity; scaledValue is
-            // unrounded, so rebuild the font at that size.
-            let scaledSize = UIFontMetrics(forTextStyle: style.uiTextStyle).scaledValue(
-                for: targetSize,
-                compatibleWith: traits
-            )
+            // .large) and scaledValue still snaps to half points
+            // (21.25 -> 21.5, Appetize 49783648043), breaking the
+            // exact shell multiplier. At .large, the default
+            // category, Dynamic Type scaling is the identity, so
+            // use the target size directly; other categories go
+            // through scaledValue and rebuild at that size.
+            let scaledSize: CGFloat
+            if dynamicTypeSize == .large {
+                scaledSize = targetSize
+            } else {
+                scaledSize = UIFontMetrics(forTextStyle: style.uiTextStyle).scaledValue(
+                    for: targetSize,
+                    compatibleWith: traits
+                )
+            }
             return makeUIFont(size: scaledSize, weight: uiWeight, design: design)
         }
 
@@ -320,12 +328,19 @@ enum UiFontScale {
             let traits = dynamicTypeSize.map {
                 UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory($0))
             }
-            // Unrounded scaledValue, as in the semantic variant:
-            // scaledFont would round away the exact multiplier.
-            let scaledSize = UIFontMetrics.default.scaledValue(
-                for: targetSize,
-                compatibleWith: traits
-            )
+            // Identity at .large, scaledValue otherwise, as in
+            // the semantic variant: metrics snap the exact
+            // shell multiplier to half points at the default
+            // category.
+            let scaledSize: CGFloat
+            if dynamicTypeSize == .large {
+                scaledSize = targetSize
+            } else {
+                scaledSize = UIFontMetrics.default.scaledValue(
+                    for: targetSize,
+                    compatibleWith: traits
+                )
+            }
             return makeUIFont(size: scaledSize, weight: uiWeight, design: design)
         }
 
