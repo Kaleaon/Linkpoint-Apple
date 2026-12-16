@@ -157,12 +157,6 @@
       "kind": "zero-caller",
       "reason": "WKWebView shared-media/places/splash and account-creation sheets bind per-grid WKWebsiteDataStore identifiers / ephemeral fallback, persist known grid keys and execute planned clear/delete/flush actions on the main actor (cycle 596)"
     },
-    "Linkpoint/HeadTrackedSpatialAudioPolicy.swift": {
-      "owner_wave": "wave-3-voice-audio",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "HRTFHQ and motion/system probes plus Settings toggle/chip/announcement wiring (cycle 556)"
-    },
     "Linkpoint/HudOverlayLayoutPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "disposition": "deferred-ui-wiring",
@@ -276,12 +270,6 @@
       "disposition": "deferred-ui-wiring",
       "kind": "zero-caller",
       "reason": "session bridge/commerce store fetch parsed notecard block, editor carries item-bound EditContext + preserved notice, save resolves supplied/load-existing fail-closed before UpdateNotecardAgentInventory upload (cycle 593)"
-    },
-    "Linkpoint/OfflinePresenceOrderingPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "Session connect resets presence to Online, shell surfaces pending-reapply banner (44pt) and reapplies saved Away/Busy explicitly, offline-IM routing suppresses auto-reply/auto-decline for historical origin (cycle 601)"
     },
     "Linkpoint/OfflinePresenceOrderingPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",

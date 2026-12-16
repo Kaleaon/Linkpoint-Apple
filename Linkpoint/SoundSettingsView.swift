@@ -105,6 +105,45 @@ struct SoundSettingsView: View {
                     enabled: !voiceStore.soundAudioSettings.mainMuted
                 )
 
+                AccessibleLabeledSlider(
+                    label: L10n.Shell.Sound.sfxVolume.localized(in: locale),
+                    value: Binding(
+                        get: { voiceStore.soundAudioSettings.sfxVolume },
+                        set: { voiceStore.setSfxVolume($0) }
+                    ),
+                    range: 0.0 ... 1.0,
+                    step: 0.05,
+                    unit: .percent,
+                    enabled: !voiceStore.soundAudioSettings.mainMuted
+                )
+                .accessibilityIdentifier("sound_settings_sfx_volume")
+
+                AccessibleLabeledSlider(
+                    label: L10n.Shell.Sound.ambientVolume.localized(in: locale),
+                    value: Binding(
+                        get: { voiceStore.soundAudioSettings.ambientVolume },
+                        set: { voiceStore.setAmbientVolume($0) }
+                    ),
+                    range: 0.0 ... 1.0,
+                    step: 0.05,
+                    unit: .percent,
+                    enabled: !voiceStore.soundAudioSettings.mainMuted
+                )
+                .accessibilityIdentifier("sound_settings_ambient_volume")
+
+                AccessibleLabeledSlider(
+                    label: L10n.Shell.Sound.uiVolume.localized(in: locale),
+                    value: Binding(
+                        get: { voiceStore.soundAudioSettings.uiVolume },
+                        set: { voiceStore.setUiVolume($0) }
+                    ),
+                    range: 0.0 ... 1.0,
+                    step: 0.05,
+                    unit: .percent,
+                    enabled: !voiceStore.soundAudioSettings.mainMuted
+                )
+                .accessibilityIdentifier("sound_settings_ui_volume")
+
                 AccessibleSwitchRow(
                     title: L10n.Shell.Sound.parcelMusicStream.localized(in: locale),
                     isOn: Binding(
@@ -177,6 +216,39 @@ struct SoundSettingsView: View {
                 )
             }
 
+            // Head-tracked 3D spatial audio (AVAudioEnvironmentNode HRTFHQ)
+            Section(L10n.Shell.Sound.spatialAudioSection.key) {
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Sound.headTrackedSpatialAudio.localized(in: locale),
+                    isOn: Binding(
+                        get: { voiceStore.soundAudioSettings.headTrackedSpatialAudioEnabled },
+                        set: { voiceStore.setHeadTrackedSpatialAudioEnabled($0) }
+                    )
+                )
+                .accessibilityIdentifier(HeadTrackedSpatialAudioPolicy.toggleIdentifier)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    let chip = HeadTrackedSpatialAudioPolicy.routeChip(
+                        for: voiceStore.spatialAudioStatus
+                    )
+                    let summaryText = localizedSpatialSummary(
+                        for: voiceStore.spatialAudioStatus
+                    )
+                    AccessibleStatusBadge(
+                        label: chip.label,
+                        tone: chip == .spatializer51 ? .positive : .neutral
+                    )
+                    .accessibilityIdentifier("sound_head_tracked_spatial_route_chip")
+
+                    Text(summaryText)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("sound_head_tracked_spatial_summary")
+                }
+                .accessibilityElement(children: .combine)
+                .linkpointPoliteStatus(voiceStore.lastSpatialAudioAnnouncement?.text)
+            }
+
             // Voice processing settings (persisted per account + mid-session track swap)
             VoiceProcessingSectionView(
                 footerText: L10n.Shell.Sound.voiceProcessingFooter.localized(in: locale)
@@ -207,6 +279,25 @@ struct SoundSettingsView: View {
             return .red
         case .stopped, .buffering, .pausedForVoice, .pausedForInterruption:
             return .secondary
+        }
+    }
+
+    private func localizedSpatialSummary(
+        for status: HeadTrackedSpatialAudioPolicy.Status
+    ) -> String {
+        switch HeadTrackedSpatialAudioPolicy.summary(for: status) {
+        case .unsupported:
+            return L10n.Shell.Sound.spatialStatusUnsupported.localized(in: locale)
+        case .disabledHeadphonesReady:
+            return L10n.Shell.Sound.spatialStatusDisabledHeadphonesReady.localized(in: locale)
+        case .disabled:
+            return L10n.Shell.Sound.spatialStatusDisabled.localized(in: locale)
+        case .active:
+            return L10n.Shell.Sound.spatialStatusActive.localized(in: locale)
+        case .systemOff:
+            return L10n.Shell.Sound.spatialStatusSystemOff.localized(in: locale)
+        case .waitingForHeadphones:
+            return L10n.Shell.Sound.spatialStatusNoHeadTracker.localized(in: locale)
         }
     }
 }
