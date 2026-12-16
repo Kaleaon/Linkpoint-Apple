@@ -183,6 +183,7 @@
 		C502502502502460 /* FireTriggerZoomPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C502502502502461 /* FireTriggerZoomPolicy.swift */; };
 		C508508508508460 /* TextureCompressionPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C508508508508461 /* TextureCompressionPolicy.swift */; };
 		C509509509509460 /* ThermalHeadroomPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C509509509509461 /* ThermalHeadroomPolicy.swift */; };
+		C665665665665460 /* FlexiblePrimUpdatePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C665665665665461 /* FlexiblePrimUpdatePolicy.swift */; };
 		C510510510510460 /* FocusRingPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C510510510510461 /* FocusRingPolicy.swift */; };
 		C511511511511460 /* HoldJoystickAccessibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = C511511511511461 /* HoldJoystickAccessibility.swift */; };
 		C513513513513460 /* PictureInPicturePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C513513513513461 /* PictureInPicturePolicy.swift */; };
@@ -388,6 +389,7 @@
 		C502502502502462 /* FireTriggerZoomPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C502502502502463 /* FireTriggerZoomPolicyTests.swift */; };
 		C508508508508462 /* TextureCompressionPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C508508508508463 /* TextureCompressionPolicyTests.swift */; };
 		C509509509509462 /* ThermalHeadroomPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C509509509509463 /* ThermalHeadroomPolicyTests.swift */; };
+		C665665665665462 /* FlexiblePrimUpdatePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C665665665665463 /* FlexiblePrimUpdatePolicyTests.swift */; };
 		C510510510510462 /* FocusRingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C510510510510463 /* FocusRingPolicyTests.swift */; };
 		C517517517517460 /* EventQueueBackoffWatchdogPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C517517517517461 /* EventQueueBackoffWatchdogPolicy.swift */; };
 		C517517517517462 /* EventQueueBackoffWatchdogPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C517517517517463 /* EventQueueBackoffWatchdogPolicyTests.swift */; };
@@ -975,6 +977,7 @@
 		C502502502502461 /* FireTriggerZoomPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FireTriggerZoomPolicy.swift; sourceTree = "<group>"; };
 		C508508508508461 /* TextureCompressionPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextureCompressionPolicy.swift; sourceTree = "<group>"; };
 		C509509509509461 /* ThermalHeadroomPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThermalHeadroomPolicy.swift; sourceTree = "<group>"; };
+		C665665665665461 /* FlexiblePrimUpdatePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlexiblePrimUpdatePolicy.swift; sourceTree = "<group>"; };
 		C510510510510461 /* FocusRingPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusRingPolicy.swift; sourceTree = "<group>"; };
 		C511511511511461 /* HoldJoystickAccessibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoldJoystickAccessibility.swift; sourceTree = "<group>"; };
 		C513513513513461 /* PictureInPicturePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PictureInPicturePolicy.swift; sourceTree = "<group>"; };
@@ -1180,6 +1183,7 @@
 		C502502502502463 /* FireTriggerZoomPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FireTriggerZoomPolicyTests.swift; sourceTree = "<group>"; };
 		C508508508508463 /* TextureCompressionPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextureCompressionPolicyTests.swift; sourceTree = "<group>"; };
 		C509509509509463 /* ThermalHeadroomPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThermalHeadroomPolicyTests.swift; sourceTree = "<group>"; };
+		C665665665665463 /* FlexiblePrimUpdatePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlexiblePrimUpdatePolicyTests.swift; sourceTree = "<group>"; };
 		C510510510510463 /* FocusRingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusRingPolicyTests.swift; sourceTree = "<group>"; };
 		C517517517517461 /* EventQueueBackoffWatchdogPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventQueueBackoffWatchdogPolicy.swift; sourceTree = "<group>"; };
 		C517517517517463 /* EventQueueBackoffWatchdogPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventQueueBackoffWatchdogPolicyTests.swift; sourceTree = "<group>"; };
@@ -1775,6 +1779,7 @@
 				C502502502502461 /* FireTriggerZoomPolicy.swift */,
 				C508508508508461 /* TextureCompressionPolicy.swift */,
 				C509509509509461 /* ThermalHeadroomPolicy.swift */,
+				C665665665665461 /* FlexiblePrimUpdatePolicy.swift */,
 				C510510510510461 /* FocusRingPolicy.swift */,
 				C517517517517461 /* EventQueueBackoffWatchdogPolicy.swift */,
 				C518518518518461 /* PresenceWidgetPolicy.swift */,
@@ -2220,6 +2225,7 @@
 				C502502502502463 /* FireTriggerZoomPolicyTests.swift */,
 				C508508508508463 /* TextureCompressionPolicyTests.swift */,
 				C509509509509463 /* ThermalHeadroomPolicyTests.swift */,
+				C665665665665463 /* FlexiblePrimUpdatePolicyTests.swift */,
 				C510510510510463 /* FocusRingPolicyTests.swift */,
 				C517517517517463 /* EventQueueBackoffWatchdogPolicyTests.swift */,
 				C518518518518463 /* PresenceWidgetPolicyTests.swift */,
@@ -2670,6 +2676,7 @@
 				C502502502502460 /* FireTriggerZoomPolicy.swift in Sources */,
 				C508508508508460 /* TextureCompressionPolicy.swift in Sources */,
 				C509509509509460 /* ThermalHeadroomPolicy.swift in Sources */,
+				C665665665665460 /* FlexiblePrimUpdatePolicy.swift in Sources */,
 				C510510510510460 /* FocusRingPolicy.swift in Sources */,
 				C517517517517460 /* EventQueueBackoffWatchdogPolicy.swift in Sources */,
 				C518518518518460 /* PresenceWidgetPolicy.swift in Sources */,
@@ -3092,6 +3099,7 @@
 				C502502502502462 /* FireTriggerZoomPolicyTests.swift in Sources */,
 				C508508508508462 /* TextureCompressionPolicyTests.swift in Sources */,
 				C509509509509462 /* ThermalHeadroomPolicyTests.swift in Sources */,
+				C665665665665462 /* FlexiblePrimUpdatePolicyTests.swift in Sources */,
 				C510510510510462 /* FocusRingPolicyTests.swift in Sources */,
 				C517517517517462 /* EventQueueBackoffWatchdogPolicyTests.swift in Sources */,
 				C518518518518462 /* PresenceWidgetPolicyTests.swift in Sources */,
