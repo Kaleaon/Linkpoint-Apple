@@ -233,4 +233,144 @@ struct TextureEntry {
         }
         return TextureEntry(defaultFace: defaultFace, faces: faces)
     }
+
+    /// Encodes this `TextureEntry` into Second Life's binary wire format
+    /// (exact inverse of `TextureEntry.parse(_:start:length:)`).
+    func encode() -> [UInt8] {
+        var out: [UInt8] = []
+        out.reserveCapacity(64)
+
+        let sortedFaces = faces
+            .filter { $0.key >= 0 && $0.key < 64 }
+            .sorted { $0.key < $1.key }
+
+        func appendSection(_ defaultBytes: [UInt8], extract: (FaceAppearance) -> [UInt8]) {
+            out.append(contentsOf: defaultBytes)
+            // Group faces sharing identical encoded bytes (differing from default)
+            // into a single MSB-first 7-bit face bitfield in deterministic order.
+            var groupedBytes: [[UInt8]] = []
+            var groupedBitfields: [UInt64] = []
+            for (faceIndex, appearance) in sortedFaces {
+                let encoded = extract(appearance)
+                if encoded == defaultBytes { continue }
+                let mask = UInt64(1) << UInt64(faceIndex)
+                if let existingIndex = groupedBytes.firstIndex(of: encoded) {
+                    groupedBitfields[existingIndex] |= mask
+                } else {
+                    groupedBytes.append(encoded)
+                    groupedBitfields.append(mask)
+                }
+            }
+            for idx in groupedBytes.indices {
+                Self.appendFaceBitfield(groupedBitfields[idx], to: &out)
+                out.append(contentsOf: groupedBytes[idx])
+            }
+            out.append(0)
+        }
+
+        appendSection(Self.encodeUuid(defaultFace.textureId)) { Self.encodeUuid($0.textureId) }
+        appendSection(Self.encodeColor(defaultFace.color)) { Self.encodeColor($0.color) }
+        appendSection(Self.encodeFloatLE(defaultFace.repeatU)) { Self.encodeFloatLE($0.repeatU) }
+        appendSection(Self.encodeFloatLE(defaultFace.repeatV)) { Self.encodeFloatLE($0.repeatV) }
+        appendSection(Self.encodeOffsetS16(defaultFace.offsetU)) { Self.encodeOffsetS16($0.offsetU) }
+        appendSection(Self.encodeOffsetS16(defaultFace.offsetV)) { Self.encodeOffsetS16($0.offsetV) }
+        appendSection(Self.encodeRotationU16(defaultFace.rotation)) { Self.encodeRotationU16($0.rotation) }
+        appendSection([Self.encodeMaterialByte(defaultFace)]) { [Self.encodeMaterialByte($0)] }
+        appendSection([Self.encodeMediaByte(defaultFace)]) { [Self.encodeMediaByte($0)] }
+        appendSection([Self.encodeGlowByte(defaultFace.glow)]) { [Self.encodeGlowByte($0.glow)] }
+
+        return out
+    }
+
+    /// Encodes this `TextureEntry` into a `Data` buffer suitable for UDP `ObjectImage`.
+    func encodeData() -> Data {
+        Data(encode())
+    }
+
+    private static func appendFaceBitfield(_ bitfield: UInt64, to out: inout [UInt8]) {
+        guard bitfield != 0 else {
+            out.append(0)
+            return
+        }
+        var chunks: [UInt8] = []
+        var remaining = bitfield
+        while remaining > 0 {
+            chunks.append(UInt8(remaining & 0x7F))
+            remaining >>= 7
+        }
+        for index in stride(from: chunks.count - 1, through: 0, by: -1) {
+            let byte = index > 0 ? (chunks[index] | 0x80) : chunks[index]
+            out.append(byte)
+        }
+    }
+
+    private static func encodeUuid(_ uuid: UUID) -> [UInt8] {
+        let u = uuid.uuid
+        return [
+            u.0, u.1, u.2, u.3, u.4, u.5, u.6, u.7,
+            u.8, u.9, u.10, u.11, u.12, u.13, u.14, u.15,
+        ]
+    }
+
+    private static func encodeColor(_ color: [Float]) -> [UInt8] {
+        (0 ..< 4).map { index in
+            let raw = index < color.count ? color[index] : 1.0
+            let clamped = raw.isFinite ? min(max(raw, 0.0), 1.0) : 1.0
+            let scaled = Int((clamped * 255.0).rounded())
+            return UInt8(clamping: 255 - scaled)
+        }
+    }
+
+    private static func encodeFloatLE(_ value: Float) -> [UInt8] {
+        let bits = (value.isFinite ? value : 0.0).bitPattern
+        return [
+            UInt8(bits & 0xFF),
+            UInt8((bits >> 8) & 0xFF),
+            UInt8((bits >> 16) & 0xFF),
+            UInt8((bits >> 24) & 0xFF),
+        ]
+    }
+
+    private static func encodeOffsetS16(_ value: Float) -> [UInt8] {
+        let clamped = value.isFinite ? min(max(value, -1.0), 1.0) : 0.0
+        let scaled = Int16(clamping: Int((clamped * 32767.0).rounded()))
+        let bits = UInt16(bitPattern: scaled)
+        return [
+            UInt8(bits & 0xFF),
+            UInt8((bits >> 8) & 0xFF),
+        ]
+    }
+
+    private static func encodeRotationU16(_ radians: Float) -> [UInt8] {
+        guard radians.isFinite else { return [0, 0] }
+        let twoPi = Float.pi * 2.0
+        var normalized = radians.truncatingRemainder(dividingBy: twoPi)
+        if normalized < 0 {
+            normalized += twoPi
+        }
+        let ticks = Int((normalized / twoPi * 32768.0).rounded()) % 32768
+        let bits = UInt16(clamping: ticks)
+        return [
+            UInt8(bits & 0xFF),
+            UInt8((bits >> 8) & 0xFF),
+        ]
+    }
+
+    private static func encodeMaterialByte(_ face: FaceAppearance) -> UInt8 {
+        let bumpBits = face.bump & 0x1F
+        let fullbrightBit = face.fullbright ? 0x20 : 0x00
+        let shinyBits = (face.shiny & 0x03) << 6
+        return UInt8(bumpBits | fullbrightBit | shinyBits)
+    }
+
+    private static func encodeMediaByte(_ face: FaceAppearance) -> UInt8 {
+        let mediaBit = face.hasMedia ? 0x01 : 0x00
+        let texGenBits = (face.texGen & 0x03) << 1
+        return UInt8(mediaBit | texGenBits)
+    }
+
+    private static func encodeGlowByte(_ glow: Float) -> UInt8 {
+        let clamped = glow.isFinite ? min(max(glow, 0.0), 1.0) : 0.0
+        return UInt8(clamping: Int((clamped * 255.0).rounded()))
+    }
 }

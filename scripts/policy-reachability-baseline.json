@@ -31,12 +31,6 @@
       "kind": "zero-caller",
       "reason": "Canonical 34-slot avatar wearable texture registry and on-demand BoM legacy baking (cycle 540)"
     },
-    "Linkpoint/BinauralHrtfMixerPolicy.swift": {
-      "owner_wave": "wave-3-voice-audio",
-      "disposition": "deferred-renderer-pass",
-      "kind": "zero-caller",
-      "reason": "AVAudioSourceNode render wiring plus bundled/base Ogg Vorbis decoder and PCM cache (cycle 559)"
-    },
     "Linkpoint/BoundedSessionCachesPolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "disposition": "deferred-ui-wiring",
@@ -54,12 +48,6 @@
       "disposition": "deferred-base-export",
       "kind": "zero-caller",
       "reason": "linkpoint-base U-67 parcel covenant fetch and Buy Land flow"
-    },
-    "Linkpoint/BuyLindenShortfallPolicy.swift": {
-      "owner_wave": "wave-3-commerce-land",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "grid model buyCurrencyUrl + object-buy and payment sheets render inline Buy L$ shortfall offer and openURL/scenePhase return (cycle 587)"
     },
     "Linkpoint/CanonicalCatalogOrderPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -216,12 +204,6 @@
       "disposition": "deferred-ui-wiring",
       "kind": "zero-caller",
       "reason": "iOS LocalWorldSession tangent move + base heightAt sampler run grounded terrain snap per scene tick (cycle 580)"
-    },
-    "Linkpoint/LocalePackCatalogPolicy.swift": {
-      "owner_wave": "wave-3-localization",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "pill/picker + LocalizedContext adopt 11-language catalog, launch migration rewrite, bundled .xcstrings packs, and parity gate (cycle 586)"
     },
     "Linkpoint/LocalizationRestoration486Policy.swift": {
       "owner_wave": "wave-3-localization",

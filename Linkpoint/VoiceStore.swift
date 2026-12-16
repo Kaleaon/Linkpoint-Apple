@@ -505,9 +505,7 @@ final class VoiceStore {
     }
 
     func setHeadTrackedSpatialAudioEnabled(_ enabled: Bool) {
-        var next = soundAudioSettings
-        next.headTrackedSpatialAudioEnabled = enabled
-        updateSoundAudioSettings(next)
+        setHeadTrackedSpatialAudio(enabled)
     }
 
     func applySpatialAudioStatus(
@@ -557,6 +555,18 @@ final class VoiceStore {
     func setUiInteractionSoundsOn(_ enabled: Bool) {
         var next = soundAudioSettings
         next.uiInteractionSoundsOn = enabled
+        updateSoundAudioSettings(next)
+    }
+
+    func setHeadTrackedSpatialAudio(_ enabled: Bool) {
+        var next = soundAudioSettings
+        next.headTrackedSpatialAudio = enabled
+        updateSoundAudioSettings(next)
+    }
+
+    func setEffectsVolume(_ volume: Float) {
+        var next = soundAudioSettings
+        next.effectsVolume = volume
         updateSoundAudioSettings(next)
     }
 

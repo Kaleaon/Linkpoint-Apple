@@ -100,7 +100,7 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Linkpoint uses the microphone for spatial and group WebRTC voice chat in Second Life and OpenSimulator regions.</string>
 	<key>NSMotionUsageDescription</key>
-	<string>Linkpoint uses headphone motion data for head-tracked 3D spatial audio in Second Life and OpenSimulator regions.</string>
+	<string>Linkpoint uses headphone motion to anchor 3D in-world spatial audio as you turn your head.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Linkpoint saves Phototools snapshots to your Photos library when you choose Save to Photos.</string>
 	<!-- Active-call background audio only (App Store Review Guideline 2.5.4):

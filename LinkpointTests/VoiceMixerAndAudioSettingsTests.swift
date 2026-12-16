@@ -30,10 +30,10 @@ final class VoiceMixerAndAudioSettingsTests: XCTestCase {
             voiceVolume: -0.2,
             parcelStreamVolume: 0.45,
             earsAtCamera: false,
+            headTrackedSpatialAudio: false,
             sfxVolume: 0.65,
             ambientVolume: 0.35,
-            uiVolume: 0.9,
-            headTrackedSpatialAudioEnabled: false
+            uiVolume: 0.9
         )
         SoundAudioSettingsStore.save(custom, defaults: defaults)
         let loaded = SoundAudioSettingsStore.load(defaults: defaults)
@@ -56,7 +56,7 @@ final class VoiceMixerAndAudioSettingsTests: XCTestCase {
         let def = SoundAudioSettings.default
         XCTAssertEqual(def.effectiveSfxGain, 1.0, accuracy: 1e-6)
         XCTAssertEqual(def.effectiveAmbientGain, 0.7, accuracy: 1e-6)
-        XCTAssertEqual(def.effectiveUiGain, 0.8, accuracy: 1e-6)
+        XCTAssertEqual(def.effectiveUiGain, 0.7, accuracy: 1e-6)
         XCTAssertTrue(def.headTrackedSpatialAudioEnabled)
 
         let scaled = SoundAudioSettings(
@@ -65,20 +65,20 @@ final class VoiceMixerAndAudioSettingsTests: XCTestCase {
             voiceVolume: 0.8,
             parcelStreamVolume: 0.6,
             earsAtCamera: true,
+            headTrackedSpatialAudio: true,
             sfxVolume: 0.8,
             ambientVolume: 0.4,
-            uiVolume: 0.6,
-            headTrackedSpatialAudioEnabled: true
+            uiVolume: 0.6
         )
         XCTAssertEqual(scaled.effectiveSfxGain, 0.4, accuracy: 1e-6)
         XCTAssertEqual(scaled.effectiveAmbientGain, 0.2, accuracy: 1e-6)
-        XCTAssertEqual(scaled.effectiveUiGain, 0.3, accuracy: 1e-6)
+        XCTAssertEqual(scaled.effectiveUiGain, 0.6, accuracy: 1e-6)
 
         var muted = scaled
         muted.mainMuted = true
         XCTAssertEqual(muted.effectiveSfxGain, 0.0, accuracy: 1e-6)
         XCTAssertEqual(muted.effectiveAmbientGain, 0.0, accuracy: 1e-6)
-        XCTAssertEqual(muted.effectiveUiGain, 0.0, accuracy: 1e-6)
+        XCTAssertEqual(muted.effectiveUiGain, 0.6, accuracy: 1e-6)
         XCTAssertEqual(muted.effectiveParcelStreamGain, 0.0, accuracy: 1e-6)
         XCTAssertEqual(muted.effectiveVoiceOutputGain, 0.0, accuracy: 1e-6)
 
