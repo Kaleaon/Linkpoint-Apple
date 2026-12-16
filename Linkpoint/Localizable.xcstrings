@@ -53541,6 +53541,28 @@
         }
       }
     },
+    "shell.sound.ambient_volume": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ambient volume"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume ambiant"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "環境音量"
+          }
+        }
+      }
+    },
     "shell.sound.disconnected": {
       "localizations": {
         "en": {
@@ -53559,6 +53581,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "未接続"
+          }
+        }
+      }
+    },
+    "shell.sound.effects_volume": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "World effects volume"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume des effets du monde"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ワールド効果音量"
+          }
+        }
+      }
+    },
+    "shell.sound.head_tracked_spatial_audio": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Head-tracked spatial audio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio spatial avec suivi de la tête"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヘッドトラッキング空間オーディオ"
           }
         }
       }
@@ -53783,6 +53849,28 @@
         }
       }
     },
+    "shell.sound.spatial_audio_section": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D Spatial Audio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio spatial 3D"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D 空間オーディオ"
+          }
+        }
+      }
+    },
     "shell.sound.spatial_ears_at_camera": {
       "localizations": {
         "en": {
@@ -53801,6 +53889,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "カメラ位置での立体音響"
+          }
+        }
+      }
+    },
+    "shell.sound.spatial_route": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spatial route"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortie spatiale"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空間ルート"
           }
         }
       }
@@ -53867,6 +53977,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "UIサウンド"
+          }
+        }
+      }
+    },
+    "shell.sound.ui_volume": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UI volume"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume de l'interface"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UI 音量"
           }
         }
       }

@@ -57,7 +57,7 @@ struct ParcelAudioState: Equatable, Sendable {
         switch suspensionReason {
         case .interruptionNeedsRecovery, .routeDeviceLost, .activationDenied:
             return hasStream && userRequestedPlayback
-        case .none, .interruption:
+        case .none, .interruption, .backgrounded:
             return false
         }
     }
@@ -84,6 +84,8 @@ struct ParcelAudioState: Equatable, Sendable {
                 return "Paused (Headset Unplugged)"
             case .activationDenied:
                 return "Paused (Audio Session Unavailable)"
+            case .backgrounded:
+                return "Paused (Background)"
             case .none:
                 return "Paused"
             }

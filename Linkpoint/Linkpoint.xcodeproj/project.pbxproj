@@ -428,6 +428,7 @@
 		C551551551551460 /* Sculpt.swift in Sources */ = {isa = PBXBuildFile; fileRef = C551551551551461 /* Sculpt.swift */; };
 		C552552552552460 /* PlanetHoldPadPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C552552552552461 /* PlanetHoldPadPolicy.swift */; };
 		C553553553553460 /* HeadTrackedSpatialAudioPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C553553553553461 /* HeadTrackedSpatialAudioPolicy.swift */; };
+		E587553000000001 /* InWorldSpatialAudioEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = E587553000000002 /* InWorldSpatialAudioEngine.swift */; };
 		C554554554554460 /* LitShaderContractPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C554554554554461 /* LitShaderContractPolicy.swift */; };
 		C560560560560460 /* WorldViewportActionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = C560560560560461 /* WorldViewportActionCoordinator.swift */; };
 		C557557557557460 /* FilamentHandleLifecyclePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C557557557557461 /* FilamentHandleLifecyclePolicy.swift */; };
@@ -512,6 +513,7 @@
 		C551551551551462 /* SculptAndPrimLinearPathTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C551551551551463 /* SculptAndPrimLinearPathTests.swift */; };
 		C552552552552462 /* PlanetHoldPadPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C552552552552463 /* PlanetHoldPadPolicyTests.swift */; };
 		C553553553553462 /* HeadTrackedSpatialAudioPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C553553553553463 /* HeadTrackedSpatialAudioPolicyTests.swift */; };
+		E587553000000003 /* SpatialAudioAndBackgroundSuspendTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E587553000000004 /* SpatialAudioAndBackgroundSuspendTests.swift */; };
 		C554554554554462 /* LitShaderContractPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C554554554554463 /* LitShaderContractPolicyTests.swift */; };
 		C560560560560464 /* WorldViewportActionCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C560560560560465 /* WorldViewportActionCoordinatorTests.swift */; };
 		C557557557557462 /* FilamentHandleLifecyclePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C557557557557463 /* FilamentHandleLifecyclePolicyTests.swift */; };
@@ -1229,6 +1231,7 @@
 		C551551551551461 /* Sculpt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sculpt.swift; sourceTree = "<group>"; };
 		C552552552552461 /* PlanetHoldPadPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanetHoldPadPolicy.swift; sourceTree = "<group>"; };
 		C553553553553461 /* HeadTrackedSpatialAudioPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadTrackedSpatialAudioPolicy.swift; sourceTree = "<group>"; };
+		E587553000000002 /* InWorldSpatialAudioEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InWorldSpatialAudioEngine.swift; sourceTree = "<group>"; };
 		C554554554554461 /* LitShaderContractPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LitShaderContractPolicy.swift; sourceTree = "<group>"; };
 		C560560560560461 /* WorldViewportActionCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldViewportActionCoordinator.swift; sourceTree = "<group>"; };
 		C557557557557461 /* FilamentHandleLifecyclePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentHandleLifecyclePolicy.swift; sourceTree = "<group>"; };
@@ -1313,6 +1316,7 @@
 		C551551551551463 /* SculptAndPrimLinearPathTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SculptAndPrimLinearPathTests.swift; sourceTree = "<group>"; };
 		C552552552552463 /* PlanetHoldPadPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanetHoldPadPolicyTests.swift; sourceTree = "<group>"; };
 		C553553553553463 /* HeadTrackedSpatialAudioPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadTrackedSpatialAudioPolicyTests.swift; sourceTree = "<group>"; };
+		E587553000000004 /* SpatialAudioAndBackgroundSuspendTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpatialAudioAndBackgroundSuspendTests.swift; sourceTree = "<group>"; };
 		C554554554554463 /* LitShaderContractPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LitShaderContractPolicyTests.swift; sourceTree = "<group>"; };
 		C560560560560465 /* WorldViewportActionCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldViewportActionCoordinatorTests.swift; sourceTree = "<group>"; };
 		C557557557557463 /* FilamentHandleLifecyclePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentHandleLifecyclePolicyTests.swift; sourceTree = "<group>"; };
@@ -1830,6 +1834,7 @@
 				C551551551551461 /* Sculpt.swift */,
 				C552552552552461 /* PlanetHoldPadPolicy.swift */,
 				C553553553553461 /* HeadTrackedSpatialAudioPolicy.swift */,
+				E587553000000002 /* InWorldSpatialAudioEngine.swift */,
 				C554554554554461 /* LitShaderContractPolicy.swift */,
 				C560560560560461 /* WorldViewportActionCoordinator.swift */,
 				C557557557557461 /* FilamentHandleLifecyclePolicy.swift */,
@@ -2283,6 +2288,7 @@
 				C551551551551463 /* SculptAndPrimLinearPathTests.swift */,
 				C552552552552463 /* PlanetHoldPadPolicyTests.swift */,
 				C553553553553463 /* HeadTrackedSpatialAudioPolicyTests.swift */,
+				E587553000000004 /* SpatialAudioAndBackgroundSuspendTests.swift */,
 				C554554554554463 /* LitShaderContractPolicyTests.swift */,
 				C560560560560465 /* WorldViewportActionCoordinatorTests.swift */,
 				C557557557557463 /* FilamentHandleLifecyclePolicyTests.swift */,
@@ -2734,6 +2740,7 @@
 				C551551551551460 /* Sculpt.swift in Sources */,
 				C552552552552460 /* PlanetHoldPadPolicy.swift in Sources */,
 				C553553553553460 /* HeadTrackedSpatialAudioPolicy.swift in Sources */,
+				E587553000000001 /* InWorldSpatialAudioEngine.swift in Sources */,
 				C554554554554460 /* LitShaderContractPolicy.swift in Sources */,
 				C560560560560460 /* WorldViewportActionCoordinator.swift in Sources */,
 				C557557557557460 /* FilamentHandleLifecyclePolicy.swift in Sources */,
@@ -3164,6 +3171,7 @@
 				C551551551551462 /* SculptAndPrimLinearPathTests.swift in Sources */,
 				C552552552552462 /* PlanetHoldPadPolicyTests.swift in Sources */,
 				C553553553553462 /* HeadTrackedSpatialAudioPolicyTests.swift in Sources */,
+				E587553000000003 /* SpatialAudioAndBackgroundSuspendTests.swift in Sources */,
 				C554554554554462 /* LitShaderContractPolicyTests.swift in Sources */,
 				C560560560560464 /* WorldViewportActionCoordinatorTests.swift in Sources */,
 				C557557557557462 /* FilamentHandleLifecyclePolicyTests.swift in Sources */,
