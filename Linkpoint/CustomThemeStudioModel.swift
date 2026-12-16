@@ -193,21 +193,21 @@ enum CustomThemeCodec {
 
     // MARK: - Hex & Color Conversion
 
-    /// Returns true when `hex` is a valid `#RGB` or `#RRGGBB` hex string.
+    /// Returns true when `hex` is a valid ASCII `#RGB` or `#RRGGBB` hex string.
     static func isValidHexColor(_ hex: String) -> Bool {
         let trimmed = hex.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.first == "#" else { return false }
         let digits = trimmed.dropFirst()
         guard digits.count == 3 || digits.count == 6 else { return false }
-        return digits.allSatisfy(\.isHexDigit)
+        return digits.allSatisfy { $0.isASCII && $0.isHexDigit }
     }
 
-    /// Normalizes a 3-digit or 6-digit hex color (`#RGB` -> `#RRGGBB`, uppercase).
+    /// Normalizes a 3-digit or 6-digit ASCII hex color (`#RGB` -> `#RRGGBB`, uppercase).
     static func normalizeHexColor(_ hex: String) -> String {
         let trimmed = hex.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.first == "#" else { return trimmed.uppercased() }
         let digits = Array(trimmed.dropFirst())
-        if digits.count == 3 && digits.allSatisfy(\.isHexDigit) {
+        if digits.count == 3 && digits.allSatisfy({ $0.isASCII && $0.isHexDigit }) {
             let expanded = "#\(digits[0])\(digits[0])\(digits[1])\(digits[1])\(digits[2])\(digits[2])"
             return expanded.uppercased()
         }
@@ -460,17 +460,29 @@ enum CustomThemeCodec {
     }
 
     private static func extractSharePayload(_ input: String) -> String {
-        guard let range = input.range(of: "theme=") else {
-            return input
+        if let components = URLComponents(string: input) {
+            if let queryValue = components.queryItems?.first(where: { $0.name == "theme" })?.value {
+                return queryValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            if let fragment = components.fragment,
+               let fragmentValue = extractThemeParameter(from: fragment) {
+                return fragmentValue
+            }
         }
-        var after = String(input[range.upperBound...])
-        if let amp = after.firstIndex(of: "&") {
-            after = String(after[..<amp])
+        if let directValue = extractThemeParameter(from: input) {
+            return directValue
         }
-        if let hash = after.firstIndex(of: "#") {
-            after = String(after[..<hash])
+        return input
+    }
+
+    private static func extractThemeParameter(from parameterList: String) -> String? {
+        let stripped = parameterList.hasPrefix("?") || parameterList.hasPrefix("#")
+            ? String(parameterList.dropFirst())
+            : parameterList
+        for part in stripped.split(separator: "&", omittingEmptySubsequences: true) where part.hasPrefix("theme=") {
+            return String(part.dropFirst("theme=".count)).trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        return after.trimmingCharacters(in: .whitespacesAndNewlines)
+        return nil
     }
 
     // MARK: - Palette Derivation, Auditing & Merging
@@ -533,6 +545,26 @@ enum CustomThemeCodec {
             }
         }
         return result
+    }
+
+    /// Resolves fallback `#RRGGBB` hex values by merging `draftTheme` onto `base` whenever
+    /// `draftTheme.colors` is non-empty, ensuring omitted optional tokens (`onerr`, `onok`,
+    /// `onwarn`, `muted`) derive from the merged theme's colors and polarity.
+    static func fallbackColors(
+        for base: PaletteDef,
+        draftTheme: CustomTheme
+    ) -> [String: String] {
+        guard !draftTheme.colors.isEmpty else {
+            return fallbackColorsForPalette(base)
+        }
+        let activeDraft = CustomTheme(
+            version: draftTheme.version,
+            active: true,
+            name: draftTheme.name,
+            colors: draftTheme.colors
+        )
+        let merged = mergeWithPalette(base: base, customTheme: activeDraft)
+        return fallbackColorsForPalette(merged)
     }
 
     /// Seeds a `CustomTheme` from a built-in `PaletteDef`.

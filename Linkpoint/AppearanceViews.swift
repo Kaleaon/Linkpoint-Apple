@@ -130,6 +130,9 @@ struct AppearanceView: View {
             title: theme.header(L10n.Shell.Appearance.themeStudioTitle.localized(in: locale)),
             embeddedInNavigationStack: embeddedInNavigationStack
         )
+        .onDisappear {
+            renderingSettingsStore.clearCustomThemePreview()
+        }
     }
 
     private var tabBar: some View {

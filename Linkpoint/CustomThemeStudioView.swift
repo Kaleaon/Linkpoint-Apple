@@ -59,7 +59,7 @@ struct CustomThemeStudioView: View {
     }
 
     private var fallbackColors: [String: String] {
-        CustomThemeCodec.fallbackColorsForPalette(activePalette)
+        CustomThemeCodec.fallbackColors(for: activePalette, draftTheme: draftTheme)
     }
 
     private var contrastWarnings: [ThemeContrastWarning] {
@@ -595,10 +595,28 @@ struct CustomThemeStudioView: View {
                 errorMessage = L10n.Shell.Appearance.errorImportTooLarge.localized(in: locale)
                 return
             }
-            guard let data = try? Data(contentsOf: url),
-                  data.count <= CustomThemeCodec.maxThemeFileSize,
-                  let rawJson = String(data: data, encoding: .utf8)
-            else {
+            guard let handle = try? FileHandle(forReadingFrom: url) else {
+                statusMessage = nil
+                errorMessage = L10n.Shell.Appearance.errorImportUnreadable.localized(in: locale)
+                return
+            }
+            defer {
+                try? handle.close()
+            }
+            let data: Data
+            do {
+                data = try handle.read(upToCount: CustomThemeCodec.maxThemeFileSize + 1) ?? Data()
+            } catch {
+                statusMessage = nil
+                errorMessage = L10n.Shell.Appearance.errorImportUnreadable.localized(in: locale)
+                return
+            }
+            if data.count > CustomThemeCodec.maxThemeFileSize {
+                statusMessage = nil
+                errorMessage = L10n.Shell.Appearance.errorImportTooLarge.localized(in: locale)
+                return
+            }
+            guard let rawJson = String(data: data, encoding: .utf8) else {
                 statusMessage = nil
                 errorMessage = L10n.Shell.Appearance.errorImportUnreadable.localized(in: locale)
                 return

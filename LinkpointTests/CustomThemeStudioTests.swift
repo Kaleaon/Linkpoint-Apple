@@ -52,6 +52,14 @@ final class CustomThemeStudioTests: XCTestCase {
         XCTAssertFalse(CustomThemeCodec.isValidHexColor("#1234"))
         XCTAssertFalse(CustomThemeCodec.isValidHexColor("#12345G"))
         XCTAssertFalse(CustomThemeCodec.isValidHexColor(""))
+        // Fullwidth Unicode hex digits must be rejected (ASCII-only hex validation).
+        XCTAssertFalse(CustomThemeCodec.isValidHexColor("#\u{FF26}\u{FF26}\u{FF10}\u{FF10}\u{FF10}\u{FF10}"))
+        XCTAssertFalse(CustomThemeCodec.isValidHexColor("#\u{FF10}\u{FF46}\u{FF18}"))
+        XCTAssertNil(CustomThemeCodec.parseHexToARGB("#\u{FF10}\u{FF46}\u{FF18}"))
+        XCTAssertEqual(
+            CustomThemeCodec.normalizeHexColor("#\u{FF10}\u{FF46}\u{FF18}"),
+            "#\u{FF10}\u{FF46}\u{FF18}".uppercased()
+        )
 
         XCTAssertEqual(CustomThemeCodec.normalizeHexColor("#0f8"), "#00FF88")
         XCTAssertEqual(CustomThemeCodec.normalizeHexColor(" #a1b2c3 "), "#A1B2C3")
@@ -252,6 +260,18 @@ final class CustomThemeStudioTests: XCTestCase {
         let decodedFragment = CustomThemeCodec.decodeSharedTheme("https://linkpoint.app/#theme=\(encoded)&foo=bar")
         XCTAssertEqual(decodedFragment, original)
 
+        let decodedWithPrefixParam = CustomThemeCodec.decodeSharedTheme(
+            "https://linkpoint.app/?mytheme=foo&theme=\(encoded)"
+        )
+        XCTAssertEqual(decodedWithPrefixParam, original)
+
+        let decodedFragmentWithPrefixParam = CustomThemeCodec.decodeSharedTheme(
+            "https://linkpoint.app/#mytheme=foo&theme=\(encoded)&bar=baz"
+        )
+        XCTAssertEqual(decodedFragmentWithPrefixParam, original)
+
+        XCTAssertNil(CustomThemeCodec.decodeSharedTheme("https://linkpoint.app/?mytheme=\(encoded)"))
+        XCTAssertNil(CustomThemeCodec.decodeSharedTheme("https://linkpoint.app/#mytheme=\(encoded)"))
         XCTAssertNil(CustomThemeCodec.decodeSharedTheme(nil))
         XCTAssertNil(CustomThemeCodec.decodeSharedTheme(""))
         XCTAssertNil(CustomThemeCodec.decodeSharedTheme("!!!not-base64url!!!"))
@@ -365,5 +385,138 @@ final class CustomThemeStudioTests: XCTestCase {
 
         let symbolsOnly = CustomTheme(name: "!!!", colors: sampleColors)
         XCTAssertEqual(CustomThemeCodec.exportFileName(for: symbolsOnly), "linkpoint-theme.linkpoint-theme.json")
+    }
+
+    func testMergedFallbackColorsUseDraftPolarityWhenOptionalTokensOmitted() {
+        let darkBase = Palettes.byKey("ink")
+        XCTAssertFalse(darkBase.light)
+
+        // Valid v1 light theme omitting all 4 optional tokens (onerr, onok, onwarn, muted).
+        let lightDraft = CustomTheme(
+            version: 1,
+            active: true,
+            name: "Imported Daylight",
+            colors: [
+                "pri": "#0055AA",
+                "sec": "#226688",
+                "sec2": "#774400",
+                "bg": "#F8FAFC",
+                "surf": "#FFFFFF",
+                "surf2": "#EEF2F6",
+                "ink": "#111827",
+                "ink2": "#374151",
+                "ok": "#166534",
+                "warn": "#92400E",
+                "err": "#991B1B",
+            ]
+        )
+
+        let mergedFallbacks = CustomThemeCodec.fallbackColors(for: darkBase, draftTheme: lightDraft)
+        let warnings = CustomThemeCodec.auditCustomThemeContrast(
+            colors: lightDraft.colors,
+            fallbackColors: mergedFallbacks
+        )
+        XCTAssertTrue(
+            warnings.isEmpty,
+            "Expected 0 contrast warnings with merged light-polarity fallbacks, got \(warnings)"
+        )
+
+        // Verify optional tokens were derived for the light theme rather than dark base.
+        if let onErrHex = mergedFallbacks["onerr"],
+           let onErr = CustomThemeCodec.parseHexToRGB(onErrHex),
+           let err = CustomThemeCodec.parseHexToRGB("#991B1B") {
+            XCTAssertGreaterThanOrEqual(
+                ColorContrast.contrastRatio(onErr, err),
+                ColorContrast.wcagAAText
+            )
+        } else {
+            XCTFail("Expected derived onerr fallback")
+        }
+    }
+
+    @MainActor
+    func testRenderingSettingsStoreKeepsTransientPreviewOutOfPersistence() {
+        let store = RenderingSettingsStore()
+        let gridKey = "test-grid-\(UUID().uuidString)"
+        let accountName = "PreviewTester"
+        store.onRememberedAccount = { (gridKey: gridKey, name: accountName) }
+        defer {
+            if let dir = AppearanceStore.settingsDirectory(gridKey: gridKey, name: accountName) {
+                try? FileManager.default.removeItem(at: dir)
+            }
+        }
+
+        let previewTheme = CustomTheme(
+            version: 1,
+            active: true,
+            name: "Unsaved Preview",
+            colors: sampleColors
+        )
+
+        // Setting a preview updates in-memory customTheme without mutating persistedCustomTheme.
+        store.setCustomThemePreview(previewTheme)
+        XCTAssertNil(store.persistedCustomTheme)
+        XCTAssertEqual(store.previewCustomTheme, previewTheme)
+        XCTAssertEqual(store.customTheme, previewTheme)
+
+        // Switching layout and toggling glass must NOT persist the unsaved preview.
+        store.setLayout("terminal")
+        store.setGlassEffectsEnabled(false)
+        XCTAssertEqual(store.customTheme, previewTheme)
+        XCTAssertNil(store.persistedCustomTheme)
+
+        let persistedDuringPreview = AppearanceValue.parse(
+            AppearanceStore.load(gridKey: gridKey, name: accountName)
+        )
+        XCTAssertEqual(persistedDuringPreview.layoutKey, "terminal")
+        XCTAssertFalse(persistedDuringPreview.glassEffectsEnabled)
+        XCTAssertNil(persistedDuringPreview.customThemeJson)
+
+        // Clearing preview reverts customTheme back to persistedCustomTheme (nil).
+        store.clearCustomThemePreview()
+        XCTAssertNil(store.previewCustomTheme)
+        XCTAssertNil(store.customTheme)
+
+        // Explicitly saving persists custom_theme_v1 and clears previewCustomTheme.
+        let savedTheme = CustomTheme(
+            version: 1,
+            active: true,
+            name: "Saved Studio",
+            colors: sampleColors
+        )
+        store.saveCustomTheme(savedTheme)
+        XCTAssertEqual(store.persistedCustomTheme, savedTheme)
+        XCTAssertNil(store.previewCustomTheme)
+        XCTAssertEqual(store.customTheme, savedTheme)
+
+        let persistedAfterSave = AppearanceValue.parse(
+            AppearanceStore.load(gridKey: gridKey, name: accountName)
+        )
+        XCTAssertEqual(
+            CustomThemeCodec.parsePersistedOrNull(persistedAfterSave.customThemeJson),
+            savedTheme
+        )
+
+        // Previewing new edits on top of a saved theme does not overwrite saved persistence.
+        store.setCustomThemePreview(previewTheme)
+        store.setLayout("polished")
+        let persistedAfterLayoutChange = AppearanceValue.parse(
+            AppearanceStore.load(gridKey: gridKey, name: accountName)
+        )
+        XCTAssertEqual(
+            CustomThemeCodec.parsePersistedOrNull(persistedAfterLayoutChange.customThemeJson),
+            savedTheme
+        )
+
+        // Clearing preview restores the saved theme.
+        store.clearCustomThemePreview()
+        XCTAssertEqual(store.customTheme, savedTheme)
+
+        // Selecting a built-in palette clears both persisted and preview custom themes.
+        store.setCustomThemePreview(previewTheme)
+        store.setPalette("ink")
+        XCTAssertNil(store.persistedCustomTheme)
+        XCTAssertNil(store.previewCustomTheme)
+        XCTAssertNil(store.customTheme)
     }
 }
