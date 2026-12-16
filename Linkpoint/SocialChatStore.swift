@@ -305,12 +305,13 @@ final class SocialChatStore {
     func applyPendingOffers(_ rows: [PendingOfferRow]) {
         let filteredCore = rows.filter { offer in
             guard let senderId = offer.blockableSenderId else { return true }
-            return !muteStore.isMuted(agentId: senderId)
+            return !muteStore.isMuted(agentId: senderId, name: offer.blockableSenderName)
         }
         let coreIds = Set(filteredCore.map(\.id))
         let remainingRequests = pendingTeleportRequests.filter { offer in
             guard !coreIds.contains(offer.id) else { return false }
-            if let senderId = offer.blockableSenderId, muteStore.isMuted(agentId: senderId) {
+            if let senderId = offer.blockableSenderId,
+               muteStore.isMuted(agentId: senderId, name: offer.blockableSenderName) {
                 return false
             }
             return true
@@ -612,11 +613,14 @@ final class SocialChatStore {
         }
         if case .teleportRequest(let id, let fromId, let fromName, let text) = offer {
             let request = TeleportRequestOffer(id: id, fromName: fromName, text: text, fromId: fromId)
-            if request.accept() == .sendLure {
-                _ = offerTeleport(toId: fromId, name: fromName)
-            }
+            let isLocalOnlyRequest = pendingTeleportRequests.contains { $0.id == id }
             pendingTeleportRequests.removeAll { $0.id == id }
             pendingOffers.removeAll { $0.id == id }
+            if !isLocalOnlyRequest, let onAcceptPendingOffer {
+                onAcceptPendingOffer(offer)
+            } else if request.accept() == .sendLure {
+                _ = offerTeleport(toId: fromId, name: fromName)
+            }
             resolveNotificationByReference(offer.id.uuidString, status: .resolved, summary: "Teleport Offered")
             return
         }
@@ -635,6 +639,7 @@ final class SocialChatStore {
             }
             pendingTeleportRequests.removeAll { $0.id == id }
             pendingOffers.removeAll { $0.id == id }
+            onDeclinePendingOffer?(offer)
             resolveNotificationByReference(offer.id.uuidString, status: .dismissed, summary: "Declined")
             return
         }
@@ -1475,6 +1480,29 @@ final class SocialChatStore {
         }
     }
 
+    func recordBusyAutoDeclinedTeleportRequest(
+        offerId: String,
+        fromId: String,
+        fromName: String,
+        text: String,
+        nowMs: Int64
+    ) {
+        var resolvedRecord = NotificationCenterPolicy.offerRecord(
+            offerId: offerId,
+            nowMs: nowMs,
+            kind: .teleportRequest,
+            fromName: fromName,
+            text: text,
+            senderId: fromId
+        )
+        resolvedRecord.status = .dismissed
+        resolvedRecord.resolutionSummary = "Auto-declined (Busy)"
+        if recordedOfferNotificationIds.insert(offerId).inserted {
+            notifications = NotificationCenterPolicy.add(resolvedRecord, to: notifications)
+            persistNotifications()
+        }
+    }
+
     func syncLiveOffersAndDialogsToNotifications(nowMs: Int64) {
         var changed = false
         for offer in pendingOffers {
@@ -1968,6 +1996,8 @@ final class SocialChatStore {
 
     var supportsTeleportRequest: Bool { socialActionsGateway.supportsTeleportRequest }
 
+    var canRequestTeleport: Bool { isSessionConnected && supportsTeleportRequest }
+
     func isFriend(_ agentId: UUID) -> Bool {
         friendsList.contains { $0.id == agentId }
     }
@@ -2225,9 +2255,21 @@ final class SocialChatStore {
     }
 
     /// Surface an incoming IM dialog-26 `TeleportRequestOffer` in the
-    /// pending offers flow (suppressing requests from muted senders).
+    /// pending offers flow (suppressing requests from muted senders and
+    /// auto-declining when busy auto-decline is enabled).
     func receiveTeleportRequest(_ offer: TeleportRequestOffer, nowMs: Int64? = nil) {
         guard !muteStore.isMuted(agentId: offer.fromId, name: offer.fromName) else {
+            return
+        }
+        let timestampMs = nowMs ?? Int64(Date().timeIntervalSince1970 * 1000)
+        if presenceConfig.status == .busy && presenceConfig.busyAutoDeclineTp {
+            recordBusyAutoDeclinedTeleportRequest(
+                offerId: offer.id.uuidString,
+                fromId: offer.fromId.uuidString,
+                fromName: offer.fromName,
+                text: offer.text,
+                nowMs: timestampMs
+            )
             return
         }
         let row = PendingOfferRow.teleportRequest(
@@ -2240,7 +2282,7 @@ final class SocialChatStore {
         pendingTeleportRequests.append(row)
         pendingOffers.removeAll { $0.id == offer.id }
         pendingOffers.append(row)
-        syncLiveOffersAndDialogsToNotifications(nowMs: nowMs ?? Int64(Date().timeIntervalSince1970 * 1000))
+        syncLiveOffersAndDialogsToNotifications(nowMs: timestampMs)
     }
 
     private func removeFriendLocally(friendId: UUID) {
@@ -2254,11 +2296,11 @@ final class SocialChatStore {
         imChatEntries = muteStore.filterImChat(imChatEntries)
         pendingTeleportRequests = pendingTeleportRequests.filter { offer in
             guard let senderId = offer.blockableSenderId else { return true }
-            return !muteStore.isMuted(agentId: senderId)
+            return !muteStore.isMuted(agentId: senderId, name: offer.blockableSenderName)
         }
         pendingOffers = pendingOffers.filter { offer in
             guard let senderId = offer.blockableSenderId else { return true }
-            return !muteStore.isMuted(agentId: senderId)
+            return !muteStore.isMuted(agentId: senderId, name: offer.blockableSenderName)
         }
         recomputeChatUnreadCounts()
     }

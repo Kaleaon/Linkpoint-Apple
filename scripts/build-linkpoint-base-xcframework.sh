@@ -311,6 +311,18 @@ if [ -f "$MOVEMENT_SIT_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged IM dialog-26 teleport request patch (requestTeleport +
+# PendingOffer.TeleportRequest) if upstream linkpoint-base has not
+# landed it yet (idempotent).
+TELEPORT_REQUEST_PATCH="$REPO_ROOT/docs/linkpoint-base-teleport-request.patch"
+if [ -f "$TELEPORT_REQUEST_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun requestTeleport(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged teleport-request patch to $BASE"
+    git -C "$BASE" apply --check "$TELEPORT_REQUEST_PATCH"
+    git -C "$BASE" apply "$TELEPORT_REQUEST_PATCH"
+  fi
+fi
+
 # Apply staged visionOS Kotlin/Native targets patch (xrosArm64, xrosSimulatorArm64)
 # if upstream linkpoint-base has not landed them yet (idempotent) — ONLY when
 # an xros/visionOS slice was actually requested. The pinned Kotlin (2.4.21)

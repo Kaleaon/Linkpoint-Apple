@@ -72,16 +72,18 @@ struct ResidentSocialActionsSection: View {
                 .accessibilityLabel("Offer teleport to \(resolvedName)")
                 .accessibilityIdentifier("social_action_offer_teleport")
 
-                Button {
-                    dispatch(socialChatStore.requestTeleport(toId: residentId, name: resolvedName))
-                } label: {
-                    Label("Request Teleport", systemImage: "location.fill.viewfinder")
-                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                if socialChatStore.supportsTeleportRequest {
+                    Button {
+                        dispatch(socialChatStore.requestTeleport(toId: residentId, name: resolvedName))
+                    } label: {
+                        Label("Request Teleport", systemImage: "location.fill.viewfinder")
+                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(!socialChatStore.canRequestTeleport)
+                    .accessibilityLabel("Request teleport from \(resolvedName)")
+                    .accessibilityIdentifier("social_action_request_teleport")
                 }
-                .buttonStyle(.bordered)
-                .disabled(!isConnected)
-                .accessibilityLabel("Request teleport from \(resolvedName)")
-                .accessibilityIdentifier("social_action_request_teleport")
 
                 if isFriend {
                     Button {
@@ -283,13 +285,15 @@ struct ResidentSocialQuickMenu: View {
             }
             .disabled(!isConnected)
 
-            Button {
-                let res = socialChatStore.requestTeleport(toId: residentId, name: resolvedName)
-                lastAnnouncement = res.statusMessage
-            } label: {
-                Label("Request Teleport", systemImage: "location.fill.viewfinder")
+            if socialChatStore.supportsTeleportRequest {
+                Button {
+                    let res = socialChatStore.requestTeleport(toId: residentId, name: resolvedName)
+                    lastAnnouncement = res.statusMessage
+                } label: {
+                    Label("Request Teleport", systemImage: "location.fill.viewfinder")
+                }
+                .disabled(!socialChatStore.canRequestTeleport)
             }
-            .disabled(!isConnected)
 
             if isFriend {
                 Button(role: .destructive) {

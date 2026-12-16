@@ -367,6 +367,17 @@ enum PendingOfferRow: Identifiable, Equatable {
         }
     }
 
+    /// The sender display name corresponding to `blockableSenderId` (nil for group invitations).
+    var blockableSenderName: String? {
+        switch self {
+        case .groupInvite: return nil
+        case .lure(_, _, let fromName, _): return fromName
+        case .teleportRequest(_, _, let fromName, _): return fromName
+        case .friend(_, _, let fromName, _): return fromName
+        case .inventory(_, _, let fromName, _, _, _, _): return fromName
+        }
+    }
+
     /// The banner's badge title, verbatim from the trunk.
     var badgeTitle: String {
         switch self {

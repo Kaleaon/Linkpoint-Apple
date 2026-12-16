@@ -342,4 +342,154 @@ final class SocialActionsGatewayTests: XCTestCase {
         XCTAssertEqual(muteSpec.confirmAccessibilityId, "social_mute_resident_confirm")
         XCTAssertTrue(muteSpec.message.contains("Griefer"))
     }
+
+    func testOutgoingRequestTeleportRoutingAndCapabilityGating() {
+        let suite = "social-tp-gating-\(UUID().uuidString)"
+        let defaults = makeIsolatedDefaults(suite: suite)
+        let store = SocialChatStore(muteDefaults: defaults)
+        let selfId = UUID()
+        let targetId = UUID()
+
+        // Default PendingBaseSocialActionsGateway reports unsupported and gates UI controls.
+        XCTAssertFalse(store.supportsTeleportRequest)
+        XCTAssertFalse(store.canRequestTeleport)
+        let offlineFallback = store.requestTeleport(toId: targetId, name: "Alice")
+        XCTAssertEqual(offlineFallback, .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason))
+
+        store.bindSession(gridKey: "agni", name: "Tester Resident", agentId: selfId.uuidString, displayName: "Tester")
+        XCTAssertFalse(store.supportsTeleportRequest)
+        XCTAssertFalse(store.canRequestTeleport)
+        let unsupportedResult = store.requestTeleport(toId: targetId, name: "Alice")
+        XCTAssertEqual(unsupportedResult, .unsupported(reason: PendingBaseSocialActionsGateway.unsupportedReason))
+
+        // Gateway with supportsTeleportRequest == false keeps canRequestTeleport false even when connected.
+        let mock = MockSocialActionsGateway()
+        mock.supportsTeleportRequest = false
+        store.socialActionsGateway = mock
+        XCTAssertFalse(store.supportsTeleportRequest)
+        XCTAssertFalse(store.canRequestTeleport)
+
+        // Enabling runtime support unlocks canRequestTeleport while connected.
+        mock.supportsTeleportRequest = true
+        XCTAssertTrue(store.supportsTeleportRequest)
+        XCTAssertTrue(store.canRequestTeleport)
+
+        // Self-target is rejected before reaching the gateway.
+        let selfRequest = store.requestTeleport(toId: selfId, name: "Tester")
+        if case .rejected = selfRequest { } else { XCTFail("Expected .rejected for self teleport request") }
+        XCTAssertTrue(mock.requestedTeleports.isEmpty)
+
+        // Connected request routes through the gateway with the provided message.
+        let sent = store.requestTeleport(toId: targetId, name: "Alice", message: "Can you TP me?")
+        XCTAssertTrue(sent.isSuccess)
+        XCTAssertEqual(mock.requestedTeleports.count, 1)
+        XCTAssertEqual(mock.requestedTeleports.first?.0, targetId)
+        XCTAssertEqual(mock.requestedTeleports.first?.1, "Can you TP me?")
+
+        defaults.removePersistentDomain(forName: suite)
+    }
+
+    func testCoreTeleportRequestOfferAcceptAndDeclineSyncWithSession() {
+        let suite = "social-tp-core-sync-\(UUID().uuidString)"
+        let defaults = makeIsolatedDefaults(suite: suite)
+        let store = SocialChatStore(muteDefaults: defaults)
+        let mock = MockSocialActionsGateway()
+        store.socialActionsGateway = mock
+
+        var acceptedCoreOffers: [PendingOfferRow] = []
+        var declinedCoreOffers: [PendingOfferRow] = []
+        store.onAcceptPendingOffer = { offer in
+            acceptedCoreOffers.append(offer)
+        }
+        store.onDeclinePendingOffer = { offer in
+            declinedCoreOffers.append(offer)
+        }
+
+        let selfId = UUID()
+        let guestOneId = UUID()
+        let guestTwoId = UUID()
+        store.bindSession(gridKey: "agni", name: "Host", agentId: selfId.uuidString, displayName: "Host")
+
+        let offer1 = PendingOfferRow.teleportRequest(
+            id: RadarTeleportRequest.freshSessionId(),
+            fromId: guestOneId,
+            fromName: "Guest One",
+            text: "Please TP me"
+        )
+        let offer2 = PendingOfferRow.teleportRequest(
+            id: RadarTeleportRequest.freshSessionId(),
+            fromId: guestTwoId,
+            fromName: "Guest Two",
+            text: "Can I join?"
+        )
+        store.applyPendingOffers([offer1, offer2])
+        XCTAssertEqual(store.pendingOffers.count, 2)
+
+        // Accepting a core teleport request notifies session.acceptOffer once without double-sending via gateway.
+        store.acceptPendingOffer(offer1)
+        XCTAssertEqual(acceptedCoreOffers, [offer1])
+        XCTAssertTrue(mock.offeredTeleports.isEmpty, "Core session.acceptOffer owns sending StartLure")
+        XCTAssertEqual(store.pendingOffers, [offer2])
+
+        // Declining a core teleport request notifies session.declineOffer (clears session.offers) and sends no lure.
+        store.declinePendingOffer(offer2)
+        XCTAssertEqual(declinedCoreOffers, [offer2])
+        XCTAssertTrue(mock.offeredTeleports.isEmpty, "Declining a dialog-26 request must send no wire packet")
+        XCTAssertTrue(store.pendingOffers.isEmpty)
+
+        defaults.removePersistentDomain(forName: suite)
+    }
+
+    func testTeleportRequestMutedSenderFilteringAndBusyAutoDecline() {
+        let suite = "social-tp-mute-busy-\(UUID().uuidString)"
+        let defaults = makeIsolatedDefaults(suite: suite)
+        let store = SocialChatStore(muteDefaults: defaults)
+        let mock = MockSocialActionsGateway()
+        store.socialActionsGateway = mock
+
+        let selfId = UUID()
+        let mutedId = UUID()
+        let allowedId = UUID()
+        store.bindSession(gridKey: "agni", name: "Host", agentId: selfId.uuidString, displayName: "Host")
+        _ = store.muteResident(agentId: mutedId, name: "Spammer", nowMs: 1_000)
+
+        let mutedByIdOffer = PendingOfferRow.teleportRequest(
+            id: RadarTeleportRequest.freshSessionId(),
+            fromId: mutedId,
+            fromName: "Other Name",
+            text: "TP me"
+        )
+        let mutedByNameOffer = PendingOfferRow.teleportRequest(
+            id: RadarTeleportRequest.freshSessionId(),
+            fromId: UUID(),
+            fromName: "Spammer",
+            text: "TP me too"
+        )
+        let allowedOffer = PendingOfferRow.teleportRequest(
+            id: RadarTeleportRequest.freshSessionId(),
+            fromId: allowedId,
+            fromName: "Friendly Guest",
+            text: "May I join?"
+        )
+
+        store.applyPendingOffers([mutedByIdOffer, mutedByNameOffer, allowedOffer])
+        XCTAssertEqual(store.pendingOffers, [allowedOffer])
+
+        // Busy auto-decline suppresses incoming teleport requests and records a dismissed notification.
+        store.applyPendingOffers([])
+        store.setPresenceStatus(.busy)
+        let busyOffer = TeleportRequestOffer(
+            id: RadarTeleportRequest.freshSessionId(),
+            fromName: "Friendly Guest",
+            text: "Are you free?",
+            fromId: allowedId
+        )
+        store.receiveTeleportRequest(busyOffer, nowMs: 2_000)
+        XCTAssertTrue(store.pendingOffers.isEmpty)
+        let busyNotice = store.notifications.first { $0.referenceId == busyOffer.id.uuidString }
+        XCTAssertEqual(busyNotice?.status, .dismissed)
+        XCTAssertEqual(busyNotice?.resolutionSummary, "Auto-declined (Busy)")
+
+        defaults.removePersistentDomain(forName: suite)
+    }
 }
