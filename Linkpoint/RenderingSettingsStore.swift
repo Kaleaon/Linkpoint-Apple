@@ -401,10 +401,10 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             paletteKey: appearance.paletteKey,
             glassEffectsEnabled: appearance.glassEffectsEnabled
         )
-    #if !SWIFT_PACKAGE
+        #if !SWIFT_PACKAGE
             let langText = LanguagePreferenceStore.load(gridKey: account.gridKey, name: account.name)
             languagePreference = LanguagePreferenceValue.parse(langText)
-    #endif
+        #endif
         #if canImport(UIKit)
             remapTable = AccessibilityRemapStore.load(gridKey: account.gridKey, name: account.name)
         #endif
@@ -480,10 +480,10 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
             remapTable = AccessibilityRemapStore.load(gridKey: gridKey, name: name)
         #endif
-    #if !SWIFT_PACKAGE
+        #if !SWIFT_PACKAGE
             languageAccount = (gridKey: gridKey, name: name)
             loadLanguagePreference()
-    #endif
+        #endif
     }
 
     func applyCapabilities(_ capabilities: [String: String]) {
@@ -1825,7 +1825,6 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         }
     #endif
 
-
     #if canImport(UIKit)
         func applyRemapTable(_ staged: AccessibilityRemapTable) -> Bool {
             remapTable = staged
@@ -2042,10 +2041,10 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
                 paletteKey: AppearanceValue.default.paletteKey,
                 glassEffectsEnabled: AppearanceValue.default.glassEffectsEnabled
             )
-    #if !SWIFT_PACKAGE
+            #if !SWIFT_PACKAGE
                 languagePreference = .default
                 languagePush = .noSession
-    #endif
+            #endif
         }
     }
 }
