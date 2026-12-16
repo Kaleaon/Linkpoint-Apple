@@ -506,6 +506,7 @@ struct ContentView: View {
         // auto-relogin attempt signals into the banner.
         .onAppear {
             sessionRecovery646.onRetryRequested = { [lifecycleStore] in
+                if lifecycleStore.requestBaseRecoveryRetry648() { return }
                 lifecycleStore.reconnectSession(
                     password: nil, mfaToken: ""
                 )
@@ -527,6 +528,13 @@ struct ContentView: View {
         .onChange(of: lifecycleStore.state) { _, state in
             if case .connected = state {
                 sessionRecovery646.noteRecovered()
+            }
+        }
+        // c648: live base recoveryState feed into the banner;
+        // nil (older base) leaves the shell feed in charge.
+        .onChange(of: lifecycleStore.baseRecoverySnapshot648) { _, snapshot in
+            if let snapshot {
+                sessionRecovery646.applyBaseSnapshot648(snapshot)
             }
         }
     }

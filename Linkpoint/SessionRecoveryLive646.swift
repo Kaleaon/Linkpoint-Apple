@@ -13,15 +13,17 @@
 // presentation; announcements fire once per transition and never
 // move VoiceOver focus (the view posts them politely).
 //
-// Live sources today: the bridge's auto-relogin signals
+// Live sources: the bridge's auto-relogin signals
 // (isAutoReconnecting / reconnectingAttempt, fed from
-// ContentView) drive reconnecting -> recovered. The base
-// recoveryState / retryRecovery surface (linkpoint-base PR #33)
-// is not yet exposed through SessionBridge, so `apply(...)` is
-// the seam that callback will drive for caps/circuit recovery
-// failure; `onRetryRequested` is wired to the bridge's existing
-// reconnectSession verb. Execution stays in base/bridge — this
-// type only decides presentation. UNVERIFIED-ON-APPLE.
+// ContentView) drive reconnecting -> recovered, and since
+// c648 the base recoveryState feed (linkpoint-base PR #33,
+// probed dynamically by SessionBridge, mapped by
+// SessionRecoveryBaseBridge648) drives `apply(...)` for
+// caps/circuit recovery, winning while it has the banner
+// raised. `onRetryRequested` tries base retryRecovery first
+// and falls back to the bridge's reconnectSession verb.
+// Execution stays in base/bridge — this type only decides
+// presentation. UNVERIFIED-ON-APPLE.
 
 import Foundation
 #if canImport(Network)
@@ -64,6 +66,8 @@ final class SessionRecoveryLiveController646 {
     /// most once per failed presentation.
     @ObservationIgnored var onRetryRequested: (() -> Void)?
 
+    @ObservationIgnored private var baseMapper648 =
+        SessionRecoveryBaseMapper648()
     @ObservationIgnored private var failedGeneration = 0
     @ObservationIgnored private var consumedGeneration = -1
     @ObservationIgnored private var announcementSequence = 0
@@ -116,8 +120,30 @@ final class SessionRecoveryLiveController646 {
         announceIfTransition()
     }
 
+    /// c648: live base recoveryState feed. Base-raised phases
+    /// win over the shell auto-relogin feed below until base
+    /// returns to IDLE; unknown/idle/stray-recovered snapshots
+    /// change nothing (see SessionRecoveryBaseBridge648).
+    func applyBaseSnapshot648(
+        _ snapshot: SessionRecoveryBaseBridge648.Snapshot
+    ) {
+        switch baseMapper648.decide(snapshot) {
+        case .ignore:
+            break
+        case .clear:
+            clear()
+        case .apply(let phase, let attempt, let maxRetries, let canRetry):
+            apply(
+                phase: phase, attempt: attempt,
+                maxRetries: maxRetries, baseCanRetry: canRetry
+            )
+        }
+    }
+
     /// Auto-relogin feed: attempt is 1-based while running.
+    /// Defers while the base feed has the banner raised.
     func noteReconnecting(attempt: Int, maxRetries: Int) {
+        guard !baseMapper648.baseFeedActive else { return }
         apply(
             phase: .reconnecting, attempt: max(attempt, 1),
             maxRetries: maxRetries, baseCanRetry: false
@@ -127,6 +153,7 @@ final class SessionRecoveryLiveController646 {
     /// Only a recovery that was actually in flight (or failed)
     /// announces recovered — a plain login never does.
     func noteRecovered() {
+        guard !baseMapper648.baseFeedActive else { return }
         guard phase == .reconnecting || phase == .failed else {
             return
         }

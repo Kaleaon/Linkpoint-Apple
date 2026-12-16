@@ -408,6 +408,11 @@ final class SessionLifecycleStore {
     private(set) var isAutoReconnecting: Bool = false
     private(set) var reconnectingStatusText: String = BackgroundSessionPolicy.statusReconnecting
     private(set) var reconnectingAttempt: Int = 0
+    /// c648: latest base recoveryState snapshot (nil until the
+    /// base feed first emits; stays nil on XCFrameworks that
+    /// predate linkpoint-base PR #33 — no fabricated state).
+    private(set) var baseRecoverySnapshot648:
+        SessionRecoveryBaseBridge648.Snapshot?
     private(set) var lastGridKey: String
     private(set) var lastCustomGridUrl: String
     private(set) var lastCustomGridLabel: String
@@ -453,6 +458,8 @@ final class SessionLifecycleStore {
     // Coordinator hooks (wired by SessionBridge)
     @ObservationIgnored var onLogoutRequested: (() -> Void)?
     @ObservationIgnored var onReconnectRequested: ((_ password: String?, _ mfaToken: String) -> Void)?
+    /// c648: returns true when base retryRecovery was invoked.
+    @ObservationIgnored var onBaseRecoveryRetryRequested648: (() -> Bool)?
     @ObservationIgnored var onQueueInSessionTeleport: ((SlurlDestination) -> Void)?
     @ObservationIgnored var onSceneBecameActive: (() -> Void)?
     @ObservationIgnored var onScenePhaseChanged: ((ScenePhase) -> Void)?
@@ -639,6 +646,21 @@ final class SessionLifecycleStore {
 
     func reconnectSession(password: String? = nil, mfaToken: String = "") {
         onReconnectRequested?(password, mfaToken)
+    }
+
+    /// c648: equal snapshots do not rebuild observers.
+    func applyBaseRecoverySnapshot648(
+        _ snapshot: SessionRecoveryBaseBridge648.Snapshot
+    ) {
+        if baseRecoverySnapshot648 != snapshot {
+            baseRecoverySnapshot648 = snapshot
+        }
+    }
+
+    /// c648: true when the base retry verb actually ran; the
+    /// shell falls back to reconnectSession when false.
+    func requestBaseRecoveryRetry648() -> Bool {
+        onBaseRecoveryRetryRequested648?() ?? false
     }
 
     // MARK: - Capabilities (Reactive StateFlow Feed)

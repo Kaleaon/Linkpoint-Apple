@@ -837,6 +837,9 @@ final class SessionBridge {
         lifecycleStore.onReconnectRequested = { [weak self] password, mfaToken in
             self?.reconnectSession(password: password, mfaToken: mfaToken)
         }
+        lifecycleStore.onBaseRecoveryRetryRequested648 = { [weak self] in
+            self?.retryBaseRecovery648() ?? false
+        }
         lifecycleStore.onQueueInSessionTeleport = { [weak self] dest in
             self?.teleportStore.queueTeleportPrompt(dest)
         }
@@ -5071,6 +5074,13 @@ final class SessionBridge {
         teleportStore.applyParcelCapabilities(baseCaps)
         socialChatStore.applyMuteCapabilities(baseCaps)
 
+        // 0a. c648: base recoveryState StateFlow (linkpoint-base
+        // PR #33) -> c646 banner. Probed dynamically: the
+        // vendored XCFramework may predate the surface, in which
+        // case nothing is collected and no state is fabricated —
+        // the shell auto-relogin feed keeps driving the banner.
+        startBaseRecoveryCollector648(for: session)
+
         // 0. ConnectionState StateFlow (feeds foreground health checks & live disconnect-edge recovery)
         FlowBridge.collectStateFlow(
             session.state,
@@ -5981,6 +5991,64 @@ final class SessionBridge {
     }
 
     // MARK: - Runtime Capability Probing (`linkpoint_base` Objective-C interop)
+
+    /// c648: collect `session.recoveryState` if this base build
+    /// exposes it, extracting plain snapshots for the shell
+    /// mapper. Field access is dynamic for the same reason.
+    private func startBaseRecoveryCollector648(for session: ViewerSession) {
+        let obj = session as NSObject
+        guard obj.responds(to: NSSelectorFromString("recoveryState")),
+              let flow = obj.value(forKey: "recoveryState")
+                as? Kotlinx_coroutines_coreStateFlow else { return }
+        FlowBridge.collectStateFlow(
+            flow, as: NSObject.self, in: flowSubscriptions
+        ) { [weak self] state in
+            guard let self, self.session === session, let state,
+                  let snapshot = Self.baseRecoverySnapshot648(from: state)
+            else { return }
+            self.lifecycleStore.applyBaseRecoverySnapshot648(snapshot)
+        }
+    }
+
+    private static func baseRecoverySnapshot648(
+        from state: NSObject
+    ) -> SessionRecoveryBaseBridge648.Snapshot? {
+        func field(_ key: String) -> Any? {
+            state.responds(to: NSSelectorFromString(key))
+                ? state.value(forKey: key) : nil
+        }
+        let phaseName: String
+        if let phase = field("phase") as? NSObject,
+           let name = phase.value(forKey: "name") as? String {
+            phaseName = name
+        } else if let phase = field("phase") {
+            phaseName = String(describing: phase)
+        } else {
+            return nil
+        }
+        return SessionRecoveryBaseBridge648.Snapshot(
+            phaseName: phaseName,
+            attempts: (field("attempts") as? NSNumber)?.intValue ?? 0,
+            maxRetries: (field("maxRetries") as? NSNumber)?.intValue ?? 0,
+            isOnline: (field("isOnline") as? NSNumber)?.boolValue ?? true,
+            canRetry: (field("canRetry") as? NSNumber)?.boolValue ?? false
+        )
+    }
+
+    /// c648: invoke base `retryRecovery()` (Kotlin suspend ->
+    /// completion-handler selector) when this base build has
+    /// it; false lets the shell fall back to reconnectSession.
+    private func retryBaseRecovery648() -> Bool {
+        guard let session else { return false }
+        let obj = session as NSObject
+        let selector = NSSelectorFromString(
+            "retryRecoveryWithCompletionHandler:"
+        )
+        guard obj.responds(to: selector) else { return false }
+        let completion: @convention(block) (NSNumber?, Error?) -> Void = { _, _ in }
+        obj.perform(selector, with: completion)
+        return true
+    }
 
     private static func probeBaseCapabilities(for session: ViewerSession) -> LinkpointBaseCapabilities {
         let obj = session as NSObject
