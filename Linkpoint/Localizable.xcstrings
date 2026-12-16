@@ -6992,6 +6992,12 @@
         "fr": {
           "variations": {
             "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld avis"
+                }
+              },
               "one": {
                 "stringUnit": {
                   "state": "translated",
@@ -7044,6 +7050,12 @@
         "fr": {
           "variations": {
             "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld avis de groupe"
+                }
+              },
               "one": {
                 "stringUnit": {
                   "state": "translated",
@@ -7793,6 +7805,12 @@
         "fr": {
           "variations": {
             "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Supprimer définitivement %lld éléments sélectionnés ? Cette action est irréversible."
+                }
+              },
               "one": {
                 "stringUnit": {
                   "state": "translated",
@@ -7868,6 +7886,12 @@
         "fr": {
           "variations": {
             "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Déplacer %lld objets sélectionnés vers la corbeille ?"
+                }
+              },
               "one": {
                 "stringUnit": {
                   "state": "translated",
@@ -7987,6 +8011,12 @@
         "fr": {
           "variations": {
             "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld sélectionnés"
+                }
+              },
               "one": {
                 "stringUnit": {
                   "state": "translated",
@@ -8061,6 +8091,12 @@
         "fr": {
           "variations": {
             "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Partager %lld objets"
+                }
+              },
               "one": {
                 "stringUnit": {
                   "state": "translated",
@@ -8835,6 +8871,12 @@
         "fr": {
           "variations": {
             "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dossiers non chargés ne sont pas inclus dans Récents."
+                }
+              },
               "one": {
                 "stringUnit": {
                   "state": "translated",
@@ -8978,6 +9020,12 @@
         "fr": {
           "variations": {
             "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Rechercher dans %lld dossiers non chargés"
+                }
+              },
               "one": {
                 "stringUnit": {
                   "state": "translated",
@@ -17779,6 +17827,12 @@
         "fr": {
           "variations": {
             "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld membres"
+                }
+              },
               "one": {
                 "stringUnit": {
                   "state": "translated",
