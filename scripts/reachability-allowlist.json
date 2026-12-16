@@ -172,6 +172,11 @@
       "reason_category": "ffi_blocked",
       "dependency": "linkpoint-base U-67 AISv3 / UDP inventory fetch fallback"
     },
+    "Linkpoint/InventoryFindOriginalPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "reason_category": "ui_wiring_pending",
+      "dependency": "Inventory action sheet Find Original row + scroll/highlight, Outfits jump and bridge Library root/owner fields consume InventoryFindOriginalPolicy (cycle 675)"
+    },
     "Linkpoint/InventoryGiveConsolidationPolicy.swift": {
       "owner_wave": "wave-3-inventory-appearance",
       "reason_category": "ui_wiring_pending",
