@@ -15104,28 +15104,28 @@
         }
       }
     },
-      "parcel.add_entry": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Add Entry"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Ajouter une entrée"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "エントリを追加"
-            }
+    "parcel.add_entry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Entry"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter une entrée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エントリを追加"
           }
         }
-      },
+      }
+    },
     "parcel.audio_stream": {
       "localizations": {
         "en": {
@@ -15193,28 +15193,28 @@
         }
       }
     },
-      "parcel.description": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Description"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Description"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "説明"
-            }
+    "parcel.description": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Description"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Description"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "説明"
           }
         }
-      },
+      }
+    },
     "parcel.media": {
       "localizations": {
         "en": {
@@ -16279,71 +16279,71 @@
       }
     },
     "profile.first_life": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "First Life"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Première vie"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "ファーストライフ"
-            }
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First Life"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Première vie"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファーストライフ"
           }
         }
-      },
-      "profile.grid_profile_unavailable": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Grid profile details are not available in this session."
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Les détails du profil de la grille ne sont pas disponibles dans cette session."
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "このセッションではグリッドプロフィールの詳細を利用できません。"
-            }
+      }
+    },
+    "profile.grid_profile_unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid profile details are not available in this session."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les détails du profil de la grille ne sont pas disponibles dans cette session."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このセッションではグリッドプロフィールの詳細を利用できません。"
           }
         }
-      },
-      "profile.muted_suffix": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "· Muted"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "· En sourdine"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "· ミュート中"
-            }
+      }
+    },
+    "profile.muted_suffix": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· Muted"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· En sourdine"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· ミュート中"
           }
         }
-      },
+      }
+    },
     "profile.offer_teleport": {
       "localizations": {
         "en": {
@@ -16366,28 +16366,28 @@
         }
       }
     },
-      "profile.resident": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Resident"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Résident"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "住民"
-            }
+    "profile.resident": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resident"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Résident"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "住民"
           }
         }
-      },
+      }
+    },
     "profile.section.bio": {
       "localizations": {
         "en": {
@@ -16476,28 +16476,28 @@
         }
       }
     },
-      "profile.your_account": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Your account"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Votre compte"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "あなたのアカウント"
-            }
+    "profile.your_account": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your account"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre compte"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "あなたのアカウント"
           }
         }
-      },
+      }
+    },
     "radar.action.instant_message": {
       "localizations": {
         "en": {
@@ -24038,28 +24038,28 @@
         }
       }
     },
-      "shell.asset_blacklist.derender_entry": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Derender Entry"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Entrée de dé-rendu"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "非表示エントリ"
-            }
+    "shell.asset_blacklist.derender_entry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Derender Entry"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entrée de dé-rendu"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "非表示エントリ"
           }
         }
-      },
+      }
+    },
     "shell.asset_blacklist.derendered_count": {
       "localizations": {
         "en": {
@@ -24104,50 +24104,50 @@
         }
       }
     },
-      "shell.asset_blacklist.mute_entry": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Mute Entry"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Entrée de sourdine"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "ミュートエントリ"
-            }
+    "shell.asset_blacklist.mute_entry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mute Entry"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entrée de sourdine"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ミュートエントリ"
           }
         }
-      },
-      "shell.asset_blacklist.mute_sync_unavailable": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Server mute-list sync is not available in this build yet. Local Asset Blacklist derendering is active in the Asset Blacklist tab."
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "La synchronisation de la liste de sourdine du serveur n'est pas encore disponible dans cette version. Le dé-rendu local de la liste noire d'assets est actif dans l'onglet Liste noire d'assets."
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "サーバーのミュートリスト同期はこのビルドではまだ利用できません。ローカルのアセットブラックリスト非表示は「アセットブラックリスト」タブで有効です。"
-            }
+      }
+    },
+    "shell.asset_blacklist.mute_sync_unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server mute-list sync is not available in this build yet. Local Asset Blacklist derendering is active in the Asset Blacklist tab."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La synchronisation de la liste de sourdine du serveur n'est pas encore disponible dans cette version. Le dé-rendu local de la liste noire d'assets est actif dans l'onglet Liste noire d'assets."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サーバーのミュートリスト同期はこのビルドではまだ利用できません。ローカルのアセットブラックリスト非表示は「アセットブラックリスト」タブで有効です。"
           }
         }
-      },
+      }
+    },
     "shell.asset_blacklist.no_derendered_assets": {
       "localizations": {
         "en": {
@@ -24214,28 +24214,28 @@
         }
       }
     },
-      "shell.asset_blacklist.restore_session_temporary_confirm": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Restore all session-temporary derendered objects and avatars?"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Restaurer tous les objets et avatars dé-rendus temporairement pendant la session ?"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "セッション中一時的に非表示にしたオブジェクトとアバターをすべて復元しますか？"
-            }
+    "shell.asset_blacklist.restore_session_temporary_confirm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore all session-temporary derendered objects and avatars?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restaurer tous les objets et avatars dé-rendus temporairement pendant la session ?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "セッション中一時的に非表示にしたオブジェクトとアバターをすべて復元しますか？"
           }
         }
-      },
+      }
+    },
     "shell.asset_blacklist.scope": {
       "localizations": {
         "en": {
@@ -24280,50 +24280,50 @@
         }
       }
     },
-      "shell.asset_blacklist.session": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Session"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Session"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "セッション"
-            }
+    "shell.asset_blacklist.session": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "セッション"
           }
         }
-      },
-      "shell.asset_blacklist.session_derenders_footer": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Session derenders clear automatically on logout or region change. Permanent entries persist per account and grid."
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Les dé-rendus de session sont effacés automatiquement à la déconnexion ou au changement de région. Les entrées permanentes persistent par compte et par grille."
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "セッションの非表示は、ログアウトまたはリージョン変更時に自動的にクリアされます。永続エントリはアカウントとグリッドごとに保持されます。"
-            }
+      }
+    },
+    "shell.asset_blacklist.session_derenders_footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session derenders clear automatically on logout or region change. Permanent entries persist per account and grid."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les dé-rendus de session sont effacés automatiquement à la déconnexion ou au changement de région. Les entrées permanentes persistent par compte et par grille."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "セッションの非表示は、ログアウトまたはリージョン変更時に自動的にクリアされます。永続エントリはアカウントとグリッドごとに保持されます。"
           }
         }
-      },
+      }
+    },
     "shell.asset_blacklist.temporary": {
       "localizations": {
         "en": {
@@ -24964,6 +24964,182 @@
         }
       }
     },
+    "shell.calendar.calendar_save_fallback_hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export this event as a standard .ics calendar file."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exportez cet événement au format .ics standard."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このイベントを標準の .ics カレンダーファイルとして書き出します。"
+          }
+        }
+      }
+    },
+    "shell.calendar.calendar_saved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved to Apple Calendar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistré dans Calendrier Apple."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appleカレンダーに保存しました。"
+          }
+        }
+      }
+    },
+    "shell.calendar.cancel_reminder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel Reminder"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuler le rappel"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リマインダーをキャンセル"
+          }
+        }
+      }
+    },
+    "shell.calendar.cancel_short": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuler"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャンセル"
+          }
+        }
+      }
+    },
+    "shell.calendar.choose_lead_time": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose when to be reminded"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez quand recevoir le rappel"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通知タイミングを選択"
+          }
+        }
+      }
+    },
+    "shell.calendar.countdown_ended": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ended"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "終了"
+          }
+        }
+      }
+    },
+    "shell.calendar.countdown_in_progress": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In progress"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En cours"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開催中"
+          }
+        }
+      }
+    },
+    "shell.calendar.countdown_starting_now": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting now"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commence maintenant"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "まもなく開始"
+          }
+        }
+      }
+    },
     "shell.calendar.description_a11y": {
       "localizations": {
         "en": {
@@ -25250,6 +25426,94 @@
         }
       }
     },
+    "shell.calendar.lead_time_15_min": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "15 min before"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "15 min avant"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "15分前"
+          }
+        }
+      }
+    },
+    "shell.calendar.lead_time_1_hour": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 hour before"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 heure avant"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1時間前"
+          }
+        }
+      }
+    },
+    "shell.calendar.lead_time_30_min": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 min before"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 min avant"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30分前"
+          }
+        }
+      }
+    },
+    "shell.calendar.local_time_label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local: {time}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Locale : {time}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現地時刻: {time}"
+          }
+        }
+      }
+    },
     "shell.calendar.location_a11y": {
       "localizations": {
         "en": {
@@ -25338,6 +25602,50 @@
         }
       }
     },
+    "shell.calendar.no_upcoming_events": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No upcoming event reminders saved yet. Schedule one from Events search, a Group Notice, or the form below."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun rappel d’événement à venir enregistré. Programmez-en un depuis la recherche d’événements, un avis de groupe ou le formulaire ci-dessous."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "予定されているイベントリマインダーはまだありません。イベント検索、グループ通知、または下のフォームから設定できます。"
+          }
+        }
+      }
+    },
+    "shell.calendar.notifications_denied_notice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications are disabled for Linkpoint in System Settings. Reminders are saved here, but alerts won’t appear until notifications are enabled."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les notifications sont désactivées pour Linkpoint dans les réglages système. Les rappels sont enregistrés ici, mais aucune alerte ne s’affichera tant qu’elles ne sont pas activées."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "システム設定でLinkpointの通知が無効になっています。リマインダーは保存されますが、通知を許可するまでアラートは表示されません。"
+          }
+        }
+      }
+    },
     "shell.calendar.one_hour": {
       "localizations": {
         "en": {
@@ -25356,6 +25664,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "1時間"
+          }
+        }
+      }
+    },
+    "shell.calendar.remind_me": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remind Me"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Me rappeler"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リマインド"
+          }
+        }
+      }
+    },
+    "shell.calendar.remind_me_a11y": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schedule teleport reminder for {name}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Programmer un rappel de téléportation pour {name}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name}のテレポートリマインダーを設定"
           }
         }
       }
@@ -25426,6 +25778,160 @@
         }
       }
     },
+    "shell.calendar.reminder_scheduled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teleport reminder set for {minutes} min before start."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rappel de téléportation défini {minutes} min avant le début."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開始{minutes}分前にテレポートリマインダーを設定しました。"
+          }
+        }
+      }
+    },
+    "shell.calendar.reminder_set": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reminder Set"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rappel activé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リマインダー設定済み"
+          }
+        }
+      }
+    },
+    "shell.calendar.reminder_set_a11y": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage teleport reminder for {name}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gérer le rappel de téléportation pour {name}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name}のテレポートリマインダーを管理"
+          }
+        }
+      }
+    },
+    "shell.calendar.save_to_calendar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save to Calendar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter au calendrier"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カレンダーに保存"
+          }
+        }
+      }
+    },
+    "shell.calendar.save_to_calendar_a11y": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save {name} to Apple Calendar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrer {name} dans Calendrier Apple"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name}をAppleカレンダーに保存"
+          }
+        }
+      }
+    },
+    "shell.calendar.saved_upcoming_events": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved Upcoming Events"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Événements à venir enregistrés"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存済みの予定イベント"
+          }
+        }
+      }
+    },
+    "shell.calendar.slt_time_label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SLT: {time}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SLT : {time}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SLT: {time}"
+          }
+        }
+      }
+    },
     "shell.calendar.slt_time_zone_name": {
       "localizations": {
         "en": {
@@ -25448,6 +25954,28 @@
         }
       }
     },
+    "shell.calendar.snooze_10_min": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snooze 10 min"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rappeler dans 10 min"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10分スヌーズ"
+          }
+        }
+      }
+    },
     "shell.calendar.starts": {
       "localizations": {
         "en": {
@@ -25466,6 +25994,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "開始"
+          }
+        }
+      }
+    },
+    "shell.calendar.teleport_now": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teleport Now"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Téléporter maintenant"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今すぐテレポート"
+          }
+        }
+      }
+    },
+    "shell.calendar.teleport_now_a11y": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teleport now to {name}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se téléporter maintenant vers {name}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name}へ今すぐテレポート"
           }
         }
       }
@@ -46373,72 +46945,72 @@
         }
       }
     },
-      "shell.notifications.ios_background_power_status": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "iOS Background & Power Status"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "État de l'arrière-plan et de l'alimentation iOS"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "iOSのバックグラウンドと電源の状態"
-            }
+    "shell.notifications.ios_background_power_status": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS Background & Power Status"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "État de l'arrière-plan et de l'alimentation iOS"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOSのバックグラウンドと電源の状態"
           }
         }
-      },
-      "shell.notifications.ios_notification_settings": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "iOS Notification Settings"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Réglages de notification iOS"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "iOSの通知設定"
-            }
+      }
+    },
+    "shell.notifications.ios_notification_settings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS Notification Settings"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réglages de notification iOS"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOSの通知設定"
           }
         }
-      },
-      "shell.notifications.ios_notification_settings_hint": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Manage banners, sounds, and badges in system Settings"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Gérez les bannières, les sons et les badges dans les Réglages du système"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "システム設定でバナー、サウンド、バッジを管理"
-            }
+      }
+    },
+    "shell.notifications.ios_notification_settings_hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage banners, sounds, and badges in system Settings"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gérez les bannières, les sons et les badges dans les Réglages du système"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "システム設定でバナー、サウンド、バッジを管理"
           }
         }
-      },
+      }
+    },
     "shell.notifications.live_protocol_notice": {
       "localizations": {
         "en": {
@@ -46506,28 +47078,28 @@
         }
       }
     },
-      "shell.notifications.notification_categories": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Notification Categories"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Catégories de notifications"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "通知カテゴリ"
-            }
+    "shell.notifications.notification_categories": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notification Categories"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Catégories de notifications"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通知カテゴリ"
           }
         }
-      },
+      }
+    },
     "shell.notifications.object_field": {
       "localizations": {
         "en": {
@@ -46683,50 +47255,50 @@
         }
       }
     },
-      "shell.notifications.system_notifications": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "System Notifications"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Notifications système"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "システム通知"
-            }
+    "shell.notifications.system_notifications": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System Notifications"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications système"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "システム通知"
           }
         }
-      },
-      "shell.notifications.system_notifications_body": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "iOS manages alert presentation for Linkpoint through one app-level notification setting. Local alerts deliver only while Linkpoint remains active during iOS's brief background grace window."
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "iOS gère la présentation des alertes de Linkpoint via un seul réglage de notification au niveau de l'application. Les alertes locales ne sont livrées que pendant que Linkpoint reste actif durant le bref délai de grâce en arrière-plan d'iOS."
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "iOSは、アプリレベルの通知設定1つでLinkpointのアラート表示を管理します。ローカルアラートは、iOSの短いバックグラウンド猶予期間中にLinkpointがアクティブな場合にのみ配信されます。"
-            }
+      }
+    },
+    "shell.notifications.system_notifications_body": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS manages alert presentation for Linkpoint through one app-level notification setting. Local alerts deliver only while Linkpoint remains active during iOS's brief background grace window."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS gère la présentation des alertes de Linkpoint via un seul réglage de notification au niveau de l'application. Les alertes locales ne sont livrées que pendant que Linkpoint reste actif durant le bref délai de grâce en arrière-plan d'iOS."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOSは、アプリレベルの通知設定1つでLinkpointのアラート表示を管理します。ローカルアラートは、iOSの短いバックグラウンド猶予期間中にLinkpointがアクティブな場合にのみ配信されます。"
           }
         }
-      },
+      }
+    },
     "shell.notifications.title": {
       "extractionState": "manual",
       "localizations": {
@@ -60840,28 +61412,28 @@
         }
       }
     },
-      "world.viewport_ios_only": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Metal 3D viewport is currently available on iOS."
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "La vue 3D Metal est actuellement disponible sur iOS."
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Metal 3Dビューポートは現在iOSで利用できます。"
-            }
+    "world.viewport_ios_only": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metal 3D viewport is currently available on iOS."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La vue 3D Metal est actuellement disponible sur iOS."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metal 3Dビューポートは現在iOSで利用できます。"
           }
         }
-      },
+      }
+    },
     "world_build_studio_apply_texture_color": {
       "localizations": {
         "en": {

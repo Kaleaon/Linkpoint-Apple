@@ -46,6 +46,8 @@ final class SessionBridge {
     let cameraDirectorStore: CameraDirectorStore
     let commerceInventoryStore: CommerceInventoryStore
     let renderingSettingsStore: RenderingSettingsStore
+    let eventReminderStore = EventReminderStore()
+    let eventReminderNotificationCoordinator = EventReminderNotificationCoordinator()
 
     /// App Store update controller (mirror cycle 76).
     var updates: AppUpdateController { lifecycleStore.updates }
@@ -737,14 +739,43 @@ final class SessionBridge {
                 }
             }
         #endif
-        // Register the LINKPOINT_VOICE_INCOMING_CALL and ChatDirectReplyPolicy notification
-        // categories, multiplex UNUserNotificationCenter responses, and bind CallKit
-        // credential resolution, accept, decline, ringing sync, mute, and end-call actions.
+        // Register the LINKPOINT_VOICE_INCOMING_CALL, ChatDirectReplyPolicy, and
+        // EVENT_TELEPORT_REMINDER notification categories, multiplex
+        // UNUserNotificationCenter responses, and bind CallKit credential
+        // resolution, accept, decline, ringing sync, mute, and end-call actions.
         self.voiceCallKitCoordinator.registerIncomingCallNotificationCategory()
         self.registerDirectReplyNotificationCategories()
+        self.eventReminderNotificationCoordinator.registerNotificationCategory(
+            locale: self.renderingSettingsStore.appLocale
+        )
+        self.eventReminderNotificationCoordinator.onTeleportSlurl = { [weak self] slurl in
+            _ = self?.handleExternalSlurl(slurl)
+        }
+        self.eventReminderNotificationCoordinator.onSnoozeReminder = { [weak self] reminderId, minutes in
+            self?.eventReminderStore.snooze(id: reminderId, byMinutes: minutes)
+        }
+        self.eventReminderStore.onReminderScheduled = { [weak self] reminder in
+            guard let self else { return }
+            let locale = self.renderingSettingsStore.appLocale
+            Task { @MainActor [weak self] in
+                _ = await self?.eventReminderNotificationCoordinator.scheduleNotification(
+                    for: reminder,
+                    locale: locale
+                )
+            }
+        }
+        self.eventReminderStore.onReminderCancelled = { [weak self] reminderId in
+            self?.eventReminderNotificationCoordinator.cancelNotification(for: reminderId)
+        }
         #if canImport(UserNotifications)
             self.voiceCallKitCoordinator.onUnhandledNotificationResponse = { [weak self] response, completionHandler in
                 guard let self else { return false }
+                if self.eventReminderNotificationCoordinator.handleNotificationResponse(
+                    response,
+                    completionHandler: completionHandler
+                ) {
+                    return true
+                }
                 return self.handleDirectReplyNotificationResponse(
                     response,
                     completionHandler: completionHandler

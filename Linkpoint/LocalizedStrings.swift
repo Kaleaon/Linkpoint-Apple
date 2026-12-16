@@ -754,6 +754,14 @@ extension LocalizedStrings.Shell {
     }
 
     public enum Calendar {
+        public static let calendarSaveFallbackHint = L10nKey(rawValue: "shell.calendar.calendar_save_fallback_hint")
+        public static let calendarSaved = L10nKey(rawValue: "shell.calendar.calendar_saved")
+        public static let cancelReminder = L10nKey(rawValue: "shell.calendar.cancel_reminder")
+        public static let cancelShort = L10nKey(rawValue: "shell.calendar.cancel_short")
+        public static let chooseLeadTime = L10nKey(rawValue: "shell.calendar.choose_lead_time")
+        public static let countdownEnded = L10nKey(rawValue: "shell.calendar.countdown_ended")
+        public static let countdownInProgress = L10nKey(rawValue: "shell.calendar.countdown_in_progress")
+        public static let countdownStartingNow = L10nKey(rawValue: "shell.calendar.countdown_starting_now")
         public static let descriptionA11y = L10nKey(rawValue: "shell.calendar.description_a11y")
         public static let descriptionOptional = L10nKey(rawValue: "shell.calendar.description_optional")
         public static let deviceLocalTimeZone = L10nKey(rawValue: "shell.calendar.device_local_time_zone")
@@ -767,19 +775,37 @@ extension LocalizedStrings.Shell {
         public static let filename = L10nKey(rawValue: "shell.calendar.filename")
         public static let hoursCount = L10nKey(rawValue: "shell.calendar.hours_count")
         public static let hoursMinutes = L10nKey(rawValue: "shell.calendar.hours_minutes")
+        public static let leadTime15Min = L10nKey(rawValue: "shell.calendar.lead_time_15_min")
+        public static let leadTime1Hour = L10nKey(rawValue: "shell.calendar.lead_time_1_hour")
+        public static let leadTime30Min = L10nKey(rawValue: "shell.calendar.lead_time_30_min")
+        public static let localTimeLabel = L10nKey(rawValue: "shell.calendar.local_time_label")
         public static let locationA11y = L10nKey(rawValue: "shell.calendar.location_a11y")
         public static let locationAndNotes = L10nKey(rawValue: "shell.calendar.location_and_notes")
         public static let locationPlaceholder = L10nKey(rawValue: "shell.calendar.location_placeholder")
         public static let minutesCount = L10nKey(rawValue: "shell.calendar.minutes_count")
+        public static let noUpcomingEvents = L10nKey(rawValue: "shell.calendar.no_upcoming_events")
+        public static let notificationsDeniedNotice = L10nKey(rawValue: "shell.calendar.notifications_denied_notice")
         public static let oneHour = L10nKey(rawValue: "shell.calendar.one_hour")
+        public static let remindMe = L10nKey(rawValue: "shell.calendar.remind_me")
+        public static let remindMeA11y = L10nKey(rawValue: "shell.calendar.remind_me_a11y")
         public static let reminder = L10nKey(rawValue: "shell.calendar.reminder")
         public static let reminderMinutesBefore = L10nKey(rawValue: "shell.calendar.reminder_minutes_before")
         public static let reminderNone = L10nKey(rawValue: "shell.calendar.reminder_none")
+        public static let reminderScheduled = L10nKey(rawValue: "shell.calendar.reminder_scheduled")
+        public static let reminderSet = L10nKey(rawValue: "shell.calendar.reminder_set")
+        public static let reminderSetA11y = L10nKey(rawValue: "shell.calendar.reminder_set_a11y")
+        public static let saveToCalendar = L10nKey(rawValue: "shell.calendar.save_to_calendar")
+        public static let saveToCalendarA11y = L10nKey(rawValue: "shell.calendar.save_to_calendar_a11y")
+        public static let savedUpcomingEvents = L10nKey(rawValue: "shell.calendar.saved_upcoming_events")
+        public static let sltTimeLabel = L10nKey(rawValue: "shell.calendar.slt_time_label")
         public static let sltTimeZoneName = L10nKey(rawValue: "shell.calendar.slt_time_zone_name")
+        public static let snooze10Min = L10nKey(rawValue: "shell.calendar.snooze_10_min")
         public static let starts = L10nKey(rawValue: "shell.calendar.starts")
+        public static let teleportNow = L10nKey(rawValue: "shell.calendar.teleport_now")
+        public static let teleportNowA11y = L10nKey(rawValue: "shell.calendar.teleport_now_a11y")
         public static let useCurrentRegionSlurl = L10nKey(rawValue: "shell.calendar.use_current_region_slurl")
         public static let useSltTimeZone = L10nKey(rawValue: "shell.calendar.use_slt_time_zone")
-        public static let allKeys: [L10nKey] = [descriptionA11y, descriptionOptional, deviceLocalTimeZone, duration, enterTitleToExport, eventDetails, eventTitle, exportAndShare, exportFooter, exportSection, filename, hoursCount, hoursMinutes, locationA11y, locationAndNotes, locationPlaceholder, minutesCount, oneHour, reminder, reminderMinutesBefore, reminderNone, sltTimeZoneName, starts, useCurrentRegionSlurl, useSltTimeZone]
+        public static let allKeys: [L10nKey] = [calendarSaveFallbackHint, calendarSaved, cancelReminder, cancelShort, chooseLeadTime, countdownEnded, countdownInProgress, countdownStartingNow, descriptionA11y, descriptionOptional, deviceLocalTimeZone, duration, enterTitleToExport, eventDetails, eventTitle, exportAndShare, exportFooter, exportSection, filename, hoursCount, hoursMinutes, leadTime15Min, leadTime1Hour, leadTime30Min, localTimeLabel, locationA11y, locationAndNotes, locationPlaceholder, minutesCount, noUpcomingEvents, notificationsDeniedNotice, oneHour, remindMe, remindMeA11y, reminder, reminderMinutesBefore, reminderNone, reminderScheduled, reminderSet, reminderSetA11y, saveToCalendar, saveToCalendarA11y, savedUpcomingEvents, sltTimeLabel, sltTimeZoneName, snooze10Min, starts, teleportNow, teleportNowA11y, useCurrentRegionSlurl, useSltTimeZone]
     }
 
     public enum Camera {

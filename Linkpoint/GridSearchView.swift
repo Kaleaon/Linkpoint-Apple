@@ -293,6 +293,8 @@ struct GridSearchInspectorSheet: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(NavigationCoordinator.self) private var navigation
+    @Environment(EventReminderStore.self) private var eventReminderStore
+    @Environment(EventReminderNotificationCoordinator.self) private var reminderNotifications
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
@@ -301,6 +303,8 @@ struct GridSearchInspectorSheet: View {
     @State private var feedbackMessage: String?
     @State private var needsFeeConfirmation = false
     @State private var joinedGroupIds: Set<UUID> = []
+    @State private var calendarSavePayload: EventCalendarPayload?
+    @State private var showReminderLeadTimeDialog = false
 
     var body: some View {
         switch selection {
@@ -342,6 +346,13 @@ struct GridSearchInspectorSheet: View {
                     ToolbarItem(placement: .confirmationAction) {
                         Button(AppLocalization.string(.commonClose, locale: locale)) { dismiss() }
                             .frame(minWidth: 44, minHeight: 44)
+                    }
+                }
+                .sheet(item: $calendarSavePayload) { payload in
+                    NativeCalendarSaveSheet(payload: payload) { result in
+                        if result == .saved {
+                            feedbackMessage = L10n.Shell.Calendar.calendarSaved.localized(in: locale)
+                        }
                     }
                 }
             }
@@ -549,6 +560,76 @@ struct GridSearchInspectorSheet: View {
                     ]
                 )
             )
+
+            let reminderId = ScheduledEventReminder.directoryEventId(for: event.id)
+            let hasReminder = eventReminderStore.hasReminder(forId: reminderId)
+
+            Button {
+                calendarSavePayload = EventCalendarPayload.fromDirectoryEvent(event)
+            } label: {
+                Label(L10n.Shell.Calendar.saveToCalendar.key, systemImage: "calendar.badge.plus")
+                    .frame(maxWidth: .infinity, minHeight: SearchActionsPolicy.actionMinHeightPt)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .accessibilityIdentifier("grid_search_event_save_calendar")
+            .accessibilityLabel(
+                L10n.Shell.Calendar.saveToCalendarA11y.formatted(
+                    in: locale,
+                    values: ["name": event.name]
+                )
+            )
+
+            Button {
+                showReminderLeadTimeDialog = true
+            } label: {
+                Label(
+                    hasReminder ? L10n.Shell.Calendar.reminderSet.key : L10n.Shell.Calendar.remindMe.key,
+                    systemImage: hasReminder ? "bell.badge.fill" : "bell.badge"
+                )
+                .frame(maxWidth: .infinity, minHeight: SearchActionsPolicy.actionMinHeightPt)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .accessibilityIdentifier("grid_search_event_remind_me")
+            .accessibilityLabel(
+                (hasReminder ? L10n.Shell.Calendar.reminderSetA11y : L10n.Shell.Calendar.remindMeA11y)
+                    .formatted(in: locale, values: ["name": event.name])
+            )
+            .confirmationDialog(
+                L10n.Shell.Calendar.chooseLeadTime.localized(in: locale),
+                isPresented: $showReminderLeadTimeDialog,
+                titleVisibility: .visible
+            ) {
+                ForEach(EventReminderLeadTime.allCases) { leadTime in
+                    Button(leadTime.labelKey.localized(in: locale)) {
+                        let reminder = ScheduledEventReminder.fromDirectoryEvent(
+                            event,
+                            leadTime: leadTime
+                        )
+                        eventReminderStore.schedule(reminder)
+                        feedbackMessage = L10n.Shell.Calendar.reminderScheduled.formatted(
+                            in: locale,
+                            values: ["minutes": "\(leadTime.minutes)"]
+                        )
+                    }
+                }
+                if hasReminder {
+                    Button(L10n.Shell.Calendar.cancelReminder.localized(in: locale), role: .destructive) {
+                        eventReminderStore.cancel(id: reminderId)
+                    }
+                }
+            }
+
+            if reminderNotifications.authorizationState == .denied {
+                Label(
+                    L10n.Shell.Calendar.notificationsDeniedNotice.localized(in: locale),
+                    systemImage: "bell.slash"
+                )
+                .linkpointFont(.footnote)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("grid_search_event_notifications_denied")
+            }
         }
     }
 
