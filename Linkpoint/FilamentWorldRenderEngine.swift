@@ -229,8 +229,14 @@
         private let camera: LPFilamentCamera
         private let sunEntity: LPFilamentEntity
 
-        // All 20 loaded v81 .filamat materials
+        // Loaded v81 .filamat materials: all 13 core, plus each
+        // optional that attached (cycle 643 — an optional failure
+        // no longer aborts engine init; downstream lookups already
+        // fall back, e.g. skinned -> prim_lit/prim, weather if-let).
         private(set) var loadedMaterials: [String: LPFilamentMaterial] = [:]
+        /// Optional materials that failed to prepare/attach at
+        /// init, in staging order (empty when all 7 attached).
+        private(set) var optionalMaterialFailures: [StagedOptionalFailure] = []
         private var sharedInstances: [String: LPFilamentMaterialInstance] = [:]
 
         // Dynamic terrain heightfield buffers (rebuilt when `terrainHeights` updates)
@@ -341,25 +347,24 @@
             }
             self.bridge = createdBridge
 
-            // 2. Load & validate all 20 pre-compiled v81 .filamat bundles
-            let packages: [String: FilamentMaterialPackage]
-            do {
-                packages = try FilamentMaterialCatalog.loadAllPrecompiledBundles(from: materialBundle)
-            } catch {
-                createdBridge.destroyEngine()
-                throw InitError.materialLoadFailed(error.localizedDescription)
-            }
-
+            // 2. Load pre-compiled v81 .filamat bundles, partitioned
+            // (cycle 643, Android #856 non-fatal optional half): the
+            // 13 core materials are fatal — first frame cannot
+            // render without them — while the 7 optional materials
+            // stage through StagedOptionalMaterialRunner and a
+            // failure skips that material instead of destroying
+            // the engine (which previously forced the Reduced
+            // Metal fallback for e.g. a corrupt weather bundle).
             var compiledMaterials: [String: LPFilamentMaterial] = [:]
-            compiledMaterials.reserveCapacity(packages.count)
-            for name in MaterialBundlePolicy.catalog {
-                guard let pkg = packages[name] else {
-                    createdBridge.destroyEngine()
-                    throw InitError.materialLoadFailed("Missing material \(name)")
-                }
+            compiledMaterials.reserveCapacity(MaterialBundlePolicy.catalog.count)
+            for name in StagedMaterialCatalog.coreNames {
                 do {
-                    let mat = try createdBridge.createMaterial(withPackageData: pkg.data)
-                    compiledMaterials[name] = mat
+                    let pkg = try FilamentMaterialCatalog.loadPrecompiledBundle(
+                        name: name, from: materialBundle
+                    )
+                    compiledMaterials[name] = try createdBridge.createMaterial(
+                        withPackageData: pkg.data
+                    )
                 } catch {
                     for loaded in compiledMaterials.values {
                         createdBridge.destroy(loaded)
@@ -368,6 +373,20 @@
                     throw InitError.materialLoadFailed("\(name): \(error.localizedDescription)")
                 }
             }
+            let optionalSummary = StagedOptionalMaterialRunner.runSynchronously(
+                prepare: { name in
+                    try FilamentMaterialCatalog.loadPrecompiledBundle(
+                        name: name, from: materialBundle
+                    )
+                },
+                attach: { name, pkg in
+                    compiledMaterials[name] = try createdBridge.createMaterial(
+                        withPackageData: pkg.data
+                    )
+                    return true
+                }
+            )
+            self.optionalMaterialFailures = optionalSummary.failures
             self.loadedMaterials = compiledMaterials
 
             // 3. Create Scene, Main View, Camera, and Sun Light
@@ -1956,3 +1975,4 @@
         }
     }
 #endif
+

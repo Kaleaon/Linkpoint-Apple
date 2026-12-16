@@ -288,6 +288,52 @@ final class StagedMaterialPreloadPolicyTests: XCTestCase {
         XCTAssertEqual(warmed, ["warmFails", "good"])
     }
 
+    // Cycle 643: the synchronous runner wired into
+    // FilamentWorldRenderEngine init — optional prepare/attach
+    // failures are recorded per phase and staging continues;
+    // a declined attach skips warm-up with no failure record.
+    func testSyncRunnerOptionalFailuresDoNotAbortStaging() {
+        var reported: [StagedOptionalFailure] = []
+        var warmed: [String] = []
+        let summary = StagedOptionalMaterialRunner.runSynchronously(
+            names: ["broken", "declined", "attachFails", "good"],
+            prepare: { name in
+                if name == "broken" {
+                    throw NSError(domain: "test", code: 1)
+                }
+                return name
+            },
+            attach: { name, _ in
+                if name == "attachFails" {
+                    throw NSError(domain: "test", code: 2)
+                }
+                return name != "declined"
+            },
+            warm: { warmed.append($0) },
+            onFailure: { reported.append($0) }
+        )
+        XCTAssertEqual(summary.attached, ["good"])
+        XCTAssertEqual(summary.skipped, ["declined"])
+        XCTAssertEqual(summary.failures.map(\.name),
+                       ["broken", "attachFails"])
+        XCTAssertEqual(summary.failures.map(\.phase),
+                       [.prepare, .attach])
+        XCTAssertEqual(reported, summary.failures)
+        XCTAssertEqual(warmed, ["good"])
+    }
+
+    // Cycle 643 engine-init partition guard: core + optional
+    // must cover the 20-material bundle catalog exactly, or a
+    // catalog material would silently never load at init.
+    func testStagedPartitionCoversBundleCatalogExactly() {
+        let partitioned = StagedMaterialCatalog.coreNames
+            + StagedMaterialCatalog.optionalNames
+        XCTAssertEqual(partitioned.count, 20)
+        XCTAssertEqual(Set(partitioned).count, 20)
+        XCTAssertEqual(Set(partitioned),
+                       Set(MaterialBundlePolicy.catalog))
+    }
+
     @MainActor
     func testCancellationPropagatesAndStopsStaging() async {
         var attached: [String] = []
@@ -317,3 +363,4 @@ final class StagedMaterialPreloadPolicyTests: XCTestCase {
         XCTAssertTrue(reported.isEmpty)
     }
 }
+

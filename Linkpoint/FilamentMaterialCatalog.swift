@@ -270,6 +270,28 @@ enum FilamentMaterialCatalog {
         return result
     }
 
+    /// Loads and validates one `.filamat` bundle from an iOS
+    /// `Bundle` (`Materials/<name>.filamat` inside app
+    /// resources). Cycle 643: the per-name form lets engine init
+    /// keep core materials fatal while optional materials fail
+    /// non-fatally through StagedOptionalMaterialRunner.
+    static func loadPrecompiledBundle(
+        name: String,
+        from bundle: Bundle = .main
+    ) throws -> FilamentMaterialPackage {
+        let url = bundle.url(forResource: name, withExtension: "filamat", subdirectory: "Materials")
+            ?? bundle.url(forResource: name, withExtension: "filamat")
+        guard let resolvedURL = url, let data = try? Data(contentsOf: resolvedURL) else {
+            throw FilamentMaterialLoadError.missingBundle(name: name)
+        }
+        switch validateBundle(name: name, data: data) {
+        case .success(let pkg):
+            return pkg
+        case .failure(let err):
+            throw err
+        }
+    }
+
     /// Loads and validates all 20 `.filamat` bundles from an iOS `Bundle`
     /// (`Materials/<name>.filamat` inside app resources).
     static func loadAllPrecompiledBundles(
@@ -278,17 +300,7 @@ enum FilamentMaterialCatalog {
         var result: [String: FilamentMaterialPackage] = [:]
         result.reserveCapacity(MaterialBundlePolicy.catalog.count)
         for name in MaterialBundlePolicy.catalog {
-            let url = bundle.url(forResource: name, withExtension: "filamat", subdirectory: "Materials")
-                ?? bundle.url(forResource: name, withExtension: "filamat")
-            guard let resolvedURL = url, let data = try? Data(contentsOf: resolvedURL) else {
-                throw FilamentMaterialLoadError.missingBundle(name: name)
-            }
-            switch validateBundle(name: name, data: data) {
-            case .success(let pkg):
-                result[name] = pkg
-            case .failure(let err):
-                throw err
-            }
+            result[name] = try loadPrecompiledBundle(name: name, from: bundle)
         }
         return result
     }
@@ -689,3 +701,4 @@ final class FilamentFramePipelineCoordinator {
         return h
     }
 }
+

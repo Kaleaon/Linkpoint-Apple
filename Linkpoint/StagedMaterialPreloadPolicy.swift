@@ -34,11 +34,11 @@
 //   temp-file-then-rename; bundles load read-only from the app
 //   bundle (cycle 466). Touch/safe-area: no new surface, no
 //   loading overlay — first frame renders with core materials.
-// UNVERIFIED-ON-APPLE: no Xcode on the Linux VM and no live iOS
-// Filament Materials loader exists yet to wire into; this is the
-// contract that loader must follow. Appetize verdict owed (and
-// currently red for the pre-existing MovementDispatch duplicate
-// AutoPilotState, diagnosed session 1095, not this leg).
+// UNVERIFIED-ON-APPLE: no Xcode on the Linux VM. Cycle 643 wired
+// the runner into FilamentWorldRenderEngine's synchronous init
+// (core materials fatal, optional materials non-fatal); the async
+// form remains the contract for a future staged post-first-frame
+// loader. Appetize verdict owed on the wiring commit.
 import Foundation
 
 // MARK: - Catalog partition (Materials.kt companion, verbatim order)
@@ -308,8 +308,10 @@ public struct StagedOptionalRunSummary: Equatable {
     }
 }
 
-/// The runner a live iOS Filament/Metal material loader wires
-/// into (none exists yet — cycle 471 header). iOS parameters:
+/// The runner the live iOS Filament/Metal material loader wires
+/// into (cycle 643: FilamentWorldRenderEngine init, synchronous
+/// form below; async form for staged post-first-frame loading).
+/// iOS parameters:
 /// prepare is payload I/O / .mat compile and must not touch
 /// the Filament Engine; attach and warm-up run on the main
 /// actor with the single world window's engine. Cancellation
@@ -345,6 +347,52 @@ public enum StagedOptionalMaterialRunner {
                 try warm(name)
             } catch is CancellationError {
                 throw CancellationError()
+            } catch {
+                let failure = StagedOptionalFailure(
+                    name: name, phase: phase,
+                    message: String(describing: error)
+                )
+                failures.append(failure)
+                onFailure(failure)
+            }
+        }
+        return StagedOptionalRunSummary(
+            attached: attached, skipped: skipped,
+            failures: failures
+        )
+    }
+
+    /// Synchronous form for engine init, which cannot await:
+    /// FilamentWorldRenderEngine creates its bridge and core
+    /// materials on the init thread, so optional prepare/attach
+    /// run on that same thread (exactly where all 20 materials
+    /// loaded before cycle 643) — only the failure policy
+    /// changes: an optional failure is recorded and staging
+    /// continues instead of destroying the engine. No
+    /// cancellation checkpoint exists in a synchronous init;
+    /// lifecycle cancellation belongs to the async form.
+    public static func runSynchronously<Payload>(
+        names: [String] = StagedMaterialCatalog.optionalNames,
+        prepare: (String) throws -> Payload,
+        attach: (String, Payload) throws -> Bool,
+        warm: (String) throws -> Void = { _ in },
+        onFailure: (StagedOptionalFailure) -> Void = { _ in }
+    ) -> StagedOptionalRunSummary {
+        var attached: [String] = []
+        var skipped: [String] = []
+        var failures: [StagedOptionalFailure] = []
+        for name in names {
+            var phase = StagedOptionalFailurePhase.prepare
+            do {
+                let payload = try prepare(name)
+                phase = .attach
+                guard try attach(name, payload) else {
+                    skipped.append(name)
+                    continue
+                }
+                attached.append(name)
+                phase = .warm
+                try warm(name)
             } catch {
                 let failure = StagedOptionalFailure(
                     name: name, phase: phase,
@@ -495,3 +543,4 @@ public enum DeferredGpuAllocation {
             && materialAttached
     }
 }
+
