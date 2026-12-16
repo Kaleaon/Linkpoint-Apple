@@ -1,22 +1,22 @@
-name: Release Multiplatform (iOS TestFlight, macOS, visionOS & GitHub Release)
+name: Release Apple Platforms (iOS, macOS & visionOS)
 
-# Archives, signs, exports, and verifies Linkpoint for iOS devices (uploading
-# the signed .ipa to TestFlight via App Store Connect API keys), archives and
-# packages native macOS and visionOS release builds, and publishes all platform
-# assets to a GitHub Release on version tags (v*) or manual workflow_dispatch.
+# Archives, signs, exports, and verifies Linkpoint for iOS, macOS, and visionOS,
+# uploads the signed iOS .ipa (and optional visionOS .ipa) to TestFlight via App
+# Store Connect API keys, and publishes signed release artifacts to a GitHub
+# Release on version tags (v*) or manual workflow_dispatch.
 #
-# Required repository secrets for iOS (never committed to Git):
-#   APPLE_CERT_P12_BASE64                    - Base64-encoded Apple Distribution .p12 certificate
-#   APPLE_CERT_PASSWORD                      - Password for the .p12 certificate
-#   APPLE_PROVISIONING_PROFILE_BASE64        - Base64-encoded App Store .mobileprovision profile (iOS)
-#   APPLE_TEAM_ID                            - Apple Developer Team ID (10-character alphanumeric)
-#   APP_STORE_CONNECT_API_KEY_ID             - App Store Connect API Key ID (required for TestFlight)
-#   APP_STORE_CONNECT_API_ISSUER_ID          - App Store Connect API Issuer ID (required for TestFlight)
-#   APP_STORE_CONNECT_API_PRIVATE_KEY_BASE64 - Base64-encoded AuthKey_<KEY_ID>.p8 private key
-#
-# Optional repository secrets for signed macOS / visionOS distribution:
-#   APPLE_MACOS_PROVISIONING_PROFILE_BASE64    - Base64-encoded macOS .provisionprofile (when absent, archives unsigned .app.zip)
-#   APPLE_VISIONOS_PROVISIONING_PROFILE_BASE64 - Base64-encoded visionOS .mobileprovision (when absent, archives unsigned .app.zip)
+# Required repository secrets (never committed to Git):
+#   APPLE_CERT_P12_BASE64                       - Base64-encoded Apple Distribution .p12 certificate
+#   APPLE_CERT_PASSWORD                         - Password for the .p12 certificate
+#   APPLE_PROVISIONING_PROFILE_BASE64           - Base64-encoded iOS App Store .mobileprovision profile
+#   APPLE_MACOS_PROVISIONING_PROFILE_BASE64     - Base64-encoded macOS App Store .provisionprofile
+#   APPLE_MACOS_CERT_P12_BASE64                 - Optional macOS Distribution .p12 (defaults to APPLE_CERT_P12_BASE64)
+#   APPLE_MACOS_CERT_PASSWORD                   - Optional password for macOS .p12 (defaults to APPLE_CERT_PASSWORD)
+#   APPLE_VISIONOS_PROVISIONING_PROFILE_BASE64  - Base64-encoded visionOS App Store .mobileprovision profile
+#   APPLE_TEAM_ID                               - Apple Developer Team ID (10-character alphanumeric)
+#   APP_STORE_CONNECT_API_KEY_ID                - App Store Connect API Key ID (required for TestFlight)
+#   APP_STORE_CONNECT_API_ISSUER_ID             - App Store Connect API Issuer ID (required for TestFlight)
+#   APP_STORE_CONNECT_API_PRIVATE_KEY_BASE64    - Base64-encoded AuthKey_<KEY_ID>.p8 private key
 
 on:
   push:
@@ -367,8 +367,7 @@ jobs:
                 Linkpoint-Apple/build-release/ExportOptions.plist || true
 
   release-macos:
-    name: Archive, package, and publish macOS Release (arm64)
-    needs: [release]
+    name: Archive, sign, and package macOS release
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -377,13 +376,67 @@ jobs:
         with:
           path: Linkpoint-Apple
 
-      - name: Check out linkpoint-base (pinned SHA, sibling for macOS XCFramework)
+      - name: Read and validate linkpoint-base pin
+        id: base-pin
+        run: |
+          PIN_SHA="$(sh Linkpoint-Apple/scripts/read-linkpoint-base-pin.sh Linkpoint-Apple/linkpoint-base.rev)"
+          echo "Pinned linkpoint-base SHA: $PIN_SHA"
+          echo "sha=$PIN_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Check out linkpoint-base (pinned SHA)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: Kaleaon/linkpoint-base
-          ref: ${{ needs.release.outputs.base_pin_sha }}
+          ref: ${{ steps.base-pin.outputs.sha }}
           path: linkpoint-base
 
+      - name: Resolve release version and build number
+        id: version
+        working-directory: Linkpoint-Apple
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          if [ "$EVENT_NAME" = "push" ] && [ "$REF_TYPE" = "tag" ]; then
+            TAG="$REF_NAME"
+          elif [ -n "$INPUT_VERSION" ]; then
+            TAG="$INPUT_VERSION"
+          else
+            BASE_VER="$(awk -F' = ' '/MARKETING_VERSION =/{gsub(/;/, "", $2); print $2; exit}' Linkpoint/Linkpoint.xcodeproj/project.pbxproj | tr -d ' ')"
+            TAG="v${BASE_VER:-2.0.0}-build.${RUN_NUMBER}"
+          fi
+          MARKETING_VERSION="$(printf '%s' "$TAG" | sed -e 's/^v//' -e 's/-.*//')"
+          BUILD_NUMBER="$RUN_NUMBER"
+          {
+            echo "tag=$TAG"
+            echo "marketing_version=$MARKETING_VERSION"
+            echo "build_number=$BUILD_NUMBER"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Validate required macOS signing secrets
+        env:
+          APPLE_MACOS_CERT_P12_BASE64: ${{ secrets.APPLE_MACOS_CERT_P12_BASE64 }}
+          APPLE_MACOS_CERT_PASSWORD: ${{ secrets.APPLE_MACOS_CERT_PASSWORD }}
+          APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APPLE_MACOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_MACOS_PROVISIONING_PROFILE_BASE64 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          MISSING=""
+          CERT_B64="${APPLE_MACOS_CERT_P12_BASE64:-$APPLE_CERT_P12_BASE64}"
+          CERT_PW="${APPLE_MACOS_CERT_PASSWORD:-$APPLE_CERT_PASSWORD}"
+          [ -n "$CERT_B64" ] || MISSING="$MISSING APPLE_MACOS_CERT_P12_BASE64(or APPLE_CERT_P12_BASE64)"
+          [ -n "$CERT_PW" ] || MISSING="$MISSING APPLE_MACOS_CERT_PASSWORD(or APPLE_CERT_PASSWORD)"
+          [ -n "$APPLE_MACOS_PROVISIONING_PROFILE_BASE64" ] || MISSING="$MISSING APPLE_MACOS_PROVISIONING_PROFILE_BASE64"
+          [ -n "$APPLE_TEAM_ID" ] || MISSING="$MISSING APPLE_TEAM_ID"
+          if [ -n "$MISSING" ]; then
+            echo "::error::Missing required macOS signing secrets:$MISSING"
+            exit 1
+          fi
+          echo "All required macOS signing secrets are configured."
       - name: Set up JDK 17 (Kotlin/Native in linkpoint-base)
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
@@ -405,33 +458,31 @@ jobs:
       - name: Build linkpoint_base XCFramework (macosArm64)
         working-directory: Linkpoint-Apple
         env:
-          LINKPOINT_BASE_REF: ${{ needs.release.outputs.base_pin_sha }}
+          LINKPOINT_BASE_REF: ${{ steps.base-pin.outputs.sha }}
           LINKPOINT_BASE_SLICES: "macosArm64"
           LINKPOINT_BASE_REQUIRE_ALL_SLICES: "1"
         run: sh scripts/build-linkpoint-base-xcframework.sh ../linkpoint-base
 
-      - name: Configure optional macOS signing credentials
-        id: macos-signing
+      - name: Import macOS signing certificate and provisioning profile
+        id: signing
         env:
+          APPLE_MACOS_CERT_P12_BASE64: ${{ secrets.APPLE_MACOS_CERT_P12_BASE64 }}
+          APPLE_MACOS_CERT_PASSWORD: ${{ secrets.APPLE_MACOS_CERT_PASSWORD }}
           APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
           APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
           APPLE_MACOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_MACOS_PROVISIONING_PROFILE_BASE64 }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           set -euo pipefail
-          if [ -z "${APPLE_MACOS_PROVISIONING_PROFILE_BASE64:-}" ] || [ -z "${APPLE_CERT_P12_BASE64:-}" ] || [ -z "${APPLE_CERT_PASSWORD:-}" ] || [ -z "${APPLE_TEAM_ID:-}" ]; then
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "macOS provisioning profile or signing certificate not configured; building unsigned macOS release archive."
-            exit 0
-          fi
-
           KEYCHAIN_PATH="$RUNNER_TEMP/linkpoint-macos-signing.keychain-db"
           KEYCHAIN_PASSWORD="$(openssl rand -hex 32)"
           CERT_PATH="$RUNNER_TEMP/macos-signing-cert.p12"
           PROFILE_TMP="$RUNNER_TEMP/macos-provisioning.provisionprofile"
           PROFILE_PLIST="$RUNNER_TEMP/macos-profile.plist"
 
-          printf '%s' "$APPLE_CERT_P12_BASE64" | base64 --decode > "$CERT_PATH"
+          CERT_B64="${APPLE_MACOS_CERT_P12_BASE64:-$APPLE_CERT_P12_BASE64}"
+          CERT_PW="${APPLE_MACOS_CERT_PASSWORD:-$APPLE_CERT_PASSWORD}"
+
+          printf '%s' "$CERT_B64" | base64 --decode > "$CERT_PATH"
           printf '%s' "$APPLE_MACOS_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$PROFILE_TMP"
 
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
@@ -439,7 +490,7 @@ jobs:
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
 
           security import "$CERT_PATH" \
-            -P "$APPLE_CERT_PASSWORD" \
+            -P "$CERT_PW" \
             -A -t cert -f pkcs12 \
             -k "$KEYCHAIN_PATH" \
             -T /usr/bin/codesign \
@@ -458,43 +509,49 @@ jobs:
 
           echo "KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
           echo "INSTALLED_PROFILE_PATH=$PROFILES_DIR/${PROFILE_UUID}.provisionprofile" >> "$GITHUB_ENV"
-          echo "signed=true" >> "$GITHUB_OUTPUT"
+          echo "profile_uuid=$PROFILE_UUID" >> "$GITHUB_OUTPUT"
           echo "profile_name=$PROFILE_NAME" >> "$GITHUB_OUTPUT"
+          echo "Installed macOS provisioning profile: $PROFILE_NAME ($PROFILE_UUID)"
 
-      - name: Archive and package Linkpoint (Release, macosx)
+      - name: Archive Linkpoint (Release, macosx)
         working-directory: Linkpoint-Apple
         env:
-          SIGNED: ${{ steps.macos-signing.outputs.signed }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          PROFILE_NAME: ${{ steps.macos-signing.outputs.profile_name }}
-          MARKETING_VERSION: ${{ needs.release.outputs.marketing_version }}
-          BUILD_NUMBER: ${{ needs.release.outputs.build_number }}
+          PROFILE_NAME: ${{ steps.signing.outputs.profile_name }}
+          MARKETING_VERSION: ${{ steps.version.outputs.marketing_version }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
         run: |
           set -euo pipefail
           rm -rf build-release-macos
-          mkdir -p build-release-macos/assets
+          mkdir -p build-release-macos
+          if ! xcodebuild archive \
+            -project Linkpoint/Linkpoint.xcodeproj \
+            -scheme Linkpoint \
+            -configuration Release \
+            -sdk macosx \
+            -destination 'generic/platform=macOS' \
+            -archivePath build-release-macos/Linkpoint-macOS.xcarchive \
+            ARCHS=arm64 \
+            CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CODE_SIGN_IDENTITY="Apple Distribution" \
+            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
+            MARKETING_VERSION="$MARKETING_VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" 2>&1 | tee /tmp/xcodebuild-archive-macos.log; then
+            grep -E "error:|FAIL:|fatal error:" /tmp/xcodebuild-archive-macos.log | head -n 40 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
 
-          if [ "$SIGNED" = "true" ]; then
-            if ! xcodebuild archive \
-              -project Linkpoint/Linkpoint.xcodeproj \
-              -scheme Linkpoint \
-              -configuration Release \
-              -sdk macosx \
-              -destination 'generic/platform=macOS' \
-              -archivePath build-release-macos/Linkpoint-macOS.xcarchive \
-              CODE_SIGN_STYLE=Manual \
-              DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-              CODE_SIGN_IDENTITY="Apple Distribution" \
-              PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
-              MARKETING_VERSION="$MARKETING_VERSION" \
-              CURRENT_PROJECT_VERSION="$BUILD_NUMBER" 2>&1 | tee /tmp/xcodebuild-archive-macos.log; then
-              grep -E "error:|FAIL:|fatal error:" /tmp/xcodebuild-archive-macos.log | head -n 40 | while IFS= read -r line; do
-                echo "::error::$line"
-              done
-              exit 1
-            fi
-
-            cat > build-release-macos/ExportOptions.plist <<EOF
+      - name: Export signed macOS package
+        working-directory: Linkpoint-Apple
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          PROFILE_NAME: ${{ steps.signing.outputs.profile_name }}
+        run: |
+          set -euo pipefail
+          cat > build-release-macos/ExportOptions.plist <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
@@ -512,67 +569,81 @@ jobs:
             </dict>
             <key>uploadSymbols</key>
             <true/>
+            <key>stripSwiftSymbols</key>
+            <true/>
           </dict>
           </plist>
           EOF
 
-            xcodebuild -exportArchive \
-              -archivePath build-release-macos/Linkpoint-macOS.xcarchive \
-              -exportPath build-release-macos/export \
-              -exportOptionsPlist build-release-macos/ExportOptions.plist
-
-            PKG_PATH="$(find build-release-macos/export -maxdepth 1 -name '*.pkg' | head -n 1 || true)"
-            if [ -n "$PKG_PATH" ]; then
-              cp "$PKG_PATH" build-release-macos/assets/Linkpoint-macOS.pkg
-              shasum -a 256 build-release-macos/assets/Linkpoint-macOS.pkg > build-release-macos/assets/Linkpoint-macOS.pkg.sha256
-            fi
-          else
-            if ! xcodebuild archive \
-              -project Linkpoint/Linkpoint.xcodeproj \
-              -scheme Linkpoint \
-              -configuration Release \
-              -sdk macosx \
-              -destination 'generic/platform=macOS' \
-              -archivePath build-release-macos/Linkpoint-macOS.xcarchive \
-              CODE_SIGNING_ALLOWED=NO \
-              CODE_SIGNING_REQUIRED=NO \
-              CODE_SIGN_IDENTITY="" \
-              MARKETING_VERSION="$MARKETING_VERSION" \
-              CURRENT_PROJECT_VERSION="$BUILD_NUMBER" 2>&1 | tee /tmp/xcodebuild-archive-macos.log; then
-              grep -E "error:|FAIL:|fatal error:" /tmp/xcodebuild-archive-macos.log | head -n 40 | while IFS= read -r line; do
-                echo "::error::$line"
-              done
-              exit 1
-            fi
+          if ! xcodebuild -exportArchive \
+            -archivePath build-release-macos/Linkpoint-macOS.xcarchive \
+            -exportPath build-release-macos/export \
+            -exportOptionsPlist build-release-macos/ExportOptions.plist 2>&1 | tee /tmp/xcodebuild-export-macos.log; then
+            grep -E "error:|FAIL:|fatal error:" /tmp/xcodebuild-export-macos.log | head -n 40 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
           fi
 
-          APP_DIR="build-release-macos/Linkpoint-macOS.xcarchive/Products/Applications/Linkpoint.app"
-          [ -d "$APP_DIR" ] || { echo "::error::Missing archived macOS app at $APP_DIR"; exit 1; }
-          ditto -c -k --sequesterRsrc --keepParent "$APP_DIR" build-release-macos/assets/Linkpoint-macOS.app.zip
-          shasum -a 256 build-release-macos/assets/Linkpoint-macOS.app.zip > build-release-macos/assets/Linkpoint-macOS.app.zip.sha256
-
+      - name: Verify and package macOS release assets
+        working-directory: Linkpoint-Apple
+        run: |
+          set -euo pipefail
+          PKG_PATH="$(find build-release-macos/export -maxdepth 1 -name '*.pkg' | head -n 1 || true)"
+          APP_PATH="$(find build-release-macos/export -maxdepth 1 -name '*.app' | head -n 1 || true)"
+          if [ -n "$PKG_PATH" ]; then
+            cp "$PKG_PATH" build-release-macos/Linkpoint-macOS.pkg
+            ASSET_PATH="build-release-macos/Linkpoint-macOS.pkg"
+          elif [ -n "$APP_PATH" ]; then
+            codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+            ( cd build-release-macos/export && ditto -c -k --sequesterRsrc --keepParent "$(basename "$APP_PATH")" ../Linkpoint-macOS.zip )
+            ASSET_PATH="build-release-macos/Linkpoint-macOS.zip"
+          else
+            echo "::error::No .pkg or .app produced under build-release-macos/export"
+            exit 1
+          fi
+          echo "MACOS_ASSET_PATH=$ASSET_PATH" >> "$GITHUB_ENV"
+          shasum -a 256 "$ASSET_PATH" > "${ASSET_PATH}.sha256"
           if [ -d build-release-macos/Linkpoint-macOS.xcarchive/dSYMs ]; then
-            ( cd build-release-macos/Linkpoint-macOS.xcarchive && zip -r -y ../assets/Linkpoint-macOS-dSYMs.zip dSYMs >/dev/null )
+            ( cd build-release-macos/Linkpoint-macOS.xcarchive && zip -r -y ../Linkpoint-macOS-dSYMs.zip dSYMs >/dev/null )
           fi
 
       - name: Upload macOS release artifacts to workflow run
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: linkpoint-macos-release-${{ needs.release.outputs.tag }}
-          path: Linkpoint-Apple/build-release-macos/assets/*
+          name: linkpoint-macos-release-${{ steps.version.outputs.tag }}
+          path: |
+            Linkpoint-Apple/build-release-macos/Linkpoint-macOS.pkg
+            Linkpoint-Apple/build-release-macos/Linkpoint-macOS.pkg.sha256
+            Linkpoint-Apple/build-release-macos/Linkpoint-macOS.zip
+            Linkpoint-Apple/build-release-macos/Linkpoint-macOS.zip.sha256
+            Linkpoint-Apple/build-release-macos/Linkpoint-macOS-dSYMs.zip
           if-no-files-found: error
           retention-days: 30
 
-      - name: Upload macOS assets to GitHub Release
+      - name: Attach macOS assets to GitHub Release
         working-directory: Linkpoint-Apple
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ needs.release.outputs.tag }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          BASE_PIN_SHA: ${{ steps.base-pin.outputs.sha }}
         run: |
           set -euo pipefail
-          gh release upload "$RELEASE_TAG" build-release-macos/assets/* --clobber
+          ASSETS=("$MACOS_ASSET_PATH" "${MACOS_ASSET_PATH}.sha256")
+          if [ -f "build-release-macos/Linkpoint-macOS-dSYMs.zip" ]; then
+            ASSETS+=("build-release-macos/Linkpoint-macOS-dSYMs.zip")
+          fi
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "${ASSETS[@]}" --clobber
+          else
+            gh release create "$RELEASE_TAG" "${ASSETS[@]}" \
+              --title "Linkpoint $RELEASE_TAG" \
+              --generate-notes \
+              --notes "Built with pinned \`Kaleaon/linkpoint-base\` commit \`${BASE_PIN_SHA}\`." \
+              || gh release upload "$RELEASE_TAG" "${ASSETS[@]}" --clobber
+          fi
 
-      - name: Clean up temporary macOS signing credentials
+      - name: Clean up temporary macOS keychain and signing credentials
         if: always()
         run: |
           if [ -n "${KEYCHAIN_PATH:-}" ] && [ -f "$KEYCHAIN_PATH" ]; then
@@ -585,8 +656,7 @@ jobs:
                 Linkpoint-Apple/build-release-macos/ExportOptions.plist || true
 
   release-visionos:
-    name: Archive, package, and publish visionOS Release (arm64)
-    needs: [release]
+    name: Archive, sign, and package visionOS release
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -595,13 +665,76 @@ jobs:
         with:
           path: Linkpoint-Apple
 
-      - name: Check out linkpoint-base (pinned SHA, sibling for visionOS XCFramework)
+      - name: Read and validate linkpoint-base pin
+        id: base-pin
+        run: |
+          PIN_SHA="$(sh Linkpoint-Apple/scripts/read-linkpoint-base-pin.sh Linkpoint-Apple/linkpoint-base.rev)"
+          echo "Pinned linkpoint-base SHA: $PIN_SHA"
+          echo "sha=$PIN_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Check out linkpoint-base (pinned SHA)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: Kaleaon/linkpoint-base
-          ref: ${{ needs.release.outputs.base_pin_sha }}
+          ref: ${{ steps.base-pin.outputs.sha }}
           path: linkpoint-base
 
+      - name: Resolve release version and build number
+        id: version
+        working-directory: Linkpoint-Apple
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          if [ "$EVENT_NAME" = "push" ] && [ "$REF_TYPE" = "tag" ]; then
+            TAG="$REF_NAME"
+          elif [ -n "$INPUT_VERSION" ]; then
+            TAG="$INPUT_VERSION"
+          else
+            BASE_VER="$(awk -F' = ' '/MARKETING_VERSION =/{gsub(/;/, "", $2); print $2; exit}' Linkpoint/Linkpoint.xcodeproj/project.pbxproj | tr -d ' ')"
+            TAG="v${BASE_VER:-2.0.0}-build.${RUN_NUMBER}"
+          fi
+          MARKETING_VERSION="$(printf '%s' "$TAG" | sed -e 's/^v//' -e 's/-.*//')"
+          BUILD_NUMBER="$RUN_NUMBER"
+          {
+            echo "tag=$TAG"
+            echo "marketing_version=$MARKETING_VERSION"
+            echo "build_number=$BUILD_NUMBER"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Validate required visionOS signing secrets
+        env:
+          APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APPLE_VISIONOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_VISIONOS_PROVISIONING_PROFILE_BASE64 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          MISSING=""
+          for name in APPLE_CERT_P12_BASE64 APPLE_CERT_PASSWORD APPLE_VISIONOS_PROVISIONING_PROFILE_BASE64 APPLE_TEAM_ID; do
+            if [ -z "${!name:-}" ]; then
+              MISSING="$MISSING $name"
+            fi
+          done
+          if [ -n "$MISSING" ]; then
+            echo "::error::Missing required visionOS signing secrets:$MISSING"
+            exit 1
+          fi
+          echo "All required visionOS signing secrets are configured."
+
+      - name: Ensure visionOS SDK (xros) is available
+        run: |
+          set -euo pipefail
+          if ! xcodebuild -showsdks | grep -q "xros"; then
+            echo "visionOS SDK (xros) not preinstalled; downloading visionOS platform..."
+            xcodebuild -downloadPlatform visionOS
+          fi
+          if ! xcodebuild -showsdks | grep -q "xros"; then
+            echo "::error::visionOS SDK (xros) is unavailable after download attempt."
+            exit 1
+          fi
       - name: Set up JDK 17 (Kotlin/Native in linkpoint-base)
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
@@ -620,41 +753,22 @@ jobs:
             ${{ runner.os }}-konan-gradle-visionos-
             ${{ runner.os }}-konan-gradle-
 
-      - name: Ensure visionOS SDK is available
-        run: |
-          set -euo pipefail
-          if ! xcodebuild -showsdks | grep -q "xros"; then
-            echo "visionOS SDK (xros) not preinstalled; downloading visionOS platform..."
-            xcodebuild -downloadPlatform visionOS
-          fi
-          if ! xcodebuild -showsdks | grep -q "xros"; then
-            echo "::error::visionOS SDK (xros) is unavailable after download attempt."
-            exit 1
-          fi
-
-      - name: Build linkpoint_base XCFramework (iosArm64 + xrosArm64)
+      - name: Build linkpoint_base XCFramework (xrosArm64)
         working-directory: Linkpoint-Apple
         env:
-          LINKPOINT_BASE_REF: ${{ needs.release.outputs.base_pin_sha }}
-          LINKPOINT_BASE_SLICES: "iosArm64 xrosArm64"
+          LINKPOINT_BASE_REF: ${{ steps.base-pin.outputs.sha }}
+          LINKPOINT_BASE_SLICES: "xrosArm64"
           LINKPOINT_BASE_REQUIRE_ALL_SLICES: "1"
         run: sh scripts/build-linkpoint-base-xcframework.sh ../linkpoint-base
 
-      - name: Configure optional visionOS signing credentials
-        id: visionos-signing
+      - name: Import visionOS signing certificate and provisioning profile
+        id: signing
         env:
           APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
           APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
           APPLE_VISIONOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_VISIONOS_PROVISIONING_PROFILE_BASE64 }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           set -euo pipefail
-          if [ -z "${APPLE_VISIONOS_PROVISIONING_PROFILE_BASE64:-}" ] || [ -z "${APPLE_CERT_P12_BASE64:-}" ] || [ -z "${APPLE_CERT_PASSWORD:-}" ] || [ -z "${APPLE_TEAM_ID:-}" ]; then
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "visionOS provisioning profile or signing certificate not configured; building unsigned visionOS release archive."
-            exit 0
-          fi
-
           KEYCHAIN_PATH="$RUNNER_TEMP/linkpoint-visionos-signing.keychain-db"
           KEYCHAIN_PASSWORD="$(openssl rand -hex 32)"
           CERT_PATH="$RUNNER_TEMP/visionos-signing-cert.p12"
@@ -688,22 +802,21 @@ jobs:
 
           echo "KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
           echo "INSTALLED_PROFILE_PATH=$PROFILES_DIR/${PROFILE_UUID}.mobileprovision" >> "$GITHUB_ENV"
-          echo "signed=true" >> "$GITHUB_OUTPUT"
+          echo "profile_uuid=$PROFILE_UUID" >> "$GITHUB_OUTPUT"
           echo "profile_name=$PROFILE_NAME" >> "$GITHUB_OUTPUT"
+          echo "Installed visionOS provisioning profile: $PROFILE_NAME ($PROFILE_UUID)"
 
-      - name: Archive and package Linkpoint (Release, xros)
+      - name: Archive Linkpoint (Release, xros)
         working-directory: Linkpoint-Apple
         env:
-          SIGNED: ${{ steps.visionos-signing.outputs.signed }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          PROFILE_NAME: ${{ steps.visionos-signing.outputs.profile_name }}
-          MARKETING_VERSION: ${{ needs.release.outputs.marketing_version }}
-          BUILD_NUMBER: ${{ needs.release.outputs.build_number }}
+          PROFILE_NAME: ${{ steps.signing.outputs.profile_name }}
+          MARKETING_VERSION: ${{ steps.version.outputs.marketing_version }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
         run: |
           set -euo pipefail
           rm -rf build-release-visionos
-          mkdir -p build-release-visionos/assets
-
+          mkdir -p build-release-visionos
           if [ ! -d "Linkpoint/Frameworks/linkpoint_base.xcframework/xros-arm64" ]; then
             echo "::error::Missing required linkpoint_base.xcframework/xros-arm64 slice."
             exit 1
@@ -712,28 +825,33 @@ jobs:
             echo "::error::Missing required WebRTC.xcframework/xros-arm64 slice."
             exit 1
           fi
+          if ! xcodebuild archive \
+            -project Linkpoint/Linkpoint.xcodeproj \
+            -scheme Linkpoint \
+            -configuration Release \
+            -sdk xros \
+            -destination 'generic/platform=visionOS' \
+            -archivePath build-release-visionos/Linkpoint-visionOS.xcarchive \
+            CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CODE_SIGN_IDENTITY="Apple Distribution" \
+            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
+            MARKETING_VERSION="$MARKETING_VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" 2>&1 | tee /tmp/xcodebuild-archive-visionos.log; then
+            grep -E "error:|FAIL:|fatal error:" /tmp/xcodebuild-archive-visionos.log | head -n 40 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
 
-          if [ "$SIGNED" = "true" ]; then
-            if ! xcodebuild archive \
-              -project Linkpoint/Linkpoint.xcodeproj \
-              -scheme Linkpoint \
-              -configuration Release \
-              -sdk xros \
-              -destination 'generic/platform=visionOS' \
-              -archivePath build-release-visionos/Linkpoint-visionOS.xcarchive \
-              CODE_SIGN_STYLE=Manual \
-              DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-              CODE_SIGN_IDENTITY="Apple Distribution" \
-              PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
-              MARKETING_VERSION="$MARKETING_VERSION" \
-              CURRENT_PROJECT_VERSION="$BUILD_NUMBER" 2>&1 | tee /tmp/xcodebuild-archive-visionos.log; then
-              grep -E "error:|FAIL:|fatal error:" /tmp/xcodebuild-archive-visionos.log | head -n 40 | while IFS= read -r line; do
-                echo "::error::$line"
-              done
-              exit 1
-            fi
-
-            cat > build-release-visionos/ExportOptions.plist <<EOF
+      - name: Export signed visionOS IPA
+        working-directory: Linkpoint-Apple
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          PROFILE_NAME: ${{ steps.signing.outputs.profile_name }}
+        run: |
+          set -euo pipefail
+          cat > build-release-visionos/ExportOptions.plist <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
@@ -757,44 +875,34 @@ jobs:
           </plist>
           EOF
 
-            xcodebuild -exportArchive \
-              -archivePath build-release-visionos/Linkpoint-visionOS.xcarchive \
-              -exportPath build-release-visionos/export \
-              -exportOptionsPlist build-release-visionos/ExportOptions.plist
-
-            IPA_PATH="$(find build-release-visionos/export -maxdepth 1 -name '*.ipa' | head -n 1 || true)"
-            if [ -n "$IPA_PATH" ]; then
-              cp "$IPA_PATH" build-release-visionos/assets/Linkpoint-visionOS.ipa
-              shasum -a 256 build-release-visionos/assets/Linkpoint-visionOS.ipa > build-release-visionos/assets/Linkpoint-visionOS.ipa.sha256
-              echo "VISIONOS_IPA_PATH=build-release-visionos/assets/Linkpoint-visionOS.ipa" >> "$GITHUB_ENV"
-            fi
-          else
-            if ! xcodebuild archive \
-              -project Linkpoint/Linkpoint.xcodeproj \
-              -scheme Linkpoint \
-              -configuration Release \
-              -sdk xros \
-              -destination 'generic/platform=visionOS' \
-              -archivePath build-release-visionos/Linkpoint-visionOS.xcarchive \
-              CODE_SIGNING_ALLOWED=NO \
-              CODE_SIGNING_REQUIRED=NO \
-              CODE_SIGN_IDENTITY="" \
-              MARKETING_VERSION="$MARKETING_VERSION" \
-              CURRENT_PROJECT_VERSION="$BUILD_NUMBER" 2>&1 | tee /tmp/xcodebuild-archive-visionos.log; then
-              grep -E "error:|FAIL:|fatal error:" /tmp/xcodebuild-archive-visionos.log | head -n 40 | while IFS= read -r line; do
-                echo "::error::$line"
-              done
-              exit 1
-            fi
-
-            APP_DIR="build-release-visionos/Linkpoint-visionOS.xcarchive/Products/Applications/Linkpoint.app"
-            [ -d "$APP_DIR" ] || { echo "::error::Missing archived visionOS app at $APP_DIR"; exit 1; }
-            ditto -c -k --sequesterRsrc --keepParent "$APP_DIR" build-release-visionos/assets/Linkpoint-visionOS.app.zip
-            shasum -a 256 build-release-visionos/assets/Linkpoint-visionOS.app.zip > build-release-visionos/assets/Linkpoint-visionOS.app.zip.sha256
+          if ! xcodebuild -exportArchive \
+            -archivePath build-release-visionos/Linkpoint-visionOS.xcarchive \
+            -exportPath build-release-visionos/export \
+            -exportOptionsPlist build-release-visionos/ExportOptions.plist 2>&1 | tee /tmp/xcodebuild-export-visionos.log; then
+            grep -E "error:|FAIL:|fatal error:" /tmp/xcodebuild-export-visionos.log | head -n 40 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
           fi
 
+      - name: Verify and package visionOS release assets
+        working-directory: Linkpoint-Apple
+        run: |
+          set -euo pipefail
+          IPA_PATH="$(find build-release-visionos/export -maxdepth 1 -name '*.ipa' | head -n 1)"
+          [ -n "$IPA_PATH" ] || { echo "::error::No visionOS .ipa produced under build-release-visionos/export"; exit 1; }
+          cp "$IPA_PATH" build-release-visionos/Linkpoint-visionOS.ipa
+          VERIFY_DIR="$RUNNER_TEMP/verify-visionos-ipa"
+          rm -rf "$VERIFY_DIR"
+          mkdir -p "$VERIFY_DIR"
+          unzip -q build-release-visionos/Linkpoint-visionOS.ipa -d "$VERIFY_DIR"
+          APP_BUNDLE="$(find "$VERIFY_DIR/Payload" -maxdepth 1 -name '*.app' | head -n 1)"
+          [ -n "$APP_BUNDLE" ] || { echo "::error::No .app bundle inside Linkpoint-visionOS.ipa"; exit 1; }
+          codesign --verify --deep --strict --verbose=2 "$APP_BUNDLE"
+          xcrun vtool -show-build "$APP_BUNDLE/Linkpoint" | grep -E "platform (XROS|11)"
+          shasum -a 256 build-release-visionos/Linkpoint-visionOS.ipa > build-release-visionos/Linkpoint-visionOS.ipa.sha256
           if [ -d build-release-visionos/Linkpoint-visionOS.xcarchive/dSYMs ]; then
-            ( cd build-release-visionos/Linkpoint-visionOS.xcarchive && zip -r -y ../assets/Linkpoint-visionOS-dSYMs.zip dSYMs >/dev/null )
+            ( cd build-release-visionos/Linkpoint-visionOS.xcarchive && zip -r -y ../Linkpoint-visionOS-dSYMs.zip dSYMs >/dev/null )
           fi
 
       - name: Upload signed visionOS IPA to TestFlight (optional)
@@ -806,10 +914,6 @@ jobs:
           APP_STORE_CONNECT_API_PRIVATE_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_PRIVATE_KEY_BASE64 }}
         run: |
           set -euo pipefail
-          if [ -z "${VISIONOS_IPA_PATH:-}" ] || [ ! -f "${VISIONOS_IPA_PATH:-}" ]; then
-            echo "No signed visionOS IPA produced; skipping TestFlight upload."
-            exit 0
-          fi
           if [ -z "${APP_STORE_CONNECT_API_KEY_ID:-}" ] || [ -z "${APP_STORE_CONNECT_API_ISSUER_ID:-}" ] || [ -z "${APP_STORE_CONNECT_API_PRIVATE_KEY_BASE64:-}" ]; then
             echo "App Store Connect API secrets not configured; skipping visionOS TestFlight upload."
             exit 0
@@ -823,28 +927,47 @@ jobs:
 
           xcrun altool --upload-app \
             --type xros \
-            --file "$VISIONOS_IPA_PATH" \
+            --file build-release-visionos/Linkpoint-visionOS.ipa \
             --apiKey "$APP_STORE_CONNECT_API_KEY_ID" \
             --apiIssuer "$APP_STORE_CONNECT_API_ISSUER_ID"
 
       - name: Upload visionOS release artifacts to workflow run
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: linkpoint-visionos-release-${{ needs.release.outputs.tag }}
-          path: Linkpoint-Apple/build-release-visionos/assets/*
+          name: linkpoint-visionos-release-${{ steps.version.outputs.tag }}
+          path: |
+            Linkpoint-Apple/build-release-visionos/Linkpoint-visionOS.ipa
+            Linkpoint-Apple/build-release-visionos/Linkpoint-visionOS.ipa.sha256
+            Linkpoint-Apple/build-release-visionos/Linkpoint-visionOS-dSYMs.zip
           if-no-files-found: error
           retention-days: 30
 
-      - name: Upload visionOS assets to GitHub Release
+      - name: Attach visionOS assets to GitHub Release
         working-directory: Linkpoint-Apple
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ needs.release.outputs.tag }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          BASE_PIN_SHA: ${{ steps.base-pin.outputs.sha }}
         run: |
           set -euo pipefail
-          gh release upload "$RELEASE_TAG" build-release-visionos/assets/* --clobber
+          ASSETS=(
+            "build-release-visionos/Linkpoint-visionOS.ipa"
+            "build-release-visionos/Linkpoint-visionOS.ipa.sha256"
+          )
+          if [ -f "build-release-visionos/Linkpoint-visionOS-dSYMs.zip" ]; then
+            ASSETS+=("build-release-visionos/Linkpoint-visionOS-dSYMs.zip")
+          fi
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "${ASSETS[@]}" --clobber
+          else
+            gh release create "$RELEASE_TAG" "${ASSETS[@]}" \
+              --title "Linkpoint $RELEASE_TAG" \
+              --generate-notes \
+              --notes "Built with pinned \`Kaleaon/linkpoint-base\` commit \`${BASE_PIN_SHA}\`." \
+              || gh release upload "$RELEASE_TAG" "${ASSETS[@]}" --clobber
+          fi
 
-      - name: Clean up temporary visionOS signing credentials
+      - name: Clean up temporary visionOS keychain and signing credentials
         if: always()
         run: |
           if [ -n "${KEYCHAIN_PATH:-}" ] && [ -f "$KEYCHAIN_PATH" ]; then

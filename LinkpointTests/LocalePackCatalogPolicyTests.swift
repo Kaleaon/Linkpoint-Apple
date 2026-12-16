@@ -96,7 +96,28 @@ final class LocalePackCatalogPolicyTests: XCTestCase {
     }
 
     func testBundledCoverageDeclaredHonestly() {
-        XCTAssertEqual(P.bundledLocalizations, ["en", "fr", "ja"])
+        XCTAssertEqual(
+            P.bundledLocalizations,
+            Set(P.all.map(\.bundleLocalization))
+        )
+        XCTAssertEqual(P.bundledLocalizations.count, 11)
+        XCTAssertEqual(P.bundledCanonicalTags, P.canonicalTags)
+        XCTAssertEqual(P.bundledBundleLocalizations, P.all.map(\.bundleLocalization))
+    }
+
+    func testPolicySingleSourceOfTruthHelpers() {
+        XCTAssertEqual(P.bundleLocalization(forCanonicalTag: "zh-CN"), "zh-Hans")
+        XCTAssertEqual(P.bundleLocalization(forCanonicalTag: "pt-BR"), "pt-BR")
+        XCTAssertEqual(P.bundleLocalization(forCanonicalTag: "ar"), "ar")
+        XCTAssertEqual(P.entry(forBundleLocalization: "zh-Hans")?.tag, "zh-CN")
+        XCTAssertTrue(P.isRightToLeft(canonicalTag: "ar"))
+        XCTAssertFalse(P.isRightToLeft(canonicalTag: "en"))
+        XCTAssertFalse(P.isRightToLeft(canonicalTag: "fr"))
+        XCTAssertEqual(P.nativeName(forCanonicalTag: "ar"), "العربية")
+        XCTAssertEqual(P.nativeName(forCanonicalTag: "zh-CN"), "简体中文")
+        XCTAssertEqual(P.migrationPlan(storedTag: "pt_BR"), .rewrite("pt-BR"))
+        XCTAssertEqual(P.migrationPlan(storedTag: "zh-Hans-CN"), .rewrite("zh-CN"))
+        XCTAssertEqual(P.migrationPlan(storedTag: "pt-PT"), .preserveUnsupported("pt-PT"))
     }
 
     func testPlaceholderSignature() {

@@ -250,6 +250,8 @@
         @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
         @Environment(\.scenePhase) private var scenePhase
         @Environment(\.dismiss) private var dismiss
+        @Environment(\.linkpointTheme) private var theme
+        @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
         @Binding var capturedImage: UIImage?
         @Binding var hideHudBeforeCapture: Bool
@@ -352,7 +354,9 @@
             .preferredColorScheme(.dark)
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
-            .presentationBackground(.ultraThinMaterial)
+            .presentationBackground(
+                theme.translucentSurfaceStyle(.ultraThinMaterial, reduceTransparency: reduceTransparency)
+            )
             .interactiveDismissDisabled(!state.canDismiss)
             .linkpointOverlayPane(.snapshotPreview)
             .accessibilityIdentifier("snapshot_preview_sheet")

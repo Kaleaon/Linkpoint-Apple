@@ -1079,4 +1079,210 @@ import Foundation
             }
         }
     }
+#elseif canImport(AVFoundation) && canImport(linkpoint_base)
+    import AVFoundation
+    import linkpoint_base
+
+    /// Error reported on platforms (such as visionOS) where `WebRTC.xcframework`
+    /// does not ship a native binary slice.
+    enum IosWebRtcVoiceError: LocalizedError {
+        case unsupportedPlatform
+
+        var errorDescription: String? {
+            switch self {
+            case .unsupportedPlatform:
+                return "WebRTC spatial voice is unavailable on this platform."
+            }
+        }
+    }
+
+    private final class UnsupportedWebRtcDataChannelAdapter: NSObject, VoiceDataChannelAdapter {
+        var listener: VoiceDataChannelListenerAdapter?
+        var isOpen: Bool { false }
+
+        func send(text: String) -> Bool {
+            _ = text
+            return false
+        }
+
+        func close() {}
+    }
+
+    private final class UnsupportedWebRtcCoreDataChannel: NSObject, linkpoint_base.VoiceDataChannel {
+        var listener: linkpoint_base.VoiceDataChannelListener?
+        var isOpen: Bool { false }
+
+        func send(text: String) -> Bool {
+            _ = text
+            return false
+        }
+
+        func close() {}
+    }
+
+    private final class UnsupportedWebRtcPeerConnectionAdapter: NSObject, VoicePeerConnectionAdapter {
+        var listener: VoicePeerListenerAdapter?
+
+        func createDataChannel(label: String) -> VoiceDataChannelAdapter {
+            _ = label
+            return UnsupportedWebRtcDataChannelAdapter()
+        }
+
+        func addMicrophoneTrack() {}
+
+        func createOffer() async throws -> String {
+            throw IosWebRtcVoiceError.unsupportedPlatform
+        }
+
+        func createOffer(iceRestart: Bool) async throws -> String {
+            _ = iceRestart
+            throw IosWebRtcVoiceError.unsupportedPlatform
+        }
+
+        func setLocalDescription(_ sdp: String) async throws {
+            _ = sdp
+            throw IosWebRtcVoiceError.unsupportedPlatform
+        }
+
+        func setRemoteDescription(_ sdp: String) async throws {
+            _ = sdp
+            throw IosWebRtcVoiceError.unsupportedPlatform
+        }
+
+        func setMicrophoneEnabled(_ enabled: Bool) {
+            _ = enabled
+        }
+
+        func close() {}
+    }
+
+    private final class UnsupportedWebRtcCorePeerConnection: NSObject, linkpoint_base.VoicePeerConnection {
+        var listener: linkpoint_base.VoicePeerListener?
+
+        func createDataChannel(label: String) -> any linkpoint_base.VoiceDataChannel {
+            _ = label
+            return UnsupportedWebRtcCoreDataChannel()
+        }
+
+        func addMicrophoneTrack() {}
+
+        func createOffer() async throws -> String {
+            throw IosWebRtcVoiceError.unsupportedPlatform
+        }
+
+        func restartIce() {}
+
+        func createOffer(iceRestart: Bool) async throws -> String {
+            _ = iceRestart
+            throw IosWebRtcVoiceError.unsupportedPlatform
+        }
+
+        func setLocalDescription(sdp: String) async throws {
+            _ = sdp
+            throw IosWebRtcVoiceError.unsupportedPlatform
+        }
+
+        func setRemoteDescription(sdp: String) async throws {
+            _ = sdp
+            throw IosWebRtcVoiceError.unsupportedPlatform
+        }
+
+        func setMicrophoneEnabled(enabled: Bool) {
+            _ = enabled
+        }
+
+        func close() {}
+    }
+
+    /// Graceful no-op `IosWebRtcVoiceEngine` fallback used on platforms without a
+    /// bundled `WebRTC.xcframework` slice (for example, visionOS).
+    final class IosWebRtcVoiceEngine: NSObject, VoiceEngineAdapter, VoiceEngineFactoryAdapter, linkpoint_base.VoiceEngine {
+        static var hasMicrophonePermission: Bool { false }
+
+        var onListenOnlyFallback: (() -> Void)?
+
+        init(
+            audioSessionProvider: @escaping () -> VoiceAdapterAudioSession = { AvAudioSessionCoordinator() }
+        ) {
+            _ = audioSessionProvider
+            super.init()
+        }
+
+        convenience init(audioSession: VoiceAdapterAudioSession) {
+            self.init(audioSessionProvider: { audioSession })
+        }
+
+        func createPeerConnection(iceServerUrls: [String]) -> VoicePeerConnectionAdapter {
+            _ = iceServerUrls
+            return UnsupportedWebRtcPeerConnectionAdapter()
+        }
+
+        func createPeerConnection(iceServers: [linkpoint_base.IceServerConfig]) -> any linkpoint_base.VoicePeerConnection {
+            _ = iceServers
+            return UnsupportedWebRtcCorePeerConnection()
+        }
+
+        func applyVoiceProcessing(settings: VoiceProcessingSettingsValue) {
+            _ = settings
+        }
+
+        func applyVoiceProcessing(settings: linkpoint_base.VoiceProcessingSettings) {
+            _ = settings
+        }
+
+        func applyApmPlan(_ plan: VoiceApmConfig) {
+            _ = plan
+        }
+
+        func releaseFactory() {}
+
+        func cacheProvisionedIceServers(_ servers: [VoiceParityPolicy.IceServer]) {
+            _ = servers
+        }
+
+        func clearCachedIceServers() {}
+
+        func closeActivePeerConnections() {}
+
+        func setAllMicrophonesEnabled(_ enabled: Bool) {
+            _ = enabled
+        }
+
+        func setRemoteOutputGain(_ gain: Double, muted: Bool) {
+            _ = gain
+            _ = muted
+        }
+
+        func applySoundAudioSettings(_ settings: SoundAudioSettings) {
+            _ = settings
+        }
+
+        func updateIceServers(_ servers: [VoiceParityPolicy.IceServer]) {
+            _ = servers
+        }
+
+        func setInitialIceServersOverride(_ servers: [VoiceParityPolicy.IceServer]) {
+            _ = servers
+        }
+
+        func disconnectAllForBackground() {}
+
+        #if os(iOS) || os(visionOS)
+            static func handleAudioSessionDidActivate(_ audioSession: AVAudioSession) {
+                _ = audioSession
+            }
+
+            static func handleAudioSessionDidDeactivate(_ audioSession: AVAudioSession) {
+                _ = audioSession
+            }
+
+            func handleAudioSessionDidActivate(_ audioSession: AVAudioSession) {
+                _ = audioSession
+            }
+
+            func handleAudioSessionDidDeactivate(_ audioSession: AVAudioSession) {
+                _ = audioSession
+            }
+        #endif
+    }
 #endif

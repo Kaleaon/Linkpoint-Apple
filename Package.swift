@@ -92,6 +92,7 @@ let package = Package(
                 "ClientAoSettings.swift",
                 "CmdLinePreferences.swift",
                 "ContactsView.swift",
+                "CustomThemeStudioView.swift",
                 "DeveloperSettingsView.swift",
                 "DiagnosticsViews.swift",
                 "DiagnosticsSummary.swift",
@@ -110,9 +111,12 @@ let package = Package(
                 "GraphicsSettingsView.swift",
                 "GroupChatView.swift",
                 "HelpAndAboutView.swift",
+                "InWorldSoundCoordinator.swift",
+                "InWorldSpatialAudioEngine.swift",
                 "InventoryAssetPickerSheetView.swift",
                 "InventoryView.swift",
                 "IosWebRtcVoiceEngine.swift",
+                "LanguagePickerSheet.swift",
                 "LanguagePreference.swift",
                 "LanguageSettingsView.swift",
                 "LinkpointApp.swift",
@@ -132,6 +136,7 @@ let package = Package(
                 "NotificationPresentationViews.swift",
                 "OmnifilterPreferences.swift",
                 "OmnifilterViews.swift",
+                "OutfitLookbookSheetView.swift",
                 "OutfitsView.swift",
                 "PaidGroupInviteConfirmationSheet.swift",
                 "ParcelAudioPlayerController.swift",
@@ -140,6 +145,7 @@ let package = Package(
                 "ResidentProfileSheet.swift",
                 "ResidentSocialActionsSection.swift",
                 "RlvaAuditSheetView.swift",
+                "RoutinesAndRulesView.swift",
                 "SavedAccountsSheet.swift",
                 "ShapeStudioSheet.swift",
                 "ScriptDialog.swift",
@@ -169,9 +175,13 @@ let package = Package(
                 "Materials",
             ]
         ),
+        .target(
+            name: "LinkpointTestContracts",
+            path: "LinkpointTestContracts"
+        ),
         .testTarget(
             name: "LinkpointTests",
-            dependencies: ["LinkpointCore"],
+            dependencies: ["LinkpointCore", "LinkpointTestContracts"],
             path: "LinkpointTests"
         ),
     ]

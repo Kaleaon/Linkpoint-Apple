@@ -36,11 +36,42 @@
 
 import SwiftUI
 
+private enum AppearanceStudioTab: String, CaseIterable, Identifiable {
+    case customize
+    case palettes
+    case layouts
+
+    var id: String { rawValue }
+
+    var iconName: String {
+        switch self {
+        case .customize: return "slider.horizontal.3"
+        case .palettes: return "paintpalette"
+        case .layouts: return "square.grid.2x2"
+        }
+    }
+
+    var titleKey: L10nKey {
+        switch self {
+        case .customize: return L10n.Shell.Appearance.tabCustomize
+        case .palettes: return L10n.Shell.Appearance.tabPalettes
+        case .layouts: return L10n.Shell.Appearance.tabLayouts
+        }
+    }
+
+    var accessibilityID: String {
+        "appearance_tab_\(rawValue)"
+    }
+}
+
 struct AppearanceView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
+    @State private var activeTab: AppearanceStudioTab = .customize
     @State private var family: PaletteFamily = .all
+    @State private var tabHapticCount = 0
 
     /// Which preset groups are expanded — empty at first, so all
     /// colour preset groups start minimized and clearly labelled,
@@ -70,150 +101,187 @@ struct AppearanceView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                // The live preview card (cycle 350, R2): Android
-                // mounts `LiveDesignPreviewCard` first in the
-                // appearance panel, above the layout-pack
-                // section (`AppearancePicker.kt:175-180`). iOS
-                // mounts it here, above the "Layout pack"
-                // header. The CRT state is `false` until R5
-                // lands the CRT pref (D350-1) — there is no
-                // `crtEffectsEnabled` on iOS yet and no
-                // `CrtScanlineOverlay` to mount.
-                LiveDesignPreviewCard(
-                    layout: theme.layout,
-                    palette: activePalette,
-                    crtEffectsEnabled: CrtEffectsPreference.shared.isEnabled
-                )
-                // The featured combos strip (cycle 356): Android mounts
-                // `FeaturedDesignCombosStrip` after the live preview
-                // card (`AppearancePicker.kt:180-186`, `:234-240`). A
-                // tap applies layout then palette through the existing
-                // bridge path — no new apply path, no joystick reset.
-                FeaturedDesignCombosStrip(
-                    currentLayoutKey: renderingSettingsStore.appearanceLayoutKey,
-                    currentPaletteKey: renderingSettingsStore.appearancePaletteKey,
-                    onSelectCombo: { combo in
-                        renderingSettingsStore.setLayout(combo.layoutKey)
-                        renderingSettingsStore.setPalette(combo.paletteKey)
-                    }
-                )
-                Divider()
-                    .background(theme.scheme.outlineVariant.color)
-                AccessibleSectionHeader(
-                    "Layout pack",
-                    level: .h2,
-                    useThemeHeaderCasing: true,
-                    font: .headline,
-                    fontWeight: .semibold,
-                    foregroundColor: theme.scheme.primary.color
-                )
-                Text(L10n.Shell.Appearance.structuralGeometryAndNavigationChrome.key)
-                    .linkpointFont(.caption)
-                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                LazyVGrid(
-                    columns: [GridItem(.flexible()), GridItem(.flexible())],
-                    spacing: 8
-                ) {
-                    ForEach(LayoutPacks.all, id: \.key) { pack in
-                        LayoutPackTile(
-                            pack: pack,
-                            selected: renderingSettingsStore.appearanceLayoutKey == pack.key
-                        ) {
-                            renderingSettingsStore.setLayout(pack.key)
-                        }
-                    }
-                }
-                Divider()
-                    .background(theme.scheme.outlineVariant.color)
-                // Colour Presets — collapsible preset groups
-                // (mirror cycle 115): the section title carries
-                // the pack count, the Expand all / Minimize
-                // all toggle flips every visible group, the
-                // active-preset summary stays visible even when
-                // every group is minimized, and each group is a
-                // DisclosureGroup whose rows appear only while
-                // it is expanded.
-                HStack(alignment: .center) {
-                    AccessibleSectionHeader(
-                        "Colour Presets (\(Palettes.all.count))",
-                        level: .h2,
-                        useThemeHeaderCasing: true,
-                        font: .headline,
-                        fontWeight: .semibold,
-                        foregroundColor: theme.scheme.primary.color
+        VStack(spacing: 0) {
+            tabBar
+            Divider()
+                .background(theme.scheme.outlineVariant.color)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    LiveDesignPreviewCard(
+                        layout: theme.layout,
+                        palette: theme.palette,
+                        crtEffectsEnabled: CrtEffectsPreference.shared.isEnabled
                     )
-                    Spacer()
-                    Button(allVisibleExpanded ? "Minimize all" : "Expand all") {
-                        expandAllHapticCount += 1
-                        if allVisibleExpanded {
-                            expandedGroups.subtract(groupsToRender)
-                        } else {
-                            expandedGroups.formUnion(groupsToRender)
-                        }
-                    }
-                    .linkpointFont(.subheadline)
-                    .foregroundStyle(theme.scheme.primary.color)
-                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    .accessibilityIdentifier("colour_presets_expand_all_toggle")
-                    .accessibilityHint(allVisibleExpanded
-                        ? "Collapses all visible colour preset groups"
-                        : "Expands all visible colour preset groups")
-                    .gatedSensoryFeedback(.impact(weight: .light), trigger: expandAllHapticCount)
-                }
-                ActivePresetSummaryCard(
-                    palette: activePalette,
-                    group: activePalette.family
-                )
-                .accessibilityIdentifier("colour_presets_active_summary")
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(PaletteFamily.allCases, id: \.self) { fam in
-                            AccessibleFilterChip(
-                                label: fam.label,
-                                isSelected: family == fam,
-                                tint: theme.scheme.primary.color
-                            ) {
-                                family = fam
-                            }
-                            .accessibilityHint("Filters colour presets to \(fam.label)")
-                        }
+
+                    switch activeTab {
+                    case .customize:
+                        CustomThemeStudioView()
+                    case .palettes:
+                        palettesTabContent
+                    case .layouts:
+                        layoutsTabContent
                     }
                 }
-                ForEach(groupsToRender, id: \.self) { group in
-                    PresetGroupSection(
-                        group: group,
-                        palettes: Palettes.all.filter { $0.family == group },
-                        activePalette: activePalette,
-                        isExpanded: expandedGroups.contains(group),
-                        onToggle: {
-                            if expandedGroups.contains(group) {
-                                expandedGroups.remove(group)
-                            } else {
-                                expandedGroups.insert(group)
-                            }
-                        },
-                        onSelectPalette: { renderingSettingsStore.setPalette($0) },
-                        selectedKey: renderingSettingsStore.appearancePaletteKey
-                    )
-                }
-                // The honest limit, carried on the sheet itself:
-                // the full nav shells (a dock / rail / pivot bar
-                // in the world view) arrive with the renderer —
-                // the picker changes geometry, type and colour
-                // on the screens that exist today.
-                Text(L10n.Shell.Appearance.theLayoutPackChangesGeometry.key)
-                    .linkpointFont(.footnote)
-                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                .padding()
             }
-            .padding()
         }
         .background(theme.scheme.background.color)
         .linkpointSheetChrome(
-            title: theme.header("Theme & Layout"),
+            title: theme.header(L10n.Shell.Appearance.themeStudioTitle.localized(in: locale)),
             embeddedInNavigationStack: embeddedInNavigationStack
         )
+        .onDisappear {
+            renderingSettingsStore.clearCustomThemePreview()
+        }
+    }
+
+    private var tabBar: some View {
+        HStack(spacing: 0) {
+            ForEach(AppearanceStudioTab.allCases) { tab in
+                let selected = activeTab == tab
+                let tabColor = selected
+                    ? theme.scheme.primary.color
+                    : theme.scheme.onSurfaceVariant.color
+                Button {
+                    if activeTab != tab {
+                        tabHapticCount += 1
+                        activeTab = tab
+                    }
+                } label: {
+                    VStack(spacing: 6) {
+                        HStack(spacing: 6) {
+                            Image(systemName: tab.iconName)
+                                .linkpointFont(.subheadline)
+                                .accessibilityHidden(true)
+                            Text(tab.titleKey.key)
+                                .linkpointFont(.subheadline)
+                                .fontWeight(selected ? .semibold : .medium)
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(tabColor)
+                        .padding(.top, 10)
+                        Rectangle()
+                            .fill(selected ? theme.scheme.primary.color : Color.clear)
+                            .frame(height: 2)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+                .accessibilityIdentifier(tab.accessibilityID)
+            }
+        }
+        .padding(.horizontal, 12)
+        .background(theme.scheme.surface.color)
+        .gatedSensoryFeedback(.impact(weight: .light), trigger: tabHapticCount)
+    }
+
+    @ViewBuilder
+    private var palettesTabContent: some View {
+        FeaturedDesignCombosStrip(
+            currentLayoutKey: renderingSettingsStore.appearanceLayoutKey,
+            currentPaletteKey: renderingSettingsStore.appearancePaletteKey,
+            onSelectCombo: { combo in
+                renderingSettingsStore.setLayout(combo.layoutKey)
+                renderingSettingsStore.setPalette(combo.paletteKey)
+            }
+        )
+        Divider()
+            .background(theme.scheme.outlineVariant.color)
+        HStack(alignment: .center) {
+            AccessibleSectionHeader(
+                "Colour Presets (\(Palettes.all.count))",
+                level: .h2,
+                useThemeHeaderCasing: true,
+                font: .headline,
+                fontWeight: .semibold,
+                foregroundColor: theme.scheme.primary.color
+            )
+            Spacer()
+            Button(allVisibleExpanded ? "Minimize all" : "Expand all") {
+                expandAllHapticCount += 1
+                if allVisibleExpanded {
+                    expandedGroups.subtract(groupsToRender)
+                } else {
+                    expandedGroups.formUnion(groupsToRender)
+                }
+            }
+            .linkpointFont(.subheadline)
+            .foregroundStyle(theme.scheme.primary.color)
+            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+            .accessibilityIdentifier("colour_presets_expand_all_toggle")
+            .accessibilityHint(allVisibleExpanded
+                ? "Collapses all visible colour preset groups"
+                : "Expands all visible colour preset groups")
+            .gatedSensoryFeedback(.impact(weight: .light), trigger: expandAllHapticCount)
+        }
+        ActivePresetSummaryCard(
+            palette: theme.palette,
+            group: activePalette.family
+        )
+        .accessibilityIdentifier("colour_presets_active_summary")
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(PaletteFamily.allCases, id: \.self) { fam in
+                    AccessibleFilterChip(
+                        label: fam.label,
+                        isSelected: family == fam,
+                        tint: theme.scheme.primary.color
+                    ) {
+                        family = fam
+                    }
+                    .accessibilityHint("Filters colour presets to \(fam.label)")
+                }
+            }
+        }
+        ForEach(groupsToRender, id: \.self) { group in
+            PresetGroupSection(
+                group: group,
+                palettes: Palettes.all.filter { $0.family == group },
+                activePalette: activePalette,
+                isExpanded: expandedGroups.contains(group),
+                onToggle: {
+                    if expandedGroups.contains(group) {
+                        expandedGroups.remove(group)
+                    } else {
+                        expandedGroups.insert(group)
+                    }
+                },
+                onSelectPalette: { renderingSettingsStore.setPalette($0) },
+                selectedKey: renderingSettingsStore.appearancePaletteKey
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var layoutsTabContent: some View {
+        AccessibleSectionHeader(
+            "Layout pack",
+            level: .h2,
+            useThemeHeaderCasing: true,
+            font: .headline,
+            fontWeight: .semibold,
+            foregroundColor: theme.scheme.primary.color
+        )
+        Text(L10n.Shell.Appearance.structuralGeometryAndNavigationChrome.key)
+            .linkpointFont(.caption)
+            .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+        LazyVGrid(
+            columns: [GridItem(.flexible()), GridItem(.flexible())],
+            spacing: 8
+        ) {
+            ForEach(LayoutPacks.all, id: \.key) { pack in
+                LayoutPackTile(
+                    pack: pack,
+                    selected: renderingSettingsStore.appearanceLayoutKey == pack.key
+                ) {
+                    renderingSettingsStore.setLayout(pack.key)
+                }
+            }
+        }
+        Text(L10n.Shell.Appearance.theLayoutPackChangesGeometry.key)
+            .linkpointFont(.footnote)
+            .foregroundStyle(theme.scheme.onSurfaceVariant.color)
     }
 }
 

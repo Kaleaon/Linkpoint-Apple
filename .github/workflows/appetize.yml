@@ -30,6 +30,7 @@ on:
       - main
     paths:
       - "Linkpoint/**"
+      - "LinkpointTestContracts/**"
       - "LinkpointTests/**"
       - "Package.swift"
       - "linkpoint-base.rev"
@@ -91,7 +92,7 @@ jobs:
           if [ -n "${CHANGED_FILES}" ]; then
             while IFS= read -r file; do
               case "${file}" in
-                Linkpoint/*|LinkpointTests/*|Package.swift|linkpoint-base.rev|scripts/*|materials/*|.github/workflows/appetize.yml)
+                Linkpoint/*|LinkpointTestContracts/*|LinkpointTests/*|Package.swift|linkpoint-base.rev|scripts/*|materials/*|.github/workflows/appetize.yml)
                   should_build="true"
                   break
                   ;;
@@ -693,6 +694,10 @@ jobs:
             echo "::error::Missing required linkpoint_base.xcframework/macos-arm64 slice."
             exit 1
           fi
+          if [ ! -f "Linkpoint/Frameworks/Filament.xcframework/macos-arm64/libFilament.a" ]; then
+            echo "::error::Missing required Filament.xcframework/macos-arm64/libFilament.a slice."
+            exit 1
+          fi
           if ! xcodebuild test \
             -project Linkpoint/Linkpoint.xcodeproj \
             -scheme Linkpoint \
@@ -870,7 +875,7 @@ jobs:
             && [ "${DEVICE_RELEASE_RESULT}" = "success" ] \
             && [ "${MACOS_RESULT}" = "success" ] \
             && [ "${VISIONOS_RESULT}" = "success" ]; then
-            echo "package, device-release, macos, and visionos jobs succeeded."
+            echo "package, device-release, macos, and visionos jobs all succeeded."
             exit 0
           fi
 

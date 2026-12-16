@@ -11,23 +11,24 @@
 // `SharedRenderResourcePool` / `TextureUploadFrameCoordinator` streamed 2D textures
 // + live `GraphicsQualitySnapshot` (SSAO, SSR, AA) into the `CADisplayLink` loop.
 //
-// Guarded with `#if os(iOS) || os(macOS)` so `Package.swift` pure-Swift
-// `swift test` and visionOS targets build without linking Filament.xcframework.
+// Guarded with `#if os(iOS) || os(macOS)` (and excluded from `Package.swift`)
+// so `Package.swift` pure-Swift `swift test` and visionOS targets build
+// without linking Filament.xcframework.
 
 #if os(iOS) || os(macOS)
     import Foundation
     import Metal
     import QuartzCore
     import simd
-    #if os(iOS)
+    #if canImport(UIKit)
         import UIKit
-    #elseif os(macOS)
+    #elseif canImport(AppKit)
         import AppKit
     #endif
 
     // MARK: - CAMetalLayer Host View for Filament
 
-    #if os(iOS)
+    #if canImport(UIKit)
         /// `UIView` backed directly by a `CAMetalLayer` so Filament's Metal backend
         /// owns the swapchain drawables without `MTKView` interference.
         final class FilamentMetalLayerView: UIView {
@@ -103,26 +104,18 @@
                 onBoundsChanged?(bounds.size, scale)
             }
         }
-    #elseif os(macOS)
+    #elseif canImport(AppKit)
         /// `NSView` backed directly by a `CAMetalLayer` so Filament's Metal backend
-        /// owns the swapchain drawables at native Retina display scale on macOS.
+        /// owns the swapchain drawables without `MTKView` interference on macOS.
         final class FilamentMetalLayerView: NSView {
-            override var wantsUpdateLayer: Bool { true }
-
-            override func makeBackingLayer() -> CALayer {
-                CAMetalLayer()
-            }
+            private let backingMetalLayer = CAMetalLayer()
 
             var metalLayer: CAMetalLayer {
-                if let existing = layer as? CAMetalLayer {
-                    return existing
-                }
-                let created = CAMetalLayer()
-                layer = created
-                return created
+                backingMetalLayer
             }
 
             var onBoundsChanged: ((CGSize, CGFloat) -> Void)?
+            var onWindowAttached: (() -> Void)?
 
             override init(frame frameRect: NSRect) {
                 super.init(frame: frameRect)
@@ -134,14 +127,27 @@
                 configureLayer()
             }
 
+            override func makeBackingLayer() -> CALayer {
+                backingMetalLayer
+            }
+
+            override var isOpaque: Bool {
+                true
+            }
+
+            override func hitTest(_ point: NSPoint) -> NSView? {
+                nil
+            }
+
             private func configureLayer() {
                 wantsLayer = true
                 layerContentsRedrawPolicy = .duringViewResize
                 let scale = resolvedDisplayScale()
-                metalLayer.pixelFormat = .bgra8Unorm
-                metalLayer.framebufferOnly = true
-                metalLayer.contentsScale = scale
-                metalLayer.backgroundColor = NSColor.black.cgColor
+                backingMetalLayer.backgroundColor = NSColor.black.cgColor
+                backingMetalLayer.isOpaque = true
+                backingMetalLayer.pixelFormat = .bgra8Unorm
+                backingMetalLayer.framebufferOnly = true
+                backingMetalLayer.contentsScale = scale
             }
 
             func resolvedDisplayScale() -> CGFloat {
@@ -158,30 +164,32 @@
                 super.viewDidMoveToWindow()
                 if window != nil {
                     needsLayout = true
-                    updateDrawableMetrics()
+                    updateDrawableSize()
+                    onWindowAttached?()
                 }
             }
 
             override func viewDidChangeBackingProperties() {
                 super.viewDidChangeBackingProperties()
-                updateDrawableMetrics()
+                needsLayout = true
+                updateDrawableSize()
             }
 
             override func layout() {
                 super.layout()
-                updateDrawableMetrics()
+                updateDrawableSize()
             }
 
-            private func updateDrawableMetrics() {
+            private func updateDrawableSize() {
                 let scale = resolvedDisplayScale()
-                if metalLayer.contentsScale != scale {
-                    metalLayer.contentsScale = scale
+                if backingMetalLayer.contentsScale != scale {
+                    backingMetalLayer.contentsScale = scale
                 }
                 let drawableWidth = max(bounds.width * scale, 1)
                 let drawableHeight = max(bounds.height * scale, 1)
                 let newDrawableSize = CGSize(width: drawableWidth, height: drawableHeight)
-                if metalLayer.drawableSize != newDrawableSize {
-                    metalLayer.drawableSize = newDrawableSize
+                if backingMetalLayer.drawableSize != newDrawableSize {
+                    backingMetalLayer.drawableSize = newDrawableSize
                 }
                 onBoundsChanged?(bounds.size, scale)
             }
@@ -278,6 +286,7 @@
     private struct FilamentPrimEntityRecord {
         let isAvatar: Bool
         let isFlyingRig: Bool
+        var customSelfRigRevision: UInt64 = 0
         let meshKey: FilamentPrimGeometryCacheKey?
         var submeshes: [FilamentPrimSubmeshRecord]
     }
@@ -350,6 +359,11 @@
         private let standingAvatarIndexBuffer: LPFilamentIndexBuffer
         private let flyingAvatarVertexBuffer: LPFilamentVertexBuffer
         private let flyingAvatarIndexBuffer: LPFilamentIndexBuffer
+        private var customSelfAvatarVertexBuffer: LPFilamentVertexBuffer?
+        private var customSelfAvatarIndexBuffer: LPFilamentIndexBuffer?
+        private var customSelfAvatarRigRevision: UInt64 = 0
+        private var customSelfAvatarIsFlying: Bool = false
+        private var customSelfAvatarDirty: Bool = false
         private let waterVertexBuffer: LPFilamentVertexBuffer
         private let waterIndexBuffer: LPFilamentIndexBuffer
         private let waterEntity: LPFilamentEntity
@@ -612,6 +626,13 @@
             layerView.onBoundsChanged = { [weak self] size, scale in
                 self?.handleDrawableResize(boundsSize: size, scale: scale)
             }
+            #if os(macOS)
+                layerView.onWindowAttached = { [weak self] in
+                    guard let self, self.isRunning, self.isForegroundActive, !self.isDestroyed else { return }
+                    self.stopDisplayLink()
+                    self.startDisplayLink()
+                }
+            #endif
             let scale = layerView.resolvedDisplayScale()
             handleDrawableResize(boundsSize: layerView.bounds.size, scale: scale)
             _ = swapChainPolicy.onSurfaceCreated { [bridge, metalLayer = layerView.metalLayer] in
@@ -627,6 +648,9 @@
             stopDisplayLink()
             _ = swapChainPolicy.onSurfaceDestroyed()
             metalLayerView?.onBoundsChanged = nil
+            #if os(macOS)
+                metalLayerView?.onWindowAttached = nil
+            #endif
             metalLayerView = nil
         }
 
@@ -777,6 +801,14 @@
                 weatherIndexBuffer,
             ] {
                 bridge.destroy(ib)
+            }
+            if let customVB = customSelfAvatarVertexBuffer {
+                bridge.destroy(customVB)
+                customSelfAvatarVertexBuffer = nil
+            }
+            if let customIB = customSelfAvatarIndexBuffer {
+                bridge.destroy(customIB)
+                customSelfAvatarIndexBuffer = nil
             }
             bridge.destroy(whiteTexture2D)
             bridge.destroy(whiteCubemap)
@@ -932,6 +964,46 @@
             }
         }
 
+        override func onSelfAvatarRigDidChange() {
+            customSelfAvatarDirty = true
+        }
+
+        private func syncCustomSelfAvatarBuffersIfNeeded() {
+            guard !isDestroyed else { return }
+            let needsRebuild = customSelfAvatarDirty
+                || (hasCustomSelfAvatarRig && customSelfAvatarIsFlying != isFlying)
+            guard needsRebuild else { return }
+            customSelfAvatarDirty = false
+
+            let oldVB = customSelfAvatarVertexBuffer
+            let oldIB = customSelfAvatarIndexBuffer
+
+            if hasCustomSelfAvatarRig {
+                let rig = buildSelfAvatarRig(isFlying: isFlying)
+                if let newVB = Self.uploadSkinnedVertices(rig.vertices, bridge: bridge),
+                   let newIB = Self.uploadIndices(rig.indices, bridge: bridge) {
+                    customSelfAvatarVertexBuffer = newVB
+                    customSelfAvatarIndexBuffer = newIB
+                    customSelfAvatarRigRevision = selfAvatarRigRevision
+                    customSelfAvatarIsFlying = isFlying
+                }
+            } else {
+                customSelfAvatarVertexBuffer = nil
+                customSelfAvatarIndexBuffer = nil
+                customSelfAvatarRigRevision = 0
+                customSelfAvatarIsFlying = false
+            }
+
+            rebuildPrimEntities(from: scenePrims)
+
+            if let oldVB, oldVB !== customSelfAvatarVertexBuffer {
+                bridge.destroy(oldVB)
+            }
+            if let oldIB, oldIB !== customSelfAvatarIndexBuffer {
+                bridge.destroy(oldIB)
+            }
+        }
+
         func handleDisplayLinkTick(_ link: CADisplayLink) {
             guard SwapChainFrameGate.shouldRunFrame(started: isRunning && isForegroundActive, destroyed: isDestroyed) else {
                 return
@@ -954,6 +1026,9 @@
             // (never inside beginFrame/endFrame), at most the
             // per-frame budget per tick after first frame.
             pumpOptionalMaterialStaging()
+
+            // Refresh local self-avatar preview/poser buffers between frames
+            syncCustomSelfAvatarBuffersIfNeeded()
 
             // beginFrame gating: update and render only inside a successful beginFrame.
             guard bridge.beginFrame(with: activeSwapChain) else {
@@ -1325,9 +1400,15 @@
 
                 if isRiggedAvatar {
                     let avatarMat = avatarModelMatrix(for: prim)
+                    let useCustomSelfRig = prim.isSelfAvatar
+                        && hasCustomSelfAvatarRig
+                        && customSelfAvatarVertexBuffer != nil
+                        && customSelfAvatarIndexBuffer != nil
+                    let desiredCustomRevision: UInt64 = useCustomSelfRig ? customSelfAvatarRigRevision : 0
                     if var existing = primEntities[prim.localId],
                        existing.isAvatar,
-                       existing.isFlyingRig == useFlyingRig {
+                       existing.isFlyingRig == useFlyingRig,
+                       existing.customSelfRigRevision == desiredCustomRevision {
                         for idx in existing.submeshes.indices {
                             bridge.setTransformMatrix(avatarMat, on: existing.submeshes[idx].entity)
                             let tex = resolveGpuTexture(
@@ -1376,14 +1457,19 @@
                         )
                     }
 
+                    let boundVB = (useCustomSelfRig ? customSelfAvatarVertexBuffer : nil)
+                        ?? (useFlyingRig ? flyingAvatarVertexBuffer : standingAvatarVertexBuffer)
+                    let boundIB = (useCustomSelfRig ? customSelfAvatarIndexBuffer : nil)
+                        ?? (useFlyingRig ? flyingAvatarIndexBuffer : standingAvatarIndexBuffer)
+
                     let entity = bridge.createEntity()
                     bridge.buildRenderable(
                         on: entity,
-                        vertexBuffer: useFlyingRig ? flyingAvatarVertexBuffer : standingAvatarVertexBuffer,
-                        indexBuffer: useFlyingRig ? flyingAvatarIndexBuffer : standingAvatarIndexBuffer,
+                        vertexBuffer: boundVB,
+                        indexBuffer: boundIB,
                         materialInstance: mi,
-                        boundsMin: SIMD3<Float>(-0.6, -0.6, 0.0),
-                        boundsMax: SIMD3<Float>(0.6, 0.6, 2.0),
+                        boundsMin: SIMD3<Float>(-0.8, -0.8, 0.0),
+                        boundsMax: SIMD3<Float>(0.8, 0.8, 2.5),
                         layerMaskSelect: UInt8(WaterRenderLayers.defaultLayerMask),
                         layerMaskValues: UInt8(WaterRenderLayers.defaultLayerMask),
                         culling: true,
@@ -1405,6 +1491,7 @@
                     primEntities[prim.localId] = FilamentPrimEntityRecord(
                         isAvatar: true,
                         isFlyingRig: useFlyingRig,
+                        customSelfRigRevision: desiredCustomRevision,
                         meshKey: nil,
                         submeshes: [sub]
                     )
@@ -1951,7 +2038,7 @@
 
         private func installLifecycleObservers() {
             let nc = NotificationCenter.default
-            #if os(iOS)
+            #if canImport(UIKit)
                 lifecycleObservers = [
                     nc.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
                         self?.pauseForBackground()
@@ -1963,13 +2050,13 @@
                         self?.resumeFromBackground()
                     },
                 ]
-            #elseif os(macOS)
+            #elseif canImport(AppKit)
                 lifecycleObservers = [
-                    nc.addObserver(forName: NSApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
-                        self?.pauseForBackground()
-                    },
                     nc.addObserver(forName: NSApplication.didHideNotification, object: nil, queue: .main) { [weak self] _ in
                         self?.pauseForBackground()
+                    },
+                    nc.addObserver(forName: NSApplication.didUnhideNotification, object: nil, queue: .main) { [weak self] _ in
+                        self?.resumeFromBackground()
                     },
                     nc.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
                         self?.resumeFromBackground()
@@ -1997,10 +2084,12 @@
         }
 
         private func avatarModelMatrix(for prim: WorldRenderPrim) -> simd_float4x4 {
-            let scaleFactor = PoseRiggedUnifyPolicy.fallbackPoseScaleZ(
-                isAnimesh: prim.isAnimesh,
-                scaleZ: max(prim.scale.z, 0.5)
-            ) / 1.8
+            let scaleFactor: Float = (prim.isSelfAvatar && selfShapePreviewVisualParams != nil)
+                ? 1.0
+                : PoseRiggedUnifyPolicy.fallbackPoseScaleZ(
+                    isAnimesh: prim.isAnimesh,
+                    scaleZ: max(prim.scale.z, 0.5)
+                ) / 1.8
             let rigBasePos = SIMD3<Float>(
                 prim.position.x,
                 prim.position.y,

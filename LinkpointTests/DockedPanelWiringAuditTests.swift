@@ -290,11 +290,43 @@ final class DockedPanelWiringAuditTests: XCTestCase {
     func testViewportsConsolidatedOnWorldViewportHostView() throws {
         let appSource = try readLinkpointFile("LinkpointApp.swift")
         let dispatcherSource = try readLinkpointFile("AppContentDispatcher.swift")
+        let viewportHostSource = try readLinkpointFile("WorldViewportHostView.swift")
         let bridgeHeader = try readLinkpointFile("FilamentMetalBridge.h")
 
         XCTAssertTrue(
             appSource.contains("WorldViewportHostView("),
             "LinkpointApp.swift must mount WorldViewportHostView"
+        )
+        let keyedStart = try XCTUnwrap(
+            appSource.range(of: "private struct KeyedWorldViewportHost: View"),
+            "LinkpointApp.swift must declare KeyedWorldViewportHost"
+        )
+        let keyedTail = appSource[keyedStart.lowerBound...]
+        let keyedEnd = try XCTUnwrap(
+            keyedTail.range(of: "\n}"),
+            "KeyedWorldViewportHost declaration must be properly closed"
+        )
+        let keyedHostSection = String(keyedTail[..<keyedEnd.upperBound])
+        XCTAssertTrue(
+            keyedHostSection.contains("WorldViewportHostView("),
+            "KeyedWorldViewportHost must mount WorldViewportHostView"
+        )
+        XCTAssertTrue(
+            keyedHostSection.contains(".id(renderingSettingsStore.renderBackend)"),
+            "KeyedWorldViewportHost must key WorldViewportHostView by renderBackend"
+        )
+        XCTAssertFalse(
+            keyedHostSection.contains("EmptyView()"),
+            "KeyedWorldViewportHost must not fall back to EmptyView() on macOS"
+        )
+        XCTAssertFalse(
+            keyedHostSection.contains("#if canImport(UIKit)"),
+            "KeyedWorldViewportHost must not guard WorldViewportHostView behind UIKit"
+        )
+        XCTAssertEqual(
+            viewportHostSource.components(separatedBy: "struct WorldViewportHostView").count - 1,
+            1,
+            "WorldViewportHostView.swift must declare struct WorldViewportHostView exactly once"
         )
         XCTAssertTrue(
             dispatcherSource.contains("WorldViewportHostView("),
@@ -461,5 +493,49 @@ final class DockedPanelWiringAuditTests: XCTestCase {
             appSource.contains("SessionToolSheetDestinationView(tool: tool, session: session)"),
             "SessionShellHost and SessionToolHubSheetView must route sheets through SessionToolSheetDestinationView"
         )
+    }
+
+    func testUnifiedSettingsHubSearchAndPushToolHubWiring() throws {
+        let appSource = try readLinkpointFile("LinkpointApp.swift")
+        let moreSource = try readLinkpointFile("MoreHubStyle.swift")
+        let cameraSource = try readLinkpointFile("CameraView.swift")
+        let directorSource = try readLinkpointFile("DirectorViews.swift")
+        let macroSource = try readLinkpointFile("MacroConsoleView.swift")
+
+        // UnifiedSettingsHubView exposes all 22 destinations including sound, presence, and developerSettings
+        XCTAssertTrue(appSource.contains("case sound"))
+        XCTAssertTrue(appSource.contains("case presence"))
+        XCTAssertTrue(appSource.contains("case developerSettings"))
+        XCTAssertTrue(appSource.contains("SoundSettingsView(embeddedInNavigationStack: true)"))
+        XCTAssertTrue(appSource.contains("DeveloperSettingsView(embeddedInNavigationStack: true)"))
+        XCTAssertTrue(appSource.contains(".searchable(text: $searchQuery"))
+
+        // MoreHubView includes inline search and settings deep-link callback
+        XCTAssertTrue(moreSource.contains("more_hub_search_field"))
+        XCTAssertTrue(moreSource.contains("onOpenSettingsDestination"))
+
+        // SessionToolHubSheetView uses push navigation with zero nested .sheet(item:) calls
+        guard let hubStart = appSource.range(of: "private struct SessionToolHubSheetView: View") else {
+            XCTFail("SessionToolHubSheetView not found in LinkpointApp.swift")
+            return
+        }
+        let hubTail = String(appSource[hubStart.lowerBound...])
+        let hubEnd = hubTail.range(of: "private struct NotificationCenterSheetView:")?.lowerBound ?? hubTail.endIndex
+        let hubBody = String(hubTail[..<hubEnd])
+        XCTAssertFalse(hubBody.contains(".sheet("), "SessionToolHubSheetView must not present nested modal sheets")
+        XCTAssertTrue(hubBody.contains("NavigationLink(value: row.tool)"))
+        XCTAssertTrue(hubBody.contains(".navigationDestination(for: SessionToolSheet.self)"))
+        XCTAssertTrue(hubBody.contains("modalCoordinator.transition(to: .hub(.settings))"))
+        XCTAssertFalse(hubBody.contains("tool: .controls"))
+        XCTAssertFalse(hubBody.contains("tool: .quickPrefs"))
+        XCTAssertFalse(hubBody.contains("tool: .diagnostics"))
+        XCTAssertFalse(hubBody.contains("tool: .bugReports"))
+        XCTAssertFalse(hubBody.contains("tool: .helpAndAbout"))
+        XCTAssertFalse(hubBody.contains("tool: .updates"))
+
+        // Live tools support embeddedInNavigationStack
+        XCTAssertTrue(cameraSource.contains("var embeddedInNavigationStack: Bool = false"))
+        XCTAssertTrue(directorSource.contains("var embeddedInNavigationStack: Bool = false"))
+        XCTAssertTrue(macroSource.contains("var embeddedInNavigationStack: Bool = false"))
     }
 }
