@@ -1122,9 +1122,12 @@ final class SessionBridge {
                     case .live(let page):
                         completion(.success(page))
                     case .unsupported:
+                        let note = tab == .groups
+                            ? "Showing your joined groups — live group directory search is unavailable on this grid."
+                            : "Showing active session results — live directory queries are unavailable on this grid."
                         let fallback = self.teleportStore.localSessionSearchResults(
                             query: query,
-                            statusNote: "Showing active session results — live directory queries are unavailable on this grid."
+                            statusNote: note
                         )
                         completion(.success(fallback))
                     case .failed(let message):
@@ -1209,17 +1212,17 @@ final class SessionBridge {
                 }
             }
         }
-        teleportStore.fetchParcelInfoHandler = { [weak self] parcelId, completion in
+        teleportStore.placeDetailHandler = { [weak self] parcelId, completion in
             guard let self else { return }
             let hasSession = self.session != nil
-            self.directoryGateway.fetchParcelInfo(parcelId: parcelId, hasSession: hasSession) { outcome in
+            self.directoryGateway.fetchPlaceDetail(parcelId: parcelId, hasSession: hasSession) { outcome in
                 Task { @MainActor in
                     switch outcome {
                     case .live(let place):
                         completion(.success(place))
                     case .unsupported:
                         completion(.failure(DirectoryBridgeError(
-                            message: "Place details are not available on this grid."
+                            message: "Place details (ParcelInfo Low \(MapSearchTeleportPolicy.parcelInfoRequestLow)/\(MapSearchTeleportPolicy.parcelInfoReplyLow)) are unavailable on this grid."
                         )))
                     case .failed(let message):
                         completion(.failure(DirectoryBridgeError(message: message)))
@@ -1227,17 +1230,18 @@ final class SessionBridge {
                 }
             }
         }
-        teleportStore.fetchEventInfoHandler = { [weak self] eventId, completion in
+        teleportStore.fetchParcelInfoHandler = teleportStore.placeDetailHandler
+        teleportStore.eventDetailHandler = { [weak self] eventId, completion in
             guard let self else { return }
             let hasSession = self.session != nil
-            self.directoryGateway.fetchEventInfo(eventId: eventId, hasSession: hasSession) { outcome in
+            self.directoryGateway.fetchEventDetail(eventId: eventId, hasSession: hasSession) { outcome in
                 Task { @MainActor in
                     switch outcome {
                     case .live(let event):
                         completion(.success(event))
                     case .unsupported:
                         completion(.failure(DirectoryBridgeError(
-                            message: "Event details are not available on this grid."
+                            message: "Event details (EventInfo Low \(MapSearchTeleportPolicy.eventInfoRequestLow)/\(MapSearchTeleportPolicy.eventInfoReplyLow)) are unavailable on this grid."
                         )))
                     case .failed(let message):
                         completion(.failure(DirectoryBridgeError(message: message)))
@@ -1245,7 +1249,8 @@ final class SessionBridge {
                 }
             }
         }
-        teleportStore.fetchGroupProfileHandler = { [weak self] groupId, completion in
+        teleportStore.fetchEventInfoHandler = teleportStore.eventDetailHandler
+        teleportStore.groupProfileHandler = { [weak self] groupId, completion in
             guard let self else { return }
             let hasSession = self.session != nil
             self.directoryGateway.fetchGroupProfile(groupId: groupId, hasSession: hasSession) { outcome in
@@ -1255,7 +1260,7 @@ final class SessionBridge {
                         completion(.success(group))
                     case .unsupported:
                         completion(.failure(DirectoryBridgeError(
-                            message: "Group profile details are not available on this grid."
+                            message: "Group profile details are unavailable on this grid."
                         )))
                     case .failed(let message):
                         completion(.failure(DirectoryBridgeError(message: message)))
@@ -1263,6 +1268,7 @@ final class SessionBridge {
                 }
             }
         }
+        teleportStore.fetchGroupProfileHandler = teleportStore.groupProfileHandler
         teleportStore.saveParcelPropertiesHandler = { [weak self] request, authority in
             guard let self else { return .failed("Session unavailable.") }
             return self.parcelAdminGateway.updateParcelProperties(
@@ -2535,147 +2541,6 @@ final class SessionBridge {
     }
 
     // MARK: - Live Capability Gateway Handlers
-
-    private func performLiveDirectorySearch(
-        tab: GridSearchTab,
-        query: String,
-        completion: @escaping (DirectoryGatewayOutcome<GridSearchResultsPage>) -> Void
-    ) {
-        guard let session else {
-            completion(.failed("Not connected to grid"))
-            return
-        }
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        Task { @MainActor in
-            switch tab {
-            case .people:
-                guard !trimmed.isEmpty else {
-                    completion(.live(.empty))
-                    return
-                }
-                guard let hits = try? await session.searchPeople(text: trimmed, queryStart: 0) else {
-                    completion(.unsupported)
-                    return
-                }
-                let people = hits.map { hit in
-                    GridSearchPersonResult(
-                        id: hit.id.description,
-                        displayName: hit.fullName.isEmpty ? hit.firstName : hit.fullName,
-                        username: hit.fullName,
-                        isOnline: hit.online,
-                        isFriend: false,
-                        about: hit.group
-                    )
-                }
-                completion(.live(GridSearchResultsPage(people: people)))
-            case .places:
-                let flags = DirFindFlags.shared.DWELL_SORT | DirFindFlags.shared.INCLUDE_ALL_MATURITIES
-                guard let page = try? await session.searchPlaces(
-                    text: trimmed,
-                    queryStart: 0,
-                    category: ParcelCategory.shared.ANY,
-                    flags: flags
-                ) else {
-                    completion(.unsupported)
-                    return
-                }
-                let placeHits = page.hits.compactMap { $0 as? linkpoint_base.PlaceHit }
-                let places = placeHits.map { hit in
-                    GridSearchPlaceResult(
-                        id: hit.parcelId.description,
-                        name: hit.name,
-                        description: "",
-                        simName: "",
-                        dwell: hit.dwell
-                    )
-                }
-                completion(.live(GridSearchResultsPage(places: places)))
-            case .events:
-                let flags = DirFindFlags.shared.DATE_EVENTS | DirFindFlags.shared.INCLUDE_ALL_MATURITIES
-                guard let page = try? await session.searchEvents(
-                    text: trimmed,
-                    queryStart: 0,
-                    day: "u",
-                    category: EventCategory.shared.ALL,
-                    flags: flags
-                ) else {
-                    completion(.unsupported)
-                    return
-                }
-                let eventHits = page.hits.compactMap { $0 as? linkpoint_base.EventHit }
-                let events = eventHits.map { hit in
-                    GridSearchEventResult(
-                        id: UInt32(max(hit.eventId, 0)),
-                        name: hit.name,
-                        dateText: hit.date,
-                        simName: "",
-                        flags: Int64(hit.flags)
-                    )
-                }
-                completion(.live(GridSearchResultsPage(events: events)))
-            case .groups:
-                let flags = DirFindFlags.shared.GROUPS | DirFindFlags.shared.INCLUDE_ALL_MATURITIES
-                guard let page = try? await session.searchGroups(
-                    text: trimmed,
-                    queryStart: 0,
-                    flags: flags
-                ) else {
-                    completion(.unsupported)
-                    return
-                }
-                let memberIds = Set(socialChatStore.groupMemberships.map(\.id))
-                let groupHits = page.hits.compactMap { $0 as? linkpoint_base.GroupHit }
-                let groups: [GridSearchGroupResult] = groupHits.compactMap { hit in
-                    guard let groupId = UUID(uuidString: hit.groupId.description) else { return nil }
-                    return GridSearchGroupResult(
-                        id: groupId,
-                        name: hit.groupName,
-                        charter: "",
-                        memberCount: max(0, Int(hit.members)),
-                        roleCount: 0,
-                        openEnrollment: false,
-                        membershipFee: 0,
-                        isMember: memberIds.contains(groupId)
-                    )
-                }
-                completion(.live(GridSearchResultsPage(groups: groups)))
-            }
-        }
-    }
-
-    private func performLiveJoinGroup(
-        groupId: UUID,
-        completion: @escaping (DirectoryGatewayOutcome<Bool>) -> Void
-    ) {
-        guard let session, let coreId = Uuid.companion.parse(text: groupId.uuidString.lowercased()) else {
-            completion(.failed("Not connected to grid"))
-            return
-        }
-        let timeoutMs = Int64(MapSearchTeleportPolicy.inspectorTimeoutSeconds * 1000)
-        Task { @MainActor in
-            do {
-                guard let joined = try await session.joinGroupAsync(groupId: coreId, timeoutMs: timeoutMs) else {
-                    completion(.failed("Group join request timed out."))
-                    return
-                }
-                completion(.live(joined.boolValue))
-            } catch {
-                completion(.failed(error.localizedDescription))
-            }
-        }
-    }
-
-    private func performLiveActivateGroupTag(
-        groupId: UUID,
-        completion: @escaping (DirectoryGatewayOutcome<Bool>) -> Void
-    ) {
-        guard let session, let coreId = Uuid.companion.parse(text: groupId.uuidString.lowercased()) else {
-            completion(.failed("Not connected to grid"))
-            return
-        }
-        session.activateGroup(groupId: coreId)
-        completion(.live(true))
-    }
 
     private func fetchCoreUdpResidentProfile(avatarId: UUID) async -> ResidentProfilePayload? {
         guard let session, let coreId = Uuid.companion.parse(text: avatarId.uuidString.lowercased()) else {

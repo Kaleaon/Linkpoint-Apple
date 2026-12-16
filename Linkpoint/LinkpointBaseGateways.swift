@@ -11,12 +11,13 @@ import linkpoint_base
 
 /// Live `linkpoint_base` implementation of `DirectorySearchGateway` backed by
 /// `ViewerSession.searchPlaces`, `searchPeople`, `searchEvents`, `searchGroups`,
-/// `requestParcelInfo`, `requestEventInfo`, `joinGroup`, and `activateGroup`.
+/// `requestParcelInfo`, `requestEventInfo`, `requestGroupProfileAsync`,
+/// `joinGroup`, and `activateGroup`.
 ///
 /// When the connected grid does not answer a directory query (e.g. stock OpenSim
 /// without a search module, where `linkpoint_base` returns `nil`), this gateway
 /// returns `.unsupported` so `SessionBridge` cleanly falls back to local session
-/// caches.
+/// caches without fabricating directory responses.
 final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
     private let sessionProvider: @MainActor () -> ViewerSession?
     private let groupMembershipsProvider: @MainActor () -> [GroupMembership]
@@ -349,12 +350,28 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
         }
     }
 
+    func fetchPlaceDetail(
+        parcelId: UUID,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchPlaceResult>) -> Void
+    ) {
+        fetchPlaceDetails(parcelId: parcelId, hasSession: hasSession, completion: completion)
+    }
+
     func fetchParcelInfo(
         parcelId: UUID,
         hasSession: Bool,
         completion: @escaping (DirectoryGatewayOutcome<GridSearchPlaceResult>) -> Void
     ) {
         fetchPlaceDetails(parcelId: parcelId, hasSession: hasSession, completion: completion)
+    }
+
+    func fetchEventDetail(
+        eventId: UInt32,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchEventResult>) -> Void
+    ) {
+        fetchEventDetails(eventId: eventId, hasSession: hasSession, completion: completion)
     }
 
     func fetchEventInfo(

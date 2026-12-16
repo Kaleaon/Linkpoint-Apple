@@ -324,6 +324,19 @@ if [ -f "$DIRECTORY_INSPECTOR_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged directory discovery & inspector hydration patch
+# (searchGroups, requestParcelInfo, requestEventInfo, requestGroupProfile)
+# if neither upstream linkpoint-base nor the directory-inspector patch has
+# already provided searchGroups (idempotent).
+DIRECTORY_DISCOVERY_PATCH="$REPO_ROOT/docs/linkpoint-base-directory-discovery.patch"
+if [ -f "$DIRECTORY_DISCOVERY_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "suspend fun searchGroups(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged directory discovery patch to $BASE"
+    git -C "$BASE" apply --check "$DIRECTORY_DISCOVERY_PATCH"
+    git -C "$BASE" apply "$DIRECTORY_DISCOVERY_PATCH"
+  fi
+fi
+
 # Apply staged parcel administration patch (updateParcelProperties,
 # updateParcelAccessList, requestParcelAccessList, returnParcelObjects)
 # if upstream linkpoint-base has not landed it yet (idempotent).
