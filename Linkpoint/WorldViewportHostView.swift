@@ -680,16 +680,16 @@ struct WorldViewportHostView: View {
                     OutfitLookbookSheetView()
                 #endif
             }
-            #if canImport(UIKit)
-                .onAppear {
-                    commerceInventoryStore.onCaptureViewportThumbnail = {
-                        await captureFrozenViewportFrame(hideHud: true)
-                    }
+        #if canImport(UIKit)
+            .onAppear {
+                commerceInventoryStore.onCaptureViewportThumbnail = {
+                    await captureFrozenViewportFrame(hideHud: true)
                 }
-                .onDisappear {
-                    commerceInventoryStore.onCaptureViewportThumbnail = nil
-                }
-            #endif
+            }
+            .onDisappear {
+                commerceInventoryStore.onCaptureViewportThumbnail = nil
+            }
+        #endif
             .sheet(item: $buildStudioTarget) { target in
                 BuildStudioSheetView(target: target)
             }

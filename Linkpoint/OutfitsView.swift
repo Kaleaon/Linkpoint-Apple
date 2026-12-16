@@ -53,7 +53,6 @@ private struct OutfitsContentView: View {
         let folderItemCounts = Dictionary(
             uniqueKeysWithValues: outfits.map { ($0.id, (snapshot.items[$0.id] ?? []).count) }
         )
-        let _ = lookbookStore.thumbnailRevision
         let lookbookEntries = lookbookStore.sortedEntries(
             folders: outfits,
             itemCounts: folderItemCounts,

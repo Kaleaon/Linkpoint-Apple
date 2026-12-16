@@ -23,8 +23,8 @@ enum OutfitLookbookDisplayMode: String, CaseIterable, Equatable, Sendable {
 /// Supported local thumbnail file formats for outfit lookbook cards.
 enum OutfitLookbookThumbnailFormat: String, CaseIterable, Equatable, Sendable {
     case jpeg = "jpg"
-    case heic = "heic"
-    case png = "png"
+    case heic
+    case png
 
     var fileExtension: String { rawValue }
 }
@@ -427,6 +427,8 @@ final class OutfitLookbookStore {
         filter: OutfitLookbookFilter = .all,
         query: String = ""
     ) -> [OutfitLookbookEntry] {
+        // Touch thumbnailRevision so SwiftUI views observing sortedEntries re-render on thumbnail updates.
+        _ = thumbnailRevision
         let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
 
         let filtered = folders.filter { folder in
