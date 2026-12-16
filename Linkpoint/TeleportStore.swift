@@ -73,6 +73,15 @@ final class TeleportStore {
     /// Runtime capability flags probed on `linkpoint_base` (Slice 2).
     private(set) var parcelCapabilities: LinkpointBaseCapabilities = .none
 
+    /// True only when `parcelCapabilities.supportsSlice2AnyParcelMutation` is
+    /// true and at least one parcel mutation handler is wired.
+    var supportsParcelMutation: Bool {
+        parcelCapabilities.supportsSlice2AnyParcelMutation
+            && (saveParcelPropertiesHandler != nil
+                || updateParcelAccessListHandler != nil
+                || returnParcelObjectsHandler != nil)
+    }
+
     /// Sanitized grid-supplied `map-server-url` (never falls back to Second Life
     /// on OpenSim or local grids).
     private(set) var mapServerURL: String?
@@ -118,19 +127,22 @@ final class TeleportStore {
     @ObservationIgnored var namedRegionTeleportHandler: ((String, Float, Float, Float, @escaping (Result<String?, Error>) -> Void) -> Void)?
     @ObservationIgnored var mapBlocksRequestHandler: ((GridBounds) -> Void)?
     @ObservationIgnored var directorySearchHandler: ((GridSearchTab, String, @escaping (Result<GridSearchResultsPage, Error>) -> Void) -> Void)?
+    @ObservationIgnored var placeDetailsHandler: ((UUID, @escaping (Result<GridSearchPlaceResult, Error>) -> Void) -> Void)?
+    @ObservationIgnored var eventDetailsHandler: ((UInt32, @escaping (Result<GridSearchEventResult, Error>) -> Void) -> Void)?
+    @ObservationIgnored var canTeleportLocationProvider: (() -> Bool)?
     @ObservationIgnored var joinGroupHandler: ((UUID, @escaping (Result<Bool, Error>) -> Void) -> Void)?
     @ObservationIgnored var activateGroupTagHandler: ((UUID, @escaping (Result<Bool, Error>) -> Void) -> Void)?
     @ObservationIgnored var placeDetailHandler: ((UUID, @escaping (Result<GridSearchPlaceResult, Error>) -> Void) -> Void)?
     @ObservationIgnored var eventDetailHandler: ((UInt32, @escaping (Result<GridSearchEventResult, Error>) -> Void) -> Void)?
     @ObservationIgnored var groupProfileHandler: ((UUID, @escaping (Result<GridSearchGroupResult, Error>) -> Void) -> Void)?
+    @ObservationIgnored var fetchParcelInfoHandler: ((UUID, @escaping (Result<GridSearchPlaceResult, Error>) -> Void) -> Void)?
+    @ObservationIgnored var fetchEventInfoHandler: ((UInt32, @escaping (Result<GridSearchEventResult, Error>) -> Void) -> Void)?
+    @ObservationIgnored var fetchGroupProfileHandler: ((UUID, @escaping (Result<GridSearchGroupResult, Error>) -> Void) -> Void)?
     @ObservationIgnored var inspectorDetailTimeoutSeconds: Double = MapSearchTeleportPolicy.inspectorTimeoutSeconds
     @ObservationIgnored var saveParcelPropertiesHandler: ((ParcelPropertiesUpdateRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
     @ObservationIgnored var updateParcelAccessListHandler: ((ParcelAccessListUpdateRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
     @ObservationIgnored var returnParcelObjectsHandler: ((ParcelReturnObjectsRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
-    // Slice 2: Parcel Administration bridge handlers (wired by SessionBridge)
-    @ObservationIgnored var onUpdateParcelProperties: ((Int, ParcelPropertyUpdateDraft) async -> Bool)?
-    @ObservationIgnored var onUpdateParcelAccessList: ((Int, Bool, [UUID]) async -> Bool)?
-    @ObservationIgnored var onReturnParcelObjects: ((Int, ParcelReturnKind) async -> Bool)?
+    // Slice 2: Parcel access-list read handler (wired by SessionBridge)
     @ObservationIgnored var onRequestParcelAccessLists: ((Int) async -> (allowed: [ParcelAccessEntry], banned: [ParcelAccessEntry])?)?
     @ObservationIgnored var parcelSaveWaitPollIntervalNs: UInt64 = 150_000_000
     @ObservationIgnored var parcelSaveWaitTimeoutSeconds: Double = ParcelSaveSyncWait.timeoutSeconds
@@ -147,11 +159,17 @@ final class TeleportStore {
     /// Request generation counter and 8-second timeout watchdog for directory queries.
     @ObservationIgnored private var gridSearchRequestId: UInt64 = 0
     @ObservationIgnored private var gridSearchTimeoutTask: Task<Void, Never>?
+    /// Per-session in-memory caches and active waiter cancellation hooks for lazy inspector resolution.
+    @ObservationIgnored private var parcelInfoCache: [UUID: GridSearchPlaceResult] = [:]
+    @ObservationIgnored private var eventInfoCache: [UInt32: GridSearchEventResult] = [:]
+    @ObservationIgnored private var groupProfileCache: [UUID: GridSearchGroupResult] = [:]
+    @ObservationIgnored private var inspectorWaiterCancellers: [UUID: () -> Void] = [:]
+    @ObservationIgnored private var inspectorTimeoutTasks: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var inspectorSessionEpoch: UInt64 = 0
 
     /// Session-scoped caches and in-flight coalescing waiters for inspector detail hydration.
     @ObservationIgnored private var placeDetailCache: [UUID: GridSearchPlaceResult] = [:]
     @ObservationIgnored private var eventDetailCache: [UInt32: GridSearchEventResult] = [:]
-    @ObservationIgnored private var groupProfileCache: [UUID: GridSearchGroupResult] = [:]
     @ObservationIgnored private var inFlightPlaceDetailCompletions: [UUID: [(Result<GridSearchPlaceResult, Error>) -> Void]] = [:]
     @ObservationIgnored private var inFlightEventDetailCompletions: [UInt32: [(Result<GridSearchEventResult, Error>) -> Void]] = [:]
     @ObservationIgnored private var inFlightGroupProfileCompletions: [UUID: [(Result<GridSearchGroupResult, Error>) -> Void]] = [:]
@@ -228,6 +246,7 @@ final class TeleportStore {
         gridSearchResults = .empty
         gridSearchStatusMessage = nil
         clearInspectorDetailCache()
+        resetInspectorDetailState()
         rebuildMinimapSnapshot()
     }
 
@@ -609,6 +628,9 @@ final class TeleportStore {
                 reason: "Not connected to Second Life"
             )
         }
+        guard canTeleportLocationProvider?() ?? true else {
+            return SearchActionsPolicy.rlvaTeleportNotice
+        }
         switch target {
         case .byHandle(let handle, let x, let y, let z, let label):
             guard handle != 0 else {
@@ -645,8 +667,9 @@ final class TeleportStore {
         }
     }
 
-    /// Routes a Place/Event inspector teleport through `SearchActionsPolicy.dialogTeleportRoute`
-    /// and executes it on the host scope so closing `GridSearchView` never cancels it.
+    /// Routes a Place/Event inspector teleport through `SearchActionsPolicy.teleportToParcelDecision`
+    /// (enforcing RLVa location restrictions) and executes it on `hostTeleportTask` so closing
+    /// `GridSearchView` never cancels it (`SearchActionsPolicy.teleportLaunchScope`).
     @discardableResult
     func teleportFromInspector(
         name: String,
@@ -654,19 +677,33 @@ final class TeleportStore {
         coords: MapSearchTeleportPolicy.DirectoryCoords
     ) -> String? {
         let fallbackName = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? simName : name
-        switch SearchActionsPolicy.dialogTeleportRoute(name: name, simName: simName, coords: coords) {
-        case .hostByRegionHandle(let handle, let x, let y, let z, let label):
+        let parcelInfo = SearchActionsPolicy.ParcelTeleportInfo(
+            name: name,
+            simName: simName,
+            localX: coords.localX,
+            localY: coords.localY,
+            localZ: coords.localZ,
+            regionHandle: coords.regionHandle
+        )
+        let canTeleportLocation = canTeleportLocationProvider?() ?? true
+        switch SearchActionsPolicy.teleportToParcelDecision(
+            canTeleportLocation: canTeleportLocation,
+            info: parcelInfo
+        ) {
+        case .restrictedByRlva(let notice):
+            return notice
+        case .byHandle(let handle, let x, let y, let z, let label):
             return teleportFromInspector(
                 .byHandle(handle: handle, x: x, y: y, z: z, label: label),
                 fallbackName: fallbackName
             )
-        case .hostBySimName(let sim, let x, let y, let z):
+        case .bySimName(let sim, let x, let y, let z):
             return teleportFromInspector(
                 .bySimName(name: sim, x: x, y: y, z: z),
                 fallbackName: fallbackName
             )
-        case .none:
-            return teleportFromInspector(.unavailable, fallbackName: fallbackName)
+        case .parcelUnavailable(let notice), .destinationUnavailable(let notice):
+            return notice
         }
     }
 
@@ -974,6 +1011,47 @@ final class TeleportStore {
         }
     }
 
+    /// Resolves full `ParcelInfo` metadata for a Place inspector row, enforcing
+    /// the 8-second `MapSearchTeleportPolicy.inspectorTimeoutSeconds` timeout.
+    func fetchPlaceDetails(
+        for place: GridSearchPlaceResult,
+        completion: @escaping (GridSearchPlaceResult?) -> Void
+    ) {
+        guard hasActiveSession,
+              let parcelId = UUID(uuidString: place.id),
+              let handler = placeDetailsHandler else {
+            completion(nil)
+            return
+        }
+        var completed = false
+        let timeoutTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(MapSearchTeleportPolicy.inspectorTimeoutSeconds))
+            guard !Task.isCancelled, !completed else { return }
+            completed = true
+            completion(nil)
+        }
+        handler(parcelId) { result in
+            Task { @MainActor in
+                guard !completed else { return }
+                completed = true
+                timeoutTask.cancel()
+                switch result {
+                case .success(let resolved):
+                    var merged = resolved
+                    if merged.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        merged.name = place.name
+                    }
+                    if merged.dwell == 0 {
+                        merged.dwell = place.dwell
+                    }
+                    completion(merged)
+                case .failure:
+                    completion(nil)
+                }
+            }
+        }
+    }
+
     /// Hydrates a live event hit via `EventInfoRequest`/`EventInfoReply` (Low 179/180),
     /// reusing session-cached details and coalescing concurrent requests.
     func hydrateEventDetail(
@@ -1036,6 +1114,46 @@ final class TeleportStore {
                     waiters.forEach { $0(.success(hydrated)) }
                 case .failure(let error):
                     waiters.forEach { $0(.failure(error)) }
+                }
+            }
+        }
+    }
+
+    /// Resolves full `EventInfo` metadata for an Event inspector row, enforcing
+    /// the 8-second `MapSearchTeleportPolicy.inspectorTimeoutSeconds` timeout.
+    func fetchEventDetails(
+        for event: GridSearchEventResult,
+        completion: @escaping (GridSearchEventResult?) -> Void
+    ) {
+        guard hasActiveSession,
+              let handler = eventDetailsHandler else {
+            completion(nil)
+            return
+        }
+        var completed = false
+        let timeoutTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(MapSearchTeleportPolicy.inspectorTimeoutSeconds))
+            guard !Task.isCancelled, !completed else { return }
+            completed = true
+            completion(nil)
+        }
+        handler(event.id) { result in
+            Task { @MainActor in
+                guard !completed else { return }
+                completed = true
+                timeoutTask.cancel()
+                switch result {
+                case .success(let resolved):
+                    var merged = resolved
+                    if merged.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        merged.name = event.name
+                    }
+                    if merged.dateText.isEmpty {
+                        merged.dateText = event.dateText
+                    }
+                    completion(merged)
+                case .failure:
+                    completion(nil)
                 }
             }
         }
@@ -1181,6 +1299,10 @@ final class TeleportStore {
                             if let idx = self.gridSearchResults.groups.firstIndex(where: { $0.id == groupId }) {
                                 self.gridSearchResults.groups[idx].isMember = true
                             }
+                            if var cached = self.groupProfileCache[groupId] {
+                                cached.isMember = true
+                                self.groupProfileCache[groupId] = cached
+                            }
                         }
                         completion(joined, joined ? "Joined \(name)" : "Could not join \(name)")
                     case .failure(let error):
@@ -1191,6 +1313,211 @@ final class TeleportStore {
             return
         }
         completion(false, "Could not join group — JoinGroup protocol codec is pending base wiring.")
+    }
+
+    // MARK: - Lazy Inspector Detail Resolution & Session Cache
+
+    private func resetInspectorDetailState() {
+        inspectorSessionEpoch &+= 1
+        let tasks = Array(inspectorTimeoutTasks.values)
+        inspectorTimeoutTasks.removeAll()
+        for task in tasks {
+            task.cancel()
+        }
+        let cancellers = Array(inspectorWaiterCancellers.values)
+        inspectorWaiterCancellers.removeAll()
+        for cancel in cancellers {
+            cancel()
+        }
+        parcelInfoCache.removeAll()
+        eventInfoCache.removeAll()
+        groupProfileCache.removeAll()
+    }
+
+    /// Lazily resolves full `ParcelInfo` (Low 54/55) for a place search result,
+    /// serving per-session cache hits immediately and enforcing
+    /// `MapSearchTeleportPolicy.inspectorTimeoutSeconds` (8s) with disconnect cancellation.
+    func resolvePlaceDetail(
+        parcelId: UUID,
+        completion: @escaping (Result<GridSearchPlaceResult, Error>) -> Void
+    ) {
+        guard hasActiveSession else {
+            completion(.failure(InspectorDetailError(message: "Not connected to Second Life")))
+            return
+        }
+        if let cached = parcelInfoCache[parcelId] {
+            completion(.success(cached))
+            return
+        }
+        guard let handler = fetchParcelInfoHandler else {
+            completion(.failure(InspectorDetailError(message: "Place details are unavailable on this grid.")))
+            return
+        }
+        let token = UUID()
+        let epoch = inspectorSessionEpoch
+        let timeoutSeconds = inspectorDetailTimeoutSeconds
+        var finished = false
+
+        let finish: @MainActor (Result<GridSearchPlaceResult, Error>) -> Void = { [weak self] result in
+            guard !finished else { return }
+            finished = true
+            self?.inspectorTimeoutTasks.removeValue(forKey: token)?.cancel()
+            self?.inspectorWaiterCancellers.removeValue(forKey: token)
+            completion(result)
+        }
+
+        inspectorWaiterCancellers[token] = {
+            finish(.failure(InspectorDetailError(message: "Disconnected before place details arrived.")))
+        }
+
+        inspectorTimeoutTasks[token] = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(timeoutSeconds))
+            guard let self, !Task.isCancelled, self.inspectorSessionEpoch == epoch else { return }
+            let secondsLabel = Int(timeoutSeconds.rounded())
+            finish(.failure(InspectorDetailError(
+                message: "Loading place details timed out after \(secondsLabel) seconds."
+            )))
+        }
+
+        handler(parcelId) { [weak self] result in
+            Task { @MainActor in
+                guard let self, self.inspectorSessionEpoch == epoch else { return }
+                if case .success(let resolved) = result {
+                    self.parcelInfoCache[parcelId] = resolved
+                    if let idx = self.gridSearchResults.places.firstIndex(where: {
+                        $0.id.caseInsensitiveCompare(parcelId.uuidString) == .orderedSame
+                    }) {
+                        self.gridSearchResults.places[idx] = resolved
+                    }
+                }
+                finish(result)
+            }
+        }
+    }
+
+    /// Lazily resolves full `EventInfo` (Low 179/180) for an event search result,
+    /// serving per-session cache hits immediately and enforcing
+    /// `MapSearchTeleportPolicy.inspectorTimeoutSeconds` (8s) with disconnect cancellation.
+    func resolveEventDetail(
+        eventId: UInt32,
+        completion: @escaping (Result<GridSearchEventResult, Error>) -> Void
+    ) {
+        guard hasActiveSession else {
+            completion(.failure(InspectorDetailError(message: "Not connected to Second Life")))
+            return
+        }
+        if let cached = eventInfoCache[eventId] {
+            completion(.success(cached))
+            return
+        }
+        guard let handler = fetchEventInfoHandler else {
+            completion(.failure(InspectorDetailError(message: "Event details are unavailable on this grid.")))
+            return
+        }
+        let token = UUID()
+        let epoch = inspectorSessionEpoch
+        let timeoutSeconds = inspectorDetailTimeoutSeconds
+        var finished = false
+
+        let finish: @MainActor (Result<GridSearchEventResult, Error>) -> Void = { [weak self] result in
+            guard !finished else { return }
+            finished = true
+            self?.inspectorTimeoutTasks.removeValue(forKey: token)?.cancel()
+            self?.inspectorWaiterCancellers.removeValue(forKey: token)
+            completion(result)
+        }
+
+        inspectorWaiterCancellers[token] = {
+            finish(.failure(InspectorDetailError(message: "Disconnected before event details arrived.")))
+        }
+
+        inspectorTimeoutTasks[token] = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(timeoutSeconds))
+            guard let self, !Task.isCancelled, self.inspectorSessionEpoch == epoch else { return }
+            let secondsLabel = Int(timeoutSeconds.rounded())
+            finish(.failure(InspectorDetailError(
+                message: "Loading event details timed out after \(secondsLabel) seconds."
+            )))
+        }
+
+        handler(eventId) { [weak self] result in
+            Task { @MainActor in
+                guard let self, self.inspectorSessionEpoch == epoch else { return }
+                if case .success(let resolved) = result {
+                    self.eventInfoCache[eventId] = resolved
+                    if let idx = self.gridSearchResults.events.firstIndex(where: { $0.id == eventId }) {
+                        self.gridSearchResults.events[idx] = resolved
+                    }
+                }
+                finish(result)
+            }
+        }
+    }
+
+    /// Lazily resolves full `GroupProfile` (Low 351/352) for a group search result,
+    /// serving per-session cache hits immediately and enforcing
+    /// `MapSearchTeleportPolicy.inspectorTimeoutSeconds` (8s) with disconnect cancellation.
+    func resolveGroupProfile(
+        groupId: UUID,
+        completion: @escaping (Result<GridSearchGroupResult, Error>) -> Void
+    ) {
+        guard hasActiveSession else {
+            completion(.failure(InspectorDetailError(message: "Not connected to Second Life")))
+            return
+        }
+        if let cached = groupProfileCache[groupId] {
+            completion(.success(cached))
+            return
+        }
+        guard let handler = fetchGroupProfileHandler else {
+            completion(.failure(InspectorDetailError(message: "Group profile details are unavailable on this grid.")))
+            return
+        }
+        let token = UUID()
+        let epoch = inspectorSessionEpoch
+        let timeoutSeconds = inspectorDetailTimeoutSeconds
+        var finished = false
+
+        let finish: @MainActor (Result<GridSearchGroupResult, Error>) -> Void = { [weak self] result in
+            guard !finished else { return }
+            finished = true
+            self?.inspectorTimeoutTasks.removeValue(forKey: token)?.cancel()
+            self?.inspectorWaiterCancellers.removeValue(forKey: token)
+            completion(result)
+        }
+
+        inspectorWaiterCancellers[token] = {
+            finish(.failure(InspectorDetailError(message: "Disconnected before group profile arrived.")))
+        }
+
+        inspectorTimeoutTasks[token] = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(timeoutSeconds))
+            guard let self, !Task.isCancelled, self.inspectorSessionEpoch == epoch else { return }
+            let secondsLabel = Int(timeoutSeconds.rounded())
+            finish(.failure(InspectorDetailError(
+                message: "Loading group profile timed out after \(secondsLabel) seconds."
+            )))
+        }
+
+        handler(groupId) { [weak self] result in
+            Task { @MainActor in
+                guard let self, self.inspectorSessionEpoch == epoch else { return }
+                if case .success(let resolved) = result {
+                    var enriched = resolved
+                    let memberIds = Set((self.groupMembershipsProvider?() ?? []).map(\.id))
+                    if memberIds.contains(groupId) {
+                        enriched.isMember = true
+                    }
+                    self.groupProfileCache[groupId] = enriched
+                    if let idx = self.gridSearchResults.groups.firstIndex(where: { $0.id == groupId }) {
+                        self.gridSearchResults.groups[idx] = enriched
+                    }
+                    finish(.success(enriched))
+                    return
+                }
+                finish(result)
+            }
+        }
     }
 
     /// Activates the resident's group title/tag for `groupId` from the group modal.
@@ -1747,75 +2074,82 @@ final class TeleportStore {
 
     /// Updates parcel properties only when `ParcelAdminGatingPolicy.canPerform`
     /// authorizes every changed category AND `parcelCapabilities.updateParcelProperties`
-    /// is available, then waits for simulator revision confirmation via `ParcelSaveSyncWait`.
+    /// is available, routes through the unified `ParcelAdminGateway`-backed handler,
+    /// and waits for simulator revision confirmation via `ParcelSaveSyncWait`.
     func updateParcelProperties(
         draft: ParcelPropertyUpdateDraft,
         selfId: UUID?,
         groups: [ParcelAdminGroup]
     ) async -> ParcelSaveSyncWait.Outcome {
-        guard hasActiveSession, let parcel = currentParcel else {
+        guard hasActiveSession else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = "Not connected to grid."
             return .notAuthorized
         }
-        let adminParcel = parcel.adminParcel
+        guard let parcel = currentParcel else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = ParcelAdminGatingPolicy.waitingMessage
+            return .notAuthorized
+        }
+
+        let effectiveEstateOwnerId = estateOwnerId ?? currentRegionEstateOwnerId
+        let effectiveIsGodlike = isGodlike || isCurrentSessionGodlike
+        let authority = ParcelAdminAuthorityContext(
+            parcel: parcel.adminParcel,
+            selfId: selfId,
+            groups: groups,
+            estateOwnerId: effectiveEstateOwnerId,
+            isGodlike: effectiveIsGodlike
+        )
+
         let changedIdentity = draft.name != parcel.name || draft.descriptionText != parcel.descriptionText
         let changedMedia = draft.musicUrl != (parcel.musicUrl ?? "") || draft.mediaUrl != (parcel.mediaUrl ?? "")
         let changedFlags = draft.flags != (parcel.flags ?? 0)
 
-        let identityOk = !changedIdentity || ParcelAdminGatingPolicy.canPerform(
-            .editIdentity,
-            parcel: adminParcel,
-            selfId: selfId,
-            groups: groups,
-            estateOwnerId: estateOwnerId,
-            isGodlike: isGodlike
-        )
-        let mediaOk = !changedMedia || ParcelAdminGatingPolicy.canPerform(
-            .changeMedia,
-            parcel: adminParcel,
-            selfId: selfId,
-            groups: groups,
-            estateOwnerId: estateOwnerId,
-            isGodlike: isGodlike
-        )
-        let flagsOk = !changedFlags || ParcelAdminGatingPolicy.canPerform(
-            .changeOptions,
-            parcel: adminParcel,
-            selfId: selfId,
-            groups: groups,
-            estateOwnerId: estateOwnerId,
-            isGodlike: isGodlike
-        )
-        let anyLandPermission = ParcelAdminGatingPolicy.canPerform(
-            .editIdentity,
-            parcel: adminParcel,
-            selfId: selfId,
-            groups: groups,
-            estateOwnerId: estateOwnerId,
-            isGodlike: isGodlike
-        ) || ParcelAdminGatingPolicy.canPerform(
-            .changeMedia,
-            parcel: adminParcel,
-            selfId: selfId,
-            groups: groups,
-            estateOwnerId: estateOwnerId,
-            isGodlike: isGodlike
-        ) || ParcelAdminGatingPolicy.canPerform(
-            .changeOptions,
-            parcel: adminParcel,
-            selfId: selfId,
-            groups: groups,
-            estateOwnerId: estateOwnerId,
-            isGodlike: isGodlike
-        )
+        let identityOk = !changedIdentity || authority.canPerform(.editIdentity)
+        let mediaOk = !changedMedia || authority.canPerform(.changeMedia)
+        let flagsOk = !changedFlags || authority.canPerform(.changeOptions)
+        let anyLandPermission = authority.canPerform(.editIdentity)
+            || authority.canPerform(.changeMedia)
+            || authority.canPerform(.changeOptions)
 
         guard anyLandPermission && identityOk && mediaOk && flagsOk else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = ParcelAdminGatingPolicy.notAuthorizedMessage
             return .notAuthorized
         }
-        guard parcelCapabilities.updateParcelProperties, let handler = onUpdateParcelProperties else {
+        guard parcelCapabilities.updateParcelProperties else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = "Parcel property updates are not supported by this linkpoint-base build."
             return .notAuthorized
         }
 
-        let baselineRevision = parcelRevision
+        let requiredAction: ParcelAdminAction
+        if changedIdentity {
+            requiredAction = .editIdentity
+        } else if changedMedia {
+            requiredAction = .changeMedia
+        } else if changedFlags {
+            requiredAction = .changeOptions
+        } else if authority.canPerform(.editIdentity) {
+            requiredAction = .editIdentity
+        } else if authority.canPerform(.changeMedia) {
+            requiredAction = .changeMedia
+        } else {
+            requiredAction = .changeOptions
+        }
+
+        let request = ParcelPropertiesUpdateRequest(
+            parcelLocalId: parcel.localId,
+            name: draft.name,
+            descriptionText: draft.descriptionText,
+            musicUrl: draft.musicUrl,
+            mediaUrl: draft.mediaUrl,
+            flags: draft.flags,
+            requiredAction: requiredAction
+        )
+
+        let baselineRevision = parcelPropertiesRevision
         let startedAt = ProcessInfo.processInfo.systemUptime
         let wait = ParcelSaveSyncWait(
             parcelLocalId: parcel.localId,
@@ -1823,21 +2157,30 @@ final class TeleportStore {
             startedAtMonotonic: startedAt
         )
 
-        let sent = await handler(parcel.localId, draft)
-        guard sent else {
-            return .timedOut
+        let dispatchOutcome = saveParcelProperties(
+            request,
+            authority: authority,
+            nowMonotonic: startedAt
+        )
+        guard case .sent = dispatchOutcome else {
+            return .notAuthorized
         }
 
         let deadline = startedAt + parcelSaveWaitTimeoutSeconds
         while true {
             let now = ProcessInfo.processInfo.systemUptime
             let activeLocalId = currentParcel?.localId ?? -1
+            let effectiveNow = now >= deadline ? wait.deadlineMonotonic : now
             let outcome = wait.outcome(
-                revision: parcelRevision,
+                revision: parcelPropertiesRevision,
                 parcelLocalId: activeLocalId,
-                nowMonotonic: now >= deadline ? wait.deadlineMonotonic : now
+                nowMonotonic: effectiveNow
             )
             if outcome != .pending {
+                evaluateActiveParcelSaveWait(
+                    parcelLocalId: activeLocalId,
+                    nowMonotonic: effectiveNow
+                )
                 return outcome
             }
             try? await Task.sleep(nanoseconds: parcelSaveWaitPollIntervalNs)
@@ -1845,7 +2188,8 @@ final class TeleportStore {
     }
 
     /// Updates parcel allow or ban list only when `ParcelAdminGatingPolicy.canPerform`
-    /// authorizes `.manageBanned` / `.manageAllowed` and `parcelCapabilities.updateParcelAccessList` is available.
+    /// authorizes `.manageBanned` / `.manageAllowed` and `parcelCapabilities.updateParcelAccessList`
+    /// is available, routing through the unified `ParcelAdminGateway`-backed handler.
     @discardableResult
     func updateParcelAccessList(
         isBanList: Bool,
@@ -1853,55 +2197,108 @@ final class TeleportStore {
         selfId: UUID?,
         groups: [ParcelAdminGroup]
     ) async -> Bool {
-        guard hasActiveSession, let parcel = currentParcel else { return false }
-        let action: ParcelAdminAction = isBanList ? .manageBanned : .manageAllowed
-        guard ParcelAdminGatingPolicy.canPerform(
-            action,
+        guard hasActiveSession else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = "Not connected to grid."
+            return false
+        }
+        guard let parcel = currentParcel else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = ParcelAdminGatingPolicy.waitingMessage
+            return false
+        }
+
+        let authority = ParcelAdminAuthorityContext(
             parcel: parcel.adminParcel,
             selfId: selfId,
             groups: groups,
-            estateOwnerId: estateOwnerId,
-            isGodlike: isGodlike
-        ) else {
+            estateOwnerId: estateOwnerId ?? currentRegionEstateOwnerId,
+            isGodlike: isGodlike || isCurrentSessionGodlike
+        )
+        let request = ParcelAccessListUpdateRequest(
+            parcelLocalId: parcel.localId,
+            isBanList: isBanList,
+            entryIds: entries.map(\.id)
+        )
+        guard authority.canPerform(request.requiredAction) else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = ParcelAdminGatingPolicy.notAuthorizedMessage
             return false
         }
-        guard parcelCapabilities.updateParcelAccessList, let handler = onUpdateParcelAccessList else {
+        guard parcelCapabilities.updateParcelAccessList else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = "Parcel access-list updates are not supported by this linkpoint-base build."
             return false
         }
-        let ok = await handler(parcel.localId, isBanList, entries.map(\.id))
-        if ok {
-            if isBanList {
-                parcelBanList = entries
-            } else {
-                parcelAccessList = entries
-            }
+
+        let outcome = updateParcelAccessList(request, authority: authority)
+        guard case .sent = outcome else {
+            return false
         }
-        return ok
+        if isBanList {
+            parcelBanList = entries
+        } else {
+            parcelAccessList = entries
+        }
+        return true
     }
 
     /// Returns parcel objects only when `ParcelAdminGatingPolicy.canPerform`
-    /// authorizes the specific return category and `parcelCapabilities.returnParcelObjects` is available.
+    /// authorizes the specific return category and `parcelCapabilities.returnParcelObjects`
+    /// is available, routing through the unified `ParcelAdminGateway`-backed handler.
     @discardableResult
     func returnParcelObjects(
         kind: ParcelReturnKind,
         selfId: UUID?,
         groups: [ParcelAdminGroup]
     ) async -> Bool {
-        guard hasActiveSession, let parcel = currentParcel else { return false }
-        guard ParcelAdminGatingPolicy.canPerform(
-            kind.requiredAction,
+        guard hasActiveSession else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = "Not connected to grid."
+            return false
+        }
+        guard let parcel = currentParcel else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = ParcelAdminGatingPolicy.waitingMessage
+            return false
+        }
+
+        let authority = ParcelAdminAuthorityContext(
             parcel: parcel.adminParcel,
             selfId: selfId,
             groups: groups,
-            estateOwnerId: estateOwnerId,
-            isGodlike: isGodlike
-        ) else {
+            estateOwnerId: estateOwnerId ?? currentRegionEstateOwnerId,
+            isGodlike: isGodlike || isCurrentSessionGodlike
+        )
+        let mode: ParcelReturnObjectsMode
+        switch kind {
+        case .others:
+            mode = .nonGroup
+        case .group:
+            mode = .groupOwned
+        case .owner:
+            mode = .groupSet
+        }
+        let request = ParcelReturnObjectsRequest(
+            parcelLocalId: parcel.localId,
+            mode: mode
+        )
+        guard authority.canPerform(request.mode.requiredAction) else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = ParcelAdminGatingPolicy.notAuthorizedMessage
             return false
         }
-        guard parcelCapabilities.returnParcelObjects, let handler = onReturnParcelObjects else {
+        guard parcelCapabilities.returnParcelObjects else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = "Parcel object returns are not supported by this linkpoint-base build."
             return false
         }
-        return await handler(parcel.localId, kind)
+
+        let outcome = returnParcelObjects(request, authority: authority)
+        guard case .sent = outcome else {
+            return false
+        }
+        return true
     }
 
     // MARK: - Logout Reset
@@ -1948,6 +2345,7 @@ final class TeleportStore {
         gridSearchLoading = false
         gridSearchStatusMessage = nil
         clearInspectorDetailCache()
+        resetInspectorDetailState()
         currentRegionTerrainHeights = []
     }
 }

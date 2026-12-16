@@ -58,6 +58,38 @@ enum MeshSkinner {
          x, y, z, 1]
     }
 
+    /// A 16-float column-major rotation matrix built from a `PoserQuat`.
+    static func rotation(from q: PoserQuat) -> [Float] {
+        let len = sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w)
+        guard len > 1e-6 else {
+            return [1, 0, 0, 0,
+                    0, 1, 0, 0,
+                    0, 0, 1, 0,
+                    0, 0, 0, 1]
+        }
+        let x = q.x / len
+        let y = q.y / len
+        let z = q.z / len
+        let w = q.w / len
+
+        let xx = x * x
+        let yy = y * y
+        let zz = z * z
+        let xy = x * y
+        let xz = x * z
+        let yz = y * z
+        let wx = w * x
+        let wy = w * y
+        let wz = w * z
+
+        return [
+            1 - 2 * (yy + zz), 2 * (xy + wz), 2 * (xz - wy), 0,
+            2 * (xy - wz), 1 - 2 * (xx + zz), 2 * (yz + wx), 0,
+            2 * (xz + wy), 2 * (yz - wx), 1 - 2 * (xx + yy), 0,
+            0, 0, 0, 1,
+        ]
+    }
+
     /// The PR #21 unknown-joint fallback palette matrix for joint
     /// `j`: `pelvis * inverseBind[j] * bindShape`. The caller
     /// supplies the current pelvis matrix (from the pose); the skin

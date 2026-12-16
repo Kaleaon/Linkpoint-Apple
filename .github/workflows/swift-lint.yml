@@ -11,6 +11,7 @@ on:
       - ".pre-commit-config.yaml"
       - ".github/workflows/swift-lint.yml"
       - "Linkpoint/**"
+      - "LinkpointTestContracts/**"
       - "LinkpointTests/**"
       - "Package.swift"
   pull_request:
@@ -20,6 +21,7 @@ on:
       - ".pre-commit-config.yaml"
       - ".github/workflows/swift-lint.yml"
       - "Linkpoint/**"
+      - "LinkpointTestContracts/**"
       - "LinkpointTests/**"
       - "Package.swift"
 

@@ -39,37 +39,41 @@ struct GridSearchGroupModalView: View {
     var detailErrorMessage: String?
     var onRetryDetails: (() -> Void)?
     var canAttemptJoin: Bool = true
+    var isLoadingProfile: Bool = false
+    var joinDisabled: Bool = false
+
+    private var isLoadingGroupDetails: Bool {
+        isLoadingDetails || isLoadingProfile
+    }
 
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
                 headerCard
-                if isLoadingDetails {
-                    HStack(spacing: 8) {
-                        ProgressView()
-                        Text("Loading group details...")
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    .accessibilityLabel("Loading group details")
-                } else if let detailErrorMessage, !detailErrorMessage.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(detailErrorMessage)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                        if let onRetryDetails {
-                            Button("Retry", action: onRetryDetails)
-                                .buttonStyle(.bordered)
-                                .frame(minHeight: SearchActionsPolicy.actionMinHeightPt)
-                                .accessibilityIdentifier("grid_search_group_retry")
+                if isLoadingGroupDetails {
+                    AccessibleLoadingStateView("Loading group details…")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                } else {
+                    if let detailErrorMessage, !detailErrorMessage.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(detailErrorMessage)
+                                .linkpointFont(.footnote)
+                                .foregroundStyle(.secondary)
+                            if let onRetryDetails {
+                                Button("Retry", action: onRetryDetails)
+                                    .buttonStyle(.bordered)
+                                    .frame(minHeight: SearchActionsPolicy.actionMinHeightPt)
+                                    .accessibilityIdentifier("grid_search_group_retry")
+                            }
                         }
                     }
-                }
-                charterSection
-                if SearchActionsPolicy.feeBannerVisible(
-                    profile, isMember: isMember
-                ) {
-                    feeBanner
+                    charterSection
+                    if SearchActionsPolicy.feeBannerVisible(
+                        profile, isMember: isMember
+                    ) {
+                        feeBanner
+                    }
                 }
                 if let statusMessage, !statusMessage.isEmpty {
                     Text(statusMessage)
@@ -217,7 +221,7 @@ struct GridSearchGroupModalView: View {
                     .accessibilityIdentifier(
                         SearchActionsPolicy.groupChatTag
                     )
-            } else if !profile.openEnrollment {
+            } else if !isLoadingProfile, !profile.openEnrollment {
                 Button(SearchActionsPolicy.inviteOnlyLabel) {}
                     .buttonStyle(.bordered)
                     .disabled(true)
@@ -243,7 +247,7 @@ struct GridSearchGroupModalView: View {
                 Button(SearchActionsPolicy.joinLabel(profile),
                        action: onJoin)
                     .buttonStyle(.borderedProminent)
-                    .disabled(isLoadingDetails || !canAttemptJoin)
+                    .disabled(isLoadingGroupDetails || joinDisabled || !canAttemptJoin)
                     .frame(minHeight: SearchActionsPolicy
                         .actionMinHeightPt)
                     .accessibilityIdentifier(
@@ -264,5 +268,109 @@ struct SearchResultActionButton: View {
         Button(label, action: action)
             .buttonStyle(.bordered)
             .frame(minHeight: SearchActionsPolicy.actionMinHeightPt)
+    }
+}
+
+/// Horizontal chip bar for Area Search distance filtering (`Region`, `256 m`, `512 m`).
+/// Defaults to `.region` (`.infinity`) so 4096 m skyboxes and high-altitude avatars appear immediately.
+struct AreaSearchRangeFilterBar: View {
+    @Binding var selection: AreaSearchRangeFilter
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(AreaSearchRangeFilter.allCases) { filter in
+                let isSelected = selection == filter
+                Button {
+                    selection = filter
+                } label: {
+                    Text(filter.chipLabel)
+                        .linkpointFont(.subheadline)
+                        .fontWeight(isSelected ? .semibold : .regular)
+                        .frame(maxWidth: .infinity, minHeight: SearchActionsPolicy.actionMinHeightPt)
+                        .background(
+                            isSelected ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.10),
+                            in: RoundedRectangle(cornerRadius: 8)
+                        )
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 8)
+                                .stroke(
+                                    isSelected ? Color.accentColor : Color.secondary.opacity(0.30),
+                                    lineWidth: isSelected ? 1.5 : 1
+                                )
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(filter.accessibilityLabel)
+                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+                .accessibilityIdentifier("area_search_range_\(filter.rawValue)")
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(AreaSearchRangeModel.rangeFilterGroupLabel)
+    }
+}
+
+/// Area Search result row showing name, owner/ID, distance + rounded `(x, y, z)` coordinates,
+/// sale price or kind badge, and a one-tap Teleport button (omitted for the local avatar).
+struct AreaSearchResultRowView: View {
+    let displayName: String
+    let secondaryText: String?
+    let distanceAndCoordinates: String?
+    let badgeText: String
+    let isForSale: Bool
+    let teleportAvailability: AreaSearchTeleportAvailability
+    let onInspect: () -> Void
+    let onTeleport: () -> Void
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Button(action: onInspect) {
+                HStack(alignment: .center, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(displayName)
+                            .linkpointFont(.body)
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        if let secondaryText, !secondaryText.isEmpty {
+                            Text(secondaryText)
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        if let distanceAndCoordinates, !distanceAndCoordinates.isEmpty {
+                            Text(distanceAndCoordinates)
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                                .lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 4)
+                    Text(badgeText)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(isForSale ? Color.accentColor : .secondary)
+                        .lineLimit(1)
+                }
+                .frame(minHeight: SearchActionsPolicy.actionMinHeightPt)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if teleportAvailability.isVisible {
+                Button(action: onTeleport) {
+                    Label(AreaSearchRangeModel.teleportButtonLabel, systemImage: "location.fill")
+                        .linkpointFont(.caption)
+                        .labelStyle(.titleAndIcon)
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: SearchActionsPolicy.actionMinHeightPt)
+                }
+                .buttonStyle(.bordered)
+                .tint(teleportAvailability.isAllowed ? Color.accentColor : Color.secondary)
+                .accessibilityLabel(
+                    AreaSearchRangeModel.teleportButtonAccessibilityLabel(for: displayName)
+                )
+                .accessibilityIdentifier("area_search_teleport_button")
+            }
+        }
     }
 }

@@ -82,4 +82,47 @@ final class MultiplatformBuildConfigTests: XCTestCase {
         XCTAssertEqual(receivedPrims.first?.localId, 42)
         XCTAssertEqual(receivedPrims.first?.name, "Spatial Beacon")
     }
+
+    func testFilamentXcframeworkContainsIosAndMacosSlices() throws {
+        let infoPlist = try loadPlistDictionary(
+            relativePath: "Linkpoint/Frameworks/Filament.xcframework/Info.plist"
+        )
+        let libraries = try XCTUnwrap(infoPlist["AvailableLibraries"] as? [[String: Any]])
+        let identifiers = Set(libraries.compactMap { $0["LibraryIdentifier"] as? String })
+
+        XCTAssertTrue(identifiers.contains("ios-arm64"))
+        XCTAssertTrue(identifiers.contains("ios-arm64-simulator"))
+        XCTAssertTrue(identifiers.contains("macos-arm64"))
+    }
+
+    func testPbxprojFilamentMacosPlatformFiltersAndSearchPaths() throws {
+        let pbxprojURL = repoRootURL().appendingPathComponent("Linkpoint/Linkpoint.xcodeproj/project.pbxproj")
+        let contents = try String(contentsOf: pbxprojURL, encoding: .utf8)
+
+        XCTAssertTrue(contents.contains("Filament.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = F18100000000000000000001 /* Filament.xcframework */; platformFilters = (ios, macos, ); };"))
+        XCTAssertTrue(contents.contains("FilamentMetalBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000004 /* FilamentMetalBridge.mm */; platformFilters = (ios, macos, ); };"))
+        XCTAssertTrue(contents.contains("\"HEADER_SEARCH_PATHS[sdk=macosx*]\""))
+        XCTAssertTrue(contents.contains("Filament.xcframework/macos-arm64/Headers"))
+        XCTAssertTrue(contents.contains("\"LIBRARY_SEARCH_PATHS[sdk=macosx*]\""))
+        XCTAssertTrue(contents.contains("Filament.xcframework/macos-arm64"))
+    }
+
+    func testMacosWorldViewportAndVisionOsPbrSourceInvariants() throws {
+        let viewportURL = repoRootURL().appendingPathComponent("Linkpoint/WorldViewportHostView.swift")
+        let viewportSource = try String(contentsOf: viewportURL, encoding: .utf8)
+        XCTAssertTrue(viewportSource.contains("#if os(iOS) || os(macOS)"))
+        let toggleStart = try XCTUnwrap(
+            viewportSource.range(of: "private var visionOsImmersiveToggleButton: some View")
+        )
+        let toggleTail = viewportSource[toggleStart.lowerBound...]
+        let toggleEnd = try XCTUnwrap(toggleTail.range(of: "#endif"))
+        let toggleBlock = String(toggleTail[..<toggleEnd.lowerBound])
+        XCTAssertFalse(toggleBlock.contains("pick.label"))
+
+        let appURL = repoRootURL().appendingPathComponent("Linkpoint/LinkpointApp.swift")
+        let appSource = try String(contentsOf: appURL, encoding: .utf8)
+        XCTAssertTrue(appSource.contains("PhysicallyBasedMaterial"))
+        XCTAssertTrue(appSource.contains("WorldPrimGeometryBuilder"))
+        XCTAssertFalse(appSource.contains("MeshResource.generateBox(size: 1.0)"))
+    }
 }

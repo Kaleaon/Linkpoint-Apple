@@ -5,6 +5,106 @@
 import Foundation
 import Observation
 
+/// Articulated bones controllable by the client-side local self-avatar poser.
+enum SelfPoserJoint: String, CaseIterable, Identifiable, Sendable {
+    case mPelvis
+    case mChest
+    case mHead
+    case mShoulderLeft
+    case mShoulderRight
+    case mHipLeft
+    case mHipRight
+    case mFootLeft
+    case mFootRight
+
+    var id: String { rawValue }
+}
+
+/// Per-bone Euler rotation angles in degrees for the local self-avatar poser.
+struct PoserEulerAngles: Equatable, Hashable, Sendable {
+    var pitchDegrees: Float
+    var yawDegrees: Float
+    var rollDegrees: Float
+
+    static let zero = PoserEulerAngles(pitchDegrees: 0, yawDegrees: 0, rollDegrees: 0)
+
+    var isZero: Bool {
+        abs(pitchDegrees) < 0.001 && abs(yawDegrees) < 0.001 && abs(rollDegrees) < 0.001
+    }
+
+    /// Converts intrinsic XYZ (roll X, pitch Y, yaw Z) degrees into a unit `PoserQuat`.
+    func toPoserQuat() -> PoserQuat {
+        let degToRad: Float = .pi / 180.0
+        let hr = rollDegrees * degToRad * 0.5
+        let hp = pitchDegrees * degToRad * 0.5
+        let hy = yawDegrees * degToRad * 0.5
+
+        let cr = cos(hr)
+        let sr = sin(hr)
+        let cp = cos(hp)
+        let sp = sin(hp)
+        let cy = cos(hy)
+        let sy = sin(hy)
+
+        let w = cr * cp * cy + sr * sp * sy
+        let x = sr * cp * cy - cr * sp * sy
+        let y = cr * sp * cy + sr * cp * sy
+        let z = cr * cp * sy - sr * sp * cy
+
+        let len = sqrt(x * x + y * y + z * z + w * w)
+        guard len > 1e-6 else { return .identity }
+        return PoserQuat(x: x / len, y: y / len, z: z / len, w: w / len)
+    }
+}
+
+/// Built-in local-only self-avatar pose presets for photography framing.
+enum SelfPoserPreset: String, CaseIterable, Identifiable, Sendable {
+    case neutral
+    case wave
+    case heroic
+    case relaxed
+    case portrait
+
+    var id: String { rawValue }
+
+    var boneAngles: [String: PoserEulerAngles] {
+        switch self {
+        case .neutral:
+            return [:]
+        case .wave:
+            return [
+                SelfPoserJoint.mHead.rawValue: PoserEulerAngles(pitchDegrees: -5, yawDegrees: 10, rollDegrees: 6),
+                SelfPoserJoint.mShoulderRight.rawValue: PoserEulerAngles(pitchDegrees: -65, yawDegrees: 12, rollDegrees: 35),
+                SelfPoserJoint.mShoulderLeft.rawValue: PoserEulerAngles(pitchDegrees: 8, yawDegrees: 0, rollDegrees: -10),
+            ]
+        case .heroic:
+            return [
+                SelfPoserJoint.mChest.rawValue: PoserEulerAngles(pitchDegrees: -8, yawDegrees: 0, rollDegrees: 0),
+                SelfPoserJoint.mHead.rawValue: PoserEulerAngles(pitchDegrees: -6, yawDegrees: 12, rollDegrees: 0),
+                SelfPoserJoint.mShoulderLeft.rawValue: PoserEulerAngles(pitchDegrees: 15, yawDegrees: 0, rollDegrees: -28),
+                SelfPoserJoint.mShoulderRight.rawValue: PoserEulerAngles(pitchDegrees: 15, yawDegrees: 0, rollDegrees: 28),
+                SelfPoserJoint.mHipLeft.rawValue: PoserEulerAngles(pitchDegrees: 0, yawDegrees: 0, rollDegrees: -10),
+                SelfPoserJoint.mHipRight.rawValue: PoserEulerAngles(pitchDegrees: 0, yawDegrees: 0, rollDegrees: 10),
+            ]
+        case .relaxed:
+            return [
+                SelfPoserJoint.mChest.rawValue: PoserEulerAngles(pitchDegrees: 4, yawDegrees: -6, rollDegrees: 2),
+                SelfPoserJoint.mHead.rawValue: PoserEulerAngles(pitchDegrees: 4, yawDegrees: 10, rollDegrees: -6),
+                SelfPoserJoint.mShoulderLeft.rawValue: PoserEulerAngles(pitchDegrees: 6, yawDegrees: 0, rollDegrees: -8),
+                SelfPoserJoint.mShoulderRight.rawValue: PoserEulerAngles(pitchDegrees: -4, yawDegrees: 0, rollDegrees: 8),
+            ]
+        case .portrait:
+            return [
+                SelfPoserJoint.mPelvis.rawValue: PoserEulerAngles(pitchDegrees: 0, yawDegrees: -18, rollDegrees: 0),
+                SelfPoserJoint.mChest.rawValue: PoserEulerAngles(pitchDegrees: -4, yawDegrees: 10, rollDegrees: 3),
+                SelfPoserJoint.mHead.rawValue: PoserEulerAngles(pitchDegrees: -4, yawDegrees: 14, rollDegrees: -5),
+                SelfPoserJoint.mShoulderLeft.rawValue: PoserEulerAngles(pitchDegrees: 12, yawDegrees: 0, rollDegrees: -14),
+                SelfPoserJoint.mShoulderRight.rawValue: PoserEulerAngles(pitchDegrees: -8, yawDegrees: 0, rollDegrees: 14),
+            ]
+        }
+    }
+}
+
 /// The outcome of a comfort-FOV reset: applied live through the camera path
 /// (`.applied`), saved to the account's camera file for the next login
 /// (`.savedOffline`), already at Standard (`.alreadyStandard` — nothing was
@@ -31,8 +131,18 @@ final class CameraDirectorStore {
 
     // MARK: - Wave 3: Camera Bookmarks, Cinematic Look & Animation Slerp
 
-    /// Live avatar poser packet emission is not yet exposed in linkpoint-base.
+    /// Live avatar poser network packet emission is not yet exposed in linkpoint-base.
     let supportsLiveAvatarPoser: Bool = false
+    /// Client-side local self-avatar poser preview (applies to self avatar only).
+    let supportsLocalSelfPoser: Bool = true
+
+    private(set) var selfPoserOverrides = PoseRiggedUnifyPolicy.SelfPoserOverrides()
+    private(set) var selfPoserEulerByBone: [String: PoserEulerAngles] = [:]
+    private(set) var activeSelfPoserPreset: SelfPoserPreset? = .neutral
+
+    var hasActiveSelfPoserOverrides: Bool {
+        !selfPoserOverrides.map.isEmpty
+    }
 
     private(set) var cameraBookmarks: [CameraBookmark] = []
     private(set) var cinematicLookState = CinematicLookState()
@@ -616,6 +726,94 @@ final class CameraDirectorStore {
         AnimSlerp.blendRotations(contributions)
     }
 
+    // MARK: - Local Self-Avatar Poser Overrides
+
+    /// Returns Euler angles in degrees for a bone (`.zero` when unposed).
+    func selfPoserAngles(for boneName: String) -> PoserEulerAngles {
+        selfPoserEulerByBone[boneName] ?? .zero
+    }
+
+    /// Sets local rotation overrides for a single self-avatar bone from Euler angles in degrees.
+    @discardableResult
+    func setSelfPoserBoneRotation(
+        boneName: String,
+        pitchDegrees: Float,
+        yawDegrees: Float,
+        rollDegrees: Float,
+        trackedAvatarIds: [Int64] = []
+    ) -> [Int64] {
+        let clamped = PoserEulerAngles(
+            pitchDegrees: min(max(pitchDegrees, -90), 90),
+            yawDegrees: min(max(yawDegrees, -90), 90),
+            rollDegrees: min(max(rollDegrees, -90), 90)
+        )
+        var nextMap = selfPoserOverrides.map
+        if clamped.isZero {
+            selfPoserEulerByBone.removeValue(forKey: boneName)
+            nextMap.removeValue(forKey: boneName)
+        } else {
+            selfPoserEulerByBone[boneName] = clamped
+            nextMap[boneName] = clamped.toPoserQuat()
+        }
+        activeSelfPoserPreset = nextMap.isEmpty ? .neutral : nil
+        return selfPoserOverrides.set(nextMap, trackedAvatarIds: trackedAvatarIds)
+    }
+
+    /// Sets a direct quaternion override for a single self-avatar bone.
+    @discardableResult
+    func setSelfPoserBoneQuaternion(
+        boneName: String,
+        rotation: PoserQuat,
+        trackedAvatarIds: [Int64] = []
+    ) -> [Int64] {
+        var nextMap = selfPoserOverrides.map
+        if rotation == .identity {
+            selfPoserEulerByBone.removeValue(forKey: boneName)
+            nextMap.removeValue(forKey: boneName)
+        } else {
+            nextMap[boneName] = rotation
+        }
+        activeSelfPoserPreset = nextMap.isEmpty ? .neutral : nil
+        return selfPoserOverrides.set(nextMap, trackedAvatarIds: trackedAvatarIds)
+    }
+
+    /// Resets a single bone back to neutral.
+    @discardableResult
+    func resetSelfPoserBone(_ boneName: String, trackedAvatarIds: [Int64] = []) -> [Int64] {
+        selfPoserEulerByBone.removeValue(forKey: boneName)
+        var nextMap = selfPoserOverrides.map
+        nextMap.removeValue(forKey: boneName)
+        activeSelfPoserPreset = nextMap.isEmpty ? .neutral : nil
+        return selfPoserOverrides.set(nextMap, trackedAvatarIds: trackedAvatarIds)
+    }
+
+    /// Resets all self-avatar poser overrides back to neutral.
+    @discardableResult
+    func resetAllSelfPoserOverrides(trackedAvatarIds: [Int64] = []) -> [Int64] {
+        selfPoserEulerByBone = [:]
+        activeSelfPoserPreset = .neutral
+        return selfPoserOverrides.set([:], trackedAvatarIds: trackedAvatarIds)
+    }
+
+    /// Applies a built-in local pose preset to the self avatar.
+    @discardableResult
+    func applySelfPoserPreset(_ preset: SelfPoserPreset, trackedAvatarIds: [Int64] = []) -> [Int64] {
+        let angles = preset.boneAngles
+        selfPoserEulerByBone = angles
+        var nextMap: [String: PoserQuat] = [:]
+        for (bone, euler) in angles where !euler.isZero {
+            nextMap[bone] = euler.toPoserQuat()
+        }
+        activeSelfPoserPreset = preset
+        return selfPoserOverrides.set(nextMap, trackedAvatarIds: trackedAvatarIds)
+    }
+
+    /// Scoped override lookup: returns active overrides for the self avatar only;
+    /// remote avatars and Animesh always receive an empty map.
+    func selfPoserOverridesForAvatar(isSelf: Bool) -> [String: PoserQuat] {
+        selfPoserOverrides.overrides(isSelf: isSelf)
+    }
+
     // MARK: - Logout Reset
 
     func resetForLogout() {
@@ -625,6 +823,7 @@ final class CameraDirectorStore {
         leapCameraReply = nil
         cinematicLookState = CinematicLookState()
         resolvedCinematicLook = cinematicLookState.resolve()
+        resetAllSelfPoserOverrides()
 
         directorAccount = nil
         directorPlayer.reset()
