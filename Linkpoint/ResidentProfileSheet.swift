@@ -344,11 +344,11 @@ struct ResidentProfileSheet: View {
                 Button {
                     showingSharePicker = true
                 } label: {
-                    Label("Share Inventory", systemImage: "gift")
+                    Label(L10n.Shell.Ui.shareInventory.key, systemImage: "gift")
                         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                 }
                 .buttonStyle(.bordered)
-                .accessibilityLabel("Share inventory with \(resolvedName)")
+                .accessibilityLabel(L10n.Shell.Ui.shareInventoryWith.formatted(in: locale, ["v1": "\(resolvedName)"]))
                 .accessibilityIdentifier("resident_profile_share_inventory_button")
 
                 #if canImport(UIKit)
