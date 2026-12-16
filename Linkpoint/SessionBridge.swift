@@ -7682,3 +7682,64 @@ private final class SessionOutfitRlvaGateAdapter: NSObject, ViewerSessionOutfitR
         gateBox.canModifyOutfit()
     }
 }
+
+#if canImport(Network)
+    extension SessionBridge {
+        /// Plan a DNS-pinned HTTP/HTTPS hop via `DnsRebindingPinPolicy` (cycle 505).
+        /// Always connects through `Network.framework` `NWConnection` rather than
+        /// `URLSession` (`DnsRebindingPinPolicy.urlSessionCanPin == false`).
+        static func planDnsPinnedHop(
+            url: String,
+            method: String,
+            headers: [(name: String, value: String)] = [],
+            hasBody: Bool = false,
+            contentType: String? = nil,
+            policy: DnsRebindingPinPolicy
+        ) throws -> PinnedHopPlan {
+            try policy.plan(
+                url: url,
+                method: method,
+                headers: headers,
+                hasBody: hasBody,
+                contentType: contentType
+            )
+        }
+
+        /// Build a `Network.framework` `NWConnection` pinned directly to a
+        /// validated `PinnedAddress` with SNI set to `plan.tlsServerName`.
+        static func makeDnsPinnedConnection(
+            for plan: PinnedHopPlan,
+            address: PinnedAddress
+        ) -> NWConnection? {
+            guard !DnsRebindingPinPolicy.urlSessionCanPin,
+                  let portValue = UInt16(exactly: plan.port),
+                  let port = NWEndpoint.Port(rawValue: portValue) else {
+                return nil
+            }
+            let host: NWEndpoint.Host
+            if address.isIpv6 {
+                guard let ipv6 = IPv6Address(Data(address.bytes)) else { return nil }
+                host = .ipv6(ipv6)
+            } else {
+                guard let ipv4 = IPv4Address(Data(address.bytes)) else { return nil }
+                host = .ipv4(ipv4)
+            }
+            let parameters: NWParameters
+            if plan.isHttps {
+                let tlsOptions = NWProtocolTLS.Options()
+                if let sni = plan.tlsServerName {
+                    sni.withCString { cString in
+                        sec_protocol_options_set_tls_server_name(
+                            tlsOptions.securityProtocolOptions,
+                            cString
+                        )
+                    }
+                }
+                parameters = NWParameters(tls: tlsOptions)
+            } else {
+                parameters = .tcp
+            }
+            return NWConnection(host: host, port: port, using: parameters)
+        }
+    }
+#endif

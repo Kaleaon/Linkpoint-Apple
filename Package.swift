@@ -171,9 +171,13 @@ let package = Package(
                 "Materials",
             ]
         ),
+        .target(
+            name: "LinkpointTestContracts",
+            path: "LinkpointTestContracts"
+        ),
         .testTarget(
             name: "LinkpointTests",
-            dependencies: ["LinkpointCore"],
+            dependencies: ["LinkpointCore", "LinkpointTestContracts"],
             path: "LinkpointTests"
         ),
     ]
