@@ -184,6 +184,7 @@ enum WorldDrawerGeometry {
         var onRevert: () -> Void = {}
         var onApplyToGrid: (EepGridApplyScope, EepDraftState) -> Void = { _, _ in }
         var onSaveAsset: (EepDraftState) -> Void = { _ in }
+        var onSaveLocalPreset: ((EepDraftState) -> Void)?
         var savedPresets: [EepPresetRecord] = []
         var onApplyPreset: (EepPresetRecord) -> Void = { _ in }
         var onDeletePreset: (EepPresetRecord) -> Void = { _ in }
@@ -199,6 +200,7 @@ enum WorldDrawerGeometry {
                         onRevert: onRevert,
                         onApplyToGrid: onApplyToGrid,
                         onSaveAsset: onSaveAsset,
+                        onSaveLocalPreset: onSaveLocalPreset,
                         onApplyPreset: onApplyPreset,
                         onDeletePreset: onDeletePreset,
                         onClose: {

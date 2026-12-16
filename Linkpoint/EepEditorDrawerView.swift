@@ -15,6 +15,7 @@ struct EepEditorDrawerView: View {
     var onRevert: () -> Void = {}
     var onApplyToGrid: (EepGridApplyScope, EepDraftState) -> Void = { _, _ in }
     var onSaveAsset: (EepDraftState) -> Void = { _ in }
+    var onSaveLocalPreset: ((EepDraftState) -> Void)?
     var onApplyPreset: (EepPresetRecord) -> Void = { _ in }
     var onDeletePreset: (EepPresetRecord) -> Void = { _ in }
     var onClose: () -> Void = {}
@@ -464,7 +465,11 @@ struct EepEditorDrawerView: View {
 
                 Button {
                     clearAssetFocus()
-                    onSaveAsset(sessionState.draft)
+                    if let onSaveLocalPreset {
+                        onSaveLocalPreset(sessionState.draft)
+                    } else {
+                        onSaveAsset(sessionState.draft)
+                    }
                 } label: {
                     Label(L10n.Shell.Ui.savePreset.key, systemImage: "square.and.arrow.down")
                         .linkpointFont(.callout)
@@ -476,6 +481,24 @@ struct EepEditorDrawerView: View {
                 .disabled(sessionState.isWorking)
                 .accessibilityIdentifier("eep_save_preset_button")
             }
+
+            Button {
+                clearAssetFocus()
+                onSaveAsset(sessionState.draft)
+            } label: {
+                Label(L10n.Shell.Ui.saveToInventory.key, systemImage: "tray.and.arrow.up")
+                    .linkpointFont(.callout)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .disabled(
+                !sessionState.isConnected
+                    || sessionState.isWorking
+                    || !sessionState.supportsInventoryAssetUpload
+            )
+            .accessibilityIdentifier("eep_save_inventory_asset_button")
 
             HStack(spacing: 6) {
                 ForEach(EepSaveAssetTarget.allCases, id: \.self) { target in

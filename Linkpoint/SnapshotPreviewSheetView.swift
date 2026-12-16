@@ -1113,10 +1113,10 @@
         var body: some View {
             VStack(spacing: 16) {
                 HStack {
-                    Text("Snapshot")
+                    Text(L10n.Shell.Ui.snapshot.key)
                         .linkpointFont(.headline)
                     Spacer()
-                    Button("Close") {
+                    Button(L10n.Common.close.key) {
                         dismiss()
                     }
                     .accessibilityIdentifier("snapshot_preview_close_button")
@@ -1130,7 +1130,7 @@
                             .frame(maxHeight: 320)
                             .clipShape(RoundedRectangle(cornerRadius: 8))
                     } else {
-                        Text("No viewport frame captured.")
+                        Text(L10n.Shell.Ui.noViewportFrameCaptured.key)
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, minHeight: 160)
@@ -1144,17 +1144,17 @@
                 )
 
                 HStack(spacing: 12) {
-                    Picker("Resolution", selection: $resolution) {
+                    Picker(L10n.Shell.Ui.resolution.key, selection: $resolution) {
                         ForEach(SnapshotPreviewPolicy.Resolution.allCases, id: \.self) { res in
                             Text(res.label).tag(res)
                         }
                     }
-                    Picker("Framing", selection: $framingMode) {
+                    Picker(L10n.Shell.Ui.framing.key, selection: $framingMode) {
                         ForEach(SnapshotPreviewPolicy.FramingMode.allCases, id: \.self) { mode in
                             Text(mode.label).tag(mode)
                         }
                     }
-                    Picker("Format", selection: $localFormat) {
+                    Picker(L10n.Shell.Common.format.key, selection: $localFormat) {
                         ForEach(SnapshotPreviewPolicy.LocalFormat.allCases, id: \.self) { fmt in
                             Text(fmt.label).tag(fmt)
                         }
@@ -1168,7 +1168,7 @@
                 }
 
                 HStack(spacing: 12) {
-                    Button("Retake") {
+                    Button(L10n.Shell.Ui.retake.key) {
                         Task { @MainActor in
                             isWorking = true
                             defer { isWorking = false }
@@ -1180,7 +1180,7 @@
 
                     Spacer()
 
-                    Button("Save to Disk…") {
+                    Button(L10n.Shell.Ui.saveToDiskEllipsis.key) {
                         saveSnapshotToDisk()
                     }
                     .buttonStyle(.borderedProminent)

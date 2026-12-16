@@ -62,7 +62,7 @@ struct GridSearchGroupModalView: View {
                                 .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
                             if let onRetryDetails {
-                                Button("Retry", action: onRetryDetails)
+                                Button(L10n.Common.retry.key, action: onRetryDetails)
                                     .buttonStyle(.bordered)
                                     .frame(minHeight: SearchActionsPolicy.actionMinHeightPt)
                                     .accessibilityIdentifier("grid_search_group_retry")

@@ -232,6 +232,34 @@ enum EepPresetStoreError: LocalizedError, Equatable, Sendable {
     }
 }
 
+/// Errors surfaced when dispatching live EEP grid writes or inventory asset uploads.
+enum EepGridWriteError: LocalizedError, Equatable, Sendable {
+    case notConnected
+    case missingParcel
+    case unsupportedOnBuild(EepGridApplyScope)
+    case assetUploadUnavailable
+    case missingInventoryFolder
+    case rejected(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .notConnected:
+            return "Not connected to grid."
+        case .missingParcel:
+            return "No active parcel selected for EEP apply."
+        case .unsupportedOnBuild(let scope):
+            let scopeLabel = (scope == .parcel) ? "Parcel" : "Region"
+            return "\(scopeLabel) apply is unavailable on this linkpoint-base build."
+        case .assetUploadUnavailable:
+            return "EEP inventory asset upload is unavailable on this linkpoint-base build."
+        case .missingInventoryFolder:
+            return "No target inventory folder available for EEP settings upload."
+        case .rejected(let message):
+            return message
+        }
+    }
+}
+
 /// Persisted local EEP preset record for Sky, Water, or Day Cycle tuning.
 struct EepPresetRecord: Codable, Equatable, Identifiable, Sendable {
     var id: String
@@ -686,6 +714,63 @@ struct EepDraftState: Equatable, Sendable {
         let minutes = totalMinutes % 60
         return String(format: "%02d:%02d", hours, minutes)
     }
+
+    /// Builds a Second Life `ExtEnvironment` LLSD XML payload representing
+    /// this draft's sky, water, and day-cycle parameters for grid writes or
+    /// `.settings` inventory asset uploads.
+    func toExtEnvironmentLlsdXml(scope: EepGridApplyScope = .parcel) -> String {
+        let sky = clampedSky()
+        let water = clampedWater()
+        let escapedName = Self.xmlEscape(resolvedAssetName)
+        let dayLengthSec = Int((EepRanges.clamp(dayLengthHours, to: EepRanges.dayLengthHours) * 3600.0).rounded())
+        let dayOffsetSec = Int((Double(EepRanges.clamp(timeOfDayFraction, to: EepRanges.unit)) * Double(dayLengthSec)).rounded())
+        return """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <llsd><map>
+          <key>environment</key><map>
+            <key>name</key><string>\(escapedName)</string>
+            <key>scope</key><string>\(scope.rawValue)</string>
+            <key>target</key><string>\(saveTarget.rawValue)</string>
+            <key>day_length</key><integer>\(dayLengthSec)</integer>
+            <key>day_offset</key><integer>\(dayOffsetSec)</integer>
+            <key>use_four_phase</key><boolean>\(useFourPhaseCycle ? "true" : "false")</boolean>
+            <key>sky</key><map>
+              <key>sun_azimuth</key><real>\(sky.sunAzimuth)</real>
+              <key>sun_elevation</key><real>\(sky.sunElevation)</real>
+              <key>sunlight_color</key><array><real>\(sky.sunlightR)</real><real>\(sky.sunlightG)</real><real>\(sky.sunlightB)</real></array>
+              <key>ambient</key><array><real>\(sky.ambientLevel)</real><real>\(sky.ambientLevel)</real><real>\(sky.ambientLevel)</real></array>
+              <key>blue_horizon</key><array><real>\(sky.blueHorizonR)</real><real>\(sky.blueHorizonG)</real><real>\(sky.blueHorizonB)</real></array>
+              <key>haze_horizon</key><real>\(sky.hazeHorizon)</real>
+              <key>haze_density</key><real>\(sky.hazeDensity)</real>
+              <key>cloud_shadow</key><real>\(sky.cloudShadow)</real>
+              <key>cloud_scale</key><real>\(sky.cloudScale)</real>
+              <key>star_brightness</key><real>\(sky.starBrightness)</real>
+              <key>moon_brightness</key><real>\(sky.moonBrightness)</real>
+              <key>gamma</key><real>\(sky.gamma)</real>
+              <key>probe_ambiance</key><real>\(sky.probeAmbiance)</real>
+            </map>
+            <key>water</key><map>
+              <key>water_fog_color</key><array><real>\(water.fogR)</real><real>\(water.fogG)</real><real>\(water.fogB)</real></array>
+              <key>water_fog_density</key><real>\(water.waterFogDensity)</real>
+              <key>under_water_fog_mod</key><real>\(water.underwaterFogMod)</real>
+              <key>fresnel_scale</key><real>\(water.fresnelScale)</real>
+              <key>fresnel_offset</key><real>\(water.fresnelOffset)</real>
+              <key>blur_multiplier</key><real>\(water.blurMultiplier)</real>
+              <key>wave_speed</key><real>\(water.waveSpeed)</real>
+            </map>
+          </map>
+        </map></llsd>
+        """
+    }
+
+    private static func xmlEscape(_ text: String) -> String {
+        text
+            .replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
+            .replacingOccurrences(of: "'", with: "&apos;")
+    }
 }
 
 // MARK: - Session & Drawer Gating State
@@ -710,6 +795,7 @@ struct EepEditorSessionState: Equatable, Sendable {
     var regionName: String?
     var supportsParcelGridApply: Bool = false
     var supportsRegionGridApply: Bool = false
+    var supportsInventoryAssetUpload: Bool = false
 
     init(
         environment: EepEnvironmentSnapshot = .fallback,
@@ -717,7 +803,8 @@ struct EepEditorSessionState: Equatable, Sendable {
         rlvaEnabled: Bool = false,
         rlvaCanSetEnvironment: Bool = true,
         supportsParcelGridApply: Bool = false,
-        supportsRegionGridApply: Bool = false
+        supportsRegionGridApply: Bool = false,
+        supportsInventoryAssetUpload: Bool = false
     ) {
         self.draft = EepDraftState.fromEnvironment(environment)
         self.isConnected = isConnected
@@ -728,6 +815,7 @@ struct EepEditorSessionState: Equatable, Sendable {
         self.regionName = environment.regionName
         self.supportsParcelGridApply = supportsParcelGridApply
         self.supportsRegionGridApply = supportsRegionGridApply
+        self.supportsInventoryAssetUpload = supportsInventoryAssetUpload
     }
 
     /// RLVa and connection-state gate controlling whether the EEP Environment
@@ -912,6 +1000,16 @@ struct EepEditorSessionState: Equatable, Sendable {
         pendingGridApply = nil
     }
 
+    /// Transitions the studio into the in-flight grid-write state.
+    mutating func beginGridApply(_ scope: EepGridApplyScope) {
+        isWorking = true
+        pendingGridApply = scope
+        errorMessage = nil
+        statusMessage = (scope == .parcel)
+            ? "Applying EEP to parcel..."
+            : "Applying EEP to region..."
+    }
+
     /// Records a successful grid write, clearing the local override and
     /// updating the baseline snapshot.
     mutating func completeGridApply(
@@ -962,6 +1060,7 @@ struct EepEditorSessionState: Equatable, Sendable {
         regionName = nil
         supportsParcelGridApply = false
         supportsRegionGridApply = false
+        supportsInventoryAssetUpload = false
         draft = EepDraftState.fromEnvironment(regionEnvironment)
     }
 }

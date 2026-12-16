@@ -602,4 +602,82 @@ final class EepDraftStateTests: XCTestCase {
         XCTAssertTrue(restartedStore.eepPresets.isEmpty)
         XCTAssertNil(restartedStore.eepLocalPreview)
     }
+
+    // MARK: - Live EEP Grid Apply & Inventory Settings Upload
+
+    func testEepDraftToExtEnvironmentLlsdXmlAndBeginGridApply() {
+        var draft = EepDraftState.fromEnvironment(.fallback, assetName: "Sunset & Glow", saveTarget: .sky)
+        draft.sunAzimuth = 215
+        draft.sunElevation = 18
+        draft.dayLengthHours = 6
+
+        let xml = draft.toExtEnvironmentLlsdXml(scope: .parcel)
+        XCTAssertTrue(xml.contains("<llsd><map>"))
+        XCTAssertTrue(xml.contains("<key>scope</key><string>parcel</string>"))
+        XCTAssertTrue(xml.contains("<key>name</key><string>Sunset &amp; Glow</string>"))
+        XCTAssertTrue(xml.contains("<key>sun_azimuth</key>"))
+
+        var session = EepEditorSessionState(
+            environment: EepEnvironmentSnapshot(regionName: "Solstice", parcelLocalId: 4, parcelName: "Pier"),
+            isConnected: true,
+            supportsParcelGridApply: true,
+            supportsRegionGridApply: true,
+            supportsInventoryAssetUpload: true
+        )
+        XCTAssertTrue(session.supportsInventoryAssetUpload)
+        session.beginGridApply(.parcel)
+        XCTAssertTrue(session.isWorking)
+        XCTAssertNil(session.errorMessage)
+        XCTAssertNil(session.pendingGridApply)
+    }
+
+    @MainActor
+    func testRenderingSettingsStoreLiveEepGridApplyAndInventoryUpload() async {
+        let store = RenderingSettingsStore()
+        store.bindSession(gridKey: "sl", name: "Test Resident")
+        let draft = EepDraftState.fromEnvironment(.fallback, assetName: "Live Dusk", saveTarget: .sky)
+
+        // Default capabilities are fail-closed.
+        let unsupportedResult = await store.applyEepToGrid(scope: .region, parcelLocalId: nil, draft: draft)
+        if case .failure(let error as EepGridWriteError) = unsupportedResult {
+            XCTAssertEqual(error, .unsupportedOnBuild(.region))
+        } else {
+            XCTFail("Expected unsupportedOnBuild(.region) when eepGridApply capability is false")
+        }
+
+        store.applyBaseCapabilities(.allLive)
+        var capturedScope: EepGridApplyScope?
+        var capturedParcelId: Int?
+        let expectedSnapshot = EepEnvironmentSnapshot(regionName: "Test Region", parcelLocalId: 12, parcelName: "Pier")
+        store.onApplyEepToGrid = { scope, parcelLocalId, _ in
+            capturedScope = scope
+            capturedParcelId = parcelLocalId
+            return .success(expectedSnapshot)
+        }
+        let applyResult = await store.applyEepToGrid(scope: .parcel, parcelLocalId: 12, draft: draft)
+        if case .success(let snapshot) = applyResult {
+            XCTAssertEqual(snapshot, expectedSnapshot)
+        } else {
+            XCTFail("Expected successful EEP grid apply")
+        }
+        XCTAssertEqual(capturedScope, .parcel)
+        XCTAssertEqual(capturedParcelId, 12)
+
+        var uploadedName: String?
+        let expectedAssetId = UUID()
+        store.onSaveEepInventoryAsset = { savedDraft in
+            uploadedName = savedDraft.assetName
+            return .success(expectedAssetId)
+        }
+        let uploadResult = await store.saveEepInventoryAsset(from: draft)
+        if case .success(let assetId) = uploadResult {
+            XCTAssertEqual(assetId, expectedAssetId)
+        } else {
+            XCTFail("Expected successful EEP inventory asset upload")
+        }
+        XCTAssertEqual(uploadedName, "Live Dusk")
+
+        store.resetForLogout()
+        XCTAssertEqual(store.baseCapabilities, .none)
+    }
 }

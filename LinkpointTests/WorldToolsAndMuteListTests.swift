@@ -758,6 +758,48 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         XCTAssertTrue(store.assetBlacklistSnapshot.isPermanent(permId))
     }
 
+    // MARK: - Slice 4: Runtime Selector Probing
+
+    func testLinkpointBaseCapabilitiesProbeCoversAllCreatorWriteSelectors() {
+        let empty = LinkpointBaseCapabilities.probe(
+            sessionRespondsTo: { _ in false },
+            groupInfoRespondsTo: { _ in false },
+            localAssetDerender: false
+        )
+        XCTAssertEqual(empty, .none)
+        XCTAssertFalse(empty.supportsCreatorMaterialCommits)
+
+        let creatorWriteSelectors: Set<String> = [
+            "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:",
+            "updateParcelAccessListLocalId:isBanList:entries:",
+            "returnParcelObjectsLocalId:returnType:",
+            "estateOwnerId",
+            "isGodlike",
+            "applyEnvironmentToGridParcelLocalId:envLlsdXml:completionHandler:",
+            "uploadSettingsAssetName:description:folderId:data:nextOwnerMask:completionHandler:",
+            "sendObjectImageLocalId:textureEntry:",
+            "commitPbrMaterialBatchObjectId:sides:baseMaterialId:overrideGltfJson:completionHandler:",
+            "requestParcelInfoParcelId:completionHandler:",
+        ]
+        let probed = LinkpointBaseCapabilities.probe(
+            sessionRespondsTo: { creatorWriteSelectors.contains($0) },
+            groupInfoRespondsTo: { $0 == "powers" }
+        )
+        XCTAssertTrue(probed.updateParcelProperties)
+        XCTAssertTrue(probed.updateParcelAccessList)
+        XCTAssertTrue(probed.returnParcelObjects)
+        XCTAssertTrue(probed.groupPowers)
+        XCTAssertTrue(probed.parcelAdminMeta)
+        XCTAssertTrue(probed.eepGridApply)
+        XCTAssertTrue(probed.eepAssetUpload)
+        XCTAssertTrue(probed.objectImageWrite)
+        XCTAssertTrue(probed.modifyMaterialParams)
+        XCTAssertTrue(probed.directoryParcelTeleport)
+        XCTAssertTrue(probed.supportsCreatorMaterialCommits)
+        XCTAssertTrue(probed.supportsSlice2AnyParcelMutation)
+        XCTAssertFalse(probed.deleteObject)
+    }
+
     // MARK: - Live Object Properties Probe, Gateway, Mapping & Batch Prefetch
 
     func testObjectPropertiesCapabilityProbeMatchesLiveAndLegacySelectors() {

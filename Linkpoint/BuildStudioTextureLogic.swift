@@ -383,6 +383,62 @@ enum BuildStudioTextureLogic {
         )
     }
 
+    /// Serializes a `BuildStudioPbrEditorState` with active overrides into a
+    /// compact glTF 2.0 JSON string for `ModifyMaterialParams`. Returns `""`
+    /// (the Second Life clear-overrides form) when `state.hasOverrides` is false.
+    static func buildPbrOverrideGltfJson(from state: BuildStudioPbrEditorState) -> String {
+        guard state.hasOverrides else { return "" }
+        var images: [[String: String]] = []
+        var textures: [[String: Int]] = []
+
+        func registerTexture(_ id: UUID?) -> [String: Int]? {
+            guard let id, id != nilUuid else { return nil }
+            let index = images.count
+            images.append(["uri": id.uuidString.lowercased()])
+            textures.append(["source": index])
+            return ["index": index]
+        }
+
+        var pbr: [String: Any] = [
+            "baseColorFactor": [1.0, 1.0, 1.0, Double(state.alpha)],
+            "metallicFactor": Double(state.metallicFactor),
+            "roughnessFactor": Double(state.roughnessFactor),
+        ]
+        if let baseColorTex = registerTexture(state.baseColorTextureId) {
+            pbr["baseColorTexture"] = baseColorTex
+        }
+        if let mrTex = registerTexture(state.metallicRoughnessTextureId) {
+            pbr["metallicRoughnessTexture"] = mrTex
+        }
+
+        var material: [String: Any] = ["pbrMetallicRoughness": pbr]
+        if let normalTex = registerTexture(state.normalTextureId) {
+            material["normalTexture"] = normalTex
+        }
+        if let emissiveTex = registerTexture(state.emissiveTextureId) {
+            material["emissiveTexture"] = emissiveTex
+            material["emissiveFactor"] = [1.0, 1.0, 1.0]
+        }
+        if state.alpha < 0.999 {
+            material["alphaMode"] = "BLEND"
+        }
+
+        var root: [String: Any] = [
+            "asset": ["version": "2.0"],
+            "materials": [material],
+        ]
+        if !images.isEmpty {
+            root["images"] = images
+            root["textures"] = textures
+        }
+
+        guard let data = try? JSONSerialization.data(withJSONObject: root, options: [.sortedKeys]),
+              let json = String(data: data, encoding: .utf8) else {
+            return ""
+        }
+        return json
+    }
+
     /// Executes a transactional batched multi-face PBR commit:
     /// 1. Validates capability, base material presence, and in-flight status.
     /// 2. Snapshots `currentState` prior to optimistic update.

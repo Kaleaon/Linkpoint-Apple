@@ -427,12 +427,62 @@ struct AvatarPoseState: Equatable {
 /// renderer leg's `.anim` player when it lands.
 final class AvatarPoseCoordinator {
     private var states: [Int64: AvatarPoseState] = [:]
+    private var animeshStates: [Int64: AvatarPoseState] = [:]
+    private var poserOverrides = PoseRiggedUnifyPolicy.SelfPoserOverrides()
+
     /// The max avatar complexity (ARC) the JellyDoll evaluation
     /// enforces — the trunk's `maxAvatarComplexity` (default
     /// `AvatarComplexity.DEFAULT_MAX_COMPLEXITY`, 350,000 in the
     /// Ultra preset). iOS pins the trunk default; the renderer
     /// leg wires it to the stored ARC pref.
     var maxAvatarComplexity: Int = 350_000
+
+    /// Live self-only poser bone rotation overrides (`G-454-2`).
+    /// Assigning a different map dirties every tracked avatar state;
+    /// re-assigning an identical map is a no-op so skeletons stay clean.
+    var selfPoserOverrides: [String: PoserQuat] {
+        get { poserOverrides.map }
+        set {
+            let dirtied = poserOverrides.set(newValue, trackedAvatarIds: Array(states.keys))
+            for avatarId in dirtied {
+                if var existing = states[avatarId] {
+                    existing.overridesDirty = true
+                    states[avatarId] = existing
+                }
+            }
+        }
+    }
+
+    /// Returns the active poser quaternion overrides strictly for the local
+    /// user's own avatar (`isSelf == true`); remote avatars and Animesh always
+    /// receive an empty dictionary (`PoseRiggedUnifyPolicy.SelfPoserOverrides`).
+    func poserOverrides(isSelf: Bool) -> [String: PoserQuat] {
+        poserOverrides.overrides(isSelf: isSelf)
+    }
+
+    /// Tracked avatar local IDs currently managed by the coordinator.
+    var trackedAvatarIds: [Int64] {
+        Array(states.keys)
+    }
+
+    /// Tracks an Animesh object only when `PoseRiggedUnifyPolicy.tracksAnimesh`
+    /// allows it (mesh-sculpt only). Non-mesh objects are pruned if stale.
+    @discardableResult
+    func trackAnimesh(localId: Int64, sculptKind: PoseRiggedUnifyPolicy.SculptKind) -> Bool {
+        guard PoseRiggedUnifyPolicy.tracksAnimesh(sculpt: sculptKind) else {
+            animeshStates.removeValue(forKey: localId)
+            return false
+        }
+        if animeshStates[localId] == nil {
+            animeshStates[localId] = AvatarPoseState(localId: localId)
+        }
+        return true
+    }
+
+    /// Returns tracked Animesh pose state if the object is mesh-sculpt tracked.
+    func animeshState(for localId: Int64) -> AvatarPoseState? {
+        animeshStates[localId]
+    }
 
     /// State for `localId`, creating it on first use (the trunk
     /// creates states lazily the same way).

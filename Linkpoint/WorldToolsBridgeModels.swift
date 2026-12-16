@@ -26,6 +26,12 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     public var muteListSync: Bool
     public var localAssetDerender: Bool
 
+    // Slice 4: Creator Tools (EEP & Materials)
+    public var eepGridApply: Bool
+    public var eepAssetUpload: Bool
+    public var objectImageWrite: Bool
+    public var modifyMaterialParams: Bool
+
     // Directory & Inspector Teleports
     public var directoryParcelTeleport: Bool
 
@@ -45,6 +51,10 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         // only live when the bridge probe explicitly reports it,
         // so `.none` really means no capabilities.
         localAssetDerender: Bool = false,
+        eepGridApply: Bool = false,
+        eepAssetUpload: Bool = false,
+        objectImageWrite: Bool = false,
+        modifyMaterialParams: Bool = false,
         directoryParcelTeleport: Bool = false
     ) {
         self.objectProperties = objectProperties
@@ -59,6 +69,10 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         self.returnParcelObjects = returnParcelObjects
         self.muteListSync = muteListSync
         self.localAssetDerender = localAssetDerender
+        self.eepGridApply = eepGridApply
+        self.eepAssetUpload = eepAssetUpload
+        self.objectImageWrite = objectImageWrite
+        self.modifyMaterialParams = modifyMaterialParams
         self.directoryParcelTeleport = directoryParcelTeleport
     }
 
@@ -77,6 +91,10 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         returnParcelObjects: true,
         muteListSync: true,
         localAssetDerender: true,
+        eepGridApply: true,
+        eepAssetUpload: true,
+        objectImageWrite: true,
+        modifyMaterialParams: true,
         directoryParcelTeleport: true
     )
 
@@ -86,6 +104,85 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
 
     public var supportsSlice2AnyParcelMutation: Bool {
         updateParcelProperties || updateParcelAccessList || returnParcelObjects
+    }
+
+    public var supportsCreatorMaterialCommits: Bool {
+        objectImageWrite || modifyMaterialParams
+    }
+
+    /// Probes runtime selectors against a `ViewerSession` / `GroupInfo` pair.
+    /// Extracted as a pure-Swift helper so both `SessionBridge` and unit tests
+    /// verify the exact same selector table without crashing on older builds.
+    public static func probe(
+        sessionRespondsTo: (String) -> Bool,
+        groupInfoRespondsTo: (String) -> Bool,
+        localAssetDerender: Bool = true
+    ) -> LinkpointBaseCapabilities {
+        func hasAny(_ selectors: [String]) -> Bool {
+            selectors.contains(where: sessionRespondsTo)
+        }
+        return LinkpointBaseCapabilities(
+            objectProperties: LinkpointBaseCapabilityProbe.supportsObjectProperties(sessionRespondsTo),
+            taskInventory: hasAny([
+                "requestTaskInventoryLocalId:",
+                "moveTaskInventoryToFolderLocalId:itemId:folderId:",
+                "taskInventoryForTaskId:",
+                "taskInventories",
+            ]),
+            buyObject: hasAny([
+                "buyObjectAsyncLocalId:saleType:salePrice:categoryId:completionHandler:",
+                "buyObjectLocalId:saleType:salePrice:",
+            ]),
+            deleteObject: hasAny([
+                "deleteObjectLocalId:force:",
+            ]),
+            notecardWrite: hasAny([
+                "createNotecardAsyncFolderId:name:bodyText:description:completionHandler:",
+                "saveNotecardTextItemId:bodyText:completionHandler:",
+            ]),
+            groupPowers: groupInfoRespondsTo("powers") || groupInfoRespondsTo("groupPowers"),
+            parcelAdminMeta: hasAny([
+                "isGodlike",
+                "estateOwnerId",
+            ]),
+            updateParcelProperties: hasAny([
+                "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:",
+                "updateParcelPropertiesParcelId:name:description:musicUrl:mediaUrl:flags:",
+            ]),
+            updateParcelAccessList: hasAny([
+                "updateParcelAccessListLocalId:isBanList:entries:",
+                "updateParcelAccessListParcelId:flags:entries:",
+            ]),
+            returnParcelObjects: hasAny([
+                "returnParcelObjectsLocalId:returnType:",
+                "returnParcelObjectsParcelId:returnType:",
+            ]),
+            muteListSync: hasAny([
+                "requestMuteList",
+                "addMuteEntryId:name:type:",
+                "muteList",
+            ]),
+            localAssetDerender: localAssetDerender,
+            eepGridApply: hasAny([
+                "applyEnvironmentToGridParcelLocalId:envLlsdXml:completionHandler:",
+            ]),
+            eepAssetUpload: hasAny([
+                "uploadSettingsAssetName:description:folderId:data:nextOwnerMask:completionHandler:",
+                "uploadNewFileAgentInventoryName:description:assetType:inventoryType:folderId:data:expectedUploadCost:nextOwnerMask:completionHandler:",
+            ]),
+            objectImageWrite: hasAny([
+                "sendObjectImageLocalId:textureEntry:",
+                "sendObjectImageLocalId:textureEntryBytes:mediaUrl:",
+            ]),
+            modifyMaterialParams: hasAny([
+                "commitPbrMaterialBatchObjectId:sides:baseMaterialId:overrideGltfJson:completionHandler:",
+                "flushMaterialUpdatesWithCompletionHandler:",
+            ]),
+            directoryParcelTeleport: hasAny([
+                "requestParcelInfoParcelId:completionHandler:",
+                "requestEventInfoEventId:completionHandler:",
+            ])
+        )
     }
 }
 

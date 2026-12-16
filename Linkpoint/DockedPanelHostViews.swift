@@ -1391,57 +1391,14 @@ struct DockedAreaSearchPanelHost: View {
 
 // MARK: - Parcel (`parcel`)
 
-/// Docked host for `parcel`: binds live region/voice context and shows
-/// `ParcelAdminGatingPolicy` read-only capability status.
+/// Docked host for `parcel`: embeds `ParcelInfoView` directly so docked and
+/// navigation parcel screens share identical live editing, audio playback,
+/// and `ParcelAdminGatingPolicy` controls.
 struct DockedParcelPanelHost: View {
     let session: ConnectedSession
-    @Environment(TeleportStore.self) private var teleportStore
-    @Environment(VoiceStore.self) private var voiceStore
-    @Environment(SessionLifecycleStore.self) private var lifecycleStore
-    @Environment(\.locale) private var locale
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    LabeledContent(
-                        L10n.Shell.Docked.region.key,
-                        value: teleportStore.minimapSnapshot?.regionName
-                            ?? session.regionName
-                            ?? L10n.Shell.Docked.unknown.localized(in: locale)
-                    )
-                    LabeledContent(
-                        L10n.Shell.Docked.session.key,
-                        value: lifecycleStore.hasLiveSession
-                            ? L10n.Shell.Docked.connected.localized(in: locale)
-                            : L10n.Shell.Docked.disconnected.localized(in: locale)
-                    )
-                    LabeledContent(L10n.Shell.Docked.voiceChannel.key, value: voiceStore.voiceChannelLabel)
-                    LabeledContent(
-                        L10n.Shell.Docked.voiceModerator.key,
-                        value: voiceStore.isVoiceModerator
-                            ? L10n.Shell.Docked.yes.localized(in: locale)
-                            : L10n.Shell.Docked.no.localized(in: locale)
-                    )
-                } header: {
-                    Text(L10n.Shell.Docked.currentParcelContext.key)
-                        .accessibilityAddTraits(.isHeader)
-                }
-
-                Section {
-                    Text(L10n.Shell.Docked.parcelAdminReadOnly.key)
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(.secondary)
-                } header: {
-                    Text(L10n.Shell.Docked.parcelAdministration.key)
-                        .accessibilityAddTraits(.isHeader)
-                }
-            }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(L10n.Shell.Docked.parcelTitle.key)
-            .navigationBarTitleDisplayMode(.inline)
-        }
+        ParcelInfoView()
     }
 }
 
@@ -1476,7 +1433,6 @@ struct DockedPoserPanelHost: View {
                     }
                     .frame(minHeight: minTouchTarget, alignment: .leading)
                     .accessibilityIdentifier("poser_local_preview_badge")
-
                     LabeledContent(
                         L10n.Shell.Docked.skinningDistance.key,
                         value: "\(Int(PoseRiggedUnifyPolicy.avatarSkinDistance)) m"
@@ -1627,20 +1583,14 @@ struct DockedPoserPanelHost: View {
         value: Binding<Float>,
         identifier: String
     ) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(label.key)
-                    .linkpointFont(.subheadline)
-                Spacer()
-                Text("\(Int(value.wrappedValue.rounded()))°")
-                    .linkpointFont(.caption)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-            }
-            Slider(value: value, in: -90 ... 90, step: 1)
-                .frame(minHeight: minTouchTarget)
-                .accessibilityIdentifier(identifier)
-        }
+        AccessibleLabeledSlider(
+            label: label.localized(in: locale),
+            value: value,
+            range: -90 ... 90,
+            unit: .integer,
+            accessibilityIdentifier: identifier,
+            formattedValueOverride: "\(Int(value.wrappedValue.rounded()))°"
+        )
     }
 
     private func pitchBinding(for joint: SelfPoserJoint) -> Binding<Float> {
@@ -1723,8 +1673,8 @@ struct DockedPhotoToolsPanelHost: View {
     @Environment(CameraDirectorStore.self) private var cameraDirectorStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
-    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(TeleportStore.self) private var teleportStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
 
@@ -1756,10 +1706,15 @@ struct DockedPhotoToolsPanelHost: View {
         eepSessionState.regionName = activeRegionName
         eepSessionState.parcelLocalId = parcel?.localId
         eepSessionState.parcelName = parcel?.displayName
-        let hasExtEnvCap = isSessionConnected && ExtEnvironmentLlsdCodec.validatedCapabilityURL(
-            from: lifecycleStore.sessionCapabilities,
-            policy: lifecycleStore.endpointSecurityPolicy
-        ) != nil
+        eepSessionState.rlvaEnabled = commerceInventoryStore.rlvaRestrictions.enabled
+        eepSessionState.rlvaCanSetEnvironment = commerceInventoryStore.rlvaRestrictions.canSetEnvironment()
+        eepSessionState.supportsInventoryAssetUpload = renderingSettingsStore.baseCapabilities.eepAssetUpload
+        let hasExtEnvCap = isSessionConnected && (
+            ExtEnvironmentLlsdCodec.validatedCapabilityURL(
+                from: lifecycleStore.sessionCapabilities,
+                policy: lifecycleStore.endpointSecurityPolicy
+            ) != nil || renderingSettingsStore.baseCapabilities.eepGridApply
+        )
         eepSessionState.updateGridApplySupport(
             hasExtEnvironmentCapability: hasExtEnvCap,
             parcel: parcel?.adminParcel,
@@ -1773,11 +1728,38 @@ struct DockedPhotoToolsPanelHost: View {
 
     private func applyDockedEepToGrid(scope: EepGridApplyScope, draft: EepDraftState) {
         guard !eepSessionState.isWorking else { return }
-        eepSessionState.isWorking = true
-        eepSessionState.errorMessage = nil
-        eepSessionState.statusMessage = nil
+        eepSessionState.beginGridApply(scope)
 
         let parcel = teleportStore.currentParcel
+        let parcelLocalId = eepSessionState.parcelLocalId ?? parcel?.localId
+        let hasDirectExtEnvCap = ExtEnvironmentLlsdCodec.validatedCapabilityURL(
+            from: lifecycleStore.sessionCapabilities,
+            policy: lifecycleStore.endpointSecurityPolicy
+        ) != nil
+        if !hasDirectExtEnvCap && renderingSettingsStore.baseCapabilities.eepGridApply {
+            Task { @MainActor in
+                let result = await renderingSettingsStore.applyEepToGrid(
+                    scope: scope,
+                    parcelLocalId: parcelLocalId,
+                    draft: draft
+                )
+                switch result {
+                case .success(let updated):
+                    renderingSettingsStore.clearEepLocalPreview()
+                    eepSessionState.completeGridApply(
+                        scope: scope,
+                        updatedRegionEnvironment: updated
+                    )
+                case .failure(let error):
+                    eepSessionState.failGridApply(
+                        scope: scope,
+                        message: error.localizedDescription
+                    )
+                }
+            }
+            return
+        }
+
         let authority = ParcelAdminAuthorityContext(
             parcel: parcel?.adminParcel,
             selfId: lifecycleStore.selfId,
@@ -1787,7 +1769,6 @@ struct DockedPhotoToolsPanelHost: View {
         )
         let isEstateManager = teleportStore.isCurrentRegionEstateManager
         let hasSession = isSessionConnected
-        let parcelLocalId = eepSessionState.parcelLocalId ?? parcel?.localId
         let parcelName = eepSessionState.parcelName ?? parcel?.displayName
         let regionName = eepSessionState.regionName ?? activeRegionName
         let gateway = LiveExtEnvironmentGateway(
@@ -1877,28 +1858,12 @@ struct DockedPhotoToolsPanelHost: View {
                         if renderingSettingsStore.viewportPhotoToolsAvailable {
                             dismiss()
                             if !renderingSettingsStore.requestOpenEepEnvironmentStudio() {
-                                let parcel = teleportStore.currentParcel
-                                eepSessionState = EepEditorSessionState(
-                                    environment: EepEnvironmentSnapshot(
-                                        regionName: activeRegionName,
-                                        parcelLocalId: parcel?.localId,
-                                        parcelName: parcel?.displayName
-                                    ),
-                                    isConnected: isSessionConnected
-                                )
+                                eepSessionState = makeEepSessionState()
                                 syncDockedEepSessionState()
                                 showingEepSheet = true
                             }
                         } else {
-                            let parcel = teleportStore.currentParcel
-                            eepSessionState = EepEditorSessionState(
-                                environment: EepEnvironmentSnapshot(
-                                    regionName: activeRegionName,
-                                    parcelLocalId: parcel?.localId,
-                                    parcelName: parcel?.displayName
-                                ),
-                                isConnected: isSessionConnected
-                            )
+                            eepSessionState = makeEepSessionState()
                             syncDockedEepSessionState()
                             showingEepSheet = true
                         }
@@ -2046,6 +2011,26 @@ struct DockedPhotoToolsPanelHost: View {
                         applyDockedEepToGrid(scope: scope, draft: draft)
                     },
                     onSaveAsset: { draftSnapshot in
+                        eepSessionState.isWorking = true
+                        eepSessionState.errorMessage = nil
+                        eepSessionState.statusMessage = nil
+                        Task { @MainActor in
+                            defer { eepSessionState.isWorking = false }
+                            let result = await renderingSettingsStore.saveEepInventoryAsset(
+                                from: draftSnapshot
+                            )
+                            switch result {
+                            case .success:
+                                eepSessionState.errorMessage = nil
+                                eepSessionState.statusMessage =
+                                    "Saved \(draftSnapshot.saveTarget.label) \"\(draftSnapshot.resolvedAssetName)\" to Inventory"
+                            case .failure(let error):
+                                eepSessionState.statusMessage = nil
+                                eepSessionState.errorMessage = error.localizedDescription
+                            }
+                        }
+                    },
+                    onSaveLocalPreset: { draftSnapshot in
                         do {
                             let saved = try renderingSettingsStore.saveEepPreset(from: draftSnapshot)
                             eepSessionState.errorMessage = nil
@@ -2079,6 +2064,9 @@ struct DockedPhotoToolsPanelHost: View {
                         showingEepSheet = false
                     }
                 )
+                .onChange(of: renderingSettingsStore.baseCapabilities) { _, _ in
+                    syncDockedEepSessionState()
+                }
                 .onChange(of: lifecycleStore.sessionCapabilities) { _, _ in
                     syncDockedEepSessionState()
                 }
@@ -2086,6 +2074,9 @@ struct DockedPhotoToolsPanelHost: View {
                     syncDockedEepSessionState()
                 }
                 .onChange(of: socialChatStore.groupMemberships) { _, _ in
+                    syncDockedEepSessionState()
+                }
+                .onChange(of: teleportStore.isCurrentRegionEstateManager) { _, _ in
                     syncDockedEepSessionState()
                 }
             }
@@ -2103,6 +2094,19 @@ struct DockedPhotoToolsPanelHost: View {
             }
             #endif
         }
+    }
+
+    private func makeEepSessionState() -> EepEditorSessionState {
+        let parcel = teleportStore.currentParcel
+        return EepEditorSessionState(
+            environment: EepEnvironmentSnapshot(
+                regionName: activeRegionName,
+                parcelLocalId: parcel?.localId,
+                parcelName: parcel?.displayName
+            ),
+            isConnected: isSessionConnected,
+            supportsInventoryAssetUpload: renderingSettingsStore.baseCapabilities.eepAssetUpload
+        )
     }
 }
 

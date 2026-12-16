@@ -374,6 +374,18 @@ if [ -f "$TELEPORT_REQUEST_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged creator write verbs patch (estateOwnerId, isGodlike,
+# ExtEnvironment write, settings asset upload, and transactional PBR material
+# batch commits) if upstream linkpoint-base has not landed them yet (idempotent).
+CREATOR_WRITE_PATCH="$REPO_ROOT/docs/linkpoint-base-creator-write-verbs.patch"
+if [ -f "$CREATOR_WRITE_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun applyEnvironmentToGrid(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged creator write verbs patch to $BASE"
+    git -C "$BASE" apply --check "$CREATOR_WRITE_PATCH"
+    git -C "$BASE" apply "$CREATOR_WRITE_PATCH"
+  fi
+fi
+
 # Stock Kotlin/Native 2.4.21 does not ship xrosArm64()/xrosSimulatorArm64()
 # Gradle DSL targets (see docs/MIRROR-CYCLE-634.md). Because linkpoint-base's
 # appleMain uses only Foundation/CoreFoundation/CFNetwork/POSIX, we can

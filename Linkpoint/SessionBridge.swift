@@ -1378,6 +1378,97 @@ final class SessionBridge {
                 banned: self.teleportStore.parcelBanList
             )
         }
+        renderingSettingsStore.onApplyEepToGrid = { [weak self] scope, parcelLocalId, draft in
+            guard let self, let session = self.session else {
+                return .failure(EepGridWriteError.notConnected)
+            }
+            let selector = NSSelectorFromString("applyEnvironmentToGridParcelLocalId:envLlsdXml:completionHandler:")
+            guard (session as NSObject).responds(to: selector) else {
+                return .failure(EepGridWriteError.unsupportedOnBuild(scope))
+            }
+            let targetParcelId: Int32 = (scope == .parcel) ? Int32(parcelLocalId ?? -1) : -1
+            if scope == .parcel && targetParcelId < 0 {
+                return .failure(EepGridWriteError.missingParcel)
+            }
+            let xml = draft.toExtEnvironmentLlsdXml(scope: scope)
+            do {
+                let applied = try await session.applyEnvironmentToGrid(
+                    parcelLocalId: targetParcelId,
+                    envLlsdXml: xml
+                )
+                guard applied.boolValue else {
+                    let message = (scope == .parcel)
+                        ? "Parcel EEP update denied by simulator."
+                        : "Region EEP update denied (requires estate manager)."
+                    return .failure(EepGridWriteError.rejected(message))
+                }
+                let updated = EepEnvironmentSnapshot(
+                    sky: draft.clampedSky(),
+                    water: draft.clampedWater(),
+                    dayLengthSeconds: Double(draft.dayLengthHours) * 3600.0,
+                    regionName: self.teleportStore.minimapSnapshot?.regionName
+                        ?? self.lifecycleStore.activeShellSession?.regionName,
+                    parcelLocalId: self.teleportStore.currentParcel?.localId,
+                    parcelName: self.teleportStore.currentParcel?.displayName
+                )
+                return .success(updated)
+            } catch {
+                return .failure(EepGridWriteError.rejected(error.localizedDescription))
+            }
+        }
+        renderingSettingsStore.onSaveEepInventoryAsset = { [weak self] draft in
+            guard let self, let session = self.session else {
+                return .failure(EepGridWriteError.notConnected)
+            }
+            let settingsSelector = NSSelectorFromString("uploadSettingsAssetName:description:folderId:data:nextOwnerMask:completionHandler:")
+            let genericSelector = NSSelectorFromString("uploadNewFileAgentInventoryName:description:assetType:inventoryType:folderId:data:expectedUploadCost:nextOwnerMask:completionHandler:")
+            let sessionObj = session as NSObject
+            let hasSettingsVerb = sessionObj.responds(to: settingsSelector)
+            let hasGenericVerb = sessionObj.responds(to: genericSelector)
+            guard hasSettingsVerb || hasGenericVerb else {
+                return .failure(EepGridWriteError.assetUploadUnavailable)
+            }
+            let snapshot = self.commerceInventoryStore.inventorySnapshot
+            let folderId = BuildStudioAssetPickerPolicy.defaultFolderId(in: snapshot, assetType: 56)
+                ?? snapshot.rootId
+            guard let folderId, let coreFolderId = Uuid.companion.parse(text: folderId.uuidString) else {
+                return .failure(EepGridWriteError.missingInventoryFolder)
+            }
+            let bytes = Array(draft.toExtEnvironmentLlsdXml(scope: .parcel).utf8)
+            let payload = KotlinByteArray(size: Int32(bytes.count))
+            for (index, byte) in bytes.enumerated() {
+                payload.set(index: Int32(index), value: Int8(bitPattern: byte))
+            }
+            do {
+                let createdId: Uuid
+                if hasSettingsVerb {
+                    createdId = try await session.uploadSettingsAsset(
+                        name: draft.resolvedAssetName,
+                        description: "EEP \(draft.saveTarget.label) settings",
+                        folderId: coreFolderId,
+                        data: payload,
+                        nextOwnerMask: Int32(581_632)
+                    )
+                } else {
+                    createdId = try await session.uploadNewFileAgentInventory(
+                        name: draft.resolvedAssetName,
+                        description: "EEP \(draft.saveTarget.label) settings",
+                        assetType: "settings",
+                        inventoryType: "settings",
+                        folderId: coreFolderId,
+                        data: payload,
+                        expectedUploadCost: Int32(0),
+                        nextOwnerMask: Int32(581_632)
+                    )
+                }
+                guard let uuid = UUID(uuidString: createdId.description) else {
+                    return .failure(EepGridWriteError.rejected("Simulator returned an invalid asset UUID."))
+                }
+                return .success(uuid)
+            } catch {
+                return .failure(EepGridWriteError.rejected(error.localizedDescription))
+            }
+        }
         renderingSettingsStore.onVerifiedHeadingYaw = { [weak self] bodyYaw in
             self?.teleportStore.noteVerifiedHeadingYaw(bodyYaw)
         }
@@ -5856,6 +5947,7 @@ final class SessionBridge {
         commerceInventoryStore.applyBaseCapabilities(baseCaps)
         teleportStore.applyParcelCapabilities(baseCaps)
         socialChatStore.applyMuteCapabilities(baseCaps)
+        renderingSettingsStore.applyBaseCapabilities(baseCaps)
 
         // 0a. c648: base recoveryState StateFlow (linkpoint-base
         // PR #33) -> c646 banner. Probed dynamically: the
@@ -7235,58 +7327,10 @@ final class SessionBridge {
 
     private static func probeBaseCapabilities(for session: ViewerSession) -> LinkpointBaseCapabilities {
         let obj = session as NSObject
-        func hasAnySelector(_ selectors: [String]) -> Bool {
-            selectors.contains { obj.responds(to: NSSelectorFromString($0)) }
-        }
-        return LinkpointBaseCapabilities(
-            objectProperties: LinkpointBaseCapabilityProbe.supportsObjectProperties {
-                obj.responds(to: NSSelectorFromString($0))
-            },
-            taskInventory: hasAnySelector([
-                "requestTaskInventoryLocalId:",
-                "moveTaskInventoryToFolderLocalId:itemId:folderId:",
-                "taskInventoryForTaskId:",
-                "taskInventories",
-            ]),
-            buyObject: hasAnySelector([
-                "buyObjectAsyncLocalId:saleType:salePrice:categoryId:completionHandler:",
-                "buyObjectLocalId:saleType:salePrice:",
-            ]),
-            deleteObject: hasAnySelector([
-                "deleteObjectLocalId:force:",
-            ]),
-            notecardWrite: hasAnySelector([
-                "createNotecardAsyncFolderId:name:bodyText:description:completionHandler:",
-                "saveNotecardTextItemId:bodyText:completionHandler:",
-            ]),
-            groupPowers: linkpoint_base.GroupInfo.instancesRespond(to: NSSelectorFromString("powers"))
-                || linkpoint_base.GroupInfo.instancesRespond(to: NSSelectorFromString("groupPowers")),
-            parcelAdminMeta: hasAnySelector([
-                "isGodlike",
-                "estateOwnerId",
-            ]),
-            updateParcelProperties: hasAnySelector([
-                LinkpointBaseParcelAdminGateway.updateParcelPropertiesSelector,
-                "updateParcelPropertiesParcelId:name:description:musicUrl:mediaUrl:flags:",
-            ]),
-            updateParcelAccessList: hasAnySelector([
-                LinkpointBaseParcelAdminGateway.updateParcelAccessListSelector,
-                "updateParcelAccessListParcelId:flags:entries:",
-            ]),
-            returnParcelObjects: hasAnySelector([
-                LinkpointBaseParcelAdminGateway.returnParcelObjectsSelector,
-                "returnParcelObjectsParcelId:returnType:",
-            ]),
-            muteListSync: hasAnySelector([
-                "requestMuteList",
-                "addMuteEntryId:name:type:",
-                "muteList",
-            ]),
-            localAssetDerender: true,
-            directoryParcelTeleport: hasAnySelector([
-                "requestParcelInfoParcelId:completionHandler:",
-                "requestEventInfoEventId:completionHandler:",
-            ])
+        return LinkpointBaseCapabilities.probe(
+            sessionRespondsTo: { obj.responds(to: NSSelectorFromString($0)) },
+            groupInfoRespondsTo: { linkpoint_base.GroupInfo.instancesRespond(to: NSSelectorFromString($0)) },
+            localAssetDerender: true
         )
     }
 

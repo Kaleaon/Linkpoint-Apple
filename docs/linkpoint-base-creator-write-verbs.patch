@@ -1,0 +1,97 @@
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+index 36f0ed3..100b672 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+@@ -6811,6 +6811,92 @@ class ViewerSession(
+     suspend fun uploadScriptAsset(name: String, description: String, folderId: Uuid, data: ByteArray, nextOwnerMask: Int = 581632): Uuid =
+         uploadNewFileAgentInventory(name, description, "lsltext", "script", folderId, data, 0, nextOwnerMask)
+ 
++    suspend fun uploadSettingsAsset(name: String, description: String, folderId: Uuid, data: ByteArray, nextOwnerMask: Int = 581632): Uuid =
++        uploadNewFileAgentInventory(name, description, "settings", "settings", folderId, data, 0, nextOwnerMask)
++
++    // ---- Creator Write Verbs (Estate Meta, EEP ExtEnvironment, Transactional PBR Batch) ----------
++
++    /** Current region estate/sim owner UUID, if known from RegionHandshake. */
++    val estateOwnerId: Uuid? get() = _region.value?.simOwner
++
++    /** Whether the active session holds godlike privileges. */
++    val isGodlike: Boolean get() = moderationContext()?.isGodlike ?: false
++
++    /**
++     * POST an LLSD XML environment payload to the region's `ExtEnvironment` capability.
++     * Pass [parcelLocalId] >= 0 for parcel scope, or < 0 for region scope.
++     */
++    suspend fun applyEnvironmentToGrid(parcelLocalId: Int, envLlsdXml: String): Boolean {
++        requireConnected()
++        val cap = _capabilities.value["ExtEnvironment"]
++            ?: throw IllegalStateException("Region does not offer ExtEnvironment capability")
++        val targetUrl = if (parcelLocalId >= 0) {
++            val sep = if (cap.contains('?')) '&' else '?'
++            "$cap${sep}parcel_id=$parcelLocalId"
++        } else {
++            cap
++        }
++        val resp = http.post(
++            targetUrl,
++            envLlsdXml.encodeToByteArray(),
++            "application/llsd+xml",
++            mapOf("Accept" to "application/llsd+xml"),
++            60_000,
++        )
++        if (!resp.ok) {
++            throw HttpException("ExtEnvironment write failed: HTTP ${resp.status}", resp.status)
++        }
++        val parsed = runCatching { Llsd.parseXml(resp.body).asLlsdMap() }.getOrNull()
++        val success = when (val s = parsed?.get("success")) {
++            is Boolean -> s
++            is Number -> s.toInt() == 1
++            null -> true
++            else -> false
++        }
++        if (success) {
++            RegionEnvironment.fromLlsd(parsed)?.let { _environment.value = it }
++        }
++        return success
++    }
++
++    /**
++     * Transactional all-or-nothing single-POST `ModifyMaterialParams` batch commit.
++     * Validates and queues every valid side before flushing once; if any side fails
++     * to queue, clears the queue without flushing a partial batch.
++     */
++    suspend fun commitPbrMaterialBatch(
++        objectId: Uuid,
++        sides: List<Int>,
++        baseMaterialId: Uuid?,
++        overrideGltfJson: String?,
++    ): Boolean {
++        requireConnected()
++        if (objectId == Llsd.NIL_UUID) return false
++        val validSides = sides.filter { it >= 0 }.distinct()
++        if (validSides.isEmpty()) return false
++        materialWriter.clear()
++        var queued = 0
++        for (side in validSides) {
++            val ok = when {
++                overrideGltfJson != null -> materialWriter.queueModify(objectId, side, overrideGltfJson)
++                baseMaterialId != null -> materialWriter.queueApply(objectId, side, baseMaterialId)
++                else -> materialWriter.queueModify(objectId, side, "")
++            }
++            if (!ok) {
++                materialWriter.clear()
++                publishMaterialPending()
++                return false
++            }
++            queued += 1
++        }
++        if (queued < validSides.size) {
++            materialWriter.clear()
++            publishMaterialPending()
++            return false
++        }
++        return flushMaterialUpdates()
++    }
++
+     // ---- Tier 3: Capability Verbs (B8.17 RecordingConsent, U-68 Motion, U-69 Streaming) ------------
+ 
+     /** Sets the session-scoped recording-consent flag (`lp_set_recording_consent`, B8.17). */

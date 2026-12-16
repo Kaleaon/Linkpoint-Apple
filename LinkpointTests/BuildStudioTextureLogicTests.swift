@@ -450,4 +450,94 @@ final class BuildStudioTextureLogicTests: XCTestCase {
         XCTAssertTrue(WorldToolsMenu(cockpit: cockpit).visibleItems.contains(.buildStudio))
         XCTAssertEqual(WorldToolsMenuItem.buildStudio.testTag, "world_build_studio_chip")
     }
+
+    // MARK: - TextureEntry Binary Encoding & PBR glTF Override JSON
+
+    func testTextureEntryEncodeRoundTripsWithParse() {
+        let defaultTex = UUID()
+        let face2Tex = UUID()
+        let entry = TextureEntry(
+            defaultTexture: TextureEntryFace(
+                textureId: defaultTex,
+                rgba: 0xFF80_4020,
+                repeatU: 2.0,
+                repeatV: 1.5,
+                offsetU: 0.25,
+                offsetV: -0.25,
+                rotation: 0.5,
+                material: 0x05,
+                media: 0x01,
+                glow: 0.2
+            ),
+            faceTextures: [
+                2: TextureEntryFace(
+                    textureId: face2Tex,
+                    rgba: 0xFFFF_FFFF,
+                    repeatU: 3.0,
+                    repeatV: 3.0,
+                    offsetU: 0.0,
+                    offsetV: 0.0,
+                    rotation: 0.0,
+                    material: 0x20,
+                    media: 0x00,
+                    glow: 0.4
+                ),
+            ]
+        )
+
+        let bytes = entry.encode()
+        XCTAssertFalse(bytes.isEmpty)
+
+        let parsed = TextureEntry.parse(bytes)
+        XCTAssertNotNil(parsed)
+        XCTAssertEqual(parsed?.defaultTexture.textureId, defaultTex)
+        XCTAssertEqual(parsed?.defaultTexture.rgba, 0xFF80_4020)
+        XCTAssertEqual(parsed?.defaultTexture.repeatU ?? 0, 2.0, accuracy: 1e-4)
+        XCTAssertEqual(parsed?.defaultTexture.repeatV ?? 0, 1.5, accuracy: 1e-4)
+        XCTAssertEqual(parsed?.defaultTexture.offsetU ?? 0, 0.25, accuracy: 1e-3)
+        XCTAssertEqual(parsed?.defaultTexture.offsetV ?? 0, -0.25, accuracy: 1e-3)
+        XCTAssertEqual(parsed?.defaultTexture.rotation ?? 0, 0.5, accuracy: 1e-2)
+        XCTAssertEqual(parsed?.defaultTexture.glow ?? 0, 0.2, accuracy: 1e-2)
+        XCTAssertEqual(parsed?.faceTextures[2]?.textureId, face2Tex)
+        XCTAssertEqual(parsed?.faceTextures[2]?.repeatU ?? 0, 3.0, accuracy: 1e-4)
+        XCTAssertEqual(parsed?.faceTextures[2]?.material, 0x20)
+        XCTAssertEqual(parsed?.faceTextures[2]?.glow ?? 0, 0.4, accuracy: 1e-2)
+    }
+
+    func testBuildPbrOverrideGltfJsonEmitsValidMaterialJson() throws {
+        let baseMaterialId = UUID()
+        let albedoId = UUID()
+        let normalId = UUID()
+        let state = BuildStudioPbrEditorState(
+            baseMaterialId: baseMaterialId,
+            baseColorTextureId: albedoId,
+            normalTextureId: normalId,
+            baseColorR: 0.8,
+            baseColorG: 0.6,
+            baseColorB: 0.4,
+            alphaFactor: 0.9,
+            metallicFactor: 0.75,
+            roughnessFactor: 0.3,
+            emissiveR: 0.1,
+            emissiveG: 0.2,
+            emissiveB: 0.3,
+            alphaMode: .mask,
+            alphaCutoff: 0.45,
+            doubleSided: true
+        )
+
+        let jsonString = BuildStudioTextureLogic.buildPbrOverrideGltfJson(from: state)
+        let data = try XCTUnwrap(jsonString.data(using: .utf8))
+        let root = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let materials = try XCTUnwrap(root["materials"] as? [[String: Any]])
+        XCTAssertEqual(materials.count, 1)
+        let material = materials[0]
+        XCTAssertEqual(material["alphaMode"] as? String, "MASK")
+        XCTAssertEqual(material["doubleSided"] as? Bool, true)
+
+        let images = try XCTUnwrap(root["images"] as? [[String: Any]])
+        let uris = Set(images.compactMap { $0["uri"] as? String })
+        XCTAssertTrue(uris.contains(albedoId.uuidString.lowercased()))
+        XCTAssertTrue(uris.contains(normalId.uuidString.lowercased()))
+    }
 }
