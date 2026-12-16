@@ -485,6 +485,7 @@
 		C597597597597460 /* PlanetRenderBudgetPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C597597597597461 /* PlanetRenderBudgetPolicy.swift */; };
 		C598598598598460 /* EffectsBudgetPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C598598598598461 /* EffectsBudgetPolicy.swift */; };
 		C674674674674460 /* EditHistoryStack.swift in Sources */ = {isa = PBXBuildFile; fileRef = C674674674674461 /* EditHistoryStack.swift */; };
+		C679679679679460 /* J2kSizValidationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C679679679679461 /* J2kSizValidationPolicy.swift */; };
 		C675675675675460 /* InventoryFindOriginalPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C675675675675461 /* InventoryFindOriginalPolicy.swift */; };
 		C677677677677462 /* InventorySharePickerSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C677677677677463 /* InventorySharePickerSheetView.swift */; };
 		C677677677677460 /* InventorySharePickerPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C677677677677461 /* InventorySharePickerPolicy.swift */; };
@@ -573,6 +574,7 @@
 		C597597597597462 /* PlanetRenderBudgetPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C597597597597463 /* PlanetRenderBudgetPolicyTests.swift */; };
 		C598598598598462 /* EffectsBudgetPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C598598598598463 /* EffectsBudgetPolicyTests.swift */; };
 		C674674674674462 /* EditHistoryStackTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C674674674674463 /* EditHistoryStackTests.swift */; };
+		C679679679679462 /* J2kSizValidationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C679679679679463 /* J2kSizValidationPolicyTests.swift */; };
 		C675675675675462 /* InventoryFindOriginalPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C675675675675463 /* InventoryFindOriginalPolicyTests.swift */; };
 		C677677677677464 /* InventorySharePickerPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C677677677677465 /* InventorySharePickerPolicyTests.swift */; };
 		C599599599599462 /* CanonicalCatalogOrderPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C599599599599463 /* CanonicalCatalogOrderPolicyTests.swift */; };
@@ -1322,6 +1324,7 @@
 		C597597597597461 /* PlanetRenderBudgetPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanetRenderBudgetPolicy.swift; sourceTree = "<group>"; };
 		C598598598598461 /* EffectsBudgetPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EffectsBudgetPolicy.swift; sourceTree = "<group>"; };
 		C674674674674461 /* EditHistoryStack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditHistoryStack.swift; sourceTree = "<group>"; };
+		C679679679679461 /* J2kSizValidationPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = J2kSizValidationPolicy.swift; sourceTree = "<group>"; };
 		C675675675675461 /* InventoryFindOriginalPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryFindOriginalPolicy.swift; sourceTree = "<group>"; };
 		C677677677677463 /* InventorySharePickerSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventorySharePickerSheetView.swift; sourceTree = "<group>"; };
 		C677677677677461 /* InventorySharePickerPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventorySharePickerPolicy.swift; sourceTree = "<group>"; };
@@ -1410,6 +1413,7 @@
 		C597597597597463 /* PlanetRenderBudgetPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanetRenderBudgetPolicyTests.swift; sourceTree = "<group>"; };
 		C598598598598463 /* EffectsBudgetPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EffectsBudgetPolicyTests.swift; sourceTree = "<group>"; };
 		C674674674674463 /* EditHistoryStackTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditHistoryStackTests.swift; sourceTree = "<group>"; };
+		C679679679679463 /* J2kSizValidationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = J2kSizValidationPolicyTests.swift; sourceTree = "<group>"; };
 		C675675675675463 /* InventoryFindOriginalPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryFindOriginalPolicyTests.swift; sourceTree = "<group>"; };
 		C677677677677465 /* InventorySharePickerPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventorySharePickerPolicyTests.swift; sourceTree = "<group>"; };
 		C599599599599463 /* CanonicalCatalogOrderPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanonicalCatalogOrderPolicyTests.swift; sourceTree = "<group>"; };
@@ -1949,6 +1953,7 @@
 				C597597597597461 /* PlanetRenderBudgetPolicy.swift */,
 				C598598598598461 /* EffectsBudgetPolicy.swift */,
 				C674674674674461 /* EditHistoryStack.swift */,
+				C679679679679461 /* J2kSizValidationPolicy.swift */,
 				C675675675675461 /* InventoryFindOriginalPolicy.swift */,
 				C677677677677463 /* InventorySharePickerSheetView.swift */,
 				C677677677677461 /* InventorySharePickerPolicy.swift */,
@@ -2419,6 +2424,7 @@
 				C597597597597463 /* PlanetRenderBudgetPolicyTests.swift */,
 				C598598598598463 /* EffectsBudgetPolicyTests.swift */,
 				C674674674674463 /* EditHistoryStackTests.swift */,
+				C679679679679463 /* J2kSizValidationPolicyTests.swift */,
 				C675675675675463 /* InventoryFindOriginalPolicyTests.swift */,
 				C677677677677465 /* InventorySharePickerPolicyTests.swift */,
 				C599599599599463 /* CanonicalCatalogOrderPolicyTests.swift */,
@@ -2889,6 +2895,7 @@
 				C597597597597460 /* PlanetRenderBudgetPolicy.swift in Sources */,
 				C598598598598460 /* EffectsBudgetPolicy.swift in Sources */,
 				C674674674674460 /* EditHistoryStack.swift in Sources */,
+				C679679679679460 /* J2kSizValidationPolicy.swift in Sources */,
 				C675675675675460 /* InventoryFindOriginalPolicy.swift in Sources */,
 				C677677677677462 /* InventorySharePickerSheetView.swift in Sources */,
 				C677677677677460 /* InventorySharePickerPolicy.swift in Sources */,
@@ -3336,6 +3343,7 @@
 				C597597597597462 /* PlanetRenderBudgetPolicyTests.swift in Sources */,
 				C598598598598462 /* EffectsBudgetPolicyTests.swift in Sources */,
 				C674674674674462 /* EditHistoryStackTests.swift in Sources */,
+				C679679679679462 /* J2kSizValidationPolicyTests.swift in Sources */,
 				C675675675675462 /* InventoryFindOriginalPolicyTests.swift in Sources */,
 				C677677677677464 /* InventorySharePickerPolicyTests.swift in Sources */,
 				C599599599599462 /* CanonicalCatalogOrderPolicyTests.swift in Sources */,
