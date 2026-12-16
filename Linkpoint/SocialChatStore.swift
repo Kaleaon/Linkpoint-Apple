@@ -168,7 +168,8 @@ final class SocialChatStore {
 
     // Protocol-typed resident profile & social actions gateway (wired by SessionBridge)
     @ObservationIgnored var residentProfileGateway: any ResidentProfileGateway = PendingBaseResidentProfileGateway()
-    @ObservationIgnored private var cachedProfileDetails: [UUID: ResidentProfileDetails] = [:]
+    private(set) var cachedProfileDetails: [UUID: ResidentProfileDetails] = [:]
+    private(set) var profileLoadStates: [UUID: ResidentProfileLoadState] = [:]
 
     // Session action callbacks (wired by SessionBridge)
     @ObservationIgnored var onOpenGroupChat: ((UUID) -> Void)?
@@ -235,6 +236,7 @@ final class SocialChatStore {
         displayName: String? = nil
     ) {
         hasActiveSession = true
+        profileLoadStates = [:]
         signedInAgentId = agentId.flatMap { UUID(uuidString: $0) }
         signedInDisplayName = displayName ?? name
         muteStore.bindAccount(gridKey: gridKey, avatarName: name)
@@ -512,6 +514,7 @@ final class SocialChatStore {
         mutedResidentIds = []
         muteListLoaded = false
         cachedProfileDetails = [:]
+        profileLoadStates = [:]
         nearbyAvatarNames = []
         friendNames = []
         typingPeers = []
@@ -1173,16 +1176,37 @@ final class SocialChatStore {
         )
     }
 
+    func resolvedProfileTarget(id: UUID, fallbackName: String) -> ResidentProfileTarget {
+        let cached = cachedProfileDetails[id]
+        let loadState: ResidentProfileLoadState = {
+            if !hasActiveSession {
+                return .unavailable("Not connected to Second Life.")
+            }
+            if let recorded = profileLoadStates[id] {
+                return recorded
+            }
+            return cached != nil ? .loaded : .loading
+        }()
+        return buildProfileTarget(
+            id: id,
+            fallbackName: fallbackName,
+            details: cached,
+            loadState: loadState
+        )
+    }
+
     func refreshProfile(id: UUID, fallbackName: String? = nil) {
         guard id != ResidentProfile.nilUUID else { return }
         let name = fallbackName ?? profileTarget?.displayName ?? "Resident"
         guard hasActiveSession else {
+            let state: ResidentProfileLoadState = .unavailable("Not connected to Second Life.")
+            profileLoadStates[id] = state
             if profileTarget?.id == id {
                 profileTarget = buildProfileTarget(
                     id: id,
                     fallbackName: name,
                     details: cachedProfileDetails[id],
-                    loadState: .unavailable("Not connected to Second Life.")
+                    loadState: state
                 )
             }
             return
@@ -1193,6 +1217,7 @@ final class SocialChatStore {
                 switch outcome {
                 case .live(let details):
                     self.cachedProfileDetails[id] = details
+                    self.profileLoadStates[id] = .loaded
                     if self.profileTarget?.id == id {
                         self.profileTarget = self.buildProfileTarget(
                             id: id,
@@ -1202,10 +1227,11 @@ final class SocialChatStore {
                         )
                     }
                 case .unsupported(let reason):
+                    let state: ResidentProfileLoadState = self.residentProfileGateway.capabilityStatus == .pendingBase
+                        ? .pendingBaseVerb
+                        : .unavailable(reason)
+                    self.profileLoadStates[id] = state
                     if self.profileTarget?.id == id {
-                        let state: ResidentProfileLoadState = self.residentProfileGateway.capabilityStatus == .pendingBase
-                            ? .pendingBaseVerb
-                            : .unavailable(reason)
                         self.profileTarget = self.buildProfileTarget(
                             id: id,
                             fallbackName: self.profileTarget?.displayName ?? name,
@@ -1214,12 +1240,14 @@ final class SocialChatStore {
                         )
                     }
                 case .failed(let reason):
+                    let state: ResidentProfileLoadState = .unavailable(reason)
+                    self.profileLoadStates[id] = state
                     if self.profileTarget?.id == id {
                         self.profileTarget = self.buildProfileTarget(
                             id: id,
                             fallbackName: self.profileTarget?.displayName ?? name,
                             details: self.cachedProfileDetails[id],
-                            loadState: .unavailable(reason)
+                            loadState: state
                         )
                     }
                 }
@@ -1245,6 +1273,7 @@ final class SocialChatStore {
                 if case .live(let refreshed) = outcome {
                     if let refreshed {
                         self.cachedProfileDetails[selfId] = refreshed
+                        self.profileLoadStates[selfId] = .loaded
                         if self.profileTarget?.id == selfId {
                             self.profileTarget = self.buildProfileTarget(
                                 id: selfId,

@@ -45,25 +45,15 @@ struct DockedResidentProfilePanelHost: View {
             return active
         }
         if let selfId = lifecycleStore.selfId {
-            return ResidentProfileTarget(
+            return socialChatStore.resolvedProfileTarget(
                 id: selfId,
-                name: lifecycleStore.signedInDisplayName ?? session.displayName,
-                fetchedGroups: socialChatStore.groupMemberships.map(\.name),
-                isOnlineOverride: true,
-                distanceMeters: 0,
-                isSelf: true,
-                loadState: .loading
+                fallbackName: lifecycleStore.signedInDisplayName ?? session.displayName
             )
         }
         if let parsed = UUID(uuidString: session.agentId) {
-            return ResidentProfileTarget(
+            return socialChatStore.resolvedProfileTarget(
                 id: parsed,
-                name: session.displayName,
-                fetchedGroups: socialChatStore.groupMemberships.map(\.name),
-                isOnlineOverride: true,
-                distanceMeters: 0,
-                isSelf: true,
-                loadState: .loading
+                fallbackName: session.displayName
             )
         }
         return nil
