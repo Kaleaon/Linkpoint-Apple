@@ -52,6 +52,8 @@ struct LocalePackEntry: Equatable {
     let shortCode: String
     /// Autonym, in the language's own script.
     let nativeName: String
+    /// English display name for search and accessibility.
+    let englishName: String
     /// Apple bundle localisation (.lproj/.xcstrings),
     /// which is not always the canonical tag.
     let bundleLocalization: String
@@ -85,48 +87,49 @@ enum LocaleMigrationPlan: Equatable {
 enum LocalePackCatalogPolicy {
     /// Canonical catalog, Android PR #649 order.
     static let all: [LocalePackEntry] = [
-        entry("en", "EN", "English", "en", false,
+        entry("en", "EN", "English", "English", "en", false,
               ["one", "other"], ["English", "en"]),
-        entry("es", "ES", "Español", "es", false,
+        entry("es", "ES", "Español", "Spanish", "es", false,
               ["one", "many", "other"],
               ["Spanish", "Espanol", "Español", "es"]),
-        entry("fr", "FR", "Français", "fr", false,
+        entry("fr", "FR", "Français", "French", "fr", false,
               ["one", "many", "other"],
               ["French", "Francais", "Français", "fr"]),
-        entry("de", "DE", "Deutsch", "de", false,
+        entry("de", "DE", "Deutsch", "German", "de", false,
               ["one", "other"], ["German", "Deutsch", "de"]),
-        entry("it", "IT", "Italiano", "it", false,
+        entry("it", "IT", "Italiano", "Italian", "it", false,
               ["one", "many", "other"],
               ["Italian", "Italiano", "it"]),
-        entry("pt-BR", "PT", "Português", "pt-BR", false,
+        entry("pt-BR", "PT", "Português", "Portuguese", "pt-BR", false,
               ["one", "many", "other"],
               ["Portuguese", "Portugues", "Português",
                "Brazilian Portuguese", "pt", "pt-BR"]),
-        entry("ru", "RU", "Русский", "ru", false,
+        entry("ru", "RU", "Русский", "Russian", "ru", false,
               ["one", "few", "many", "other"],
               ["Russian", "Russkiy", "Русский", "ru"]),
-        entry("ja", "JA", "日本語", "ja", false,
+        entry("ja", "JA", "日本語", "Japanese", "ja", false,
               ["other"], ["Japanese", "Nihongo", "日本語", "ja"]),
-        entry("ko", "KO", "한국어", "ko", false,
+        entry("ko", "KO", "한국어", "Korean", "ko", false,
               ["other"], ["Korean", "Hangul", "한국어", "ko"]),
-        entry("zh-CN", "ZH", "简体中文", "zh-Hans", false,
+        entry("zh-CN", "ZH", "简体中文", "Simplified Chinese", "zh-Hans", false,
               ["other"],
               ["Chinese", "Simplified Chinese", "简体中文",
                "中文", "zh", "zh-Hans", "zh-CN"]),
-        entry("ar", "AR", "العربية", "ar", true,
+        entry("ar", "AR", "العربية", "Arabic", "ar", true,
               ["zero", "one", "two", "few", "many", "other"],
               ["Arabic", "العربية", "ar"]),
     ]
 
     private static func entry(
         _ tag: String, _ code: String, _ name: String,
-        _ bundle: String, _ rtl: Bool,
+        _ englishName: String, _ bundle: String, _ rtl: Bool,
         _ plurals: [String], _ keywords: [String]
     ) -> LocalePackEntry {
         LocalePackEntry(
             tag: tag, shortCode: code, nativeName: name,
-            bundleLocalization: bundle, isRightToLeft: rtl,
-            pluralQuantities: plurals, searchKeywords: keywords
+            englishName: englishName, bundleLocalization: bundle,
+            isRightToLeft: rtl, pluralQuantities: plurals,
+            searchKeywords: keywords
         )
     }
 
@@ -137,9 +140,8 @@ enum LocalePackCatalogPolicy {
         canonicalTags.filter { $0 != "en" }
     }
 
-    /// Localisations actually bundled today (en source,
-    /// fr/ja partial). Everything else is declared-only.
-    static let bundledLocalizations: Set<String> = ["en", "fr", "ja"]
+    /// All 11 Apple bundle localisations shipped in `Localizable.xcstrings`.
+    static let bundledLocalizations: Set<String> = Set(all.map(\.bundleLocalization))
 
     /// Catalog entries currently bundled, in canonical catalog order.
     static var bundledEntries: [LocalePackEntry] {
@@ -164,8 +166,8 @@ enum LocalePackCatalogPolicy {
         all.first { $0.tag == tag }
     }
 
-    static func entry(forBundleLocalization localization: String) -> LocalePackEntry? {
-        all.first { $0.bundleLocalization == localization }
+    static func entry(forBundleLocalization bundleLocalization: String) -> LocalePackEntry? {
+        all.first { $0.bundleLocalization.caseInsensitiveCompare(bundleLocalization) == .orderedSame }
     }
 
     static func bundleLocalization(forCanonicalTag tag: String) -> String {

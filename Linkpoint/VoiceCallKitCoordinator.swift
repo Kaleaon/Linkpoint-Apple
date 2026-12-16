@@ -94,12 +94,12 @@
 
         // MARK: - Notification Category Registration (Fallback Surface)
 
-        /// Registers the `LINKPOINT_VOICE_INCOMING_CALL` category with Accept and
-        /// Reject actions on `UNUserNotificationCenter` and installs this
-        /// coordinator as delegate for incoming call action responses.
-        func registerIncomingCallNotificationCategory() {
-            let center = UNUserNotificationCenter.current()
-            center.delegate = self
+        /// Installs this coordinator as `UNUserNotificationCenter.current().delegate`
+        /// and builds the `LINKPOINT_VOICE_INCOMING_CALL` category without
+        /// performing an asynchronous `setNotificationCategories` write so callers
+        /// can register all app categories in a single atomic batch.
+        func prepareIncomingCallNotificationCategory() -> UNNotificationCategory? {
+            UNUserNotificationCenter.current().delegate = self
 
             let acceptAction = UNNotificationAction(
                 identifier: VoiceCallSurfaceAction482.accept.rawValue,
@@ -111,13 +111,20 @@
                 title: "Reject",
                 options: [.destructive]
             )
-            let category = UNNotificationCategory(
+            return UNNotificationCategory(
                 identifier: Self.incomingCallCategoryIdentifier,
                 actions: [acceptAction, rejectAction],
                 intentIdentifiers: [],
                 options: []
             )
+        }
 
+        /// Registers the `LINKPOINT_VOICE_INCOMING_CALL` category with Accept and
+        /// Reject actions on `UNUserNotificationCenter` and installs this
+        /// coordinator as delegate for incoming call action responses.
+        func registerIncomingCallNotificationCategory() {
+            guard let category = prepareIncomingCallNotificationCategory() else { return }
+            let center = UNUserNotificationCenter.current()
             center.getNotificationCategories { existing in
                 var updated = existing
                 updated.update(with: category)
@@ -735,6 +742,12 @@
             self.lifecycle = IncomingVoiceCallLifecycle482(ringTimeoutSeconds: ringTimeoutSeconds)
             super.init()
         }
+
+        #if canImport(UserNotifications)
+            func prepareIncomingCallNotificationCategory() -> UNNotificationCategory? {
+                nil
+            }
+        #endif
 
         func registerIncomingCallNotificationCategory() {}
 

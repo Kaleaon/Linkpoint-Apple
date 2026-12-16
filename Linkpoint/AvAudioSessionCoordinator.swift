@@ -44,6 +44,8 @@ import Foundation
         private var currentCaptureMode: ActiveVoiceCallPersistencePlan482.CaptureMode = .microphone
         private var interruptionObserver: NSObjectProtocol?
         private var routeChangeObserver: NSObjectProtocol?
+        private var inWorldSoundInterruptionHandler: (@MainActor (Bool, Bool) -> Void)?
+        private var inWorldSoundRouteChangeHandler: (@MainActor () -> Void)?
 
         /// Called on the main actor when an `AVAudioSession` interruption
         /// begins (`true`) or ends (`false`).
@@ -177,6 +179,28 @@ import Foundation
         /// Alias for `requestParcelAudioRecovery()`.
         func requestExplicitAudioFocusRecovery() {
             requestParcelAudioRecovery()
+        }
+
+        /// Registers `InWorldSoundCoordinator` to receive audio interruption
+        /// and route-change notifications alongside WebRTC voice and parcel
+        /// media without altering voice or media focus arbitration.
+        func registerInWorldSoundLifecycle(
+            onInterruption: @escaping @MainActor (Bool, Bool) -> Void,
+            onRouteChange: @escaping @MainActor () -> Void
+        ) {
+            ensureSessionSavedAndObserversInstalled()
+            lock.lock()
+            inWorldSoundInterruptionHandler = onInterruption
+            inWorldSoundRouteChangeHandler = onRouteChange
+            lock.unlock()
+        }
+
+        /// Unregisters `InWorldSoundCoordinator` lifecycle callbacks.
+        func unregisterInWorldSoundLifecycle() {
+            lock.lock()
+            inWorldSoundInterruptionHandler = nil
+            inWorldSoundRouteChangeHandler = nil
+            lock.unlock()
         }
 
         /// Releases both voice and parcel media focus, restoring saved session
@@ -477,8 +501,10 @@ import Foundation
                 }
                 if type == .began {
                     self.focusCore.interruptionBegan()
+                    let soundHandler = self.inWorldSoundInterruptionHandler
                     Task { @MainActor [weak self] in
                         self?.onInterruptionChanged?(true)
+                        soundHandler?(true, false)
                     }
                 } else if type == .ended {
                     let shouldResume: Bool
@@ -489,10 +515,12 @@ import Foundation
                         shouldResume = false
                     }
                     self.focusCore.interruptionEnded(shouldResume: shouldResume)
-                    if shouldResume {
-                        Task { @MainActor [weak self] in
+                    let soundHandler = self.inWorldSoundInterruptionHandler
+                    Task { @MainActor [weak self] in
+                        if shouldResume {
                             self?.onInterruptionChanged?(false)
                         }
+                        soundHandler?(false, shouldResume)
                     }
                 }
             }
@@ -516,8 +544,10 @@ import Foundation
                 default:
                     break
                 }
+                let routeHandler = self.inWorldSoundRouteChangeHandler
                 Task { @MainActor [weak self] in
                     self?.onRouteChanged?(reason)
+                    routeHandler?()
                 }
             }
         }
@@ -549,6 +579,8 @@ import Foundation
         private var isVoiceActive = false
         private var parcelMediaWanted = false
         private var inWorldAudioWanted = false
+        private var inWorldSoundInterruptionHandler: (@MainActor (Bool, Bool) -> Void)?
+        private var inWorldSoundRouteChangeHandler: (@MainActor () -> Void)?
         #if canImport(AVFAudio)
             private var engine: AVAudioEngine?
             private var configChangeObserver: NSObjectProtocol?
@@ -646,6 +678,23 @@ import Foundation
             requestParcelAudioRecovery()
         }
 
+        func registerInWorldSoundLifecycle(
+            onInterruption: @escaping @MainActor (Bool, Bool) -> Void,
+            onRouteChange: @escaping @MainActor () -> Void
+        ) {
+            lock.lock()
+            inWorldSoundInterruptionHandler = onInterruption
+            inWorldSoundRouteChangeHandler = onRouteChange
+            lock.unlock()
+        }
+
+        func unregisterInWorldSoundLifecycle() {
+            lock.lock()
+            inWorldSoundInterruptionHandler = nil
+            inWorldSoundRouteChangeHandler = nil
+            lock.unlock()
+        }
+
         func releaseAllAudioFocus() {
             lock.lock()
             isVoiceActive = false
@@ -709,8 +758,10 @@ import Foundation
                         object: audioEngine,
                         queue: nil
                     ) { [weak self] _ in
+                        let routeHandler = self?.inWorldSoundRouteChangeHandler
                         Task { @MainActor [weak self] in
                             self?.onRouteChanged?(.configurationChange)
+                            routeHandler?()
                         }
                     }
                 }

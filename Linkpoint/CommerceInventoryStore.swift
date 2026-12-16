@@ -7,6 +7,9 @@ import Observation
 #if canImport(FoundationNetworking)
     import FoundationNetworking
 #endif
+#if canImport(UIKit)
+    import UIKit
+#endif
 
 /// Pure-Swift projection of one item inside an in-world object's task inventory.
 struct TaskInventoryEntry: Identifiable, Equatable {
@@ -259,6 +262,10 @@ final class CommerceInventoryStore {
     /// fetches (wired by `SessionBridge` to `!socialChatStore.textModePreferences.noAssetFetch`).
     @ObservationIgnored var isAssetFetchAllowedProvider: (() -> Bool)?
 
+    /// Callback invoked on `@MainActor` when foreground texture/asset transfers
+    /// complete, wired by `SessionBridge` to `networkDataSaverMonitor.recordTraffic(bytes:)`.
+    @ObservationIgnored var onNetworkBytesTransferred: ((Int64) -> Void)?
+
     /// Foreground-only `TextureFetchSource` backed by the reactive
     /// `ViewerAsset` capability and Apple `ImageIO` JPEG 2000 decoding.
     @ObservationIgnored lazy var textureFetchSource: ViewerAssetTextureFetchSource = ViewerAssetTextureFetchSource(
@@ -270,6 +277,11 @@ final class CommerceInventoryStore {
         },
         policyProvider: { [weak self] in
             self?.endpointSecurityPolicy ?? .publicOnly
+        },
+        onBytesTransferred: { [weak self] bytes in
+            Task { @MainActor [weak self] in
+                self?.onNetworkBytesTransferred?(bytes)
+            }
         }
     )
 
@@ -423,13 +435,23 @@ final class CommerceInventoryStore {
         return updateAvatarAppearanceCapUrl != nil
     }
 
+    let outfitLookbookStore = OutfitLookbookStore()
+    var pendingInventoryReveal: InventoryRevealRequest?
+    #if canImport(UIKit)
+        @ObservationIgnored var onCaptureViewportThumbnail: (() async -> UIImage?)?
+    #endif
+
     @ObservationIgnored private var hasActiveSession: Bool = false
     @ObservationIgnored private var inventoryFavouritesAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var objectOwnerIds: [UUID: UUID] = [:]
     @ObservationIgnored private var groupOwnedObjects: [UUID: UUID] = [:]
     @ObservationIgnored private var groupNames: [UUID: String] = [:]
     @ObservationIgnored private var membershipGroupNames: [UUID: String] = [:]
-    @ObservationIgnored private var knownAgentNames: [UUID: String] = [:]
+    @ObservationIgnored private(set) var knownAgentNames: [UUID: String] = [:]
+    @ObservationIgnored private(set) var requestedObjectPropertyIds: Set<UUID> = []
+    @ObservationIgnored private var activeObjectPropertiesPrefetchTask: Task<Void, Never>?
+    @ObservationIgnored var objectPropertiesPrefetchChunkSize: Int = ObjectPropertiesPrefetchPolicy.defaultChunkSize
+    @ObservationIgnored var objectPropertiesPrefetchDelayNanoseconds: UInt64 = ObjectPropertiesPrefetchPolicy.defaultInterChunkDelayNanoseconds
     @ObservationIgnored private var requestedGroupNameIds: Set<UUID> = []
     @ObservationIgnored private var latestTransactionRecords: [PaymentTransactionRecord] = []
     @ObservationIgnored private var nextLocalPaymentNoticeId: Int64 = -1
@@ -495,6 +517,7 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onCommitPbrMaterialBatch: ((UUID?, Int64?, [Int], BuildStudioPbrEditorState) async throws -> Bool)?
     // Slice 1: Objects, Area Search, Task Inventory, Quick Unpacker & Notecard Write callbacks
     @ObservationIgnored var onInspectObjectProperties: ((Int64) async -> WorldObjectMetadata?)?
+    @ObservationIgnored var onRequestObjectPropertiesBatch: (([UUID]) async -> [WorldObjectMetadata])?
     @ObservationIgnored var onRemoveTaskInventoryItem: ((Int64, UUID) async -> Bool)?
     @ObservationIgnored var onBuyObjectByLocalId: ((Int64, Int, Int, UUID?) async -> BuyObjectResult)?
     @ObservationIgnored var onWearFolderOutfitItems: ((UUID) async -> Bool)?
@@ -532,6 +555,8 @@ final class CommerceInventoryStore {
         textureFetchSource.invalidateSession(resettingPolicyTo: endpointSecurityPolicy)
         inventoryFavouritesAccount = (gridKey: gridKey, name: name)
         inventoryFavouriteIds = InventoryFavouritesStore.load(gridKey: gridKey, name: name)
+        outfitLookbookStore.bindAccount(gridKey: gridKey, name: name)
+        pendingInventoryReveal = nil
         rlvaRestrictions.clearAll()
         rlvaOutfitGateBox.update(rlvaRestrictions)
         wearablesController.resetForLogin()
@@ -580,6 +605,41 @@ final class CommerceInventoryStore {
         if !latestTransactionRecords.isEmpty {
             rebuildPaymentNoticesFromLedger()
         }
+        backfillObjectMetadataAgentNames()
+    }
+
+    private func backfillObjectMetadataAgentNames() {
+        guard !objectPropertiesByLocalId.isEmpty, !knownAgentNames.isEmpty else { return }
+        var updated = objectPropertiesByLocalId
+        var didChange = false
+        for (localId, metadata) in objectPropertiesByLocalId {
+            let resolvedCreator = ObjectPropertiesMapper.normalizedText(metadata.creatorName)
+                ?? metadata.creatorId.flatMap { ObjectPropertiesMapper.normalizedText(knownAgentNames[$0]) }
+            let resolvedOwner = ObjectPropertiesMapper.normalizedText(metadata.ownerName)
+                ?? metadata.ownerId.flatMap { ObjectPropertiesMapper.normalizedText(knownAgentNames[$0]) }
+            if resolvedCreator != metadata.creatorName || resolvedOwner != metadata.ownerName {
+                updated[localId] = WorldObjectMetadata(
+                    localId: metadata.localId,
+                    fullId: metadata.fullId,
+                    name: metadata.name,
+                    descriptionText: metadata.descriptionText,
+                    creatorId: metadata.creatorId,
+                    creatorName: resolvedCreator,
+                    ownerId: metadata.ownerId,
+                    ownerName: resolvedOwner,
+                    groupId: metadata.groupId,
+                    saleType: metadata.saleType,
+                    salePrice: metadata.salePrice,
+                    isAvatar: metadata.isAvatar,
+                    isAnimeshRoot: metadata.isAnimeshRoot,
+                    parentId: metadata.parentId
+                )
+                didChange = true
+            }
+        }
+        if didChange {
+            objectPropertiesByLocalId = updated
+        }
     }
 
     func applyGroupMemberships(_ memberships: [GroupMembership]) {
@@ -621,6 +681,45 @@ final class CommerceInventoryStore {
 
     func applyInventorySnapshot(_ snapshot: InventorySnapshot) {
         inventorySnapshot = snapshot
+        if let myOutfitsId = snapshot.myOutfitsFolderId(),
+           snapshot.loaded.contains(myOutfitsId) {
+            let validFolderIds = Set(snapshot.children(of: myOutfitsId).map(\.id))
+            outfitLookbookStore.pruneOrphans(validFolderIds: validFolderIds)
+        }
+    }
+
+    func requestInventoryReveal(_ request: InventoryRevealRequest) {
+        pendingInventoryReveal = request
+    }
+
+    func consumePendingInventoryReveal() -> InventoryRevealRequest? {
+        let current = pendingInventoryReveal
+        pendingInventoryReveal = nil
+        return current
+    }
+
+    @discardableResult
+    func revealOriginal(for item: InventoryItemInfo) -> InventoryFindOriginalResult {
+        let result = InventoryFindOriginalLogic.resolveFindOriginal(
+            item: item,
+            in: inventorySnapshot
+        )
+        if let request = InventoryFindOriginalLogic.makeRevealRequest(from: result) {
+            pendingInventoryReveal = request
+        }
+        return result
+    }
+
+    @discardableResult
+    func revealDirectItem(itemId: UUID) -> InventoryFindOriginalResult {
+        let result = InventoryFindOriginalLogic.resolveDirectItem(
+            itemId: itemId,
+            in: inventorySnapshot
+        )
+        if let request = InventoryFindOriginalLogic.makeRevealRequest(from: result) {
+            pendingInventoryReveal = request
+        }
+        return result
     }
 
     func applyActiveGestureIds(_ ids: Set<UUID>) {
@@ -735,6 +834,34 @@ final class CommerceInventoryStore {
         return items
     }
 
+    private func validateObjectBuyPreconditions(
+        saleType: Int,
+        salePrice: Int
+    ) -> (clampedPrice: Int, denial: BuyObjectResult?) {
+        guard hasActiveSession else {
+            return (0, .disconnected)
+        }
+        guard ObjectBuySheetLogic.isForSale(saleType: saleType) else {
+            return (0, .invalidSale(reason: "This object is not for sale."))
+        }
+        let clampedPrice = ObjectBuySheetLogic.clampedPrice(salePrice)
+        if ObjectBuySheetLogic.isUnaffordable(balance: lindenBalance, price: clampedPrice),
+           let balance = lindenBalance {
+            return (clampedPrice, .insufficientBalance(balance: balance, price: clampedPrice))
+        }
+        if clampedPrice > 0,
+           !LindenTransferGridPolicy.allowsLiveTransfer(
+               gridKey: activeGridKey,
+               maintainerFlagEnabled: maintainerLiveTransfersEnabled
+           ) {
+            return (
+                clampedPrice,
+                .invalidSale(reason: L10n.Shell.Payment.transferDisabled.localized(in: .current))
+            )
+        }
+        return (clampedPrice, nil)
+    }
+
     func buyObject(
         objectId: UUID,
         localId: Int64,
@@ -742,30 +869,24 @@ final class CommerceInventoryStore {
         salePrice: Int,
         objectName: String
     ) async -> BuyObjectResult {
-        guard hasActiveSession else {
-            return .disconnected
+        let (clampedPrice, denial) = validateObjectBuyPreconditions(
+            saleType: saleType,
+            salePrice: salePrice
+        )
+        if let denial {
+            return denial
         }
-        guard ObjectBuySheetLogic.isForSale(saleType: saleType) else {
-            return .invalidSale(reason: "This object is not for sale.")
-        }
-        let clampedPrice = ObjectBuySheetLogic.clampedPrice(salePrice)
-        if ObjectBuySheetLogic.isUnaffordable(balance: lindenBalance, price: clampedPrice),
-           let balance = lindenBalance {
-            return .insufficientBalance(balance: balance, price: clampedPrice)
-        }
-        if clampedPrice > 0,
-           !LindenTransferGridPolicy.allowsLiveTransfer(
-               gridKey: activeGridKey,
-               maintainerFlagEnabled: maintainerLiveTransfersEnabled
-           ) {
-            return .invalidSale(reason: L10n.Shell.Payment.transferDisabled.localized(in: .current))
-        }
-        guard let handler = onBuyObject else {
-            return .invalidSale(
-                reason: "In-world object purchases are not available in this build yet."
+        let result: BuyObjectResult
+        if let handler = onBuyObject {
+            result = await handler(objectId, localId, saleType, clampedPrice, objectName)
+        } else {
+            result = await objectCommerceGateway.buyObject(
+                localId: localId,
+                saleType: saleType,
+                salePrice: clampedPrice,
+                hasSession: hasActiveSession
             )
         }
-        let result = await handler(objectId, localId, saleType, clampedPrice, objectName)
         if case .sent = result {
             refreshLindenBalance()
         }
@@ -1180,6 +1301,68 @@ final class CommerceInventoryStore {
         return objectPropertiesByLocalId[localId]
     }
 
+    /// Cancels any in-flight batch object-properties prefetch task.
+    func cancelObjectPropertiesPrefetch() {
+        activeObjectPropertiesPrefetchTask?.cancel()
+        activeObjectPropertiesPrefetchTask = nil
+    }
+
+    /// Starts a throttled, deduplicated batch prefetch for missing object properties.
+    /// Any previously running prefetch task is cancelled first so concurrent requests stay capped.
+    func startObjectPropertiesPrefetch(for objects: [TextModeObject]) {
+        cancelObjectPropertiesPrefetch()
+        guard hasActiveSession, baseCapabilities.objectProperties, onRequestObjectPropertiesBatch != nil else {
+            return
+        }
+        activeObjectPropertiesPrefetchTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.prefetchObjectProperties(for: objects)
+        }
+    }
+
+    /// Requests missing object properties in bounded, throttled chunks and caches replies
+    /// into `objectPropertiesByLocalId`. Root prims are prioritized ahead of child prims,
+    /// and object UUIDs are deduplicated per region session.
+    func prefetchObjectProperties(for objects: [TextModeObject]) async {
+        guard hasActiveSession, baseCapabilities.objectProperties,
+              let handler = onRequestObjectPropertiesBatch else {
+            return
+        }
+        let candidates = ObjectPropertiesPrefetchPolicy.selectCandidates(
+            from: objects,
+            cachedByLocalId: objectPropertiesByLocalId,
+            alreadyRequestedIds: requestedObjectPropertyIds,
+            maxCount: ObjectPropertiesPrefetchPolicy.defaultMaxObjectsPerPass
+        )
+        guard !candidates.isEmpty else { return }
+
+        let chunks = ObjectPropertiesPrefetchPolicy.chunked(
+            candidates,
+            chunkSize: objectPropertiesPrefetchChunkSize
+        )
+        for (index, chunk) in chunks.enumerated() {
+            if Task.isCancelled || !hasActiveSession { break }
+            let chunkIds = chunk.map(\.fullId)
+            requestedObjectPropertyIds.formUnion(chunkIds)
+            let fetched = await handler(chunkIds)
+            if Task.isCancelled || !hasActiveSession { break }
+            for metadata in fetched {
+                applyObjectProperties(metadata)
+            }
+            if index + 1 < chunks.count && objectPropertiesPrefetchDelayNanoseconds > 0 {
+                try? await Task.sleep(nanoseconds: objectPropertiesPrefetchDelayNanoseconds)
+            }
+        }
+    }
+
+    /// Clears cached object metadata and per-region batch deduplication state
+    /// when changing regions, disconnecting, or logging out.
+    func resetObjectPropertiesForRegionChange() {
+        cancelObjectPropertiesPrefetch()
+        objectPropertiesByLocalId = [:]
+        requestedObjectPropertyIds = []
+    }
+
     /// Requests task inventory for an inspected object when `baseCapabilities.taskInventory` is available.
     func loadTaskInventory(localId: Int64) async -> [ShoppingTaskItem]? {
         guard hasActiveSession, baseCapabilities.taskInventory,
@@ -1273,24 +1456,28 @@ final class CommerceInventoryStore {
         salePrice: Int,
         categoryId: UUID? = nil
     ) async -> BuyObjectResult {
-        guard hasActiveSession else { return .disconnected }
-        let clamped = ObjectBuySheetLogic.clampedPrice(salePrice)
-        if let balance = lindenBalance, clamped > 0, balance < clamped {
-            return .insufficientBalance(balance: balance, price: clamped)
-        }
-        if baseCapabilities.buyObject, let handler = onBuyObjectByLocalId {
-            let result = await handler(localId, saleType, clamped, categoryId)
-            if case .sent = result {
-                refreshLindenBalance()
-            }
-            return result
-        }
-        return await objectCommerceGateway.buyObject(
-            localId: localId,
+        let (clamped, denial) = validateObjectBuyPreconditions(
             saleType: saleType,
-            salePrice: clamped,
-            hasSession: hasActiveSession
+            salePrice: salePrice
         )
+        if let denial {
+            return denial
+        }
+        let result: BuyObjectResult
+        if baseCapabilities.buyObject, let handler = onBuyObjectByLocalId {
+            result = await handler(localId, saleType, clamped, categoryId)
+        } else {
+            result = await objectCommerceGateway.buyObject(
+                localId: localId,
+                saleType: saleType,
+                salePrice: clamped,
+                hasSession: hasActiveSession
+            )
+        }
+        if case .sent = result {
+            refreshLindenBalance()
+        }
+        return result
     }
 
     /// Deletes an in-world object when `baseCapabilities.deleteObject` is available.
@@ -1845,7 +2032,14 @@ final class CommerceInventoryStore {
             completion(InventoryBridgeError.noSession)
             return
         }
-        handler(folderId, completion)
+        handler(folderId) { [weak self] error in
+            if error == nil {
+                Task { @MainActor in
+                    self?.outfitLookbookStore.removeOutfitArtifacts(for: folderId)
+                }
+            }
+            completion(error)
+        }
     }
 
     func removeInventoryItem(itemId: UUID, completion: @escaping (Error?) -> Void) {
@@ -1861,7 +2055,14 @@ final class CommerceInventoryStore {
             completion(InventoryBridgeError.noSession)
             return
         }
-        handler(folderId, completion)
+        handler(folderId) { [weak self] error in
+            if error == nil {
+                Task { @MainActor in
+                    self?.outfitLookbookStore.removeOutfitArtifacts(for: folderId)
+                }
+            }
+            completion(error)
+        }
     }
 
     /// Dispatches an outbound inventory share (folder or item) to `recipientId`
@@ -2966,9 +3167,11 @@ final class CommerceInventoryStore {
         cancelAppearanceSyncForLifecycleBoundary()
         inventoryFavouritesAccount = nil
         inventoryFavouriteIds = []
+        outfitLookbookStore.unbindAccount()
+        pendingInventoryReveal = nil
         unpackProgress = .idle
         baseCapabilities = .none
-        objectPropertiesByLocalId = [:]
+        resetObjectPropertiesForRegionChange()
         taskInventoryByLocalId = [:]
         textureFetchSource.clearAll()
         endpointSecurityPolicy = .publicOnly

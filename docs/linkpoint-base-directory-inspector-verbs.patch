@@ -1,8 +1,8 @@
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
-index 2ca0d30..4943ae8 100644
+index 8e6cfe3..9a3cb40 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
-@@ -327,6 +327,15 @@ class ViewerSession(
+@@ -327,6 +327,21 @@ class ViewerSession(
      /** Events searches in flight, by the query id the grid answers under: (hits, reply status). */
      private val eventsWaits = SynchronizedMap<Uuid, CompletableDeferred<Pair<List<app.linkpoint.core.directory.EventHit>, Int>>>()
  
@@ -15,20 +15,28 @@ index 2ca0d30..4943ae8 100644
 +    /** Directory event info lookups in flight, by event ID. */
 +    private val eventInfoWaits = SynchronizedMap<Long, CompletableDeferred<app.linkpoint.core.directory.DirectoryEventInfo>>()
 +
++    /** Group profile lookups in flight, by group UUID. */
++    private val groupProfileWaits = SynchronizedMap<Uuid, CompletableDeferred<GroupProfile>>()
++
++    /** Group join requests in flight, by group UUID. */
++    private val joinGroupWaits = SynchronizedMap<Uuid, CompletableDeferred<Boolean>>()
++
      /**
       * Per-conversation unread counts and typing state (U-18), keyed by
       * the IM session id the chat entries carry; see
-@@ -830,6 +839,9 @@ class ViewerSession(
+@@ -830,6 +845,11 @@ class ViewerSession(
          _groups.value = emptyList(); groupStore.clear(); muteStore.clear(); nameStore.clear(); directoryStore.clear(); conversationStore.clear(); chatHistoryStore.clear(); chatHistoryRefreshJobs.values.forEach { it.cancel() }; chatHistoryRefreshJobs.clear(); transactionHistory.clear(); profileStore.clear(); propertiesStore.clear(); derenderStore.clear(); _activeConversation.value = null; requestedNames.clear(); requestedProperties.clear(); xfer.clear(); _parcel.value = null; _offers.value = emptyList()
          capsSettled = CompletableDeferred(); offlineMessagesRequested = false; chatHistoryRequested = false; orphanRecoveryDone = false
          objectPayPrices.clear(); payPriceWaits.valuesSnapshot().forEach { it.cancel() }; payPriceWaits.clear()
 +        groupsWaits.valuesSnapshot().forEach { it.cancel() }; groupsWaits.clear()
 +        parcelInfoWaits.valuesSnapshot().forEach { it.cancel() }; parcelInfoWaits.clear()
 +        eventInfoWaits.valuesSnapshot().forEach { it.cancel() }; eventInfoWaits.clear()
++        groupProfileWaits.valuesSnapshot().forEach { it.cancel() }; groupProfileWaits.clear()
++        joinGroupWaits.valuesSnapshot().forEach { it.cancel() }; joinGroupWaits.clear()
          recordingConsentFlag = true; lastMotionTickMs = 0L
          inFlightOnDemandTextures.valuesSnapshot().forEach { it.cancel() }; inFlightOnDemandTextures.clear()
          _taskInventories.value = emptyMap(); _objectProperties.value = emptyMap()
-@@ -1757,6 +1769,15 @@ class ViewerSession(
+@@ -1757,6 +1777,15 @@ class ViewerSession(
              is Incoming.EventsSearchResults -> {
                  eventsWaits.remove(m.queryId)?.complete(m.hits to m.status)
              }
@@ -44,7 +52,34 @@ index 2ca0d30..4943ae8 100644
              is Incoming.ObjectPropertiesFamily -> {
                  // The reply lands in the store whether or not a
                  // request is still outstanding for it — a late answer
-@@ -2481,6 +2502,64 @@ class ViewerSession(
+@@ -1934,15 +1963,21 @@ class ViewerSession(
+                 )
+             }
+             is Incoming.GroupNoticesList -> groupStore.applyNoticesList(m.groupId, m.entries)
+-            is Incoming.GroupProfileReply -> groupStore.applyProfile(m.profile)
++            is Incoming.GroupProfileReply -> {
++                groupStore.applyProfile(m.profile)
++                groupProfileWaits.remove(m.profile.id)?.complete(m.profile)
++            }
+             is Incoming.GroupCreated -> system(
+                 if (m.success) (m.message.ifBlank { "Group created" })
+                 else "Group creation failed: ${m.message.ifBlank { "the grid refused" }}",
+             )
+-            is Incoming.GroupJoined -> if (m.success) {
+-                system("You joined the group")
+-            } else {
+-                system("The group join was refused")
++            is Incoming.GroupJoined -> {
++                joinGroupWaits.remove(m.groupId)?.complete(m.success)
++                if (m.success) {
++                    system("You joined the group")
++                } else {
++                    system("The group join was refused")
++                }
+             }
+             is Incoming.GroupMemberEjected -> system(if (m.success) "Group member ejected" else "The ejection was refused")
+             is Incoming.GroupLeft -> if (m.success) {
+@@ -2481,6 +2516,64 @@ class ViewerSession(
          return page
      }
  
@@ -109,7 +144,56 @@ index 2ca0d30..4943ae8 100644
      // ---- object properties + area search (U-51) -----------------------------------------------------
  
      /**
-@@ -5900,7 +5979,12 @@ class ViewerSession(
+@@ -4828,6 +4921,23 @@ class ViewerSession(
+         circuit!!.send(Messages.groupProfileRequest(agentId, sessionId, groupId))
+     }
+ 
++    /**
++     * Sends GroupProfileRequest (Low 351) and awaits GroupProfileReply (Low 352)
++     * up to [timeoutMs], returning null on timeout.
++     */
++    suspend fun requestGroupProfileAsync(groupId: Uuid, timeoutMs: Long = 8_000L): GroupProfile? {
++        requireConnected()
++        val waiter = CompletableDeferred<GroupProfile>()
++        groupProfileWaits[groupId]?.cancel()
++        groupProfileWaits[groupId] = waiter
++        circuit!!.send(Messages.groupProfileRequest(agentId, sessionId, groupId))
++        return try {
++            withTimeoutOrNull(timeoutMs) { waiter.await() }
++        } finally {
++            if (groupProfileWaits[groupId] === waiter) groupProfileWaits.remove(groupId)
++        }
++    }
++
+     /** Ask for a group's roles; the answer fills `groupStore.roles`. */
+     fun requestGroupRoles(groupId: Uuid) {
+         requireConnected()
+@@ -4880,6 +4990,24 @@ class ViewerSession(
+         circuit!!.send(Messages.joinGroupRequest(agentId, sessionId, groupId))
+     }
+ 
++    /**
++     * Sends JoinGroupRequest (Low 343) and awaits JoinGroupReply (Low 344)
++     * up to [timeoutMs], returning true if confirmed, false if refused, or
++     * null on timeout.
++     */
++    suspend fun joinGroupAsync(groupId: Uuid, timeoutMs: Long = 8_000L): Boolean? {
++        requireConnected()
++        val waiter = CompletableDeferred<Boolean>()
++        joinGroupWaits[groupId]?.cancel()
++        joinGroupWaits[groupId] = waiter
++        circuit!!.send(Messages.joinGroupRequest(agentId, sessionId, groupId))
++        return try {
++            withTimeoutOrNull(timeoutMs) { waiter.await() }
++        } finally {
++            if (joinGroupWaits[groupId] === waiter) joinGroupWaits.remove(groupId)
++        }
++    }
++
+     /** Leave a group. On success the group leaves the local membership list at once. */
+     fun leaveGroup(groupId: Uuid) {
+         requireConnected()
+@@ -5900,7 +6028,12 @@ class ViewerSession(
          val cap = _capabilities.value["AgentProfile"]
          if (cap != null) {
              val fetched = fetchAgentProfile(cap, avatarId)
@@ -123,7 +207,7 @@ index 2ca0d30..4943ae8 100644
          }
          return requestProfileUdp(avatarId)
      }
-@@ -5935,19 +6019,22 @@ class ViewerSession(
+@@ -5935,19 +6068,22 @@ class ViewerSession(
              profileGroupsWaits.putIfAbsent(avatarId, d) ?: d
          }
          circuit!!.send(Messages.avatarPropertiesRequest(agentId, sessionId, avatarId))
@@ -153,13 +237,15 @@ index 2ca0d30..4943ae8 100644
      }
  
      /**
-@@ -6429,6 +6516,9 @@ class ViewerSession(
+@@ -6429,6 +6565,11 @@ class ViewerSession(
          ownAppearance.onDisconnected()
          _wornWearables.value = emptyMap(); wearableSerial = 1L; wearablesSyncedFromServer = false
          objectPayPrices.clear(); payPriceWaits.valuesSnapshot().forEach { it.cancel() }; payPriceWaits.clear()
 +        groupsWaits.valuesSnapshot().forEach { it.cancel() }; groupsWaits.clear()
 +        parcelInfoWaits.valuesSnapshot().forEach { it.cancel() }; parcelInfoWaits.clear()
 +        eventInfoWaits.valuesSnapshot().forEach { it.cancel() }; eventInfoWaits.clear()
++        groupProfileWaits.valuesSnapshot().forEach { it.cancel() }; groupProfileWaits.clear()
++        joinGroupWaits.valuesSnapshot().forEach { it.cancel() }; joinGroupWaits.clear()
          recordingConsentFlag = true; lastMotionTickMs = 0L
          inFlightOnDemandTextures.valuesSnapshot().forEach { it.cancel() }; inFlightOnDemandTextures.clear()
          _ownAvatarSitStatus.value = OwnAvatarSitStatus(); lastSignaledOwnAnimations = emptySet()
@@ -268,7 +354,7 @@ index a9ca361..77bc2ca 100644
  
  /**
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
-index c4a29c2..5166f5a 100644
+index 1c0ba7b..fd2ea3c 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
 @@ -5,7 +5,10 @@ import app.linkpoint.core.model.GroupInfo
@@ -298,7 +384,7 @@ index c4a29c2..5166f5a 100644
      /**
       * One object's extended properties (ObjectPropertiesFamily,
       * Medium 10, zerocoded): the reply to a
-@@ -1074,6 +1086,22 @@ object Messages {
+@@ -1091,6 +1103,22 @@ object Messages {
          true,
      )
  
@@ -321,7 +407,7 @@ index c4a29c2..5166f5a 100644
      fun moneyBalanceRequest(agentId: Uuid, sessionId: Uuid) =
          Outgoing(Msg.MoneyBalanceRequest, agentData(agentId, sessionId).uuid(NULL_UUID).toByteArray(), true)
  
-@@ -1845,6 +1873,87 @@ object Messages {
+@@ -1862,6 +1890,87 @@ object Messages {
                  val status = if (r.remaining >= 1 && r.u8() > 0) r.s32() else 0
                  Incoming.EventsSearchResults(queryId, hits, status)
              }
@@ -410,7 +496,7 @@ index c4a29c2..5166f5a 100644
                  // ObjectData is Single: no count byte. Field order
                  // is the template's — RequestFlags, ObjectID,
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
-index 7c2157a..ffea125 100644
+index 6d3769f..b64906f 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
 @@ -67,6 +67,9 @@ object Msg {
@@ -423,7 +509,7 @@ index 7c2157a..ffea125 100644
      val GroupNoticesListRequest = low(58)
      val GroupNoticesListReply = low(59)
      val GroupNoticeRequest = low(60)
-@@ -120,6 +123,8 @@ object Msg {
+@@ -122,6 +125,8 @@ object Msg {
      val AvatarNotesReply = low(176)
      val AvatarNotesUpdate = low(177)
      val AvatarPicksReply = low(178)
