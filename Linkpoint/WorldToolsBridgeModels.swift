@@ -281,3 +281,197 @@ public enum ParcelReturnKind: String, CaseIterable, Equatable, Sendable {
         }
     }
 }
+
+// MARK: - Object Properties Capability Probe, Mapping & Batch Prefetch Policy
+
+/// Objective-C selectors checked on `linkpoint_base.ViewerSession` when probing
+/// runtime support for live object properties (`requestObjectProperties(ids:requestFlags:)`
+/// and `propertiesStore`), keeping legacy selectors as fallbacks.
+public enum LinkpointBaseCapabilityProbe {
+    public static let objectPropertiesSelectors: [String] = [
+        "requestObjectPropertiesIds:requestFlags:completionHandler:",
+        "propertiesStore",
+        "inspectObjectLocalId:",
+        "requestObjectPropertiesLocalId:",
+        "objectProperties",
+    ]
+
+    public static func supportsObjectProperties(
+        respondsToSelector: (String) -> Bool
+    ) -> Bool {
+        objectPropertiesSelectors.contains(where: respondsToSelector)
+    }
+}
+
+/// Pure-Swift projection of `linkpoint_base.ObjectProperties` fields so
+/// mapping into `WorldObjectMetadata` and `ObjectPropertiesSnapshot` is
+/// deterministic and unit-testable without importing `linkpoint_base`.
+public struct RawObjectProperties: Equatable, Sendable {
+    public let fullId: UUID?
+    public let name: String
+    public let descriptionText: String
+    public let creatorId: UUID?
+    public let ownerId: UUID?
+    public let groupId: UUID?
+    public let saleType: Int
+    public let salePrice: Int
+
+    public init(
+        fullId: UUID? = nil,
+        name: String = "",
+        descriptionText: String = "",
+        creatorId: UUID? = nil,
+        ownerId: UUID? = nil,
+        groupId: UUID? = nil,
+        saleType: Int = 0,
+        salePrice: Int = 0
+    ) {
+        self.fullId = fullId
+        self.name = name
+        self.descriptionText = descriptionText
+        self.creatorId = creatorId
+        self.ownerId = ownerId
+        self.groupId = groupId
+        self.saleType = saleType
+        self.salePrice = max(0, salePrice)
+    }
+}
+
+/// Maps `RawObjectProperties` (from `ViewerSession.propertiesStore` or
+/// `requestObjectProperties(ids:requestFlags:)`) into `WorldObjectMetadata`
+/// and `ObjectPropertiesSnapshot`, never fabricating missing names or prices.
+enum ObjectPropertiesMapper {
+    static let nilUUID = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
+
+    static func normalizedUUID(_ uuid: UUID?) -> UUID? {
+        guard let uuid, uuid != nilUUID else { return nil }
+        return uuid
+    }
+
+    static func normalizedText(_ text: String?) -> String? {
+        guard let text else { return nil }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    static func worldMetadata(
+        localId: Int64,
+        raw: RawObjectProperties,
+        isAvatar: Bool = false,
+        isAnimeshRoot: Bool = false,
+        parentId: Int64 = 0,
+        knownAgentNames: [UUID: String] = [:]
+    ) -> WorldObjectMetadata {
+        let creatorId = normalizedUUID(raw.creatorId)
+        let ownerId = normalizedUUID(raw.ownerId)
+        let groupId = normalizedUUID(raw.groupId)
+        let creatorName = creatorId.flatMap { normalizedText(knownAgentNames[$0]) }
+        let ownerName = ownerId.flatMap { normalizedText(knownAgentNames[$0]) }
+        return WorldObjectMetadata(
+            localId: localId,
+            fullId: normalizedUUID(raw.fullId),
+            name: raw.name.trimmingCharacters(in: .whitespacesAndNewlines),
+            descriptionText: raw.descriptionText.trimmingCharacters(in: .whitespacesAndNewlines),
+            creatorId: creatorId,
+            creatorName: creatorName,
+            ownerId: ownerId,
+            ownerName: ownerName,
+            groupId: groupId,
+            saleType: raw.saleType,
+            salePrice: max(0, raw.salePrice),
+            isAvatar: isAvatar,
+            isAnimeshRoot: isAnimeshRoot,
+            parentId: parentId
+        )
+    }
+
+    static func snapshot(
+        from metadata: WorldObjectMetadata
+    ) -> ObjectPropertiesSnapshot {
+        ObjectPropertiesSnapshot(
+            localId: metadata.localId,
+            objectId: metadata.fullId,
+            name: metadata.name,
+            description: metadata.descriptionText,
+            creatorId: metadata.creatorId,
+            ownerId: metadata.ownerId,
+            saleType: metadata.saleType,
+            saleTypeLabel: metadata.saleTypeLabel,
+            salePrice: metadata.salePrice
+        )
+    }
+}
+
+/// One candidate object queued for batched `requestObjectProperties(ids:requestFlags:)`.
+struct ObjectPropertiesPrefetchCandidate: Equatable, Sendable {
+    let localId: Int64
+    let fullId: UUID
+    let parentId: Int64
+
+    var isRoot: Bool { parentId == 0 }
+}
+
+/// Pure-Swift batch selection, root-prim prioritization, deduplication, and
+/// bounded chunking policy for `requestObjectProperties(ids:requestFlags:)`.
+enum ObjectPropertiesPrefetchPolicy {
+    static let defaultChunkSize = 20
+    static let defaultMaxObjectsPerPass = 200
+    static let defaultInterChunkDelayNanoseconds: UInt64 = 120_000_000
+
+    static func selectCandidates(
+        from objects: [TextModeObject],
+        cachedByLocalId: [Int64: WorldObjectMetadata],
+        alreadyRequestedIds: Set<UUID>,
+        maxCount: Int = defaultMaxObjectsPerPass
+    ) -> [ObjectPropertiesPrefetchCandidate] {
+        guard maxCount > 0 else { return [] }
+        var seen = alreadyRequestedIds
+        var roots: [ObjectPropertiesPrefetchCandidate] = []
+        var children: [ObjectPropertiesPrefetchCandidate] = []
+
+        for obj in objects {
+            guard !obj.isAvatar else { continue }
+            guard let fullIdString = obj.fullId,
+                  let uuid = ObjectPropertiesMapper.normalizedUUID(UUID(uuidString: fullIdString)) else {
+                continue
+            }
+            if let cached = cachedByLocalId[obj.localId],
+               ObjectPropertiesMapper.normalizedText(cached.name) != nil {
+                continue
+            }
+            if ObjectPropertiesMapper.normalizedText(obj.name) != nil {
+                continue
+            }
+            guard seen.insert(uuid).inserted else { continue }
+            let candidate = ObjectPropertiesPrefetchCandidate(
+                localId: obj.localId,
+                fullId: uuid,
+                parentId: obj.parentId
+            )
+            if candidate.isRoot {
+                roots.append(candidate)
+            } else {
+                children.append(candidate)
+            }
+        }
+
+        return Array((roots + children).prefix(maxCount))
+    }
+
+    static func chunked<T>(
+        _ items: [T],
+        chunkSize: Int = defaultChunkSize
+    ) -> [[T]] {
+        guard !items.isEmpty else { return [] }
+        let boundedSize = max(1, chunkSize)
+        var chunks: [[T]] = []
+        chunks.reserveCapacity((items.count + boundedSize - 1) / boundedSize)
+        var index = 0
+        while index < items.count {
+            let end = min(index + boundedSize, items.count)
+            chunks.append(Array(items[index ..< end]))
+            index = end
+        }
+        return chunks
+    }
+}

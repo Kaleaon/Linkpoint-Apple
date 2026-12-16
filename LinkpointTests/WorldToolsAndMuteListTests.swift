@@ -579,4 +579,258 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         XCTAssertEqual(store.assetBlacklistSnapshot.permanentEntries.count, 1)
         XCTAssertTrue(store.assetBlacklistSnapshot.isPermanent(permId))
     }
+
+    // MARK: - Live Object Properties Probe, Gateway, Mapping & Batch Prefetch
+
+    func testObjectPropertiesCapabilityProbeMatchesLiveAndLegacySelectors() {
+        XCTAssertTrue(
+            LinkpointBaseCapabilityProbe.supportsObjectProperties {
+                $0 == "requestObjectPropertiesIds:requestFlags:completionHandler:"
+            }
+        )
+        XCTAssertTrue(
+            LinkpointBaseCapabilityProbe.supportsObjectProperties {
+                $0 == "propertiesStore"
+            }
+        )
+        XCTAssertTrue(
+            LinkpointBaseCapabilityProbe.supportsObjectProperties {
+                $0 == "requestObjectPropertiesLocalId:"
+            }
+        )
+        XCTAssertFalse(
+            LinkpointBaseCapabilityProbe.supportsObjectProperties { _ in false }
+        )
+    }
+
+    func testLiveObjectPropertiesGatewayCapabilityAndNoFabrication() {
+        var connected = false
+        var supported = false
+        var cachedByLocalId: [Int64: ObjectPropertiesSnapshot] = [:]
+        var requestedLocalIds: [Int64] = []
+
+        let gateway = LiveObjectPropertiesGateway(
+            hasSessionProvider: { connected },
+            supportsObjectPropertiesProvider: { supported },
+            cachedPropertiesProvider: { cachedByLocalId[$0] },
+            requestPropertiesHandler: { localId in
+                requestedLocalIds.append(localId)
+                return true
+            }
+        )
+
+        // Disconnected: unavailable and never fabricates metadata.
+        XCTAssertEqual(gateway.capabilityStatus, .unavailable)
+        XCTAssertNil(gateway.cachedProperties(localId: 101, hasSession: false))
+        XCTAssertEqual(gateway.requestProperties(localId: 101, hasSession: false), .unavailable)
+        XCTAssertTrue(requestedLocalIds.isEmpty)
+
+        // Connected without live selector support: pendingBase.
+        connected = true
+        supported = false
+        XCTAssertEqual(gateway.capabilityStatus, .pendingBase)
+        XCTAssertNil(gateway.cachedProperties(localId: 101, hasSession: true))
+        XCTAssertEqual(gateway.requestProperties(localId: 101, hasSession: true), .pendingBase)
+        XCTAssertTrue(requestedLocalIds.isEmpty)
+
+        // Connected with live selector support: available, returns cached or nil (no fabrication).
+        supported = true
+        XCTAssertEqual(gateway.capabilityStatus, .available)
+        XCTAssertNil(gateway.cachedProperties(localId: 101, hasSession: true))
+        XCTAssertEqual(gateway.requestProperties(localId: 101, hasSession: true), .available)
+        XCTAssertEqual(requestedLocalIds, [101])
+
+        let snapshot = ObjectPropertiesSnapshot(
+            localId: 101,
+            objectId: UUID(),
+            name: "Coffee Vendor",
+            description: "Fresh espresso",
+            creatorId: UUID(),
+            ownerId: UUID(),
+            saleType: 2,
+            saleTypeLabel: "Copy",
+            salePrice: 50
+        )
+        cachedByLocalId[101] = snapshot
+        XCTAssertEqual(gateway.cachedProperties(localId: 101, hasSession: true), snapshot)
+    }
+
+    func testObjectPropertiesMapperMapsRawPropertiesAndResolvesAgentNames() {
+        let fullId = UUID()
+        let creatorId = UUID()
+        let ownerId = UUID()
+        let raw = RawObjectProperties(
+            fullId: fullId,
+            name: "  Artisan Bench  ",
+            descriptionText: "  Sit to relax  ",
+            creatorId: creatorId,
+            ownerId: ownerId,
+            groupId: ObjectPropertiesMapper.nilUUID,
+            saleType: 2,
+            salePrice: 125
+        )
+        let metadata = ObjectPropertiesMapper.worldMetadata(
+            localId: 500,
+            raw: raw,
+            isAvatar: false,
+            isAnimeshRoot: false,
+            parentId: 0,
+            knownAgentNames: [
+                creatorId: "Maya Builder",
+                ownerId: "Liam Merchant",
+            ]
+        )
+
+        XCTAssertEqual(metadata.localId, 500)
+        XCTAssertEqual(metadata.fullId, fullId)
+        XCTAssertEqual(metadata.name, "Artisan Bench")
+        XCTAssertEqual(metadata.descriptionText, "Sit to relax")
+        XCTAssertEqual(metadata.creatorId, creatorId)
+        XCTAssertEqual(metadata.creatorName, "Maya Builder")
+        XCTAssertEqual(metadata.ownerId, ownerId)
+        XCTAssertEqual(metadata.ownerName, "Liam Merchant")
+        XCTAssertNil(metadata.groupId)
+        XCTAssertTrue(metadata.isForSale)
+        XCTAssertEqual(metadata.salePrice, 125)
+
+        let snapshot = ObjectPropertiesMapper.snapshot(from: metadata)
+        XCTAssertEqual(snapshot.localId, 500)
+        XCTAssertEqual(snapshot.objectId, fullId)
+        XCTAssertEqual(snapshot.name, "Artisan Bench")
+        XCTAssertEqual(snapshot.description, "Sit to relax")
+        XCTAssertEqual(snapshot.saleTypeLabel, "Copy")
+        XCTAssertEqual(snapshot.salePrice, 125)
+
+        // Blank raw properties never fabricate names or sale prices.
+        let emptyRaw = RawObjectProperties(
+            fullId: ObjectPropertiesMapper.nilUUID,
+            name: "   ",
+            descriptionText: "",
+            creatorId: ObjectPropertiesMapper.nilUUID,
+            ownerId: ObjectPropertiesMapper.nilUUID,
+            saleType: 0,
+            salePrice: -10
+        )
+        let emptyMeta = ObjectPropertiesMapper.worldMetadata(localId: 501, raw: emptyRaw)
+        XCTAssertNil(emptyMeta.fullId)
+        XCTAssertEqual(emptyMeta.name, "")
+        XCTAssertEqual(emptyMeta.displayName, "Object 501")
+        XCTAssertNil(emptyMeta.creatorName)
+        XCTAssertNil(emptyMeta.ownerName)
+        XCTAssertEqual(emptyMeta.salePrice, 0)
+        XCTAssertFalse(emptyMeta.isForSale)
+    }
+
+    func testObjectPropertiesPrefetchPolicyPrioritizesRootsDeduplicatesAndChunks() {
+        let rootA = UUID()
+        let rootB = UUID()
+        let childA = UUID()
+        let alreadyNamedId = UUID()
+        let alreadyRequestedId = UUID()
+        let avatarId = UUID()
+
+        let objects: [TextModeObject] = [
+            TextModeObject(localId: 1, fullId: childA.uuidString, isAvatar: false, isAnimeshRoot: false, parentId: 10),
+            TextModeObject(localId: 2, fullId: avatarId.uuidString, isAvatar: true, isAnimeshRoot: false, parentId: 0),
+            TextModeObject(localId: 3, fullId: rootA.uuidString, isAvatar: false, isAnimeshRoot: false, parentId: 0),
+            TextModeObject(localId: 4, fullId: rootA.uuidString, isAvatar: false, isAnimeshRoot: false, parentId: 0),
+            TextModeObject(
+                localId: 5,
+                fullId: alreadyNamedId.uuidString,
+                isAvatar: false,
+                isAnimeshRoot: false,
+                name: "Cached Chair",
+                parentId: 0
+            ),
+            TextModeObject(localId: 6, fullId: alreadyRequestedId.uuidString, isAvatar: false, isAnimeshRoot: false, parentId: 0),
+            TextModeObject(localId: 7, fullId: rootB.uuidString, isAvatar: false, isAnimeshRoot: false, parentId: 0),
+            TextModeObject(localId: 8, fullId: ObjectPropertiesMapper.nilUUID.uuidString, isAvatar: false, isAnimeshRoot: false, parentId: 0),
+        ]
+
+        let candidates = ObjectPropertiesPrefetchPolicy.selectCandidates(
+            from: objects,
+            cachedByLocalId: [:],
+            alreadyRequestedIds: [alreadyRequestedId],
+            maxCount: 10
+        )
+
+        XCTAssertEqual(candidates.map(\.fullId), [rootA, rootB, childA])
+        let chunks = ObjectPropertiesPrefetchPolicy.chunked(candidates, chunkSize: 2)
+        XCTAssertEqual(chunks.count, 2)
+        XCTAssertEqual(chunks[0].map(\.fullId), [rootA, rootB])
+        XCTAssertEqual(chunks[1].map(\.fullId), [childA])
+    }
+
+    @MainActor
+    func testCommerceStoreBatchPrefetchChunkingDeduplicationNameBackfillAndReset() async {
+        let store = CommerceInventoryStore()
+        store.bindSession(gridKey: "sl", name: "Test Resident", agentId: UUID())
+        store.applyBaseCapabilities(.allLive)
+        store.objectPropertiesPrefetchChunkSize = 2
+        store.objectPropertiesPrefetchDelayNanoseconds = 0
+
+        let ownerId = UUID()
+        let creatorId = UUID()
+        let id1 = UUID()
+        let id2 = UUID()
+        let id3 = UUID()
+        let objects: [TextModeObject] = [
+            TextModeObject(localId: 11, fullId: id1.uuidString, isAvatar: false, isAnimeshRoot: false, parentId: 0),
+            TextModeObject(localId: 12, fullId: id2.uuidString, isAvatar: false, isAnimeshRoot: false, parentId: 0),
+            TextModeObject(localId: 13, fullId: id3.uuidString, isAvatar: false, isAnimeshRoot: false, parentId: 0),
+        ]
+        let localIdByUuid: [UUID: Int64] = [id1: 11, id2: 12, id3: 13]
+        var requestedBatches: [[UUID]] = []
+
+        store.onRequestObjectPropertiesBatch = { ids in
+            requestedBatches.append(ids)
+            return ids.compactMap { uuid in
+                guard let localId = localIdByUuid[uuid] else { return nil }
+                return WorldObjectMetadata(
+                    localId: localId,
+                    fullId: uuid,
+                    name: "Prim \(localId)",
+                    descriptionText: "Live description",
+                    creatorId: creatorId,
+                    ownerId: ownerId,
+                    saleType: localId == 12 ? 2 : 0,
+                    salePrice: localId == 12 ? 40 : 0
+                )
+            }
+        }
+
+        await store.prefetchObjectProperties(for: objects)
+        XCTAssertEqual(requestedBatches, [[id1, id2], [id3]])
+        XCTAssertEqual(store.objectPropertiesByLocalId[11]?.name, "Prim 11")
+        XCTAssertEqual(store.objectPropertiesByLocalId[12]?.salePrice, 40)
+        XCTAssertEqual(store.objectPropertiesByLocalId[13]?.name, "Prim 13")
+        XCTAssertEqual(store.requestedObjectPropertyIds, [id1, id2, id3])
+
+        // Re-running prefetch in the same region deduplicates already-requested UUIDs.
+        await store.prefetchObjectProperties(for: objects)
+        XCTAssertEqual(requestedBatches.count, 2)
+
+        // Late agent name arrival backfills cached WorldObjectMetadata entries.
+        store.applyKnownAgentNames([
+            creatorId: "Creator Alpha",
+            ownerId: "Owner Beta",
+        ])
+        XCTAssertEqual(store.objectPropertiesByLocalId[11]?.creatorName, "Creator Alpha")
+        XCTAssertEqual(store.objectPropertiesByLocalId[11]?.ownerName, "Owner Beta")
+
+        // Region change resets both metadata cache and pending deduplication set.
+        store.resetObjectPropertiesForRegionChange()
+        XCTAssertTrue(store.objectPropertiesByLocalId.isEmpty)
+        XCTAssertTrue(store.requestedObjectPropertyIds.isEmpty)
+
+        // After region reset, prefetch can fetch again cleanly.
+        await store.prefetchObjectProperties(for: [objects[0]])
+        XCTAssertEqual(requestedBatches.count, 3)
+        XCTAssertEqual(requestedBatches[2], [id1])
+
+        // Logout clears cache and deduplication set.
+        store.resetForLogout()
+        XCTAssertTrue(store.objectPropertiesByLocalId.isEmpty)
+        XCTAssertTrue(store.requestedObjectPropertyIds.isEmpty)
+    }
 }
