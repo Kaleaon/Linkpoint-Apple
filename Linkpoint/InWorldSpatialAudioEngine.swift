@@ -79,7 +79,7 @@ struct DefaultInWorldAudioDecoder: InWorldAudioDecoder {
                 }
                 var supplied = false
                 var convertError: NSError?
-                converter.convert(to: outBuffer, error: &convertError) { _, outStatus in
+                _ = converter.convert(to: outBuffer, error: &convertError) { _, outStatus in
                     if supplied {
                         outStatus.pointee = .endOfStream
                         return nil
