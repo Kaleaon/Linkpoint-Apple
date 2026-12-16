@@ -32,7 +32,7 @@ final class VoiceStore {
     private(set) var voiceStatusMessage: String?
     private(set) var voicePeerGains: [String: Float] = [:]
     private(set) var soundAudioSettings: SoundAudioSettings = SoundAudioSettingsStore.load()
-    private(set) var spatialAudioStatus: HeadTrackedSpatialAudioPolicy.Status = HeadTrackedSpatialAudioPolicy.Status()
+    private(set) var spatialAudioStatus = HeadTrackedSpatialAudioPolicy.Status()
     private(set) var parcelAudioEnabled: Bool = false
     private(set) var parcelAudioStreamState: ParcelAudioStreamPlaybackState = .stopped
     private(set) var parcelAudioState: ParcelAudioState = .idle

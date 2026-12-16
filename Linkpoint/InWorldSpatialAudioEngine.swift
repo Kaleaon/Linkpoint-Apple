@@ -152,7 +152,7 @@ final class InWorldPcmCache {
             }
         }
 
-        while (entries.count >= maxEntries || totalBytes + byteSize > maxBytes), !lruOrder.isEmpty {
+        while entries.count >= maxEntries || totalBytes + byteSize > maxBytes, !lruOrder.isEmpty {
             let evictedKey = lruOrder.removeFirst()
             if let removed = entries.removeValue(forKey: evictedKey) {
                 totalBytes -= removed.byteSize
@@ -695,7 +695,7 @@ final class InWorldSpatialAudioEngine {
         let durationMs = max(1, transition.crossfadeMilliseconds)
         let steps = 10
         let intervalMs = max(10, durationMs / steps)
-        let targetIsSpatial = (transition.to == .headTrackedHRTF)
+        let targetIsSpatial = transition.to == .headTrackedHRTF
         var currentStep = 0
 
         let timer = DispatchSource.makeTimerSource(queue: .global(qos: .userInteractive))
@@ -771,7 +771,7 @@ final class InWorldSpatialAudioEngine {
             #if canImport(CoreMotion)
                 let headTrackerAvailable = motionManager.isDeviceMotionAvailable
                 let authStatus = CMHeadphoneMotionManager.authorizationStatus()
-                let motionAuthorized = (authStatus == .authorized)
+                let motionAuthorized = authStatus == .authorized
             #else
                 let headTrackerAvailable = false
                 let motionAuthorized = false
@@ -802,7 +802,7 @@ final class InWorldSpatialAudioEngine {
             #if canImport(CoreMotion)
                 let headTrackerAvailable = motionManager.isDeviceMotionAvailable
                 let authStatus = CMHeadphoneMotionManager.authorizationStatus()
-                let motionAuthorized = (authStatus == .authorized)
+                let motionAuthorized = authStatus == .authorized
             #else
                 let headTrackerAvailable = false
                 let motionAuthorized = false
