@@ -324,6 +324,19 @@ if [ -f "$DIRECTORY_INSPECTOR_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged directory discovery & inspector hydration patch
+# (searchGroups, requestParcelInfo, requestEventInfo, requestGroupProfile)
+# if neither upstream linkpoint-base nor the directory-inspector patch has
+# already provided searchGroups (idempotent).
+DIRECTORY_DISCOVERY_PATCH="$REPO_ROOT/docs/linkpoint-base-directory-discovery.patch"
+if [ -f "$DIRECTORY_DISCOVERY_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "suspend fun searchGroups(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged directory discovery patch to $BASE"
+    git -C "$BASE" apply --check "$DIRECTORY_DISCOVERY_PATCH"
+    git -C "$BASE" apply "$DIRECTORY_DISCOVERY_PATCH"
+  fi
+fi
+
 # Apply staged parcel administration patch (updateParcelProperties,
 # updateParcelAccessList, requestParcelAccessList, returnParcelObjects)
 # if upstream linkpoint-base has not landed it yet (idempotent).
@@ -333,6 +346,18 @@ if [ -f "$PARCEL_ADMIN_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
     echo "Applying staged parcel admin patch to $BASE"
     git -C "$BASE" apply --check "$PARCEL_ADMIN_PATCH"
     git -C "$BASE" apply "$PARCEL_ADMIN_PATCH"
+  fi
+fi
+
+# Apply staged IM dialog-26 teleport request patch (requestTeleport +
+# PendingOffer.TeleportRequest) if upstream linkpoint-base has not
+# landed it yet (idempotent).
+TELEPORT_REQUEST_PATCH="$REPO_ROOT/docs/linkpoint-base-teleport-request.patch"
+if [ -f "$TELEPORT_REQUEST_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun requestTeleport(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged teleport-request patch to $BASE"
+    git -C "$BASE" apply --check "$TELEPORT_REQUEST_PATCH"
+    git -C "$BASE" apply "$TELEPORT_REQUEST_PATCH"
   fi
 fi
 
@@ -442,7 +467,6 @@ if [ -n "${LINKPOINT_BASE_SLICES:-}" ]; then
       *) GRADLE_TASKS="$GRADLE_TASKS :$t" ;;
     esac
   }
-
   for target in $REQUESTED_SLICES; do
     # Uppercase first character in POSIX sh: iosSimulatorArm64 -> IosSimulatorArm64
     first_char="$(printf '%s' "$target" | cut -c1 | tr '[:lower:]' '[:upper:]')"
@@ -457,11 +481,11 @@ if [ -n "${LINKPOINT_BASE_SLICES:-}" ]; then
       # even if `tasks --all` output was unavailable.
       add_gradle_task_once "$task_name"
       BUILT_TARGETS="$BUILT_TARGETS $target"
-    elif [ "$target" = "xrosSimulatorArm64" ]; then
+    elif [ "$target" = "xrosSimulatorArm64" ] || [ "$target" = "visionosSimulatorArm64" ]; then
       echo "Kotlin/Native :$task_name not present; will synthesize xros-arm64-simulator from iosSimulatorArm64 via xcrun vtool."
       add_gradle_task_once "linkReleaseFrameworkIosSimulatorArm64"
       SYNTH_XROS_TARGETS="$SYNTH_XROS_TARGETS xrosSimulatorArm64"
-    elif [ "$target" = "xrosArm64" ]; then
+    elif [ "$target" = "xrosArm64" ] || [ "$target" = "visionosArm64" ]; then
       echo "Kotlin/Native :$task_name not present; will synthesize xros-arm64 from iosArm64 via xcrun vtool."
       add_gradle_task_once "linkReleaseFrameworkIosArm64"
       SYNTH_XROS_TARGETS="$SYNTH_XROS_TARGETS xrosArm64"
@@ -519,6 +543,18 @@ if [ -n "${LINKPOINT_BASE_SLICES:-}" ]; then
   if [ -n "$XROS_STAGE_DIR" ]; then
     rm -rf "$XROS_STAGE_DIR"
   fi
+  for xtarget in $SYNTH_XROS_TARGETS; do
+    if [ "$xtarget" = "xrosSimulatorArm64" ] && [ ! -d "$OUT/xros-arm64-simulator" ]; then
+      echo "FAIL: XCFramework is missing xros-arm64-simulator slice" >&2
+      ls -la "$OUT" >&2
+      exit 1
+    fi
+    if [ "$xtarget" = "xrosArm64" ] && [ ! -d "$OUT/xros-arm64" ]; then
+      echo "FAIL: XCFramework is missing xros-arm64 slice" >&2
+      ls -la "$OUT" >&2
+      exit 1
+    fi
+  done
 elif [ "$WITH_DEVICE" = "1" ]; then
   echo "Building dual-slice linkpoint_base (iosSimulatorArm64 + iosArm64)"
   ./gradlew --no-daemon :linkReleaseFrameworkIosSimulatorArm64 :linkReleaseFrameworkIosArm64

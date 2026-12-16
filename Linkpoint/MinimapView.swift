@@ -553,7 +553,7 @@ struct MinimapView: View {
                     triangle(size: 14, color: kindColor)
                         .rotationEffect(.degrees(angle))
                     if selected, let name = marker.name {
-                        Text("\(name)\(marker.isLeader ? " LEADER" : "")")
+                        Text(L10n.Shell.Ui.label3.formatted(in: locale, ["v1": "\(name)", "v2": "\(marker.isLeader ? " LEADER" : "")"]))
                             .linkpointFont(.caption2)
                             .fontWeight(.bold)
                             .foregroundStyle(mapBadgeForeground)
@@ -645,7 +645,7 @@ struct MinimapView: View {
             ZStack {
                 shape
                 if selected, let name = marker.name {
-                    Text("\(name)\(marker.isLeader ? " LEADER" : "")\(marker.altitudeMark.glyph.isEmpty ? "" : " \(marker.altitudeMark.glyph)")")
+                    Text(L10n.Shell.Ui.label4.formatted(in: locale, ["v1": "\(name)", "v2": "\(marker.isLeader ? " LEADER" : "")", "v3": "\(marker.altitudeMark.glyph.isEmpty ? "" : " \(marker.altitudeMark.glyph)")"]))
                         .linkpointFont(.caption2)
                         .fontWeight(.bold)
                         .foregroundStyle(mapBadgeForeground)

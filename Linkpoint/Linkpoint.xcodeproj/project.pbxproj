@@ -485,7 +485,10 @@
 		C597597597597460 /* PlanetRenderBudgetPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C597597597597461 /* PlanetRenderBudgetPolicy.swift */; };
 		C598598598598460 /* EffectsBudgetPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C598598598598461 /* EffectsBudgetPolicy.swift */; };
 		C674674674674460 /* EditHistoryStack.swift in Sources */ = {isa = PBXBuildFile; fileRef = C674674674674461 /* EditHistoryStack.swift */; };
+		C679679679679460 /* J2kSizValidationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C679679679679461 /* J2kSizValidationPolicy.swift */; };
 		C675675675675460 /* InventoryFindOriginalPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C675675675675461 /* InventoryFindOriginalPolicy.swift */; };
+		C677677677677462 /* InventorySharePickerSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C677677677677463 /* InventorySharePickerSheetView.swift */; };
+		C677677677677460 /* InventorySharePickerPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C677677677677461 /* InventorySharePickerPolicy.swift */; };
 		C599599599599460 /* CanonicalCatalogOrderPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C599599599599461 /* CanonicalCatalogOrderPolicy.swift */; };
 		C600600600600460 /* CheckedChipFlowErrorPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C600600600600461 /* CheckedChipFlowErrorPolicy.swift */; };
 		C601601601601460 /* OfflinePresenceOrderingPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C601601601601461 /* OfflinePresenceOrderingPolicy.swift */; };
@@ -571,7 +574,9 @@
 		C597597597597462 /* PlanetRenderBudgetPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C597597597597463 /* PlanetRenderBudgetPolicyTests.swift */; };
 		C598598598598462 /* EffectsBudgetPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C598598598598463 /* EffectsBudgetPolicyTests.swift */; };
 		C674674674674462 /* EditHistoryStackTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C674674674674463 /* EditHistoryStackTests.swift */; };
+		C679679679679462 /* J2kSizValidationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C679679679679463 /* J2kSizValidationPolicyTests.swift */; };
 		C675675675675462 /* InventoryFindOriginalPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C675675675675463 /* InventoryFindOriginalPolicyTests.swift */; };
+		C677677677677464 /* InventorySharePickerPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C677677677677465 /* InventorySharePickerPolicyTests.swift */; };
 		C599599599599462 /* CanonicalCatalogOrderPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C599599599599463 /* CanonicalCatalogOrderPolicyTests.swift */; };
 		C600600600600462 /* CheckedChipFlowErrorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C600600600600463 /* CheckedChipFlowErrorPolicyTests.swift */; };
 		C601601601601462 /* OfflinePresenceOrderingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C601601601601463 /* OfflinePresenceOrderingPolicyTests.swift */; };
@@ -728,8 +733,8 @@
 		A1B2C3D4E5F60254 /* AnimSlerp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60253 /* AnimSlerp.swift */; };
 		A1B2C3D4E5F67005 /* VoiceSessionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F67006 /* VoiceSessionCoordinator.swift */; };
 		A1B2C3D4E5F67007 /* VoiceEngineIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F67008 /* VoiceEngineIntegrationTests.swift */; };
-		A1B2C3D4E5F603D9 /* WebRTC.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = D113100000000001 /* WebRTC.xcframework */; platformFilters = (ios, macos, ); };
-		D113100000000003 /* WebRTC.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = D113100000000001 /* WebRTC.xcframework */; platformFilters = (ios, macos, ); settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		A1B2C3D4E5F603D9 /* WebRTC.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = D113100000000001 /* WebRTC.xcframework */; platformFilters = (ios, macos, xros, ); };
+		D113100000000003 /* WebRTC.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = D113100000000001 /* WebRTC.xcframework */; platformFilters = (ios, macos, xros, ); settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		A1B2C3D4E5F603DD /* AvAudioSessionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000005 /* AvAudioSessionCoordinator.swift */; };
 		C482C4110000000000000001 /* VoiceCallKitCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = C482C4110000000000000002 /* VoiceCallKitCoordinator.swift */; };
 		A1B2C3D4E5F603DF /* IosWebRtcVoiceEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000009 /* IosWebRtcVoiceEngine.swift */; };
@@ -803,6 +808,13 @@
 		A1B2C3D4E5F60547 /* FilamentMetalHostIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60546 /* FilamentMetalHostIntegrationTests.swift */; };
 		F18100000000000000000002 /* Filament.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = F18100000000000000000001 /* Filament.xcframework */; platformFilters = (ios, macos, ); };
 		F18100000000000000000005 /* FilamentMetalBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000004 /* FilamentMetalBridge.mm */; platformFilters = (ios, macos, ); };
+		B7D400000000000000000003 /* LinkpointVorbisDecoder.c in Sources */ = {isa = PBXBuildFile; fileRef = B7D400000000000000000002 /* LinkpointVorbisDecoder.c */; };
+		B7D400000000000000000005 /* OggVorbisDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7D400000000000000000004 /* OggVorbisDecoder.swift */; };
+		B7D400000000000000000007 /* WorldSoundEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7D400000000000000000006 /* WorldSoundEvents.swift */; };
+		B7D400000000000000000009 /* WorldSoundAssetPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7D400000000000000000008 /* WorldSoundAssetPipeline.swift */; };
+		B7D40000000000000000000B /* WorldSoundMixerCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7D40000000000000000000A /* WorldSoundMixerCore.swift */; };
+		B7D40000000000000000000D /* WorldSoundEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7D40000000000000000000C /* WorldSoundEngine.swift */; };
+		B7D40000000000000000000F /* WorldSoundEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7D40000000000000000000E /* WorldSoundEngineTests.swift */; };
 		F18100000000000000000008 /* FilamentMaterialCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000007 /* FilamentMaterialCatalog.swift */; };
 		F1810000000000000000000A /* FilamentWorldRenderEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000009 /* FilamentWorldRenderEngine.swift */; };
 		F1810000000000000000000C /* FilamentBridgeAndPipelineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1810000000000000000000B /* FilamentBridgeAndPipelineTests.swift */; };
@@ -1319,7 +1331,10 @@
 		C597597597597461 /* PlanetRenderBudgetPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanetRenderBudgetPolicy.swift; sourceTree = "<group>"; };
 		C598598598598461 /* EffectsBudgetPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EffectsBudgetPolicy.swift; sourceTree = "<group>"; };
 		C674674674674461 /* EditHistoryStack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditHistoryStack.swift; sourceTree = "<group>"; };
+		C679679679679461 /* J2kSizValidationPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = J2kSizValidationPolicy.swift; sourceTree = "<group>"; };
 		C675675675675461 /* InventoryFindOriginalPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryFindOriginalPolicy.swift; sourceTree = "<group>"; };
+		C677677677677463 /* InventorySharePickerSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventorySharePickerSheetView.swift; sourceTree = "<group>"; };
+		C677677677677461 /* InventorySharePickerPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventorySharePickerPolicy.swift; sourceTree = "<group>"; };
 		C599599599599461 /* CanonicalCatalogOrderPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../LinkpointTestContracts/CanonicalCatalogOrderPolicy.swift"; sourceTree = "<group>"; };
 		C600600600600461 /* CheckedChipFlowErrorPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckedChipFlowErrorPolicy.swift; sourceTree = "<group>"; };
 		C601601601601461 /* OfflinePresenceOrderingPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflinePresenceOrderingPolicy.swift; sourceTree = "<group>"; };
@@ -1405,7 +1420,9 @@
 		C597597597597463 /* PlanetRenderBudgetPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanetRenderBudgetPolicyTests.swift; sourceTree = "<group>"; };
 		C598598598598463 /* EffectsBudgetPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EffectsBudgetPolicyTests.swift; sourceTree = "<group>"; };
 		C674674674674463 /* EditHistoryStackTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditHistoryStackTests.swift; sourceTree = "<group>"; };
+		C679679679679463 /* J2kSizValidationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = J2kSizValidationPolicyTests.swift; sourceTree = "<group>"; };
 		C675675675675463 /* InventoryFindOriginalPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryFindOriginalPolicyTests.swift; sourceTree = "<group>"; };
+		C677677677677465 /* InventorySharePickerPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventorySharePickerPolicyTests.swift; sourceTree = "<group>"; };
 		C599599599599463 /* CanonicalCatalogOrderPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanonicalCatalogOrderPolicyTests.swift; sourceTree = "<group>"; };
 		C600600600600463 /* CheckedChipFlowErrorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckedChipFlowErrorPolicyTests.swift; sourceTree = "<group>"; };
 		C601601601601463 /* OfflinePresenceOrderingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflinePresenceOrderingPolicyTests.swift; sourceTree = "<group>"; };
@@ -1642,6 +1659,14 @@
 		F18100000000000000000001 /* Filament.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/Filament.xcframework; sourceTree = "<group>"; };
 		F18100000000000000000003 /* FilamentMetalBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = FilamentMetalBridge.h; sourceTree = "<group>"; };
 		F18100000000000000000004 /* FilamentMetalBridge.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = FilamentMetalBridge.mm; sourceTree = "<group>"; };
+		B7D400000000000000000001 /* LinkpointVorbisDecoder.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = LinkpointVorbisDecoder.h; path = "Vorbis/include/LinkpointVorbisDecoder.h"; sourceTree = "<group>"; };
+		B7D400000000000000000002 /* LinkpointVorbisDecoder.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = LinkpointVorbisDecoder.c; path = "Vorbis/LinkpointVorbisDecoder.c"; sourceTree = "<group>"; };
+		B7D400000000000000000004 /* OggVorbisDecoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OggVorbisDecoder.swift; sourceTree = "<group>"; };
+		B7D400000000000000000006 /* WorldSoundEvents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldSoundEvents.swift; sourceTree = "<group>"; };
+		B7D400000000000000000008 /* WorldSoundAssetPipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldSoundAssetPipeline.swift; sourceTree = "<group>"; };
+		B7D40000000000000000000A /* WorldSoundMixerCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldSoundMixerCore.swift; sourceTree = "<group>"; };
+		B7D40000000000000000000C /* WorldSoundEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldSoundEngine.swift; sourceTree = "<group>"; };
+		B7D40000000000000000000E /* WorldSoundEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldSoundEngineTests.swift; sourceTree = "<group>"; };
 		F18100000000000000000006 /* Linkpoint-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Linkpoint-Bridging-Header.h"; sourceTree = "<group>"; };
 		F18100000000000000000007 /* FilamentMaterialCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentMaterialCatalog.swift; sourceTree = "<group>"; };
 		F18100000000000000000009 /* FilamentWorldRenderEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentWorldRenderEngine.swift; sourceTree = "<group>"; };
@@ -1943,7 +1968,10 @@
 				C597597597597461 /* PlanetRenderBudgetPolicy.swift */,
 				C598598598598461 /* EffectsBudgetPolicy.swift */,
 				C674674674674461 /* EditHistoryStack.swift */,
+				C679679679679461 /* J2kSizValidationPolicy.swift */,
 				C675675675675461 /* InventoryFindOriginalPolicy.swift */,
+				C677677677677463 /* InventorySharePickerSheetView.swift */,
+				C677677677677461 /* InventorySharePickerPolicy.swift */,
 				C600600600600461 /* CheckedChipFlowErrorPolicy.swift */,
 				C601601601601461 /* OfflinePresenceOrderingPolicy.swift */,
 				C602602602602461 /* ProjectorShadowMotionPolicy.swift */,
@@ -2185,6 +2213,13 @@
 				A1B2C3D4E5F60524 /* IosTextureFetchSource.swift */,
 				F18100000000000000000003 /* FilamentMetalBridge.h */,
 				F18100000000000000000004 /* FilamentMetalBridge.mm */,
+				B7D400000000000000000001 /* LinkpointVorbisDecoder.h */,
+				B7D400000000000000000002 /* LinkpointVorbisDecoder.c */,
+				B7D400000000000000000004 /* OggVorbisDecoder.swift */,
+				B7D400000000000000000006 /* WorldSoundEvents.swift */,
+				B7D400000000000000000008 /* WorldSoundAssetPipeline.swift */,
+				B7D40000000000000000000A /* WorldSoundMixerCore.swift */,
+				B7D40000000000000000000C /* WorldSoundEngine.swift */,
 				F18100000000000000000006 /* Linkpoint-Bridging-Header.h */,
 				F18100000000000000000007 /* FilamentMaterialCatalog.swift */,
 				F18100000000000000000009 /* FilamentWorldRenderEngine.swift */,
@@ -2411,7 +2446,9 @@
 				C597597597597463 /* PlanetRenderBudgetPolicyTests.swift */,
 				C598598598598463 /* EffectsBudgetPolicyTests.swift */,
 				C674674674674463 /* EditHistoryStackTests.swift */,
+				C679679679679463 /* J2kSizValidationPolicyTests.swift */,
 				C675675675675463 /* InventoryFindOriginalPolicyTests.swift */,
+				C677677677677465 /* InventorySharePickerPolicyTests.swift */,
 				C599599599599463 /* CanonicalCatalogOrderPolicyTests.swift */,
 				C600600600600463 /* CheckedChipFlowErrorPolicyTests.swift */,
 				C601601601601463 /* OfflinePresenceOrderingPolicyTests.swift */,
@@ -2498,6 +2535,7 @@
 				5A500000000000000000000A /* ShapeStudioIntegrationTests.swift */,
 				A1B2C3D4E5F6F323 /* AppearanceWire148PolicyTests.swift */,
 				A1B2C3D4E5F60F17 /* VoiceMixerAndAudioSettingsTests.swift */,
+				B7D40000000000000000000E /* WorldSoundEngineTests.swift */,
 				D91A4B000000000000000006 /* ParcelAudioAndPhotoToolsTests.swift */,
 				C7A1B20000000008 /* ParcelAudioAndLiveGatewaysTests.swift */,
 				A1B2C3D4E5F60546 /* FilamentMetalHostIntegrationTests.swift */,
@@ -2880,7 +2918,10 @@
 				C597597597597460 /* PlanetRenderBudgetPolicy.swift in Sources */,
 				C598598598598460 /* EffectsBudgetPolicy.swift in Sources */,
 				C674674674674460 /* EditHistoryStack.swift in Sources */,
+				C679679679679460 /* J2kSizValidationPolicy.swift in Sources */,
 				C675675675675460 /* InventoryFindOriginalPolicy.swift in Sources */,
+				C677677677677462 /* InventorySharePickerSheetView.swift in Sources */,
+				C677677677677460 /* InventorySharePickerPolicy.swift in Sources */,
 				C600600600600460 /* CheckedChipFlowErrorPolicy.swift in Sources */,
 				C601601601601460 /* OfflinePresenceOrderingPolicy.swift in Sources */,
 				C602602602602460 /* ProjectorShadowMotionPolicy.swift in Sources */,
@@ -3110,6 +3151,12 @@
 				A1B2C3D4E5F60523 /* FilamentWorldPipeline.swift in Sources */,
 				A1B2C3D4E5F60525 /* IosTextureFetchSource.swift in Sources */,
 				F18100000000000000000005 /* FilamentMetalBridge.mm in Sources */,
+				B7D400000000000000000003 /* LinkpointVorbisDecoder.c in Sources */,
+				B7D400000000000000000005 /* OggVorbisDecoder.swift in Sources */,
+				B7D400000000000000000007 /* WorldSoundEvents.swift in Sources */,
+				B7D400000000000000000009 /* WorldSoundAssetPipeline.swift in Sources */,
+				B7D40000000000000000000B /* WorldSoundMixerCore.swift in Sources */,
+				B7D40000000000000000000D /* WorldSoundEngine.swift in Sources */,
 				F18100000000000000000008 /* FilamentMaterialCatalog.swift in Sources */,
 				F1810000000000000000000A /* FilamentWorldRenderEngine.swift in Sources */,
 				E35EE37CF40E61B96948B6C9 /* SocialActionsGateway.swift in Sources */,
@@ -3325,7 +3372,9 @@
 				C597597597597462 /* PlanetRenderBudgetPolicyTests.swift in Sources */,
 				C598598598598462 /* EffectsBudgetPolicyTests.swift in Sources */,
 				C674674674674462 /* EditHistoryStackTests.swift in Sources */,
+				C679679679679462 /* J2kSizValidationPolicyTests.swift in Sources */,
 				C675675675675462 /* InventoryFindOriginalPolicyTests.swift in Sources */,
+				C677677677677464 /* InventorySharePickerPolicyTests.swift in Sources */,
 				C599599599599462 /* CanonicalCatalogOrderPolicyTests.swift in Sources */,
 				C600600600600462 /* CheckedChipFlowErrorPolicyTests.swift in Sources */,
 				C601601601601462 /* OfflinePresenceOrderingPolicyTests.swift in Sources */,
@@ -3413,6 +3462,7 @@
 				5A5000000000000000000009 /* ShapeStudioIntegrationTests.swift in Sources */,
 				A1B2C3D4E5F6F322 /* AppearanceWire148PolicyTests.swift in Sources */,
 				A1B2C3D4E5F60F16 /* VoiceMixerAndAudioSettingsTests.swift in Sources */,
+				B7D40000000000000000000F /* WorldSoundEngineTests.swift in Sources */,
 				D91A4B000000000000000005 /* ParcelAudioAndPhotoToolsTests.swift in Sources */,
 				C7A1B20000000007 /* ParcelAudioAndLiveGatewaysTests.swift in Sources */,
 				A1B2C3D4E5F60547 /* FilamentMetalHostIntegrationTests.swift in Sources */,
@@ -3475,10 +3525,12 @@
 				"FRAMEWORK_SEARCH_PATHS[sdk=xros*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=xrsimulator*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64-simulator",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64-simulator",
 				);
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -3584,10 +3636,12 @@
 				"FRAMEWORK_SEARCH_PATHS[sdk=xros*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=xrsimulator*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64-simulator",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64-simulator",
 				);
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -3790,10 +3844,12 @@
 				"FRAMEWORK_SEARCH_PATHS[sdk=xros*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=xrsimulator*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64-simulator",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64-simulator",
 				);
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -3850,10 +3906,12 @@
 				"FRAMEWORK_SEARCH_PATHS[sdk=xros*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=xrsimulator*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64-simulator",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64-simulator",
 				);
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;

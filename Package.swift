@@ -64,7 +64,13 @@ let package = Package(
     ],
     targets: [
         .target(
+            name: "CLinkpointVorbis",
+            path: "Linkpoint/Vorbis",
+            publicHeadersPath: "include"
+        ),
+        .target(
             name: "LinkpointCore",
+            dependencies: ["CLinkpointVorbis"],
             path: "Linkpoint",
             exclude: [
                 "Frameworks",
@@ -114,6 +120,7 @@ let package = Package(
                 "InWorldSoundCoordinator.swift",
                 "InWorldSpatialAudioEngine.swift",
                 "InventoryAssetPickerSheetView.swift",
+                "InventorySharePickerSheetView.swift",
                 "InventoryView.swift",
                 "IosWebRtcVoiceEngine.swift",
                 "LanguagePickerSheet.swift",
@@ -165,12 +172,14 @@ let package = Package(
                 "VoiceMixerView.swift",
                 "VoiceModerationView.swift",
                 "VoiceSharedComponents.swift",
+                "Vorbis",
                 "WorldAccessibility.swift",
                 "WorldChatBar.swift",
                 "WorldInputFocus.swift",
                 "WorldInputSettings.swift",
                 "WorldKeyCommandAdapter.swift",
                 "WorldMapView.swift",
+                "WorldSoundEngine.swift",
                 "WorldViewportHostView.swift",
                 "Materials",
             ]

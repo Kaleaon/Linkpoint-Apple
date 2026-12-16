@@ -109,6 +109,8 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Linkpoint uses Face ID to unlock saved grid passwords stored securely in your device Keychain.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Linkpoint uses the local network to connect to on-device and LAN-hosted regions.</string>
 	<key>NSMicrophoneUsageDescription</key>

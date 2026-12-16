@@ -32,8 +32,16 @@ final class VoiceStore {
     private(set) var voiceStatusMessage: String?
     private(set) var voicePeerGains: [String: Float] = [:]
     private(set) var soundAudioSettings: SoundAudioSettings = SoundAudioSettingsStore.load()
-    private(set) var spatialAudioStatus = HeadTrackedSpatialAudioPolicy.Status()
+    private(set) var spatialAudioStatus: HeadTrackedSpatialAudioPolicy.Status = {
+        var initial = HeadTrackedSpatialAudioPolicy.Status()
+        initial.userPreferenceEnabled = SoundAudioSettingsStore.load().headTrackedSpatialAudioEnabled
+        return initial
+    }()
+
+    private(set) var spatialAudioRouteChip: HeadTrackedSpatialAudioPolicy.RouteChip = .stereoFallback
+    private(set) var spatialAudioSummary: HeadTrackedSpatialAudioPolicy.Summary = .unsupported
     private(set) var lastSpatialAudioAnnouncement: HeadTrackedSpatialAudioPolicy.Announcement?
+    var spatialAudioAnnouncement: HeadTrackedSpatialAudioPolicy.Announcement? { lastSpatialAudioAnnouncement }
     private(set) var parcelAudioEnabled: Bool = false
     private(set) var parcelAudioStreamState: ParcelAudioStreamPlaybackState = .stopped
     private(set) var parcelAudioState: ParcelAudioState = .idle
@@ -508,12 +516,17 @@ final class VoiceStore {
         setHeadTrackedSpatialAudio(enabled)
     }
 
+    /// Updates derived six-gate spatial audio status, route chip
+    /// (`5.1 SPATIALIZER` vs `STEREO FALLBACK`), summary copy, and polite
+    /// atomic VoiceOver announcement (deduped when unchanged).
     func applySpatialAudioStatus(
         _ status: HeadTrackedSpatialAudioPolicy.Status,
         announcement: HeadTrackedSpatialAudioPolicy.Announcement? = nil
     ) {
         let previous = spatialAudioStatus
         spatialAudioStatus = status
+        spatialAudioRouteChip = HeadTrackedSpatialAudioPolicy.routeChip(for: status)
+        spatialAudioSummary = HeadTrackedSpatialAudioPolicy.summary(for: status)
         if let announcement {
             lastSpatialAudioAnnouncement = announcement
         } else if let computed = HeadTrackedSpatialAudioPolicy.announcement(
@@ -562,6 +575,9 @@ final class VoiceStore {
         var next = soundAudioSettings
         next.headTrackedSpatialAudio = enabled
         updateSoundAudioSettings(next)
+        var nextStatus = spatialAudioStatus
+        nextStatus.userPreferenceEnabled = enabled
+        applySpatialAudioStatus(nextStatus)
     }
 
     func setEffectsVolume(_ volume: Float) {

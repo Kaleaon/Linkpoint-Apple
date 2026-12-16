@@ -315,6 +315,199 @@ enum OutfitActionPolicy {
         attachmentPoints.filter(\.isHud)
     }
 
+
+    // MARK: - Saved-outfit per-item actions (cycle 678)
+
+    /// Inline primary action for one item inside an expanded
+    /// saved outfit (Android SavedOutfitItemPrimaryAction).
+    enum SavedOutfitItemPrimaryAction: Equatable {
+        case add
+        case wear
+        case takeOff
+        case detach
+        case none
+
+        var messageKey: String {
+            switch self {
+            case .add: return "outfit_action.saved_item_add"
+            case .wear: return "outfit_action.saved_item_wear"
+            case .takeOff: return "outfit_action.saved_item_take_off"
+            case .detach: return "outfit_action.saved_item_detach"
+            case .none: return "outfit_action.saved_item_none"
+            }
+        }
+    }
+
+    /// Live worn status + inline/overflow actions for one
+    /// saved-outfit item (Android SavedOutfitItemActionState).
+    struct SavedOutfitItemActionState: Equatable {
+        let resolvedName: String
+        let typeLabel: String
+        let isWorn: Bool
+        let isAttachment: Bool
+        let isWearable: Bool
+        let isMandatoryBodyPart: Bool
+        let supportsLayering: Bool
+        let primaryAction: SavedOutfitItemPrimaryAction
+        let canAdd: Bool
+        let canWearReplace: Bool
+        let canTakeOffOrDetach: Bool
+        let canRemoveFromOutfit: Bool
+    }
+
+    /// Asset-type label unwrapping AT_LINK (Android
+    /// assetTypeLabel(state:item:)); slot labels win in
+    /// outfitContentLabel below.
+    static func assetTypeLabel(snapshot: InventorySnapshot,
+                               item: InventoryItemInfo) -> String {
+        func label(_ type: Int) -> String {
+            switch type {
+            case 0: return "Texture"
+            case 1: return "Sound"
+            case 2: return "Calling card"
+            case 3: return "Landmark"
+            case assetClothing: return "Clothing"
+            case assetObject: return "Object"
+            case 7: return "Notecard"
+            case 10: return "Script"
+            case assetBodyPart: return "Body part"
+            case 20: return "Animation"
+            case 21: return "Gesture"
+            case assetLink: return "Link"
+            case 25: return "Folder link"
+            case assetMesh: return "Mesh"
+            case 56: return "Settings"
+            case 57: return "Material"
+            default: return "Item (\(type))"
+            }
+        }
+        if item.assetType == assetLink {
+            let eff = snapshot.effectiveAssetType(item)
+            return eff == assetLink ? "Link" : "\(label(eff)) link"
+        }
+        return label(snapshot.resolveLinkedItem(item).assetType)
+    }
+
+    /// Concise type/slot label for a saved-outfit item
+    /// (Android resolveOutfitContentLabel).
+    static func outfitContentLabel(snapshot: InventorySnapshot,
+                                   item: InventoryItemInfo) -> String {
+        if let slot = snapshot.resolveWearableSlot(item) {
+            return slot.label
+        }
+        return assetTypeLabel(snapshot: snapshot, item: item)
+    }
+
+    /// True when an attachable item (or its link target) is
+    /// tracked attached or linked in Current Outfit
+    /// (Android isItemAttached, FT_CURRENT_OUTFIT = 46).
+    static func isItemAttached(snapshot: InventorySnapshot,
+                               item: InventoryItemInfo,
+                               wornAttachmentIds: Set<UUID>) -> Bool {
+        guard isAttachableObject(snapshot: snapshot, item: item) else {
+            return false
+        }
+        let targetId = snapshot.linkTargetId(item)
+        if wornAttachmentIds.contains(item.id)
+            || wornAttachmentIds.contains(targetId) {
+            return true
+        }
+        guard let cofId = snapshot.folders.values.first(
+            where: { $0.typeDefault == 46 }
+        )?.id else { return false }
+        return (snapshot.items[cofId] ?? []).contains { cofItem in
+            cofItem.id == item.id || cofItem.id == targetId
+                || (cofItem.assetType == assetLink
+                    && (cofItem.assetId == item.id
+                        || cofItem.assetId == targetId))
+        }
+    }
+
+    /// Live worn status and inline/overflow actions for one
+    /// item inside an expanded saved outfit (Android PR
+    /// #1149 resolveSavedOutfitItemActions). Layering follows
+    /// WearableType.allowsMultipleLayers: false for mandatory
+    /// body parts and Physics (slot 15), true otherwise.
+    /// canTakeOffOrDetach is the gate for the primary
+    /// take-off/detach action (mandatory parts stay worn).
+    static func resolveSavedOutfitItemActions(
+        snapshot: InventorySnapshot,
+        item: InventoryItemInfo,
+        worn: [WornWearableInfo],
+        wornAttachmentIds: Set<UUID>
+    ) -> SavedOutfitItemActionState {
+        let resolved = snapshot.resolveLinkedItem(item)
+        let resolvedName = resolved.name.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        ).isEmpty ? item.name : resolved.name
+        let wornWearable = findWornWearable(
+            snapshot: snapshot, item: item, worn: worn
+        )
+        let slot = wornWearable.flatMap {
+            WearableResolutionPolicy.Slot.fromCode($0.slotCode)
+        } ?? snapshot.resolveWearableSlot(item)
+        let effectiveType = snapshot.effectiveAssetType(item)
+        let isWearableItem = isWearable(snapshot: snapshot, item: item)
+            || wornWearable != nil
+        let isAttachmentItem = !isWearableItem
+            && isAttachableObject(snapshot: snapshot, item: item)
+        let isWorn: Bool
+        if isWearableItem {
+            isWorn = wornWearable != nil
+        } else if isAttachmentItem {
+            isWorn = isItemAttached(
+                snapshot: snapshot, item: item,
+                wornAttachmentIds: wornAttachmentIds
+            )
+        } else {
+            isWorn = false
+        }
+        let isMandatory = (slot?.isBodyPart ?? false)
+            || (isWearableItem && slot == nil
+                && effectiveType == assetBodyPart)
+        let supportsLayering: Bool
+        if isAttachmentItem {
+            supportsLayering = true
+        } else if isWearableItem {
+            if let slot {
+                supportsLayering = !slot.isBodyPart && slot != .physics
+            } else {
+                supportsLayering = effectiveType != assetBodyPart
+            }
+        } else {
+            supportsLayering = false
+        }
+        let primary: SavedOutfitItemPrimaryAction
+        if !isWearableItem && !isAttachmentItem {
+            primary = .none
+        } else if isWorn && isAttachmentItem {
+            primary = .detach
+        } else if isWorn {
+            primary = .takeOff
+        } else if supportsLayering {
+            primary = .add
+        } else {
+            primary = .wear
+        }
+        return SavedOutfitItemActionState(
+            resolvedName: resolvedName,
+            typeLabel: outfitContentLabel(snapshot: snapshot, item: item),
+            isWorn: isWorn,
+            isAttachment: isAttachmentItem,
+            isWearable: isWearableItem,
+            isMandatoryBodyPart: isMandatory,
+            supportsLayering: supportsLayering,
+            primaryAction: primary,
+            canAdd: (isWearableItem || isAttachmentItem)
+                && supportsLayering,
+            canWearReplace: (isWearableItem || isAttachmentItem)
+                && (!isWorn || supportsLayering),
+            canTakeOffOrDetach: isWorn && !isMandatory
+                && (isWearableItem || isAttachmentItem),
+            canRemoveFromOutfit: true
+        )
+    }
+
     enum BomChipKind: Equatable {
         case removable(slotCode: Int)
         case mandatoryBadge(slotCode: Int)

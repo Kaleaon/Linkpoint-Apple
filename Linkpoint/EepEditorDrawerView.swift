@@ -80,13 +80,13 @@ struct EepEditorDrawerView: View {
             ),
             presenting: activeConfirmation
         ) { confirmation in
-            Button("Cancel", role: .cancel) {
+            Button(L10n.Common.cancel.key, role: .cancel) {
                 activeConfirmation = nil
                 sessionState.cancelPendingGridApply()
             }
             .accessibilityIdentifier("eep_confirm_cancel")
 
-            Button("Apply", role: .destructive) {
+            Button(L10n.Shell.Common.apply.key, role: .destructive) {
                 let scope = confirmation.scope
                 let snapshot = sessionState.draft
                 activeConfirmation = nil
@@ -405,7 +405,7 @@ struct EepEditorDrawerView: View {
         }
 
         AccessibleLabeledSlider(
-            label: "Time of Day Scrub",
+            label: L10n.Shell.Ui.timeOfDayScrub.localized(in: locale),
             value: Binding(
                 get: { sessionState.draft.timeOfDayFraction },
                 set: { next in
@@ -420,7 +420,7 @@ struct EepEditorDrawerView: View {
         .accessibilityIdentifier("eep_day_scrub")
 
         AccessibleLabeledSlider(
-            label: "Day Length",
+            label: L10n.Shell.Ui.dayLength.localized(in: locale),
             value: Binding(
                 get: { sessionState.draft.dayLengthHours },
                 set: { next in
@@ -450,7 +450,7 @@ struct EepEditorDrawerView: View {
                     accessibilityIdentifier: "eep_asset_name_input"
                 ) {
                     TextField(
-                        "Preset Name",
+                        L10n.Shell.Ui.presetName.key,
                         text: Binding(
                             get: { sessionState.draft.assetName },
                             set: { sessionState.draft.setAssetName($0) }
@@ -471,7 +471,7 @@ struct EepEditorDrawerView: View {
                         onSaveAsset(sessionState.draft)
                     }
                 } label: {
-                    Label("Save Preset", systemImage: "square.and.arrow.down")
+                    Label(L10n.Shell.Ui.savePreset.key, systemImage: "square.and.arrow.down")
                         .linkpointFont(.callout)
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
@@ -486,7 +486,7 @@ struct EepEditorDrawerView: View {
                 clearAssetFocus()
                 onSaveAsset(sessionState.draft)
             } label: {
-                Label("Save to Inventory", systemImage: "tray.and.arrow.up")
+                Label(L10n.Shell.Ui.saveToInventory.key, systemImage: "tray.and.arrow.up")
                     .linkpointFont(.callout)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
@@ -537,7 +537,7 @@ struct EepEditorDrawerView: View {
                                     .linkpointTouchTarget()
                                 }
                                 .buttonStyle(.bordered)
-                                .accessibilityLabel("Apply \(preset.target.label) preset \(preset.name)")
+                                .accessibilityLabel(L10n.Shell.Ui.applyPreset.formatted(in: locale, ["v1": "\(preset.target.label)", "v2": "\(preset.name)"]))
                                 .accessibilityIdentifier("eep_preset_apply_\(preset.id)")
 
                                 Button {
@@ -550,7 +550,7 @@ struct EepEditorDrawerView: View {
                                 }
                                 .buttonStyle(.bordered)
                                 .tint(theme.scheme.error.color)
-                                .accessibilityLabel("Delete preset \(preset.name)")
+                                .accessibilityLabel(L10n.Shell.Ui.deletePreset.formatted(in: locale, ["v1": "\(preset.name)"]))
                                 .accessibilityIdentifier("eep_preset_delete_\(preset.id)")
                             }
                         }
@@ -591,7 +591,7 @@ struct EepEditorDrawerView: View {
                         activeConfirmation = confirmation
                     }
                 } label: {
-                    Label("Apply to Parcel", systemImage: "mappin.and.ellipse")
+                    Label(L10n.Shell.Ui.applyToParcel.key, systemImage: "mappin.and.ellipse")
                         .linkpointFont(.callout)
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
@@ -607,7 +607,7 @@ struct EepEditorDrawerView: View {
                         activeConfirmation = confirmation
                     }
                 } label: {
-                    Label("Apply to Region", systemImage: "globe")
+                    Label(L10n.Shell.Ui.applyToRegion.key, systemImage: "globe")
                         .linkpointFont(.callout)
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
@@ -630,7 +630,7 @@ struct EepEditorDrawerView: View {
                 clearAssetFocus()
                 onRevert()
             } label: {
-                Label("Revert", systemImage: "arrow.counterclockwise")
+                Label(L10n.Shell.Ui.revert.key, systemImage: "arrow.counterclockwise")
                     .linkpointFont(.callout)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }

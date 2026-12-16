@@ -236,7 +236,7 @@ let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
                         .disabled(!renderingSettingsStore.cacheReady)
                 }
             }
-            .alert("Clear all caches?", isPresented: $confirmClearAll) {
+            .alert(L10n.Shell.Ui.clearAllCaches.key, isPresented: $confirmClearAll) {
                 Button(L10n.Settings.clearAll.key, role: .destructive) {
                     renderingSettingsStore.clearAllCaches()
                 }

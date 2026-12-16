@@ -47,6 +47,15 @@ struct LoginView: View {
     @State private var grid: linkpoint_base.Grid
     @State private var name: String
     @State private var password = ""
+    @State private var passwordVisible = false
+    @State private var passwordEditedManually = false
+    @State private var unlockedAccountKey: LoginDraftAccountKey?
+    @State private var lastDraftAccountKey: LoginDraftAccountKey?
+    @State private var didSeedFromHostDraft = false
+    @State private var isProgrammaticPasswordUpdate = false
+    @State private var savePassword = false
+    @State private var hasSavedPassword = false
+    @State private var isUnlockingSavedPassword = false
     @State private var mfaCode = ""
     @State private var start = "last"
     /// Saved login profiles (O3 spec §6, mirror cycle 137):
@@ -80,6 +89,7 @@ struct LoginView: View {
     @State private var customGridUri = ""
     @State private var customGridError: String?
     @State private var customGridAllowInsecureHTTP = false
+    @State private var unresolvedSlurlNotice: UnresolvedSlurlNotice?
     @State private var pendingInsecureHTTPConfirmation: InsecureHTTPConfirmation?
     @State private var logoAnimationEnabled = true
     @State private var joinSheetOpen = false
@@ -103,6 +113,18 @@ struct LoginView: View {
     private struct InsecureHTTPConfirmation: Identifiable {
         let id = UUID()
         let host: String
+    }
+
+    private enum UnresolvedSlurlNotice: Equatable {
+        case unknown(host: String, destination: SlurlDestination)
+        case ambiguous(host: String, records: [CustomGridRecord], destination: SlurlDestination)
+
+        var destination: SlurlDestination {
+            switch self {
+            case .unknown(_, let destination), .ambiguous(_, _, let destination):
+                return destination
+            }
+        }
     }
 
     init() {
@@ -131,17 +153,23 @@ struct LoginView: View {
         _tosAccepted = State(initialValue: TosAcceptance.isAccepted(gridKey: initialGrid.key))
         let storedStart = defaults.string(forKey: SessionBridge.Prefs.startLocation) ?? "last"
         _start = State(initialValue: storedStart)
-        // Custom start seeding (mirror cycle 74, Android
-        // LoginScreen.kt:65-80): a stored `uri:` start reopens in
-        // custom mode with the destination's coordinate path in
-        // the field; an unparseable stored `uri:` keeps its raw
-        // remainder so nothing the user typed is silently lost.
+        // Custom start seeding (mirror cycle 74 + cycle 619
+        // LoginDraftRestorePolicy.resolveRestoredDestination):
+        // a stored `uri:` start reopens in custom mode with the
+        // destination's coordinate path in the field; an
+        // unparseable stored `uri:` keeps its raw remainder so
+        // nothing the user typed is silently lost.
         if storedStart.lowercased().hasPrefix("uri:") {
             _customStartMode = State(initialValue: true)
-            if let dest = SlurlParser.parse(storedStart) {
+            switch LoginDraftRestorePolicy.resolveRestoredDestination(
+                customStartMode: false,
+                customStartInput: "",
+                start: storedStart
+            ) {
+            case .destination(let dest):
                 _customStartInput = State(initialValue: dest.toCoordinatePath())
                 _selectedDest = State(initialValue: dest)
-            } else {
+            case .none, .invalidCustomInput:
                 _customStartInput = State(initialValue: String(storedStart.dropFirst(4)).replacingOccurrences(of: "&", with: "/"))
             }
         }
@@ -320,6 +348,10 @@ struct LoginView: View {
         customGridError = nil
         customGrids = CustomGridStore.load()
         selectGrid(linkpoint_base.Grid(key: record.key, label: record.label, loginUrl: record.loginUrl))
+        if let pendingNotice = unresolvedSlurlNotice {
+            applyResolvedDestination(pendingNotice.destination, fromExternalLink: true)
+            unresolvedSlurlNotice = nil
+        }
         customGridName = ""
         customGridUri = ""
         customGridAllowInsecureHTTP = false
@@ -351,14 +383,63 @@ struct LoginView: View {
     /// Applies an external SLurl destination received while
     /// disconnected (mirror cycle 74, Android
     /// LoginScreen.kt:92-100 `LaunchedEffect(pendingLoginDest)`):
-    /// the matched grid key switches the grid picker, the
-    /// destination becomes the custom start, and the pending
-    /// destination is consumed so it applies exactly once.
+    /// resolves the host through `GridRegistry` across built-in
+    /// and saved custom grids, switches the grid picker and start
+    /// location on a unique match, or surfaces an inline recovery
+    /// notice on unknown/ambiguous hosts without overwriting the
+    /// active start location.
     private func applyPendingLoginDestination(_ dest: SlurlDestination) {
         customStartMode = true
         customStartInput = SlurlGridResolver.editableInput(for: dest)
-        applyResolvedCustomStartDestination(dest, persistStart: true)
+        applySlurlDestination(dest, fromExternalLink: true)
         lifecycleStore.consumePendingLoginDestination()
+    }
+
+    private func applySlurlDestination(_ dest: SlurlDestination, fromExternalLink: Bool) {
+        let trimmedHost = dest.gridHost?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !trimmedHost.isEmpty else {
+            unresolvedSlurlNotice = nil
+            applyResolvedDestination(dest, fromExternalLink: fromExternalLink)
+            return
+        }
+
+        switch GridRegistry.resolveHost(trimmedHost) {
+        case .builtIn(let key):
+            unresolvedSlurlNotice = nil
+            selectGrid(SessionBridge.grid(forKey: key))
+            applyResolvedDestination(dest, fromExternalLink: fromExternalLink)
+        case .custom(let record):
+            unresolvedSlurlNotice = nil
+            customGrids = CustomGridStore.load()
+            selectGrid(linkpoint_base.Grid(key: record.key, label: record.label, loginUrl: record.loginUrl))
+            applyResolvedDestination(dest, fromExternalLink: fromExternalLink)
+        case .ambiguous(let records):
+            selectedDest = dest
+            unresolvedSlurlNotice = .ambiguous(host: trimmedHost, records: records, destination: dest)
+        case .unknown(let host):
+            selectedDest = dest
+            unresolvedSlurlNotice = .unknown(host: host, destination: dest)
+        }
+    }
+
+    private func applyResolvedDestination(_ dest: SlurlDestination, fromExternalLink: Bool) {
+        selectedDest = dest
+        start = dest.toStartLocationUri()
+        if fromExternalLink {
+            UserDefaults.standard.set(start, forKey: SessionBridge.Prefs.startLocation)
+            customStartMode = true
+            customStartInput = SlurlGridResolver.editableInput(for: dest)
+        }
+    }
+
+    private func openAddCustomGridForm(forHost host: String) {
+        let trimmedHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        let derivedName = CustomGridStore.parsedHostAuthority(from: trimmedHost)?.host ?? trimmedHost
+        customGridName = derivedName
+        customGridUri = trimmedHost.contains("://") ? trimmedHost : "https://\(trimmedHost)/"
+        customGridError = nil
+        customGridAllowInsecureHTTP = false
+        addingCustomGrid = true
     }
 
     var body: some View {
@@ -409,10 +490,11 @@ struct LoginView: View {
                     crtEnabled: CrtEffectsPreference.shared.isEnabled
                 )
             }
-            // External SLurl while disconnected (mirror cycle 74):
-            // a pending login destination from the bridge applies
-            // here and is consumed — the grid + start switch to it.
-            .onChange(of: lifecycleStore.pendingLoginDestination) { _, dest in
+            // External SLurl while disconnected or after cross-grid
+            // logout handoff: a pending login destination from the
+            // lifecycle store applies immediately on appear and on
+            // subsequent changes, then is consumed.
+            .onChange(of: lifecycleStore.pendingLoginDestination, initial: true) { _, dest in
                 if let dest { applyPendingLoginDestination(dest) }
             }
             // TPV compliance (mirror cycle 110): switching grids
@@ -424,9 +506,30 @@ struct LoginView: View {
             .onChange(of: grid.key) { _, newGridKey in
                 tosAccepted = TosAcceptance.isAccepted(gridKey: newGridKey)
                 mfaCode = ""
+                handleAccountIdentityChanged()
             }
             .onChange(of: name) { _, _ in
                 mfaCode = ""
+                handleAccountIdentityChanged()
+            }
+            .onChange(of: password) { _, newPassword in
+                if !isProgrammaticPasswordUpdate {
+                    passwordEditedManually = !newPassword.isEmpty
+                    unlockedAccountKey = nil
+                }
+                syncLoginDraftToHost()
+            }
+            .onChange(of: passwordVisible) { _, _ in
+                syncLoginDraftToHost()
+            }
+            .onChange(of: customStartMode) { _, _ in
+                syncLoginDraftToHost()
+            }
+            .onChange(of: customStartInput) { _, _ in
+                syncLoginDraftToHost()
+            }
+            .onChange(of: start) { _, _ in
+                syncLoginDraftToHost()
             }
             // Mirror cycle 341: the login list follows the bridge's
             // published saved profiles (a login-time record lands
@@ -479,6 +582,7 @@ struct LoginView: View {
         .onAppear {
             lifecycleStore.refreshDiagnosticsState()
             launchModals.setExternalOverlayOpen(isAnySecondarySheetOpen)
+            seedFromHostDraftIfNeeded()
             if let pendingDest = lifecycleStore.pendingLoginDestination {
                 applyPendingLoginDestination(pendingDest)
             }
@@ -639,6 +743,10 @@ struct LoginView: View {
                 }
             }
 
+            if let notice = unresolvedSlurlNotice {
+                unresolvedSlurlNoticeView(for: notice)
+            }
+
             if addingCustomGrid {
                 VStack(alignment: .leading, spacing: 8) {
                     AccessibleLabeledField(
@@ -715,6 +823,82 @@ struct LoginView: View {
                 .padding(.top, 4)
             }
         }
+    }
+
+    @ViewBuilder
+    private func unresolvedSlurlNoticeView(for notice: UnresolvedSlurlNotice) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            switch notice {
+            case .unknown(let host, let destination):
+                let message = L10n.Shell.Login.unrecognizedGridHostMessage.formatted(
+                    in: locale,
+                    values: [
+                        "host": host,
+                        "destination": destination.toDisplayLabel(),
+                    ]
+                )
+                Text(message)
+                    .linkpointFont(13)
+                    .foregroundStyle(.primary)
+                    .linkpointPoliteStatus(message)
+                    .accessibilityIdentifier("login_unresolved_grid_notice")
+                HStack(spacing: 8) {
+                    Button(L10n.Shell.Login.addCustomGridAction.key) {
+                        openAddCustomGridForm(forHost: host)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .disabled(working)
+                    .accessibilityIdentifier("login_add_grid_for_slurl")
+                    Button(L10n.Common.dismiss.key, role: .cancel) {
+                        unresolvedSlurlNotice = nil
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .disabled(working)
+                    .accessibilityIdentifier("login_dismiss_unresolved_grid_notice")
+                }
+            case .ambiguous(let host, let records, let destination):
+                let message = L10n.Shell.Login.ambiguousGridHostMessage.formatted(
+                    in: locale,
+                    values: [
+                        "host": host,
+                        "destination": destination.toDisplayLabel(),
+                    ]
+                )
+                Text(message)
+                    .linkpointFont(13)
+                    .foregroundStyle(.primary)
+                    .linkpointPoliteStatus(message)
+                    .accessibilityIdentifier("login_ambiguous_grid_notice")
+                ForEach(records) { record in
+                    Button(record.label) {
+                        customGrids = CustomGridStore.load()
+                        selectGrid(linkpoint_base.Grid(
+                            key: record.key,
+                            label: record.label,
+                            loginUrl: record.loginUrl
+                        ))
+                        applyResolvedDestination(destination, fromExternalLink: true)
+                        unresolvedSlurlNotice = nil
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .disabled(working)
+                    .accessibilityIdentifier("login_pick_ambiguous_grid_\(record.key)")
+                }
+                Button(L10n.Common.dismiss.key, role: .cancel) {
+                    unresolvedSlurlNotice = nil
+                }
+                .buttonStyle(.bordered)
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                .disabled(working)
+                .accessibilityIdentifier("login_dismiss_unresolved_grid_notice")
+            }
+        }
+        .padding(12)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+        .padding(.top, 4)
     }
 
     @ViewBuilder
@@ -834,18 +1018,19 @@ struct LoginView: View {
             origin: gridOrigin
         )
         AccessibleLabeledField(LocalizedStringKey(passwordLabelKey)) {
-            SecureField(LocalizedStringKey(passwordLabelKey), text: $password)
+            HStack(spacing: 4) {
+                Group {
+                    if passwordVisible {
+                        TextField(LocalizedStringKey(passwordLabelKey), text: $password)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    } else {
+                        SecureField(LocalizedStringKey(passwordLabelKey), text: $password)
+                    }
+                }
                 .textContentType(.password)
                 .focusEffectDisabled()
                 .focused($focusedField, equals: .password)
                 .disabled(working)
-                .padding(.horizontal, 12)
-                .frame(minHeight: 44)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
-                .linkpointFocusRing(
-                    isFocused: focusedField == .password,
-                    shape: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
-                )
                 .accessibilityHint(passwordHintKey.map { Text(LocalizedStringKey($0)) } ?? Text(verbatim: ""))
                 .submitLabel(.go)
                 .onSubmit {
@@ -853,6 +1038,38 @@ struct LoginView: View {
                         attemptLogin()
                     }
                 }
+
+                Button {
+                    let wasFocused = (focusedField == .password)
+                    passwordVisible.toggle()
+                    if wasFocused {
+                        focusedField = .password
+                    }
+                } label: {
+                    Image(systemName: passwordVisible ? "eye.slash" : "eye")
+                        .foregroundStyle(.secondary)
+                        .frame(
+                            minWidth: AccessibleControlsDefaults.minControlRowHeight,
+                            minHeight: AccessibleControlsDefaults.minControlRowHeight
+                        )
+                }
+                .buttonStyle(.plain)
+                .disabled(working)
+                .accessibilityLabel(
+                    passwordVisible
+                        ? L10n.Shell.Login.hidePassword.localized(in: locale)
+                        : L10n.Shell.Login.showPassword.localized(in: locale)
+                )
+                .accessibilityIdentifier("login_password_visibility_toggle")
+            }
+            .padding(.leading, 12)
+            .padding(.trailing, 4)
+            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+            .linkpointFocusRing(
+                isFocused: focusedField == .password,
+                shape: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
+            )
         }
     }
 
@@ -956,25 +1173,27 @@ struct LoginView: View {
                 Button(L10n.Shell.Login.lastLocation.key) {
                     customStartMode = false
                     selectedDest = nil
+                    unresolvedSlurlNotice = nil
                     start = "last"
                 }
                 Button(L10n.Shell.Login.home.key) {
                     customStartMode = false
                     selectedDest = nil
+                    unresolvedSlurlNotice = nil
                     start = "home"
                 }
                 // Custom region or SLurl (mirror cycle 74,
                 // Android LoginScreen.kt:299-315): opens
-                // custom mode; a parseable field becomes
-                // the start at once, and a matched grid
-                // key switches the grid picker.
+                // custom mode; a parseable field resolves its
+                // grid host via GridRegistry and becomes the
+                // start on a unique match.
                 Button(L10n.Shell.Login.customRegionOrSlurl.key) {
                     customStartMode = true
-                    let parsed = SlurlParser.parse(customStartInput)
-                    if let parsed {
-                        applyResolvedCustomStartDestination(parsed, persistStart: false)
+                    if let parsed = SlurlParser.parse(customStartInput) {
+                        applySlurlDestination(parsed, fromExternalLink: false)
                     } else {
                         selectedDest = nil
+                        unresolvedSlurlNotice = nil
                     }
                 }
             } label: {
@@ -1013,11 +1232,11 @@ struct LoginView: View {
                         .frame(minHeight: 44)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                         .onChange(of: customStartInput) { _, raw in
-                            let parsed = SlurlParser.parse(raw)
-                            if let parsed {
-                                applyResolvedCustomStartDestination(parsed, persistStart: false)
+                            if let parsed = SlurlParser.parse(raw) {
+                                applySlurlDestination(parsed, fromExternalLink: false)
                             } else {
                                 selectedDest = nil
+                                unresolvedSlurlNotice = nil
                             }
                         }
                 }
@@ -1025,7 +1244,7 @@ struct LoginView: View {
                     Text(LocalizedStringKey("shell.login.custom_start_hint"))
                         .linkpointFont(13)
                         .foregroundStyle(.secondary)
-                } else if let mismatch = customStartGridMismatch {
+                } else if unresolvedSlurlNotice == nil, let mismatch = customStartGridMismatch {
                     switch mismatch {
                     case .unrecognizedHost(let host):
                         let warningText = L10n.Shell.Login.unrecognizedGridHostWarning.formatted(
@@ -1075,7 +1294,7 @@ struct LoginView: View {
                     Text(L10n.Shell.Login.destinationValue.formatted(in: locale, values: ["destination": dest.toDisplayLabel()]))
                         .linkpointFont(13)
                         .foregroundStyle(.secondary)
-                } else {
+                } else if unresolvedSlurlNotice == nil {
                     Text(L10n.Shell.Login.enterAValidRegionName.key)
                         .linkpointFont(13)
                         .foregroundStyle(.red)
@@ -1112,6 +1331,52 @@ struct LoginView: View {
                 ? L10n.Shell.Common.onTitle.localized(in: locale)
                 : L10n.Shell.Common.offTitle.localized(in: locale)
         )
+
+        if !LocalSimulatorAutoStartPolicy.isPasswordOptional(gridKey: grid.key, origin: gridOrigin) {
+            AccessibleSwitchRow(
+                title: L10n.Shell.Login.savePasswordEncrypted.localized(in: locale),
+                isOn: $savePassword,
+                enabled: !working,
+                accessibilityIdentifier: "login_save_password_toggle"
+            )
+            .accessibilityValue(
+                savePassword
+                    ? L10n.Shell.Common.onTitle.localized(in: locale)
+                    : L10n.Shell.Common.offTitle.localized(in: locale)
+            )
+
+            if hasSavedPassword {
+                HStack(spacing: 12) {
+                    if password.isEmpty {
+                        Button {
+                            unlockSavedPasswordAndSignIn()
+                        } label: {
+                            Label {
+                                Text(L10n.Shell.Login.unlockSavedPassword.key)
+                            } icon: {
+                                Image(systemName: "faceid")
+                            }
+                            .frame(maxWidth: .infinity, minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .disabled(working || isUnlockingSavedPassword)
+                        .accessibilityIdentifier("login_biometric_unlock_button")
+                    }
+
+                    Button(role: .destructive) {
+                        clearSavedPasswordForCurrentAccount()
+                    } label: {
+                        Text(L10n.Shell.Login.clearSavedPassword.key)
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .disabled(working || isUnlockingSavedPassword)
+                    .accessibilityIdentifier("login_clear_saved_password")
+                }
+            }
+        }
 
         // Terms of Service presentation + explicit
         // acceptance (TPV compliance, mirror cycle 110,
@@ -1365,14 +1630,144 @@ struct LoginView: View {
         focusedField = nil
     }
 
+    private func currentAccountKey() -> LoginDraftAccountKey {
+        LoginDraftAccountKey(gridKey: grid.key, avatarName: name)
+    }
+
+    private func refreshSavedPasswordState() {
+        let hasSaved = lifecycleStore.hasSavedPassword(gridKey: grid.key, avatarName: name)
+        hasSavedPassword = hasSaved
+        savePassword = lifecycleStore.savePasswordPreference(gridKey: grid.key, avatarName: name)
+    }
+
+    private func seedFromHostDraftIfNeeded() {
+        guard !didSeedFromHostDraft else {
+            refreshSavedPasswordState()
+            return
+        }
+        didSeedFromHostDraft = true
+        lastDraftAccountKey = currentAccountKey()
+        refreshSavedPasswordState()
+
+        if let plan = lifecycleStore.restoreLoginDraftPlan(
+            gridKey: grid.key,
+            avatarName: name,
+            biometricGateEnabled: true
+        ) {
+            isProgrammaticPasswordUpdate = true
+            password = plan.password
+            passwordVisible = plan.passwordVisible
+            passwordEditedManually = plan.passwordEditedManually
+            unlockedAccountKey = plan.unlockedAccountKey
+            isProgrammaticPasswordUpdate = false
+        }
+
+        if let customStart = lifecycleStore.currentLoginDraftCustomStart() {
+            customStartMode = customStart.customStartMode
+            customStartInput = customStart.customStartInput
+            start = customStart.start
+            switch lifecycleStore.resolveRestoredLoginDestination(
+                customStartMode: customStart.customStartMode,
+                customStartInput: customStart.customStartInput,
+                start: customStart.start
+            ) {
+            case .destination(let dest):
+                selectedDest = dest
+            case .none, .invalidCustomInput:
+                selectedDest = nil
+            }
+        }
+    }
+
+    private func handleAccountIdentityChanged() {
+        let currentKey = currentAccountKey()
+        if LoginDraftRestorePolicy.isAccountChange(previous: lastDraftAccountKey, current: currentKey) {
+            lifecycleStore.clearLoginDraft(reason: .accountChanged)
+            isProgrammaticPasswordUpdate = true
+            password = ""
+            passwordVisible = false
+            passwordEditedManually = false
+            unlockedAccountKey = nil
+            isProgrammaticPasswordUpdate = false
+        }
+        lastDraftAccountKey = currentKey
+        refreshSavedPasswordState()
+    }
+
+    private func syncLoginDraftToHost() {
+        guard didSeedFromHostDraft else { return }
+        lifecycleStore.syncLoginDraft(
+            gridKey: grid.key,
+            avatarName: name,
+            password: password,
+            passwordVisible: passwordVisible,
+            passwordEditedManually: passwordEditedManually,
+            unlockedAccountKey: unlockedAccountKey,
+            customStartMode: customStartMode,
+            customStartInput: customStartInput,
+            start: start
+        )
+    }
+
+    private func clearSavedPasswordForCurrentAccount() {
+        _ = lifecycleStore.clearSavedPassword(gridKey: grid.key, avatarName: name)
+        hasSavedPassword = false
+        savePassword = false
+        unlockedAccountKey = nil
+        if !passwordEditedManually {
+            isProgrammaticPasswordUpdate = true
+            password = ""
+            isProgrammaticPasswordUpdate = false
+        }
+    }
+
+    private func unlockSavedPasswordAndSignIn() {
+        let targetGridKey = grid.key
+        let targetName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !targetName.isEmpty, !isUnlockingSavedPassword else { return }
+        isUnlockingSavedPassword = true
+        let reason = L10n.Shell.Login.biometricUnlockReason.formatted(
+            in: locale,
+            values: ["name": targetName]
+        )
+        Task { @MainActor in
+            defer { isUnlockingSavedPassword = false }
+            let outcome = await lifecycleStore.unlockSavedPassword(
+                gridKey: targetGridKey,
+                avatarName: targetName,
+                reason: reason
+            )
+            // Ensure the user did not switch accounts while the prompt was visible.
+            guard grid.key == targetGridKey,
+                  name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == targetName.lowercased() else {
+                return
+            }
+            switch outcome {
+            case .unlocked(let unlockedPassword):
+                isProgrammaticPasswordUpdate = true
+                password = unlockedPassword
+                passwordEditedManually = false
+                unlockedAccountKey = LoginDraftAccountKey(gridKey: targetGridKey, avatarName: targetName)
+                isProgrammaticPasswordUpdate = false
+                savePassword = true
+                hasSavedPassword = true
+                if canSubmitLogin {
+                    attemptLogin()
+                }
+            case .notFound:
+                hasSavedPassword = false
+                savePassword = false
+            case .cancelled, .unavailable, .failed:
+                break
+            }
+        }
+    }
+
     /// Apply a saved profile to the form (O3 spec §3): fills
-    /// avatar name, grid and start — never the password (none
-    /// is stored). The neutral entry (nil) leaves the form
-    /// alone. Custom grid profiles resolve through
-    /// `SessionBridge.grid(forProfile:)` using `CustomGridStore`
-    /// and `profile.customUrl` so they never revert to Agni.
-    /// Changing the grid reloads that grid's ToS acceptance via
-    /// the existing onChange.
+    /// avatar name, grid and start. When a biometric-protected
+    /// Keychain password exists for the selected profile, prompts
+    /// biometric unlock and submits login after unlock (still
+    /// respecting per-grid ToS and transport security).
     private func applyProfile(_ profile: LoginProfile?) {
         selectedProfile = profile
         guard let profile else { return }
@@ -1394,6 +1789,10 @@ struct LoginView: View {
             customStartMode = false
             selectedDest = nil
             start = "last"
+        }
+        refreshSavedPasswordState()
+        if hasSavedPassword {
+            unlockSavedPasswordAndSignIn()
         }
     }
 
@@ -1435,15 +1834,18 @@ struct LoginView: View {
         }
     }
 
-    /// REMOVE (O3 spec §3): delete the confirmed profile and
-    /// clear the selection back to the neutral entry.
+    /// REMOVE (O3 spec §3): delete the confirmed profile, its MFA
+    /// hash, and any saved Keychain password, then clear the
+    /// selection back to the neutral entry.
     private func removeSelectedProfile(_ profile: LoginProfile) {
         profiles = removeLoginProfile(profiles, name: profile.name, gridKey: profile.gridKey)
         LoginProfileStore.save(profiles)
         MfaHardeningPolicy.deleteMfaHash(gridKey: profile.gridKey, name: profile.name)
+        _ = lifecycleStore.clearSavedPassword(gridKey: profile.gridKey, avatarName: profile.name)
         if selectedProfile?.normalizedIdentity() == profile.normalizedIdentity() {
             selectedProfile = nil
         }
+        refreshSavedPasswordState()
     }
 
     private func attemptLogin(allowInsecureHTTP: Bool? = nil) {
@@ -1467,6 +1869,7 @@ struct LoginView: View {
             start: start,
             mfaToken: submittedMfaCode,
             rememberName: remember,
+            savePassword: savePassword,
             allowInsecureHTTP: resolvedAllowHTTP
         )
     }

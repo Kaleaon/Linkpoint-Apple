@@ -24,9 +24,16 @@ import SwiftUI
 struct DockedClientAoPanelHost: View {
     @Environment(ClientAoStore.self) private var clientAoStore
     @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
 
     var body: some View {
-        ClientAoSettingsView(store: clientAoStore, adapter: clientAoAdapter)
+        ClientAoSettingsView(
+            store: clientAoStore,
+            adapter: clientAoAdapter,
+            onStopAllAnimations: {
+                commerceInventoryStore.stopAllAnimations()
+            }
+        )
     }
 }
 
@@ -1726,8 +1733,16 @@ struct DockedPhotoToolsPanelHost: View {
             List {
                 Section {
                     Button {
-                        dismiss()
-                        renderingSettingsStore.requestOpenEepEnvironmentStudio()
+                        if renderingSettingsStore.viewportPhotoToolsAvailable {
+                            dismiss()
+                            if !renderingSettingsStore.requestOpenEepEnvironmentStudio() {
+                                eepSessionState = makeEepSessionState()
+                                showingEepSheet = true
+                            }
+                        } else {
+                            eepSessionState = makeEepSessionState()
+                            showingEepSheet = true
+                        }
                     } label: {
                         Label(L10n.Shell.Docked.openEepEnvironmentStudio.key, systemImage: "sun.horizon")
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -1736,10 +1751,22 @@ struct DockedPhotoToolsPanelHost: View {
                     .accessibilityIdentifier("photo_tools_open_eep_studio_button")
 
                     Button {
-                        dismiss()
-                        Task { @MainActor in
-                            try? await Task.sleep(for: .milliseconds(150))
-                            renderingSettingsStore.requestCaptureViewportSnapshot()
+                        if renderingSettingsStore.viewportPhotoToolsAvailable {
+                            dismiss()
+                            Task { @MainActor in
+                                try? await Task.sleep(for: .milliseconds(150))
+                                if !renderingSettingsStore.requestCaptureViewportSnapshot() {
+                                    #if canImport(UIKit)
+                                        capturedSnapshotImage = captureActiveWindowImage()
+                                        showingSnapshotSheet = true
+                                    #endif
+                                }
+                            }
+                        } else {
+                            #if canImport(UIKit)
+                                capturedSnapshotImage = captureActiveWindowImage()
+                                showingSnapshotSheet = true
+                            #endif
                         }
                     } label: {
                         Label(L10n.Shell.Docked.captureSnapshot.key, systemImage: "camera")
@@ -1787,43 +1814,6 @@ struct DockedPhotoToolsPanelHost: View {
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     }
                     .accessibilityIdentifier("photo_tools_open_director")
-
-                    #if canImport(UIKit)
-                        Button {
-                            capturedSnapshotImage = captureActiveWindowImage()
-                            showingSnapshotSheet = true
-                        } label: {
-                            Label(L10n.Shell.Docked.captureSnapshotEllipsis.key, systemImage: "camera.viewfinder")
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        }
-                        .accessibilityIdentifier("photo_tools_capture_snapshot")
-                    #endif
-
-                    Button {
-                        let regionName: String? = if case .connected(let session) = lifecycleStore.state {
-                            session.regionName
-                        } else {
-                            nil
-                        }
-                        var nextSession = EepEditorSessionState(
-                            environment: .fallback,
-                            isConnected: isSessionConnected,
-                            supportsParcelGridApply: renderingSettingsStore.baseCapabilities.eepGridApply,
-                            supportsRegionGridApply: renderingSettingsStore.baseCapabilities.eepGridApply,
-                            supportsInventoryAssetUpload: renderingSettingsStore.baseCapabilities.eepAssetUpload
-                        )
-                        nextSession.regionName = regionName
-                        nextSession.parcelLocalId = teleportStore.currentParcel?.localId
-                        nextSession.parcelName = teleportStore.currentParcel?.name
-                        nextSession.rlvaEnabled = commerceInventoryStore.rlvaRestrictions.enabled
-                        nextSession.rlvaCanSetEnvironment = commerceInventoryStore.rlvaRestrictions.canSetEnvironment()
-                        eepSessionState = nextSession
-                        showingEepSheet = true
-                    } label: {
-                        Label(L10n.Shell.Docked.eepEnvironmentStudio.key, systemImage: "sun.horizon")
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    }
-                    .accessibilityIdentifier("photo_tools_open_eep")
                 } header: {
                     Text(LocalizedStringKey("docked.creator_tools"))
                         .accessibilityAddTraits(.isHeader)
@@ -1981,6 +1971,27 @@ struct DockedPhotoToolsPanelHost: View {
             }
             #endif
         }
+    }
+
+    private func makeEepSessionState() -> EepEditorSessionState {
+        let regionName: String? = if case .connected(let session) = lifecycleStore.state {
+            session.regionName
+        } else {
+            nil
+        }
+        var nextSession = EepEditorSessionState(
+            environment: .fallback,
+            isConnected: isSessionConnected,
+            supportsParcelGridApply: renderingSettingsStore.baseCapabilities.eepGridApply,
+            supportsRegionGridApply: renderingSettingsStore.baseCapabilities.eepGridApply,
+            supportsInventoryAssetUpload: renderingSettingsStore.baseCapabilities.eepAssetUpload
+        )
+        nextSession.regionName = regionName
+        nextSession.parcelLocalId = teleportStore.currentParcel?.localId
+        nextSession.parcelName = teleportStore.currentParcel?.name
+        nextSession.rlvaEnabled = commerceInventoryStore.rlvaRestrictions.enabled
+        nextSession.rlvaCanSetEnvironment = commerceInventoryStore.rlvaRestrictions.canSetEnvironment()
+        return nextSession
     }
 }
 

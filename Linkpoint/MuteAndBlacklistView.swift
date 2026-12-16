@@ -50,7 +50,7 @@ struct MuteAndBlacklistView: View {
         NavigationStack {
             List {
                 Section {
-                    Picker("Moderation Section", selection: $selectedTab) {
+                    Picker(L10n.Shell.Ui.moderationSection.key, selection: $selectedTab) {
                         ForEach(MuteAndBlacklistTab.allCases, id: \.self) { tab in
                             Text(tab.rawValue).tag(tab)
                         }
@@ -82,7 +82,7 @@ struct MuteAndBlacklistView: View {
             .toolbar {
                 if showsDoneButton {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Done") { dismiss() }
+                        Button(L10n.Shell.Common.done.key) { dismiss() }
                             .frame(minHeight: 44)
                     }
                 }
@@ -95,7 +95,7 @@ struct MuteAndBlacklistView: View {
                                 .frame(minWidth: 44, minHeight: 44)
                         }
                         .disabled(!socialChatStore.muteCapabilities.muteListSync)
-                        .accessibilityLabel("Add muted entry")
+                        .accessibilityLabel(L10n.Shell.Ui.addMutedEntry.key)
                         .accessibilityIdentifier("mute_list_add_button")
                     } else {
                         Button {
@@ -104,7 +104,7 @@ struct MuteAndBlacklistView: View {
                             Image(systemName: "plus")
                                 .frame(minWidth: 44, minHeight: 44)
                         }
-                        .accessibilityLabel("Add asset to blacklist")
+                        .accessibilityLabel(L10n.Shell.Ui.addAssetToBlacklist.key)
                         .accessibilityIdentifier("blacklist_add_button")
                     }
                 }
@@ -129,30 +129,30 @@ struct MuteAndBlacklistView: View {
                 )
             }
             .alert(
-                "Unmute Entry?",
+                L10n.Shell.Ui.unmuteEntry.key,
                 isPresented: Binding(
                     get: { pendingUnmuteEntry != nil },
                     set: { if !$0 { pendingUnmuteEntry = nil } }
                 ),
                 presenting: pendingUnmuteEntry
             ) { entry in
-                Button("Unmute", role: .destructive) {
+                Button(L10n.Shell.Ui.unmute.key, role: .destructive) {
                     Task {
                         _ = await socialChatStore.removeMuteEntry(entry)
                     }
                     pendingUnmuteEntry = nil
                 }
-                Button("Cancel", role: .cancel) {
+                Button(L10n.Common.cancel.key, role: .cancel) {
                     pendingUnmuteEntry = nil
                 }
             } message: { entry in
                 Text(AppLocalization.string("mutelist.remove_confirm", locale: locale, placeholders: ["name": entry.displayName]))
             }
-            .alert("Clear Temporary Derenders?", isPresented: $showingClearTemporaryConfirm) {
-                Button("Clear Temporary", role: .destructive) {
+            .alert(L10n.Shell.Ui.clearTemporaryDerenders.key, isPresented: $showingClearTemporaryConfirm) {
+                Button(L10n.Shell.AssetBlacklist.clearTemporary.key, role: .destructive) {
                     _ = socialChatStore.clearTemporaryAssetBlacklist()
                 }
-                Button("Cancel", role: .cancel) {}
+                Button(L10n.Common.cancel.key, role: .cancel) {}
             } message: {
                 Text(L10n.Shell.AssetBlacklist.restoreSessionTemporaryConfirm.key)
             }
@@ -180,7 +180,7 @@ struct MuteAndBlacklistView: View {
         Section {
             HStack {
                 Menu {
-                    Button("All Types") { muteTypeFilter = nil }
+                    Button(L10n.Shell.AssetBlacklist.allTypes.key) { muteTypeFilter = nil }
                     ForEach(MuteEntryType.allCases, id: \.self) { type in
                         Button(type.label) { muteTypeFilter = type }
                     }
@@ -189,7 +189,7 @@ struct MuteAndBlacklistView: View {
                         .frame(minHeight: 44)
                 }
                 Spacer()
-                Button("Refresh") {
+                Button(L10n.Shell.Common.refresh.key) {
                     Task {
                         await socialChatStore.refreshMuteList()
                     }
@@ -226,7 +226,7 @@ struct MuteAndBlacklistView: View {
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Button("Unmute", role: .destructive) {
+                        Button(L10n.Shell.Ui.unmute.key, role: .destructive) {
                             pendingUnmuteEntry = entry
                         }
                         .buttonStyle(.bordered)
@@ -251,7 +251,7 @@ struct MuteAndBlacklistView: View {
     @ViewBuilder
     private var blacklistSection: some View {
         Section {
-            Picker("Scope", selection: $blacklistScope) {
+            Picker(L10n.Shell.AssetBlacklist.scope.key, selection: $blacklistScope) {
                 Text(L10n.Shell.AssetBlacklist.all.key).tag(AssetBlacklistScope.all)
                 Text(L10n.Shell.AssetBlacklist.session.key).tag(AssetBlacklistScope.temporary)
                 Text(L10n.Shell.AssetBlacklist.permanent.key).tag(AssetBlacklistScope.permanent)
@@ -263,7 +263,7 @@ struct MuteAndBlacklistView: View {
                 Button(role: .destructive) {
                     showingClearTemporaryConfirm = true
                 } label: {
-                    Label("Clear Session Derenders", systemImage: "arrow.counterclockwise")
+                    Label(L10n.Shell.Ui.clearSessionDerenders.key, systemImage: "arrow.counterclockwise")
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
                 .accessibilityIdentifier("blacklist_clear_temporary_button")
@@ -291,12 +291,12 @@ struct MuteAndBlacklistView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(entry.name.isEmpty ? entry.id.uuidString : entry.name)
                                 .linkpointFont(.body)
-                            Text("\(entry.type.label) · \(isPerm ? "Permanent" : "Session")")
+                            Text(L10n.Shell.Ui.label5.formatted(in: locale, ["v1": "\(entry.type.label)", "v2": "\(isPerm ? "Permanent" : "Session")"]))
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Button("Restore") {
+                        Button(L10n.Shell.AssetBlacklist.restore.key) {
                             _ = socialChatStore.removeAssetBlacklistEntry(id: entry.id)
                         }
                         .buttonStyle(.bordered)
@@ -330,7 +330,7 @@ private struct AddMuteEntrySheetView: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("Type", selection: $type) {
+                    Picker(L10n.Shell.Ui.type.key, selection: $type) {
                         ForEach(MuteEntryType.allCases, id: \.self) { entryType in
                             Text(entryType.label).tag(entryType)
                         }
@@ -355,15 +355,15 @@ private struct AddMuteEntrySheetView: View {
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
-            .navigationTitle("Add to Mute List")
+            .navigationTitle(L10n.Shell.Ui.addToMuteList.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button(L10n.Common.cancel.key) { dismiss() }
                         .frame(minHeight: 44)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Mute") {
+                    Button(L10n.Shell.Radar.mute.key) {
                         submitting = true
                         Task {
                             let ok = await socialChatStore.addMuteEntry(
@@ -384,6 +384,7 @@ private struct AddMuteEntrySheetView: View {
 }
 
 private struct AddBlacklistEntrySheetView: View {
+    @Environment(\.locale) private var locale
     let regionName: String
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
@@ -405,14 +406,14 @@ private struct AddBlacklistEntrySheetView: View {
                         .textInputAutocapitalization(.never)
                         .disableAutocorrection(true)
                     AccessibleLabeledTextField("Label", text: $name, prompt: "Label (optional)")
-                    Picker("Asset Type", selection: $type) {
+                    Picker(L10n.Shell.Ui.assetType.key, selection: $type) {
                         ForEach(AssetBlacklistType.allCases, id: \.self) { assetType in
                             Text(assetType.label).tag(assetType)
                         }
                     }
                     .frame(minHeight: 44)
                     AccessibleSwitchRow(
-                        title: "Persist Permanently",
+                        title: L10n.Shell.Ui.persistPermanently.localized(in: locale),
                         isOn: $permanent,
                         accessibilityIdentifier: "blacklist_add_permanent_toggle"
                     )
@@ -423,15 +424,15 @@ private struct AddBlacklistEntrySheetView: View {
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
-            .navigationTitle("Add to Asset Blacklist")
+            .navigationTitle(L10n.Shell.Ui.addToAssetBlacklist.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button(L10n.Common.cancel.key) { dismiss() }
                         .frame(minHeight: 44)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Derender") {
+                    Button(L10n.Shell.Ui.derender.key) {
                         guard let uuid = parsedUUID else { return }
                         let entry = AssetBlacklistEntry(
                             id: uuid,

@@ -117,7 +117,7 @@ struct GamepadMappingDiagramView: View {
                     }
                     .buttonStyle(.bordered)
                     .frame(minHeight: 48)
-                    .accessibilityHint("Restores the SL Standard preset: A Jump, B Crouch, X Interact, Y Fly, LT/RT Zoom, D-Pad Move.")
+                    .accessibilityHint(L10n.Shell.Ui.restoresTheSlStandardPresetA.key)
                     Button(L10n.Shell.Gamepad.clearPad.key, role: .destructive) {
                         pendingDestructiveAction = PendingDestructiveAction(
                             title: "Clear all controller bindings?",
@@ -131,7 +131,7 @@ struct GamepadMappingDiagramView: View {
                     }
                     .buttonStyle(.bordered)
                     .frame(minHeight: 48)
-                    .accessibilityHint("Unbinds every controller button.")
+                    .accessibilityHint(L10n.Shell.Ui.unbindsEveryControllerButton.key)
                 }
             } header: {
                 Text(L10n.Shell.Gamepad.controllerPreset.key)
@@ -169,7 +169,7 @@ struct GamepadMappingDiagramView: View {
         }
         .linkpointFormSurface()
         .linkpointFont(.body)
-        .navigationTitle("Controller Mapping")
+        .navigationTitle(L10n.Shell.Ui.controllerMapping.key)
         .onAppear {
             controller.visualMapperActive = true
         }
@@ -194,7 +194,7 @@ struct GamepadMappingDiagramView: View {
         .pickerStyle(.segmented)
         .frame(minHeight: 48)
         .accessibilityLabel(L10n.Shell.Gamepad.controllerPreset.key)
-        .accessibilityHint("SL Standard is twin-stick movement and camera rotation. SL Camera and Flycam puts camera orbit on the D-Pad.")
+        .accessibilityHint(L10n.Shell.Ui.slStandardIsTwinStickMovement.key)
     }
 
     /// A settable selection that applies the picked preset and reads
@@ -270,7 +270,7 @@ struct GamepadMappingDiagramView: View {
             }
             HStack(spacing: 6) {
                 diagramButton(button: .dpadLeft, shape: .cross)
-                Text("D-Pad")
+                Text(L10n.Shell.Ui.dPad.key)
                     .linkpointFont(.caption2)
                     .foregroundStyle(.secondary)
                     .frame(width: 48, height: 48)
@@ -391,7 +391,7 @@ struct GamepadMappingDiagramView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(spec?.fullName ?? button.displayLabel), \(WorldInputConfig.shortActionLabel(bound))")
-        .accessibilityHint("Rebind \(spec?.fullName ?? button.displayLabel). \(spec?.secondLifeHint ?? "")")
+        .accessibilityHint(L10n.Shell.Ui.rebind.formatted(in: locale, ["v1": "\(spec?.fullName ?? button.displayLabel)", "v2": "\(spec?.secondLifeHint ?? "")"]))
         .accessibilityValue(pressed ? "Pressed" : "Not pressed")
     }
 
@@ -481,7 +481,7 @@ struct GamepadMappingDiagramView: View {
                         rebindButton = nil
                     }
                     .frame(minHeight: 48)
-                    .accessibilityHint("Removes the binding from \(GamepadButtonCatalog.spec(for: button)?.fullName ?? button.displayLabel).")
+                    .accessibilityHint(L10n.Shell.Ui.removesTheBindingFrom.formatted(in: locale, ["v1": "\(GamepadButtonCatalog.spec(for: button)?.fullName ?? button.displayLabel)"]))
                 }
                 ForEach([WorldActionCategory.movement, .camera, .interaction, .interface], id: \.self) { category in
                     Section(category.rawValue) {
@@ -491,14 +491,14 @@ struct GamepadMappingDiagramView: View {
                                 rebindButton = nil
                             }
                             .frame(minHeight: 48)
-                            .accessibilityHint("Binds \(GamepadButtonCatalog.spec(for: button)?.fullName ?? button.displayLabel) to \(action.label).")
+                            .accessibilityHint(L10n.Shell.Ui.bindsTo.formatted(in: locale, ["v1": "\(GamepadButtonCatalog.spec(for: button)?.fullName ?? button.displayLabel)", "v2": "\(action.label)"]))
                         }
                     }
                 }
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
-            .navigationTitle("Bind \(GamepadButtonCatalog.spec(for: button)?.fullName ?? button.displayLabel)")
+            .navigationTitle(L10n.Shell.Ui.bind.formatted(in: locale, ["v1": "\(GamepadButtonCatalog.spec(for: button)?.fullName ?? button.displayLabel)"]))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

@@ -88,7 +88,7 @@ struct ShadowDetailPicker: View {
         // The three levels under their viewer labels,
         // in viewer order — the rows are verbatim from
         // `shadowDetailLevels`, never paraphrased here.
-        Picker("Shadow detail", selection: Binding(
+        Picker(L10n.Shell.AppShell.shadowDetail.key, selection: Binding(
             get: { renderingSettingsStore.shadowDetail },
             set: { renderingSettingsStore.setShadowDetail($0) }
         )) {
@@ -104,7 +104,7 @@ struct ShadowDetailPicker: View {
             }
         }
         .pickerStyle(.inline)
-        .accessibilityLabel("Shadow detail")
+        .accessibilityLabel(L10n.Shell.AppShell.shadowDetail.key)
         .accessibilityIdentifier("settings_shadow_detail_picker")
     }
 }

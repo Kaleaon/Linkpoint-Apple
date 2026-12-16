@@ -327,11 +327,11 @@
                 .safeAreaInset(edge: .bottom) {
                     actionBar
                 }
-                .navigationTitle("Snapshot Preview")
+                .navigationTitle(L10n.Shell.Ui.snapshotPreview.key)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") {
+                        Button(L10n.Common.close.key) {
                             handleCloseTapped()
                         }
                         .disabled(!state.canDismiss)
@@ -342,11 +342,11 @@
                         Button {
                             Task { await handleRetakeTapped() }
                         } label: {
-                            Label("Retake", systemImage: "camera.rotate")
+                            Label(L10n.Shell.Ui.retake.key, systemImage: "camera.rotate")
                         }
                         .disabled(state.isBusy)
                         .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
-                        .accessibilityLabel("Retake snapshot")
+                        .accessibilityLabel(L10n.Shell.Ui.retakeSnapshot.key)
                         .accessibilityIdentifier("snapshot_retake_button")
                     }
                 }
@@ -461,7 +461,7 @@
                             .buttonStyle(.plain)
                             .disabled(state.isBusy)
                             .accessibilityAddTraits(state.framingMode == mode ? [.isSelected] : [])
-                            .accessibilityLabel("\(mode.label) framing mode")
+                            .accessibilityLabel(L10n.Shell.Ui.framingMode.formatted(in: locale, ["v1": "\(mode.label)"]))
                             .accessibilityIdentifier("snapshot_framing_\(mode.rawValue)")
                         }
                     }
@@ -553,7 +553,7 @@
                             .accessibilityHidden(true)
                     }
                     TextField(
-                        "Snapshot Name",
+                        L10n.Shell.Ui.snapshotName.key,
                         text: Binding(
                             get: { state.name },
                             set: { newValue in
@@ -570,8 +570,8 @@
                     .disabled(state.isBusy)
                     .submitLabel(.next)
                     .onSubmit { focusedField = .description }
-                    .accessibilityLabel("Snapshot Name")
-                    .accessibilityHint("Up to \(SnapshotCaptureLogic.maxNameLength) characters")
+                    .accessibilityLabel(L10n.Shell.Ui.snapshotName.key)
+                    .accessibilityHint(L10n.Shell.Ui.upToCharacters.formatted(in: locale, ["v1": "\(SnapshotCaptureLogic.maxNameLength)"]))
                     .accessibilityIdentifier("snapshot_name_field")
                 }
 
@@ -587,7 +587,7 @@
                             .accessibilityHidden(true)
                     }
                     TextField(
-                        "Description",
+                        L10n.Parcel.description.key,
                         text: Binding(
                             get: { state.description },
                             set: { newValue in
@@ -604,8 +604,8 @@
                     .focused($focusedField, equals: .description)
                     .linkpointFocusRing(isFocused: focusedField == .description)
                     .disabled(state.isBusy)
-                    .accessibilityLabel("Snapshot Description")
-                    .accessibilityHint("Up to \(SnapshotCaptureLogic.maxDescriptionLength) characters")
+                    .accessibilityLabel(L10n.Shell.Ui.snapshotDescription.key)
+                    .accessibilityHint(L10n.Shell.Ui.upToCharacters.formatted(in: locale, ["v1": "\(SnapshotCaptureLogic.maxDescriptionLength)"]))
                     .accessibilityIdentifier("snapshot_description_field")
                 }
             }
@@ -636,7 +636,7 @@
         private var destinationAndFeeSection: some View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Label("Destination: \(SnapshotPreviewPolicy.destinationLabel)", systemImage: "photo.on.rectangle")
+                    Label(L10n.Shell.Ui.destination.formatted(in: locale, ["v1": "\(SnapshotPreviewPolicy.destinationLabel)"]), systemImage: "photo.on.rectangle")
                         .linkpointFont(.subheadline)
                     Spacer(minLength: 8)
                     Text(state.feeText)
@@ -707,7 +707,7 @@
                 Button {
                     Task { await handleSaveToPhotosTapped() }
                 } label: {
-                    Label("Save to Photos", systemImage: "square.and.arrow.down")
+                    Label(L10n.Shell.Ui.saveToPhotos.key, systemImage: "square.and.arrow.down")
                         .frame(maxWidth: .infinity, minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
                 }
                 .buttonStyle(.bordered)
@@ -907,6 +907,7 @@
     import AppKit
     import Foundation
     import ImageIO
+    import SwiftUI
     import UniformTypeIdentifiers
 
     // MARK: - macOS Image Rendering & ISO 15444-1 J2K Encoding
@@ -1050,6 +1051,174 @@
                 context.draw(cgSource, in: destRect)
             }
             return context.makeImage()
+        }
+
+        static func encodeLocalImageData(
+            source: NSImage,
+            resolution: SnapshotPreviewPolicy.Resolution,
+            framingMode: SnapshotPreviewPolicy.FramingMode,
+            format: SnapshotPreviewPolicy.LocalFormat
+        ) -> (data: Data, dimensions: SnapshotPreviewPolicy.Dimensions)? {
+            let srcDims = pixelDimensions(of: source)
+            let target = SnapshotCaptureLogic.computeTargetDimensions(
+                sourceWidth: srcDims.width,
+                sourceHeight: srcDims.height,
+                resolution: resolution
+            )
+            guard let cgImage = renderFramedCGImage(
+                source: source,
+                target: target,
+                framingMode: framingMode
+            ) else {
+                return nil
+            }
+            let outData = NSMutableData()
+            let utType: UTType = (format == .png) ? .png : .jpeg
+            guard let destination = CGImageDestinationCreateWithData(
+                outData as CFMutableData,
+                utType.identifier as CFString,
+                1,
+                nil
+            ) else {
+                return nil
+            }
+            let options: [CFString: Any] = (format == .jpeg)
+                ? [kCGImageDestinationLossyCompressionQuality: 0.92]
+                : [:]
+            CGImageDestinationAddImage(destination, cgImage, options as CFDictionary)
+            guard CGImageDestinationFinalize(destination) else {
+                return nil
+            }
+            return (outData as Data, target)
+        }
+    }
+
+    // MARK: - macOS Snapshot Preview Sheet
+
+    struct SnapshotPreviewSheetView: View {
+        @Binding var capturedImage: NSImage?
+        @Binding var hideHudBeforeCapture: Bool
+        let isConnected: Bool
+        let uploadCapabilityURL: String?
+        let onRetake: (Bool) async -> NSImage?
+        var onTextInputFocusChanged: (Bool) -> Void = { _ in }
+
+        @Environment(\.dismiss) private var dismiss
+        @State private var resolution: SnapshotPreviewPolicy.Resolution = .screen
+        @State private var framingMode: SnapshotPreviewPolicy.FramingMode = .crop
+        @State private var localFormat: SnapshotPreviewPolicy.LocalFormat = .png
+        @State private var statusMessage: String?
+        @State private var isWorking = false
+
+        var body: some View {
+            VStack(spacing: 16) {
+                HStack {
+                    Text(L10n.Shell.Ui.snapshot.key)
+                        .linkpointFont(.headline)
+                    Spacer()
+                    Button(L10n.Common.close.key) {
+                        dismiss()
+                    }
+                    .accessibilityIdentifier("snapshot_preview_close_button")
+                }
+
+                Group {
+                    if let image = capturedImage {
+                        Image(nsImage: image)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxHeight: 320)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                    } else {
+                        Text(L10n.Shell.Ui.noViewportFrameCaptured.key)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 160)
+                    }
+                }
+
+                AccessibleSwitchRow(
+                    title: SnapshotPreviewPolicy.hideHudLabel,
+                    isOn: $hideHudBeforeCapture,
+                    accessibilityIdentifier: "snapshot_hide_hud_toggle"
+                )
+
+                HStack(spacing: 12) {
+                    Picker(L10n.Shell.Ui.resolution.key, selection: $resolution) {
+                        ForEach(SnapshotPreviewPolicy.Resolution.allCases, id: \.self) { res in
+                            Text(res.label).tag(res)
+                        }
+                    }
+                    Picker(L10n.Shell.Ui.framing.key, selection: $framingMode) {
+                        ForEach(SnapshotPreviewPolicy.FramingMode.allCases, id: \.self) { mode in
+                            Text(mode.label).tag(mode)
+                        }
+                    }
+                    Picker(L10n.Shell.Common.format.key, selection: $localFormat) {
+                        ForEach(SnapshotPreviewPolicy.LocalFormat.allCases, id: \.self) { fmt in
+                            Text(fmt.label).tag(fmt)
+                        }
+                    }
+                }
+
+                if let statusMessage {
+                    Text(statusMessage)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+
+                HStack(spacing: 12) {
+                    Button(L10n.Shell.Ui.retake.key) {
+                        Task { @MainActor in
+                            isWorking = true
+                            defer { isWorking = false }
+                            capturedImage = await onRetake(hideHudBeforeCapture)
+                            statusMessage = capturedImage == nil ? "Unable to capture viewport." : nil
+                        }
+                    }
+                    .disabled(isWorking)
+
+                    Spacer()
+
+                    Button(L10n.Shell.Ui.saveToDiskEllipsis.key) {
+                        saveSnapshotToDisk()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(capturedImage == nil || isWorking)
+                }
+            }
+            .padding(20)
+            .frame(minWidth: 520, minHeight: 480)
+            .onDisappear {
+                onTextInputFocusChanged(false)
+            }
+        }
+
+        @MainActor
+        private func saveSnapshotToDisk() {
+            guard let source = capturedImage,
+                  let encoded = SnapshotImageRenderer.encodeLocalImageData(
+                      source: source,
+                      resolution: resolution,
+                      framingMode: framingMode,
+                      format: localFormat
+                  ) else {
+                statusMessage = "Failed to encode snapshot."
+                return
+            }
+
+            let panel = NSSavePanel()
+            panel.allowedContentTypes = [localFormat == .png ? .png : .jpeg]
+            panel.nameFieldStringValue = localFormat == .png ? "Linkpoint-Snapshot.png" : "Linkpoint-Snapshot.jpg"
+            panel.begin { response in
+                guard response == .OK, let url = panel.url else { return }
+                do {
+                    try encoded.data.write(to: url, options: .atomic)
+                    statusMessage = "Saved \(encoded.dimensions.width)×\(encoded.dimensions.height) snapshot."
+                } catch {
+                    statusMessage = "Save failed: \(error.localizedDescription)"
+                }
+            }
         }
     }
 #endif

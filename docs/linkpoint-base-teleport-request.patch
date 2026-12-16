@@ -1,0 +1,152 @@
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+index 2ca0d30..4f96015 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+@@ -2148,6 +2148,19 @@ class ViewerSession(
+                     _offers.update { it + offer }
+                 }
+             }
++            // Teleport request (IM dialog 26 / ImDialog.REQUEST_LURE):
++            // another resident asks us to send them a teleport offer.
++            // Muted senders are dropped silently; the offer id is the IM
++            // session id when non-zero, else a fresh UUID.
++            26 -> if (from != selfId && !muteStore.isMutedAny(from, m.fromName)) {
++                val offerId = if (m.sessionId == Uuid.ZERO) Uuid.random() else m.sessionId
++                val offer = PendingOffer.TeleportRequest(offerId, from, m.fromName, text)
++                val haystack = MessageHaystack(m.fromName, text, _region.value?.name, from, MessageSourceType.TP_LURE)
++                if (!maybeAutoAnswerOffer(offer, haystack)) {
++                    system("${m.fromName} requested a teleport: $text")
++                    _offers.update { it + offer }
++                }
++            }
+             // Group notices: 32 is a fresh push (announce it), 37 answers
+             // our GroupNoticeRequest. Both feed the one notice store.
+             // Omnifilter (U-65, D65.6): a matching rule auto-answers a
+@@ -3548,6 +3561,17 @@ class ViewerSession(
+         offerTeleportInternal(toId, message, report = true)
+     }
+
++    /** Request a teleport offer from [toId] via IM dialog 26 (`ImDialog.REQUEST_LURE`). */
++    fun requestTeleport(toId: Uuid, message: String = "Could you send me a teleport?") {
++        requireConnected()
++        require(toId != agentId) { "You cannot request a teleport from yourself" }
++        circuit!!.send(Messages.instantMessage(
++            agentId, sessionId, login!!.fullName, toId, message.trim(),
++            dialog = ImDialog.REQUEST_LURE, sessionIdForIm = Uuid.random(),
++        ))
++        system("Teleport request sent")
++    }
++
+     /** The offerTeleport core (U-65): CmdLine's `offertp` reports in its own words, so it suppresses this one. */
+     private fun offerTeleportInternal(toId: Uuid, message: String, report: Boolean) {
+         requireConnected()
+@@ -6099,6 +6123,7 @@ class ViewerSession(
+                 startTeleportSession(offer.fromName.ifBlank { t(StringKeys.SESSION_TELEPORT_DESTINATION) })
+                 scope.launch { settleChildren(); sendTeleportRequest(Messages.teleportLureRequest(agentId, sessionId, lure)) }
+             }
++            is PendingOffer.TeleportRequest -> offerTeleport(offer.fromId)
+             is PendingOffer.Friend -> {
+                 val inv = _inventory.value
+                 val cards = inv.folders.values.firstOrNull { it.typeDefault == 2 }?.id ?: inv.rootId ?: Uuid.ZERO
+@@ -6132,6 +6157,7 @@ class ViewerSession(
+                 agentId, sessionId, login!!.fullName, offer.fromId, "",
+                 dialog = ImDialog.DENY_TELEPORT, sessionIdForIm = offer.id,
+             ))
++            is PendingOffer.TeleportRequest -> Unit // dialog-26 refusal sends no wire packet
+             is PendingOffer.Inventory -> sendInventoryOfferResponse(offer, accept = false, destinationFolderId = null)
+             is PendingOffer.GroupInvite -> respondToGroupInvite(offer, accept = false)
+             is PendingOffer.ScriptPermissions ->
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
+index a9ca361..da18c7e 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
+@@ -472,6 +472,15 @@ sealed class PendingOffer {
+         override val id: Uuid, override val fromId: Uuid, override val fromName: String, override val text: String,
+     ) : PendingOffer()
+
++    /**
++     * An incoming teleport request (IM dialog 26, `ImDialog.REQUEST_LURE`):
++     * another resident asks us to send them a teleport offer (`StartLure`).
++     * Accepting sends a lure; declining sends no wire packet.
++     */
++    data class TeleportRequest(
++        override val id: Uuid, override val fromId: Uuid, override val fromName: String, override val text: String,
++    ) : PendingOffer()
++
+     /** A friendship offer (IM dialog 38); [id] is the offer's transaction id. */
+     data class Friend(
+         override val id: Uuid, override val fromId: Uuid, override val fromName: String, override val text: String,
+diff --git a/src/jvmTest/kotlin/app/linkpoint/core/OfferSessionTest.kt b/src/jvmTest/kotlin/app/linkpoint/core/OfferSessionTest.kt
+index 3c78d23..61fff5a 100644
+--- a/src/jvmTest/kotlin/app/linkpoint/core/OfferSessionTest.kt
++++ b/src/jvmTest/kotlin/app/linkpoint/core/OfferSessionTest.kt
+@@ -523,8 +523,69 @@ class OfferSessionTest {
+             imBody(offerer, 4, Uuid(6000L, 9L), "Giver Resident", "a texture", byteArrayOf(0) + item.toRawBytes())))
+         socket.enqueue(packet(3, Msg.ScriptQuestion,
+             WireWriter().uuid(task).uuid(item).str1("Elevator").str1("Some Owner").s32(16).uuid(Uuid.ZERO).toByteArray()))
++        socket.enqueue(packet(4, Msg.ImprovedInstantMessage,
++            imBody(offerer, 26, Uuid(6000L, 10L), "Giver Resident", "TP me please", ByteArray(0))))
+         Thread.sleep(300)
+         assertTrue(session.offers.value.isEmpty())
+         scope.cancel()
+     }
++
++    // ---- teleport requests (IM dialog 26) ----------------------------------------
++
++    @Test fun requestTeleportSendsDialog26WithFreshSessionId() = runBlocking {
++        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
++        val socket = ScriptedSocket()
++        val (session, _) = newSession(scope, socket)
++        connect(session, socket)
++
++        session.requestTeleport(offerer, "Please send a TP")
++        session.requestTeleport(offerer, "Second request")
++        await("two teleport requests sent") { sentIms(socket).size == 2 }
++        val first = sentIms(socket)[0]
++        val second = sentIms(socket)[1]
++        assertEquals(26, first.dialog)
++        assertEquals(offerer, first.toAgent)
++        assertEquals("Please send a TP", first.text)
++        assertTrue(first.transaction != Uuid.ZERO)
++        assertEquals(26, second.dialog)
++        assertTrue(second.transaction != Uuid.ZERO)
++        assertTrue("each request must use a fresh session UUID", first.transaction != second.transaction)
++        scope.cancel()
++    }
++
++    @Test fun incomingTeleportRequestAcceptSendsStartLureAndDeclineSendsNoPacket() = runBlocking {
++        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
++        val socket = ScriptedSocket()
++        val (session, _) = newSession(scope, socket)
++        connect(session, socket)
++        val reqId = Uuid(9100L, 1L)
++
++        // Incoming dialog-26 with non-zero sessionId keeps that offer id; accept sends StartLure.
++        socket.enqueue(packet(2, Msg.ImprovedInstantMessage,
++            imBody(offerer, 26, reqId, "Guest Resident", "Can I join?", ByteArray(0))))
++        await("teleport request surfaced") { session.offers.value.filterIsInstance<PendingOffer.TeleportRequest>().size == 1 }
++        val offer1 = session.offers.value.filterIsInstance<PendingOffer.TeleportRequest>().single()
++        assertEquals(reqId, offer1.id)
++        assertEquals(offerer, offer1.fromId)
++        assertEquals("Guest Resident", offer1.fromName)
++        assertEquals("Can I join?", offer1.text)
++
++        session.acceptOffer(offer1)
++        await("StartLure sent") { sentPackets(socket, Msg.StartLure).isNotEmpty() }
++        assertTrue(session.offers.value.isEmpty())
++        val sentCountAfterAccept = socket.sent.size
++
++        // Incoming dialog-26 with ZERO sessionId generates a fresh non-zero UUID; decline sends NO packet.
++        socket.enqueue(packet(3, Msg.ImprovedInstantMessage,
++            imBody(offerer, 26, Uuid.ZERO, "Guest Resident", "TP me again", ByteArray(0))))
++        await("second teleport request surfaced") { session.offers.value.filterIsInstance<PendingOffer.TeleportRequest>().size == 1 }
++        val offer2 = session.offers.value.filterIsInstance<PendingOffer.TeleportRequest>().single()
++        assertTrue(offer2.id != Uuid.ZERO)
++
++        session.declineOffer(offer2)
++        assertTrue(session.offers.value.isEmpty())
++        Thread.sleep(150)
++        assertEquals("declining dialog-26 must send no wire packet", sentCountAfterAccept, socket.sent.size)
++        scope.cancel()
++    }
+ }
