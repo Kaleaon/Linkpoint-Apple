@@ -34,6 +34,11 @@ final class ParcelAudioPlayerController {
     private(set) var suspensionReason: AudioSuspensionReason = .none
     /// Current effective volume applied to `AVPlayer.volume` (`[0.0, 1.0]`).
     private(set) var effectiveVolume: Float = 0.0
+    /// True when Adaptive Cellular / Low Data Mode Saver is pausing metered
+    /// parcel audio (without mutating `isStreamEnabled` or saved preferences).
+    private(set) var isPausedByDataSaver = false
+    /// Human-readable reason shown in UI while paused by Data Saver.
+    private(set) var dataSaverPauseReason: String?
 
     @ObservationIgnored private let audioSessionCoordinator: AvAudioSessionCoordinator
     @ObservationIgnored private var soundSettings: SoundAudioSettings = .default
@@ -111,7 +116,7 @@ final class ParcelAudioPlayerController {
         suspensionReason = suspension
         recomputeVolume()
 
-        guard validatedStreamUrl != nil, isStreamEnabled else { return }
+        guard validatedStreamUrl != nil, isStreamEnabled, !isPausedByDataSaver else { return }
 
         switch state {
         case .paused:
@@ -174,7 +179,7 @@ final class ParcelAudioPlayerController {
                 recomputeVolume()
                 return
             }
-            if isStreamEnabled {
+            if isStreamEnabled && !isPausedByDataSaver {
                 beginPlayback(for: url)
             } else {
                 tearDownPlayer(deactivateFocus: true)
@@ -229,12 +234,85 @@ final class ParcelAudioPlayerController {
         setParcelMuted(!isParcelMuted)
     }
 
+    /// Applies non-destructive Data Saver gating to parcel audio without
+    /// mutating `isStreamEnabled` or `soundSettings.parcelStreamEnabled`.
+    /// Resumes automatically when returning to unmetered Wi-Fi or when the
+    /// session-scoped "Play anyway" override is activated.
+    func applyDataSaverAudioPolicy(pausedByDataSaver: Bool, reason: String?) {
+        let wasPaused = isPausedByDataSaver
+        isPausedByDataSaver = pausedByDataSaver
+        dataSaverPauseReason = pausedByDataSaver ? reason : nil
+
+        if pausedByDataSaver {
+            let isPausedByFocus: Bool
+            if case .pausedByFocus = playbackState {
+                isPausedByFocus = true
+            } else {
+                isPausedByFocus = false
+            }
+            if playbackState.isPlayingOrLoading || isPausedByFocus {
+                tearDownPlayer(deactivateFocus: true)
+                if validatedStreamUrl != nil {
+                    playbackState = .stopped
+                }
+            }
+        } else if wasPaused, isStreamEnabled, let url = validatedStreamUrl, !playbackState.isPlayingOrLoading {
+            beginPlayback(for: url)
+        }
+    }
+
+    /// Suspends parcel stream playback when the app enters `.background` while
+    /// preserving `isStreamEnabled` so returning to `.active` resumes automatically
+    /// unless the user paused manually or Data Saver holds a pause.
+    func suspendForBackground() {
+        #if canImport(AVFoundation)
+            player?.pause()
+        #endif
+        if validatedStreamUrl != nil, isStreamEnabled, !isPausedByDataSaver {
+            mediaAudioState = .paused
+            if suspensionReason == .none {
+                suspensionReason = .backgrounded
+            }
+            recomputeVolume()
+            playbackState = .pausedByFocus(suspensionReason)
+        }
+    }
+
+    /// Resumes parcel stream playback on `.active` if `isStreamEnabled` is `true`,
+    /// Data Saver is not pausing metered parcel audio, and no external audio
+    /// interruption holds.
+    func resumeFromBackground() {
+        guard validatedStreamUrl != nil, isStreamEnabled, !isPausedByDataSaver else { return }
+        let currentSuspension = audioSessionCoordinator.audioSuspensionReason
+        guard currentSuspension == .none || currentSuspension == .backgrounded else {
+            return
+        }
+        let currentMediaState = audioSessionCoordinator.mediaAudioState
+        mediaAudioState = currentMediaState
+        suspensionReason = currentSuspension == .backgrounded ? .none : currentSuspension
+        recomputeVolume()
+
+        guard currentMediaState != .paused else { return }
+        #if canImport(AVFoundation)
+            if player != nil {
+                player?.play()
+                playbackState = currentMediaState == .ducked ? .ducked : .playing
+            } else if let url = validatedStreamUrl {
+                startPlayer(for: url)
+            }
+        #else
+            playbackState = currentMediaState == .ducked ? .ducked : .playing
+        #endif
+    }
+
     /// Stops and tears down `AVPlayer` playback on logout and deactivates the
     /// audio session when idle.
     func stopAndResetForLogout() {
         currentParcelUrl = nil
         validatedStreamUrl = nil
         isParcelMuted = false
+        isPausedByDataSaver = false
+        dataSaverPauseReason = nil
         mediaAudioState = .gained
         suspensionReason = .none
         tearDownPlayer(deactivateFocus: true)
@@ -245,6 +323,11 @@ final class ParcelAudioPlayerController {
     // MARK: - Private AVPlayer Lifecycle
 
     private func beginPlayback(for url: URL) {
+        if isPausedByDataSaver {
+            tearDownPlayer(deactivateFocus: true)
+            playbackState = .stopped
+            return
+        }
         audioSessionCoordinator.setParcelMediaWanted(true)
         let currentMediaState = audioSessionCoordinator.mediaAudioState
         let currentSuspension = audioSessionCoordinator.audioSuspensionReason

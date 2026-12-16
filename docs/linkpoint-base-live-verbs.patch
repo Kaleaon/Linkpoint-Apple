@@ -1,5 +1,5 @@
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
-index 0fb3f52..4d56108 100644
+index dc74586..a806fed 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
 @@ -673,6 +673,17 @@ class ViewerSession(
@@ -42,7 +42,7 @@ index 0fb3f52..4d56108 100644
              is Incoming.RegionHandshake -> {
                  circuit?.send(Messages.regionHandshakeReply(agentId, sessionId))
                  circuit?.send(Messages.agentThrottle(agentId, sessionId, login!!.circuitCode, throttleList()))
-@@ -6092,6 +6111,19 @@ class ViewerSession(
+@@ -6106,6 +6125,19 @@ class ViewerSession(
          _offers.update { list -> list.filterNot { it.id == offer.id } }
      }
  
@@ -62,7 +62,7 @@ index 0fb3f52..4d56108 100644
      /**
       * Answer a group notice's inventory attachment (U-24): the same
       * reply shape as an inventory offer, under the notice's own
-@@ -6193,7 +6225,34 @@ class ViewerSession(
+@@ -6207,7 +6239,34 @@ class ViewerSession(
  
      fun refreshBalance() { requireConnected(); circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId)) }
  
@@ -98,7 +98,7 @@ index 0fb3f52..4d56108 100644
  
      /**
       * Pay [amount] L$ to the resident [residentId] as a gift, with an
-@@ -6326,6 +6385,9 @@ class ViewerSession(
+@@ -6340,6 +6399,9 @@ class ViewerSession(
          centralBake.onDisconnected()
          ownAppearance.onDisconnected()
          _wornWearables.value = emptyMap(); wearableSerial = 1L; wearablesSyncedFromServer = false
@@ -108,7 +108,7 @@ index 0fb3f52..4d56108 100644
          voice.onDisconnected()
          gameControl.clear(); _gameControlEnabled.value = false; _gameControlActions.value = GameControlActions()
          renderInfoLoop?.stop(); renderInfoLoop = null
-@@ -6382,19 +6444,223 @@ class ViewerSession(
+@@ -6396,19 +6458,235 @@ class ViewerSession(
       * produces meaningful ModeAxes for scripts.
       */
      fun setMovement(forward: Int, strafe: Int, up: Int = 0, yaw: Float = bodyYaw, fly: Boolean = false, fast: Boolean = true) {
@@ -330,6 +330,18 @@ index 0fb3f52..4d56108 100644
 +        return 0
 +    }
 +
++    /**
++     * Sends an ObjectImage (Low 96) UDP update for [localId] with the encoded
++     * [textureEntry] bytes. Returns true when queued on an active connected circuit.
++     */
++    fun sendObjectImage(localId: Long, textureEntry: ByteArray): Boolean {
++        if (_state.value != ConnectionState.CONNECTED) return false
++        if (localId <= 0L || textureEntry.size < 16 || textureEntry.size > 65535) return false
++        val activeCircuit = circuit ?: return false
++        activeCircuit.send(Messages.objectImage(agentId, sessionId, localId, textureEntry))
++        return true
++    }
++
      /**
       * Game controller input (U-55). [axes] are the six normalised canonical
       * axes in [-1, 1], SDL convention (stick up/left negative, triggers
@@ -356,7 +368,7 @@ index 50ed9a7..cec420f 100644
 +    val recordingConsent: Boolean?,
 +)
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
-index 55db9b6..81242a9 100644
+index 55db9b6..497cf31 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
 @@ -109,6 +109,13 @@ sealed class Incoming {
@@ -373,7 +385,7 @@ index 55db9b6..81242a9 100644
      data class RegionHandshake(
          val regionName: String, val simAccess: Int, val regionFlags: Long, val waterHeight: Float, val regionId: Uuid?,
          /** The four terrain detail texture ids, lowest layer first, or empty if the block was short. */
-@@ -678,6 +685,13 @@ object Messages {
+@@ -678,6 +685,30 @@ object Messages {
      fun declineFriendship(agentId: Uuid, sessionId: Uuid, transactionId: Uuid) =
          Outgoing(Msg.DeclineFriendship, agentData(agentId, sessionId).uuid(transactionId).toByteArray(), true)
  
@@ -384,10 +396,27 @@ index 55db9b6..81242a9 100644
 +    fun requestPayPrice(objectId: Uuid) =
 +        Outgoing(Msg.RequestPayPrice, WireWriter().uuid(objectId).toByteArray(), true)
 +
++    /**
++     * Update an in-world object's legacy TextureEntry block (ObjectImage, Low 96):
++     * AgentData + one ObjectData block carrying ObjectLocalID, MediaURL (Variable 1),
++     * and TextureEntry (Variable 2).
++     */
++    fun objectImage(
++        agentId: Uuid,
++        sessionId: Uuid,
++        objectLocalId: Long,
++        textureEntry: ByteArray,
++        mediaUrl: String = "",
++    ) = Outgoing(
++        Msg.ObjectImage,
++        agentData(agentId, sessionId).u8(1).u32(objectLocalId).str1(mediaUrl).bin2(textureEntry).toByteArray(),
++        true,
++    )
++
      /**
       * Answer a scripted object's dialog (ScriptDialogReply, Low 191):
       * the object, the channel the dialog listens on, and the chosen
-@@ -1732,6 +1746,13 @@ object Messages {
+@@ -1732,6 +1763,13 @@ object Messages {
                  Incoming.ScriptQuestion(taskId, itemId, objectName, objectOwner, questions, experienceId)
              }
              Msg.LoadURL -> Incoming.LoadUrl(r.str1(), r.uuid(), r.uuid(), r.bool(), r.str1(), r.str1())
@@ -401,3 +430,16 @@ index 55db9b6..81242a9 100644
              Msg.RegionHandshake -> {
                  val flags = r.u32(); val access = r.u8(); val name = r.str1()
                  val simOwner = r.uuid().takeIf { it != Uuid.ZERO }; val estateManager = r.bool()
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+index a177575..4358b8d 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+@@ -85,6 +85,8 @@ object Msg {
+     val AgentThrottle = low(81)
+     /** Delete objects by local id (ObjectDelete, Low 89): AgentData (Force BOOL) + one ObjectData block per id. */
+     val ObjectDelete = low(89)
++    /** Update an object's legacy TextureEntry block (ObjectImage, Low 96): AgentData + ObjectData (ObjectLocalID, MediaURL, TextureEntry). */
++    val ObjectImage = low(96)
+     val ObjectShape = low(98)
+     /** Set an object's extra parameters (ObjectExtraParams, Low 99): one ObjectData block per object. */
+     val ObjectExtraParams = low(99)

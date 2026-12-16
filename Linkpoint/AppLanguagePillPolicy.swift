@@ -39,11 +39,12 @@
 import Foundation
 
 /// How much of the iOS UI is actually localised for a
-/// catalog language today (Localizable.xcstrings: en source,
-/// fr/ja partial at cycle 568). Declared, never implied.
+/// catalog language (derived from `LocalePackCatalogPolicy.bundledLocalizations`).
 enum AppLanguageCoverage: Equatable {
     /// Source language; every key present.
     case source
+    /// All catalog keys bundled and translated.
+    case bundledComplete
     /// Bundled translations exist but are incomplete;
     /// missing keys fall back to English.
     case bundledPartial
@@ -91,108 +92,52 @@ enum AppLanguagePillPolicy {
 
     static let systemDefaultTag = ""
 
-    static let catalog: [AppLanguageEntry] = [
-        AppLanguageEntry(
-            tag: "en", shortCode: "EN", nativeName: "English",
-            englishName: "English", searchKeywords: ["English", "en"],
-            isRightToLeft: false, coverage: .source
-        ),
-        AppLanguageEntry(
-            tag: "es", shortCode: "ES", nativeName: "Español",
-            englishName: "Spanish",
-            searchKeywords: ["Spanish", "Espanol", "Español", "es"],
-            isRightToLeft: false, coverage: .declaredOnly
-        ),
-        AppLanguageEntry(
-            tag: "fr", shortCode: "FR", nativeName: "Français",
-            englishName: "French",
-            searchKeywords: ["French", "Francais", "Français", "fr"],
-            isRightToLeft: false, coverage: .bundledPartial
-        ),
-        AppLanguageEntry(
-            tag: "de", shortCode: "DE", nativeName: "Deutsch",
-            englishName: "German",
-            searchKeywords: ["German", "Deutsch", "de"],
-            isRightToLeft: false, coverage: .declaredOnly
-        ),
-        AppLanguageEntry(
-            tag: "pt", shortCode: "PT", nativeName: "Português",
-            englishName: "Portuguese",
-            searchKeywords: ["Portuguese", "Portugues", "Português", "pt"],
-            isRightToLeft: false, coverage: .declaredOnly
-        ),
-        AppLanguageEntry(
-            tag: "ja", shortCode: "JA", nativeName: "日本語",
-            englishName: "Japanese",
-            searchKeywords: ["Japanese", "Nihongo", "日本語", "ja"],
-            isRightToLeft: false, coverage: .bundledPartial
-        ),
-        AppLanguageEntry(
-            tag: "ko", shortCode: "KO", nativeName: "한국어",
-            englishName: "Korean",
-            searchKeywords: ["Korean", "Hangul", "한국어", "ko"],
-            isRightToLeft: false, coverage: .declaredOnly
-        ),
-        AppLanguageEntry(
-            tag: "zh-Hans", shortCode: "ZH", nativeName: "简体中文",
-            englishName: "Simplified Chinese",
-            searchKeywords: ["Chinese", "Simplified Chinese", "简体中文", "中文", "zh", "zh-Hans", "zh-CN"],
-            isRightToLeft: false, coverage: .declaredOnly
-        ),
-        AppLanguageEntry(
-            tag: "ar", shortCode: "AR", nativeName: "العربية",
-            englishName: "Arabic",
-            searchKeywords: ["Arabic", "العربية", "ar"],
-            isRightToLeft: true, coverage: .declaredOnly
-        ),
-    ]
+    static let catalog: [AppLanguageEntry] = LocalePackCatalogPolicy.all.map { pack in
+        let coverage: AppLanguageCoverage
+        if pack.tag == "en" {
+            coverage = .source
+        } else if LocalePackCatalogPolicy.bundledLocalizations.contains(pack.bundleLocalization) {
+            coverage = .bundledComplete
+        } else {
+            coverage = .declaredOnly
+        }
+        return AppLanguageEntry(
+            tag: pack.tag,
+            shortCode: pack.shortCode,
+            nativeName: pack.nativeName,
+            englishName: pack.englishName,
+            searchKeywords: pack.searchKeywords,
+            isRightToLeft: pack.isRightToLeft,
+            coverage: coverage
+        )
+    }
 
     static var defaultEntry: AppLanguageEntry { catalog[0] }
 
     // MARK: Normalisation
 
-    /// Canonicalises a raw BCP-47 tag: empty/blank is system
-    /// default, regional variants resolve to their catalog
-    /// entry (es-MX -> es, pt-BR -> pt, zh-CN -> zh-Hans),
-    /// anything else is typed unsupported. A script mismatch
-    /// (zh-Hant) is unsupported, never Simplified Chinese.
+    /// Canonicalises a raw BCP-47 tag via `LocalePackCatalogPolicy`:
+    /// empty/blank is system default, legacy tags migrate
+    /// (`pt` -> `pt-BR`, `zh-Hans` -> `zh-CN`), regional variants
+    /// resolve to their catalog entry (`es-MX` -> `es`), and
+    /// unsupported scripts/regions (`zh-Hant`, `pt-PT`) are
+    /// preserved as typed unsupported values.
     static func normalize(_ raw: String?) -> AppLanguageNormalization {
-        let trimmed = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return .systemDefault }
-        if let entry = byTag(trimmed) { return .canonical(entry.tag) }
-        return .unsupported(trimmed)
+        switch LocalePackCatalogPolicy.normalize(raw) {
+        case .systemDefault:
+            return .systemDefault
+        case .canonical(let tag):
+            return .canonical(tag)
+        case .unsupported(let rawTag):
+            return .unsupported(rawTag)
+        }
     }
 
     static func byTag(_ raw: String?) -> AppLanguageEntry? {
-        let trimmed = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return nil }
-        let dashed = trimmed.replacingOccurrences(of: "_", with: "-")
-        if let exact = catalog.first(where: {
-            $0.tag.caseInsensitiveCompare(dashed) == .orderedSame
-        }) { return exact }
-        let parts = dashed.split(separator: "-").map(String.init)
-        guard let primary = parts.first?.lowercased() else { return nil }
-        // Script subtags are significant: zh-Hant must not
-        // collapse onto zh-Hans by primary-language match.
-        if parts.count > 1, parts[1].count == 4,
-           parts[1].allSatisfy({ $0.isLetter }) {
-            let scripted = primary + "-" + parts[1].capitalized
-            return catalog.first(where: {
-                $0.tag.caseInsensitiveCompare(scripted) == .orderedSame
-            })
-        }
-        // zh-CN / zh-SG are Simplified by region convention.
-        if primary == "zh" {
-            let region = parts.count > 1 ? parts[1].uppercased() : ""
-            if region.isEmpty || ["CN", "SG", "MY"].contains(region) {
-                return catalog.first(where: { $0.tag == "zh-Hans" })
-            }
+        guard case .canonical(let canonical) = LocalePackCatalogPolicy.normalize(raw) else {
             return nil
         }
-        return catalog.first(where: {
-            $0.tag.split(separator: "-").first.map(String.init)?.lowercased() == primary
-                && !$0.tag.contains("-")
-        })
+        return catalog.first(where: { $0.tag == canonical })
     }
 
     // MARK: Resolution
@@ -505,8 +450,11 @@ enum AppLanguagePillPolicy {
     static func applyPlan(selectedTag: String, systemTag: String) -> ApplyPlan {
         let resolution = resolveActive(selectedTag: selectedTag, systemTag: systemTag)
         let explicit = resolution.source == .explicit
+        let envIdentifier = explicit
+            ? LocalePackCatalogPolicy.bundleLocalization(forCanonicalTag: resolution.entry.tag)
+            : nil
         return ApplyPlan(
-            environmentLocaleIdentifier: explicit ? resolution.entry.tag : nil,
+            environmentLocaleIdentifier: envIdentifier,
             layoutDirectionIsRightToLeft: isRightToLeft(
                 selectedTag: selectedTag, systemTag: systemTag
             ),

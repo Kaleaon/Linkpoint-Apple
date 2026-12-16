@@ -104,6 +104,8 @@ struct LanguageSettingsView: View {
     @State private var stagedCode: String = LanguagePreferenceValue.defaultCode
     /// The staged share-with-scripts flag — same staging rule.
     @State private var stagedIsPublic = true
+    /// Presents the shared searchable `LanguagePickerSheet` to edit `stagedCode`.
+    @State private var pickerSheetOpen = false
     /// The transient Apply outcome (spec §3), or nil before
     /// the first Apply. Storing the outcome instead of a
     /// pre-rendered string ensures the status line re-renders
@@ -139,18 +141,61 @@ struct LanguageSettingsView: View {
         }
     }
 
+    /// Canonical picker tag corresponding to `stagedCode` for `LanguagePickerSheet`.
+    private var stagedPickerTag: String {
+        if stagedCode == LanguagePreferenceValue.defaultCode || stagedCode.isEmpty {
+            return AppLanguagePillPolicy.systemDefaultTag
+        }
+        if case .canonical(let tag) = LocalePackCatalogPolicy.normalize(stagedCode) {
+            return tag
+        }
+        return stagedCode
+    }
+
+    private var settingsPanelPlan: AppLanguagePillPolicy.SettingsPanelPlan {
+        let resolved = systemResolvedCode
+        return AppLanguagePillPolicy.settingsPanelPlan(
+            selectedTag: stagedPickerTag,
+            systemTag: LanguageResolverValue.systemLanguageCode(),
+            systemDisplayName: LanguageResolverValue.nativeName(resolved)
+        )
+    }
+
     private var content: some View {
         Form {
             Section(L10n.Shell.Language.title.key) {
-                Picker(
-                    L10n.Shell.Language.title.key,
-                    selection: $stagedCode
-                ) {
-                    ForEach(LanguageResolverValue.pickerCodes, id: \.self) { code in
-                        Text(pickerRowLabel(code)).tag(code)
+                Button {
+                    pickerSheetOpen = true
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: settingsPanelPlan.symbolName)
+                            .foregroundStyle(.tint)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L10n.Shell.Language.title.key)
+                                .linkpointFont(.body)
+                                .foregroundStyle(.primary)
+                            Text(verbatim: pickerRowLabel(stagedCode))
+                                .linkpointFont(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 8)
+                        Text(L10n.Shell.Language.pickerChangeAction.key)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.tint)
                     }
+                    .frame(
+                        maxWidth: .infinity,
+                        minHeight: CGFloat(settingsPanelPlan.minTouchTargetPt),
+                        alignment: .leading
+                    )
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel(L10n.Shell.Language.title.key)
+                .accessibilityValue(Text(verbatim: settingsPanelPlan.summaryNativeName))
+                .accessibilityIdentifier(settingsPanelPlan.buttonIdentifier)
+
                 Text(L10n.Shell.Language.savedChoiceHint.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
@@ -170,6 +215,7 @@ struct LanguageSettingsView: View {
                 .disabled(!hasStagedChange)
                 .accessibilityLabel(L10n.Shell.Language.applyAccessibility.key)
             }
+            .accessibilityIdentifier(settingsPanelPlan.panelIdentifier)
 
             Section {
                 Text(
@@ -216,6 +262,15 @@ struct LanguageSettingsView: View {
         }
         .onChange(of: renderingSettingsStore.languagePreference) { _, _ in
             seedStaged()
+        }
+        .sheet(isPresented: $pickerSheetOpen) {
+            LanguagePickerSheet(
+                selectedTag: stagedPickerTag,
+                onSelect: { tag in
+                    stagedCode = RenderingSettingsStore.storageCode(forPickerTag: tag)
+                }
+            )
+            .linkpointScreenSurface()
         }
     }
 

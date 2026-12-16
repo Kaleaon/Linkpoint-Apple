@@ -258,4 +258,47 @@ final class ShoppingSheetsPolicyTests: XCTestCase {
         XCTAssertEqual(buyCalls, 1)
         XCTAssertEqual(refreshCalls, 1)
     }
+
+    @MainActor
+    func testCommerceInventoryStoreBuyObjectByLocalIdEnforcesGridPolicyAndRefreshesBalance() async {
+        let selfId = UUID()
+        let destFolderId = UUID()
+        let store = CommerceInventoryStore()
+        store.maintainerLiveTransfersEnabled = false
+        store.applyBaseCapabilities(.allLive)
+
+        var localBuyCalls = 0
+        var refreshCalls = 0
+        store.onBuyObjectByLocalId = { localId, saleType, salePrice, _ in
+            localBuyCalls += 1
+            XCTAssertEqual(localId, 42)
+            XCTAssertEqual(saleType, 2)
+            XCTAssertEqual(salePrice, 30)
+            return .sent(destinationFolderId: destFolderId, notice: nil)
+        }
+        store.onRequestBalanceRefresh = { refreshCalls += 1 }
+
+        // Paid purchase on Agni is blocked when maintainer flag is off.
+        store.bindSession(gridKey: "agni", name: "Shopper Resident", agentId: selfId)
+        store.applyLindenBalance(100)
+        let agniBlocked = await store.buyObject(localId: 42, saleType: 2, salePrice: 30)
+        if case .invalidSale = agniBlocked {
+            XCTAssertEqual(localBuyCalls, 0)
+            XCTAssertEqual(refreshCalls, 0)
+        } else {
+            XCTFail("Expected Agni paid purchase via buyObject(localId:) to be gated")
+        }
+
+        // Paid purchase on OpenSim invokes onBuyObjectByLocalId and refreshes balance on .sent.
+        store.bindSession(gridKey: "osgrid", name: "Shopper Resident", agentId: selfId)
+        store.applyLindenBalance(100)
+        let osgridSent = await store.buyObject(localId: 42, saleType: 2, salePrice: 30)
+        if case .sent(let folderId, _) = osgridSent {
+            XCTAssertEqual(folderId, destFolderId)
+        } else {
+            XCTFail("Expected .sent on osgrid via buyObject(localId:)")
+        }
+        XCTAssertEqual(localBuyCalls, 1)
+        XCTAssertEqual(refreshCalls, 1)
+    }
 }

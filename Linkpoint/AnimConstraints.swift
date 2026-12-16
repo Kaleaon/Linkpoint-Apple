@@ -401,10 +401,17 @@ enum AnimConstraints {
     private static let minAccelerationSquared: Float = 0.0005 * 0.0005
     private static let unreachableSlop: Float = 0.95
 
-    /// One live constraint with the animation-sample time it applies at.
+    /// One live constraint with its animation-sample time, owning
+    /// priority, sequence ID, and track ease weight (mirror cycle
+    /// 672, Android PR #1105). Defaults keep pre-arbitration
+    /// callers source-compatible: priority 0, sequence 0, full
+    /// track weight.
     struct ConstraintApplication: Equatable {
         var constraint: AnimConstraint
         var sampleTimeSec: Float
+        var priority: Int = 0
+        var sequenceId: Int = 0
+        var trackWeight: Float = 1
     }
 
     /// Adjusted local rotations (full map: every input entry, chain
@@ -469,6 +476,70 @@ enum AnimConstraints {
         worldPositions[jointIdx] + worldRotations[jointIdx].rotate(offset)
     }
 
+    /// Leftover blend weight in `0...1` available on a joint for a
+    /// constraint at `(priority, sequenceId)`, after subtracting
+    /// claims from strictly higher-priority keyframes or strictly
+    /// higher `(priority, sequenceId)` constraints already applied
+    /// this frame (Android PR #1105). When keyframe and constraint
+    /// claims share a priority, only the larger counts.
+    static func availableJointWeight(
+        jointIdx: Int,
+        priority: Int,
+        sequenceId: Int,
+        kfPriorities: [Int],
+        kfWeights: [Float],
+        cPriorities: [Int],
+        cSequenceIds: [Int],
+        cWeights: [Float]
+    ) -> Float {
+        let kfWeight = kfWeights[jointIdx]
+        let kfPriority = kfPriorities[jointIdx]
+        let kfClaimed: Float = kfWeight > 0 && kfPriority > priority ? kfWeight : 0
+        let cWeight = cWeights[jointIdx]
+        let cPriority = cPriorities[jointIdx]
+        let cSequenceId = cSequenceIds[jointIdx]
+        let cClaimed: Float = cWeight > 0
+            && (cPriority > priority || (cPriority == priority && cSequenceId > sequenceId))
+            ? cWeight : 0
+        let claimed: Float
+        if kfClaimed > 0 && cClaimed > 0 && kfPriority == cPriority {
+            claimed = max(kfClaimed, cClaimed)
+        } else {
+            claimed = min(max(kfClaimed + cClaimed, 0), 1)
+        }
+        return min(max(1 - claimed, 0), 1)
+    }
+
+    /// Record that a constraint at `(priority, sequenceId)` applied
+    /// with `weight` on a joint (Android PR #1105): a strictly
+    /// higher priority replaces the claim, the same
+    /// `(priority, sequenceId)` keeps the larger weight, anything
+    /// else accumulates clamped to 1.
+    static func recordConstraintClaim(
+        jointIdx: Int,
+        priority: Int,
+        sequenceId: Int,
+        weight: Float,
+        cPriorities: inout [Int],
+        cSequenceIds: inout [Int],
+        cWeights: inout [Float]
+    ) {
+        let clamped = min(max(weight, 0), 1)
+        if clamped <= 0 { return }
+        let curWeight = cWeights[jointIdx]
+        let curPriority = cPriorities[jointIdx]
+        let curSequenceId = cSequenceIds[jointIdx]
+        if curWeight <= 0 || priority > curPriority {
+            cPriorities[jointIdx] = priority
+            cSequenceIds[jointIdx] = sequenceId
+            cWeights[jointIdx] = clamped
+        } else if priority == curPriority && sequenceId == curSequenceId {
+            if clamped > curWeight { cWeights[jointIdx] = clamped }
+        } else {
+            cWeights[jointIdx] = min(max(curWeight + clamped, 0), 1)
+        }
+    }
+
     /// Apply `applications` to the posed skeleton.
     ///
     /// `joints` is the rig (parent-before-child order); `localOffsets`
@@ -482,10 +553,16 @@ enum AnimConstraints {
     /// joint fixup so the next fixup sees live values, exactly as
     /// the viewer's live joints do.
     ///
-    /// Constraints are applied in list order; unknown volumes,
+    /// Constraints are sorted stably in descending
+    /// `(priority, sequenceId)` order before solving and
+    /// arbitrated against `jointPriorities` / `jointWeights`
+    /// (keyframe claims by joint name) and previously applied
+    /// higher-priority constraints (Android PR #1105); each
+    /// application's ease weight is scaled by its clamped
+    /// `trackWeight` (non-finite counts as 0). Unknown volumes,
     /// unknown types, GROUND targets, out-of-range chain lengths,
-    /// and zero-weight constraints are skipped without touching
-    /// the pose.
+    /// and zero-weight or suppressed constraints are skipped
+    /// without touching the pose.
     static func apply(
         joints: [AnimJointDef],
         localOffsets: [CameraVec3],
@@ -493,6 +570,8 @@ enum AnimConstraints {
         worldPositions: [CameraVec3],
         worldRotations: [CameraQuat],
         applications: [ConstraintApplication],
+        jointPriorities: [String: Int] = [:],
+        jointWeights: [String: Float] = [:],
         forwardKinematics: ([String: CameraQuat], [String: CameraVec3]) -> ([CameraVec3], [CameraQuat])
     ) -> SolvedConstraints {
         var jointIndex: [String: Int] = [:]
@@ -502,9 +581,30 @@ enum AnimConstraints {
         var worldPos = worldPositions
         var worldRot = worldRotations
 
-        for app in applications {
+        var kfPriorities = [Int](repeating: Int.min, count: joints.count)
+        var kfWeights = [Float](repeating: 0, count: joints.count)
+        for (name, priority) in jointPriorities {
+            guard let idx = jointIndex[name] else { continue }
+            let weight = jointWeights[name] ?? 0
+            kfPriorities[idx] = priority
+            kfWeights[idx] = weight.isFinite ? min(max(weight, 0), 1) : 0
+        }
+        var cPriorities = [Int](repeating: Int.min, count: joints.count)
+        var cSequenceIds = [Int](repeating: Int.min, count: joints.count)
+        var cWeights = [Float](repeating: 0, count: joints.count)
+
+        // Swift's sort is stable, so equal (priority, sequenceId)
+        // applications keep list order, as on Android.
+        let orderedApps = applications.count <= 1 ? applications : applications.sorted {
+            if $0.priority != $1.priority { return $0.priority > $1.priority }
+            return $0.sequenceId > $1.sequenceId
+        }
+
+        for app in orderedApps {
             let c = app.constraint
-            let easeWeight = constraintWeight(c, app.sampleTimeSec)
+            let trackWeight: Float = app.trackWeight.isFinite
+                ? min(max(app.trackWeight, 0), 1) : 0
+            let easeWeight = constraintWeight(c, app.sampleTimeSec) * trackWeight
             if easeWeight <= 1e-4 { continue }
             if c.constraintType != constraintTypePoint && c.constraintType != constraintTypePlane { continue }
             if c.targetVolume == groundTargetVolume { continue } // No ground in avatar-root space.
@@ -527,14 +627,26 @@ enum AnimConstraints {
             let sourceToTarget = targetPos - keyframeSourcePos
 
             if chainLength == 0 {
+                let availableWeight = availableJointWeight(
+                    jointIdx: srcIdx, priority: app.priority, sequenceId: app.sequenceId,
+                    kfPriorities: kfPriorities, kfWeights: kfWeights,
+                    cPriorities: cPriorities, cSequenceIds: cSequenceIds, cWeights: cWeights
+                )
+                let weight = min(easeWeight, availableWeight)
+                if weight <= 1e-4 { continue }
                 // Simple positional constraint: move the source joint's local
                 // position offset by source_to_target * weight, expressed in
                 // the source joint's parent space.
                 let parentIdx = joints[srcIdx].parent.flatMap { jointIndex[$0] }
                 let parentRot = parentIdx.map { worldRot[$0] } ?? .identity
-                let delta = parentRot.inverse().rotate(sourceToTarget * easeWeight)
+                let delta = parentRot.inverse().rotate(sourceToTarget * weight)
                 let name = joints[srcIdx].name
                 extraPositions[name] = (extraPositions[name] ?? .zero) + delta
+                recordConstraintClaim(
+                    jointIdx: srcIdx, priority: app.priority, sequenceId: app.sequenceId,
+                    weight: weight,
+                    cPriorities: &cPriorities, cSequenceIds: &cSequenceIds, cWeights: &cWeights
+                )
                 let (np, nr) = forwardKinematics(rotations, extraPositions)
                 worldPos = np
                 worldRot = nr
@@ -556,6 +668,18 @@ enum AnimConstraints {
                 cur = parent
             }
             if !chainOk { continue }
+            // Minimum available leftover weight across the chain
+            // joints caps the whole solve (Android PR #1105).
+            var minAvailableWeight: Float = 1
+            for idx in chain {
+                let avail = availableJointWeight(
+                    jointIdx: idx, priority: app.priority, sequenceId: app.sequenceId,
+                    kfPriorities: kfPriorities, kfWeights: kfWeights,
+                    cPriorities: cPriorities, cSequenceIds: cSequenceIds, cWeights: cWeights
+                )
+                if avail < minAvailableWeight { minAvailableWeight = avail }
+            }
+            if minAvailableWeight <= 1e-4 { continue }
             let rootIdx = chain[chainLength]
             let rootPos = worldPos[rootIdx]
 
@@ -577,7 +701,7 @@ enum AnimConstraints {
             let toTarget = rootPos - targetPos
             let toTargetSq = toTarget.dot(toTarget)
             let reachable = toTargetSq * unreachableSlop <= totalLength * totalLength
-            let weight = reachable ? easeWeight : 0
+            let weight = min(reachable ? easeWeight : 0, minAvailableWeight)
             if weight <= 1e-4 { continue }
 
             // Shear the chain toward the goal, then relax segment lengths.
@@ -641,6 +765,13 @@ enum AnimConstraints {
                 rotations[joints[endIdx].name] = AnimSlerp.nlerp(curLocal, normalizeQuat(endLocal), weight)
             } else {
                 rotations[joints[endIdx].name] = normalizeQuat(endLocal)
+            }
+            for idx in chain {
+                recordConstraintClaim(
+                    jointIdx: idx, priority: app.priority, sequenceId: app.sequenceId,
+                    weight: weight,
+                    cPriorities: &cPriorities, cSequenceIds: &cSequenceIds, cWeights: &cWeights
+                )
             }
             let (np, nr) = forwardKinematics(rotations, extraPositions)
             worldPos = np
