@@ -55,6 +55,178 @@ struct PoserQuat: Equatable, Hashable, Sendable {
     var w: Float
 
     static let identity = PoserQuat(x: 0, y: 0, z: 0, w: 1)
+
+    /// Converts XYZ Euler angles in degrees (pitch, yaw, roll) into a normalized quaternion.
+    static func fromEulerDegrees(pitch: Float, yaw: Float, roll: Float) -> PoserQuat {
+        let degToRad = Float.pi / 180.0
+        let halfPitch = pitch * degToRad * 0.5
+        let halfYaw = yaw * degToRad * 0.5
+        let halfRoll = roll * degToRad * 0.5
+
+        let cx = cos(halfPitch)
+        let sx = sin(halfPitch)
+        let cy = cos(halfYaw)
+        let sy = sin(halfYaw)
+        let cz = cos(halfRoll)
+        let sz = sin(halfRoll)
+
+        let rawX = sx * cy * cz - cx * sy * sz
+        let rawY = cx * sy * cz + sx * cy * sz
+        let rawZ = cx * cy * sz - sx * sy * cz
+        let rawW = cx * cy * cz + sx * sy * sz
+        let length = sqrt(rawX * rawX + rawY * rawY + rawZ * rawZ + rawW * rawW)
+        guard length > 1e-6 else { return .identity }
+        return PoserQuat(x: rawX / length, y: rawY / length, z: rawZ / length, w: rawW / length)
+    }
+}
+
+/// Per-bone Euler rotation offsets in degrees for the live Avatar Poser.
+struct PoserEulerDegrees: Equatable, Hashable, Sendable {
+    var pitch: Float = 0
+    var yaw: Float = 0
+    var roll: Float = 0
+
+    static let zero = PoserEulerDegrees()
+
+    var isZero: Bool {
+        abs(pitch) < 0.001 && abs(yaw) < 0.001 && abs(roll) < 0.001
+    }
+
+    func clamped() -> PoserEulerDegrees {
+        func clampAngle(_ v: Float) -> Float {
+            guard v.isFinite else { return 0 }
+            return min(max(v, -180), 180)
+        }
+        return PoserEulerDegrees(
+            pitch: clampAngle(pitch),
+            yaw: clampAngle(yaw),
+            roll: clampAngle(roll)
+        )
+    }
+
+    var quaternion: PoserQuat {
+        PoserQuat.fromEulerDegrees(pitch: pitch, yaw: yaw, roll: roll)
+    }
+}
+
+/// Canonical Second Life skeleton joint metadata for `DockedPoserPanelHost`.
+struct PoserBoneDescriptor: Equatable, Identifiable, Sendable {
+    let id: String
+    let label: String
+
+    static let catalog: [PoserBoneDescriptor] = [
+        PoserBoneDescriptor(id: "mPelvis", label: "Pelvis"),
+        PoserBoneDescriptor(id: "mTorso", label: "Torso"),
+        PoserBoneDescriptor(id: "mChest", label: "Chest"),
+        PoserBoneDescriptor(id: "mNeck", label: "Neck"),
+        PoserBoneDescriptor(id: "mHead", label: "Head"),
+        PoserBoneDescriptor(id: "mShoulderLeft", label: "Left Shoulder"),
+        PoserBoneDescriptor(id: "mElbowLeft", label: "Left Elbow"),
+        PoserBoneDescriptor(id: "mWristLeft", label: "Left Wrist"),
+        PoserBoneDescriptor(id: "mShoulderRight", label: "Right Shoulder"),
+        PoserBoneDescriptor(id: "mElbowRight", label: "Right Elbow"),
+        PoserBoneDescriptor(id: "mWristRight", label: "Right Wrist"),
+        PoserBoneDescriptor(id: "mHipLeft", label: "Left Hip"),
+        PoserBoneDescriptor(id: "mKneeLeft", label: "Left Knee"),
+        PoserBoneDescriptor(id: "mAnkleLeft", label: "Left Ankle"),
+        PoserBoneDescriptor(id: "mHipRight", label: "Right Hip"),
+        PoserBoneDescriptor(id: "mKneeRight", label: "Right Knee"),
+        PoserBoneDescriptor(id: "mAnkleRight", label: "Right Ankle"),
+    ]
+}
+
+/// Built-in avatar poser presets for quick photography posing.
+struct PoserPreset: Equatable, Identifiable, Sendable {
+    let id: String
+    let label: String
+    let rotations: [String: PoserEulerDegrees]
+
+    static let builtIn: [PoserPreset] = [
+        PoserPreset(
+            id: "neutral",
+            label: "Neutral",
+            rotations: [:]
+        ),
+        PoserPreset(
+            id: "casual",
+            label: "Casual",
+            rotations: [
+                "mHead": PoserEulerDegrees(pitch: 4, yaw: -12, roll: 5),
+                "mTorso": PoserEulerDegrees(pitch: 0, yaw: 8, roll: -3),
+                "mShoulderLeft": PoserEulerDegrees(pitch: 10, yaw: 0, roll: -12),
+                "mShoulderRight": PoserEulerDegrees(pitch: -5, yaw: 0, roll: 14),
+            ]
+        ),
+        PoserPreset(
+            id: "wave",
+            label: "Wave",
+            rotations: [
+                "mHead": PoserEulerDegrees(pitch: -5, yaw: 8, roll: 6),
+                "mShoulderRight": PoserEulerDegrees(pitch: -35, yaw: 15, roll: 75),
+                "mElbowRight": PoserEulerDegrees(pitch: -40, yaw: 0, roll: 25),
+            ]
+        ),
+        PoserPreset(
+            id: "hands_on_hips",
+            label: "Hands on Hips",
+            rotations: [
+                "mShoulderLeft": PoserEulerDegrees(pitch: 12, yaw: -15, roll: -38),
+                "mElbowLeft": PoserEulerDegrees(pitch: 0, yaw: 55, roll: 45),
+                "mShoulderRight": PoserEulerDegrees(pitch: 12, yaw: 15, roll: 38),
+                "mElbowRight": PoserEulerDegrees(pitch: 0, yaw: -55, roll: -45),
+            ]
+        ),
+    ]
+}
+
+/// Live local-avatar poser editing state forwarded to `AvatarPoseCoordinator`.
+struct AvatarPoserState: Equatable, Sendable {
+    var enabled: Bool = false
+    var selectedJoint: String = "mHead"
+    var jointRotations: [String: PoserEulerDegrees] = [:]
+
+    var activeJointCount: Int {
+        jointRotations.values.filter { !$0.isZero }.count
+    }
+
+    func rotation(for joint: String) -> PoserEulerDegrees {
+        jointRotations[joint] ?? .zero
+    }
+
+    mutating func setRotation(_ euler: PoserEulerDegrees, for joint: String) {
+        let clamped = euler.clamped()
+        if clamped.isZero {
+            jointRotations.removeValue(forKey: joint)
+        } else {
+            jointRotations[joint] = clamped
+            enabled = true
+        }
+    }
+
+    mutating func resetJoint(_ joint: String) {
+        jointRotations.removeValue(forKey: joint)
+    }
+
+    mutating func resetAll() {
+        jointRotations.removeAll()
+    }
+
+    mutating func applyPreset(_ preset: PoserPreset) {
+        jointRotations = preset.rotations.filter { !$0.value.isZero }
+        enabled = !jointRotations.isEmpty
+    }
+
+    /// Converts active per-bone Euler angles into the quaternion override map
+    /// consumed by `AvatarPoseCoordinator.selfPoserOverrides`. Returns an empty
+    /// map whenever `enabled == false` (`AvatarPoser.toQuaternionMap` contract).
+    func toQuaternionMap() -> [String: PoserQuat] {
+        guard enabled else { return [:] }
+        var result: [String: PoserQuat] = [:]
+        for (joint, euler) in jointRotations where !euler.isZero {
+            result[joint] = euler.quaternion
+        }
+        return result
+    }
 }
 
 enum PoseRiggedUnifyPolicy {

@@ -79,4 +79,80 @@ final class PoseRiggedUnifyPolicyTests: XCTestCase {
         XCTAssertTrue(P.withinReskinDistance(dx: 49, dy: 0, dz: 0,
                                              isGpuSkinned: true, maxSkinDistance: 48, maxGpuSkinDistance: 96))
     }
+
+    func testAvatarPoserStateEulerToQuaternionAndPresets() {
+        let identity = PoserQuat.fromEulerDegrees(pitch: 0, yaw: 0, roll: 0)
+        XCTAssertEqual(identity.x, 0, accuracy: 1e-5)
+        XCTAssertEqual(identity.y, 0, accuracy: 1e-5)
+        XCTAssertEqual(identity.z, 0, accuracy: 1e-5)
+        XCTAssertEqual(identity.w, 1, accuracy: 1e-5)
+
+        var state = AvatarPoserState()
+        XCTAssertTrue(state.toQuaternionMap().isEmpty)
+
+        // Setting a non-zero rotation auto-enables the poser.
+        state.setRotation(PoserEulerDegrees(pitch: 25, yaw: -15, roll: 10), for: "mHead")
+        XCTAssertTrue(state.enabled)
+        XCTAssertEqual(state.activeJointCount, 1)
+        XCTAssertEqual(state.toQuaternionMap().count, 1)
+
+        // Disabling returns an empty quaternion map while preserving sliders.
+        state.enabled = false
+        XCTAssertTrue(state.toQuaternionMap().isEmpty)
+        XCTAssertEqual(state.activeJointCount, 1)
+
+        // Built-in preset populates joints and enables poser.
+        if let wave = PoserPreset.builtIn.first(where: { $0.id == "wave" }) {
+            state.applyPreset(wave)
+            XCTAssertTrue(state.enabled)
+            XCTAssertEqual(state.activeJointCount, wave.rotations.count)
+        } else {
+            XCTFail("Expected built-in wave preset")
+        }
+
+        state.resetJoint("mHead")
+        XCTAssertEqual(state.rotation(for: "mHead"), .zero)
+
+        state.resetAll()
+        XCTAssertEqual(state.activeJointCount, 0)
+        XCTAssertTrue(state.toQuaternionMap().isEmpty)
+    }
+
+    #if !canImport(LinkpointCore)
+        @MainActor
+        func testAvatarPoseCoordinatorSelfPoserOverridesAndAnimesh() {
+            let coordinator = AvatarPoseCoordinator()
+            coordinator.trackAvatar(localId: 50, isSelf: true)
+            coordinator.trackAvatar(localId: 51, isSelf: false)
+
+            let head = ["mHead": PoserQuat.fromEulerDegrees(pitch: 20, yaw: 0, roll: 0)]
+            let dirtied = coordinator.setSelfPoserOverrides(head)
+            XCTAssertEqual(Set(dirtied), Set([50, 51]))
+            XCTAssertEqual(coordinator.poserOverrides(isSelf: true), head)
+            XCTAssertTrue(coordinator.poserOverrides(isSelf: false).isEmpty)
+
+            // Same map is a no-op.
+            XCTAssertTrue(coordinator.setSelfPoserOverrides(head).isEmpty)
+
+            // Mesh-only Animesh tracking.
+            XCTAssertFalse(coordinator.trackAnimesh(localId: 80, sculpt: .other))
+            XCTAssertTrue(coordinator.trackAnimesh(localId: 80, sculpt: .mesh))
+            XCTAssertNotNil(coordinator.animeshState(for: 80))
+
+            // RenderingSettingsStore forwards poser updates into AvatarPoseCoordinator.
+            let store = RenderingSettingsStore()
+            var received: [String: PoserQuat] = [:]
+            store.onSelfPoserOverridesChanged = { received = $0 }
+
+            var poser = AvatarPoserState()
+            poser.setRotation(PoserEulerDegrees(pitch: 15, yaw: 10, roll: 0), for: "mHead")
+            store.updateAvatarPoserState(poser)
+            XCTAssertEqual(store.avatarPoseCoordinator.selfPoserOverrides.count, 1)
+            XCTAssertEqual(received.count, 1)
+
+            store.resetForLogout()
+            XCTAssertTrue(store.avatarPoseCoordinator.selfPoserOverrides.isEmpty)
+            XCTAssertFalse(store.avatarPoserState.enabled)
+        }
+    #endif
 }

@@ -565,6 +565,12 @@ struct WorldViewportHostView: View {
         .onChange(of: lifecycleStore.state) { _, _ in
             syncEepConnectionState()
         }
+        .onChange(of: renderingSettingsStore.baseCapabilities) { _, _ in
+            syncEepConnectionState()
+        }
+        .onChange(of: teleportStore.currentParcel) { _, _ in
+            syncEepConnectionState()
+        }
         .onChange(of: scenePhase) { _, phase in
             controller.handleScenePhase(phase)
         }
@@ -954,14 +960,46 @@ struct WorldViewportHostView: View {
                                 renderingSettingsStore.clearEepLocalPreview()
                                 controller.eepSession.revert(to: currentRegionEnvironmentSnapshot)
                             },
-                            onApplyToGrid: { scope, _ in
-                                let scopeLabel = (scope == .parcel) ? "Parcel" : "Region"
-                                controller.eepSession.failGridApply(
-                                    scope: scope,
-                                    message: "\(scopeLabel) apply is unavailable in this build. Local preview and saved presets remain active."
-                                )
+                            onApplyToGrid: { scope, draftSnapshot in
+                                controller.eepSession.beginGridApply(scope)
+                                let parcelLocalId = controller.eepSession.parcelLocalId
+                                    ?? teleportStore.currentParcel?.localId
+                                Task { @MainActor in
+                                    do {
+                                        let message = try await renderingSettingsStore.applyEepToGrid(
+                                            scope: scope,
+                                            draft: draftSnapshot,
+                                            parcelLocalId: parcelLocalId
+                                        )
+                                        renderingSettingsStore.clearEepLocalPreview()
+                                        controller.eepSession.completeGridApply(scope: scope, message: message)
+                                    } catch {
+                                        controller.eepSession.failGridApply(
+                                            scope: scope,
+                                            message: error.localizedDescription
+                                        )
+                                    }
+                                }
                             },
                             onSaveAsset: { draftSnapshot in
+                                controller.eepSession.isWorking = true
+                                controller.eepSession.errorMessage = nil
+                                controller.eepSession.statusMessage = nil
+                                Task { @MainActor in
+                                    defer { controller.eepSession.isWorking = false }
+                                    do {
+                                        let message = try await renderingSettingsStore.saveEepInventoryAsset(
+                                            from: draftSnapshot
+                                        )
+                                        controller.eepSession.errorMessage = nil
+                                        controller.eepSession.statusMessage = message
+                                    } catch {
+                                        controller.eepSession.statusMessage = nil
+                                        controller.eepSession.errorMessage = error.localizedDescription
+                                    }
+                                }
+                            },
+                            onSaveLocalPreset: { draftSnapshot in
                                 do {
                                     let saved = try renderingSettingsStore.saveEepPreset(from: draftSnapshot)
                                     controller.eepSession.errorMessage = nil
@@ -1459,6 +1497,11 @@ struct WorldViewportHostView: View {
         if connected {
             controller.eepSession.isConnected = true
             controller.eepSession.regionName = region
+            controller.eepSession.parcelLocalId = teleportStore.currentParcel?.localId
+            controller.eepSession.parcelName = teleportStore.currentParcel?.name
+            controller.eepSession.supportsParcelGridApply = renderingSettingsStore.baseCapabilities.eepGridApply
+            controller.eepSession.supportsRegionGridApply = renderingSettingsStore.baseCapabilities.eepGridApply
+            controller.eepSession.supportsInventoryAssetUpload = renderingSettingsStore.baseCapabilities.eepAssetUpload
             controller.eepSession.rlvaEnabled = controller.cockpit.rlvaEnabled
             controller.eepSession.rlvaCanSetEnvironment = controller.cockpit.rlvaCanSetEnvironment
             controller.cockpit.closeEepEditorIfRestricted()

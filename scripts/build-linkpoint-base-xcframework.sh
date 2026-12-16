@@ -311,6 +311,19 @@ if [ -f "$MOVEMENT_SIT_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged creator write verbs patch (parcel admin mutations, estateOwnerId,
+# isGodlike, ExtEnvironment write, settings asset upload, ObjectImage, and
+# transactional PBR material batch commits) if upstream linkpoint-base has not
+# landed them yet (idempotent).
+CREATOR_WRITE_PATCH="$REPO_ROOT/docs/linkpoint-base-creator-write-verbs.patch"
+if [ -f "$CREATOR_WRITE_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun updateParcelProperties(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged creator write verbs patch to $BASE"
+    git -C "$BASE" apply --check "$CREATOR_WRITE_PATCH"
+    git -C "$BASE" apply "$CREATOR_WRITE_PATCH"
+  fi
+fi
+
 # Apply staged visionOS Kotlin/Native targets patch (xrosArm64, xrosSimulatorArm64)
 # if upstream linkpoint-base has not landed them yet (idempotent) — ONLY when
 # an xros/visionOS slice was actually requested. The pinned Kotlin (2.4.21)

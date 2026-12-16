@@ -233,4 +233,114 @@ struct TextureEntry {
         }
         return TextureEntry(defaultFace: defaultFace, faces: faces)
     }
+
+    /// Encodes this `TextureEntry` into canonical Second Life binary wire format
+    /// (`ObjectImage` Low 96 `TextureEntry` field), matching `TextureEntry.parse(_:)`.
+    func encode() -> [UInt8] {
+        var out: [UInt8] = []
+        let sortedFaces = faces.keys.sorted().filter { $0 >= 0 && $0 < 64 }
+
+        func appendBitfield(_ faceBits: UInt64) {
+            var chunks: [UInt8] = []
+            var remaining = faceBits
+            repeat {
+                chunks.append(UInt8(remaining & 0x7F))
+                remaining >>= 7
+            } while remaining != 0
+            chunks.reverse()
+            for idx in 0 ..< chunks.count {
+                let byte = (idx + 1 < chunks.count) ? (chunks[idx] | 0x80) : chunks[idx]
+                out.append(byte)
+            }
+        }
+
+        func appendUuid(_ uuid: UUID) {
+            let b = uuid.uuid
+            out.append(contentsOf: [
+                b.0, b.1, b.2, b.3, b.4, b.5, b.6, b.7,
+                b.8, b.9, b.10, b.11, b.12, b.13, b.14, b.15,
+            ])
+        }
+
+        func appendColor(_ color: [Float]) {
+            for i in 0 ..< 4 {
+                let c = i < color.count ? color[i] : 1.0
+                let clamped = min(max(c, 0.0), 1.0)
+                let byte = UInt8(clamping: Int(((1.0 - clamped) * 255.0).rounded()))
+                out.append(byte)
+            }
+        }
+
+        func appendFloat(_ v: Float) {
+            let bits = v.bitPattern
+            out.append(UInt8(bits & 0xFF))
+            out.append(UInt8((bits >> 8) & 0xFF))
+            out.append(UInt8((bits >> 16) & 0xFF))
+            out.append(UInt8((bits >> 24) & 0xFF))
+        }
+
+        func appendOffset(_ v: Float) {
+            let clamped = min(max(v, -1.0), 1.0)
+            let scaled = Int16(clamping: Int((clamped * 32767.0).rounded()))
+            let bits = UInt16(bitPattern: scaled)
+            out.append(UInt8(bits & 0xFF))
+            out.append(UInt8((bits >> 8) & 0xFF))
+        }
+
+        func appendRotation(_ radians: Float) {
+            let twoPi = Float.pi * 2.0
+            let normalized = radians.truncatingRemainder(dividingBy: twoPi)
+            let positive = normalized < 0 ? normalized + twoPi : normalized
+            let scaled = UInt16(clamping: Int((positive / twoPi * 32768.0).rounded()))
+            out.append(UInt8(scaled & 0xFF))
+            out.append(UInt8((scaled >> 8) & 0xFF))
+        }
+
+        func materialByte(for face: FaceAppearance) -> UInt8 {
+            let bumpBits = UInt8(face.bump & 0x1F)
+            let fullbrightBit: UInt8 = face.fullbright ? 0x20 : 0x00
+            let shinyBits = UInt8((face.shiny & 0x03) << 6)
+            return bumpBits | fullbrightBit | shinyBits
+        }
+
+        func mediaByte(for face: FaceAppearance) -> UInt8 {
+            let mediaBit: UInt8 = face.hasMedia ? 0x01 : 0x00
+            let texGenBits = UInt8((face.texGen & 0x03) << 1)
+            return mediaBit | texGenBits
+        }
+
+        func glowByte(for face: FaceAppearance) -> UInt8 {
+            let clamped = min(max(face.glow, 0.0), 1.0)
+            return UInt8(clamping: Int((clamped * 255.0).rounded()))
+        }
+
+        func writeSection<T: Equatable>(
+            defaultValue: T,
+            extract: (FaceAppearance) -> T,
+            write: (T) -> Void
+        ) {
+            write(defaultValue)
+            for faceIdx in sortedFaces {
+                guard let face = faces[faceIdx] else { continue }
+                let value = extract(face)
+                if value != defaultValue {
+                    appendBitfield(UInt64(1) << UInt64(faceIdx))
+                    write(value)
+                }
+            }
+            out.append(0)
+        }
+
+        writeSection(defaultValue: defaultFace.textureId, extract: \.textureId, write: appendUuid)
+        writeSection(defaultValue: defaultFace.color, extract: \.color, write: appendColor)
+        writeSection(defaultValue: defaultFace.repeatU, extract: \.repeatU, write: appendFloat)
+        writeSection(defaultValue: defaultFace.repeatV, extract: \.repeatV, write: appendFloat)
+        writeSection(defaultValue: defaultFace.offsetU, extract: \.offsetU, write: appendOffset)
+        writeSection(defaultValue: defaultFace.offsetV, extract: \.offsetV, write: appendOffset)
+        writeSection(defaultValue: defaultFace.rotation, extract: \.rotation, write: appendRotation)
+        writeSection(defaultValue: materialByte(for: defaultFace), extract: materialByte, write: { out.append($0) })
+        writeSection(defaultValue: mediaByte(for: defaultFace), extract: mediaByte, write: { out.append($0) })
+        writeSection(defaultValue: glowByte(for: defaultFace), extract: glowByte, write: { out.append($0) })
+        return out
+    }
 }

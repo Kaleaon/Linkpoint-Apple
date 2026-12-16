@@ -1,0 +1,316 @@
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+index 2ca0d30..1480aae 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+@@ -6652,6 +6652,177 @@ class ViewerSession(
+     suspend fun uploadScriptAsset(name: String, description: String, folderId: Uuid, data: ByteArray, nextOwnerMask: Int = 581632): Uuid =
+         uploadNewFileAgentInventory(name, description, "lsltext", "script", folderId, data, 0, nextOwnerMask)
+ 
++    suspend fun uploadSettingsAsset(name: String, description: String, folderId: Uuid, data: ByteArray, nextOwnerMask: Int = 581632): Uuid =
++        uploadNewFileAgentInventory(name, description, "settings", "settings", folderId, data, 0, nextOwnerMask)
++
++    // ---- Creator & Parcel Write Verbs (Parcel Admin, EEP ExtEnvironment, ObjectImage, PBR Batch) ---
++
++    /** Current region estate/sim owner UUID, if known from RegionHandshake. */
++    val estateOwnerId: Uuid? get() = _region.value?.simOwner
++
++    /** Whether the active session holds godlike privileges. */
++    val isGodlike: Boolean get() = moderationContext()?.isGodlike ?: false
++
++    /**
++     * Send `ParcelPropertiesUpdate` (Low 198) to mutate parcel metadata, URLs, and flags.
++     * Pass [flags] < 0 to preserve existing parcel flags.
++     */
++    fun updateParcelProperties(
++        localId: Int,
++        name: String,
++        description: String,
++        musicUrl: String,
++        mediaUrl: String,
++        flags: Int = -1,
++    ): Boolean {
++        if (_state.value != ConnectionState.CONNECTED || localId < 0) return false
++        val activeCircuit = circuit ?: return false
++        val currentParcel = _parcel.value
++        val resolvedFlags = if (flags >= 0) flags else (currentParcel?.parcelFlags ?: 0)
++        val updateMask = if (flags >= 0) 0x01L else 0x00L
++        activeCircuit.send(
++            Messages.parcelPropertiesUpdate(
++                agentId = agentId,
++                sessionId = sessionId,
++                localId = localId,
++                updateMask = updateMask,
++                parcelFlags = resolvedFlags.toLong() and 0xFFFFFFFFL,
++                name = name,
++                description = description,
++                musicUrl = musicUrl,
++                mediaUrl = mediaUrl,
++                groupId = currentParcel?.groupId ?: Messages.NULL_UUID,
++            ),
++        )
++        return true
++    }
++
++    /** Send `ParcelAccessListUpdate` (Low 217) to replace the parcel allow or ban list. */
++    fun updateParcelAccessList(
++        localId: Int,
++        isBanList: Boolean,
++        entries: List<Uuid>,
++    ): Boolean {
++        if (_state.value != ConnectionState.CONNECTED || localId < 0) return false
++        val activeCircuit = circuit ?: return false
++        activeCircuit.send(
++            Messages.parcelAccessListUpdate(
++                agentId = agentId,
++                sessionId = sessionId,
++                localId = localId,
++                isBanList = isBanList,
++                entries = entries,
++            ),
++        )
++        return true
++    }
++
++    /** Send `ParcelReturnObjects` (Low 199) for the given return type bitmask. */
++    fun returnParcelObjects(localId: Int, returnType: Int): Boolean {
++        if (_state.value != ConnectionState.CONNECTED || localId < 0 || returnType <= 0) return false
++        val activeCircuit = circuit ?: return false
++        activeCircuit.send(
++            Messages.parcelReturnObjects(
++                agentId = agentId,
++                sessionId = sessionId,
++                localId = localId,
++                returnType = returnType,
++            ),
++        )
++        return true
++    }
++
++    /**
++     * POST an LLSD XML environment payload to the region's `ExtEnvironment` capability.
++     * Pass [parcelLocalId] >= 0 for parcel scope, or < 0 for region scope.
++     */
++    suspend fun applyEnvironmentToGrid(parcelLocalId: Int, envLlsdXml: String): Boolean {
++        requireConnected()
++        val cap = _capabilities.value["ExtEnvironment"]
++            ?: throw IllegalStateException("Region does not offer ExtEnvironment capability")
++        val targetUrl = if (parcelLocalId >= 0) {
++            val sep = if (cap.contains('?')) '&' else '?'
++            "$cap${sep}parcel_id=$parcelLocalId"
++        } else {
++            cap
++        }
++        val resp = http.post(
++            targetUrl,
++            envLlsdXml.encodeToByteArray(),
++            "application/llsd+xml",
++            mapOf("Accept" to "application/llsd+xml"),
++            60_000,
++        )
++        if (!resp.ok) {
++            throw HttpException("ExtEnvironment write failed: HTTP ${resp.status}", resp.status)
++        }
++        val parsed = runCatching { Llsd.parseXml(resp.body).asLlsdMap() }.getOrNull()
++        val success = when (val s = parsed?.get("success")) {
++            is Boolean -> s
++            is Number -> s.toInt() == 1
++            null -> true
++            else -> false
++        }
++        if (success) {
++            RegionEnvironment.fromLlsd(parsed)?.let { _environment.value = it }
++        }
++        return success
++    }
++
++    /** Send legacy TextureEntry bytes via `ObjectImage` (Low 96). */
++    fun sendObjectImage(localId: Long, textureEntryBytes: ByteArray, mediaUrl: String = ""): Boolean {
++        if (_state.value != ConnectionState.CONNECTED || localId <= 0L || textureEntryBytes.isEmpty()) return false
++        val activeCircuit = circuit ?: return false
++        activeCircuit.send(
++            Messages.objectImage(
++                agentId = agentId,
++                sessionId = sessionId,
++                localId = localId,
++                textureEntryBytes = textureEntryBytes,
++                mediaUrl = mediaUrl,
++            ),
++        )
++        return true
++    }
++
++    /**
++     * Transactional all-or-nothing single-POST `ModifyMaterialParams` batch commit.
++     * Validates and queues every valid side before flushing once; if any side fails
++     * to queue, clears the queue without flushing a partial batch.
++     */
++    suspend fun commitPbrMaterialBatch(
++        objectId: Uuid,
++        sides: List<Int>,
++        baseMaterialId: Uuid?,
++        overrideGltfJson: String?,
++    ): Boolean {
++        requireConnected()
++        if (objectId == Llsd.NIL_UUID) return false
++        val validSides = sides.filter { it >= 0 }.distinct()
++        if (validSides.isEmpty()) return false
++        materialWriter.clear()
++        var queued = 0
++        for (side in validSides) {
++            val ok = when {
++                overrideGltfJson != null -> materialWriter.queueModify(objectId, side, overrideGltfJson)
++                baseMaterialId != null -> materialWriter.queueApply(objectId, side, baseMaterialId)
++                else -> materialWriter.queueModify(objectId, side, "")
++            }
++            if (!ok) {
++                materialWriter.clear()
++                publishMaterialPending()
++                return false
++            }
++            queued += 1
++        }
++        if (queued < validSides.size) {
++            materialWriter.clear()
++            publishMaterialPending()
++            return false
++        }
++        return flushMaterialUpdates()
++    }
++
+     // ---- Tier 3: Capability Verbs (B8.17 RecordingConsent, U-68 Motion, U-69 Streaming) ------------
+ 
+     /** Sets the session-scoped recording-consent flag (`lp_set_recording_consent`, B8.17). */
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+index c4a29c2..56b0865 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+@@ -700,6 +700,104 @@ object Messages {
+     fun requestPayPrice(objectId: Uuid) =
+         Outgoing(Msg.RequestPayPrice, WireWriter().uuid(objectId).toByteArray(), true)
+ 
++    /** Update parcel properties (ParcelPropertiesUpdate, Low 198, zerocoded). */
++    fun parcelPropertiesUpdate(
++        agentId: Uuid,
++        sessionId: Uuid,
++        localId: Int,
++        updateMask: Long,
++        parcelFlags: Long,
++        name: String,
++        description: String,
++        musicUrl: String,
++        mediaUrl: String,
++        groupId: Uuid = NULL_UUID,
++        salePrice: Int = 0,
++        passPrice: Int = 0,
++        passHours: Float = 0f,
++    ): Outgoing = Outgoing(
++        Msg.ParcelPropertiesUpdate,
++        agentData(agentId, sessionId)
++            .s32(localId)
++            .u32(updateMask)
++            .u32(parcelFlags)
++            .s32(salePrice)
++            .str1(name.take(63))
++            .str1(description.take(254))
++            .str1(musicUrl.take(254))
++            .str1(mediaUrl.take(254))
++            .uuid(NULL_UUID)
++            .u8(0)
++            .uuid(groupId)
++            .s32(passPrice)
++            .f32(passHours)
++            .u8(0)
++            .uuid(NULL_UUID)
++            .uuid(NULL_UUID)
++            .vec3(0f, 0f, 0f)
++            .vec3(0f, 0f, 0f)
++            .u8(0)
++            .toByteArray(),
++        true,
++    )
++
++    /** Replace parcel allow or ban access list (ParcelAccessListUpdate, Low 217, zerocoded). */
++    fun parcelAccessListUpdate(
++        agentId: Uuid,
++        sessionId: Uuid,
++        localId: Int,
++        isBanList: Boolean,
++        entries: List<Uuid>,
++        transactionId: Uuid = NULL_UUID,
++    ): Outgoing {
++        val w = agentData(agentId, sessionId)
++            .u32(if (isBanList) 2L else 1L)
++            .s32(localId)
++            .uuid(transactionId)
++            .s32(1)
++            .s32(1)
++            .u8(entries.size.coerceAtMost(255))
++        for (entry in entries.take(255)) {
++            w.uuid(entry).s32(0).u32(0L)
++        }
++        return Outgoing(Msg.ParcelAccessListUpdate, w.toByteArray(), true)
++    }
++
++    /** Return objects on a parcel by return type bitmask (ParcelReturnObjects, Low 199, zerocoded). */
++    fun parcelReturnObjects(
++        agentId: Uuid,
++        sessionId: Uuid,
++        localId: Int,
++        returnType: Int,
++    ): Outgoing = Outgoing(
++        Msg.ParcelReturnObjects,
++        agentData(agentId, sessionId)
++            .s32(localId)
++            .u32(returnType.toLong() and 0xFFFFFFFFL)
++            .u8(0)
++            .u8(0)
++            .toByteArray(),
++        true,
++    )
++
++    /** Send legacy TextureEntry update for an object (ObjectImage, Low 96, zerocoded). */
++    fun objectImage(
++        agentId: Uuid,
++        sessionId: Uuid,
++        localId: Long,
++        textureEntryBytes: ByteArray,
++        mediaUrl: String = "",
++    ): Outgoing = Outgoing(
++        Msg.ObjectImage,
++        agentData(agentId, sessionId)
++            .u8(1)
++            .u32(localId and 0xFFFFFFFFL)
++            .str1(mediaUrl.take(254))
++            .bin2(textureEntryBytes)
++            .toByteArray(),
++        true,
++    )
++
+     /**
+      * Answer a scripted object's dialog (ScriptDialogReply, Low 191):
+      * the object, the channel the dialog listens on, and the chosen
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+index 7c2157a..1cf9462 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+@@ -87,6 +87,7 @@ object Msg {
+     val AgentThrottle = low(81)
+     /** Delete objects by local id (ObjectDelete, Low 89): AgentData (Force BOOL) + one ObjectData block per id. */
+     val ObjectDelete = low(89)
++    val ObjectImage = low(96)
+     val ObjectShape = low(98)
+     /** Set an object's extra parameters (ObjectExtraParams, Low 99): one ObjectData block per object. */
+     val ObjectExtraParams = low(99)
+@@ -129,10 +130,12 @@ object Msg {
+     val ScriptDialogReply = low(191)
+     val LoadURL = low(194)
+     val ParcelPropertiesUpdate = low(198)
++    val ParcelReturnObjects = low(199)
+     val ParcelBuyPass = low(206)
+     val ParcelReclaim = low(208)
+     val ParcelDivide = low(211)
+     val ParcelBuy = low(213)
++    val ParcelAccessListUpdate = low(217)
+     val UUIDNameRequest = low(235)
+     val UUIDNameReply = low(236)
+     val CompleteAgentMovement = low(249)

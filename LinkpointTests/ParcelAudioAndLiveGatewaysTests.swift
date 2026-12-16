@@ -296,4 +296,24 @@ final class ParcelAudioAndLiveGatewaysTests: XCTestCase {
         XCTAssertTrue(audioCoordinator.contains("AudioFocusArbiter"))
         XCTAssertTrue(audioCoordinator.contains("routeOldDeviceUnavailable"))
     }
+
+    func testDockedParcelHostAndSessionBridgeCreatorWriteWiring() throws {
+        let dockedHosts = try readRepoFile("Linkpoint/DockedPanelHostViews.swift")
+        XCTAssertTrue(dockedHosts.contains("struct DockedParcelPanelHost"))
+        XCTAssertTrue(dockedHosts.contains("ParcelInfoView()"))
+        XCTAssertTrue(dockedHosts.contains("poser_pitch_slider"))
+        XCTAssertTrue(dockedHosts.contains("poser_yaw_slider"))
+        XCTAssertTrue(dockedHosts.contains("poser_roll_slider"))
+        XCTAssertTrue(dockedHosts.contains("applyEepToGrid"))
+        XCTAssertTrue(dockedHosts.contains("saveEepInventoryAsset"))
+
+        let sessionBridge = try readRepoFile("Linkpoint/SessionBridge.swift")
+        XCTAssertTrue(sessionBridge.contains("teleportStore.onUpdateParcelProperties"))
+        XCTAssertTrue(sessionBridge.contains("teleportStore.onUpdateParcelAccessList"))
+        XCTAssertTrue(sessionBridge.contains("teleportStore.onReturnParcelObjects"))
+        XCTAssertTrue(sessionBridge.contains("renderingSettingsStore.onApplyEepToGrid"))
+        XCTAssertTrue(sessionBridge.contains("renderingSettingsStore.onSaveEepInventoryAsset"))
+        XCTAssertTrue(sessionBridge.contains("commerceInventoryStore.onApplyLegacyObjectTexture"))
+        XCTAssertTrue(sessionBridge.contains("commerceInventoryStore.onCommitPbrMaterialBatch"))
+    }
 }

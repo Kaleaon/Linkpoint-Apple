@@ -258,6 +258,18 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     var quickPrefsHoverHeight: Float = 0
     var quickPrefsIsFlying: Bool = false
     var quickPrefsSkyPreset: QuickSkyPreset = .region
+
+    /// Runtime `linkpoint_base` capabilities probed on the active session.
+    private(set) var baseCapabilities: LinkpointBaseCapabilities = .none
+
+    /// Live EEP grid-apply (`ExtEnvironment`) and inventory `.settings` upload handlers wired by `SessionBridge`.
+    @ObservationIgnored var onApplyEepToGrid: ((EepGridApplyScope, Int?, EepDraftState) async -> Result<EepEnvironmentSnapshot, Error>)?
+    @ObservationIgnored var onSaveEepInventoryAsset: ((EepDraftState) async -> Result<UUID, Error>)?
+
+    /// Shared backend-agnostic avatar pose coordinator (`G-454-2`) and live local poser state.
+    @ObservationIgnored let avatarPoseCoordinator = AvatarPoseCoordinator()
+    private(set) var avatarPoserState = AvatarPoserState()
+    @ObservationIgnored var onSelfPoserOverridesChanged: (([String: PoserQuat]) -> Void)?
     private(set) var eepLocalPreview: EepLocalPreviewPayload?
     private(set) var eepPresets: [EepPresetRecord] = []
     var quickPrefsCameraPreset: QuickCameraPreset = .rear
@@ -1464,6 +1476,53 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         quickPrefsSkyPreset = preset
     }
 
+    func applyBaseCapabilities(_ capabilities: LinkpointBaseCapabilities) {
+        baseCapabilities = capabilities
+    }
+
+    /// Dispatches a live `ExtEnvironment` write for the current parcel or region.
+    func applyEepToGrid(
+        scope: EepGridApplyScope,
+        parcelLocalId: Int?,
+        draft: EepDraftState
+    ) async -> Result<EepEnvironmentSnapshot, Error> {
+        guard hasActiveSession else {
+            return .failure(EepGridWriteError.notConnected)
+        }
+        guard baseCapabilities.eepGridApply, let handler = onApplyEepToGrid else {
+            return .failure(EepGridWriteError.unsupportedOnBuild(scope))
+        }
+        if scope == .parcel && parcelLocalId == nil {
+            return .failure(EepGridWriteError.missingParcel)
+        }
+        return await handler(scope, parcelLocalId, draft)
+    }
+
+    /// Uploads the current EEP draft as a Second Life `.settings` inventory asset.
+    func saveEepInventoryAsset(from draft: EepDraftState) async -> Result<UUID, Error> {
+        guard hasActiveSession else {
+            return .failure(EepGridWriteError.notConnected)
+        }
+        guard baseCapabilities.eepAssetUpload, let handler = onSaveEepInventoryAsset else {
+            return .failure(EepGridWriteError.assetUploadUnavailable)
+        }
+        return await handler(draft)
+    }
+
+    /// Updates local avatar poser state and forwards quaternion overrides to
+    /// `avatarPoseCoordinator.selfPoserOverrides` only on change (`G-454-2`).
+    @discardableResult
+    func updateAvatarPoserState(_ next: AvatarPoserState) -> Bool {
+        guard PoseRiggedUnifyPolicy.shouldForwardPoserState(old: avatarPoserState, new: next) else {
+            return false
+        }
+        avatarPoserState = next
+        let overrides = next.toQuaternionMap()
+        avatarPoseCoordinator.selfPoserOverrides = overrides
+        onSelfPoserOverridesChanged?(overrides)
+        return true
+    }
+
     func applyEepLocalPreview(_ payload: EepLocalPreviewPayload) {
         if preEepPreviewWaterFogSettings == nil {
             preEepPreviewWaterFogSettings = waterFogSettings
@@ -1962,6 +2021,10 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     func resetForLogout() {
         hasActiveSession = false
+        baseCapabilities = .none
+        avatarPoserState = AvatarPoserState()
+        avatarPoseCoordinator.selfPoserOverrides = [:]
+        onSelfPoserOverridesChanged?([:])
         movementWireState = .pendingBaseGapB346_1
         sessionCapabilities = [:]
         adaptiveFrameGovernor.reset()

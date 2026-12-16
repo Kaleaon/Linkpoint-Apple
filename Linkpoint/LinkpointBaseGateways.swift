@@ -211,7 +211,7 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
 
     var capabilityStatus: CapabilityAvailability {
         guard let session = sessionProvider() as NSObject? else { return .unavailable }
-        if session.responds(to: NSSelectorFromString("updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:")) {
+        if session.responds(to: NSSelectorFromString("updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:")) {
             return .available
         }
         return .pendingBase
@@ -225,12 +225,24 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         guard authority.canPerform(request.requiredAction) else {
             return .notAuthorized
         }
-        guard hasSession, sessionProvider() != nil else {
+        guard hasSession, let session = sessionProvider() else {
             return .failed("Not connected to grid")
         }
-        return .unsupported(
-            "Parcel property mutation verbs are not yet exported by this linkpoint-base build."
+        let selector = NSSelectorFromString("updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:")
+        guard (session as NSObject).responds(to: selector) else {
+            return .unsupported(
+                "Parcel property mutation verbs are not yet exported by this linkpoint-base build."
+            )
+        }
+        let sent = session.updateParcelProperties(
+            localId: Int32(request.parcelLocalId),
+            name: request.name,
+            description: request.descriptionText,
+            musicUrl: request.musicUrl,
+            mediaUrl: request.mediaUrl,
+            flags: Int32(request.flags ?? -1)
         )
+        return sent ? .sent : .failed("Simulator rejected parcel property update.")
     }
 
     func updateParcelAccessList(
@@ -241,12 +253,22 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         guard authority.canPerform(request.requiredAction) else {
             return .notAuthorized
         }
-        guard hasSession, sessionProvider() != nil else {
+        guard hasSession, let session = sessionProvider() else {
             return .failed("Not connected to grid")
         }
-        return .unsupported(
-            "Parcel access-list mutation verbs are not yet exported by this linkpoint-base build."
+        let selector = NSSelectorFromString("updateParcelAccessListLocalId:isBanList:entries:")
+        guard (session as NSObject).responds(to: selector) else {
+            return .unsupported(
+                "Parcel access-list mutation verbs are not yet exported by this linkpoint-base build."
+            )
+        }
+        let coreIds = request.entryIds.compactMap { Uuid.companion.parse(text: $0.uuidString) }
+        let sent = session.updateParcelAccessList(
+            localId: Int32(request.parcelLocalId),
+            isBanList: request.isBanList,
+            entries: coreIds
         )
+        return sent ? .sent : .failed("Simulator rejected parcel access-list update.")
     }
 
     func returnParcelObjects(
@@ -257,11 +279,25 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         guard authority.canPerform(request.mode.requiredAction) else {
             return .notAuthorized
         }
-        guard hasSession, sessionProvider() != nil else {
+        guard hasSession, let session = sessionProvider() else {
             return .failed("Not connected to grid")
         }
-        return .unsupported(
-            "Parcel object return verbs are not yet exported by this linkpoint-base build."
+        let selector = NSSelectorFromString("returnParcelObjectsLocalId:returnType:")
+        guard (session as NSObject).responds(to: selector) else {
+            return .unsupported(
+                "Parcel object return verbs are not yet exported by this linkpoint-base build."
+            )
+        }
+        let returnType: Int32
+        switch request.mode {
+        case .nonGroup: returnType = 8 // RT_OTHER
+        case .groupSet: returnType = 4 // RT_GROUP
+        case .groupOwned: returnType = 4 // RT_GROUP
+        }
+        let sent = session.returnParcelObjects(
+            localId: Int32(request.parcelLocalId),
+            returnType: returnType
         )
+        return sent ? .sent : .failed("Simulator rejected parcel object return.")
     }
 }

@@ -579,4 +579,44 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         XCTAssertEqual(store.assetBlacklistSnapshot.permanentEntries.count, 1)
         XCTAssertTrue(store.assetBlacklistSnapshot.isPermanent(permId))
     }
+
+    // MARK: - Slice 4: Runtime Selector Probing
+
+    func testLinkpointBaseCapabilitiesProbeCoversAllCreatorWriteSelectors() {
+        let empty = LinkpointBaseCapabilities.probe(
+            sessionRespondsTo: { _ in false },
+            groupInfoRespondsTo: { _ in false },
+            localAssetDerender: false
+        )
+        XCTAssertEqual(empty, .none)
+        XCTAssertFalse(empty.supportsCreatorMaterialCommits)
+
+        let creatorWriteSelectors: Set<String> = [
+            "updateParcelPropertiesParcelLocalId:name:description:musicUrl:mediaUrl:flags:",
+            "updateParcelAccessListParcelLocalId:isBanList:entries:",
+            "returnParcelObjectsParcelLocalId:returnType:ownerIds:",
+            "estateOwnerId",
+            "isGodlike",
+            "applyEnvironmentToGridParcelLocalId:llsdXml:",
+            "uploadSettingsAssetName:settingType:llsdXml:",
+            "sendObjectImageLocalId:textureEntryBytes:mediaUrl:",
+            "commitPbrMaterialBatchObjectId:overridesJson:",
+        ]
+        let probed = LinkpointBaseCapabilities.probe(
+            sessionRespondsTo: { creatorWriteSelectors.contains($0) },
+            groupInfoRespondsTo: { $0 == "powers" }
+        )
+        XCTAssertTrue(probed.updateParcelProperties)
+        XCTAssertTrue(probed.updateParcelAccessList)
+        XCTAssertTrue(probed.returnParcelObjects)
+        XCTAssertTrue(probed.groupPowers)
+        XCTAssertTrue(probed.estateOwnerAndGodlike)
+        XCTAssertTrue(probed.eepGridApply)
+        XCTAssertTrue(probed.eepAssetUpload)
+        XCTAssertTrue(probed.objectImageWrite)
+        XCTAssertTrue(probed.modifyMaterialParams)
+        XCTAssertTrue(probed.supportsCreatorMaterialCommits)
+        XCTAssertTrue(probed.supportsSlice2AnyParcelMutation)
+        XCTAssertFalse(probed.deleteObject)
+    }
 }

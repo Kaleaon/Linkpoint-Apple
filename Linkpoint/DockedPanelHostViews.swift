@@ -1282,74 +1282,81 @@ struct DockedAreaSearchPanelHost: View {
 
 // MARK: - Parcel (`parcel`)
 
-/// Docked host for `parcel`: binds live region/voice context and shows
-/// `ParcelAdminGatingPolicy` read-only capability status.
+/// Docked host for `parcel`: embeds `ParcelInfoView` directly so docked and
+/// navigation parcel screens share identical live editing, audio playback,
+/// and `ParcelAdminGatingPolicy` controls.
 struct DockedParcelPanelHost: View {
     let session: ConnectedSession
-    @Environment(TeleportStore.self) private var teleportStore
-    @Environment(VoiceStore.self) private var voiceStore
-    @Environment(SessionLifecycleStore.self) private var lifecycleStore
-    @Environment(\.locale) private var locale
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    LabeledContent(
-                        L10n.Shell.Docked.region.key,
-                        value: teleportStore.minimapSnapshot?.regionName
-                            ?? session.regionName
-                            ?? L10n.Shell.Docked.unknown.localized(in: locale)
-                    )
-                    LabeledContent(
-                        L10n.Shell.Docked.session.key,
-                        value: lifecycleStore.hasLiveSession
-                            ? L10n.Shell.Docked.connected.localized(in: locale)
-                            : L10n.Shell.Docked.disconnected.localized(in: locale)
-                    )
-                    LabeledContent(L10n.Shell.Docked.voiceChannel.key, value: voiceStore.voiceChannelLabel)
-                    LabeledContent(
-                        L10n.Shell.Docked.voiceModerator.key,
-                        value: voiceStore.isVoiceModerator
-                            ? L10n.Shell.Docked.yes.localized(in: locale)
-                            : L10n.Shell.Docked.no.localized(in: locale)
-                    )
-                } header: {
-                    Text(L10n.Shell.Docked.currentParcelContext.key)
-                        .accessibilityAddTraits(.isHeader)
-                }
-
-                Section {
-                    Text(L10n.Shell.Docked.parcelAdminReadOnly.key)
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(.secondary)
-                } header: {
-                    Text(L10n.Shell.Docked.parcelAdministration.key)
-                        .accessibilityAddTraits(.isHeader)
-                }
-            }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(L10n.Shell.Docked.parcelTitle.key)
-            .navigationBarTitleDisplayMode(.inline)
-        }
+        ParcelInfoView()
     }
 }
 
 // MARK: - Poser (`poser`)
 
-/// Docked host for `poser`: displays live animation-stop and
-/// `PoseRiggedUnifyPolicy` status with honest capability gating.
+/// Docked host for `poser`: provides live self-avatar per-bone Pitch/Yaw/Roll
+/// posing, built-in presets, joint/all reset, and animation-stop controls
+/// routed into `AvatarPoseCoordinator.selfPoserOverrides` via
+/// `RenderingSettingsStore.updateAvatarPoserState`.
 struct DockedPoserPanelHost: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.locale) private var locale
     @State private var statusMessage: String?
     var onClose: (() -> Void)?
+
+    private var poserState: AvatarPoserState {
+        renderingSettingsStore.avatarPoserState
+    }
+
+    private var selectedRotation: PoserEulerDegrees {
+        poserState.rotation(for: poserState.selectedJoint)
+    }
+
+    private func updatePoserState(_ mutate: (inout AvatarPoserState) -> Void) {
+        var next = renderingSettingsStore.avatarPoserState
+        mutate(&next)
+        renderingSettingsStore.updateAvatarPoserState(next)
+    }
+
+    private func axisBinding(
+        _ keyPath: WritableKeyPath<PoserEulerDegrees, Float>
+    ) -> Binding<Float> {
+        Binding(
+            get: {
+                renderingSettingsStore.avatarPoserState
+                    .rotation(for: renderingSettingsStore.avatarPoserState.selectedJoint)[keyPath: keyPath]
+            },
+            set: { nextAngle in
+                updatePoserState { state in
+                    var rot = state.rotation(for: state.selectedJoint)
+                    rot[keyPath: keyPath] = nextAngle
+                    state.setRotation(rot, for: state.selectedJoint)
+                }
+            }
+        )
+    }
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
+                    AccessibleSwitchRow(
+                        title: AppLocalization.string("docked.poser.enable", locale: locale),
+                        isOn: Binding(
+                            get: { poserState.enabled },
+                            set: { enabled in
+                                updatePoserState { $0.enabled = enabled }
+                            }
+                        ),
+                        accessibilityIdentifier: "poser_enable_toggle"
+                    )
+
+                    LabeledContent(
+                        LocalizedStringKey("docked.poser.active_joints"),
+                        value: "\(poserState.activeJointCount)"
+                    )
                     LabeledContent(
                         L10n.Shell.Docked.skinningDistance.key,
                         value: "\(Int(PoseRiggedUnifyPolicy.avatarSkinDistance)) m"
@@ -1364,6 +1371,92 @@ struct DockedPoserPanelHost: View {
                 }
 
                 Section {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(PoserPreset.builtIn) { preset in
+                                Button(preset.label) {
+                                    updatePoserState { $0.applyPreset(preset) }
+                                    statusMessage = preset.label
+                                }
+                                .buttonStyle(.bordered)
+                                .frame(minHeight: 44)
+                                .accessibilityIdentifier("poser_preset_\(preset.id)")
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                } header: {
+                    Text(LocalizedStringKey("docked.poser.presets"))
+                        .accessibilityAddTraits(.isHeader)
+                }
+
+                Section {
+                    Picker(
+                        LocalizedStringKey("docked.poser.joint_picker"),
+                        selection: Binding(
+                            get: { poserState.selectedJoint },
+                            set: { joint in
+                                updatePoserState { $0.selectedJoint = joint }
+                            }
+                        )
+                    ) {
+                        ForEach(PoserBoneDescriptor.catalog) { bone in
+                            Text(bone.label).tag(bone.id)
+                        }
+                    }
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("poser_joint_picker")
+
+                    AccessibleLabeledSlider(
+                        label: AppLocalization.string("docked.poser.pitch", locale: locale),
+                        value: axisBinding(\.pitch),
+                        range: -180 ... 180,
+                        unit: .integer,
+                        accessibilityIdentifier: "poser_pitch_slider",
+                        formattedValueOverride: "\(Int(selectedRotation.pitch.rounded()))°"
+                    )
+
+                    AccessibleLabeledSlider(
+                        label: AppLocalization.string("docked.poser.yaw", locale: locale),
+                        value: axisBinding(\.yaw),
+                        range: -180 ... 180,
+                        unit: .integer,
+                        accessibilityIdentifier: "poser_yaw_slider",
+                        formattedValueOverride: "\(Int(selectedRotation.yaw.rounded()))°"
+                    )
+
+                    AccessibleLabeledSlider(
+                        label: AppLocalization.string("docked.poser.roll", locale: locale),
+                        value: axisBinding(\.roll),
+                        range: -180 ... 180,
+                        unit: .integer,
+                        accessibilityIdentifier: "poser_roll_slider",
+                        formattedValueOverride: "\(Int(selectedRotation.roll.rounded()))°"
+                    )
+
+                    HStack(spacing: 10) {
+                        Button(LocalizedStringKey("docked.poser.reset_joint")) {
+                            updatePoserState { $0.resetJoint($0.selectedJoint) }
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .disabled(selectedRotation.isZero)
+                        .accessibilityIdentifier("poser_reset_joint_button")
+
+                        Button(LocalizedStringKey("docked.poser.reset_all")) {
+                            updatePoserState { $0.resetAll() }
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .disabled(poserState.activeJointCount == 0)
+                        .accessibilityIdentifier("poser_reset_all_button")
+                    }
+                } header: {
+                    Text(LocalizedStringKey("docked.poser.joint_controls"))
+                        .accessibilityAddTraits(.isHeader)
+                }
+
+                Section {
                     Button(L10n.Shell.Docked.stopAllAnimations.key) {
                         commerceInventoryStore.stopAllAnimations()
                         statusMessage = L10n.Shell.Docked.stoppedAllAnimations.localized(in: locale)
@@ -1374,7 +1467,7 @@ struct DockedPoserPanelHost: View {
                     Text(L10n.Shell.Docked.liveControls.key)
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text(L10n.Shell.Docked.poserUnavailableFooter.key)
+                    Text(LocalizedStringKey("docked.poser.local_only_footer"))
                         .linkpointFont(.footnote)
                 }
 
@@ -1415,6 +1508,7 @@ struct DockedPhotoToolsPanelHost: View {
     @Environment(CameraDirectorStore.self) private var cameraDirectorStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.dismiss) private var dismiss
 
@@ -1548,10 +1642,24 @@ struct DockedPhotoToolsPanelHost: View {
                     #endif
 
                     Button {
-                        eepSessionState = EepEditorSessionState(
+                        let regionName: String? = if case .connected(let session) = lifecycleStore.state {
+                            session.regionName
+                        } else {
+                            nil
+                        }
+                        var nextSession = EepEditorSessionState(
                             environment: .fallback,
-                            isConnected: isSessionConnected
+                            isConnected: isSessionConnected,
+                            supportsParcelGridApply: renderingSettingsStore.baseCapabilities.eepGridApply,
+                            supportsRegionGridApply: renderingSettingsStore.baseCapabilities.eepGridApply,
+                            supportsInventoryAssetUpload: renderingSettingsStore.baseCapabilities.eepAssetUpload
                         )
+                        nextSession.regionName = regionName
+                        nextSession.parcelLocalId = teleportStore.currentParcel?.localId
+                        nextSession.parcelName = teleportStore.currentParcel?.name
+                        nextSession.rlvaEnabled = commerceInventoryStore.rlvaRestrictions.enabled
+                        nextSession.rlvaCanSetEnvironment = commerceInventoryStore.rlvaRestrictions.canSetEnvironment()
+                        eepSessionState = nextSession
                         showingEepSheet = true
                     } label: {
                         Label(L10n.Shell.Docked.eepEnvironmentStudio.key, systemImage: "sun.horizon")
@@ -1613,12 +1721,82 @@ struct DockedPhotoToolsPanelHost: View {
                 EepEditorDrawerView(
                     sessionState: $eepSessionState,
                     worldInput: renderingSettingsStore.worldInputController,
+                    savedPresets: renderingSettingsStore.eepPresets,
                     onPreviewLocal: { payload in
                         renderingSettingsStore.applyEepLocalPreview(payload)
                     },
                     onRevert: {
                         renderingSettingsStore.clearEepLocalPreview()
                         eepSessionState.revert(to: .fallback)
+                    },
+                    onApplyToGrid: { scope, draftSnapshot in
+                        eepSessionState.beginGridApply(scope)
+                        let parcelLocalId = eepSessionState.parcelLocalId
+                            ?? teleportStore.currentParcel?.localId
+                        Task { @MainActor in
+                            do {
+                                let message = try await renderingSettingsStore.applyEepToGrid(
+                                    scope: scope,
+                                    draft: draftSnapshot,
+                                    parcelLocalId: parcelLocalId
+                                )
+                                renderingSettingsStore.clearEepLocalPreview()
+                                eepSessionState.completeGridApply(scope: scope, message: message)
+                            } catch {
+                                eepSessionState.failGridApply(
+                                    scope: scope,
+                                    message: error.localizedDescription
+                                )
+                            }
+                        }
+                    },
+                    onSaveAsset: { draftSnapshot in
+                        eepSessionState.isWorking = true
+                        eepSessionState.errorMessage = nil
+                        eepSessionState.statusMessage = nil
+                        Task { @MainActor in
+                            defer { eepSessionState.isWorking = false }
+                            do {
+                                let message = try await renderingSettingsStore.saveEepInventoryAsset(
+                                    from: draftSnapshot
+                                )
+                                eepSessionState.errorMessage = nil
+                                eepSessionState.statusMessage = message
+                            } catch {
+                                eepSessionState.statusMessage = nil
+                                eepSessionState.errorMessage = error.localizedDescription
+                            }
+                        }
+                    },
+                    onSaveLocalPreset: { draftSnapshot in
+                        do {
+                            let saved = try renderingSettingsStore.saveEepPreset(from: draftSnapshot)
+                            eepSessionState.errorMessage = nil
+                            eepSessionState.statusMessage =
+                                "Saved \(saved.target.label) preset \"\(saved.name)\" locally"
+                        } catch {
+                            eepSessionState.statusMessage = nil
+                            eepSessionState.errorMessage =
+                                "Could not save preset locally: \(error.localizedDescription)"
+                        }
+                    },
+                    onApplyPreset: { preset in
+                        _ = renderingSettingsStore.applyEepPreset(
+                            preset,
+                            to: &eepSessionState
+                        )
+                    },
+                    onDeletePreset: { preset in
+                        do {
+                            let removed = try renderingSettingsStore.deleteEepPreset(id: preset.id)
+                            eepSessionState.errorMessage = nil
+                            eepSessionState.statusMessage =
+                                "Deleted \(removed.target.label) preset \"\(removed.name)\""
+                        } catch {
+                            eepSessionState.statusMessage = nil
+                            eepSessionState.errorMessage =
+                                "Could not delete preset: \(error.localizedDescription)"
+                        }
                     },
                     onClose: {
                         showingEepSheet = false
