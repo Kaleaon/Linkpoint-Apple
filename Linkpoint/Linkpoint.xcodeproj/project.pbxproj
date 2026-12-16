@@ -791,8 +791,8 @@
 		E1E74BD86817478128FEB2EC /* ResidentSocialActionsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9F0C9731FA8319B9FAFE8D6 /* ResidentSocialActionsSection.swift */; };
 		579916CD39E2DC35126B3FDA /* SocialActionsGatewayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB479B1B2A9E3A588EEB7B40 /* SocialActionsGatewayTests.swift */; };
 		D71000000000000000000004 /* MultiplatformBuildConfigTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D71000000000000000000003 /* MultiplatformBuildConfigTests.swift */; };
-		A1B2C3D4E5F6F910 /* AutomationModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F911 /* AutomationModels.swift */; };
-		A1B2C3D4E5F6F912 /* AutomationRuleEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F913 /* AutomationRuleEngine.swift */; };
+		F23800000000000000000001 /* AutomationModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = F23800000000000000000002 /* AutomationModels.swift */; };
+		F23800000000000000000003 /* AutomationRuleEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F23800000000000000000004 /* AutomationRuleEngine.swift */; };
 		A1B2C3D4E5F6F914 /* RoutinesAndRulesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F915 /* RoutinesAndRulesView.swift */; };
 		A1B2C3D4E5F6F916 /* AutomationEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F917 /* AutomationEngineTests.swift */; };
 /* End PBXBuildFile section */
@@ -1612,8 +1612,8 @@
 		C9F0C9731FA8319B9FAFE8D6 /* ResidentSocialActionsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResidentSocialActionsSection.swift; sourceTree = "<group>"; };
 		AB479B1B2A9E3A588EEB7B40 /* SocialActionsGatewayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialActionsGatewayTests.swift; sourceTree = "<group>"; };
 		D71000000000000000000003 /* MultiplatformBuildConfigTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MultiplatformBuildConfigTests.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F6F911 /* AutomationModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutomationModels.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F6F913 /* AutomationRuleEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutomationRuleEngine.swift; sourceTree = "<group>"; };
+		F23800000000000000000002 /* AutomationModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutomationModels.swift; sourceTree = "<group>"; };
+		F23800000000000000000004 /* AutomationRuleEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutomationRuleEngine.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F915 /* RoutinesAndRulesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutinesAndRulesView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F917 /* AutomationEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutomationEngineTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -2144,8 +2144,8 @@
 				F18100000000000000000009 /* FilamentWorldRenderEngine.swift */,
 				0F39C50F02A9AC3D149939D7 /* SocialActionsGateway.swift */,
 				C9F0C9731FA8319B9FAFE8D6 /* ResidentSocialActionsSection.swift */,
-				A1B2C3D4E5F6F911 /* AutomationModels.swift */,
-				A1B2C3D4E5F6F913 /* AutomationRuleEngine.swift */,
+				F23800000000000000000002 /* AutomationModels.swift */,
+				F23800000000000000000004 /* AutomationRuleEngine.swift */,
 				A1B2C3D4E5F6F915 /* RoutinesAndRulesView.swift */,
 			);
 			name = Linkpoint;
@@ -3049,8 +3049,8 @@
 				F1810000000000000000000A /* FilamentWorldRenderEngine.swift in Sources */,
 				E35EE37CF40E61B96948B6C9 /* SocialActionsGateway.swift in Sources */,
 				E1E74BD86817478128FEB2EC /* ResidentSocialActionsSection.swift in Sources */,
-				A1B2C3D4E5F6F910 /* AutomationModels.swift in Sources */,
-				A1B2C3D4E5F6F912 /* AutomationRuleEngine.swift in Sources */,
+				F23800000000000000000001 /* AutomationModels.swift in Sources */,
+				F23800000000000000000003 /* AutomationRuleEngine.swift in Sources */,
 				A1B2C3D4E5F6F914 /* RoutinesAndRulesView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
