@@ -160,6 +160,11 @@ final class SessionBridge {
     /// a superseded or logged-out attempt is dropped
     /// instead of overwriting the current surface state.
     private var connectRetention653 = ConnectResultRetention653()
+    /// Mirror cycle 655: reconnect attempt token. A late
+    /// or duplicate reconnect callback for a superseded
+    /// or logged-out attempt is dropped instead of
+    /// landing on the current disconnect episode.
+    private var reconnectToken655 = ReconnectAttemptToken655()
     /// Shared `AVAudioSession` coordinator owned by the app shell.
     private let audioSessionCoordinator = AvAudioSessionCoordinator()
     /// Native `AVPlayer` parcel audio stream coordinator.
@@ -2430,10 +2435,18 @@ final class SessionBridge {
             platformVersion: PlatformBridge.platformVersionString,
             platform: PlatformBridge.platformName
         )
+        // Cycle 655: mint at dispatch - this attempt
+        // supersedes any reconnect still in flight.
+        let attempt655 = reconnectToken655.begin()
         let loginHttp = Self.makeLoginHttpClient(for: grid)
         LoginClient.shared.login(http: loginHttp, req: request) { [weak self] result, error in
             guard let self else { return }
             Task { @MainActor in
+                // Cycle 655: exactly one terminal, for
+                // exactly this attempt, may write state.
+                guard self.reconnectToken655.complete(
+                    token: attempt655
+                ) == .applied else { return }
                 guard case .disconnected = self.lifecycleStore.state else { return }
                 if let result {
                     self.finishLogin(
@@ -2762,6 +2775,7 @@ final class SessionBridge {
     /// Mirrors ViewerHost.logout: session.logout() then back to idle.
     func logout() {
         connectRetention653.clearForLogout()
+        reconnectToken655.invalidate()
         lifecycleStore.dismissSessionDisconnectNotice()
         lifecycleStore.resetNotificationPresentation()
         backgroundController.clearForLogoutOrAltSwitch()
@@ -2789,6 +2803,7 @@ final class SessionBridge {
     /// `logout()` and foreground dead-session recovery in `AppLifecycleCoordinator`.
     func clearLiveSessionState(nextState: LoginState = .idle) {
         connectRetention653.clearForLogout()
+        reconnectToken655.invalidate()
         flowSubscriptions.cancelAll()
         parcelAudioCoordinator.stopAndRelease()
         stopVoiceSpatialTick()

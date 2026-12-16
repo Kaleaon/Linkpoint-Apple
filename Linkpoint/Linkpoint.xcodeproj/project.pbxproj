@@ -93,6 +93,7 @@
 		A1B2C3D4E5F60338 /* CinematicLookPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60339 /* CinematicLookPolicy.swift */; };
 		A1B2C3D4E5F6033C /* MfaHardeningPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6033D /* MfaHardeningPolicy.swift */; };
 		A1B2C3D4E5F66530 /* ConnectResultRetention653.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F66531 /* ConnectResultRetention653.swift */; };
+		A1B2C3D4E5F66550 /* ReconnectAttemptToken655.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F66551 /* ReconnectAttemptToken655.swift */; };
 		A1B2C3D4E5F60340 /* VoiceParityPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60341 /* VoiceParityPolicy.swift */; };
 		A1B2C3D4E5F60344 /* WearableResolutionPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60345 /* WearableResolutionPolicy.swift */; };
 		A1B2C3D4E5F60348 /* AgentWearablesCofSyncPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60349 /* AgentWearablesCofSyncPolicy.swift */; };
@@ -307,6 +308,7 @@
 		A1B2C3D4E5F6033A /* CinematicLookPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6033B /* CinematicLookPolicyTests.swift */; };
 		A1B2C3D4E5F6033E /* MfaHardeningPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6033F /* MfaHardeningPolicyTests.swift */; };
 		A1B2C3D4E5F66532 /* ConnectResultRetention653Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F66533 /* ConnectResultRetention653Tests.swift */; };
+		A1B2C3D4E5F66552 /* ReconnectAttemptToken655Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F66553 /* ReconnectAttemptToken655Tests.swift */; };
 		A1B2C3D4E5F60342 /* VoiceParityPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60343 /* VoiceParityPolicyTests.swift */; };
 		A1B2C3D4E5F60346 /* WearableResolutionPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60347 /* WearableResolutionPolicyTests.swift */; };
 		A1B2C3D4E5F6034A /* AgentWearablesCofSyncPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6034B /* AgentWearablesCofSyncPolicyTests.swift */; };
@@ -883,6 +885,7 @@
 		A1B2C3D4E5F60339 /* CinematicLookPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CinematicLookPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6033D /* MfaHardeningPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MfaHardeningPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F66531 /* ConnectResultRetention653.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectResultRetention653.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F66551 /* ReconnectAttemptToken655.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReconnectAttemptToken655.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60341 /* VoiceParityPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceParityPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60345 /* WearableResolutionPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WearableResolutionPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60349 /* AgentWearablesCofSyncPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentWearablesCofSyncPolicy.swift; sourceTree = "<group>"; };
@@ -1097,6 +1100,7 @@
 		A1B2C3D4E5F6033B /* CinematicLookPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CinematicLookPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6033F /* MfaHardeningPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MfaHardeningPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F66533 /* ConnectResultRetention653Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectResultRetention653Tests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F66553 /* ReconnectAttemptToken655Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReconnectAttemptToken655Tests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60343 /* VoiceParityPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceParityPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60347 /* WearableResolutionPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WearableResolutionPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6034B /* AgentWearablesCofSyncPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentWearablesCofSyncPolicyTests.swift; sourceTree = "<group>"; };
@@ -1681,6 +1685,7 @@
 				A1B2C3D4E5F60339 /* CinematicLookPolicy.swift */,
 				A1B2C3D4E5F6033D /* MfaHardeningPolicy.swift */,
 				A1B2C3D4E5F66531 /* ConnectResultRetention653.swift */,
+				A1B2C3D4E5F66551 /* ReconnectAttemptToken655.swift */,
 				A1B2C3D4E5F60341 /* VoiceParityPolicy.swift */,
 				A1B2C3D4E5F60345 /* WearableResolutionPolicy.swift */,
 				A1B2C3D4E5F60349 /* AgentWearablesCofSyncPolicy.swift */,
@@ -2134,6 +2139,7 @@
 				A1B2C3D4E5F6033B /* CinematicLookPolicyTests.swift */,
 				A1B2C3D4E5F6033F /* MfaHardeningPolicyTests.swift */,
 				A1B2C3D4E5F66533 /* ConnectResultRetention653Tests.swift */,
+				A1B2C3D4E5F66553 /* ReconnectAttemptToken655Tests.swift */,
 				A1B2C3D4E5F60343 /* VoiceParityPolicyTests.swift */,
 				A1B2C3D4E5F67008 /* VoiceEngineIntegrationTests.swift */,
 				A1B2C3D4E5F60347 /* WearableResolutionPolicyTests.swift */,
@@ -2574,6 +2580,7 @@
 				A1B2C3D4E5F60338 /* CinematicLookPolicy.swift in Sources */,
 				A1B2C3D4E5F6033C /* MfaHardeningPolicy.swift in Sources */,
 				A1B2C3D4E5F66530 /* ConnectResultRetention653.swift in Sources */,
+				A1B2C3D4E5F66550 /* ReconnectAttemptToken655.swift in Sources */,
 				A1B2C3D4E5F60340 /* VoiceParityPolicy.swift in Sources */,
 				A1B2C3D4E5F60344 /* WearableResolutionPolicy.swift in Sources */,
 				A1B2C3D4E5F60348 /* AgentWearablesCofSyncPolicy.swift in Sources */,
@@ -3005,6 +3012,7 @@
 				A1B2C3D4E5F6033A /* CinematicLookPolicyTests.swift in Sources */,
 				A1B2C3D4E5F6033E /* MfaHardeningPolicyTests.swift in Sources */,
 				A1B2C3D4E5F66532 /* ConnectResultRetention653Tests.swift in Sources */,
+				A1B2C3D4E5F66552 /* ReconnectAttemptToken655Tests.swift in Sources */,
 				A1B2C3D4E5F60342 /* VoiceParityPolicyTests.swift in Sources */,
 				A1B2C3D4E5F60346 /* WearableResolutionPolicyTests.swift in Sources */,
 				A1B2C3D4E5F6034A /* AgentWearablesCofSyncPolicyTests.swift in Sources */,
