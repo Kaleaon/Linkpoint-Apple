@@ -104,7 +104,7 @@ struct MeshFace: Equatable {
 /// `unknownJoints` is carried, not computed: the trunk filters
 /// `AvatarSkeleton.isKnown`, which has no iOS mirror yet — the
 /// avatar-system cycle owns it (follow-up O120-D1).
-struct MeshSkin {
+struct MeshSkin: Equatable {
     let jointNames: [String]
     let bindShape: [Float]
     let inverseBind: [[Float]]

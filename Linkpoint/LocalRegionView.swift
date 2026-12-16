@@ -65,12 +65,12 @@ struct LocalRegionView: View {
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .accessibilityIdentifier("settings_local_region_toggle")
                 case .hosting:
-                    LabeledContent("Local region", value: "Hosting")
+                    LabeledContent(L10n.Shell.Ui.localRegion.key, value: "Hosting")
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .accessibilityIdentifier("settings_local_region_toggle")
                 case .failed(let message):
                     UnavailableCapabilityRow(
-                        title: "Local region failed",
+                        title: L10n.Shell.Ui.localRegionFailed.localized(in: locale),
                         detail: message,
                         systemImage: "exclamationmark.triangle",
                         statusLabel: "Failed"
@@ -89,7 +89,7 @@ struct LocalRegionView: View {
                 }
                 .pickerStyle(.segmented)
                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                .accessibilityLabel("Local region access mode")
+                .accessibilityLabel(L10n.Shell.Ui.localRegionAccessMode.key)
                 .accessibilityIdentifier("settings_local_region_access")
                 .onChange(of: shareable) { _, newValue in
                     runtime.settings.shareable = newValue
@@ -134,7 +134,7 @@ struct LocalRegionView: View {
                     }
                 } else {
                     UnavailableCapabilityRow(
-                        title: "Join details",
+                        title: L10n.Shell.Ui.joinDetails.localized(in: locale),
                         detail: shareable
                             ? "The LAN login URL and invite code copy actions appear once on-device hosting is active."
                             : "The login URL copy action appears once on-device hosting is active.",

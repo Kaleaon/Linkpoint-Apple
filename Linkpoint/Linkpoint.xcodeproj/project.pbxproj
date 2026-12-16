@@ -731,8 +731,8 @@
 		A1B2C3D4E5F60254 /* AnimSlerp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60253 /* AnimSlerp.swift */; };
 		A1B2C3D4E5F67005 /* VoiceSessionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F67006 /* VoiceSessionCoordinator.swift */; };
 		A1B2C3D4E5F67007 /* VoiceEngineIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F67008 /* VoiceEngineIntegrationTests.swift */; };
-		A1B2C3D4E5F603D9 /* WebRTC.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = D113100000000001 /* WebRTC.xcframework */; platformFilters = (ios, macos, ); };
-		D113100000000003 /* WebRTC.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = D113100000000001 /* WebRTC.xcframework */; platformFilters = (ios, macos, ); settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		A1B2C3D4E5F603D9 /* WebRTC.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = D113100000000001 /* WebRTC.xcframework */; platformFilters = (ios, macos, xros, ); };
+		D113100000000003 /* WebRTC.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = D113100000000001 /* WebRTC.xcframework */; platformFilters = (ios, macos, xros, ); settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		A1B2C3D4E5F603DD /* AvAudioSessionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000005 /* AvAudioSessionCoordinator.swift */; };
 		C482C4110000000000000001 /* VoiceCallKitCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = C482C4110000000000000002 /* VoiceCallKitCoordinator.swift */; };
 		A1B2C3D4E5F603DF /* IosWebRtcVoiceEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000009 /* IosWebRtcVoiceEngine.swift */; };
@@ -3487,10 +3487,12 @@
 				"FRAMEWORK_SEARCH_PATHS[sdk=xros*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=xrsimulator*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64-simulator",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64-simulator",
 				);
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -3596,10 +3598,12 @@
 				"FRAMEWORK_SEARCH_PATHS[sdk=xros*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=xrsimulator*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64-simulator",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64-simulator",
 				);
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -3802,10 +3806,12 @@
 				"FRAMEWORK_SEARCH_PATHS[sdk=xros*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=xrsimulator*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64-simulator",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64-simulator",
 				);
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -3862,10 +3868,12 @@
 				"FRAMEWORK_SEARCH_PATHS[sdk=xros*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64",
 				);
 				"FRAMEWORK_SEARCH_PATHS[sdk=xrsimulator*]" = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64-simulator",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64-simulator",
 				);
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;

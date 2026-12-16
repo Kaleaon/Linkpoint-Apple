@@ -218,7 +218,7 @@ private struct GroupConversationRowView: View {
                         .padding(.vertical, 2)
                         .background(Color.accentColor)
                         .clipShape(Capsule())
-                        .accessibilityLabel("\(unreadCount) unread messages")
+                        .accessibilityLabel(L10n.Shell.Ui.unreadMessages.formatted(in: locale, ["v1": "\(unreadCount)"]))
                 }
                 if noticeCount > 0 {
                     Text(AppLocalization.plural(.groupChatNoticeCount, count: noticeCount, locale: locale))
@@ -298,6 +298,7 @@ private struct GroupChatInviteRowView: View {
 /// and the composer. Opening the view starts the session lazily
 /// (the trunk's LaunchedEffect(gid)); leaving closes the view.
 private struct GroupSessionView: View {
+    @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     let groupId: UUID
@@ -352,7 +353,7 @@ private struct GroupSessionView: View {
                 }
                 WrappingFlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
                     Button(action: { showNotices.toggle() }, label: {
-                        Label("Notices (\(sessionNotices.count))", systemImage: "megaphone")
+                        Label(L10n.Shell.Ui.notices.formatted(in: locale, ["v1": "\(sessionNotices.count)"]), systemImage: "megaphone")
                             .labelStyle(.titleAndIcon)
                     })
                     .buttonStyle(.bordered)
@@ -677,6 +678,7 @@ struct GroupNoticeCardView: View {
 /// `respondToGroupNoticeAttachment` (dialog 33 / 34); the state
 /// shown is the shell-local one (the base keeps none).
 private struct GroupNoticeAttachmentView: View {
+    @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
     let notice: GroupNoticeRow
 
@@ -685,7 +687,7 @@ private struct GroupNoticeAttachmentView: View {
             HStack(spacing: 8) {
                 Image(systemName: "paperclip")
                     .accessibilityHidden(true)
-                Text("\(notice.attachmentName ?? notice.attachmentTypeLabel ?? "Attachment") (\(notice.attachmentTypeLabel ?? "Item"))")
+                Text(L10n.Shell.Ui.label2.formatted(in: locale, ["v1": "\(notice.attachmentName ?? notice.attachmentTypeLabel ?? "Attachment")", "v2": "\(notice.attachmentTypeLabel ?? "Item")"]))
                     .linkpointFont(.subheadline)
                     .fontWeight(.semibold)
                 Spacer()

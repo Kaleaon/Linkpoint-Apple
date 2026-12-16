@@ -260,6 +260,7 @@ final class PresenceAutoReplyPolicy {
 /// Android's ChatScreen header is NOT here — cycle 340's
 /// "Chat logs" button is its iOS form.
 struct PresenceStatusChip: View {
+    @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
     let onTap: () -> Void
 
@@ -292,7 +293,7 @@ struct PresenceStatusChip: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("presence_status_chip")
-        .accessibilityLabel("Presence status \(socialChatStore.presenceConfig.status.label). Tap to change.")
+        .accessibilityLabel(L10n.Shell.Ui.presenceStatusTapToChange.formatted(in: locale, ["v1": "\(socialChatStore.presenceConfig.status.label)"]))
     }
 }
 
@@ -372,7 +373,7 @@ struct PresenceSettingsView: View {
                 )
             }
         }
-        .navigationTitle("Presence & Auto-Response")
+        .navigationTitle(L10n.Shell.Ui.presenceAutoResponse.key)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if !embeddedInNavigationStack {

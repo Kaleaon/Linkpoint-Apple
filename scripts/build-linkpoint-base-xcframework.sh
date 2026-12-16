@@ -430,7 +430,6 @@ if [ -n "${LINKPOINT_BASE_SLICES:-}" ]; then
       *) GRADLE_TASKS="$GRADLE_TASKS :$t" ;;
     esac
   }
-
   for target in $REQUESTED_SLICES; do
     # Uppercase first character in POSIX sh: iosSimulatorArm64 -> IosSimulatorArm64
     first_char="$(printf '%s' "$target" | cut -c1 | tr '[:lower:]' '[:upper:]')"
@@ -445,11 +444,11 @@ if [ -n "${LINKPOINT_BASE_SLICES:-}" ]; then
       # even if `tasks --all` output was unavailable.
       add_gradle_task_once "$task_name"
       BUILT_TARGETS="$BUILT_TARGETS $target"
-    elif [ "$target" = "xrosSimulatorArm64" ]; then
+    elif [ "$target" = "xrosSimulatorArm64" ] || [ "$target" = "visionosSimulatorArm64" ]; then
       echo "Kotlin/Native :$task_name not present; will synthesize xros-arm64-simulator from iosSimulatorArm64 via xcrun vtool."
       add_gradle_task_once "linkReleaseFrameworkIosSimulatorArm64"
       SYNTH_XROS_TARGETS="$SYNTH_XROS_TARGETS xrosSimulatorArm64"
-    elif [ "$target" = "xrosArm64" ]; then
+    elif [ "$target" = "xrosArm64" ] || [ "$target" = "visionosArm64" ]; then
       echo "Kotlin/Native :$task_name not present; will synthesize xros-arm64 from iosArm64 via xcrun vtool."
       add_gradle_task_once "linkReleaseFrameworkIosArm64"
       SYNTH_XROS_TARGETS="$SYNTH_XROS_TARGETS xrosArm64"
@@ -507,6 +506,18 @@ if [ -n "${LINKPOINT_BASE_SLICES:-}" ]; then
   if [ -n "$XROS_STAGE_DIR" ]; then
     rm -rf "$XROS_STAGE_DIR"
   fi
+  for xtarget in $SYNTH_XROS_TARGETS; do
+    if [ "$xtarget" = "xrosSimulatorArm64" ] && [ ! -d "$OUT/xros-arm64-simulator" ]; then
+      echo "FAIL: XCFramework is missing xros-arm64-simulator slice" >&2
+      ls -la "$OUT" >&2
+      exit 1
+    fi
+    if [ "$xtarget" = "xrosArm64" ] && [ ! -d "$OUT/xros-arm64" ]; then
+      echo "FAIL: XCFramework is missing xros-arm64 slice" >&2
+      ls -la "$OUT" >&2
+      exit 1
+    fi
+  done
 elif [ "$WITH_DEVICE" = "1" ]; then
   echo "Building dual-slice linkpoint_base (iosSimulatorArm64 + iosArm64)"
   ./gradlew --no-daemon :linkReleaseFrameworkIosSimulatorArm64 :linkReleaseFrameworkIosArm64

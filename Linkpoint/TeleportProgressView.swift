@@ -166,6 +166,7 @@ enum TeleportProgressLogic {
 /// time ticks through a `TimelineView`, not a `Timer` the view
 /// owns.
 struct TeleportProgressView: View {
+    @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
     /// The session to display. The parent passes the bridge's
     /// published `teleportSession`; a nil session never reaches
@@ -229,7 +230,7 @@ struct TeleportProgressView: View {
             Spacer()
             Text(session.phase.displayName)
                 .linkpointFont(.headline)
-                .accessibilityLabel("Teleport phase: \(session.phase.displayName)")
+                .accessibilityLabel(L10n.Shell.Ui.teleportPhase.formatted(in: locale, ["v1": "\(session.phase.displayName)"]))
         }
     }
 
@@ -243,7 +244,7 @@ struct TeleportProgressView: View {
                 // ProgressBarRangeInfo current = percent /
                 // 100) — the iOS translation is the label
                 // + the percent value.
-                .accessibilityLabel("Teleport progress")
+                .accessibilityLabel(L10n.Shell.Ui.teleportProgress.key)
                 .accessibilityValue("\(session.stepPercent)%")
         }
     }
@@ -295,7 +296,7 @@ struct TeleportProgressView: View {
                 }
                 .foregroundStyle(colors.textTint.color)
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel("Milestone \(milestone.label), \(state)")
+                .accessibilityLabel(L10n.Shell.Ui.milestone.formatted(in: locale, ["v1": "\(milestone.label)", "v2": "\(state)"]))
             }
         }
         // Destination: the region once known, else the
@@ -316,7 +317,7 @@ struct TeleportProgressView: View {
                 .linkpointFont(.body)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Destination: \(TeleportProgressLogic.destinationDisplay(for: session))")
+        .accessibilityLabel(L10n.Shell.Ui.destination.formatted(in: locale, ["v1": "\(TeleportProgressLogic.destinationDisplay(for: session))"]))
         if let region = session.regionName, region != session.destination {
             HStack {
                 Text(L10n.Shell.Teleport.region.key)
@@ -327,7 +328,7 @@ struct TeleportProgressView: View {
                     .linkpointFont(.body)
             }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("Region: \(region)")
+            .accessibilityLabel(L10n.Shell.Ui.region.formatted(in: locale, ["v1": "\(region)"]))
         }
     }
 
@@ -338,7 +339,7 @@ struct TeleportProgressView: View {
         if !session.statusText.isEmpty {
             Text(session.statusText)
                 .linkpointFont(.body)
-                .accessibilityLabel("Status: \(session.statusText)")
+                .accessibilityLabel(L10n.Shell.Ui.status.formatted(in: locale, ["v1": "\(session.statusText)"]))
                 // Mirror cycle 90 (PR #12): the status
                 // text is a polite live region on the trunk.
                 .linkpointPoliteStatus(session.statusText)
@@ -347,7 +348,7 @@ struct TeleportProgressView: View {
             Text(error)
                 .linkpointFont(.body)
                 .foregroundStyle(.red)
-                .accessibilityLabel("Error: \(error)")
+                .accessibilityLabel(L10n.Shell.Ui.error.formatted(in: locale, ["v1": "\(error)"]))
                 // Mirror cycle 90 (PR #12): the error
                 // banner is an assertive live region on
                 // the trunk.
@@ -372,7 +373,7 @@ struct TeleportProgressView: View {
                 .linkpointFont(.body, monospacedDigit: true)
             }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("Elapsed time: \(TeleportProgressLogic.elapsedText(from: session.startedAt, to: session.completedAt ?? timeline.date))")
+            .accessibilityLabel(L10n.Shell.Ui.elapsedTime.formatted(in: locale, ["v1": "\(TeleportProgressLogic.elapsedText(from: session.startedAt, to: session.completedAt ?? timeline.date))"]))
         }
     }
 
@@ -398,7 +399,7 @@ struct TeleportProgressView: View {
             Text(L10n.Shell.Teleport.notConnectedRetryWillFail.key)
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
-                .accessibilityLabel("Not connected. Retry will fail immediately.")
+                .accessibilityLabel(L10n.Shell.Ui.notConnectedRetryWillFailImmediately.key)
         }
     }
 
@@ -416,7 +417,7 @@ struct TeleportProgressView: View {
                 .controlSize(.large)
                 .frame(maxWidth: .infinity)
                 .disabled(!TeleportProgressLogic.canRetry(session: session))
-                .accessibilityLabel("Retry teleport to \(TeleportProgressLogic.destinationDisplay(for: session))")
+                .accessibilityLabel(L10n.Shell.Ui.retryTeleportTo.formatted(in: locale, ["v1": "\(TeleportProgressLogic.destinationDisplay(for: session))"]))
                 Button(L10n.Common.cancel.key, role: .cancel) {
                     onCancel()
                 }
@@ -424,7 +425,7 @@ struct TeleportProgressView: View {
                 .controlSize(.large)
                 .frame(maxWidth: .infinity)
                 .disabled(!TeleportProgressLogic.canCancel(session: session))
-                .accessibilityLabel("Cancel teleport")
+                .accessibilityLabel(L10n.Shell.Ui.cancelTeleport.key)
                 if TeleportProgressLogic.canDismiss(session: session) {
                     Button(L10n.Common.dismiss.key) {
                         onDismiss()
@@ -432,7 +433,7 @@ struct TeleportProgressView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.large)
                     .frame(maxWidth: .infinity)
-                    .accessibilityLabel("Dismiss teleport progress")
+                    .accessibilityLabel(L10n.Shell.Ui.dismissTeleportProgress.key)
                 }
             }
             .padding()

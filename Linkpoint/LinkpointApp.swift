@@ -26,6 +26,7 @@ import SwiftUI
 #if os(visionOS) && canImport(RealityKit)
     import CoreGraphics
     import RealityKit
+    import simd
 #endif
 #if canImport(UIKit)
     import UIKit
@@ -725,10 +726,10 @@ struct LinkpointApp: App {
     /// and `XrSessionController` head-pose transforms.
     private struct VisionOsImmersiveWorldView: View {
         let xrController: XrSessionController
-        @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
         @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
         @Environment(TeleportStore.self) private var teleportStore
         @Environment(SessionLifecycleStore.self) private var lifecycleStore
+        @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
         @Environment(\.dismissImmersiveSpace) private var dismissImmersiveSpace
         @Environment(\.locale) private var locale
 
@@ -1831,23 +1832,33 @@ struct SessionShellContainer<Content: View>: View {
             }
             .paidGroupInviteConfirmationSheet(inDrawer: false)
             .alert(
-                L10n.Shell.AppShell.teleportToSlurlTitle.key,
+                externalTeleportAlertTitle(for: teleportStore.pendingTeleportPrompt),
                 isPresented: Binding(
                     get: { teleportStore.pendingTeleportPrompt != nil },
                     set: { showing in if !showing { teleportStore.dismissPendingTeleport() } }
                 ),
                 presenting: teleportStore.pendingTeleportPrompt
-            ) { _ in
+            ) { dest in
                 Button(L10n.Common.cancel.key, role: .cancel) {
                     teleportStore.dismissPendingTeleport()
                 }
                 .accessibilityIdentifier("external_teleport_cancel")
-                Button(L10n.Shell.AppShell.teleportAction.key) {
-                    if let confirmed = teleportStore.consumePendingTeleportPrompt() {
-                        navigationCoordinator.teleportToSlurl(confirmed)
+                if case .crossGrid = sessionTeleportHostDecision(for: dest) {
+                    Button(L10n.Shell.AppShell.switchGridAndLogOutAction.key, role: .destructive) {
+                        if let confirmed = teleportStore.consumePendingTeleportPrompt() {
+                            lifecycleStore.stageCrossGridLoginDestination(confirmed)
+                            lifecycleStore.logout()
+                        }
                     }
+                    .accessibilityIdentifier("external_teleport_switch_grid")
+                } else {
+                    Button(L10n.Shell.AppShell.teleportAction.key) {
+                        if let confirmed = teleportStore.consumePendingTeleportPrompt() {
+                            navigationCoordinator.teleportToSlurl(confirmed)
+                        }
+                    }
+                    .accessibilityIdentifier("external_teleport_confirm")
                 }
-                .accessibilityIdentifier("external_teleport_confirm")
             } message: { dest in
                 Text(externalTeleportMessage(for: dest))
             }
@@ -1988,15 +1999,52 @@ struct SessionShellContainer<Content: View>: View {
         }
     }
 
-    /// The confirm dialog's message, mirroring Android Root.kt:
-    /// the destination label, the grid host when the link named
-    /// one, and the confirm line.
+    private func sessionTeleportHostDecision(for dest: SlurlDestination) -> GridRegistry.SessionTeleportHostDecision {
+        GridRegistry.evaluateSessionTeleportHost(
+            dest.gridHost,
+            activeGridKey: lifecycleStore.lastGridKey,
+            activeGridLoginUrl: lifecycleStore.lastCustomGridUrl
+        )
+    }
+
+    private func externalTeleportAlertTitle(for dest: SlurlDestination?) -> LocalizedStringKey {
+        if let dest, case .crossGrid = sessionTeleportHostDecision(for: dest) {
+            return L10n.Shell.AppShell.crossGridTeleportTitle.key
+        }
+        return L10n.Shell.AppShell.teleportToSlurlTitle.key
+    }
+
+    /// The confirm dialog's message: shows the destination label, the target
+    /// grid/host when named, and either a same-grid teleport confirmation or a
+    /// cross-grid Switch Grid and Log Out explanation.
     private func externalTeleportMessage(for dest: SlurlDestination) -> String {
         var parts = [dest.toDisplayLabel()]
-        if let host = dest.gridHost, !host.isEmpty {
-            parts.append(L10n.Shell.AppShell.externalTeleportGridHost.formatted(in: locale, ["host": host]))
+        switch sessionTeleportHostDecision(for: dest) {
+        case .sameGrid:
+            if let host = dest.gridHost, !host.isEmpty {
+                parts.append(L10n.Shell.AppShell.externalTeleportGridHost.formatted(in: locale, ["host": host]))
+            }
+            parts.append(L10n.Shell.AppShell.externalTeleportConfirmBody.localized(in: locale))
+        case .crossGrid(let resolution):
+            let targetHostLabel: String?
+            switch resolution {
+            case .builtIn(let key):
+                targetHostLabel = SessionBridge.builtInGrids.first { $0.key == key }?.label ?? dest.gridHost
+            case .custom(let record):
+                targetHostLabel = record.label
+            case .ambiguous, .unknown:
+                targetHostLabel = dest.gridHost
+            }
+            if let targetHostLabel, !targetHostLabel.isEmpty {
+                parts.append(L10n.Shell.AppShell.externalTeleportGridHost.formatted(in: locale, ["host": targetHostLabel]))
+            }
+            parts.append(
+                L10n.Shell.AppShell.crossGridTeleportMessage.formatted(
+                    in: locale,
+                    values: ["currentGrid": gridLabel]
+                )
+            )
         }
-        parts.append(L10n.Shell.AppShell.externalTeleportConfirmBody.localized(in: locale))
         return parts.joined(separator: "\n")
     }
 }
