@@ -431,6 +431,7 @@ final class SessionBridge {
 
     var worldInputFocusController: WorldInputFocusController { renderingSettingsStore.worldInputFocusController }
     var pendingLoginDestination: SlurlDestination? { lifecycleStore.pendingLoginDestination }
+    var pendingLoginGridResolution: SlurlGridResolution? { lifecycleStore.pendingLoginGridResolution }
     var startLocation: String { lifecycleStore.startLocation }
     var directorySearchHandler: ((GridSearchTab, String, @escaping (Result<GridSearchResultsPage, Error>) -> Void) -> Void)? {
         get { teleportStore.directorySearchHandler }
