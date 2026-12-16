@@ -16,9 +16,9 @@ import Foundation
 /// Shared locale-aware lookup and placeholder substitution for
 /// `Localizable.xcstrings`.
 enum AppLocalization {
-    /// Shipped catalog locales verified for 100% parity on core
-    /// and migrated keys.
-    static let supportedLocales: [String] = ["en", "fr", "ja"]
+    /// Shipped catalog bundle locales verified for 100% parity across
+    /// all keys — sourced from `LocalePackCatalogPolicy`.
+    static let supportedLocales: [String] = LocalePackCatalogPolicy.all.map(\.bundleLocalization)
 
     /// All placeholder token names present across the U-63
     /// catalog (`{name}`, `{reason}`, `{status}`, `{destination}`,
@@ -543,6 +543,10 @@ enum AppLocalization {
         }
         appendUnique(raw)
         appendUnique(normalized)
+        if case .canonical(let canonical) = LocalePackCatalogPolicy.normalize(normalized),
+           let entry = LocalePackCatalogPolicy.entry(forCanonicalTag: canonical) {
+            appendUnique(entry.bundleLocalization)
+        }
         let parts = normalized.split(separator: "-").map(String.init)
         if parts.count > 1 {
             var prefix = parts
@@ -650,24 +654,44 @@ enum AppLocalization {
         return substitutePlaceholders(formatted, values: placeholders)
     }
 
-    /// CLDR cardinal plural category for the shipped locales
-    /// (`en`, `fr`, `ja`). Used by tests and fallback formatters:
-    /// - `ja`: always `"other"`
-    /// - `fr`: `0` and `1` -> `"one"`, otherwise `"other"`
-    /// - `en` (and default): `1` -> `"one"`, otherwise `"other"`
+    /// CLDR cardinal plural category for all 11 shipped locales
+    /// (`en`, `es`, `fr`, `de`, `it`, `pt-BR`, `ru`, `ja`, `ko`,
+    /// `zh-Hans`, `ar`). Used by tests and fallback formatters.
     static func pluralCategory(for count: Int, localeIdentifier: String) -> String {
         let primary = localeIdentifier
             .replacingOccurrences(of: "_", with: "-")
             .split(separator: "-")
             .first?
             .lowercased() ?? "en"
+        let n = abs(count)
         switch primary {
-        case "ja":
+        case "ja", "ko", "zh":
             return "other"
-        case "fr":
-            return (count == 0 || count == 1) ? "one" : "other"
+        case "fr", "pt":
+            if n == 0 || n == 1 { return "one" }
+            if n != 0, n % 1_000_000 == 0 { return "many" }
+            return "other"
+        case "es", "it":
+            if n == 1 { return "one" }
+            if n != 0, n % 1_000_000 == 0 { return "many" }
+            return "other"
+        case "ru":
+            let mod10 = n % 10
+            let mod100 = n % 100
+            if mod10 == 1, mod100 != 11 { return "one" }
+            if (2 ... 4).contains(mod10), !(12 ... 14).contains(mod100) { return "few" }
+            if mod10 == 0 || (5 ... 9).contains(mod10) || (11 ... 14).contains(mod100) { return "many" }
+            return "other"
+        case "ar":
+            if n == 0 { return "zero" }
+            if n == 1 { return "one" }
+            if n == 2 { return "two" }
+            let mod100 = n % 100
+            if (3 ... 10).contains(mod100) { return "few" }
+            if (11 ... 99).contains(mod100) { return "many" }
+            return "other"
         default:
-            return count == 1 ? "one" : "other"
+            return n == 1 ? "one" : "other"
         }
     }
 

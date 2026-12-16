@@ -330,16 +330,71 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         var resolvedLanguageLabel: String { resolvedLanguageDisplay }
         var languageGridCode: String { LanguageResolverValue.gridCode(resolvedLanguageDisplay) }
         var languageSectionAvailable: Bool { LanguagePreferenceValue.capabilityAvailableInM2 }
-        /// The app's UI locale (D-LANG-4): the resolved language,
-        /// injected at the root via `.environment(\.locale, appLocale)`.
-        /// SwiftUI controls using `LocalizedStringKey` (via `L10n.*.key`)
-        /// and computed strings using `LocalizedStrings.resolve(_:locale:)`
-        /// (via `LocalizedStringResource` bound to `@Environment(\.locale)`
-        /// or `appLocale`) update live with no app restart. Bare
-        /// `String(localized:)` reads the process locale and does NOT
-        /// follow `.environment(\.locale)`, so views must not call it.
-        var appLocale: Locale { Locale(identifier: resolvedLanguageDisplay) }
+        /// The app's UI locale (D-LANG-4): maps canonical BCP-47 tags
+        /// (such as `zh-CN`) to Apple bundle localization identifiers
+        /// (such as `zh-Hans`) via `LocalePackCatalogPolicy`, injected at
+        /// the root via `.environment(\.locale, appLocale)` so live
+        /// language switching works with no app restart.
+        var appLocale: Locale {
+            Self.resolvedAppLocale(forCanonicalTag: resolvedLanguageDisplay)
+        }
+
+        /// The active SwiftUI layout direction for the resolved locale:
+        /// `.rightToLeft` for Arabic (`ar`), `.leftToRight` otherwise.
+        var appLayoutDirection: LayoutDirection {
+            Self.resolvedLayoutDirection(forCanonicalTag: resolvedLanguageDisplay)
+        }
     #endif
+
+    /// Pure-Swift helper resolving an Apple bundle `Locale` from a canonical
+    /// or legacy tag (`zh-CN` -> `zh-Hans`) via `LocalePackCatalogPolicy`.
+    nonisolated static func resolvedAppLocale(forCanonicalTag tag: String) -> Locale {
+        let canonical: String
+        if case .canonical(let normalized) = LocalePackCatalogPolicy.normalize(tag) {
+            canonical = normalized
+        } else {
+            canonical = tag
+        }
+        let bundleId = LocalePackCatalogPolicy.entry(forCanonicalTag: canonical)?.bundleLocalization
+            ?? canonical
+        return Locale(identifier: bundleId)
+    }
+
+    /// Pure-Swift helper resolving SwiftUI `LayoutDirection` for a canonical
+    /// or legacy tag (`ar` -> `.rightToLeft`, all others -> `.leftToRight`).
+    nonisolated static func resolvedLayoutDirection(forCanonicalTag tag: String) -> LayoutDirection {
+        let canonical: String
+        if case .canonical(let normalized) = LocalePackCatalogPolicy.normalize(tag) {
+            canonical = normalized
+        } else {
+            canonical = tag
+        }
+        let isRTL = LocalePackCatalogPolicy.entry(forCanonicalTag: canonical)?.isRightToLeft ?? false
+        return isRTL ? .rightToLeft : .leftToRight
+    }
+
+    /// Pure-Swift helper computing launch-time legacy tag migration using
+    /// `LocalePackCatalogPolicy.migrationPlan(storedTag:)`:
+    /// - `"default"` stays `"default"` with no rewrite.
+    /// - Legacy tags (`pt` -> `pt-BR`, `zh-Hans` -> `zh-CN`) return the
+    ///   rewritten canonical tag with `shouldPersistRewrite == true`.
+    /// - Unsupported tags (`zh-Hant`, `pt-PT`, unknown) are preserved untouched.
+    nonisolated static func migratedLanguageTag(
+        storedTag: String,
+        defaultCode: String = "default"
+    ) -> (tag: String, shouldPersistRewrite: Bool) {
+        if storedTag == defaultCode {
+            return (storedTag, false)
+        }
+        switch LocalePackCatalogPolicy.migrationPlan(storedTag: storedTag) {
+        case .rewrite(let canonical):
+            return (canonical, true)
+        case .none:
+            return (storedTag, false)
+        case .preserveUnsupported(let raw):
+            return (raw, false)
+        }
+    }
 
     // Account bindings & session flags
     @ObservationIgnored private var hasActiveSession: Bool = false
@@ -409,7 +464,19 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         )
         #if !SWIFT_PACKAGE
             let langText = LanguagePreferenceStore.load(gridKey: account.gridKey, name: account.name)
-            languagePreference = LanguagePreferenceValue.parse(langText)
+            var parsedLanguage = LanguagePreferenceValue.parse(langText)
+            let migrated = Self.migratedLanguageTag(
+                storedTag: parsedLanguage.language,
+                defaultCode: LanguagePreferenceValue.defaultCode
+            )
+            if migrated.shouldPersistRewrite {
+                parsedLanguage.language = migrated.tag
+                LanguagePreferenceStore.save(
+                    parsedLanguage.serialize(),
+                    gridKey: account.gridKey, name: account.name
+                )
+            }
+            languagePreference = parsedLanguage
         #endif
         #if canImport(UIKit)
             remapTable = AccessibilityRemapStore.load(gridKey: account.gridKey, name: account.name)
@@ -1778,7 +1845,19 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
                 languagePreference = pending
             } else {
                 let text = LanguagePreferenceStore.load(gridKey: account.gridKey, name: account.name)
-                languagePreference = LanguagePreferenceValue.parse(text)
+                var parsed = LanguagePreferenceValue.parse(text)
+                let migrated = Self.migratedLanguageTag(
+                    storedTag: parsed.language,
+                    defaultCode: LanguagePreferenceValue.defaultCode
+                )
+                if migrated.shouldPersistRewrite {
+                    parsed.language = migrated.tag
+                    LanguagePreferenceStore.save(
+                        parsed.serialize(),
+                        gridKey: account.gridKey, name: account.name
+                    )
+                }
+                languagePreference = parsed
             }
             onApplyCoreLanguagePreference?(languagePreference)
             pushAgentLanguage()

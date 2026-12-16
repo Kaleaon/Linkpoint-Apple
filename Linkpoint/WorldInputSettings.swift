@@ -312,8 +312,8 @@ struct WorldInputSettingsView: View {
         }
         .buttonStyle(.bordered)
         .frame(minHeight: 48)
-        .accessibilityLabel("\(action.label), \(slotName): \(chord?.displayLabel ?? "Not bound")")
-        .accessibilityHint("Rebind \(action.label) \(slotName)")
+        .accessibilityLabel(L10n.Shell.Ui.label6.formatted(in: locale, ["v1": "\(action.label)", "v2": "\(slotName)", "v3": "\(chord?.displayLabel ?? "Not bound")"]))
+        .accessibilityHint(L10n.Shell.Ui.rebind2.formatted(in: locale, ["v1": "\(action.label)", "v2": "\(slotName)"]))
     }
 
     /// The rebind capture sheet (trunk
@@ -353,7 +353,7 @@ struct WorldInputSettingsView: View {
                     .focusEffectDisabled()
                     .focused($captureButtonFocus, equals: .bindEsc)
                     .linkpointFocusRing(isFocused: captureButtonFocus == .bindEsc)
-                    .accessibilityHint("Binds Escape to this action. Escape stays the in-world camera reset by default and stays rebindable.")
+                    .accessibilityHint(L10n.Shell.Ui.bindsEscapeToThisActionEscape.key)
                     Button(L10n.Shell.Controls.bindTab.key) {
                         bindExemptKey(.tab)
                     }
@@ -362,7 +362,7 @@ struct WorldInputSettingsView: View {
                     .focusEffectDisabled()
                     .focused($captureButtonFocus, equals: .bindTab)
                     .linkpointFocusRing(isFocused: captureButtonFocus == .bindTab)
-                    .accessibilityHint("Binds Tab to this action. Shift+Tab still moves focus and can never be bound.")
+                    .accessibilityHint(L10n.Shell.Ui.bindsTabToThisActionShift.key)
                 }
                 HStack(spacing: 12) {
                     Button(L10n.Shell.Controls.clearBinding.key) {
@@ -404,7 +404,7 @@ struct WorldInputSettingsView: View {
                         .accessibilityHidden(true)
                 #endif
             }
-            .navigationTitle("Rebind key")
+            .navigationTitle(L10n.Shell.Ui.rebindKey.key)
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 // The listener is cleared on disappear (and
@@ -468,8 +468,8 @@ struct WorldInputSettingsView: View {
                 }
             }
             .frame(minHeight: 48)
-            .accessibilityLabel("Visual controller mapping, \(config.matchingGamepadPreset()?.label ?? "Custom") gamepad")
-            .accessibilityHint("Opens the gamepad diagram: tap a controller button to rebind it, pick a preset, or restore SL Standard.")
+            .accessibilityLabel(L10n.Shell.Ui.visualControllerMappingGamepad.formatted(in: locale, ["v1": "\(config.matchingGamepadPreset()?.label ?? "Custom")"]))
+            .accessibilityHint(L10n.Shell.Ui.opensTheGamepadDiagramTapA.key)
         }
     }
 
@@ -525,8 +525,8 @@ struct WorldInputSettingsView: View {
             }
             .pickerStyle(.segmented)
             .frame(minHeight: 48)
-            .accessibilityLabel("Movement control style")
-            .accessibilityHint("D-Pad is the on-screen directional pad; Touch Joystick is the draggable thumbstick.")
+            .accessibilityLabel(L10n.Shell.Ui.movementControlStyle.key)
+            .accessibilityHint(L10n.Shell.Ui.dPadIsTheOnScreen.key)
             Picker(L10n.Shell.Controls.joystickDirection.key, selection: $horizontalMode) {
                 ForEach(JoystickHorizontalMode.allCases, id: \.self) { mode in
                     Text(mode.label).tag(mode)
@@ -535,8 +535,8 @@ struct WorldInputSettingsView: View {
             .pickerStyle(.segmented)
             .frame(minHeight: 48)
             .disabled(controlStyle != .joystick)
-            .accessibilityLabel("Joystick horizontal direction")
-            .accessibilityHint("Turn steers left and right; Strafe sidesteps left and right. Only used when the control style is Touch Joystick.")
+            .accessibilityLabel(L10n.Shell.Ui.joystickHorizontalDirection.key)
+            .accessibilityHint(L10n.Shell.Ui.turnSteersLeftAndRightStrafe.key)
         } header: {
             Text(L10n.Shell.Controls.touchJoystick.key)
         } footer: {
@@ -565,7 +565,7 @@ struct WorldInputSettingsView: View {
                 applyConfig(next)
             }
             .frame(minHeight: 48)
-            .accessibilityHint("Restores the viewer defaults: keyboard and controller on, deadzone 15%, sensitivity 1.00×, turn speed 2.1 rad/s, no inversion, standard Second Life keys.")
+            .accessibilityHint(L10n.Shell.Ui.restoresTheViewerDefaultsKeyboardAnd.key)
         } footer: {
             Text(L10n.Shell.Controls.keyBindingsAreCapturedOn.key)
                 .linkpointFont(.caption)

@@ -23,6 +23,7 @@ import SwiftUI
 /// Group detail sheet: insignia/role header card, CHARTER
 /// section, fee banner, Founder Profile / join / leave row.
 struct GridSearchGroupModalView: View {
+    @Environment(\.locale) private var locale
     let profile: SearchActionsPolicy.GroupModalProfile
     let isMember: Bool
     let needsFeeConfirmation: Bool
@@ -50,7 +51,7 @@ struct GridSearchGroupModalView: View {
                     Text(statusMessage)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
-                        .accessibilityLabel("Status: \(statusMessage)")
+                        .accessibilityLabel(L10n.Shell.Ui.status.formatted(in: locale, ["v1": "\(statusMessage)"]))
                 }
                 Spacer(minLength: 0)
                 actionRow
@@ -64,7 +65,7 @@ struct GridSearchGroupModalView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", action: onDismiss)
+                    Button(L10n.Common.close.key, action: onDismiss)
                         .frame(minHeight: SearchActionsPolicy
                             .actionMinHeightPt)
                 }
@@ -202,7 +203,7 @@ struct GridSearchGroupModalView: View {
                         SearchActionsPolicy.groupInviteOnlyTag
                     )
             } else if needsFeeConfirmation {
-                Button("Cancel", action: onCancelFeeConfirmation)
+                Button(L10n.Common.cancel.key, action: onCancelFeeConfirmation)
                     .buttonStyle(.bordered)
                     .frame(minHeight: SearchActionsPolicy
                         .actionMinHeightPt)

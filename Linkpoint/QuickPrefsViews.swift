@@ -455,7 +455,7 @@ enum QuickPrefsMath {
                 )
                 // Hover Height (spec §3.4): slider + Reset.
                 AccessibleLabeledSlider(
-                    label: "Hover Height",
+                    label: L10n.Shell.Ui.hoverHeight.localized(in: locale),
                     value: $hoverDraft,
                     range: QuickPrefsMath.hoverMin ... QuickPrefsMath.hoverMax,
                     accessibilityIdentifier: "quick_prefs_hover_slider",
@@ -483,7 +483,7 @@ enum QuickPrefsMath {
                     .linkpointTouchTarget()
                     .disabled(!QuickPrefsMath.isHoverResetEnabled(hoverDraft))
                     .accessibilityIdentifier("quick_prefs_hover_reset")
-                    .accessibilityHint("Resets avatar hover height to 0.00 metres")
+                    .accessibilityHint(L10n.Shell.Ui.resetsAvatarHoverHeightTo0.key)
                 }
             }
         }

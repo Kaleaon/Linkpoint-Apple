@@ -319,10 +319,10 @@ struct ActionErrorBanner: View {
 
     @ViewBuilder
     private func dismissButton(action: @escaping () -> Void) -> some View {
-        let base = Button("Dismiss", action: action)
+        let base = Button(L10n.Common.dismiss.key, action: action)
             .buttonStyle(.bordered)
             .frame(minWidth: 48, minHeight: 48)
-            .accessibilityLabel("Dismiss error")
+            .accessibilityLabel(L10n.Chrome.dismissError.key)
         if let id = dismissAccessibilityIdentifier {
             base.accessibilityIdentifier(id)
         } else {

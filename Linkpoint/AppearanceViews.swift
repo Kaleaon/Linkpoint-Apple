@@ -37,6 +37,7 @@
 import SwiftUI
 
 struct AppearanceView: View {
+    @Environment(\.locale) private var locale
     var embeddedInNavigationStack: Bool = false
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.linkpointTheme) private var theme
@@ -177,7 +178,7 @@ struct AppearanceView: View {
                             ) {
                                 family = fam
                             }
-                            .accessibilityHint("Filters colour presets to \(fam.label)")
+                            .accessibilityHint(L10n.Shell.Ui.filtersColourPresetsTo.formatted(in: locale, ["v1": "\(fam.label)"]))
                         }
                     }
                 }
@@ -218,6 +219,7 @@ struct AppearanceView: View {
 }
 
 private struct LayoutPackTile: View {
+    @Environment(\.locale) private var locale
     var pack: LayoutPack
     var selected: Bool
     var onTap: () -> Void
@@ -271,7 +273,7 @@ private struct LayoutPackTile: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(pack.name), \(pack.subtitle)")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityHint("Applies the \(pack.name) layout pack")
+        .accessibilityHint(L10n.Shell.Ui.appliesTheLayoutPack.formatted(in: locale, ["v1": "\(pack.name)"]))
         .accessibilityIdentifier("layout_pack_\(pack.key)")
     }
 }
@@ -591,8 +593,8 @@ private struct ActivePresetSummaryCard: View {
                 .stroke(theme.scheme.outlineVariant.color, lineWidth: 1)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Active colour preset: \(palette.name), \(group.label) group")
-        .accessibilityHint("Tap any preset group below to expand")
+        .accessibilityLabel(L10n.Shell.Ui.activeColourPresetGroup.formatted(in: locale, ["v1": "\(palette.name)", "v2": "\(group.label)"]))
+        .accessibilityHint(L10n.Shell.Ui.tapAnyPresetGroupBelowTo.key)
     }
 }
 
@@ -824,6 +826,7 @@ private struct PresetGroupHeaderStrip: View {
 }
 
 private struct PaletteRow: View {
+    @Environment(\.locale) private var locale
     var palette: PaletteDef
     var selected: Bool
     var onTap: () -> Void
@@ -897,9 +900,9 @@ private struct PaletteRow: View {
         )
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(palette.name), \(palette.light ? "Light theme" : "Dark theme"), \(palette.note)")
+        .accessibilityLabel(L10n.Shell.Ui.label.formatted(in: locale, ["v1": "\(palette.name)", "v2": "\(palette.light ? "Light theme" : "Dark theme")", "v3": "\(palette.note)"]))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityHint("Applies the \(palette.name) colour palette")
+        .accessibilityHint(L10n.Shell.Ui.appliesTheColourPalette.formatted(in: locale, ["v1": "\(palette.name)"]))
         .accessibilityIdentifier("palette_\(palette.key)")
         .gatedSensoryFeedback(.selection, trigger: selectHapticCount)
     }

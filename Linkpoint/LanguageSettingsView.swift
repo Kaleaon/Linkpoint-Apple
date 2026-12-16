@@ -274,13 +274,17 @@ struct LanguageSettingsView: View {
     private func pickerRowLabel(_ code: String) -> String {
         if code == LanguagePreferenceValue.defaultCode {
             let resolved = systemResolvedCode
+            let native = LocalePackCatalogPolicy.entry(forCanonicalTag: resolved)?.nativeName
+                ?? LanguageResolverValue.nativeName(resolved)
             return AppLocalization.systemDefaultRowLabel(
                 systemDefaultText: L10n.Shell.Language.systemDefault.localized(in: locale),
-                nativeName: LanguageResolverValue.nativeName(resolved),
+                nativeName: native,
                 code: resolved
             )
         }
-        return "\(LanguageResolverValue.nativeName(code)) (\(code))"
+        let native = LocalePackCatalogPolicy.entry(forCanonicalTag: code)?.nativeName
+            ?? LanguageResolverValue.nativeName(code)
+        return "\(native) (\(code))"
     }
 
     /// The push-state line: what happened to the stored value.

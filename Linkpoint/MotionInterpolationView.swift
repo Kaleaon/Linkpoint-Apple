@@ -128,7 +128,7 @@ struct MotionSmoothingControlRows: View {
                 Spacer()
                 Text("\(MotionInterpolation.jsonNumber(settings.interpolationTime)) s")
                     .linkpointFont(.body, monospacedDigit: true)
-                    .accessibilityLabel("Interpolation time \(MotionInterpolation.jsonNumber(settings.interpolationTime)) seconds")
+                    .accessibilityLabel(L10n.Shell.Ui.interpolationTimeSeconds.formatted(in: locale, ["v1": "\(MotionInterpolation.jsonNumber(settings.interpolationTime))"]))
             }
             Stepper(
                 "",
@@ -137,7 +137,7 @@ struct MotionSmoothingControlRows: View {
                 step: 0.1
             )
             .disabled(true)
-            .accessibilityLabel("Interpolation time, disabled")
+            .accessibilityLabel(L10n.Shell.Ui.interpolationTimeDisabled.key)
             Text(LocalizedStringKey("shell.motion.how_long_to_extrapolate_object_2"))
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
@@ -150,7 +150,7 @@ struct MotionSmoothingControlRows: View {
                 Spacer()
                 Text("\(MotionInterpolation.jsonNumber(settings.phaseOut)) s")
                     .linkpointFont(.body, monospacedDigit: true)
-                    .accessibilityLabel("Interpolation phase out \(MotionInterpolation.jsonNumber(settings.phaseOut)) seconds")
+                    .accessibilityLabel(L10n.Shell.Ui.interpolationPhaseOutSeconds.formatted(in: locale, ["v1": "\(MotionInterpolation.jsonNumber(settings.phaseOut))"]))
             }
             Stepper(
                 "",
@@ -159,7 +159,7 @@ struct MotionSmoothingControlRows: View {
                 step: 0.1
             )
             .disabled(true)
-            .accessibilityLabel("Interpolation phase out, disabled")
+            .accessibilityLabel(L10n.Shell.Ui.interpolationPhaseOutDisabled.key)
             Text(LocalizedStringKey("shell.motion.seconds_to_phase_out_interpolated"))
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
@@ -172,7 +172,7 @@ struct MotionSmoothingControlRows: View {
                 Spacer()
                 Text("\(MotionInterpolation.jsonNumber(settings.regionCrossingTime)) s")
                     .linkpointFont(.body, monospacedDigit: true)
-                    .accessibilityLabel("Region crossing interpolation time \(MotionInterpolation.jsonNumber(settings.regionCrossingTime)) seconds")
+                    .accessibilityLabel(L10n.Shell.Ui.regionCrossingInterpolationTimeSeconds.formatted(in: locale, ["v1": "\(MotionInterpolation.jsonNumber(settings.regionCrossingTime))"]))
             }
             Stepper(
                 "",
@@ -181,7 +181,7 @@ struct MotionSmoothingControlRows: View {
                 step: 0.1
             )
             .disabled(true)
-            .accessibilityLabel("Region crossing interpolation time, disabled")
+            .accessibilityLabel(L10n.Shell.Ui.regionCrossingInterpolationTimeDisabled.key)
             Text(LocalizedStringKey("shell.motion.how_long_to_extrapolate_object"))
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)

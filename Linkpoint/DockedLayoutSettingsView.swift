@@ -51,11 +51,11 @@ struct DockedLayoutSettingsView: View {
                     Text(statusText)
                         .linkpointFont(.footnote)
                 }
-                Button("Log out", role: .destructive) {
+                Button(L10n.Shell.AppShell.logOut.key, role: .destructive) {
                     lifecycleStore.logout()
                 }
                 .frame(minHeight: 44)
-                .accessibilityLabel("Log out")
+                .accessibilityLabel(L10n.Shell.AppShell.logOut.key)
                 .accessibilityIdentifier("docked_settings_logout_button")
             }
         }

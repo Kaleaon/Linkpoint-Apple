@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
@@ -84,14 +85,12 @@ final class AppLocalizationTests: XCTestCase {
         if let variations = localization["variations"] as? [String: Any],
            let plural = variations["plural"] as? [String: Any] {
             var units: [(value: String, state: String?)] = []
-            XCTAssertNotNil(
-                plural["other"],
-                "Plural entry \(key) [\(locale)] missing 'other' variant"
-            )
-            if locale == "en" || locale == "fr" {
+            let expectedQuantities = LocalePackCatalogPolicy.all
+                .first { $0.bundleLocalization == locale }?.pluralQuantities ?? ["other"]
+            for quantity in expectedQuantities {
                 XCTAssertNotNil(
-                    plural["one"],
-                    "Plural entry \(key) [\(locale)] missing 'one' variant"
+                    plural[quantity],
+                    "Plural entry \(key) [\(locale)] missing '\(quantity)' variant"
                 )
             }
             for (_, variantObj) in plural {
@@ -238,8 +237,9 @@ final class AppLocalizationTests: XCTestCase {
                 tokensByLocale[lang] = localeTokens
                 positionalByLocale[lang] = localePositional
             }
+            let nonEnglishLocales = AppLocalization.supportedLocales.filter { $0 != "en" }
             if let enTokens = tokensByLocale["en"] {
-                for lang in ["fr", "ja"] {
+                for lang in nonEnglishLocales {
                     if let otherTokens = tokensByLocale[lang] {
                         XCTAssertEqual(
                             otherTokens,
@@ -250,7 +250,7 @@ final class AppLocalizationTests: XCTestCase {
                 }
             }
             if let enPos = positionalByLocale["en"] {
-                for lang in ["fr", "ja"] {
+                for lang in nonEnglishLocales {
                     if let otherPos = positionalByLocale[lang] {
                         XCTAssertEqual(
                             otherPos,
@@ -322,13 +322,42 @@ final class AppLocalizationTests: XCTestCase {
         XCTAssertEqual(AppLocalization.pluralCategory(for: 1, localeIdentifier: "en"), "one")
         XCTAssertEqual(AppLocalization.pluralCategory(for: 2, localeIdentifier: "en"), "other")
 
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 0, localeIdentifier: "de"), "other")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 1, localeIdentifier: "de"), "one")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 2, localeIdentifier: "de"), "other")
+
         XCTAssertEqual(AppLocalization.pluralCategory(for: 0, localeIdentifier: "fr"), "one")
         XCTAssertEqual(AppLocalization.pluralCategory(for: 1, localeIdentifier: "fr"), "one")
         XCTAssertEqual(AppLocalization.pluralCategory(for: 2, localeIdentifier: "fr"), "other")
 
-        XCTAssertEqual(AppLocalization.pluralCategory(for: 0, localeIdentifier: "ja"), "other")
-        XCTAssertEqual(AppLocalization.pluralCategory(for: 1, localeIdentifier: "ja"), "other")
-        XCTAssertEqual(AppLocalization.pluralCategory(for: 5, localeIdentifier: "ja"), "other")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 0, localeIdentifier: "pt-BR"), "one")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 1, localeIdentifier: "pt-BR"), "one")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 2, localeIdentifier: "pt-BR"), "other")
+
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 1, localeIdentifier: "es"), "one")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 2, localeIdentifier: "es"), "other")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 1, localeIdentifier: "it"), "one")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 2, localeIdentifier: "it"), "other")
+
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 1, localeIdentifier: "ru"), "one")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 2, localeIdentifier: "ru"), "few")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 5, localeIdentifier: "ru"), "many")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 11, localeIdentifier: "ru"), "many")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 21, localeIdentifier: "ru"), "one")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 22, localeIdentifier: "ru"), "few")
+
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 0, localeIdentifier: "ar"), "zero")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 1, localeIdentifier: "ar"), "one")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 2, localeIdentifier: "ar"), "two")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 3, localeIdentifier: "ar"), "few")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 11, localeIdentifier: "ar"), "many")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 100, localeIdentifier: "ar"), "other")
+
+        for eastAsian in ["ja", "ko", "zh-Hans"] {
+            XCTAssertEqual(AppLocalization.pluralCategory(for: 0, localeIdentifier: eastAsian), "other")
+            XCTAssertEqual(AppLocalization.pluralCategory(for: 1, localeIdentifier: eastAsian), "other")
+            XCTAssertEqual(AppLocalization.pluralCategory(for: 5, localeIdentifier: eastAsian), "other")
+        }
     }
 
     func testGroupChatNoticePluralVariationsPresentInCatalog() throws {
@@ -345,9 +374,10 @@ final class AppLocalizationTests: XCTestCase {
                 let loc = try XCTUnwrap(locs[lang], "Missing \(lang) for \(key)")
                 let variations = try XCTUnwrap(loc["variations"] as? [String: Any], "Missing variations for \(key) [\(lang)]")
                 let plural = try XCTUnwrap(variations["plural"] as? [String: Any], "Missing plural for \(key) [\(lang)]")
-                XCTAssertNotNil(plural["other"], "Missing 'other' for \(key) [\(lang)]")
-                if lang == "en" || lang == "fr" {
-                    XCTAssertNotNil(plural["one"], "Missing 'one' for \(key) [\(lang)]")
+                let expectedQuantities = LocalePackCatalogPolicy.all
+                    .first { $0.bundleLocalization == lang }?.pluralQuantities ?? ["other"]
+                for quantity in expectedQuantities {
+                    XCTAssertNotNil(plural[quantity], "Missing '\(quantity)' for \(key) [\(lang)]")
                 }
             }
         }
@@ -376,9 +406,10 @@ final class AppLocalizationTests: XCTestCase {
                 let loc = try XCTUnwrap(locs[lang], "Missing \(lang) for \(key)")
                 let variations = try XCTUnwrap(loc["variations"] as? [String: Any], "Missing variations for \(key) [\(lang)]")
                 let plural = try XCTUnwrap(variations["plural"] as? [String: Any], "Missing plural for \(key) [\(lang)]")
-                XCTAssertNotNil(plural["other"], "Missing 'other' for \(key) [\(lang)]")
-                if lang == "en" || lang == "fr" {
-                    XCTAssertNotNil(plural["one"], "Missing 'one' for \(key) [\(lang)]")
+                let expectedQuantities = LocalePackCatalogPolicy.all
+                    .first { $0.bundleLocalization == lang }?.pluralQuantities ?? ["other"]
+                for quantity in expectedQuantities {
+                    XCTAssertNotNil(plural[quantity], "Missing '\(quantity)' for \(key) [\(lang)]")
                 }
                 for (category, variantObj) in plural {
                     let variant = try XCTUnwrap(variantObj as? [String: Any])
@@ -466,6 +497,61 @@ final class AppLocalizationTests: XCTestCase {
             AppLocalization.localizationCandidates(for: Locale(identifier: "ja")),
             ["ja", "en"]
         )
+        XCTAssertTrue(
+            AppLocalization.localizationCandidates(for: Locale(identifier: "zh-CN")).contains("zh-Hans")
+        )
+    }
+
+    func testRenderingSettingsStoreLanguageMigrationAndLocaleMapping() {
+        // Legacy tags rewrite to canonical tags.
+        let ptMigrated = RenderingSettingsStore.migratedLanguageTag(storedTag: "pt")
+        XCTAssertEqual(ptMigrated.tag, "pt-BR")
+        XCTAssertTrue(ptMigrated.shouldPersistRewrite)
+
+        let zhHansMigrated = RenderingSettingsStore.migratedLanguageTag(storedTag: "zh-Hans")
+        XCTAssertEqual(zhHansMigrated.tag, "zh-CN")
+        XCTAssertTrue(zhHansMigrated.shouldPersistRewrite)
+
+        // Canonical tags and system default need no rewrite.
+        let ptBRKept = RenderingSettingsStore.migratedLanguageTag(storedTag: "pt-BR")
+        XCTAssertEqual(ptBRKept.tag, "pt-BR")
+        XCTAssertFalse(ptBRKept.shouldPersistRewrite)
+
+        let defaultKept = RenderingSettingsStore.migratedLanguageTag(storedTag: "default")
+        XCTAssertEqual(defaultKept.tag, "default")
+        XCTAssertFalse(defaultKept.shouldPersistRewrite)
+
+        // Unsupported tags are preserved untouched.
+        for unsupported in ["zh-Hant", "pt-PT", "xx"] {
+            let preserved = RenderingSettingsStore.migratedLanguageTag(storedTag: unsupported)
+            XCTAssertEqual(preserved.tag, unsupported)
+            XCTAssertFalse(preserved.shouldPersistRewrite)
+        }
+
+        // Apple bundle Locale mapping (zh-CN -> zh-Hans).
+        XCTAssertEqual(
+            RenderingSettingsStore.resolvedAppLocale(forCanonicalTag: "zh-CN").identifier,
+            "zh-Hans"
+        )
+        XCTAssertEqual(
+            RenderingSettingsStore.resolvedAppLocale(forCanonicalTag: "pt-BR").identifier,
+            "pt-BR"
+        )
+        XCTAssertEqual(
+            RenderingSettingsStore.resolvedAppLocale(forCanonicalTag: "ar").identifier,
+            "ar"
+        )
+
+        // RTL layout direction for Arabic, LTR for all others.
+        XCTAssertEqual(RenderingSettingsStore.resolvedLayoutDirection(forCanonicalTag: "ar"), .rightToLeft)
+        XCTAssertEqual(RenderingSettingsStore.resolvedLayoutDirection(forCanonicalTag: "ar-EG"), .rightToLeft)
+        for ltrTag in ["en", "es", "fr", "de", "it", "pt-BR", "ru", "ja", "ko", "zh-CN"] {
+            XCTAssertEqual(
+                RenderingSettingsStore.resolvedLayoutDirection(forCanonicalTag: ltrTag),
+                .leftToRight,
+                "Expected LTR for \(ltrTag)"
+            )
+        }
     }
 
     // MARK: - Guardrails on all SwiftUI views
@@ -534,7 +620,7 @@ final class AppLocalizationTests: XCTestCase {
         )
 
         let minAllUICoverage = 0.75
-        let maxAllowedAllUILiterals = 516
+        let maxAllowedAllUILiterals = 0
         XCTAssertGreaterThanOrEqual(
             allUIResult.coverage,
             minAllUICoverage,

@@ -144,11 +144,11 @@ struct ResidentProfileSheet: View {
                 groupsSection
                 detailsSection
             }
-            .navigationTitle("Profile")
+            .navigationTitle(L10n.Screen.profile.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") {
+                    Button(L10n.Shell.Common.done.key) {
                         socialChatStore.dismissProfile()
                         dismiss()
                     }
@@ -157,7 +157,7 @@ struct ResidentProfileSheet: View {
                 }
                 if isSelf && profile.hasValidUUID {
                     ToolbarItem(placement: .primaryAction) {
-                        Button("Edit") {
+                        Button(L10n.Shell.Common.edit.key) {
                             showingEditSheet = true
                         }
                         .frame(minHeight: 44)
@@ -272,13 +272,13 @@ struct ResidentProfileSheet: View {
     }
 
     private var actionsSection: some View {
-        Section("Actions") {
+        Section(L10n.Shell.Docked.actions.key) {
             if isSelf {
                 if profile.hasValidUUID {
                     Button {
                         showingEditSheet = true
                     } label: {
-                        Label("Edit Profile", systemImage: "pencil")
+                        Label(L10n.Shell.Ui.editProfile.key, systemImage: "pencil")
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     }
                     .buttonStyle(.borderedProminent)
@@ -292,11 +292,11 @@ struct ResidentProfileSheet: View {
                     dismiss()
                     socialChatStore.openIm(partnerId: id, partnerName: name)
                 } label: {
-                    Label("Message \(resolvedName)", systemImage: "bubble.left.fill")
+                    Label(L10n.Shell.Ui.message.formatted(in: locale, ["v1": "\(resolvedName)"]), systemImage: "bubble.left.fill")
                         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                 }
                 .buttonStyle(.borderedProminent)
-                .accessibilityLabel("Message \(resolvedName)")
+                .accessibilityLabel(L10n.Shell.Ui.message.formatted(in: locale, ["v1": "\(resolvedName)"]))
                 .accessibilityIdentifier("resident_profile_message_button")
 
                 Button {
@@ -306,7 +306,7 @@ struct ResidentProfileSheet: View {
                     dismiss()
                     voiceStore.callResident(agentId: id, residentName: name)
                 } label: {
-                    Label("Call \(resolvedName)", systemImage: "phone.fill")
+                    Label(L10n.Shell.Ui.call.formatted(in: locale, ["v1": "\(resolvedName)"]), systemImage: "phone.fill")
                         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                 }
                 .buttonStyle(.bordered)
@@ -319,7 +319,7 @@ struct ResidentProfileSheet: View {
                     dismiss()
                     commerceInventoryStore.openPaymentModal(target)
                 } label: {
-                    Label("Pay L$", systemImage: "dollarsign.circle")
+                    Label(L10n.Shell.Radar.payLinden.key, systemImage: "dollarsign.circle")
                         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                 }
                 .buttonStyle(.bordered)
@@ -351,7 +351,7 @@ struct ResidentProfileSheet: View {
     }
 
     private var aboutSection: some View {
-        Section("About") {
+        Section(L10n.Shell.Ui.about.key) {
             switch profile.loadState {
             case .loading:
                 AccessibleLoadingRow("Loading grid profile…", font: .subheadline)
@@ -407,7 +407,7 @@ struct ResidentProfileSheet: View {
     @ViewBuilder
     private var picksSection: some View {
         if !profile.picks.isEmpty {
-            Section("Picks (\(profile.picks.count))") {
+            Section(L10n.Shell.Ui.picks.formatted(in: locale, ["v1": "\(profile.picks.count)"])) {
                 ForEach(profile.picks) { pick in
                     HStack(alignment: .top, spacing: 12) {
                         if let snapshotId = pick.snapshotId {
@@ -444,7 +444,7 @@ struct ResidentProfileSheet: View {
     }
 
     private var groupsSection: some View {
-        Section("Groups (\(displayedGroups.count))") {
+        Section(L10n.Shell.Ui.groups.formatted(in: locale, ["v1": "\(displayedGroups.count)"])) {
             if displayedGroups.isEmpty {
                 Text(isSelf
                     ? "No group memberships loaded yet."
@@ -461,10 +461,10 @@ struct ResidentProfileSheet: View {
     }
 
     private var detailsSection: some View {
-        Section("Resident Details") {
-            LabeledContent("Distance", value: distanceText)
+        Section(L10n.Shell.Ui.residentDetails.key) {
+            LabeledContent(L10n.Shell.Ui.distance.key, value: distanceText)
             if profile.hasValidUUID {
-                LabeledContent("Resident ID") {
+                LabeledContent(L10n.Shell.Ui.residentId.key) {
                     Text(profile.id.uuidString.lowercased())
                         .linkpointFont(.caption, design: .monospaced)
                         .foregroundStyle(.secondary)
@@ -563,6 +563,7 @@ private struct ProfileAssetImageView: View {
 // MARK: - Self Profile Editor Sheet
 
 private struct ResidentProfileEditorSheet: View {
+    @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
 
     @State private var about: String
@@ -592,7 +593,7 @@ private struct ResidentProfileEditorSheet: View {
                     }
                 }
 
-                Section("About (Second Life)") {
+                Section(L10n.Shell.Ui.aboutSecondLife.key) {
                     AccessibleLabeledTextField(
                         "About (Second Life)",
                         text: $about,
@@ -603,7 +604,7 @@ private struct ResidentProfileEditorSheet: View {
                     .lineLimit(4 ... 10)
                 }
 
-                Section("First Life Notes") {
+                Section(L10n.Shell.Ui.firstLifeNotes.key) {
                     AccessibleLabeledTextField(
                         "First Life Notes",
                         text: $firstLifeAbout,
@@ -614,9 +615,9 @@ private struct ResidentProfileEditorSheet: View {
                     .lineLimit(3 ... 8)
                 }
 
-                Section("Visibility") {
+                Section(L10n.Shell.Ui.visibility.key) {
                     AccessibleSwitchRow(
-                        title: "Show in search",
+                        title: L10n.Shell.Ui.showInSearch.localized(in: locale),
                         isOn: $allowPublish,
                         summary: "Allow other residents to find your profile in grid search."
                     )
@@ -625,11 +626,11 @@ private struct ResidentProfileEditorSheet: View {
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
-            .navigationTitle("Edit Profile")
+            .navigationTitle(L10n.Shell.Ui.editProfile.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button(L10n.Common.cancel.key) { dismiss() }
                         .frame(minHeight: 44)
                         .disabled(isSaving)
                 }

@@ -864,7 +864,7 @@ private extension Array {
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
                                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                                .accessibilityLabel("Refresh Linden dollar balance")
+                                .accessibilityLabel(L10n.Shell.Ui.refreshLindenDollarBalance.key)
                                 .accessibilityIdentifier("payment_modal_refresh_balance")
                             }
                             if target.isResident == false {
@@ -1127,7 +1127,7 @@ private extension Array {
                     .controlSize(.large)
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("payment_back_button")
-                    Button("Confirm Pay L$ \(confirmedAmount)") {
+                    Button(L10n.Shell.Ui.confirmPayL.formatted(in: locale, ["v1": "\(confirmedAmount)"])) {
                         confirmSend(amount: confirmedAmount, note: cleanNote)
                     }
                     .buttonStyle(.borderedProminent)
@@ -1270,13 +1270,13 @@ private extension Array {
                             .buttonStyle(.bordered)
                             .controlSize(.large)
                             .frame(minHeight: 44)
-                            .accessibilityLabel("Refresh Linden dollar balance")
+                            .accessibilityLabel(L10n.Shell.Ui.refreshLindenDollarBalance.key)
                             .accessibilityIdentifier("balance_dialog_refresh_button")
                         }
                         Button {
                             openURL(LindenPaymentModalDefaults.buyLindenUrl)
                         } label: {
-                            Label("Buy L$", systemImage: "arrow.up.right.square")
+                            Label(L10n.Shell.Ui.buyL.key, systemImage: "arrow.up.right.square")
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
@@ -1392,7 +1392,7 @@ private extension Array {
                 return AnyView(
                     Button { noticeTarget = target } label: { row }
                         .buttonStyle(.plain)
-                        .accessibilityHint("Opens payment sheet for \(notice.targetName.isEmpty ? "this recipient" : notice.targetName)")
+                        .accessibilityHint(L10n.Shell.Ui.opensPaymentSheetFor.formatted(in: locale, ["v1": "\(notice.targetName.isEmpty ? "this recipient" : notice.targetName)"]))
                         .accessibilityIdentifier("payment_notice_\(notice.id)")
                 )
             }

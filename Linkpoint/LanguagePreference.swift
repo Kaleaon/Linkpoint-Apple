@@ -233,15 +233,15 @@ struct LanguagePreferenceValue: Equatable {
 /// queue) joins by being added to the available set, with no
 /// code change here.
 enum LanguageResolverValue {
-    /// Catalogue codes with a shipped translation in this chunk.
-    static let supported: [String] = ["en", "fr", "ja"]
+    /// Catalogue codes with a shipped translation — sourced from
+    /// `LocalePackCatalogPolicy` as the single source of truth.
+    static let supported: [String] = LocalePackCatalogPolicy.canonicalTags
 
     /// Community catalogue codes Aurora ships at release
     /// (known, unshipped here — the resolver knows them,
     /// coverage reports them absent).
     static let community: [String] = [
-        "de", "es", "it", "nb", "pl", "pt-BR", "pt-PT",
-        "ru", "tr", "uk", "zh-Hans", "zh-Hant",
+        "nb", "pl", "pt-PT", "tr", "uk", "zh-Hant",
     ]
 
     /// The catalogue codes the picker offers: System default
@@ -254,6 +254,9 @@ enum LanguageResolverValue {
     /// The native name shown in a Preferences list
     /// (`日本語 (ja)` — Aurora's convention).
     static func nativeName(_ code: String) -> String {
+        if let entry = LocalePackCatalogPolicy.entry(forCanonicalTag: code) {
+            return entry.nativeName
+        }
         switch code {
         case "en": return "English (US)"
         case "en-GB": return "English (UK)"
@@ -265,12 +268,14 @@ enum LanguageResolverValue {
         case "it": return "Italiano"
         case "nb": return "Norsk (bokmål)"
         case "pl": return "Polski"
-        case "pt-BR": return "Português (Brasil)"
+        case "pt-BR": return "Português"
         case "pt-PT": return "Português (Portugal)"
         case "ru": return "Русский"
+        case "ko": return "한국어"
+        case "ar": return "العربية"
         case "tr": return "Türkçe"
         case "uk": return "Українська"
-        case "zh-Hans": return "中文 (简体)"
+        case "zh-CN", "zh-Hans": return "简体中文"
         case "zh-Hant": return "中文 (繁體)"
         default: return code
         }
@@ -335,9 +340,22 @@ enum LanguageResolverValue {
         systemLanguage: String,
         available: [String] = supported
     ) -> String {
-        let wanted = mapRegional(
-            preference == LanguagePreferenceValue.defaultCode ? systemLanguage : preference
-        )
+        let raw = preference == LanguagePreferenceValue.defaultCode ? systemLanguage : preference
+        if available == supported {
+            switch LocalePackCatalogPolicy.normalize(raw) {
+            case .canonical(let tag) where available.contains(tag):
+                return tag
+            case .systemDefault:
+                if case .canonical(let sysTag) = LocalePackCatalogPolicy.normalize(systemLanguage),
+                   available.contains(sysTag) {
+                    return sysTag
+                }
+                return "en"
+            default:
+                return "en"
+            }
+        }
+        let wanted = mapRegional(raw)
         if available.contains(wanted) { return wanted }
         var cur = wanted
         while cur.contains("-") {

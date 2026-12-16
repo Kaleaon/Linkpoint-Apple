@@ -77,7 +77,7 @@ struct ObjectBuySheetView: View {
                         Image(systemName: "xmark")
                             .frame(minWidth: 44, minHeight: 44)
                     }
-                    .accessibilityLabel("Close purchase preview")
+                    .accessibilityLabel(L10n.Shell.Ui.closePurchasePreview.key)
                     .accessibilityIdentifier("object_buy_close")
                 }
             }
@@ -198,7 +198,7 @@ struct ObjectBuySheetView: View {
 
     private var footer: some View {
         HStack(spacing: 12) {
-            Button("Cancel") { onDismiss() }
+            Button(L10n.Common.cancel.key) { onDismiss() }
                 .buttonStyle(.bordered)
                 .disabled(submitting)
                 .frame(maxWidth: .infinity, minHeight: 44)
@@ -253,12 +253,12 @@ struct ContentsActionsView: View {
         VStack(alignment: .leading, spacing: 12) {
             if !items.isEmpty {
                 HStack(spacing: 8) {
-                    Button("Copy to Inventory") { onCopyToInventory() }
+                    Button(L10n.Shell.Ui.copyToInventory.key) { onCopyToInventory() }
                         .buttonStyle(.borderedProminent)
                         .disabled(copyBusy)
                         .frame(minHeight: 44)
                         .accessibilityIdentifier("contents_copy_to_inventory")
-                    Button("Copy & Wear") { onCopyAndWear() }
+                    Button(L10n.Shell.Ui.copyWear.key) { onCopyAndWear() }
                         .buttonStyle(.bordered)
                         .disabled(copyBusy)
                         .frame(minHeight: 44)
@@ -278,7 +278,7 @@ struct ContentsActionsView: View {
                             .lineLimit(1)
                     }
                     Spacer()
-                    Button("Copy") { onCopyItem(item) }
+                    Button(L10n.Shell.Common.copy.key) { onCopyItem(item) }
                         .buttonStyle(.bordered)
                         .frame(minHeight: 44)
                         .linkpointEntityActionLabel(action: "Copy", entity: item.name, fallbackEntity: "item")
@@ -308,12 +308,12 @@ struct ContentsActionsView: View {
                 set: { if !$0 { confirmRemoveItem = nil } }
             )
         ) {
-            Button("Remove", role: .destructive) {
+            Button(L10n.Shell.Common.remove.key, role: .destructive) {
                 if let item = confirmRemoveItem { onRemoveItem(item) }
                 confirmRemoveItem = nil
             }
             .accessibilityIdentifier("contents_delete_confirm")
-            Button("Cancel", role: .cancel) { confirmRemoveItem = nil }
+            Button(L10n.Common.cancel.key, role: .cancel) { confirmRemoveItem = nil }
                 .accessibilityIdentifier("contents_delete_cancel")
         } message: {
             Text(ContentsActionsPolicy.deleteConfirmText(

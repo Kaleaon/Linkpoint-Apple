@@ -137,9 +137,10 @@ enum LocalePackCatalogPolicy {
         canonicalTags.filter { $0 != "en" }
     }
 
-    /// Localisations actually bundled today (en source,
-    /// fr/ja partial). Everything else is declared-only.
-    static let bundledLocalizations: Set<String> = ["en", "fr", "ja"]
+    /// Localisations bundled in `Localizable.xcstrings` (all 11
+    /// shipped locales, using Apple bundle identifiers such as
+    /// `zh-Hans` for canonical `zh-CN`).
+    static let bundledLocalizations: Set<String> = Set(all.map(\.bundleLocalization))
 
     static func entry(forCanonicalTag tag: String) -> LocalePackEntry? {
         all.first { $0.tag == tag }

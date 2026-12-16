@@ -221,12 +221,12 @@ struct CameraView: View {
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button(L10n.Shell.Common.refresh.key) { refresh() }
-                        .accessibilityLabel("Refresh camera presets and the camera read-out")
+                        .accessibilityLabel(L10n.Shell.Ui.refreshCameraPresetsAndTheCamera.key)
                 }
             }
             .onAppear { refresh() }
             .alert(
-                "Replace \"\(selectedPreset.name)\"?",
+                L10n.Shell.Ui.replace.formatted(in: locale, ["v1": "\(selectedPreset.name)"]),
                 isPresented: $showingReplaceConfirm
             ) {
                 Button(L10n.Shell.Camera.replace.key, role: .destructive) {
@@ -311,7 +311,7 @@ struct CameraView: View {
         Section {
             Text(AppLocalization.string("camera.editing_preset", locale: locale, placeholders: ["name": selectedPreset.name]))
                 .linkpointFont(.headline)
-                .accessibilityLabel("Editing preset \(selectedPreset.name)")
+                .accessibilityLabel(L10n.Shell.Ui.editingPreset.formatted(in: locale, ["v1": "\(selectedPreset.name)"]))
                 .linkpointHeading(.h2)
             if hasUnsavedEdits {
                 Text(L10n.Shell.Camera.unsavedEditsSavePersistsThem.key)
@@ -350,18 +350,18 @@ struct CameraView: View {
             }
             .buttonStyle(.bordered)
             .disabled(!hasUnsavedEdits)
-            .accessibilityLabel("Save edited preset \(selectedPreset.name)")
+            .accessibilityLabel(L10n.Shell.Ui.saveEditedPreset.formatted(in: locale, ["v1": "\(selectedPreset.name)"]))
             Button(L10n.Shell.Camera.saveApply.key) {
                 saveDraft(applyAfter: true)
             }
             .buttonStyle(.bordered)
             .disabled(!hasUnsavedEdits)
-            .accessibilityLabel("Save and apply edited preset \(selectedPreset.name)")
+            .accessibilityLabel(L10n.Shell.Ui.saveAndApplyEditedPreset.formatted(in: locale, ["v1": "\(selectedPreset.name)"]))
             Button(L10n.Shell.Camera.discardEdits.key, role: .destructive) {
                 discardEdits()
             }
             .disabled(!hasUnsavedEdits)
-            .accessibilityLabel("Discard unsaved slider edits for \(selectedPreset.name)")
+            .accessibilityLabel(L10n.Shell.Ui.discardUnsavedSliderEditsFor.formatted(in: locale, ["v1": "\(selectedPreset.name)"]))
         } header: {
             Text(L10n.Shell.Camera.presetEditor.key)
                 .accessibilityAddTraits(.isHeader)
@@ -430,7 +430,7 @@ struct CameraView: View {
         Section {
             Text(AppLocalization.string("camera.label.mode_value", locale: locale, placeholders: ["value": cameraDirectorStore.cameraState.map { modeText($0.mode) } ?? "—"]))
                 .linkpointFont(.body)
-                .accessibilityLabel("Camera mode \(cameraDirectorStore.cameraState.map { modeText($0.mode) } ?? "unknown")")
+                .accessibilityLabel(L10n.Shell.Ui.cameraMode.formatted(in: locale, ["v1": "\(cameraDirectorStore.cameraState.map { modeText($0.mode) } ?? "unknown")"]))
             LazyVGrid(
                 columns: [GridItem(.adaptive(minimum: 110), spacing: 8)],
                 alignment: .leading,
@@ -461,14 +461,14 @@ struct CameraView: View {
             Button(label, action: action)
                 .buttonStyle(.borderedProminent)
                 .frame(maxWidth: .infinity, minHeight: 44)
-                .accessibilityLabel("\(label) camera mode")
+                .accessibilityLabel(L10n.Shell.Ui.cameraMode2.formatted(in: locale, ["v1": "\(label)"]))
                 .accessibilityAddTraits(.isSelected)
                 .accessibilityIdentifier("camera_mode_\(mode.rawValue)_button")
         } else {
             Button(label, action: action)
                 .buttonStyle(.bordered)
                 .frame(maxWidth: .infinity, minHeight: 44)
-                .accessibilityLabel("\(label) camera mode")
+                .accessibilityLabel(L10n.Shell.Ui.cameraMode2.formatted(in: locale, ["v1": "\(label)"]))
                 .accessibilityIdentifier("camera_mode_\(mode.rawValue)_button")
         }
     }
@@ -481,30 +481,30 @@ struct CameraView: View {
                 L10n.Shell.Camera.presetName.key,
                 text: $newPresetName
             )
-            Stepper("Camera X \(newCameraX, specifier: "%.2f")", value: $newCameraX, in: -10 ... 10, step: 0.1)
-            Stepper("Camera Y \(newCameraY, specifier: "%.2f")", value: $newCameraY, in: -10 ... 10, step: 0.1)
-            Stepper("Camera Z \(newCameraZ, specifier: "%.2f")", value: $newCameraZ, in: -10 ... 10, step: 0.1)
-            Stepper("Focus X \(newFocusX, specifier: "%.2f")", value: $newFocusX, in: -10 ... 10, step: 0.1)
-            Stepper("Focus Y \(newFocusY, specifier: "%.2f")", value: $newFocusY, in: -10 ... 10, step: 0.1)
-            Stepper("Focus Z \(newFocusZ, specifier: "%.2f")", value: $newFocusZ, in: -10 ... 10, step: 0.1)
+            Stepper(L10n.Shell.Ui.cameraX.formatted(in: locale, ["v1": String(format: "%.2f", newCameraX)]), value: $newCameraX, in: -10 ... 10, step: 0.1)
+            Stepper(L10n.Shell.Ui.cameraY.formatted(in: locale, ["v1": String(format: "%.2f", newCameraY)]), value: $newCameraY, in: -10 ... 10, step: 0.1)
+            Stepper(L10n.Shell.Ui.cameraZ.formatted(in: locale, ["v1": String(format: "%.2f", newCameraZ)]), value: $newCameraZ, in: -10 ... 10, step: 0.1)
+            Stepper(L10n.Shell.Ui.focusX.formatted(in: locale, ["v1": String(format: "%.2f", newFocusX)]), value: $newFocusX, in: -10 ... 10, step: 0.1)
+            Stepper(L10n.Shell.Ui.focusY.formatted(in: locale, ["v1": String(format: "%.2f", newFocusY)]), value: $newFocusY, in: -10 ... 10, step: 0.1)
+            Stepper(L10n.Shell.Ui.focusZ.formatted(in: locale, ["v1": String(format: "%.2f", newFocusZ)]), value: $newFocusZ, in: -10 ... 10, step: 0.1)
             Button(L10n.Shell.Camera.savePreset.key) {
                 saveCustom()
             }
             .buttonStyle(.bordered)
             .disabled(newPresetName.trimmingCharacters(in: .whitespaces).isEmpty)
-            .accessibilityLabel("Save custom preset")
+            .accessibilityLabel(L10n.Shell.Ui.saveCustomPreset.key)
             Button(L10n.Shell.Camera.copyActivePresetIntoThe.key) {
                 copyActiveIntoForm()
             }
-            .accessibilityLabel("Copy the active preset's offsets into the save form")
+            .accessibilityLabel(L10n.Shell.Ui.copyTheActivePresetSOffsets.key)
             // Built-ins cannot be deleted — only customs, and only
             // from here, by exact name. Reset (below) restores a
             // replaced built-in.
             if isCustomName {
-                Button("Delete custom preset \"\(newPresetName)\"", role: .destructive) {
+                Button(L10n.Shell.Ui.deleteCustomPreset.formatted(in: locale, ["v1": "\(newPresetName)"]), role: .destructive) {
                     deleteCustom()
                 }
-                .accessibilityLabel("Delete custom preset \(newPresetName)")
+                .accessibilityLabel(L10n.Shell.Ui.deleteCustomPreset2.formatted(in: locale, ["v1": "\(newPresetName)"]))
             }
         } header: {
             Text(L10n.Shell.Camera.saveACustomPreset.key)
@@ -533,7 +533,7 @@ struct CameraView: View {
                     }
                 )
             }
-            .accessibilityLabel("Reset camera presets to defaults")
+            .accessibilityLabel(L10n.Shell.Ui.resetCameraPresetsToDefaults.key)
         } footer: {
             Text(L10n.Shell.Camera.resetRestoresRearViewAs.key)
         }

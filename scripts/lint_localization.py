@@ -11,8 +11,10 @@ Enforces:
 3. Every `L10n.<Path>` / `LocalizedStrings.<Path>` key reference in
    `Linkpoint/*.swift` resolves to a defined constant in `LocalizedStrings.swift`.
 4. Every key (100% of entries, dotted and non-dotted) in
-   `Linkpoint/Localizable.xcstrings` has non-empty `en`, `fr`, and `ja`
-   translations with matching `{placeholder}` variables.
+   `Linkpoint/Localizable.xcstrings` has non-empty `state: "translated"` entries
+   for all 11 bundle locales (`en`, `es`, `fr`, `de`, `it`, `pt-BR`, `ru`, `ja`,
+   `ko`, `zh-Hans`, `ar`), exact CLDR plural forms per locale, matching
+   `{placeholder}` variables, and no unallowlisted English passthroughs.
 5. No catalog translation contains disallowed non-Apple platform terminology
    (`Android`, `Android Keystore`, `OpenGL ES`, `GLES`) outside the explicit
    3-key explanatory allowlist.
@@ -29,7 +31,20 @@ import re
 import sys
 from pathlib import Path
 
-REQUIRED_LOCALES = ("en", "fr", "ja")
+REQUIRED_LOCALES = ("en", "es", "fr", "de", "it", "pt-BR", "ru", "ja", "ko", "zh-Hans", "ar")
+REQUIRED_PLURAL_FORMS: dict[str, tuple[str, ...]] = {
+    "en": ("one", "other"),
+    "es": ("one", "many", "other"),
+    "fr": ("one", "many", "other"),
+    "de": ("one", "other"),
+    "it": ("one", "many", "other"),
+    "pt-BR": ("one", "many", "other"),
+    "ru": ("one", "few", "many", "other"),
+    "ja": ("other",),
+    "ko": ("other",),
+    "zh-Hans": ("other",),
+    "ar": ("zero", "one", "two", "few", "many", "other"),
+}
 PLACEHOLDER_RE = re.compile(r"\{([a-zA-Z_][a-zA-Z0-9_]*)\}")
 BARE_STRING_LOCALIZED_RE = re.compile(r"\bString\s*\(\s*localized\s*:")
 STRING_LITERAL_LOCALIZED_RE = re.compile(r'\bString\s*\(\s*localized\s*:\s*"')
@@ -51,6 +66,354 @@ PLATFORM_TERMINOLOGY_ALLOWLIST = frozenset(
         "shell.local_region.hosting_runs_only_while_the",
     }
 )
+
+PASSTHROUGH_GLOBAL_ALLOWLIST = frozenset(
+    {
+        'chat.channel_short',
+        'common.ok',
+        'diagnostics.ping_rtt',
+        'docked.animesh',
+        'docked.avatar',
+        'inventory.action.tp_destination',
+        'outfits.badge.bom',
+        'render_engine_filament_name',
+        'screen.radar',
+        'settings.restrained_love',
+        'settings.tcp_tls',
+        'shell.action.lod',
+        'shell.app_shell.lod',
+        'shell.calendar.slt_time_zone_name',
+        'shell.camera.zoom',
+        'shell.chat.channel_short',
+        'shell.connected.lod',
+        'shell.director.catmull_rom',
+        'shell.docked.avatar',
+        'shell.docked.filter_animesh',
+        'shell.docked.im',
+        'shell.docked.zen',
+        'shell.help.report_issue_on_github',
+        'shell.inventory_ext.teleport_destination_label',
+        'shell.macro.command_placeholder',
+        'shell.omnifilter.cmdline',
+        'shell.omnifilter.omnifilter',
+        'shell.outfits.bom',
+        'shell.text_mode.animesh',
+        'shell.ui.zoom_x',
+        'shell.world_controls.axis_zoom',
+        'snapshot.sl_j2k_dimensions',
+        'tab_radar',
+    }
+)
+
+PASSTHROUGH_PER_LOCALE_ALLOWLIST: dict[str, frozenset[str]] = {
+    'es': frozenset(
+        {
+            'notecard.bytes_utf8',
+            'screen.chat',
+            'settings.scripts',
+            'shell.action.director',
+            'shell.app_shell.director',
+            'shell.chat.segment_local',
+            'shell.connected.director',
+            'shell.docked.console_error',
+            'shell.docked.local',
+            'shell.docked.local_id',
+            'shell.docked.no',
+            'shell.graphics.general',
+            'shell.inventory_ext.chip_script',
+            'shell.lod.avatar_lod_factor',
+            'shell.lod.lod_factor',
+            'shell.macro.error_format',
+            'shell.text_mode.avatar',
+            'shell.ui.error',
+            'tab_chat',
+        }
+    ),
+    'fr': frozenset(
+        {
+            'blacklist.filter.permanent',
+            'camera.label.mode_value',
+            'camera.label.position_value',
+            'camera.label.rotation_value',
+            'chat.command.me',
+            'chat.messages.title',
+            'chrome.sections',
+            'commerce_mesh_upload_description',
+            'common.actions',
+            'common.mode',
+            'inventory.field.mode',
+            'more_contacts_label',
+            'parcel.description',
+            'parcel.permissions',
+            'parcel.section.administration',
+            'screen.cache',
+            'screen.chat',
+            'screen.diagnostics',
+            'screen.transactions',
+            'search.inspector.duration_minutes',
+            'session.teleport.destination',
+            'settings.scripts',
+            'settings.session_info',
+            'shell.app_shell.cache',
+            'shell.app_shell.diagnostics',
+            'shell.app_shell.notifications_count_header',
+            'shell.app_shell.notifications_title',
+            'shell.asset_blacklist.permanent',
+            'shell.asset_blacklist.session',
+            'shell.blacklist.permanent',
+            'shell.calendar.minutes_count',
+            'shell.camera.mode',
+            'shell.camera.position',
+            'shell.chat.segment_local',
+            'shell.chat.segment_messages',
+            'shell.common.format',
+            'shell.connected.session_id',
+            'shell.connected.session_value',
+            'shell.contacts.message_action',
+            'shell.docked.actions',
+            'shell.docked.agent',
+            'shell.docked.description',
+            'shell.docked.filter_avatars',
+            'shell.docked.local',
+            'shell.docked.session',
+            'shell.groups.paid_invite_message_label',
+            'shell.help.version_label',
+            'shell.inventory.alpha',
+            'shell.inventory_ext.chip_animation',
+            'shell.inventory_ext.chip_script',
+            'shell.inventory_ext.chip_texture',
+            'shell.inventory_ext.mode_header',
+            'shell.login.viewer_version',
+            'shell.macro.callback_rule_line',
+            'shell.notifications.section_count',
+            'shell.notifications.title',
+            'shell.omnifilter.action',
+            'shell.omnifilter.section',
+            'shell.sound.microphone',
+            'shell.text_mode.animations',
+            'shell.text_mode.avatar',
+            'shell.ui.destination',
+            'shell.ui.distance',
+            'shell.ui.message',
+            'shell.ui.type',
+            'shell.ui.volume',
+            'shell.upload.conversion',
+            'shell.upload.description',
+            'shell.upload.dimensions',
+            'shell.world.cam',
+            'shell.world_map.mode_destinations',
+            'shell_notification_center_notifications',
+            'sound.section.microphone',
+            'streaming.section.cache_upper',
+            'tab_chat',
+            'updates.version_build',
+        }
+    ),
+    'de': frozenset(
+        {
+            'ao.runtime.slot_value',
+            'camera.label.position_value',
+            'chat.local.sender_system',
+            'chat.sender.system',
+            'commerce_grid_search_teleport',
+            'common.details',
+            'common.offline',
+            'common.online',
+            'common.status_label',
+            'diagnostics.simulator_fps',
+            'docked.teleport_status',
+            'group.chat.live_badge',
+            'login.grid',
+            'login.grid_name',
+            'login.start.region',
+            'map.region.agents_online',
+            'more_outfits_short',
+            'more_section_viewer_system',
+            'notices.offline_im',
+            'parcel.audio_stream',
+            'radar.region_coords_value',
+            'screen.cache',
+            'screen.chat',
+            'screen.offlinegrid',
+            'screen.outfits',
+            'screen.teleport',
+            'search.inspector.region',
+            'search.inspector.status',
+            'settings.chat_and_im',
+            'settings.system_match',
+            'shell.ao.asset_uuid',
+            'shell.ao.slot',
+            'shell.app_shell.cache',
+            'shell.app_shell.teleport_action',
+            'shell.camera.position',
+            'shell.common.details',
+            'shell.common.format',
+            'shell.common.name',
+            'shell.common.status',
+            'shell.connected.region',
+            'shell.connected.region_value',
+            'shell.contacts.details_section',
+            'shell.contacts.offline_status',
+            'shell.contacts.online_status',
+            'shell.director.keyframe',
+            'shell.docked.agent',
+            'shell.docked.avatar_position',
+            'shell.docked.local_region_hosting_lan',
+            'shell.docked.poser_title',
+            'shell.docked.region',
+            'shell.docked.region_handle',
+            'shell.docked.teleport',
+            'shell.docked.teleport_status',
+            'shell.groups.live',
+            'shell.help.grid_label',
+            'shell.help.region_label',
+            'shell.help.renderer_label',
+            'shell.help.version_label',
+            'shell.inventory.alpha',
+            'shell.inventory_ext.chip_animation',
+            'shell.local_region.hosting',
+            'shell.lod.mesh_lod',
+            'shell.login.grid',
+            'shell.login.start_region',
+            'shell.login.viewer_version',
+            'shell.macro.callbacks',
+            'shell.macro.callbacks_header',
+            'shell.outfits.title',
+            'shell.radar.region_coords',
+            'shell.rlva.rlva_status',
+            'shell.sound.live',
+            'shell.streaming.asset_streaming',
+            'shell.teleport.region',
+            'shell.ui.d_pad',
+            'shell.ui.lod_debug_overlay',
+            'shell.ui.offline',
+            'shell.ui.online',
+            'shell.ui.region',
+            'shell.ui.status',
+            'shell.ui.teleport_phase',
+            'shell.world_map.agents_online',
+            'shell.world_map.grid_coords',
+            'shell_login_expressive_viewer',
+            'social_info_teleport',
+            'streaming.section.cache_upper',
+            'tab_chat',
+            'voice.section.moderation',
+            'world_map.agents_online',
+        }
+    ),
+    'it': frozenset(
+        {
+            'ao.runtime.slot_value',
+            'chat.command.me',
+            'chrome.backspace',
+            'chrome.linkpoint_logo',
+            'chrome.topbar.account_menu_a11y',
+            'common.directory',
+            'common.offline',
+            'common.online',
+            'docked.console_input',
+            'login.password',
+            'map.region.agents_online',
+            'notices.offline_im',
+            'screen.cache',
+            'screen.chat',
+            'search.inspector.area',
+            'search.inspector.duration_minutes',
+            'settings.nav_layout',
+            'shell.action.privacy',
+            'shell.ao.slot',
+            'shell.app_shell.cache',
+            'shell.app_shell.password_placeholder',
+            'shell.app_shell.privacy',
+            'shell.app_shell.section_chat_privacy',
+            'shell.connected.privacy',
+            'shell.contacts.offline_status',
+            'shell.contacts.online_status',
+            'shell.docked.console_input',
+            'shell.docked.local_region_hosting_lan',
+            'shell.docked.no',
+            'shell.docked.poser_title',
+            'shell.help.renderer_label',
+            'shell.inventory_ext.chip_script',
+            'shell.inventory_ext.chip_texture',
+            'shell.local_region.hosting',
+            'shell.lod.lod_debug',
+            'shell.lod.mesh_lod',
+            'shell.macro.console_title',
+            'shell.section.chat_privacy',
+            'shell.text_mode.avatar',
+            'shell.ui.d_pad',
+            'shell.ui.offline',
+            'shell.ui.online',
+            'shell.ui.volume',
+            'shell.upload.file',
+            'shell.world_map.agents_online',
+            'shell.world_map.directory',
+            'streaming.section.cache_upper',
+            'tab_chat',
+            'teleport.slurl_input',
+            'world_map.agents_online',
+        }
+    ),
+    'pt-BR': frozenset(
+        {
+            'common.item',
+            'common.offline',
+            'common.online',
+            'common.status_label',
+            'login.grid',
+            'login.login_uri',
+            'login.login_uri_placeholder',
+            'map.region.agents_online',
+            'notecard.bytes_utf8',
+            'notices.offline_im',
+            'screen.cache',
+            'screen.gridconsole',
+            'screen.login',
+            'screen.offlinegrid',
+            'search.inspector.status',
+            'settings.nav_layout',
+            'settings.scripts',
+            'shell.app_shell.cache',
+            'shell.app_shell.external_teleport_grid_host',
+            'shell.chat.segment_local',
+            'shell.common.status',
+            'shell.connected.grid_host_value',
+            'shell.connected.slurl_grid_host',
+            'shell.contacts.offline_status',
+            'shell.contacts.online_status',
+            'shell.docked.grid_console_title',
+            'shell.docked.local',
+            'shell.docked.local_id',
+            'shell.docked.vector_grid',
+            'shell.help.grid_label',
+            'shell.inventory_ext.chip_script',
+            'shell.inventory_ext.item_section',
+            'shell.inventory_ext.window_since_login',
+            'shell.login.grid',
+            'shell.macro.console_title',
+            'shell.rlva.rlva_status',
+            'shell.text_mode.avatar',
+            'shell.ui.ao_status',
+            'shell.ui.offline',
+            'shell.ui.online',
+            'shell.ui.status',
+            'shell.ui.volume',
+            'shell.world_map.agents_online',
+            'shell.world_map.grid_coords',
+            'shell_login_sgc_dialing_console_grid_link',
+            'streaming.section.cache_upper',
+            'world_map.agents_online',
+        }
+    ),
+    'ja': frozenset(
+        {
+            'chat.command.me',
+            'shell.login.viewer_version',
+            'shell.macro.callback_rule_line',
+        }
+    ),
+}
 
 UI_LITERAL_RE = re.compile(
     r"""(?:\b(?:Text|Button|Label|Section|TextField|SecureField|Picker|Toggle|LabeledContent|GroupBox|NavigationLink|Stepper|Menu|DisclosureGroup|CommandMenu|AccessibleSwitchRow|AccessibleInlineToggle|AccessibleLabeledSlider|UnavailableCapabilityRow)\s*\(\s*|\.(?:navigationTitle|accessibilityLabel|accessibilityHint|alert|confirmationDialog|help)\s*\(\s*)(?:(?:title|label|prompt)\s*:\s*)?"((?:[^"\\]|\\.)+)" """.strip(),
@@ -257,8 +620,9 @@ def lint(repo_root: Path) -> list[str]:
                 f"LocalizedStrings.swift:{line_no}: key '{raw_key}' not found in Localizable.xcstrings"
             )
 
-    # 2. Check translation parity across en, fr, ja for 100% of catalog keys
-    #    and enforce platform terminology hygiene.
+    # 2. Check translation parity across all 11 bundle locales for 100% of catalog keys,
+    #    enforce CLDR plural forms, state == "translated", placeholder parity,
+    #    platform terminology hygiene, and anti-English passthrough checks.
     keys_to_check = sorted(strings_table.keys())
     for key in keys_to_check:
         entry = strings_table.get(key)
@@ -270,28 +634,43 @@ def lint(repo_root: Path) -> list[str]:
             errors.append(f"Localizable.xcstrings: key '{key}' has no localizations")
             continue
         placeholders_by_locale: dict[str, set[str]] = {}
+        simple_values_by_locale: dict[str, str] = {}
         for loc in REQUIRED_LOCALES:
             loc_entry = localizations.get(loc)
             values: list[str] = []
             if isinstance(loc_entry, dict):
-                unit_val = loc_entry.get("stringUnit", {}).get("value")
-                if isinstance(unit_val, str):
+                unit = loc_entry.get("stringUnit")
+                if isinstance(unit, dict) and isinstance(unit.get("value"), str):
+                    unit_val = unit["value"]
+                    if unit.get("state") != "translated":
+                        errors.append(
+                            f"Localizable.xcstrings: key '{key}' ({loc}) must have state 'translated', "
+                            f"found '{unit.get('state')}'"
+                        )
                     values.append(unit_val)
+                    simple_values_by_locale[loc] = unit_val
                 else:
                     plural_map = loc_entry.get("variations", {}).get("plural")
                     if isinstance(plural_map, dict):
-                        if "other" not in plural_map:
-                            errors.append(
-                                f"Localizable.xcstrings: plural key '{key}' ({loc}) is missing 'other' variant"
-                            )
-                        if loc in ("en", "fr") and "one" not in plural_map:
-                            errors.append(
-                                f"Localizable.xcstrings: plural key '{key}' ({loc}) is missing 'one' variant"
-                            )
-                        for variant_obj in plural_map.values():
+                        for req_qty in REQUIRED_PLURAL_FORMS[loc]:
+                            if req_qty not in plural_map:
+                                errors.append(
+                                    f"Localizable.xcstrings: plural key '{key}' ({loc}) is missing '{req_qty}' variant"
+                                )
+                        for qty, variant_obj in plural_map.items():
                             if isinstance(variant_obj, dict):
-                                v = variant_obj.get("stringUnit", {}).get("value")
-                                if isinstance(v, str):
+                                v_unit = variant_obj.get("stringUnit")
+                                if isinstance(v_unit, dict) and isinstance(v_unit.get("value"), str):
+                                    if v_unit.get("state") != "translated":
+                                        errors.append(
+                                            f"Localizable.xcstrings: plural key '{key}' ({loc}.{qty}) must have "
+                                            f"state 'translated', found '{v_unit.get('state')}'"
+                                        )
+                                    v = v_unit["value"]
+                                    if "%lld" not in v:
+                                        errors.append(
+                                            f"Localizable.xcstrings: plural key '{key}' ({loc}.{qty}) must contain %lld"
+                                        )
                                     values.append(v)
             if not values or any(not v.strip() for v in values):
                 errors.append(
@@ -315,12 +694,22 @@ def lint(repo_root: Path) -> list[str]:
             placeholders_by_locale[loc] = loc_placeholders
         if len(placeholders_by_locale) == len(REQUIRED_LOCALES):
             en_ph = placeholders_by_locale["en"]
-            for loc in ("fr", "ja"):
+            for loc in REQUIRED_LOCALES[1:]:
                 if placeholders_by_locale[loc] != en_ph:
                     errors.append(
                         f"Localizable.xcstrings: key '{key}' placeholder mismatch for '{loc}': "
                         f"expected {sorted(en_ph)}, got {sorted(placeholders_by_locale[loc])}"
                     )
+        en_simple = simple_values_by_locale.get("en")
+        if en_simple is not None:
+            en_static = PLACEHOLDER_RE.sub("", en_simple)
+            if ENGLISH_WORD_RE.search(en_static) and key not in PASSTHROUGH_GLOBAL_ALLOWLIST:
+                for loc in REQUIRED_LOCALES[1:]:
+                    loc_simple = simple_values_by_locale.get(loc)
+                    if loc_simple == en_simple and key not in PASSTHROUGH_PER_LOCALE_ALLOWLIST.get(loc, frozenset()):
+                        errors.append(
+                            f"Localizable.xcstrings: key '{key}' ({loc}) is an unallowlisted English passthrough: {en_simple!r}"
+                        )
 
     # 3. Scan all Swift files in Linkpoint/ for bare String(localized:) and unknown L10n references.
     swift_files = sorted(linkpoint_dir.glob("*.swift"))

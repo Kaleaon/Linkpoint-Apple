@@ -162,10 +162,10 @@ struct AccessibilitySettingsView: View {
             }
 
             Section {
-                NavigationLink("Remap keys & buttons") {
+                NavigationLink(L10n.Shell.Ui.remapKeysButtons.key) {
                     AccessibilityRemapView()
                 }
-                .accessibilityLabel("Remap keys and buttons")
+                .accessibilityLabel(L10n.Shell.Ui.remapKeysAndButtons.key)
                 Text(L10n.Shell.Accessibility.keyboardTableWithAHold.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
@@ -218,7 +218,7 @@ struct AccessibilitySettingsView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(!hasStagedChange)
-                .accessibilityLabel("Apply accessibility settings")
+                .accessibilityLabel(L10n.Shell.Ui.applyAccessibilitySettings.key)
                 Text(L10n.Shell.Accessibility.savedForThisAccountThe.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
@@ -321,6 +321,7 @@ struct AccessibilitySettingsView: View {
 /// GameController / UIKeyCommand input path — no capture
 /// button is shipped that cannot capture.
 struct AccessibilityRemapView: View {
+    @Environment(\.locale) private var locale
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
 
     /// The staged table — what Apply will save. Seeded
@@ -348,10 +349,10 @@ struct AccessibilityRemapView: View {
                         "“\(first.key)” is bound to \(first.labels.joined(separator: "” and “")) — the first action keeps the key and the other is unbound. Nothing is saved while a conflict stands.",
                         role: .warning
                     )
-                    Button("Replace — unbind \(first.labels.dropFirst().joined(separator: " and "))") {
+                    Button(L10n.Shell.Ui.replaceUnbind.formatted(in: locale, ["v1": "\(first.labels.dropFirst().joined(separator: " and "))"])) {
                         replaceConflict(first)
                     }
-                    .accessibilityLabel("Replace — unbind the other action")
+                    .accessibilityLabel(L10n.Shell.Ui.replaceUnbindTheOtherAction.key)
                     Text(L10n.Shell.Accessibility.swapExchangeTheTwoBindings.key)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
@@ -375,14 +376,14 @@ struct AccessibilityRemapView: View {
                             .foregroundStyle(.secondary)
                     }
                     .accessibilityElement(children: .combine)
-                    .accessibilityLabel("\(action.label), bound to \(stagedTable.key(for: action) ?? "nothing")")
+                    .accessibilityLabel(L10n.Shell.Ui.boundTo.formatted(in: locale, ["v1": "\(action.label)", "v2": "\(stagedTable.key(for: action) ?? "nothing")"]))
                     if action.toggleable {
                         Picker(L10n.Shell.Accessibility.holdOrToggle.key, selection: bindingForHoldToggle(action)) {
                             Text(L10n.Shell.Accessibility.hold.key).tag(AccessibilityHoldToggle.hold)
                             Text(L10n.Shell.Accessibility.toggle.key).tag(AccessibilityHoldToggle.toggle)
                         }
                         .pickerStyle(.segmented)
-                        .accessibilityLabel("\(action.label) hold or toggle")
+                        .accessibilityLabel(L10n.Shell.Ui.holdOrToggle.formatted(in: locale, ["v1": "\(action.label)"]))
                     } else {
                         Text(L10n.Shell.Accessibility.holdOnly.key)
                             .linkpointFont(.footnote)
@@ -400,7 +401,7 @@ struct AccessibilityRemapView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(!conflicts.isEmpty || stagedTable == renderingSettingsStore.remapTable)
-                .accessibilityLabel("Apply remap table")
+                .accessibilityLabel(L10n.Shell.Ui.applyRemapTable.key)
                 Text(L10n.Shell.Accessibility.savedForThisAccountIn.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
@@ -411,7 +412,7 @@ struct AccessibilityRemapView: View {
         }
         .linkpointFormSurface()
         .linkpointFont(.body)
-        .navigationTitle("Remap keys & buttons")
+        .navigationTitle(L10n.Shell.Ui.remapKeysButtons.key)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             stagedTable = renderingSettingsStore.remapTable

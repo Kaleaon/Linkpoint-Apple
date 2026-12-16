@@ -61,7 +61,7 @@ struct NotificationsSettingsView: View {
                     formContent
                         .toolbar {
                             ToolbarItem(placement: .confirmationAction) {
-                                Button("Done") { dismiss() }
+                                Button(L10n.Shell.Common.done.key) { dismiss() }
                                     .frame(
                                         minWidth: BackgroundSessionPolicy.minTouchTargetPt,
                                         minHeight: BackgroundSessionPolicy.minTouchTargetPt
@@ -131,7 +131,7 @@ struct NotificationsSettingsView: View {
         }
         .linkpointFormSurface()
         .linkpointFont(.body)
-        .navigationTitle("Notifications")
+        .navigationTitle(L10n.Shell.AppShell.notificationsTitle.key)
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -183,6 +183,7 @@ struct NotificationsSettingsView: View {
 // MARK: - Top-level Connection & Background Panel (`settings_connection_panel`)
 
 struct ConnectionBackgroundSettingsView: View {
+    @Environment(\.locale) private var locale
     var embeddedInNavigationStack: Bool = false
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.dismiss) private var dismiss
@@ -207,7 +208,7 @@ struct ConnectionBackgroundSettingsView: View {
                     formContent
                         .toolbar {
                             ToolbarItem(placement: .confirmationAction) {
-                                Button("Done") { dismiss() }
+                                Button(L10n.Shell.Common.done.key) { dismiss() }
                                     .frame(
                                         minWidth: BackgroundSessionPolicy.minTouchTargetPt,
                                         minHeight: BackgroundSessionPolicy.minTouchTargetPt
@@ -234,7 +235,7 @@ struct ConnectionBackgroundSettingsView: View {
         Form {
             Section {
                 AccessibleSwitchRow(
-                    title: "Auto-Reconnect After Network Change",
+                    title: L10n.Shell.Ui.autoReconnectAfterNetworkChange.localized(in: locale),
                     isOn: Binding(
                         get: { lifecycleStore.backgroundSessionSettings.autoReconnect },
                         set: { lifecycleStore.setAutoReconnect($0) }
@@ -246,7 +247,7 @@ struct ConnectionBackgroundSettingsView: View {
                 )
 
                 AccessibleSwitchRow(
-                    title: "Request Brief Background Grace Time",
+                    title: L10n.Shell.Ui.requestBriefBackgroundGraceTime.localized(in: locale),
                     isOn: Binding(
                         get: { lifecycleStore.backgroundSessionSettings.keepConnection },
                         set: { lifecycleStore.setKeepConnection($0) }
@@ -294,7 +295,7 @@ struct ConnectionBackgroundSettingsView: View {
         }
         .linkpointFormSurface()
         .linkpointFont(.body)
-        .navigationTitle("Connection & Background")
+        .navigationTitle(L10n.Shell.AppShell.sectionConnectionBackground.key)
         .navigationBarTitleDisplayMode(.inline)
     }
 

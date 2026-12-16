@@ -173,6 +173,7 @@ struct LinkpointApp: App {
                     // no app restart. Bare `String(localized:)` does
                     // NOT follow `.environment(\.locale)`.
                     .environment(\.locale, bridge.renderingSettingsStore.appLocale)
+                    .environment(\.layoutDirection, bridge.renderingSettingsStore.appLayoutDirection)
                     // CRT host pref (mirror cycle 353, Root.kt:76,81):
                     // the shared pref feeds the environment value.
                     .environment(\.crtEffectsEnabled, crtEffects.isEnabled)
@@ -225,6 +226,7 @@ struct LinkpointApp: App {
             ImmersiveSpace(id: LinkpointXrSpace.immersiveSpaceId) {
                 VisionOsImmersiveWorldView(xrController: xrSessionController)
                     .environment(\.locale, bridge.renderingSettingsStore.appLocale)
+                    .environment(\.layoutDirection, bridge.renderingSettingsStore.appLayoutDirection)
                     .environment(bridge.lifecycleStore)
                     .environment(bridge.cameraDirectorStore)
                     .environment(bridge.renderingSettingsStore)

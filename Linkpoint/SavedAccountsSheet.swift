@@ -105,7 +105,7 @@ struct SavedAccountsSheet: View {
         // of Android's "Presence & Switch Alt" dialog.
         .linkpointFormSurface()
         .linkpointFont(.body)
-        .navigationTitle("Presence & Saved Accounts")
+        .navigationTitle(L10n.Shell.Ui.presenceSavedAccounts.key)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if !embeddedInNavigationStack {
@@ -214,7 +214,7 @@ private struct SavedAccountRow: View {
                     .linkpointFont(.body)
                     .frame(minWidth: 44, minHeight: 44)
             }
-            .accessibilityLabel("Account actions for \(profile.name)")
+            .accessibilityLabel(L10n.Shell.Ui.accountActionsFor.formatted(in: locale, ["v1": "\(profile.name)"]))
             .accessibilityIdentifier("saved_account_actions_\(profile.gridKey)_\(profile.name)")
         }
         .frame(minHeight: 44)

@@ -325,11 +325,11 @@
                 .safeAreaInset(edge: .bottom) {
                     actionBar
                 }
-                .navigationTitle("Snapshot Preview")
+                .navigationTitle(L10n.Shell.Ui.snapshotPreview.key)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") {
+                        Button(L10n.Common.close.key) {
                             handleCloseTapped()
                         }
                         .disabled(!state.canDismiss)
@@ -340,11 +340,11 @@
                         Button {
                             Task { await handleRetakeTapped() }
                         } label: {
-                            Label("Retake", systemImage: "camera.rotate")
+                            Label(L10n.Shell.Ui.retake.key, systemImage: "camera.rotate")
                         }
                         .disabled(state.isBusy)
                         .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
-                        .accessibilityLabel("Retake snapshot")
+                        .accessibilityLabel(L10n.Shell.Ui.retakeSnapshot.key)
                         .accessibilityIdentifier("snapshot_retake_button")
                     }
                 }
@@ -457,7 +457,7 @@
                             .buttonStyle(.plain)
                             .disabled(state.isBusy)
                             .accessibilityAddTraits(state.framingMode == mode ? [.isSelected] : [])
-                            .accessibilityLabel("\(mode.label) framing mode")
+                            .accessibilityLabel(L10n.Shell.Ui.framingMode.formatted(in: locale, ["v1": "\(mode.label)"]))
                             .accessibilityIdentifier("snapshot_framing_\(mode.rawValue)")
                         }
                     }
@@ -549,7 +549,7 @@
                             .accessibilityHidden(true)
                     }
                     TextField(
-                        "Snapshot Name",
+                        L10n.Shell.Ui.snapshotName.key,
                         text: Binding(
                             get: { state.name },
                             set: { newValue in
@@ -566,8 +566,8 @@
                     .disabled(state.isBusy)
                     .submitLabel(.next)
                     .onSubmit { focusedField = .description }
-                    .accessibilityLabel("Snapshot Name")
-                    .accessibilityHint("Up to \(SnapshotCaptureLogic.maxNameLength) characters")
+                    .accessibilityLabel(L10n.Shell.Ui.snapshotName.key)
+                    .accessibilityHint(L10n.Shell.Ui.upToCharacters.formatted(in: locale, ["v1": "\(SnapshotCaptureLogic.maxNameLength)"]))
                     .accessibilityIdentifier("snapshot_name_field")
                 }
 
@@ -583,7 +583,7 @@
                             .accessibilityHidden(true)
                     }
                     TextField(
-                        "Description",
+                        L10n.Parcel.description.key,
                         text: Binding(
                             get: { state.description },
                             set: { newValue in
@@ -600,8 +600,8 @@
                     .focused($focusedField, equals: .description)
                     .linkpointFocusRing(isFocused: focusedField == .description)
                     .disabled(state.isBusy)
-                    .accessibilityLabel("Snapshot Description")
-                    .accessibilityHint("Up to \(SnapshotCaptureLogic.maxDescriptionLength) characters")
+                    .accessibilityLabel(L10n.Shell.Ui.snapshotDescription.key)
+                    .accessibilityHint(L10n.Shell.Ui.upToCharacters.formatted(in: locale, ["v1": "\(SnapshotCaptureLogic.maxDescriptionLength)"]))
                     .accessibilityIdentifier("snapshot_description_field")
                 }
             }
@@ -632,7 +632,7 @@
         private var destinationAndFeeSection: some View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Label("Destination: \(SnapshotPreviewPolicy.destinationLabel)", systemImage: "photo.on.rectangle")
+                    Label(L10n.Shell.Ui.destination.formatted(in: locale, ["v1": "\(SnapshotPreviewPolicy.destinationLabel)"]), systemImage: "photo.on.rectangle")
                         .linkpointFont(.subheadline)
                     Spacer(minLength: 8)
                     Text(state.feeText)
@@ -703,7 +703,7 @@
                 Button {
                     Task { await handleSaveToPhotosTapped() }
                 } label: {
-                    Label("Save to Photos", systemImage: "square.and.arrow.down")
+                    Label(L10n.Shell.Ui.saveToPhotos.key, systemImage: "square.and.arrow.down")
                         .frame(maxWidth: .infinity, minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
                 }
                 .buttonStyle(.bordered)
