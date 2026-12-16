@@ -21,6 +21,8 @@ enum LoginFormValidator {
         let mfaInput: String
         let gridKey: String
         let gridOrigin: LocalSimulatorAutoStartPolicy.GridOrigin
+        let customGrids: [CustomGridRecord]
+        let customStartGridMismatch: SlurlGridMismatch?
 
         init(
             isWorking: Bool,
@@ -33,7 +35,9 @@ enum LoginFormValidator {
             needsMfa: Bool = false,
             mfaInput: String = "",
             gridKey: String = "agni",
-            gridOrigin: LocalSimulatorAutoStartPolicy.GridOrigin = .builtIn
+            gridOrigin: LocalSimulatorAutoStartPolicy.GridOrigin = .builtIn,
+            customGrids: [CustomGridRecord] = [],
+            customStartGridMismatch: SlurlGridMismatch? = nil
         ) {
             self.isWorking = isWorking
             self.avatarName = avatarName
@@ -46,6 +50,8 @@ enum LoginFormValidator {
             self.mfaInput = mfaInput
             self.gridKey = gridKey
             self.gridOrigin = gridOrigin
+            self.customGrids = customGrids
+            self.customStartGridMismatch = customStartGridMismatch
         }
     }
 
@@ -55,6 +61,8 @@ enum LoginFormValidator {
         case emptyPassword
         case tosNotAccepted
         case invalidCustomStart
+        case unrecognizedCustomStartGrid(host: String)
+        case mismatchedCustomStartGrid(host: String)
         case emptyMfaToken
     }
 
@@ -80,10 +88,23 @@ enum LoginFormValidator {
                 return .tosNotAccepted
             }
         }
-        if input.customStartMode
-            && !input.customStartInput.isEmpty
-            && input.selectedDestination == nil {
-            return .invalidCustomStart
+        if input.customStartMode {
+            if !input.customStartInput.isEmpty && input.selectedDestination == nil {
+                return .invalidCustomStart
+            }
+            let mismatch = input.customStartGridMismatch ?? SlurlGridResolver.mismatch(
+                for: input.selectedDestination,
+                activeGridKey: input.gridKey,
+                customGrids: input.customGrids
+            )
+            if let mismatch {
+                switch mismatch {
+                case .unrecognizedHost(let host):
+                    return .unrecognizedCustomStartGrid(host: host)
+                case .mismatchedGrid(let host, _):
+                    return .mismatchedCustomStartGrid(host: host)
+                }
+            }
         }
         if input.needsMfa && MfaHardeningPolicy.sanitizeMfaToken(input.mfaInput).isEmpty {
             return .emptyMfaToken

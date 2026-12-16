@@ -17,6 +17,8 @@ struct SoundSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @State private var showingVoiceMixer = false
+    @State private var previousSpatialStatus: HeadTrackedSpatialAudioPolicy.Status?
+    @State private var spatialAnnouncementText: String?
 
     var body: some View {
         if embeddedInNavigationStack {
@@ -189,6 +191,20 @@ struct SoundSettingsView: View {
                     )
                 )
 
+                AccessibleLabeledSlider(
+                    label: L10n.Shell.Sound.effectsVolume
+                        .localized(in: locale),
+                    value: Binding(
+                        get: { voiceStore.soundAudioSettings.effectsVolume },
+                        set: { voiceStore.setEffectsVolume($0) }
+                    ),
+                    range: 0.0 ... 1.0,
+                    step: 0.05,
+                    unit: .percent,
+                    enabled: !voiceStore.soundAudioSettings.mainMuted
+                )
+                .accessibilityIdentifier("sound_settings_effects_volume")
+
                 AccessibleSwitchRow(
                     title: L10n.Shell.Sound.uiSounds
                         .localized(in: locale),
@@ -198,6 +214,20 @@ struct SoundSettingsView: View {
                     )
                 )
                 .accessibilityIdentifier("sound_settings_ui_sounds_toggle")
+
+                AccessibleLabeledSlider(
+                    label: L10n.Shell.Sound.uiVolume
+                        .localized(in: locale),
+                    value: Binding(
+                        get: { voiceStore.soundAudioSettings.uiVolume },
+                        set: { voiceStore.setUiVolume($0) }
+                    ),
+                    range: 0.0 ... 1.0,
+                    step: 0.05,
+                    unit: .percent,
+                    enabled: voiceStore.soundAudioSettings.effectiveUiOn
+                )
+                .accessibilityIdentifier("sound_settings_ui_volume")
 
                 AccessibleSwitchRow(
                     title: L10n.Shell.Sound.uiInteractionSounds
@@ -219,10 +249,11 @@ struct SoundSettingsView: View {
                 )
             }
 
-            // In-world head-tracked spatial audio toggle, route chip, and status summary
-            Section(L10n.Shell.Sound.spatialAudioSection.key) {
+            // Head-tracked 3D spatial audio (D627 Appendix C.8 contract)
+            Section(L10n.Shell.Sound.spatialAudioSection.localized(in: locale)) {
                 AccessibleSwitchRow(
-                    title: L10n.Shell.Sound.headTrackedSpatialAudio.localized(in: locale),
+                    title: L10n.Shell.Sound.headTrackedSpatialAudio
+                        .localized(in: locale),
                     isOn: Binding(
                         get: { voiceStore.soundAudioSettings.headTrackedSpatialAudio },
                         set: { voiceStore.setHeadTrackedSpatialAudio($0) }
@@ -231,36 +262,53 @@ struct SoundSettingsView: View {
                 .accessibilityIdentifier(HeadTrackedSpatialAudioPolicy.toggleIdentifier)
 
                 HStack {
-                    Text(L10n.Shell.Sound.spatialRouteStatus.key)
+                    Text(L10n.Shell.Sound.spatialRoute.localized(in: locale))
                     Spacer()
-                    Text(voiceStore.spatialAudioRouteChip.label)
-                        .linkpointFont(.caption)
+                    let chip = HeadTrackedSpatialAudioPolicy.routeChip(
+                        for: voiceStore.spatialAudioStatus
+                    )
+                    Text(chip.label)
+                        .linkpointFont(.caption2)
                         .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
+                        .padding(.vertical, 4)
                         .background(
-                            voiceStore.spatialAudioRouteChip == .spatializer51
-                                ? Color.green.opacity(0.18)
-                                : Color.secondary.opacity(0.18)
+                            Capsule().fill(
+                                chip == .spatializer51
+                                    ? Color.accentColor.opacity(0.18)
+                                    : Color.secondary.opacity(0.16)
+                            )
                         )
-                        .foregroundStyle(
-                            voiceStore.spatialAudioRouteChip == .spatializer51
-                                ? Color.green
-                                : Color.secondary
-                        )
-                        .clipShape(Capsule())
+                        .foregroundStyle(chip == .spatializer51 ? Color.accentColor : Color.secondary)
                         .accessibilityIdentifier("sound_settings_spatial_route_chip")
                 }
 
-                Text(voiceStore.spatialAudioSummary.englishDefault)
-                    .linkpointFont(.footnote)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("sound_settings_spatial_route_summary")
+                Text(
+                    HeadTrackedSpatialAudioPolicy.summary(
+                        for: voiceStore.spatialAudioStatus
+                    ).englishDefault
+                )
+                .linkpointFont(.footnote)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("sound_settings_spatial_status_summary")
+                .linkpointPoliteStatus(spatialAnnouncementText)
             }
 
             // Voice processing settings (persisted per account + mid-session track swap)
             VoiceProcessingSectionView(
                 footerText: L10n.Shell.Sound.voiceProcessingFooter.localized(in: locale)
             )
+        }
+        .onAppear {
+            previousSpatialStatus = voiceStore.spatialAudioStatus
+        }
+        .onChange(of: voiceStore.spatialAudioStatus) { _, newStatus in
+            if let announcement = HeadTrackedSpatialAudioPolicy.announcement(
+                for: newStatus,
+                previous: previousSpatialStatus
+            ) {
+                spatialAnnouncementText = announcement.text
+            }
+            previousSpatialStatus = newStatus
         }
         .linkpointFormSurface()
         .linkpointFont(.body)

@@ -107,7 +107,7 @@ final class InWorldAudioAndCodecTests: XCTestCase {
     func testSoundAudioSettingsDefaultsClampingAndEffectiveGains() {
         let defaults = SoundAudioSettings.default
         XCTAssertEqual(defaults.sfxVolume, 1.0, accuracy: 0.0001)
-        XCTAssertEqual(defaults.ambientVolume, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(defaults.ambientVolume, 0.7, accuracy: 0.0001)
         XCTAssertEqual(defaults.gestureVolume, 1.0, accuracy: 0.0001)
         XCTAssertEqual(defaults.headTrackedSpatialAudio, HeadTrackedSpatialAudioPolicy.preferenceDefault)
 
@@ -118,9 +118,9 @@ final class InWorldAudioAndCodecTests: XCTestCase {
             parcelStreamVolume: 0.7,
             earsAtCamera: true,
             sfxVolume: 1.8,
-            ambientVolume: -0.4,
             gestureVolume: .nan,
-            headTrackedSpatialAudio: false
+            headTrackedSpatialAudio: false,
+            ambientVolume: -0.4
         )
         let clamped = raw.clamped()
         XCTAssertEqual(clamped.sfxVolume, 1.0, accuracy: 0.0001)
@@ -149,9 +149,9 @@ final class InWorldAudioAndCodecTests: XCTestCase {
             parcelStreamVolume: 0.7,
             earsAtCamera: true,
             sfxVolume: 0.65,
-            ambientVolume: 0.35,
             gestureVolume: 0.9,
-            headTrackedSpatialAudio: false
+            headTrackedSpatialAudio: false,
+            ambientVolume: 0.35
         )
         SoundAudioSettingsStore.save(saved, defaults: ud)
         let loaded = SoundAudioSettingsStore.load(defaults: ud)

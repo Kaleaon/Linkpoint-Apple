@@ -60,6 +60,11 @@ struct AssetUploadView: View {
     @State private var showPhotoPicker: Bool = false
     @State private var showDocumentPicker: Bool = false
     @State private var showGlbSaver: Bool = false
+    @State private var isLoadingFile: Bool = false
+    @State private var loadTask: Task<Void, Never>?
+    @State private var isPreparingGlbExport: Bool = false
+    @State private var preparedGlbExportURL: URL?
+    @State private var glbExportTask: Task<Void, Never>?
     @State private var imagePreview: PlatformImage?
     @State private var showGltfJson: Bool = false
     @State private var serverUploadFee: Int?
@@ -182,38 +187,60 @@ struct AssetUploadView: View {
         .accessibilityIdentifier("asset_upload_screen")
         .sheet(isPresented: $showPhotoPicker) {
             PhotoPickerView(
+                onBeginLoading: {
+                    beginPickedFileLoad()
+                },
                 onPick: { data, fileName in
+                    guard isLoadingFile else { return }
                     errorText = nil
                     loadFile(data: data, fileName: fileName)
                 },
                 onError: { message in
+                    isLoadingFile = false
                     errorText = message
                 }
             )
         }
         .sheet(isPresented: $showDocumentPicker) {
             DocumentPickerView(
+                onBeginLoading: {
+                    beginPickedFileLoad()
+                },
                 onPick: { data, fileName in
+                    guard isLoadingFile else { return }
                     errorText = nil
                     loadFile(data: data, fileName: fileName)
                 },
                 onError: { message in
+                    isLoadingFile = false
                     errorText = message
                 }
             )
         }
-        .sheet(isPresented: $showGlbSaver) {
-            if case let .mesh(mesh) = inspection, let glb = mesh.glbBytes {
-                GlbSaverView(
-                    data: glb,
-                    fileName: "\(mesh.conversionResult?.modelName ?? "model").glb",
-                    onError: { message in
-                        showGlbSaver = false
-                        errorText = message
+        .sheet(
+            isPresented: $showGlbSaver,
+            onDismiss: {
+                cleanupPreparedGlbExport()
+            },
+            content: {
+                #if canImport(UIKit)
+                    if let fileURL = preparedGlbExportURL {
+                        GlbSaverView(fileURL: fileURL)
                     }
-                )
+                #else
+                    if case let .mesh(mesh) = inspection, let glb = mesh.glbBytes {
+                        GlbSaverView(
+                            data: glb,
+                            fileName: "\(mesh.conversionResult?.modelName ?? "model").glb",
+                            onError: { message in
+                                showGlbSaver = false
+                                errorText = message
+                            }
+                        )
+                    }
+                #endif
             }
-        }
+        )
         .alert(
             pendingUploadConfirmation.map { pending in
                 pending.quote.uploadPrice > 0
@@ -256,6 +283,15 @@ struct AssetUploadView: View {
         .onChange(of: permCopy) { _, _ in pendingUploadConfirmation = nil }
         .onChange(of: permTransfer) { _, _ in pendingUploadConfirmation = nil }
         .onChange(of: useCurrentFolder) { _, _ in pendingUploadConfirmation = nil }
+        .onDisappear {
+            loadTask?.cancel()
+            loadTask = nil
+            isLoadingFile = false
+            glbExportTask?.cancel()
+            glbExportTask = nil
+            isPreparingGlbExport = false
+            cleanupPreparedGlbExport()
+        }
     }
 
     // MARK: - Panes
@@ -269,8 +305,9 @@ struct AssetUploadView: View {
                     convertToYUp: $convertToYUp,
                     applyUnitScale: $applyUnitScale,
                     showGltfJson: $showGltfJson,
+                    isPreparingGlbExport: isPreparingGlbExport,
                     onConvert: { Task { await runConversion() } },
-                    onSaveGlb: { showGlbSaver = true }
+                    onSaveGlb: { startGlbExport() }
                 )
             }
             nameAndDescription
@@ -339,17 +376,25 @@ struct AssetUploadView: View {
     }
 
     private var pickButtons: some View {
-        HStack(spacing: 12) {
-            if kind == .image {
-                Button(L10n.Shell.Upload.pickPhoto.key) { showPhotoPicker = true }
-                    .buttonStyle(.borderedProminent)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                if kind == .image {
+                    Button(L10n.Shell.Upload.pickPhoto.key) { showPhotoPicker = true }
+                        .buttonStyle(.borderedProminent)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .disabled(isLoadingFile)
+                        .accessibilityIdentifier("upload_pick_photo_btn")
+                }
+                Button(kind == .image ? "Pick File…" : "Pick File") { showDocumentPicker = true }
+                    .buttonStyle(.bordered)
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    .accessibilityIdentifier("upload_pick_photo_btn")
+                    .disabled(isLoadingFile)
+                    .accessibilityIdentifier("upload_pick_file_btn")
             }
-            Button(kind == .image ? "Pick File…" : "Pick File") { showDocumentPicker = true }
-                .buttonStyle(.bordered)
-                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                .accessibilityIdentifier("upload_pick_file_btn")
+            if isLoadingFile {
+                AccessibleLoadingRow("Loading file…", font: .footnote)
+                    .accessibilityIdentifier("upload_loading_file_indicator")
+            }
         }
     }
 
@@ -430,7 +475,7 @@ struct AssetUploadView: View {
             Button("Upload (\(costLabel))") { Task { await runUpload() } }
                 .buttonStyle(.borderedProminent)
                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                .disabled(!payloadReady || uploading || !commerceInventoryStore.hasUploadCapability)
+                .disabled(!payloadReady || uploading || isLoadingFile || !commerceInventoryStore.hasUploadCapability)
                 .accessibilityIdentifier("upload_submit_btn")
             if uploading {
                 AccessibleLoadingRow("Uploading asset…", font: .footnote)
@@ -440,7 +485,26 @@ struct AssetUploadView: View {
 
     // MARK: - File loading & conversion
 
+    private enum PreparedImageOutcome {
+        case decoded(preview: PlatformImage?, inspection: AssetInspection.Image)
+        case failed(String)
+    }
+
+    private func beginPickedFileLoad() {
+        loadTask?.cancel()
+        loadTask = nil
+        isLoadingFile = true
+        errorText = nil
+    }
+
     private func resetForKindChange() {
+        loadTask?.cancel()
+        loadTask = nil
+        isLoadingFile = false
+        glbExportTask?.cancel()
+        glbExportTask = nil
+        isPreparingGlbExport = false
+        cleanupPreparedGlbExport()
         fileName = nil
         rawBytes = nil
         inspection = nil
@@ -456,6 +520,12 @@ struct AssetUploadView: View {
     }
 
     private func loadFile(data: Data, fileName: String) {
+        loadTask?.cancel()
+        loadTask = nil
+        glbExportTask?.cancel()
+        glbExportTask = nil
+        isPreparingGlbExport = false
+        cleanupPreparedGlbExport()
         self.fileName = fileName
         self.rawBytes = data
         self.inspection = nil
@@ -476,53 +546,146 @@ struct AssetUploadView: View {
         switch detected {
         case .mesh:
             if meshStage != .colladaLoadedPendingConversion {
-                Task { await prepareDirectMesh() }
+                isLoadingFile = true
+                loadTask = Task { await prepareDirectMesh() }
+            } else {
+                isLoadingFile = false
             }
         case .image:
-            if let uiImage = PlatformImage(data: data) {
-                imagePreview = downsampled(uiImage, maxDimension: 512)
-                let dims = SnapshotImageRenderer.pixelDimensions(of: uiImage)
-                inspection = .image(AssetUploadLogic.inspectImage(
-                    bytes: data, fileName: fileName,
-                    widthPx: dims.width, heightPx: dims.height
-                ))
-            } else if let codestream = SnapshotCaptureLogic.extractJ2kCodestream(fromJp2: data) {
-                let dims = AssetUploadLogic.parseJ2kCodestreamDimensions(codestream)
-                inspection = .image(AssetUploadLogic.inspectImage(
-                    bytes: data, fileName: fileName,
-                    widthPx: dims?.width ?? 0, heightPx: dims?.height ?? 0
-                ))
-            } else {
-                parseError = "Could not decode this image."
-            }
+            isLoadingFile = true
+            loadTask = Task { await prepareImageInspection(data: data, fileName: fileName) }
         case .animation:
             inspection = .animation(AssetUploadLogic.inspectAnimation(bytes: data, fileName: fileName))
+            isLoadingFile = false
         case .sound:
             inspection = .sound(AssetUploadLogic.inspectSound(bytes: data, fileName: fileName))
+            isLoadingFile = false
         case .material:
             do {
                 inspection = .material(try AssetUploadLogic.inspectMaterial(bytes: data))
             } catch {
                 parseError = error.localizedDescription
             }
+            isLoadingFile = false
         case .text:
             inspection = .text(AssetUploadLogic.inspectText(bytes: data, fileName: fileName))
+            isLoadingFile = false
+        }
+    }
+
+    private func prepareImageInspection(data: Data, fileName: String) async {
+        let outcome: PreparedImageOutcome = await Task.detached(priority: .userInitiated) {
+            if let platformImage = PlatformImage(data: data) {
+                let preview = Self.downsampled(platformImage, maxDimension: 512)
+                let dims = SnapshotImageRenderer.pixelDimensions(of: platformImage)
+                let imageInspection = AssetUploadLogic.inspectImage(
+                    bytes: data,
+                    fileName: fileName,
+                    widthPx: dims.width,
+                    heightPx: dims.height
+                )
+                return .decoded(preview: preview, inspection: imageInspection)
+            }
+            if let codestream = SnapshotCaptureLogic.extractJ2kCodestream(fromJp2: data) {
+                let dims = AssetUploadLogic.parseJ2kCodestreamDimensions(codestream)
+                let imageInspection = AssetUploadLogic.inspectImage(
+                    bytes: data,
+                    fileName: fileName,
+                    widthPx: dims?.width ?? 0,
+                    heightPx: dims?.height ?? 0
+                )
+                return .decoded(preview: nil, inspection: imageInspection)
+            }
+            return .failed("Could not decode this image.")
+        }.value
+
+        await MainActor.run {
+            guard !Task.isCancelled else { return }
+            switch outcome {
+            case let .decoded(preview, imageInspection):
+                imagePreview = preview
+                inspection = .image(imageInspection)
+            case let .failed(message):
+                parseError = message
+            }
+            isLoadingFile = false
+            loadTask = nil
         }
     }
 
     private func prepareDirectMesh() async {
-        guard let data = rawBytes, let name = fileName else { return }
+        guard let data = rawBytes, let name = fileName else {
+            await MainActor.run {
+                guard !Task.isCancelled else { return }
+                isLoadingFile = false
+                loadTask = nil
+            }
+            return
+        }
         do {
-            let prepared = try await Task.detached {
+            let prepared = try await Task.detached(priority: .userInitiated) {
                 try AssetUploadLogic.prepareDirectGltfMesh(bytes: data, fileName: name)
             }.value
             await MainActor.run {
+                guard !Task.isCancelled else { return }
                 inspection = .mesh(prepared)
                 meshStage = .directGltfReady
+                isLoadingFile = false
+                loadTask = nil
             }
         } catch {
-            await MainActor.run { parseError = error.localizedDescription }
+            await MainActor.run {
+                guard !Task.isCancelled else { return }
+                parseError = error.localizedDescription
+                isLoadingFile = false
+                loadTask = nil
+            }
         }
+    }
+
+    private func startGlbExport() {
+        #if canImport(UIKit)
+            guard !isPreparingGlbExport else { return }
+            guard case let .mesh(mesh) = inspection, let glb = mesh.glbBytes else { return }
+            let exportFileName = "\(mesh.conversionResult?.modelName ?? "model").glb"
+            glbExportTask?.cancel()
+            isPreparingGlbExport = true
+            errorText = nil
+            cleanupPreparedGlbExport()
+            glbExportTask = Task {
+                do {
+                    let fileURL = try await Task.detached(priority: .userInitiated) {
+                        try AssetGlbExporter.writeTemporaryExport(data: glb, fileName: exportFileName)
+                    }.value
+                    await MainActor.run {
+                        if Task.isCancelled {
+                            AssetGlbExporter.cleanupTemporaryExport(at: fileURL)
+                            return
+                        }
+                        preparedGlbExportURL = fileURL
+                        isPreparingGlbExport = false
+                        glbExportTask = nil
+                        showGlbSaver = true
+                    }
+                } catch {
+                    await MainActor.run {
+                        guard !Task.isCancelled else { return }
+                        isPreparingGlbExport = false
+                        glbExportTask = nil
+                        errorText = "Could not prepare \"\(exportFileName)\" for export: \(error.localizedDescription)"
+                    }
+                }
+            }
+        #else
+            errorText = nil
+            showGlbSaver = true
+        #endif
+    }
+
+    private func cleanupPreparedGlbExport() {
+        guard let url = preparedGlbExportURL else { return }
+        preparedGlbExportURL = nil
+        AssetGlbExporter.cleanupTemporaryExport(at: url)
     }
 
     private func runConversion() async {
@@ -677,12 +840,15 @@ struct AssetUploadView: View {
         }
     }
 
-    private func downsampled(_ image: PlatformImage, maxDimension: CGFloat) -> PlatformImage? {
+    nonisolated static func downsampled(_ image: PlatformImage, maxDimension: CGFloat) -> PlatformImage? {
         #if canImport(UIKit)
+            guard maxDimension > 0, image.size.width > 0, image.size.height > 0 else { return image }
             let scale = min(1, maxDimension / max(image.size.width, image.size.height))
             guard scale < 1 else { return image }
             let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-            return UIGraphicsImageRenderer(size: size).image { _ in
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = image.scale
+            return UIGraphicsImageRenderer(size: size, format: format).image { _ in
                 image.draw(in: CGRect(origin: .zero, size: size))
             }
         #else
@@ -690,6 +856,54 @@ struct AssetUploadView: View {
             _ = maxDimension
             return image
         #endif
+    }
+}
+
+// MARK: - Temporary GLB Export Preparation & Cleanup
+
+enum AssetGlbExporter {
+    /// Writes `data` atomically into a unique subdirectory under `baseDirectory`
+    /// (defaulting to `FileManager.default.temporaryDirectory`) so `.glb` exports
+    /// never collide and can be removed cleanly as a self-contained directory.
+    nonisolated static func writeTemporaryExport(
+        data: Data,
+        fileName: String,
+        baseDirectory: URL = FileManager.default.temporaryDirectory
+    ) throws -> URL {
+        guard !data.isEmpty else {
+            throw AssetUploadError.emptyPayload
+        }
+        let sanitizedName = sanitizedFileName(fileName)
+        let exportDir = baseDirectory.appendingPathComponent(
+            "linkpoint-glb-export-\(UUID().uuidString)",
+            isDirectory: true
+        )
+        try FileManager.default.createDirectory(at: exportDir, withIntermediateDirectories: true)
+        let fileURL = exportDir.appendingPathComponent(sanitizedName, isDirectory: false)
+        do {
+            try data.write(to: fileURL, options: .atomic)
+            return fileURL
+        } catch {
+            try? FileManager.default.removeItem(at: exportDir)
+            throw error
+        }
+    }
+
+    /// Removes the temporary export file and its unique parent export directory.
+    nonisolated static func cleanupTemporaryExport(at fileURL: URL) {
+        let exportDir = fileURL.deletingLastPathComponent()
+        if exportDir.lastPathComponent.hasPrefix("linkpoint-glb-export-") {
+            try? FileManager.default.removeItem(at: exportDir)
+        } else {
+            try? FileManager.default.removeItem(at: fileURL)
+        }
+    }
+
+    nonisolated static func sanitizedFileName(_ fileName: String) -> String {
+        let base = URL(fileURLWithPath: fileName).lastPathComponent
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let safeBase = (base.isEmpty || base == "." || base == "..") ? "model.glb" : base
+        return safeBase.lowercased().hasSuffix(".glb") ? safeBase : "\(safeBase).glb"
     }
 }
 
@@ -702,6 +916,7 @@ struct ColladaToGltfPipelineCard: View {
     @Binding var convertToYUp: Bool
     @Binding var applyUnitScale: Bool
     @Binding var showGltfJson: Bool
+    var isPreparingGlbExport: Bool = false
     let onConvert: () -> Void
     let onSaveGlb: () -> Void
     @Environment(\.locale) private var locale
@@ -744,7 +959,11 @@ struct ColladaToGltfPipelineCard: View {
                     Button(L10n.Shell.Upload.saveGlb.key, action: onSaveGlb)
                         .buttonStyle(.bordered)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .disabled(isPreparingGlbExport)
                 }
+            }
+            if isPreparingGlbExport {
+                AccessibleLoadingRow("Preparing .glb export…", font: .footnote)
             }
             if let result = mesh?.conversionResult {
                 telemetryRows(result)
@@ -906,6 +1125,7 @@ struct UploadReceiptsCard: View {
 
 #if canImport(UIKit)
     struct PhotoPickerView: UIViewControllerRepresentable {
+        var onBeginLoading: () -> Void = {}
         let onPick: (Data, String) -> Void
         var onError: (String) -> Void = { _ in }
 
@@ -920,12 +1140,20 @@ struct UploadReceiptsCard: View {
 
         func updateUIViewController(_ uiViewController: PHPickerViewController, context: Context) {}
 
-        func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick, onError: onError) }
+        func makeCoordinator() -> Coordinator {
+            Coordinator(onBeginLoading: onBeginLoading, onPick: onPick, onError: onError)
+        }
 
         final class Coordinator: NSObject, PHPickerViewControllerDelegate {
+            let onBeginLoading: () -> Void
             let onPick: (Data, String) -> Void
             let onError: (String) -> Void
-            init(onPick: @escaping (Data, String) -> Void, onError: @escaping (String) -> Void) {
+            init(
+                onBeginLoading: @escaping () -> Void,
+                onPick: @escaping (Data, String) -> Void,
+                onError: @escaping (String) -> Void
+            ) {
+                self.onBeginLoading = onBeginLoading
                 self.onPick = onPick
                 self.onError = onError
             }
@@ -933,6 +1161,7 @@ struct UploadReceiptsCard: View {
             func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
                 picker.dismiss(animated: true)
                 guard let item = results.first else { return }
+                onBeginLoading()
                 let provider = item.itemProvider
                 let fileName = provider.suggestedName ?? "image"
                 provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { [onPick, onError] data, error in
@@ -955,6 +1184,7 @@ struct UploadReceiptsCard: View {
     }
 
     struct DocumentPickerView: UIViewControllerRepresentable {
+        var onBeginLoading: () -> Void = {}
         let onPick: (Data, String) -> Void
         var onError: (String) -> Void = { _ in }
 
@@ -968,12 +1198,20 @@ struct UploadReceiptsCard: View {
 
         func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
 
-        func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick, onError: onError) }
+        func makeCoordinator() -> Coordinator {
+            Coordinator(onBeginLoading: onBeginLoading, onPick: onPick, onError: onError)
+        }
 
         final class Coordinator: NSObject, UIDocumentPickerDelegate {
+            let onBeginLoading: () -> Void
             let onPick: (Data, String) -> Void
             let onError: (String) -> Void
-            init(onPick: @escaping (Data, String) -> Void, onError: @escaping (String) -> Void) {
+            init(
+                onBeginLoading: @escaping () -> Void,
+                onPick: @escaping (Data, String) -> Void,
+                onError: @escaping (String) -> Void
+            ) {
+                self.onBeginLoading = onBeginLoading
                 self.onPick = onPick
                 self.onError = onError
             }
@@ -981,11 +1219,18 @@ struct UploadReceiptsCard: View {
             func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
                 guard let url = urls.first else { return }
                 let fileName = url.lastPathComponent
-                do {
-                    let data = try Data(contentsOf: url)
-                    onPick(data, fileName)
-                } catch {
-                    onError("Could not read file \"\(fileName)\": \(error.localizedDescription)")
+                let onPick = self.onPick
+                let onError = self.onError
+                onBeginLoading()
+                Task { @MainActor in
+                    do {
+                        let data = try await Task.detached(priority: .userInitiated) {
+                            try Data(contentsOf: url)
+                        }.value
+                        onPick(data, fileName)
+                    } catch {
+                        onError("Could not read file \"\(fileName)\": \(error.localizedDescription)")
+                    }
                 }
             }
 
@@ -994,26 +1239,12 @@ struct UploadReceiptsCard: View {
     }
 
     struct GlbSaverView: UIViewControllerRepresentable {
-        let data: Data
-        let fileName: String
-        var onError: (String) -> Void = { _ in }
+        let fileURL: URL
 
         func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-            let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
-            do {
-                try data.write(to: tmp)
-                let picker = UIDocumentPickerViewController(forExporting: [tmp], asCopy: true)
-                picker.delegate = context.coordinator
-                return picker
-            } catch {
-                let message = "Could not prepare \"\(fileName)\" for export: \(error.localizedDescription)"
-                DispatchQueue.main.async { [onError] in
-                    onError(message)
-                }
-                let fallback = UIDocumentPickerViewController(forExporting: [], asCopy: true)
-                fallback.delegate = context.coordinator
-                return fallback
-            }
+            let picker = UIDocumentPickerViewController(forExporting: [fileURL], asCopy: true)
+            picker.delegate = context.coordinator
+            return picker
         }
 
         func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
@@ -1028,15 +1259,23 @@ struct UploadReceiptsCard: View {
     // by SwiftUI fileImporter/fileExporter panels (security-scoped reads).
     private func readPickedFile(
         _ url: URL,
-        onPick: (Data, String) -> Void,
-        onError: (String) -> Void
+        onBeginLoading: () -> Void = {},
+        onPick: @escaping (Data, String) -> Void,
+        onError: @escaping (String) -> Void
     ) {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        do {
-            onPick(try Data(contentsOf: url), url.lastPathComponent)
-        } catch {
-            onError("Could not read file \"\(url.lastPathComponent)\": \(error.localizedDescription)")
+        let fileName = url.lastPathComponent
+        onBeginLoading()
+        Task { @MainActor in
+            do {
+                let data = try await Task.detached(priority: .userInitiated) {
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    return try Data(contentsOf: url)
+                }.value
+                onPick(data, fileName)
+            } catch {
+                onError("Could not read file \"\(fileName)\": \(error.localizedDescription)")
+            }
         }
     }
 
@@ -1046,6 +1285,7 @@ struct UploadReceiptsCard: View {
     }
 
     struct PhotoPickerView: View {
+        var onBeginLoading: () -> Void = {}
         let onPick: (Data, String) -> Void
         var onError: (String) -> Void = { _ in }
         @Environment(\.dismiss) private var dismiss
@@ -1058,7 +1298,7 @@ struct UploadReceiptsCard: View {
                     defer { dismiss() }
                     switch result {
                     case .success(let url):
-                        readPickedFile(url, onPick: onPick, onError: onError)
+                        readPickedFile(url, onBeginLoading: onBeginLoading, onPick: onPick, onError: onError)
                     case .failure(let error):
                         reportPickerFailure(error, onError: onError)
                     }
@@ -1067,6 +1307,7 @@ struct UploadReceiptsCard: View {
     }
 
     struct DocumentPickerView: View {
+        var onBeginLoading: () -> Void = {}
         let onPick: (Data, String) -> Void
         var onError: (String) -> Void = { _ in }
         @Environment(\.dismiss) private var dismiss
@@ -1079,7 +1320,7 @@ struct UploadReceiptsCard: View {
                     defer { dismiss() }
                     switch result {
                     case .success(let url):
-                        readPickedFile(url, onPick: onPick, onError: onError)
+                        readPickedFile(url, onBeginLoading: onBeginLoading, onPick: onPick, onError: onError)
                     case .failure(let error):
                         reportPickerFailure(error, onError: onError)
                     }

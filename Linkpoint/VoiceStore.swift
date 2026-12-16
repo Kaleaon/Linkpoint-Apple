@@ -548,6 +548,18 @@ final class VoiceStore {
         updateSoundAudioSettings(next)
     }
 
+    func setUiVolume(_ volume: Float) {
+        var next = soundAudioSettings
+        next.uiVolume = volume
+        updateSoundAudioSettings(next)
+    }
+
+    func setEffectsVolume(_ volume: Float) {
+        var next = soundAudioSettings
+        next.effectsVolume = volume
+        updateSoundAudioSettings(next)
+    }
+
     func setHeadTrackedSpatialAudio(_ enabled: Bool) {
         var next = soundAudioSettings
         next.headTrackedSpatialAudio = enabled

@@ -290,11 +290,43 @@ final class DockedPanelWiringAuditTests: XCTestCase {
     func testViewportsConsolidatedOnWorldViewportHostView() throws {
         let appSource = try readLinkpointFile("LinkpointApp.swift")
         let dispatcherSource = try readLinkpointFile("AppContentDispatcher.swift")
+        let viewportHostSource = try readLinkpointFile("WorldViewportHostView.swift")
         let bridgeHeader = try readLinkpointFile("FilamentMetalBridge.h")
 
         XCTAssertTrue(
             appSource.contains("WorldViewportHostView("),
             "LinkpointApp.swift must mount WorldViewportHostView"
+        )
+        let keyedStart = try XCTUnwrap(
+            appSource.range(of: "private struct KeyedWorldViewportHost: View"),
+            "LinkpointApp.swift must declare KeyedWorldViewportHost"
+        )
+        let keyedTail = appSource[keyedStart.lowerBound...]
+        let keyedEnd = try XCTUnwrap(
+            keyedTail.range(of: "\n}"),
+            "KeyedWorldViewportHost declaration must be properly closed"
+        )
+        let keyedHostSection = String(keyedTail[..<keyedEnd.upperBound])
+        XCTAssertTrue(
+            keyedHostSection.contains("WorldViewportHostView("),
+            "KeyedWorldViewportHost must mount WorldViewportHostView"
+        )
+        XCTAssertTrue(
+            keyedHostSection.contains(".id(renderingSettingsStore.renderBackend)"),
+            "KeyedWorldViewportHost must key WorldViewportHostView by renderBackend"
+        )
+        XCTAssertFalse(
+            keyedHostSection.contains("EmptyView()"),
+            "KeyedWorldViewportHost must not fall back to EmptyView() on macOS"
+        )
+        XCTAssertFalse(
+            keyedHostSection.contains("#if canImport(UIKit)"),
+            "KeyedWorldViewportHost must not guard WorldViewportHostView behind UIKit"
+        )
+        XCTAssertEqual(
+            viewportHostSource.components(separatedBy: "struct WorldViewportHostView").count - 1,
+            1,
+            "WorldViewportHostView.swift must declare struct WorldViewportHostView exactly once"
         )
         XCTAssertTrue(
             dispatcherSource.contains("WorldViewportHostView("),
