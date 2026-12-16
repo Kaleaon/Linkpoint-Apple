@@ -152966,6 +152966,148 @@
         }
       }
     },
+    "shell.login.biometric_unlock_reason": {
+      "comment": "Shell-owned iOS chrome",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فتح قفل كلمة المرور المحفوظة لـ {name}"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeichertes Passwort für {name} entsperren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock saved password for {name}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desbloquear la contraseña guardada para {name}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déverrouiller le mot de passe enregistré pour {name}"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sblocca la password salvata per {name}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name} の保存されたパスワードをロック解除"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name}의 저장된 비밀번호 잠금 해제"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desbloquear senha salva para {name}"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разблокировать сохранённый пароль для {name}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解锁 {name} 的已保存密码"
+          }
+        }
+      }
+    },
+    "shell.login.clear_saved_password": {
+      "comment": "Shell-owned iOS chrome",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مسح المحفوظ"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeichertes löschen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear saved"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borrar guardada"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effacer l’enregistrement"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancella salvata"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存を消去"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장된 항목 지우기"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limpar salva"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очистить сохранённый"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除已保存"
+          }
+        }
+      }
+    },
     "shell.login.create_account": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -153885,6 +154027,77 @@
           "stringUnit": {
             "state": "translated",
             "value": "网格"
+          }
+        }
+      }
+    },
+    "shell.login.hide_password": {
+      "comment": "Shell-owned iOS chrome",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إخفاء كلمة المرور"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwort ausblenden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide password"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ocultar contraseña"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masquer le mot de passe"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nascondi password"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワードを隠す"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비밀번호 숨기기"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ocultar senha"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть пароль"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏密码"
           }
         }
       }
@@ -154812,6 +155025,77 @@
         }
       }
     },
+    "shell.login.save_password_encrypted": {
+      "comment": "Shell-owned iOS chrome",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حفظ كلمة المرور (مشفّرة)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwort speichern (verschlüsselt)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save password (encrypted)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar contraseña (cifrada)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrer le mot de passe (chiffré)"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salva password (crittografata)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワードを保存（暗号化）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비밀번호 저장(암호화됨)"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvar senha (criptografada)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить пароль (зашифровано)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存密码（已加密）"
+          }
+        }
+      }
+    },
     "shell.login.saved_accounts": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -154879,6 +155163,77 @@
           "stringUnit": {
             "state": "translated",
             "value": "已保存的账户"
+          }
+        }
+      }
+    },
+    "shell.login.saved_password_badge": {
+      "comment": "Shell-owned iOS chrome",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كلمة مرور محفوظة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeichertes Passwort"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved password"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contraseña guardada"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mot de passe enregistré"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password salvata"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワード保存済み"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장된 비밀번호"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Senha salva"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранённый пароль"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存密码"
           }
         }
       }
@@ -155092,6 +155447,77 @@
           "stringUnit": {
             "state": "translated",
             "value": "发送错误报告（已保存 {count} 条）"
+          }
+        }
+      }
+    },
+    "shell.login.show_password": {
+      "comment": "Shell-owned iOS chrome",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إظهار كلمة المرور"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwort anzeigen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show password"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar contraseña"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher le mot de passe"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostra password"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワードを表示"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비밀번호 표시"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar senha"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать пароль"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示密码"
           }
         }
       }
@@ -155944,6 +156370,77 @@
           "stringUnit": {
             "state": "translated",
             "value": "登录前，请阅读 %1$@ 在其网站上发布的服务条款。"
+          }
+        }
+      }
+    },
+    "shell.login.unlock_saved_password": {
+      "comment": "Shell-owned iOS chrome",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فتح قفل كلمة المرور المحفوظة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeichertes Passwort entsperren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock saved password"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desbloquear contraseña guardada"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déverrouiller le mot de passe enregistré"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sblocca password salvata"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存されたパスワードをロック解除"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장된 비밀번호 잠금 해제"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desbloquear senha salva"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разблокировать сохранённый пароль"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解锁已保存密码"
           }
         }
       }
@@ -183082,67 +183579,67 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switching opens ال تسجيل الدخول form pre-filled لـ ذلك حساب — iOS stores لا كلمة المرور, so sign-في دائماً asks لـ هو."
+            "value": "الحسابات التي تحتوي على كلمة مرور محفوظة تفتح عبر Face ID أو Touch ID أو رمز الجهاز وتسجّل الدخول تلقائياً. وإلا يفتح التبديل نموذج تسجيل الدخول مملوءاً مسبقاً."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switching opens die Anmeldung form pre-filled für das Konto — iOS stores keine Passwort, so sign-in immer asks für es."
+            "value": "Konten mit gespeichertem Passwort werden per Face ID, Touch ID oder Gerätecode entsperrt und automatisch angemeldet. Andernfalls öffnet der Wechsel das vorausgefüllte Anmeldeformular."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switching opens the login form pre-filled for that account — iOS stores no password, so sign-in always asks for it."
+            "value": "Accounts with a saved password unlock with Face ID, Touch ID, or device passcode and sign in automatically. Otherwise, switching opens the pre-filled login form."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switching opens el inicio de sesión form pre-filled para ese cuenta — iOS stores sin contraseña, so sign-en siempre asks para ello."
+            "value": "Las cuentas con contraseña guardada se desbloquean con Face ID, Touch ID o el código del dispositivo e inician sesión automáticamente. De lo contrario, cambiar abre el formulario de inicio de sesión rellenado."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Basculer ouvre le formulaire de connexion prérempli pour ce compte — iOS ne stocke aucun mot de passe, il est donc toujours demandé."
+            "value": "Les comptes avec un mot de passe enregistré se déverrouillent avec Face ID, Touch ID ou le code d’accès et se connectent automatiquement. Sinon, le basculement ouvre le formulaire de connexion prérempli."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switching opens il accesso form pre-filled per quello account — iOS stores nessun password, so sign-in sempre asks per esso."
+            "value": "Gli account con una password salvata si sbloccano con Face ID, Touch ID o il codice del dispositivo ed effettuano l’accesso automaticamente. Altrimenti il cambio apre il modulo di accesso precompilato."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "切り替えると、そのアカウントが入力済みのログイン画面が開きます。iOSはパスワードを保存しないため毎回入力が必要です。"
+            "value": "パスワードを保存しているアカウントは Face ID、Touch ID、またはパスコードでロック解除して自動ログインします。保存していない場合は入力済みのログイン画面が開きます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switching opens 로그인 form pre-filled 용 해당 계정 — iOS stores 없음 비밀번호, so sign-에서 항상 asks 용 그것."
+            "value": "비밀번호가 저장된 계정은 Face ID, Touch ID 또는 기기 암호로 잠금을 해제하고 자동으로 로그인합니다. 그렇지 않으면 전환 시 미리 입력된 로그인 양식이 열립니다."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switching opens o login form pre-filled para esse conta — iOS stores sem senha, so sign-em sempre asks para isso."
+            "value": "Contas com senha salva são desbloqueadas com Face ID, Touch ID ou código do dispositivo e entram automaticamente. Caso contrário, a troca abre o formulário de login preenchido."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switching opens вход form pre-filled для этот аккаунт — iOS stores нет пароль, so sign-в всегда asks для это."
+            "value": "Аккаунты с сохранённым паролем разблокируются через Face ID, Touch ID или код-пароль устройства и входят автоматически. В противном случае переключение открывает предзаполненную форму входа."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switching opens 登录 form pre-filled 用于 该 账户 — iOS stores 无 密码, so sign-在 始终 asks 用于 它."
+            "value": "已保存密码的账户可通过面容 ID、触控 ID 或设备密码解锁并自动登录。否则，切换将打开预填的登录表单。"
           }
         }
       }

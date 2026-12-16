@@ -322,8 +322,25 @@ final class SessionLifecycleStore {
         static let customGridLabel = "linkpoint.customGridLabel"
         static let rememberedName = "linkpoint.rememberedName"
         static let rememberName = "linkpoint.rememberName"
+        static let savePassword = "linkpoint.savePassword"
+        static let savePasswordAccountPrefix = "linkpoint.savePassword.account."
         static let startLocation = "linkpoint.startLocation"
         static let shadowDetail = "linkpoint.shadowDetail"
+    }
+
+    /// Outcome of an alt-switch attempt from `SavedAccountsSheet` or callers.
+    enum AltSwitchOutcome: Equatable {
+        case autoSignedIn
+        case fallbackToLogin(reason: AltSwitchFallbackReason)
+    }
+
+    enum AltSwitchFallbackReason: Equatable {
+        case noSavedPassword
+        case missingTermsAcceptance
+        case transportRejected
+        case biometricCancelled
+        case biometricUnavailable
+        case biometricFailed
     }
 
     private(set) var state: LoginState = .idle
@@ -467,6 +484,14 @@ final class SessionLifecycleStore {
     private var criticalMessageSeenGridKey: String?
     private let defaults: UserDefaults
     private let keychain: KeychainStore
+    private let biometricEvaluator: BiometricAuthEvaluating
+
+    /// In-memory-only login form draft (`LoginDraftRestorePolicy`).
+    /// Never written to `UserDefaults`, `@SceneStorage`, `@AppStorage`, or Keychain.
+    @ObservationIgnored private var loginFormDraft: LoginFormDraft?
+    @ObservationIgnored private var loginDraftCustomStart: (customStartMode: Bool, customStartInput: String, start: String)?
+    /// Injectable clock for deterministic `LoginDraftRestorePolicy` expiry tests.
+    @ObservationIgnored var nowProvider: () -> TimeInterval = { Date().timeIntervalSince1970 }
 
     // Coordinator hooks (wired by SessionBridge)
     @ObservationIgnored var onCancelLoginRequested: (() -> Void)?
@@ -480,12 +505,21 @@ final class SessionLifecycleStore {
     @ObservationIgnored var onCapabilitiesChanged: (([String: String]) -> Void)?
     @ObservationIgnored var onBackgroundSessionSettingsChanged: ((BackgroundSessionPolicy.Settings) -> Void)?
     @ObservationIgnored var onSwitchSavedAccount: (() -> Void)?
+    @ObservationIgnored var onAltSwitchAutoLoginRequested: ((
+        _ gridKey: String,
+        _ customUrl: String,
+        _ customLabel: String,
+        _ name: String,
+        _ password: String,
+        _ start: String,
+        _ allowInsecureHTTP: Bool
+    ) -> Void)?
     @ObservationIgnored var onRemoveSavedAccount: ((LoginProfile) -> Void)?
     @ObservationIgnored var onPlayAlertFeedback: (() -> Void)?
     @ObservationIgnored var onSyncNotificationRead: ((String) -> Void)?
     @ObservationIgnored var onSyncWebLinkOpened: ((String) -> Void)?
     #if canImport(linkpoint_base)
-        @ObservationIgnored var onLoginRequested: ((linkpoint_base.Grid, String, String, String, String, Bool, Bool) -> Void)?
+        @ObservationIgnored var onLoginRequested: ((linkpoint_base.Grid, String, String, String, String, Bool, Bool, Bool) -> Void)?
     #endif
 
     /// The session backing the connected shell, preserved across
@@ -542,9 +576,14 @@ final class SessionLifecycleStore {
     let updates = AppUpdateController()
     let launchModals = LaunchModalCoordinator()
 
-    init(defaults: UserDefaults = .standard, keychain: KeychainStore = .shared) {
+    init(
+        defaults: UserDefaults = .standard,
+        keychain: KeychainStore = .shared,
+        biometricEvaluator: BiometricAuthEvaluating = LocalAuthenticationBiometricEvaluator()
+    ) {
         self.defaults = defaults
         self.keychain = keychain
+        self.biometricEvaluator = biometricEvaluator
         let storedGridKey = defaults.string(forKey: Prefs.gridKey) ?? "agni"
         let migrated = Self.migratedGridKey(storedGridKey)
         self.lastGridKey = migrated
@@ -672,6 +711,7 @@ final class SessionLifecycleStore {
                 customGridLabel: persistedCustomLabel
             )
         }
+        clearLoginDraft(reason: .loginSucceeded)
     }
 
     #if canImport(linkpoint_base)
@@ -682,10 +722,20 @@ final class SessionLifecycleStore {
             start: String,
             mfaToken: String,
             rememberName: Bool? = nil,
+            savePassword: Bool = false,
             allowInsecureHTTP: Bool = false
         ) {
             dismissSessionDisconnectNotice()
-            onLoginRequested?(grid, name, password, start, mfaToken, rememberName ?? self.rememberName, allowInsecureHTTP)
+            onLoginRequested?(
+                grid,
+                name,
+                password,
+                start,
+                mfaToken,
+                rememberName ?? self.rememberName,
+                savePassword,
+                allowInsecureHTTP
+            )
         }
     #endif
 
@@ -723,6 +773,158 @@ final class SessionLifecycleStore {
         let filtered = endpointSecurityPolicy.filterCapabilityUrls(capabilities)
         sessionCapabilities = filtered
         onCapabilitiesChanged?(filtered)
+    }
+
+    // MARK: - Saved Passwords & Biometric Unlock
+
+    private func savePasswordPreferenceKey(gridKey: String, avatarName: String) -> String? {
+        let normalized = KeychainStore.savedPasswordAccount(gridKey: gridKey, avatarName: avatarName)
+        guard !normalized.isEmpty else { return nil }
+        return "\(Prefs.savePasswordAccountPrefix)\(normalized)"
+    }
+
+    /// Returns whether the user has opted into saving a password for `(gridKey, avatarName)`.
+    /// Stores only a boolean preference — never plaintext passwords.
+    func savePasswordPreference(gridKey: String, avatarName: String) -> Bool {
+        if hasSavedPassword(gridKey: gridKey, avatarName: avatarName) {
+            return true
+        }
+        guard let prefKey = savePasswordPreferenceKey(gridKey: gridKey, avatarName: avatarName),
+              defaults.object(forKey: prefKey) != nil else {
+            return false
+        }
+        return defaults.bool(forKey: prefKey)
+    }
+
+    func setSavePasswordPreference(_ enabled: Bool, gridKey: String, avatarName: String) {
+        defaults.set(enabled, forKey: Prefs.savePassword)
+        if let prefKey = savePasswordPreferenceKey(gridKey: gridKey, avatarName: avatarName) {
+            defaults.set(enabled, forKey: prefKey)
+        }
+    }
+
+    /// Non-interactively checks whether a Keychain password exists for `(gridKey, avatarName)`.
+    func hasSavedPassword(gridKey: String, avatarName: String) -> Bool {
+        keychain.hasSavedPassword(gridKey: gridKey, avatarName: avatarName)
+    }
+
+    /// Persists a password to `KeychainStore` under `linkpoint.saved-password`
+    /// with `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` and `.userPresence` ACL.
+    @discardableResult
+    func savePassword(_ password: String, gridKey: String, avatarName: String) -> OSStatus {
+        let status = keychain.writeSavedPassword(password, gridKey: gridKey, avatarName: avatarName)
+        if status == errSecSuccess {
+            setSavePasswordPreference(true, gridKey: gridKey, avatarName: avatarName)
+        }
+        return status
+    }
+
+    /// Deletes the saved Keychain password for `(gridKey, avatarName)`, disables the
+    /// account's save-password preference, and clears any host-held `LoginFormDraft`.
+    @discardableResult
+    func clearSavedPassword(gridKey: String, avatarName: String) -> OSStatus {
+        let status = keychain.deleteSavedPassword(gridKey: gridKey, avatarName: avatarName)
+        if let prefKey = savePasswordPreferenceKey(gridKey: gridKey, avatarName: avatarName) {
+            defaults.removeObject(forKey: prefKey)
+        }
+        clearLoginDraft(reason: .savedPasswordsCleared)
+        return status
+    }
+
+    /// Evaluates biometrics / device passcode and returns the unlocked saved password.
+    func unlockSavedPassword(
+        gridKey: String,
+        avatarName: String,
+        reason: String
+    ) async -> BiometricUnlockOutcome {
+        await biometricEvaluator.unlockSavedPassword(
+            gridKey: gridKey,
+            avatarName: avatarName,
+            reason: reason,
+            keychain: keychain
+        )
+    }
+
+    // MARK: - In-Memory Login Draft (`LoginDraftRestorePolicy`)
+
+    /// Syncs the in-memory login form draft for view recreation (e.g., runtime language switch).
+    /// Plaintext passwords live strictly in process memory and never enter `UserDefaults` or state restoration.
+    func syncLoginDraft(
+        gridKey: String,
+        avatarName: String,
+        password: String,
+        passwordVisible: Bool,
+        passwordEditedManually: Bool,
+        unlockedAccountKey: LoginDraftAccountKey? = nil,
+        customStartMode: Bool? = nil,
+        customStartInput: String? = nil,
+        start: String? = nil
+    ) {
+        let accountKey = LoginDraftAccountKey(gridKey: gridKey, avatarName: avatarName)
+        loginFormDraft = LoginDraftRestorePolicy.syncedDraft(
+            accountKey: accountKey,
+            password: password,
+            passwordVisible: passwordVisible,
+            passwordEditedManually: passwordEditedManually,
+            unlockedAccountKey: unlockedAccountKey,
+            now: nowProvider()
+        )
+        if let customStartMode, let customStartInput, let start {
+            loginDraftCustomStart = (
+                customStartMode: customStartMode,
+                customStartInput: customStartInput,
+                start: start
+            )
+        }
+    }
+
+    /// Builds a restore plan for a recreated `LoginView`, clearing the draft if expired.
+    /// `unlockedAccountKey` is always `nil` and biometric unlocks never carry over across recreation.
+    func restoreLoginDraftPlan(
+        gridKey: String,
+        avatarName: String,
+        biometricGateEnabled: Bool = true
+    ) -> LoginDraftRestorePolicy.RestorePlan? {
+        let now = nowProvider()
+        if let draft = loginFormDraft, draft.isExpired(now: now) {
+            clearLoginDraft(reason: .draftExpired)
+            return nil
+        }
+        let accountKey = LoginDraftAccountKey(gridKey: gridKey, avatarName: avatarName)
+        return LoginDraftRestorePolicy.restorePlan(
+            draft: loginFormDraft,
+            accountKey: accountKey,
+            hasSavedPassword: hasSavedPassword(gridKey: gridKey, avatarName: avatarName),
+            biometricGateEnabled: biometricGateEnabled,
+            now: now
+        )
+    }
+
+    /// Returns the in-memory custom start state if still valid for the current draft lifetime.
+    func currentLoginDraftCustomStart() -> (customStartMode: Bool, customStartInput: String, start: String)? {
+        if let draft = loginFormDraft, draft.isExpired(now: nowProvider()) {
+            clearLoginDraft(reason: .draftExpired)
+            return nil
+        }
+        return loginDraftCustomStart
+    }
+
+    func resolveRestoredLoginDestination(
+        customStartMode: Bool,
+        customStartInput: String,
+        start: String
+    ) -> LoginDraftRestorePolicy.RestoredDestination {
+        LoginDraftRestorePolicy.resolveRestoredDestination(
+            customStartMode: customStartMode,
+            customStartInput: customStartInput,
+            start: start
+        )
+    }
+
+    func clearLoginDraft(reason: LoginDraftRestorePolicy.ClearEvent) {
+        guard LoginDraftRestorePolicy.shouldClear(on: reason) else { return }
+        loginFormDraft = nil
+        loginDraftCustomStart = nil
     }
 
     // MARK: - Saved Accounts
@@ -770,6 +972,7 @@ final class SessionLifecycleStore {
             name: profile.name,
             keychain: keychain
         )
+        _ = clearSavedPassword(gridKey: profile.gridKey, avatarName: profile.name)
         if let onRemoveSavedAccount {
             onRemoveSavedAccount(profile)
         } else {
@@ -781,13 +984,42 @@ final class SessionLifecycleStore {
         }
     }
 
-    func switchToSavedAccount(_ profile: LoginProfile) {
-        resetNotificationPresentation()
-        onSwitchSavedAccount?()
+    private struct ResolvedSwitchTarget {
+        let profile: LoginProfile
+        let customUrl: String
+        let customLabel: String
+        let loginUrl: String
+        let allowInsecureHTTP: Bool
+        let gridOrigin: LocalSimulatorAutoStartPolicy.GridOrigin
+    }
+
+    private static func builtInLoginURL(forGridKey key: String) -> String {
+        switch migratedGridKey(key) {
+        case "agni":
+            return "https://login.agni.lindenlab.com/cgi-bin/login.cgi"
+        case "aditi":
+            return "https://login.aditi.lindenlab.com/cgi-bin/login.cgi"
+        case "osgrid":
+            return "https://login.osgrid.org/"
+        case "kitely":
+            return "https://login.kitely.com/"
+        case LocalRegion.gridKey:
+            return LocalRegion.localLoginURL
+        #if DEBUG
+            case "opensim-local":
+                return "http://127.0.0.1:9000/"
+        #endif
+        default:
+            return "https://login.agni.lindenlab.com/cgi-bin/login.cgi"
+        }
+    }
+
+    private func resolveSwitchTarget(for profile: LoginProfile) -> ResolvedSwitchTarget {
         let migratedProfile = CustomGridStore.migrateLegacyCustomProfile(profile, in: defaults)
         let isCustomGrid = CustomGridStore.isCustomKey(migratedProfile.gridKey)
         let resolvedCustomUrl: String
         let resolvedCustomLabel: String
+        let resolvedAllowInsecureHTTP: Bool
         if isCustomGrid {
             let trimmedUrl = migratedProfile.customUrl.trimmingCharacters(in: .whitespacesAndNewlines)
             let trimmedLabel = migratedProfile.customGridLabel.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -812,22 +1044,49 @@ final class SessionLifecycleStore {
             } else {
                 resolvedCustomLabel = CustomGridStore.grid(forKey: migratedProfile.gridKey, in: defaults)?.label ?? ""
             }
+            resolvedAllowInsecureHTTP = CustomGridStore.record(
+                forKey: migratedProfile.gridKey,
+                in: defaults
+            )?.allowInsecureHTTP ?? false
         } else {
             resolvedCustomUrl = ""
             resolvedCustomLabel = ""
+            resolvedAllowInsecureHTTP = false
         }
-        defaults.set(migratedProfile.gridKey, forKey: Prefs.gridKey)
-        defaults.set(resolvedCustomUrl, forKey: Prefs.customGridUrl)
-        defaults.set(resolvedCustomLabel, forKey: Prefs.customGridLabel)
-        defaults.set(migratedProfile.name, forKey: Prefs.rememberedName)
+        let loginUrl = isCustomGrid
+            ? resolvedCustomUrl
+            : Self.builtInLoginURL(forGridKey: migratedProfile.gridKey)
+        let origin: LocalSimulatorAutoStartPolicy.GridOrigin = isCustomGrid ? .custom : .builtIn
+        return ResolvedSwitchTarget(
+            profile: migratedProfile,
+            customUrl: resolvedCustomUrl,
+            customLabel: resolvedCustomLabel,
+            loginUrl: loginUrl,
+            allowInsecureHTTP: resolvedAllowInsecureHTTP,
+            gridOrigin: origin
+        )
+    }
+
+    private func applySwitchAccountPrefs(_ target: ResolvedSwitchTarget) {
+        clearLoginDraft(reason: .accountChanged)
+        defaults.set(target.profile.gridKey, forKey: Prefs.gridKey)
+        defaults.set(target.customUrl, forKey: Prefs.customGridUrl)
+        defaults.set(target.customLabel, forKey: Prefs.customGridLabel)
+        defaults.set(target.profile.name, forKey: Prefs.rememberedName)
         defaults.set(true, forKey: Prefs.rememberName)
-        defaults.set(migratedProfile.start, forKey: Prefs.startLocation)
+        defaults.set(target.profile.start, forKey: Prefs.startLocation)
         rememberName = true
-        lastGridKey = migratedProfile.gridKey
-        lastCustomGridUrl = resolvedCustomUrl
-        lastCustomGridLabel = resolvedCustomLabel
-        rememberedName = migratedProfile.name
-        startLocation = migratedProfile.start
+        lastGridKey = target.profile.gridKey
+        lastCustomGridUrl = target.customUrl
+        lastCustomGridLabel = target.customLabel
+        rememberedName = target.profile.name
+        startLocation = target.profile.start
+    }
+
+    private func fallbackSwitchToLoginForm(_ target: ResolvedSwitchTarget) {
+        resetNotificationPresentation()
+        onSwitchSavedAccount?()
+        applySwitchAccountPrefs(target)
         if hasLiveSession {
             logout()
         } else {
@@ -835,6 +1094,104 @@ final class SessionLifecycleStore {
             if state != .idle {
                 state = .idle
             }
+        }
+    }
+
+    private func preflightAltSwitchEligibility(_ target: ResolvedSwitchTarget) -> AltSwitchFallbackReason? {
+        guard hasSavedPassword(gridKey: target.profile.gridKey, avatarName: target.profile.name) else {
+            return .noSavedPassword
+        }
+        if LocalSimulatorAutoStartPolicy.requiresTermsAcceptance(
+            gridKey: target.profile.gridKey,
+            origin: target.gridOrigin
+        ), !TosAcceptance.isAccepted(gridKey: target.profile.gridKey, defaults: defaults) {
+            return .missingTermsAcceptance
+        }
+        let transportGridKey = target.gridOrigin == .builtIn
+            ? target.profile.gridKey
+            : CustomGridStore.legacyCustomKey
+        if LoginTransportSecurity.validateLoginURL(
+            target.loginUrl,
+            gridKey: transportGridKey,
+            allowInsecureHTTP: target.allowInsecureHTTP
+        ) != .allow {
+            return .transportRejected
+        }
+        return nil
+    }
+
+    /// Switches to a saved account. When a Keychain password is saved and both
+    /// per-grid `TosAcceptance` and `LoginTransportSecurity.validateLoginURL` pass,
+    /// prompts biometric unlock, logs out cleanly, and auto-signs into the target alt.
+    /// Otherwise falls back immediately to the pre-filled `LoginView`.
+    func switchToSavedAccount(_ profile: LoginProfile) {
+        let target = resolveSwitchTarget(for: profile)
+        if preflightAltSwitchEligibility(target) != nil {
+            fallbackSwitchToLoginForm(target)
+            return
+        }
+        Task { @MainActor [weak self] in
+            _ = await self?.switchToSavedAccountAsync(profile)
+        }
+    }
+
+    /// Async entry point for biometric alt switching (used by `switchToSavedAccount`
+    /// and deterministic unit tests).
+    @discardableResult
+    func switchToSavedAccountAsync(
+        _ profile: LoginProfile,
+        biometricReason: String? = nil
+    ) async -> AltSwitchOutcome {
+        let target = resolveSwitchTarget(for: profile)
+        if let ineligibleReason = preflightAltSwitchEligibility(target) {
+            fallbackSwitchToLoginForm(target)
+            return .fallbackToLogin(reason: ineligibleReason)
+        }
+
+        let promptReason = biometricReason ?? "Sign in as \(target.profile.name)"
+        let unlockOutcome = await unlockSavedPassword(
+            gridKey: target.profile.gridKey,
+            avatarName: target.profile.name,
+            reason: promptReason
+        )
+        switch unlockOutcome {
+        case .unlocked(let unlockedPassword):
+            resetNotificationPresentation()
+            onSwitchSavedAccount?()
+            applySwitchAccountPrefs(target)
+            if let onAltSwitchAutoLoginRequested {
+                onAltSwitchAutoLoginRequested(
+                    target.profile.gridKey,
+                    target.customUrl,
+                    target.customLabel,
+                    target.profile.name,
+                    unlockedPassword,
+                    target.profile.start,
+                    target.allowInsecureHTTP
+                )
+            } else {
+                if hasLiveSession {
+                    logout()
+                } else {
+                    clearNotificationsForSessionEnd(summary: "Expired (switched account)")
+                    if state != .idle {
+                        state = .idle
+                    }
+                }
+            }
+            return .autoSignedIn
+        case .notFound:
+            fallbackSwitchToLoginForm(target)
+            return .fallbackToLogin(reason: .noSavedPassword)
+        case .cancelled:
+            fallbackSwitchToLoginForm(target)
+            return .fallbackToLogin(reason: .biometricCancelled)
+        case .unavailable:
+            fallbackSwitchToLoginForm(target)
+            return .fallbackToLogin(reason: .biometricUnavailable)
+        case .failed:
+            fallbackSwitchToLoginForm(target)
+            return .fallbackToLogin(reason: .biometricFailed)
         }
     }
 
@@ -1101,6 +1458,7 @@ final class SessionLifecycleStore {
         isSceneForegroundActive = (phase == .active)
         isAppActive = (phase == .active)
         if phase == .background {
+            clearLoginDraft(reason: .sceneBackgrounded)
             clearLoginFormDraft(on: .sceneBackgrounded)
         }
         onScenePhaseChanged?(phase)

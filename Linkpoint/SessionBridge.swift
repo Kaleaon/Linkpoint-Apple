@@ -1008,7 +1008,7 @@ final class SessionBridge {
 
     private func wireStoreCallbacks() {
         // Lifecycle callbacks
-        lifecycleStore.onLoginRequested = { [weak self] grid, name, password, start, mfaToken, rememberName, allowInsecureHTTP in
+        lifecycleStore.onLoginRequested = { [weak self] grid, name, password, start, mfaToken, rememberName, savePassword, allowInsecureHTTP in
             self?.login(
                 grid: grid,
                 name: name,
@@ -1016,6 +1016,7 @@ final class SessionBridge {
                 start: start,
                 mfaToken: mfaToken,
                 rememberName: rememberName,
+                savePassword: savePassword,
                 allowInsecureHTTP: allowInsecureHTTP
             )
         }
@@ -1056,6 +1057,26 @@ final class SessionBridge {
             self?.lifecycleStore.resetNotificationPresentation()
             self?.backgroundController.clearForLogoutOrAltSwitch()
             self?.clearReconnectContextAndBackgroundTask()
+        }
+        lifecycleStore.onAltSwitchAutoLoginRequested = { [weak self] gridKey, customUrl, customLabel, name, password, start, allowInsecureHTTP in
+            guard let self else { return }
+            let targetGrid = Self.grid(
+                forKey: gridKey,
+                fallbackCustomUrl: customUrl.isEmpty ? nil : customUrl,
+                fallbackLabel: customLabel.isEmpty ? nil : customLabel
+            )
+            self.logout { [weak self] in
+                self?.login(
+                    grid: targetGrid,
+                    name: name,
+                    password: password,
+                    start: start,
+                    mfaToken: "",
+                    rememberName: true,
+                    savePassword: true,
+                    allowInsecureHTTP: allowInsecureHTTP
+                )
+            }
         }
         lifecycleStore.onRemoveSavedAccount = { [weak self] profile in
             self?.commerceInventoryStore.outfitLookbookStore.clearAccountData(
@@ -2702,6 +2723,7 @@ final class SessionBridge {
         start: String,
         mfaToken: String,
         rememberName: Bool? = nil,
+        savePassword: Bool = false,
         allowInsecureHTTP: Bool = false
     ) {
         let phase = lifecycleStore.state.attemptPhase
@@ -2798,6 +2820,7 @@ final class SessionBridge {
                         name: name,
                         start: start,
                         rememberName: resolvedRememberName,
+                        savePassword: savePassword,
                         password: password,
                         allowInsecureHTTP: allowInsecureHTTP,
                         result: result
@@ -2970,11 +2993,16 @@ final class SessionBridge {
                 ) == .applied else { return }
                 guard case .disconnected = self.lifecycleStore.state else { return }
                 if let result {
+                    let keepSavedPassword = self.lifecycleStore.savePasswordPreference(
+                        gridKey: grid.key,
+                        avatarName: context.avatarName
+                    )
                     self.finishLogin(
                         grid: grid,
                         name: context.avatarName,
                         start: context.startLocation,
                         rememberName: self.lifecycleStore.rememberName,
+                        savePassword: keepSavedPassword,
                         password: effectivePassword,
                         allowInsecureHTTP: target.allowInsecureHTTP,
                         result: result,
@@ -3060,12 +3088,24 @@ final class SessionBridge {
         name: String,
         start: String,
         rememberName: Bool,
+        savePassword: Bool = false,
         password: String,
         allowInsecureHTTP: Bool = false,
         result: LoginResult,
         reconnectingFrom: DisconnectedSession? = nil
     ) {
         lifecycleStore.setRememberName(rememberName)
+        let origin = Self.gridOrigin(for: grid)
+        if !LocalSimulatorAutoStartPolicy.isPasswordOptional(gridKey: grid.key, origin: origin) {
+            if savePassword, !password.isEmpty {
+                _ = lifecycleStore.savePassword(password, gridKey: grid.key, avatarName: name)
+            } else {
+                lifecycleStore.setSavePasswordPreference(false, gridKey: grid.key, avatarName: name)
+                if lifecycleStore.hasSavedPassword(gridKey: grid.key, avatarName: name) {
+                    _ = lifecycleStore.clearSavedPassword(gridKey: grid.key, avatarName: name)
+                }
+            }
+        }
         let existingMfaHash: String?
         if rememberName {
             switch KeychainStore.shared.readResult(
@@ -3089,7 +3129,6 @@ final class SessionBridge {
         } else if !rememberName || existingMfaHash != nil {
             deleteMfaHash(gridKey: grid.key, name: name)
         }
-        let origin = Self.gridOrigin(for: grid)
         let isCustomGrid = origin == .custom || CustomGridRecord.isCustomGridKey(grid.key)
         lifecycleStore.persistLoginSuccessPrefs(
             gridKey: grid.key,
@@ -3349,7 +3388,7 @@ final class SessionBridge {
     }
 
     /// Mirrors ViewerHost.logout: session.logout() then back to idle.
-    func logout() {
+    func logout(completion: (() -> Void)? = nil) {
         loginAttemptCoordinator.cancelActiveAttempt()
         connectRetention653.clearForLogout()
         reconnectToken655.invalidate()
@@ -3364,6 +3403,7 @@ final class SessionBridge {
 
         guard let session else {
             clearLiveSessionState(nextState: .idle)
+            completion?()
             return
         }
         lifecycleStore.updateState(.working)
@@ -3371,6 +3411,7 @@ final class SessionBridge {
             guard let self else { return }
             Task { @MainActor in
                 self.clearLiveSessionState(nextState: .idle)
+                completion?()
             }
         }
     }
@@ -4674,6 +4715,9 @@ final class SessionBridge {
             isFatalAuthFailure: { [weak self] in
                 self?.lastAutoReloginFatalAuth ?? false
             },
+            savePasswordPreference: { [weak self] gridKey, name in
+                self?.lifecycleStore.savePasswordPreference(gridKey: gridKey, avatarName: name) ?? false
+            },
             performRelogin: { [weak self] gridKey, name, secret, request in
                 self?.performAutoRelogin(
                     gridKey: gridKey,
@@ -4777,6 +4821,7 @@ final class SessionBridge {
                 start: request.start,
                 mfaToken: request.mfaToken,
                 rememberName: lifecycleStore.rememberName,
+                savePassword: request.savePassword,
                 allowInsecureHTTP: target.allowInsecureHTTP
             )
             return
@@ -4880,6 +4925,7 @@ final class SessionBridge {
                         name: name,
                         start: request.start,
                         rememberName: self.lifecycleStore.rememberName,
+                        savePassword: request.savePassword,
                         password: secret,
                         allowInsecureHTTP: target.allowInsecureHTTP,
                         result: result,

@@ -159,6 +159,7 @@ final class BackgroundSessionLifecycleController {
     var isNeedsMfa: () -> Bool
     var isLoginFailed: () -> Bool
     var isFatalAuthFailure: () -> Bool
+    var savePasswordPreference: (String, String) -> Bool
     var performRelogin: (String, String, String, BackgroundSessionPolicy.ReloginRequest) -> Void
     var onDisconnectDetected: (String) -> Void
     var onForegroundStayConnected: (Bool) -> Void
@@ -177,6 +178,7 @@ final class BackgroundSessionLifecycleController {
         isNeedsMfa: @escaping () -> Bool = { false },
         isLoginFailed: @escaping () -> Bool = { false },
         isFatalAuthFailure: @escaping () -> Bool = { false },
+        savePasswordPreference: @escaping (String, String) -> Bool = { _, _ in false },
         performRelogin: @escaping (String, String, String, BackgroundSessionPolicy.ReloginRequest) -> Void = { _, _, _, _ in },
         onDisconnectDetected: @escaping (String) -> Void = { _ in },
         onForegroundStayConnected: @escaping (Bool) -> Void = { _ in },
@@ -198,6 +200,7 @@ final class BackgroundSessionLifecycleController {
         self.isNeedsMfa = isNeedsMfa
         self.isLoginFailed = isLoginFailed
         self.isFatalAuthFailure = isFatalAuthFailure
+        self.savePasswordPreference = savePasswordPreference
         self.performRelogin = performRelogin
         self.onDisconnectDetected = onDisconnectDetected
         self.onForegroundStayConnected = onForegroundStayConnected
@@ -639,7 +642,9 @@ final class BackgroundSessionLifecycleController {
                 return
             }
 
-            let request = BackgroundSessionPolicy.ReloginRequest(savePassword: false)
+            let request = BackgroundSessionPolicy.ReloginRequest(
+                savePassword: savePasswordPreference(gridKey, name)
+            )
             performRelogin(gridKey, name, secret, request)
 
             var waitedMs: Int64 = 0
