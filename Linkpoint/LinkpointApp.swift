@@ -520,8 +520,7 @@ struct ContentView: View {
             if lifecycleStore.isAutoReconnecting {
                 sessionRecovery646.noteReconnecting(
                     attempt: attempt,
-                    maxRetries:
-                        BackgroundSessionPolicy.maxAutoReloginAttempts
+                    maxRetries: BackgroundSessionPolicy.maxAutoReloginAttempts
                 )
             }
         }
