@@ -1538,6 +1538,12 @@ final class SessionBridge {
                 let dynamicSaleType = Self.dynamicIntProperty(nsObj, keys: ["saleType"]) ?? 0
                 let dynamicSalePrice = Self.dynamicIntProperty(nsObj, keys: ["salePrice"]) ?? 0
                 let dynamicParentId = Int64(Self.dynamicIntProperty(nsObj, keys: ["parentId", "parentID"]) ?? 0)
+                let worldPos: (x: Double, y: Double, z: Double) = {
+                    if let wt = session.scene.worldTransform(o: obj), let pos = wt.first {
+                        return (Double(pos.x), Double(pos.y), Double(pos.z))
+                    }
+                    return (Double(obj.position.x), Double(obj.position.y), Double(obj.position.z))
+                }()
                 return TextModeObject(
                     localId: localId,
                     fullId: obj.fullId?.description,
@@ -1551,7 +1557,10 @@ final class SessionBridge {
                     ownerName: cached?.ownerName ?? dynamicOwnerName,
                     saleType: cached?.saleType ?? dynamicSaleType,
                     salePrice: cached?.salePrice ?? dynamicSalePrice,
-                    parentId: cached?.parentId ?? dynamicParentId
+                    parentId: cached?.parentId ?? dynamicParentId,
+                    x: worldPos.x,
+                    y: worldPos.y,
+                    z: worldPos.z
                 )
             }
         }

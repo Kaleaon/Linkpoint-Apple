@@ -106,6 +106,9 @@ struct TextModeObject: Identifiable, Equatable {
     let saleType: Int
     let salePrice: Int
     let parentId: Int64
+    let x: Double?
+    let y: Double?
+    let z: Double?
 
     var id: Int64 { localId }
 
@@ -122,7 +125,10 @@ struct TextModeObject: Identifiable, Equatable {
         ownerName: String? = nil,
         saleType: Int = 0,
         salePrice: Int = 0,
-        parentId: Int64 = 0
+        parentId: Int64 = 0,
+        x: Double? = nil,
+        y: Double? = nil,
+        z: Double? = nil
     ) {
         self.localId = localId
         self.fullId = fullId
@@ -137,6 +143,9 @@ struct TextModeObject: Identifiable, Equatable {
         self.saleType = saleType
         self.salePrice = max(0, salePrice)
         self.parentId = parentId
+        self.x = x
+        self.y = y
+        self.z = z
     }
 
     var displayName: String {
