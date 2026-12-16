@@ -85,7 +85,9 @@ final class AnimConstraintsTests: XCTestCase {
         joints: [AnimJointDef],
         offsets: [CameraVec3],
         rotations: [String: CameraQuat],
-        applications: [AnimConstraints.ConstraintApplication]
+        applications: [AnimConstraints.ConstraintApplication],
+        jointPriorities: [String: Int] = [:],
+        jointWeights: [String: Float] = [:]
     ) -> AnimConstraints.SolvedConstraints {
         let (worldPos, worldRot) = fk(joints: joints, offsets: offsets, rotations: rotations)
         return AnimConstraints.apply(
@@ -94,7 +96,9 @@ final class AnimConstraintsTests: XCTestCase {
             localRotations: rotations,
             worldPositions: worldPos,
             worldRotations: worldRot,
-            applications: applications
+            applications: applications,
+            jointPriorities: jointPriorities,
+            jointWeights: jointWeights
         ) { rots, extras in
             fk(joints: joints, offsets: offsets, rotations: rots, extraPositions: extras)
         }
@@ -269,6 +273,88 @@ final class AnimConstraintsTests: XCTestCase {
         ]
         XCTAssertFalse(pose.isNull)
         XCTAssertFalse(pose.hasActiveKeyframeTracks)
+    }
+
+    // Mirror cycle 672: IK-constraint arbitration (Android PR #1105).
+
+    func testTrackWeightScalesEaseWeightAndNonFiniteSuppresses() {
+        let c = constraint(chainLength: 0, sourceVolume: "A", targetVolume: "B")
+        let quarter = AnimConstraints.ConstraintApplication(
+            constraint: c, sampleTimeSec: 5, trackWeight: 0.25
+        )
+        let solved = solve(
+            joints: chainJoints, offsets: chainOffsets, rotations: [:], applications: [quarter]
+        )
+        XCTAssertEqual(solved.positions["A"], CameraVec3(x: 0.25, y: 0, z: 0))
+        let nan = AnimConstraints.ConstraintApplication(
+            constraint: c, sampleTimeSec: 5, trackWeight: .nan
+        )
+        let suppressed = solve(
+            joints: chainJoints, offsets: chainOffsets, rotations: [:], applications: [nan]
+        )
+        XCTAssertTrue(suppressed.positions.isEmpty)
+    }
+
+    func testHigherPriorityConstraintWinsAndSuppressesLower() {
+        // Listed low-first on purpose: descending (priority,
+        // sequenceId) order must run the priority-2 pull toward R
+        // first at full weight, leaving no leftover for priority 1.
+        let low = AnimConstraints.ConstraintApplication(
+            constraint: constraint(chainLength: 0, sourceVolume: "A", targetVolume: "B"),
+            sampleTimeSec: 5, priority: 1, sequenceId: 9
+        )
+        let high = AnimConstraints.ConstraintApplication(
+            constraint: constraint(chainLength: 0, sourceVolume: "A", targetVolume: "R"),
+            sampleTimeSec: 5, priority: 2, sequenceId: 1
+        )
+        let solved = solve(
+            joints: chainJoints, offsets: chainOffsets, rotations: [:],
+            applications: [low, high]
+        )
+        XCTAssertEqual(solved.positions["A"], CameraVec3(x: -1, y: 0, z: 0))
+    }
+
+    func testHigherPriorityKeyframeClaimLeavesOnlyLeftoverWeight() {
+        let c = constraint(chainLength: 0, sourceVolume: "A", targetVolume: "B")
+        let app = AnimConstraints.ConstraintApplication(
+            constraint: c, sampleTimeSec: 5, priority: 1
+        )
+        let solved = solve(
+            joints: chainJoints, offsets: chainOffsets, rotations: [:],
+            applications: [app],
+            jointPriorities: ["A": 5], jointWeights: ["A": 0.75]
+        )
+        XCTAssertEqual(solved.positions["A"], CameraVec3(x: 0.25, y: 0, z: 0))
+        // An equal-priority keyframe claim does not suppress.
+        let equal = solve(
+            joints: chainJoints, offsets: chainOffsets, rotations: [:],
+            applications: [app],
+            jointPriorities: ["A": 1], jointWeights: ["A": 0.75]
+        )
+        XCTAssertEqual(equal.positions["A"], CameraVec3(x: 1, y: 0, z: 0))
+    }
+
+    func testAvailableWeightSamePriorityClaimsTakeMaxNotSum() {
+        // Keyframe and constraint claims at the same priority:
+        // only the larger counts, so 0.6/0.4 leaves 0.4, not 0.
+        let avail = AnimConstraints.availableJointWeight(
+            jointIdx: 0, priority: 1, sequenceId: 0,
+            kfPriorities: [3], kfWeights: [0.6],
+            cPriorities: [3], cSequenceIds: [7], cWeights: [0.4]
+        )
+        XCTAssertEqual(avail, 0.4, accuracy: 1e-6)
+        var priorities = [Int.min]
+        var sequences = [Int.min]
+        var weights: [Float] = [0]
+        AnimConstraints.recordConstraintClaim(
+            jointIdx: 0, priority: 2, sequenceId: 1, weight: 0.5,
+            cPriorities: &priorities, cSequenceIds: &sequences, cWeights: &weights
+        )
+        AnimConstraints.recordConstraintClaim(
+            jointIdx: 0, priority: 2, sequenceId: 1, weight: 0.25,
+            cPriorities: &priorities, cSequenceIds: &sequences, cWeights: &weights
+        )
+        XCTAssertEqual(weights[0], 0.5, accuracy: 1e-6)
     }
 
     func testRigJointTableIsCompleteAndOrdered() {
