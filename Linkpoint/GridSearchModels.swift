@@ -95,6 +95,32 @@ public struct GridSearchPlaceResult: Equatable, Identifiable {
             coords: directoryCoords
         )
     }
+
+    /// Clean row subtitle omitting empty `simName` so rows never render a
+    /// leading or double `·` separator.
+    public var rowSubtitle: String {
+        let trimmedSim = simName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = [trimmedSim, directoryCoords.maturityLabel].filter { !$0.isEmpty }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Merges resolved `ParcelInfo` detail fields onto a list hit while
+    /// preserving non-empty list values if the reply omits them.
+    public func mergingDetails(_ details: GridSearchPlaceResult) -> GridSearchPlaceResult {
+        let hasCoords = details.globalX > 0 || details.globalY > 0
+        return GridSearchPlaceResult(
+            id: details.id.isEmpty ? id : details.id,
+            name: details.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? name : details.name,
+            description: details.description.isEmpty ? description : details.description,
+            simName: details.simName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? simName : details.simName,
+            globalX: hasCoords ? details.globalX : globalX,
+            globalY: hasCoords ? details.globalY : globalY,
+            globalZ: hasCoords ? details.globalZ : globalZ,
+            flags: details.flags != 0 ? details.flags : flags,
+            dwell: details.dwell > 0 ? details.dwell : dwell,
+            area: details.area > 0 ? details.area : area
+        )
+    }
 }
 
 /// A resident directory result (`DirPeopleReply`).
@@ -180,6 +206,35 @@ public struct GridSearchEventResult: Equatable, Identifiable {
             name: name,
             simName: simName,
             coords: directoryCoords
+        )
+    }
+
+    /// Clean row subtitle omitting empty `simName` or `category` segments so
+    /// rows never render a leading or double `·` separator.
+    public var rowSubtitle: String {
+        let trimmedCategory = category.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedSim = simName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = [trimmedCategory, trimmedSim, directoryCoords.maturityLabel].filter { !$0.isEmpty }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Merges resolved `EventInfo` detail fields onto a list hit while
+    /// preserving non-empty list values if the reply omits them.
+    public func mergingDetails(_ details: GridSearchEventResult) -> GridSearchEventResult {
+        let hasCoords = details.globalX > 0 || details.globalY > 0
+        return GridSearchEventResult(
+            id: details.id != 0 ? details.id : id,
+            name: details.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? name : details.name,
+            category: details.category.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? category : details.category,
+            dateText: details.dateText.isEmpty ? dateText : details.dateText,
+            durationMinutes: details.durationMinutes > 0 ? details.durationMinutes : durationMinutes,
+            coverAmount: details.coverAmount > 0 ? details.coverAmount : coverAmount,
+            description: details.description.isEmpty ? description : details.description,
+            simName: details.simName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? simName : details.simName,
+            globalX: hasCoords ? details.globalX : globalX,
+            globalY: hasCoords ? details.globalY : globalY,
+            globalZ: hasCoords ? details.globalZ : globalZ,
+            flags: details.flags != 0 ? details.flags : flags
         )
     }
 }

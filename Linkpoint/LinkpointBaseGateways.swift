@@ -192,6 +192,53 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
             completion(.live(true))
         }
     }
+
+    func fetchParcelInfo(
+        parcelId: UUID,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchPlaceResult>) -> Void
+    ) {
+        guard hasSession else {
+            completion(.failed("Not connected to grid"))
+            return
+        }
+        guard Uuid.companion.parse(text: parcelId.uuidString) != nil else {
+            completion(.failed("Invalid parcel identifier."))
+            return
+        }
+        Task { @MainActor [sessionProvider] in
+            guard sessionProvider() != nil else {
+                completion(.failed("Not connected to grid"))
+                return
+            }
+            // ParcelInfoRequest (Low 54) / ParcelInfoReply (Low 55) is pending
+            // export on the pinned linkpoint-base commit; signal .unsupported so
+            // inspector callers handle unavailable details cleanly.
+            completion(.unsupported)
+        }
+    }
+
+    func fetchEventInfo(
+        eventId: UInt32,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchEventResult>) -> Void
+    ) {
+        _ = eventId
+        guard hasSession else {
+            completion(.failed("Not connected to grid"))
+            return
+        }
+        Task { @MainActor [sessionProvider] in
+            guard sessionProvider() != nil else {
+                completion(.failed("Not connected to grid"))
+                return
+            }
+            // EventInfoRequest (Low 179) / EventInfoReply (Low 180) is pending
+            // export on the pinned linkpoint-base commit; signal .unsupported so
+            // inspector callers handle unavailable details cleanly.
+            completion(.unsupported)
+        }
+    }
 }
 
 // MARK: - Live Parcel Administration Gateway

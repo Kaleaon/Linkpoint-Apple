@@ -926,6 +926,44 @@ final class SessionBridge {
                 }
             }
         }
+        teleportStore.parcelInfoHandler = { [weak self] parcelId, completion in
+            guard let self else { return }
+            guard self.session != nil else {
+                completion(.failure(DirectoryBridgeError(message: "Not connected to grid")))
+                return
+            }
+            self.directoryGateway.fetchParcelInfo(parcelId: parcelId, hasSession: true) { outcome in
+                Task { @MainActor in
+                    switch outcome {
+                    case .live(let place):
+                        completion(.success(place))
+                    case .unsupported:
+                        completion(.failure(DirectoryBridgeError(message: "")))
+                    case .failed(let message):
+                        completion(.failure(DirectoryBridgeError(message: message)))
+                    }
+                }
+            }
+        }
+        teleportStore.eventInfoHandler = { [weak self] eventId, completion in
+            guard let self else { return }
+            guard self.session != nil else {
+                completion(.failure(DirectoryBridgeError(message: "Not connected to grid")))
+                return
+            }
+            self.directoryGateway.fetchEventInfo(eventId: eventId, hasSession: true) { outcome in
+                Task { @MainActor in
+                    switch outcome {
+                    case .live(let event):
+                        completion(.success(event))
+                    case .unsupported:
+                        completion(.failure(DirectoryBridgeError(message: "")))
+                    case .failed(let message):
+                        completion(.failure(DirectoryBridgeError(message: message)))
+                    }
+                }
+            }
+        }
         teleportStore.joinGroupHandler = { [weak self] groupId, completion in
             guard let self else { return }
             let hasSession = self.session != nil
@@ -2050,89 +2088,6 @@ final class SessionBridge {
 
     // MARK: - Live Capability Gateway Handlers
 
-    private func performLiveDirectorySearch(
-        tab: GridSearchTab,
-        query: String,
-        completion: @escaping (DirectoryGatewayOutcome<GridSearchResultsPage>) -> Void
-    ) {
-        guard let session else {
-            completion(.failed("Not connected to grid"))
-            return
-        }
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        Task { @MainActor in
-            switch tab {
-            case .people:
-                guard !trimmed.isEmpty else {
-                    completion(.live(.empty))
-                    return
-                }
-                guard let hits = try? await session.searchPeople(text: trimmed, queryStart: 0) else {
-                    completion(.unsupported)
-                    return
-                }
-                let people = hits.map { hit in
-                    GridSearchPersonResult(
-                        id: hit.id.description,
-                        displayName: hit.fullName.isEmpty ? hit.firstName : hit.fullName,
-                        username: hit.fullName,
-                        isOnline: hit.online,
-                        isFriend: false,
-                        about: hit.group
-                    )
-                }
-                completion(.live(GridSearchResultsPage(people: people)))
-            case .places:
-                let flags = DirFindFlags.shared.DWELL_SORT | DirFindFlags.shared.INCLUDE_ALL_MATURITIES
-                guard let page = try? await session.searchPlaces(
-                    text: trimmed,
-                    queryStart: 0,
-                    category: ParcelCategory.shared.ANY,
-                    flags: flags
-                ) else {
-                    completion(.unsupported)
-                    return
-                }
-                let placeHits = page.hits.compactMap { $0 as? linkpoint_base.PlaceHit }
-                let places = placeHits.map { hit in
-                    GridSearchPlaceResult(
-                        id: hit.parcelId.description,
-                        name: hit.name,
-                        description: "",
-                        simName: "",
-                        dwell: hit.dwell
-                    )
-                }
-                completion(.live(GridSearchResultsPage(places: places)))
-            case .events:
-                let flags = DirFindFlags.shared.DATE_EVENTS | DirFindFlags.shared.INCLUDE_ALL_MATURITIES
-                guard let page = try? await session.searchEvents(
-                    text: trimmed,
-                    queryStart: 0,
-                    day: "u",
-                    category: EventCategory.shared.ALL,
-                    flags: flags
-                ) else {
-                    completion(.unsupported)
-                    return
-                }
-                let eventHits = page.hits.compactMap { $0 as? linkpoint_base.EventHit }
-                let events = eventHits.map { hit in
-                    GridSearchEventResult(
-                        id: UInt32(max(hit.eventId, 0)),
-                        name: hit.name,
-                        dateText: hit.date,
-                        simName: "",
-                        flags: Int64(hit.flags)
-                    )
-                }
-                completion(.live(GridSearchResultsPage(events: events)))
-            case .groups:
-                completion(.unsupported)
-            }
-        }
-    }
-
     private func performLiveJoinGroup(
         groupId: UUID,
         completion: @escaping (DirectoryGatewayOutcome<Bool>) -> Void
@@ -2914,31 +2869,29 @@ final class SessionBridge {
         guard case .connected = lifecycleStore.state, let session else {
             return .failure(NavigationTeleportError(message: "Not connected to Second Life"))
         }
-        let currentRegion = teleportStore.minimapSnapshot?.regionName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let isSameRegion = !currentRegion.isEmpty && currentRegion.caseInsensitiveCompare(regionName) == .orderedSame
-        guard socialChatStore.cmdLinePreferences.enabled else {
+        let trimmedRegion = regionName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedRegion.isEmpty else {
             return .failure(NavigationTeleportError(
-                message: "Enable chat commands or use a landmark to teleport to \(regionName)."
+                message: "Could not start teleport. Enter a region name and try again."
             ))
         }
-        let commandLine: String
-        if isSameRegion {
-            let word = socialChatStore.cmdLinePreferences.word(for: .teleportPosition)
-            commandLine = "\(word) \(Int(x.rounded())) \(Int(y.rounded())) \(Int(z.rounded()))"
-        } else {
-            let word = socialChatStore.cmdLinePreferences.word(for: .teleportRegion)
-            commandLine = "\(word) \(regionName)"
-        }
-        session.sendChatLine(text: commandLine, chatType: 1, channel: 0) { consumed, error in
-            Task { @MainActor in
-                if let error {
-                    onAsyncFailure(MapSearchTeleportPolicy.slashTeleportFailure(
-                        regionName: regionName,
-                        reason: error.localizedDescription
-                    ))
-                } else if consumed?.boolValue != true {
-                    onAsyncFailure(MapSearchTeleportPolicy.slashTeleportNotStarted(regionName: regionName))
-                }
+        let clampedX = min(255, max(0, x))
+        let clampedY = min(255, max(0, y))
+        let clampedZ = min(4096, max(0, z))
+        Task { @MainActor in
+            do {
+                try await session.teleport(
+                    regionName: trimmedRegion,
+                    x: clampedX,
+                    y: clampedY,
+                    z: clampedZ
+                )
+            } catch {
+                let reason = error.localizedDescription.trimmingCharacters(in: .whitespacesAndNewlines)
+                onAsyncFailure(MapSearchTeleportPolicy.inspectorFailureMessage(
+                    name: trimmedRegion,
+                    reason: reason.isEmpty ? nil : reason
+                ))
             }
         }
         return .success(())
@@ -2952,9 +2905,16 @@ final class SessionBridge {
         label: String,
         onAsyncFailure: @escaping (String) -> Void
     ) -> Result<Void, NavigationTeleportError> {
-        _ = label
-        guard case .connected = lifecycleStore.state else {
+        guard case .connected = lifecycleStore.state, session != nil else {
             return .failure(NavigationTeleportError(message: "Not connected to Second Life"))
+        }
+        let destinationLabel = label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? SearchActionsPolicy.defaultDestinationLabel
+            : label
+        guard handle != 0 else {
+            return .failure(NavigationTeleportError(
+                message: "Could not start teleport to \(destinationLabel). Try searching for the destination again."
+            ))
         }
         if let currentHandle = teleportStore.minimapSnapshot?.regionHandle,
            currentHandle != 0,
@@ -2970,7 +2930,7 @@ final class SessionBridge {
             )
         }
         return .failure(NavigationTeleportError(
-            message: "Direct-handle teleport is not yet exported by the core runtime. Use a region name or SLurl to teleport."
+            message: "Could not start teleport to \(destinationLabel). Try teleporting by region name or SLurl."
         ))
     }
 

@@ -138,7 +138,7 @@ struct GridSearchView: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(place.name)
                                         .linkpointFont(.headline)
-                                    Text("\(place.simName) · \(place.directoryCoords.maturityLabel)")
+                                    Text(place.rowSubtitle)
                                         .linkpointFont(.subheadline)
                                         .foregroundStyle(.secondary)
                                 }
@@ -200,7 +200,7 @@ struct GridSearchView: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(event.name)
                                         .linkpointFont(.headline)
-                                    Text("\(event.category) · \(event.simName) · \(event.directoryCoords.maturityLabel)")
+                                    Text(event.rowSubtitle)
                                         .linkpointFont(.subheadline)
                                         .foregroundStyle(.secondary)
                                 }
@@ -332,6 +332,17 @@ struct GridSearchInspectorSheet: View {
                                         placeholders: ["status": feedbackMessage]
                                     )
                                 )
+                        } else if let detailStatus = teleportStore.inspectorDetailStatusMessage, !detailStatus.isEmpty {
+                            Text(detailStatus)
+                                .linkpointFont(.footnote)
+                                .foregroundStyle(.secondary)
+                                .accessibilityLabel(
+                                    AppLocalization.string(
+                                        .commonStatusLabel,
+                                        locale: locale,
+                                        placeholders: ["status": detailStatus]
+                                    )
+                                )
                         }
                     }
                     .padding()
@@ -343,6 +354,19 @@ struct GridSearchInspectorSheet: View {
                         Button(AppLocalization.string(.commonClose, locale: locale)) { dismiss() }
                             .frame(minWidth: 44, minHeight: 44)
                     }
+                }
+                .task(id: selection.id) {
+                    switch selection {
+                    case .place(let place):
+                        teleportStore.loadPlaceDetails(place)
+                    case .event(let event):
+                        teleportStore.loadEventDetails(event)
+                    case .person, .group:
+                        teleportStore.cancelInspectorDetailLookup()
+                    }
+                }
+                .onDisappear {
+                    teleportStore.cancelInspectorDetailLookup()
                 }
             }
             .accessibilityIdentifier(inspectorDialogTag)
@@ -370,25 +394,32 @@ struct GridSearchInspectorSheet: View {
     // MARK: - Place inspector
 
     private func placeInspector(_ place: GridSearchPlaceResult) -> some View {
-        let coords = place.directoryCoords
+        let resolvedPlace = (teleportStore.resolvedInspectorPlace?.id == place.id ? teleportStore.resolvedInspectorPlace : nil) ?? place
+        let coords = resolvedPlace.directoryCoords
         let route = SearchActionsPolicy.dialogTeleportRoute(
-            name: place.name,
-            simName: place.simName,
+            name: resolvedPlace.name,
+            simName: resolvedPlace.simName,
             coords: coords
         )
         return VStack(alignment: .leading, spacing: 12) {
-            Text(place.name)
+            Text(resolvedPlace.name)
                 .linkpointFont(.title2, weight: .semibold)
                 .linkpointHeading(.h2)
-            if !place.description.isEmpty {
-                Text(place.description)
+            if teleportStore.inspectorDetailLoading {
+                AccessibleLoadingRow(
+                    AppLocalization.string("common.loading", locale: locale),
+                    font: .subheadline
+                )
+            }
+            if !resolvedPlace.description.isEmpty {
+                Text(resolvedPlace.description)
                     .linkpointFont(.body)
             }
             LabeledContent(
                 AppLocalization.string(.searchInspectorRegion, locale: locale),
-                value: place.simName.isEmpty
+                value: resolvedPlace.simName.isEmpty
                     ? AppLocalization.string(.commonUnknown, locale: locale)
-                    : place.simName
+                    : resolvedPlace.simName
             )
             LabeledContent(
                 AppLocalization.string(.searchInspectorRating, locale: locale),
@@ -398,15 +429,15 @@ struct GridSearchInspectorSheet: View {
                 AppLocalization.string(.searchInspectorLandingPoint, locale: locale),
                 value: "\(Int(coords.localX)), \(Int(coords.localY)), \(Int(coords.localZ))"
             )
-            if place.area > 0 {
+            if resolvedPlace.area > 0 {
                 LabeledContent(
                     AppLocalization.string(.searchInspectorArea, locale: locale),
-                    value: "\(place.area) m²"
+                    value: "\(resolvedPlace.area) m²"
                 )
             }
 
             Button(AppLocalization.string(.searchActionTeleportToPlace, locale: locale)) {
-                navigation.teleportFromInspector(name: place.name, simName: place.simName, coords: coords)
+                navigation.teleportFromInspector(name: resolvedPlace.name, simName: resolvedPlace.simName, coords: coords)
                 if let failure = navigation.inspectorError {
                     feedbackMessage = failure
                 } else {
@@ -423,8 +454,8 @@ struct GridSearchInspectorSheet: View {
                     .searchActionTeleportToPlaceA11y,
                     locale: locale,
                     placeholders: [
-                        "name": place.name,
-                        "destination": place.simName,
+                        "name": resolvedPlace.name,
+                        "destination": resolvedPlace.simName,
                     ]
                 )
             )
@@ -477,28 +508,35 @@ struct GridSearchInspectorSheet: View {
     // MARK: - Event inspector
 
     private func eventInspector(_ event: GridSearchEventResult) -> some View {
-        let coords = event.directoryCoords
+        let resolvedEvent = (teleportStore.resolvedInspectorEvent?.id == event.id ? teleportStore.resolvedInspectorEvent : nil) ?? event
+        let coords = resolvedEvent.directoryCoords
         let route = SearchActionsPolicy.dialogTeleportRoute(
-            name: event.name,
-            simName: event.simName,
+            name: resolvedEvent.name,
+            simName: resolvedEvent.simName,
             coords: coords
         )
         return VStack(alignment: .leading, spacing: 12) {
-            Text(event.name)
+            Text(resolvedEvent.name)
                 .linkpointFont(.title2, weight: .semibold)
                 .linkpointHeading(.h2)
-            if !event.description.isEmpty {
-                Text(event.description)
+            if teleportStore.inspectorDetailLoading {
+                AccessibleLoadingRow(
+                    AppLocalization.string("common.loading", locale: locale),
+                    font: .subheadline
+                )
+            }
+            if !resolvedEvent.description.isEmpty {
+                Text(resolvedEvent.description)
                     .linkpointFont(.body)
             }
             LabeledContent(
                 AppLocalization.string(.searchInspectorCategory, locale: locale),
-                value: event.category
+                value: resolvedEvent.category
             )
-            if !event.dateText.isEmpty {
+            if !resolvedEvent.dateText.isEmpty {
                 LabeledContent(
                     AppLocalization.string(.searchInspectorTime, locale: locale),
-                    value: event.dateText
+                    value: resolvedEvent.dateText
                 )
             }
             LabeledContent(
@@ -506,28 +544,28 @@ struct GridSearchInspectorSheet: View {
                 value: AppLocalization.string(
                     .searchInspectorDurationMinutes,
                     locale: locale,
-                    placeholders: ["count": "\(event.durationMinutes)"]
+                    placeholders: ["count": "\(resolvedEvent.durationMinutes)"]
                 )
             )
             LabeledContent(
                 AppLocalization.string(.searchInspectorRegion, locale: locale),
-                value: event.simName.isEmpty
+                value: resolvedEvent.simName.isEmpty
                     ? AppLocalization.string(.commonUnknown, locale: locale)
-                    : event.simName
+                    : resolvedEvent.simName
             )
             LabeledContent(
                 AppLocalization.string(.searchInspectorRating, locale: locale),
                 value: coords.maturityLabel
             )
-            if event.coverAmount > 0 {
+            if resolvedEvent.coverAmount > 0 {
                 LabeledContent(
                     AppLocalization.string(.searchInspectorCoverCharge, locale: locale),
-                    value: "L$ \(event.coverAmount)"
+                    value: "L$ \(resolvedEvent.coverAmount)"
                 )
             }
 
             Button(AppLocalization.string(.searchActionTeleportToEvent, locale: locale)) {
-                navigation.teleportFromInspector(name: event.name, simName: event.simName, coords: coords)
+                navigation.teleportFromInspector(name: resolvedEvent.name, simName: resolvedEvent.simName, coords: coords)
                 if let failure = navigation.inspectorError {
                     feedbackMessage = failure
                 } else {
@@ -544,8 +582,8 @@ struct GridSearchInspectorSheet: View {
                     .searchActionTeleportToEventA11y,
                     locale: locale,
                     placeholders: [
-                        "name": event.name,
-                        "destination": event.simName,
+                        "name": resolvedEvent.name,
+                        "destination": resolvedEvent.simName,
                     ]
                 )
             )
