@@ -26,6 +26,7 @@ import SwiftUI
 #if os(visionOS) && canImport(RealityKit)
     import CoreGraphics
     import RealityKit
+    import simd
 #endif
 #if canImport(UIKit)
     import UIKit
@@ -725,10 +726,10 @@ struct LinkpointApp: App {
     /// and `XrSessionController` head-pose transforms.
     private struct VisionOsImmersiveWorldView: View {
         let xrController: XrSessionController
-        @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
         @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
         @Environment(TeleportStore.self) private var teleportStore
         @Environment(SessionLifecycleStore.self) private var lifecycleStore
+        @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
         @Environment(\.dismissImmersiveSpace) private var dismissImmersiveSpace
         @Environment(\.locale) private var locale
 

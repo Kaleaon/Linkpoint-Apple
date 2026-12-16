@@ -907,6 +907,7 @@
     import AppKit
     import Foundation
     import ImageIO
+    import SwiftUI
     import UniformTypeIdentifiers
 
     // MARK: - macOS Image Rendering & ISO 15444-1 J2K Encoding
@@ -1050,6 +1051,174 @@
                 context.draw(cgSource, in: destRect)
             }
             return context.makeImage()
+        }
+
+        static func encodeLocalImageData(
+            source: NSImage,
+            resolution: SnapshotPreviewPolicy.Resolution,
+            framingMode: SnapshotPreviewPolicy.FramingMode,
+            format: SnapshotPreviewPolicy.LocalFormat
+        ) -> (data: Data, dimensions: SnapshotPreviewPolicy.Dimensions)? {
+            let srcDims = pixelDimensions(of: source)
+            let target = SnapshotCaptureLogic.computeTargetDimensions(
+                sourceWidth: srcDims.width,
+                sourceHeight: srcDims.height,
+                resolution: resolution
+            )
+            guard let cgImage = renderFramedCGImage(
+                source: source,
+                target: target,
+                framingMode: framingMode
+            ) else {
+                return nil
+            }
+            let outData = NSMutableData()
+            let utType: UTType = (format == .png) ? .png : .jpeg
+            guard let destination = CGImageDestinationCreateWithData(
+                outData as CFMutableData,
+                utType.identifier as CFString,
+                1,
+                nil
+            ) else {
+                return nil
+            }
+            let options: [CFString: Any] = (format == .jpeg)
+                ? [kCGImageDestinationLossyCompressionQuality: 0.92]
+                : [:]
+            CGImageDestinationAddImage(destination, cgImage, options as CFDictionary)
+            guard CGImageDestinationFinalize(destination) else {
+                return nil
+            }
+            return (outData as Data, target)
+        }
+    }
+
+    // MARK: - macOS Snapshot Preview Sheet
+
+    struct SnapshotPreviewSheetView: View {
+        @Binding var capturedImage: NSImage?
+        @Binding var hideHudBeforeCapture: Bool
+        let isConnected: Bool
+        let uploadCapabilityURL: String?
+        let onRetake: (Bool) async -> NSImage?
+        var onTextInputFocusChanged: (Bool) -> Void = { _ in }
+
+        @Environment(\.dismiss) private var dismiss
+        @State private var resolution: SnapshotPreviewPolicy.Resolution = .screen
+        @State private var framingMode: SnapshotPreviewPolicy.FramingMode = .crop
+        @State private var localFormat: SnapshotPreviewPolicy.LocalFormat = .png
+        @State private var statusMessage: String?
+        @State private var isWorking = false
+
+        var body: some View {
+            VStack(spacing: 16) {
+                HStack {
+                    Text("Snapshot")
+                        .linkpointFont(.headline)
+                    Spacer()
+                    Button("Close") {
+                        dismiss()
+                    }
+                    .accessibilityIdentifier("snapshot_preview_close_button")
+                }
+
+                Group {
+                    if let image = capturedImage {
+                        Image(nsImage: image)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxHeight: 320)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                    } else {
+                        Text("No viewport frame captured.")
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 160)
+                    }
+                }
+
+                AccessibleSwitchRow(
+                    title: SnapshotPreviewPolicy.hideHudLabel,
+                    isOn: $hideHudBeforeCapture,
+                    accessibilityIdentifier: "snapshot_hide_hud_toggle"
+                )
+
+                HStack(spacing: 12) {
+                    Picker("Resolution", selection: $resolution) {
+                        ForEach(SnapshotPreviewPolicy.Resolution.allCases, id: \.self) { res in
+                            Text(res.label).tag(res)
+                        }
+                    }
+                    Picker("Framing", selection: $framingMode) {
+                        ForEach(SnapshotPreviewPolicy.FramingMode.allCases, id: \.self) { mode in
+                            Text(mode.label).tag(mode)
+                        }
+                    }
+                    Picker("Format", selection: $localFormat) {
+                        ForEach(SnapshotPreviewPolicy.LocalFormat.allCases, id: \.self) { fmt in
+                            Text(fmt.label).tag(fmt)
+                        }
+                    }
+                }
+
+                if let statusMessage {
+                    Text(statusMessage)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+
+                HStack(spacing: 12) {
+                    Button("Retake") {
+                        Task { @MainActor in
+                            isWorking = true
+                            defer { isWorking = false }
+                            capturedImage = await onRetake(hideHudBeforeCapture)
+                            statusMessage = capturedImage == nil ? "Unable to capture viewport." : nil
+                        }
+                    }
+                    .disabled(isWorking)
+
+                    Spacer()
+
+                    Button("Save to Disk…") {
+                        saveSnapshotToDisk()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(capturedImage == nil || isWorking)
+                }
+            }
+            .padding(20)
+            .frame(minWidth: 520, minHeight: 480)
+            .onDisappear {
+                onTextInputFocusChanged(false)
+            }
+        }
+
+        @MainActor
+        private func saveSnapshotToDisk() {
+            guard let source = capturedImage,
+                  let encoded = SnapshotImageRenderer.encodeLocalImageData(
+                      source: source,
+                      resolution: resolution,
+                      framingMode: framingMode,
+                      format: localFormat
+                  ) else {
+                statusMessage = "Failed to encode snapshot."
+                return
+            }
+
+            let panel = NSSavePanel()
+            panel.allowedContentTypes = [localFormat == .png ? .png : .jpeg]
+            panel.nameFieldStringValue = localFormat == .png ? "Linkpoint-Snapshot.png" : "Linkpoint-Snapshot.jpg"
+            panel.begin { response in
+                guard response == .OK, let url = panel.url else { return }
+                do {
+                    try encoded.data.write(to: url, options: .atomic)
+                    statusMessage = "Saved \(encoded.dimensions.width)×\(encoded.dimensions.height) snapshot."
+                } catch {
+                    statusMessage = "Save failed: \(error.localizedDescription)"
+                }
+            }
         }
     }
 #endif

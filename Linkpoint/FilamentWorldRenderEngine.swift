@@ -141,6 +141,7 @@
 
             private func configureLayer() {
                 wantsLayer = true
+                layerContentsRedrawPolicy = .duringViewResize
                 let scale = resolvedDisplayScale()
                 backingMetalLayer.backgroundColor = NSColor.black.cgColor
                 backingMetalLayer.isOpaque = true
@@ -2523,6 +2524,9 @@
                         self?.pauseForBackground()
                     },
                     nc.addObserver(forName: NSApplication.didUnhideNotification, object: nil, queue: .main) { [weak self] _ in
+                        self?.resumeFromBackground()
+                    },
+                    nc.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
                         self?.resumeFromBackground()
                     },
                 ]
