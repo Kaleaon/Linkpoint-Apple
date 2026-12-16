@@ -688,6 +688,9 @@
     }
 #else
     import Foundation
+    #if canImport(UserNotifications)
+        import UserNotifications
+    #endif
 
     /// macOS / non-CallKit voice call lifecycle coordinator preserving the
     /// `VoiceCallKitCoordinator` API surface without depending on `CallKit` or

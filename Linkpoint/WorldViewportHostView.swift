@@ -123,6 +123,14 @@ final class WorldViewportHostController {
 
         #if os(iOS)
             if selection.backend == .metal && renderingStore.experimentalFilamentEngineEnabled {
+                // Arm the interrupted-start marker before native engine
+                // creation (mirror cycle 641, Android #856): a process
+                // death inside Filament start leaves it set, and the next
+                // launch auto-reverts to Reduced Metal instead of
+                // retrying the same configuration. Cleared below once an
+                // engine (Filament or the in-constructor fallback) has
+                // started; if both fail, it stays armed on purpose.
+                renderingStore.markRenderAttemptStarted()
                 do {
                     createdEngine = try FilamentWorldRenderEngine(requireMetal3: true)
                     resolvedStatus = selection.status
@@ -219,6 +227,14 @@ final class WorldViewportHostController {
         }
         renderingStore.startMovementDispatch()
         createdEngine.start()
+        // Engine ready (Filament, or the Reduced Metal fallback after a
+        // handled Filament failure): the attempt did not die, so the
+        // interrupted-start marker must not trigger a recovery next
+        // launch. Idempotent when no marker was armed (reduced-only
+        // starts, non-iOS shells); mark/clear are synchronous on the
+        // main actor, so no live attempt can be cleared by another
+        // attach in between.
+        renderingStore.clearRenderAttemptMarker()
         syncFromStore(
             renderingStore: renderingStore,
             teleportStore: teleportStore,
@@ -1489,47 +1505,6 @@ struct WorldViewportHostView: View {
 
         func updateUIView(_ uiView: UIView, context: Context) {
             box.anchorView = uiView
-        }
-    }
-#elseif canImport(SwiftUI)
-    import SwiftUI
-
-    /// Non-UIKit fallback host for `WorldViewportHostView` so shared SwiftUI
-    /// shells compile cleanly on macOS without referencing retired viewports.
-    struct WorldViewportHostView: View {
-        var onOpenGraphicsSettings: (() -> Void)?
-        var onOpenVoiceControls: (() -> Void)?
-        var onOpenAreaSearch: (() -> Void)?
-        var onZenModeChanged: ((Bool) -> Void)?
-
-        var body: some View {
-            ZStack {
-                Color.black
-                    .ignoresSafeArea()
-                VStack(spacing: 12) {
-                    Image(systemName: "cube.transparent")
-                        .linkpointFont(.largeTitle)
-                        .foregroundStyle(.secondary)
-                    Text(L10n.World.viewportUnavailable.key)
-                        .linkpointFont(.headline)
-                        .foregroundStyle(.primary)
-                    Text(L10n.World.viewportIosOnly.key)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 24)
-                    if let onOpenGraphicsSettings {
-                        Button("Open Graphics Settings") {
-                            onOpenGraphicsSettings()
-                        }
-                        .buttonStyle(.bordered)
-                        .frame(minHeight: 48)
-                    }
-                }
-                .padding(.horizontal, 24)
-            }
-            .environment(\.colorScheme, .dark)
-            .accessibilityIdentifier("world_viewport_host")
         }
     }
 #endif

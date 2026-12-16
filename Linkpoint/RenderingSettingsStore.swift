@@ -531,6 +531,12 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             prefs.save(gridKey: account.gridKey, name: account.name)
         }
         renderBackend = backend
+        if backend != .metal {
+            // Leaving full Metal by choice: no interrupted attempt can
+            // be pending against a backend the user no longer persists
+            // (Android #856 completeRenderAttempt on backend switch).
+            clearRenderAttemptMarker()
+        }
         renderBackendStatus = RenderBackendProbe.evaluatePreFlight(
             requested: backend,
             capability: RenderBackendProbe.detectMetalCapability()
