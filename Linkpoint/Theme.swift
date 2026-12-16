@@ -707,6 +707,11 @@ struct PaletteDef: Equatable {
         LinkpointRGB(hex: tokens[token] ?? 0xFF000000)
     }
 
+    /// The token as an RGB colour when explicitly present in `tokens`.
+    func optionalColor(_ token: String) -> LinkpointRGB? {
+        tokens[token].map(LinkpointRGB.init(hex:))
+    }
+
     /// The family rule from LayoutPacks.kt (design D220 + s500
     /// correction, following the design repo's explicit FAMILIES
     /// table): light palettes are Daylight; the two named key
@@ -785,6 +790,7 @@ struct LinkpointExtraColors: Equatable {
     var onOk: LinkpointRGB
     var onWarn: LinkpointRGB
     var onInfo: LinkpointRGB
+    var mutedOnSurface: LinkpointRGB
     var isLight: Bool
 }
 
@@ -889,8 +895,9 @@ func buildLinkpointScheme(
     let err = ColorContrast.ensureMinContrastAgainstBoth(
         palette.color("err"), bg1: rawBg, bg2: rawSurf, minRatio: textMinRatio
     )
+    let preferredOnErr = palette.optionalColor("onerr") ?? (effectiveLight ? .white : rawBg)
     let onErr = ColorContrast.bestOnColor(
-        container: err, preferred: effectiveLight ? .white : rawBg, alternate: ink, minRatio: textMinRatio
+        container: err, preferred: preferredOnErr, alternate: ink, minRatio: textMinRatio
     )
     let errContainer: LinkpointRGB = effectiveLight
         ? ColorContrast.blend(err, .white, fraction: 0.84)
@@ -1002,6 +1009,10 @@ func buildLinkpointExtraColors(
         (forceVoid && palette.light) ? LinkpointRGB(hex: 0xFFF4F6FA) : palette.color("ink"),
         bg1: bg, bg2: surf, minRatio: textMinRatio
     )
+    let ink2 = ColorContrast.ensureMinContrastAgainstBoth(
+        (forceVoid && palette.light) ? LinkpointRGB(hex: 0xFFC2C9D6) : palette.color("ink2"),
+        bg1: bg, bg2: surf, minRatio: textMinRatio
+    )
 
     func statusToken(_ raw: LinkpointRGB) -> LinkpointRGB {
         ColorContrast.ensureMinContrastAgainstAll(
@@ -1016,13 +1027,18 @@ func buildLinkpointExtraColors(
         container: badge, preferred: palette.color("onbdg"), alternate: ink, minRatio: textMinRatio
     )
     let onOk = ColorContrast.bestOnColor(
-        container: ok, preferred: bg, alternate: ink, minRatio: textMinRatio
+        container: ok, preferred: palette.optionalColor("onok") ?? bg, alternate: ink, minRatio: textMinRatio
     )
     let onWarn = ColorContrast.bestOnColor(
-        container: warn, preferred: bg, alternate: ink, minRatio: textMinRatio
+        container: warn, preferred: palette.optionalColor("onwarn") ?? bg, alternate: ink, minRatio: textMinRatio
     )
     let onInfo = ColorContrast.bestOnColor(
         container: info, preferred: bg, alternate: ink, minRatio: textMinRatio
+    )
+    let mutedOnSurface = ColorContrast.ensureMinContrastAgainstAll(
+        palette.optionalColor("muted") ?? ColorContrast.blend(ink2, surf, fraction: 0.20),
+        backgrounds: statusSurfaces,
+        minRatio: textMinRatio
     )
 
     return LinkpointExtraColors(
@@ -1038,6 +1054,7 @@ func buildLinkpointExtraColors(
         onOk: onOk,
         onWarn: onWarn,
         onInfo: onInfo,
+        mutedOnSurface: mutedOnSurface,
         isLight: effectiveLight
     )
 }
@@ -1061,9 +1078,11 @@ struct LinkpointTheme: Equatable {
         paletteKey: String?,
         layoutKey: String?,
         glassEffectsEnabled: Bool = true,
-        highContrast: Bool = false
+        highContrast: Bool = false,
+        customTheme: CustomTheme? = nil
     ) -> LinkpointTheme {
-        let palette = Palettes.byKey(paletteKey)
+        let basePalette = Palettes.byKey(paletteKey)
+        let palette = CustomThemeCodec.mergeWithPalette(base: basePalette, customTheme: customTheme)
         let layout = LayoutPacks.byKey(layoutKey)
         return LinkpointTheme(
             palette: palette,
@@ -1208,6 +1227,7 @@ struct LinkpointThemeCache {
     private var cachedLayoutKey: String
     private var cachedGlassEffectsEnabled: Bool
     private var cachedHighContrast: Bool
+    private var cachedCustomTheme: CustomTheme?
     private(set) var theme: LinkpointTheme
     private(set) var resolveCount: Int = 1
 
@@ -1215,17 +1235,20 @@ struct LinkpointThemeCache {
         paletteKey: String = AppearanceValue.default.paletteKey,
         layoutKey: String = AppearanceValue.default.layoutKey,
         glassEffectsEnabled: Bool = AppearanceValue.default.glassEffectsEnabled,
-        highContrast: Bool = false
+        highContrast: Bool = false,
+        customTheme: CustomTheme? = nil
     ) {
         self.cachedPaletteKey = paletteKey
         self.cachedLayoutKey = layoutKey
         self.cachedGlassEffectsEnabled = glassEffectsEnabled
         self.cachedHighContrast = highContrast
+        self.cachedCustomTheme = customTheme
         self.theme = LinkpointTheme.resolve(
             paletteKey: paletteKey,
             layoutKey: layoutKey,
             glassEffectsEnabled: glassEffectsEnabled,
-            highContrast: highContrast
+            highContrast: highContrast,
+            customTheme: customTheme
         )
     }
 
@@ -1236,24 +1259,28 @@ struct LinkpointThemeCache {
         paletteKey: String,
         layoutKey: String,
         glassEffectsEnabled: Bool = true,
-        highContrast: Bool = false
+        highContrast: Bool = false,
+        customTheme: CustomTheme? = nil
     ) -> LinkpointTheme {
         if cachedPaletteKey == paletteKey
             && cachedLayoutKey == layoutKey
             && cachedGlassEffectsEnabled == glassEffectsEnabled
-            && cachedHighContrast == highContrast {
+            && cachedHighContrast == highContrast
+            && cachedCustomTheme == customTheme {
             return theme
         }
         cachedPaletteKey = paletteKey
         cachedLayoutKey = layoutKey
         cachedGlassEffectsEnabled = glassEffectsEnabled
         cachedHighContrast = highContrast
+        cachedCustomTheme = customTheme
         resolveCount += 1
         theme = LinkpointTheme.resolve(
             paletteKey: paletteKey,
             layoutKey: layoutKey,
             glassEffectsEnabled: glassEffectsEnabled,
-            highContrast: highContrast
+            highContrast: highContrast,
+            customTheme: customTheme
         )
         return theme
     }
@@ -1397,17 +1424,50 @@ struct AppearanceValue: Equatable {
     var paletteKey: String
     /// Whether glass effects are enabled for this account — the Android `Prefs.glassEffectsEnabled` (Prefs.kt:29-32). Default true; missing `glass=` line in an old file reads as true.
     var glassEffectsEnabled: Bool
+    /// Compact v1 custom theme JSON persisted under `custom_theme_v1`, or nil when using a built-in palette directly.
+    var customThemeJson: String?
+
+    init(
+        layoutKey: String,
+        paletteKey: String,
+        glassEffectsEnabled: Bool,
+        customThemeJson: String? = nil
+    ) {
+        self.layoutKey = layoutKey
+        self.paletteKey = paletteKey
+        self.glassEffectsEnabled = glassEffectsEnabled
+        self.customThemeJson = customThemeJson
+    }
 
     static let `default` = AppearanceValue(
-        layoutKey: LayoutPacks.default.key, paletteKey: Palettes.default.key, glassEffectsEnabled: true
+        layoutKey: LayoutPacks.default.key,
+        paletteKey: Palettes.default.key,
+        glassEffectsEnabled: true,
+        customThemeJson: nil
     )
 
     /// The file header line.
     static let fileHeader = "# linkpoint-appearance v1"
 
+    /// Key name used for per-account custom theme persistence.
+    static let customThemeStorageKey = "custom_theme_v1"
+
     /// Serialize as v1 file text.
     static func serialize(_ value: AppearanceValue) -> String {
-        "\(fileHeader)\nlayout=\(value.layoutKey)\npalette=\(value.paletteKey)\nglass=\(value.glassEffectsEnabled)\n"
+        var lines = [
+            fileHeader,
+            "layout=\(value.layoutKey)",
+            "palette=\(value.paletteKey)",
+            "glass=\(value.glassEffectsEnabled)",
+        ]
+        if let rawJson = value.customThemeJson,
+           let validated = CustomThemeCodec.parsePersistedOrNull(rawJson) {
+            let compact = CustomThemeCodec.toJsonString(validated, pretty: false)
+                .replacingOccurrences(of: "\n", with: "")
+                .replacingOccurrences(of: "\r", with: "")
+            lines.append("\(customThemeStorageKey)=\(compact)")
+        }
+        return lines.joined(separator: "\n") + "\n"
     }
 
     /// Parse v1 file text. Returns the defaults when the text is
@@ -1421,6 +1481,8 @@ struct AppearanceValue: Equatable {
         var layoutKey: String?
         var paletteKey: String?
         var glassEffectsEnabled = true
+        var customThemeJson: String?
+        let customPrefix = "\(customThemeStorageKey)="
         for rawLine in text.components(separatedBy: .newlines) {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
             if line.hasPrefix("layout=") {
@@ -1432,12 +1494,19 @@ struct AppearanceValue: Equatable {
             } else if line.hasPrefix("glass=") {
                 glassEffectsEnabled = String(line.dropFirst("glass=".count))
                     .trimmingCharacters(in: .whitespaces) != "false"
+            } else if line.hasPrefix(customPrefix) {
+                let rawJson = String(line.dropFirst(customPrefix.count))
+                    .trimmingCharacters(in: .whitespaces)
+                if let validated = CustomThemeCodec.parsePersistedOrNull(rawJson) {
+                    customThemeJson = CustomThemeCodec.toJsonString(validated, pretty: false)
+                }
             }
         }
         return AppearanceValue(
             layoutKey: LayoutPacks.byKey(layoutKey).key,
             paletteKey: Palettes.byKey(paletteKey).key,
-            glassEffectsEnabled: glassEffectsEnabled
+            glassEffectsEnabled: glassEffectsEnabled,
+            customThemeJson: customThemeJson
         )
     }
 }

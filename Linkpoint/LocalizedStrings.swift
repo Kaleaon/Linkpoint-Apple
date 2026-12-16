@@ -712,9 +712,39 @@ extension LocalizedStrings.Shell {
     }
 
     public enum Appearance {
+        public static let actionExportJson = L10nKey(rawValue: "shell.appearance.action_export_json")
+        public static let actionImportJson = L10nKey(rawValue: "shell.appearance.action_import_json")
+        public static let actionReset = L10nKey(rawValue: "shell.appearance.action_reset")
+        public static let actionSave = L10nKey(rawValue: "shell.appearance.action_save")
+        public static let actionShareLink = L10nKey(rawValue: "shell.appearance.action_share_link")
+        public static let colorSwatchA11yLabel = L10nKey(rawValue: "shell.appearance.color_swatch_a11y_label")
+        public static let colorSwatchHint = L10nKey(rawValue: "shell.appearance.color_swatch_hint")
+        public static let colorTokensSection = L10nKey(rawValue: "shell.appearance.color_tokens_section")
+        public static let colorTokensSubtitle = L10nKey(rawValue: "shell.appearance.color_tokens_subtitle")
+        public static let dismissErrorLabel = L10nKey(rawValue: "shell.appearance.dismiss_error_label")
+        public static let errorExportFailed = L10nKey(rawValue: "shell.appearance.error_export_failed")
+        public static let errorImportFailed = L10nKey(rawValue: "shell.appearance.error_import_failed")
+        public static let errorImportTooLarge = L10nKey(rawValue: "shell.appearance.error_import_too_large")
+        public static let errorImportUnreadable = L10nKey(rawValue: "shell.appearance.error_import_unreadable")
+        public static let lowContrastPairItem = L10nKey(rawValue: "shell.appearance.low_contrast_pair_item")
+        public static let lowContrastSubtitle = L10nKey(rawValue: "shell.appearance.low_contrast_subtitle")
+        public static let lowContrastTitle = L10nKey(rawValue: "shell.appearance.low_contrast_title")
+        public static let optionalBadge = L10nKey(rawValue: "shell.appearance.optional_badge")
+        public static let statusExported = L10nKey(rawValue: "shell.appearance.status_exported")
+        public static let statusImported = L10nKey(rawValue: "shell.appearance.status_imported")
+        public static let statusReset = L10nKey(rawValue: "shell.appearance.status_reset")
+        public static let statusSaved = L10nKey(rawValue: "shell.appearance.status_saved")
         public static let structuralGeometryAndNavigationChrome = L10nKey(rawValue: "shell.appearance.structural_geometry_and_navigation_chrome")
+        public static let tabCustomize = L10nKey(rawValue: "shell.appearance.tab_customize")
+        public static let tabLayouts = L10nKey(rawValue: "shell.appearance.tab_layouts")
+        public static let tabPalettes = L10nKey(rawValue: "shell.appearance.tab_palettes")
         public static let theLayoutPackChangesGeometry = L10nKey(rawValue: "shell.appearance.the_layout_pack_changes_geometry")
-        public static let allKeys: [L10nKey] = [structuralGeometryAndNavigationChrome, theLayoutPackChangesGeometry]
+        public static let themeNameCounter = L10nKey(rawValue: "shell.appearance.theme_name_counter")
+        public static let themeNameHint = L10nKey(rawValue: "shell.appearance.theme_name_hint")
+        public static let themeNameLabel = L10nKey(rawValue: "shell.appearance.theme_name_label")
+        public static let themeNamePlaceholder = L10nKey(rawValue: "shell.appearance.theme_name_placeholder")
+        public static let themeStudioTitle = L10nKey(rawValue: "shell.appearance.theme_studio_title")
+        public static let allKeys: [L10nKey] = [actionExportJson, actionImportJson, actionReset, actionSave, actionShareLink, colorSwatchA11yLabel, colorSwatchHint, colorTokensSection, colorTokensSubtitle, dismissErrorLabel, errorExportFailed, errorImportFailed, errorImportTooLarge, errorImportUnreadable, lowContrastPairItem, lowContrastSubtitle, lowContrastTitle, optionalBadge, statusExported, statusImported, statusReset, statusSaved, structuralGeometryAndNavigationChrome, tabCustomize, tabLayouts, tabPalettes, theLayoutPackChangesGeometry, themeNameCounter, themeNameHint, themeNameLabel, themeNamePlaceholder, themeStudioTitle]
     }
 
     public enum AssetBlacklist {

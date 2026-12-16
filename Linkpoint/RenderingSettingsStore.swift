@@ -229,6 +229,12 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     private(set) var appearanceLayoutKey: String = AppearanceValue.default.layoutKey
     private(set) var appearancePaletteKey: String = AppearanceValue.default.paletteKey
+    private(set) var persistedCustomTheme: CustomTheme?
+    private(set) var previewCustomTheme: CustomTheme?
+    var customTheme: CustomTheme? {
+        previewCustomTheme ?? persistedCustomTheme
+    }
+
     private(set) var glassEffectsEnabled: Bool = AppearanceValue.default.glassEffectsEnabled
     private(set) var systemHighContrast: Bool = false
     private(set) var systemReduceTransparency: Bool = false
@@ -436,7 +442,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         applyAppearance(
             layoutKey: appearance.layoutKey,
             paletteKey: appearance.paletteKey,
-            glassEffectsEnabled: appearance.glassEffectsEnabled
+            glassEffectsEnabled: appearance.glassEffectsEnabled,
+            persistedCustomTheme: CustomThemeCodec.parsePersistedOrNull(appearance.customThemeJson),
+            previewCustomTheme: nil
         )
         #if !SWIFT_PACKAGE
             let langText = LanguagePreferenceStore.load(gridKey: account.gridKey, name: account.name)
@@ -1142,7 +1150,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             applyAppearance(
                 layoutKey: pending.layoutKey,
                 paletteKey: pending.paletteKey,
-                glassEffectsEnabled: pending.glassEffectsEnabled
+                glassEffectsEnabled: pending.glassEffectsEnabled,
+                persistedCustomTheme: CustomThemeCodec.parsePersistedOrNull(pending.customThemeJson),
+                previewCustomTheme: nil
             )
             return
         }
@@ -1152,7 +1162,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         applyAppearance(
             layoutKey: parsed.layoutKey,
             paletteKey: parsed.paletteKey,
-            glassEffectsEnabled: parsed.glassEffectsEnabled
+            glassEffectsEnabled: parsed.glassEffectsEnabled,
+            persistedCustomTheme: CustomThemeCodec.parsePersistedOrNull(parsed.customThemeJson),
+            previewCustomTheme: nil
         )
     }
 
@@ -1160,7 +1172,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         applyAppearance(
             layoutKey: LayoutPacks.byKey(key).key,
             paletteKey: appearancePaletteKey,
-            glassEffectsEnabled: glassEffectsEnabled
+            glassEffectsEnabled: glassEffectsEnabled,
+            persistedCustomTheme: persistedCustomTheme,
+            previewCustomTheme: previewCustomTheme
         )
         saveAppearance()
     }
@@ -1169,7 +1183,76 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         applyAppearance(
             layoutKey: appearanceLayoutKey,
             paletteKey: Palettes.byKey(key).key,
-            glassEffectsEnabled: glassEffectsEnabled
+            glassEffectsEnabled: glassEffectsEnabled,
+            persistedCustomTheme: nil,
+            previewCustomTheme: nil
+        )
+        saveAppearance()
+    }
+
+    /// Updates the in-memory custom theme immediately for live preview across the app
+    /// without mutating persisted custom theme state.
+    func setCustomThemePreview(_ theme: CustomTheme?) {
+        let preview = theme.map { raw in
+            CustomTheme(
+                version: CustomThemeCodec.schemaVersion,
+                active: true,
+                name: String(raw.name.prefix(CustomThemeCodec.maxThemeNameLength)),
+                colors: raw.colors
+            )
+        }
+        applyAppearance(
+            layoutKey: appearanceLayoutKey,
+            paletteKey: appearancePaletteKey,
+            glassEffectsEnabled: glassEffectsEnabled,
+            persistedCustomTheme: persistedCustomTheme,
+            previewCustomTheme: preview
+        )
+    }
+
+    /// Clears any active transient custom theme preview, reverting to `persistedCustomTheme`.
+    func clearCustomThemePreview() {
+        guard previewCustomTheme != nil else { return }
+        setCustomThemePreview(nil)
+    }
+
+    /// Persists `theme` to per-account storage under `custom_theme_v1` and activates it immediately.
+    func saveCustomTheme(_ theme: CustomTheme) {
+        let normalized = CustomTheme(
+            version: CustomThemeCodec.schemaVersion,
+            active: true,
+            name: CustomThemeCodec.normalizeThemeName(theme.name),
+            colors: theme.colors
+        )
+        applyAppearance(
+            layoutKey: appearanceLayoutKey,
+            paletteKey: appearancePaletteKey,
+            glassEffectsEnabled: glassEffectsEnabled,
+            persistedCustomTheme: normalized,
+            previewCustomTheme: nil
+        )
+        saveAppearance()
+    }
+
+    /// Validates and imports a version 1 custom theme JSON string.
+    /// Fails closed on invalid/oversized/unsupported payloads, leaving the active theme intact.
+    @discardableResult
+    func importCustomThemeJson(_ json: String) -> ThemeValidationResult {
+        let validation = CustomThemeCodec.validateThemeJson(json)
+        if validation.valid, let imported = validation.theme {
+            saveCustomTheme(imported)
+        }
+        return validation
+    }
+
+    /// Clears any active custom theme override and restores the selected base palette.
+    func resetCustomTheme() {
+        applyAppearance(
+            layoutKey: appearanceLayoutKey,
+            paletteKey: appearancePaletteKey,
+            glassEffectsEnabled: glassEffectsEnabled,
+            persistedCustomTheme: nil,
+            previewCustomTheme: nil
         )
         saveAppearance()
     }
@@ -1178,7 +1261,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         applyAppearance(
             layoutKey: appearanceLayoutKey,
             paletteKey: appearancePaletteKey,
-            glassEffectsEnabled: enabled
+            glassEffectsEnabled: enabled,
+            persistedCustomTheme: persistedCustomTheme,
+            previewCustomTheme: previewCustomTheme
         )
         saveAppearance()
     }
@@ -1199,11 +1284,19 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         applyAppearance(
             layoutKey: appearanceLayoutKey,
             paletteKey: appearancePaletteKey,
-            glassEffectsEnabled: glassEffectsEnabled
+            glassEffectsEnabled: glassEffectsEnabled,
+            persistedCustomTheme: persistedCustomTheme,
+            previewCustomTheme: previewCustomTheme
         )
     }
 
-    private func applyAppearance(layoutKey: String, paletteKey: String, glassEffectsEnabled: Bool) {
+    private func applyAppearance(
+        layoutKey: String,
+        paletteKey: String,
+        glassEffectsEnabled: Bool,
+        persistedCustomTheme: CustomTheme?,
+        previewCustomTheme: CustomTheme? = nil
+    ) {
         if appearanceLayoutKey != layoutKey {
             appearanceLayoutKey = layoutKey
         }
@@ -1213,11 +1306,18 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         if self.glassEffectsEnabled != glassEffectsEnabled {
             self.glassEffectsEnabled = glassEffectsEnabled
         }
+        if self.persistedCustomTheme != persistedCustomTheme {
+            self.persistedCustomTheme = persistedCustomTheme
+        }
+        if self.previewCustomTheme != previewCustomTheme {
+            self.previewCustomTheme = previewCustomTheme
+        }
         let nextTheme = themeCache.resolve(
             paletteKey: appearancePaletteKey,
             layoutKey: appearanceLayoutKey,
             glassEffectsEnabled: effectiveGlassEffectsEnabled,
-            highContrast: effectiveHighContrast
+            highContrast: effectiveHighContrast,
+            customTheme: customTheme
         )
         if appearanceTheme != nextTheme {
             appearanceTheme = nextTheme
@@ -1409,10 +1509,12 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     }
 
     private func saveAppearance() {
+        let customJson = persistedCustomTheme.map { CustomThemeCodec.toJsonString($0, pretty: false) }
         let value = AppearanceValue(
             layoutKey: appearanceLayoutKey,
             paletteKey: appearancePaletteKey,
-            glassEffectsEnabled: glassEffectsEnabled
+            glassEffectsEnabled: glassEffectsEnabled,
+            customThemeJson: customJson
         )
         if let account = appearanceAccount {
             AppearanceStore.save(AppearanceValue.serialize(value), gridKey: account.gridKey, name: account.name)
@@ -2174,7 +2276,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             applyAppearance(
                 layoutKey: AppearanceValue.default.layoutKey,
                 paletteKey: AppearanceValue.default.paletteKey,
-                glassEffectsEnabled: AppearanceValue.default.glassEffectsEnabled
+                glassEffectsEnabled: AppearanceValue.default.glassEffectsEnabled,
+                persistedCustomTheme: nil,
+                previewCustomTheme: nil
             )
             #if !SWIFT_PACKAGE
                 languagePreference = .default
