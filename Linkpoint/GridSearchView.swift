@@ -292,7 +292,6 @@ struct GridSearchView: View {
 struct GridSearchInspectorSheet: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SocialChatStore.self) private var socialChatStore
-    @Environment(NavigationCoordinator.self) private var navigation
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
@@ -437,8 +436,11 @@ struct GridSearchInspectorSheet: View {
             }
 
             Button(AppLocalization.string(.searchActionTeleportToPlace, locale: locale)) {
-                navigation.teleportFromInspector(name: resolvedPlace.name, simName: resolvedPlace.simName, coords: coords)
-                if let failure = navigation.inspectorError {
+                if let failure = teleportStore.teleportFromInspector(
+                    name: resolvedPlace.name,
+                    simName: resolvedPlace.simName,
+                    coords: coords
+                ) {
                     feedbackMessage = failure
                 } else {
                     dismiss()
@@ -565,8 +567,11 @@ struct GridSearchInspectorSheet: View {
             }
 
             Button(AppLocalization.string(.searchActionTeleportToEvent, locale: locale)) {
-                navigation.teleportFromInspector(name: resolvedEvent.name, simName: resolvedEvent.simName, coords: coords)
-                if let failure = navigation.inspectorError {
+                if let failure = teleportStore.teleportFromInspector(
+                    name: resolvedEvent.name,
+                    simName: resolvedEvent.simName,
+                    coords: coords
+                ) {
                     feedbackMessage = failure
                 } else {
                     dismiss()

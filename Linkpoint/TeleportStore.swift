@@ -73,6 +73,15 @@ final class TeleportStore {
     /// Runtime capability flags probed on `linkpoint_base` (Slice 2).
     private(set) var parcelCapabilities: LinkpointBaseCapabilities = .none
 
+    /// True only when `parcelCapabilities.supportsSlice2AnyParcelMutation` is
+    /// true and at least one parcel mutation callback is wired.
+    var supportsParcelMutation: Bool {
+        parcelCapabilities.supportsSlice2AnyParcelMutation
+            && (onUpdateParcelProperties != nil
+                || onUpdateParcelAccessList != nil
+                || onReturnParcelObjects != nil)
+    }
+
     /// Sanitized grid-supplied `map-server-url` (never falls back to Second Life
     /// on OpenSim or local grids).
     private(set) var mapServerURL: String?
@@ -124,8 +133,9 @@ final class TeleportStore {
     @ObservationIgnored var namedRegionTeleportHandler: ((String, Float, Float, Float, @escaping (Result<String?, Error>) -> Void) -> Void)?
     @ObservationIgnored var mapBlocksRequestHandler: ((GridBounds) -> Void)?
     @ObservationIgnored var directorySearchHandler: ((GridSearchTab, String, @escaping (Result<GridSearchResultsPage, Error>) -> Void) -> Void)?
-    @ObservationIgnored var parcelInfoHandler: ((UUID, @escaping (Result<GridSearchPlaceResult, Error>) -> Void) -> Void)?
-    @ObservationIgnored var eventInfoHandler: ((UInt32, @escaping (Result<GridSearchEventResult, Error>) -> Void) -> Void)?
+    @ObservationIgnored var placeDetailsHandler: ((UUID, @escaping (Result<GridSearchPlaceResult, Error>) -> Void) -> Void)?
+    @ObservationIgnored var eventDetailsHandler: ((UInt32, @escaping (Result<GridSearchEventResult, Error>) -> Void) -> Void)?
+    @ObservationIgnored var canTeleportLocationProvider: (() -> Bool)?
     @ObservationIgnored var joinGroupHandler: ((UUID, @escaping (Result<Bool, Error>) -> Void) -> Void)?
     @ObservationIgnored var activateGroupTagHandler: ((UUID, @escaping (Result<Bool, Error>) -> Void) -> Void)?
     @ObservationIgnored var saveParcelPropertiesHandler: ((ParcelPropertiesUpdateRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
@@ -602,6 +612,9 @@ final class TeleportStore {
                 reason: "Not connected to Second Life"
             )
         }
+        guard canTeleportLocationProvider?() ?? true else {
+            return SearchActionsPolicy.rlvaTeleportNotice
+        }
         switch target {
         case .byHandle(let handle, let x, let y, let z, let label):
             guard handle != 0 else {
@@ -638,8 +651,9 @@ final class TeleportStore {
         }
     }
 
-    /// Routes a Place/Event inspector teleport through `SearchActionsPolicy.dialogTeleportRoute`
-    /// and executes it on the host scope so closing `GridSearchView` never cancels it.
+    /// Routes a Place/Event inspector teleport through `SearchActionsPolicy.teleportToParcelDecision`
+    /// (enforcing RLVa location restrictions) and executes it on `hostTeleportTask` so closing
+    /// `GridSearchView` never cancels it (`SearchActionsPolicy.teleportLaunchScope`).
     @discardableResult
     func teleportFromInspector(
         name: String,
@@ -647,19 +661,33 @@ final class TeleportStore {
         coords: MapSearchTeleportPolicy.DirectoryCoords
     ) -> String? {
         let fallbackName = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? simName : name
-        switch SearchActionsPolicy.dialogTeleportRoute(name: name, simName: simName, coords: coords) {
-        case .hostByRegionHandle(let handle, let x, let y, let z, let label):
+        let parcelInfo = SearchActionsPolicy.ParcelTeleportInfo(
+            name: name,
+            simName: simName,
+            localX: coords.localX,
+            localY: coords.localY,
+            localZ: coords.localZ,
+            regionHandle: coords.regionHandle
+        )
+        let canTeleportLocation = canTeleportLocationProvider?() ?? true
+        switch SearchActionsPolicy.teleportToParcelDecision(
+            canTeleportLocation: canTeleportLocation,
+            info: parcelInfo
+        ) {
+        case .restrictedByRlva(let notice):
+            return notice
+        case .byHandle(let handle, let x, let y, let z, let label):
             return teleportFromInspector(
                 .byHandle(handle: handle, x: x, y: y, z: z, label: label),
                 fallbackName: fallbackName
             )
-        case .hostBySimName(let sim, let x, let y, let z):
+        case .bySimName(let sim, let x, let y, let z):
             return teleportFromInspector(
                 .bySimName(name: sim, x: x, y: y, z: z),
                 fallbackName: fallbackName
             )
-        case .none:
-            return teleportFromInspector(.unavailable, fallbackName: fallbackName)
+        case .parcelUnavailable(let notice), .destinationUnavailable(let notice):
+            return notice
         }
     }
 
@@ -913,7 +941,7 @@ final class TeleportStore {
 
         guard hasActiveSession,
               let parcelId = UUID(uuidString: place.id),
-              let handler = parcelInfoHandler else {
+              let handler = placeDetailsHandler else {
             inspectorDetailLoading = false
             return
         }
@@ -951,6 +979,40 @@ final class TeleportStore {
         }
     }
 
+    /// Resolves full `ParcelInfo` metadata for a Place inspector row, enforcing
+    /// the 8-second `MapSearchTeleportPolicy.inspectorTimeoutSeconds` timeout.
+    func fetchPlaceDetails(
+        for place: GridSearchPlaceResult,
+        completion: @escaping (GridSearchPlaceResult?) -> Void
+    ) {
+        guard hasActiveSession,
+              let parcelId = UUID(uuidString: place.id),
+              let handler = placeDetailsHandler else {
+            completion(nil)
+            return
+        }
+        var completed = false
+        let timeoutTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(MapSearchTeleportPolicy.inspectorTimeoutSeconds))
+            guard !Task.isCancelled, !completed else { return }
+            completed = true
+            completion(nil)
+        }
+        handler(parcelId) { result in
+            Task { @MainActor in
+                guard !completed else { return }
+                completed = true
+                timeoutTask.cancel()
+                switch result {
+                case .success(let resolved):
+                    completion(place.mergingDetails(resolved))
+                case .failure:
+                    completion(nil)
+                }
+            }
+        }
+    }
+
     /// Loads full `EventInfo` details for an Event inspector with the 8-second
     /// `MapSearchTeleportPolicy.inspectorTimeoutSeconds` watchdog. Cancels any prior lookup.
     func loadEventDetails(_ event: GridSearchEventResult) {
@@ -964,7 +1026,7 @@ final class TeleportStore {
 
         guard hasActiveSession,
               event.id != 0,
-              let handler = eventInfoHandler else {
+              let handler = eventDetailsHandler else {
             inspectorDetailLoading = false
             return
         }
@@ -997,6 +1059,39 @@ final class TeleportStore {
                     if !message.isEmpty {
                         self.inspectorDetailStatusMessage = message
                     }
+                }
+            }
+        }
+    }
+
+    /// Resolves full `EventInfo` metadata for an Event inspector row, enforcing
+    /// the 8-second `MapSearchTeleportPolicy.inspectorTimeoutSeconds` timeout.
+    func fetchEventDetails(
+        for event: GridSearchEventResult,
+        completion: @escaping (GridSearchEventResult?) -> Void
+    ) {
+        guard hasActiveSession,
+              let handler = eventDetailsHandler else {
+            completion(nil)
+            return
+        }
+        var completed = false
+        let timeoutTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(MapSearchTeleportPolicy.inspectorTimeoutSeconds))
+            guard !Task.isCancelled, !completed else { return }
+            completed = true
+            completion(nil)
+        }
+        handler(event.id) { result in
+            Task { @MainActor in
+                guard !completed else { return }
+                completed = true
+                timeoutTask.cancel()
+                switch result {
+                case .success(let resolved):
+                    completion(event.mergingDetails(resolved))
+                case .failure:
+                    completion(nil)
                 }
             }
         }

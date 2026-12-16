@@ -96,12 +96,12 @@ public struct GridSearchPlaceResult: Equatable, Identifiable {
         )
     }
 
-    /// Clean row subtitle omitting empty `simName` so rows never render a
-    /// leading or double `·` separator.
+    /// List row subtitle omitting blank `simName` so no leading middle dot renders.
     public var rowSubtitle: String {
-        let trimmedSim = simName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let parts = [trimmedSim, directoryCoords.maturityLabel].filter { !$0.isEmpty }
-        return parts.joined(separator: " · ")
+        [simName, directoryCoords.maturityLabel]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
     }
 
     /// Merges resolved `ParcelInfo` detail fields onto a list hit while
@@ -209,13 +209,12 @@ public struct GridSearchEventResult: Equatable, Identifiable {
         )
     }
 
-    /// Clean row subtitle omitting empty `simName` or `category` segments so
-    /// rows never render a leading or double `·` separator.
+    /// List row subtitle omitting blank `simName` or `category` so no empty middle-dot separators render.
     public var rowSubtitle: String {
-        let trimmedCategory = category.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedSim = simName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let parts = [trimmedCategory, trimmedSim, directoryCoords.maturityLabel].filter { !$0.isEmpty }
-        return parts.joined(separator: " · ")
+        [category, simName, directoryCoords.maturityLabel]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
     }
 
     /// Merges resolved `EventInfo` detail fields onto a list hit while
