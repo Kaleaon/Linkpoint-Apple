@@ -21,6 +21,7 @@ struct EepEditorDrawerView: View {
 
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.locale) private var locale
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @FocusState private var isAssetNameFocused: Bool
     @State private var activeConfirmation: EepGridApplyConfirmation?
 
@@ -54,7 +55,10 @@ struct EepEditorDrawerView: View {
                 actionFooter
             }
         )
-        .background(.ultraThinMaterial, in: shape)
+        .background(
+            theme.translucentSurfaceStyle(.ultraThinMaterial, reduceTransparency: reduceTransparency),
+            in: shape
+        )
         .accessibilityIdentifier("eep_editor_drawer")
         .onChange(of: isAssetNameFocused) { _, focused in
             worldInput?.textInputFocused = focused

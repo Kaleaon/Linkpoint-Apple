@@ -347,6 +347,64 @@ final class AppLocalizationTests: XCTestCase {
         XCTAssertEqual(AppLocalization.pluralCategory(for: 100, localeIdentifier: "ar"), "other")
     }
 
+    func testPluralCategoryRulesForAllElevenCanonicalLocales() {
+        // German (en/de: one/other)
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 0, localeIdentifier: "de"), "other")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 1, localeIdentifier: "de"), "one")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 2, localeIdentifier: "de"), "other")
+
+        // Spanish & Italian (one/many/other)
+        for loc in ["es", "it"] {
+            XCTAssertEqual(AppLocalization.pluralCategory(for: 0, localeIdentifier: loc), "other")
+            XCTAssertEqual(AppLocalization.pluralCategory(for: 1, localeIdentifier: loc), "one")
+            XCTAssertEqual(AppLocalization.pluralCategory(for: 2, localeIdentifier: loc), "other")
+            XCTAssertEqual(AppLocalization.pluralCategory(for: 1_000_000, localeIdentifier: loc), "many")
+        }
+
+        // French & Brazilian Portuguese (0/1 -> one, 1_000_000 -> many, else other)
+        for loc in ["fr", "pt-BR", "pt"] {
+            XCTAssertEqual(AppLocalization.pluralCategory(for: 0, localeIdentifier: loc), "one")
+            XCTAssertEqual(AppLocalization.pluralCategory(for: 1, localeIdentifier: loc), "one")
+            XCTAssertEqual(AppLocalization.pluralCategory(for: 2, localeIdentifier: loc), "other")
+            XCTAssertEqual(AppLocalization.pluralCategory(for: 1_000_000, localeIdentifier: loc), "many")
+        }
+
+        // Russian (one/few/many/other)
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 0, localeIdentifier: "ru"), "many")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 1, localeIdentifier: "ru"), "one")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 2, localeIdentifier: "ru"), "few")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 4, localeIdentifier: "ru"), "few")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 5, localeIdentifier: "ru"), "many")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 11, localeIdentifier: "ru"), "many")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 12, localeIdentifier: "ru"), "many")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 14, localeIdentifier: "ru"), "many")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 21, localeIdentifier: "ru"), "one")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 22, localeIdentifier: "ru"), "few")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 25, localeIdentifier: "ru"), "many")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 111, localeIdentifier: "ru"), "many")
+
+        // Korean & Simplified Chinese (other only)
+        for loc in ["ko", "zh-CN", "zh-Hans"] {
+            XCTAssertEqual(AppLocalization.pluralCategory(for: 0, localeIdentifier: loc), "other")
+            XCTAssertEqual(AppLocalization.pluralCategory(for: 1, localeIdentifier: loc), "other")
+            XCTAssertEqual(AppLocalization.pluralCategory(for: 2, localeIdentifier: loc), "other")
+        }
+
+        // Arabic (zero/one/two/few/many/other)
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 0, localeIdentifier: "ar"), "zero")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 1, localeIdentifier: "ar"), "one")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 2, localeIdentifier: "ar"), "two")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 3, localeIdentifier: "ar"), "few")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 10, localeIdentifier: "ar"), "few")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 11, localeIdentifier: "ar"), "many")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 99, localeIdentifier: "ar"), "many")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 100, localeIdentifier: "ar"), "other")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 101, localeIdentifier: "ar"), "other")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 102, localeIdentifier: "ar"), "other")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 103, localeIdentifier: "ar"), "few")
+        XCTAssertEqual(AppLocalization.pluralCategory(for: 111, localeIdentifier: "ar"), "many")
+    }
+
     func testGroupChatNoticePluralVariationsPresentInCatalog() throws {
         let root = try loadCatalog()
         guard let strings = root["strings"] as? [String: [String: Any]] else {
@@ -485,6 +543,15 @@ final class AppLocalizationTests: XCTestCase {
         XCTAssertTrue(
             AppLocalization.localizationCandidates(for: Locale(identifier: "zh-CN")).contains("zh-Hans")
         )
+    }
+
+    func testSupportedLocalesAndChineseBundleCandidateDerivedFromPolicy() {
+        XCTAssertEqual(
+            AppLocalization.supportedLocales,
+            LocalePackCatalogPolicy.bundledBundleLocalizations
+        )
+        let zhCandidates = AppLocalization.localizationCandidates(for: Locale(identifier: "zh-CN"))
+        XCTAssertTrue(zhCandidates.contains("zh-Hans"))
     }
 
     // MARK: - Guardrails on all SwiftUI views

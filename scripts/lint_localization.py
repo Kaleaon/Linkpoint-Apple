@@ -11,13 +11,14 @@ Enforces:
 3. Every `L10n.<Path>` / `LocalizedStrings.<Path>` key reference in
    `Linkpoint/*.swift` resolves to a defined constant in `LocalizedStrings.swift`.
 4. Every key (100% of entries, dotted and non-dotted) in
-   `Linkpoint/Localizable.xcstrings` has non-empty, translated entries across
-   all 11 Apple bundle locales (`en`, `es`, `fr`, `de`, `it`, `pt-BR`, `ru`,
-   `ja`, `ko`, `zh-Hans`, `ar`) with matching `{placeholder}` variables,
-   matching positional format specifiers (`%1$@`, `%1$lld`, etc.), exact CLDR
-   plural quantity sets per locale, and no unapproved English passthroughs.
-5. `Linkpoint/Info.plist` declares `CFBundleLocalizations` matching the 11
-   bundled locales.
+   `Linkpoint/Localizable.xcstrings` has non-empty, translated entries for every
+   graduated locale declared in `Linkpoint/LocalePackCatalogPolicy.swift`
+   (`bundledLocalizations`), with matching `{placeholder}` variables,
+   matching positional format specifiers (`%1$@`, `%1$lld`, etc.),
+   full CLDR plural quantity sets, and no unallowlisted English passthroughs
+   outside `scripts/localization-passthrough-allowlist.json`.
+5. `Linkpoint/Info.plist` declares `CFBundleLocalizations` matching all
+   graduated bundle localizations.
 6. No catalog translation contains disallowed non-Apple platform terminology
    (`Android`, `Android Keystore`, `OpenGL ES`, `GLES`) outside the explicit
    3-key explanatory allowlist.
@@ -33,264 +34,92 @@ import json
 import plistlib
 import re
 import sys
+from dataclasses import dataclass
 from pathlib import Path
-
-REQUIRED_LOCALES = (
-    "en",
-    "es",
-    "fr",
-    "de",
-    "it",
-    "pt-BR",
-    "ru",
-    "ja",
-    "ko",
-    "zh-Hans",
-    "ar",
-)
-NON_ENGLISH_LOCALES = tuple(loc for loc in REQUIRED_LOCALES if loc != "en")
-
-# CLDR cardinal plural quantity sets per bundled locale (aligned with
-# `LocalePackCatalogPolicy.all`).
-CLDR_PLURAL_QUANTITIES: dict[str, frozenset[str]] = {
-    "en": frozenset({"one", "other"}),
-    "es": frozenset({"one", "many", "other"}),
-    "fr": frozenset({"one", "many", "other"}),
-    "de": frozenset({"one", "other"}),
-    "it": frozenset({"one", "many", "other"}),
-    "pt-BR": frozenset({"one", "many", "other"}),
-    "ru": frozenset({"one", "few", "many", "other"}),
-    "ja": frozenset({"other"}),
-    "ko": frozenset({"other"}),
-    "zh-Hans": frozenset({"other"}),
-    "ar": frozenset({"zero", "one", "two", "few", "many", "other"}),
-}
 
 PLACEHOLDER_RE = re.compile(r"\{([a-zA-Z_][a-zA-Z0-9_]*)\}")
 POSITIONAL_SPEC_RE = re.compile(r"%(\d+\$)?(?:lld|ld|d|u|f|@)")
-
-# Audited keys whose English string is an international brand, command,
-# acronym, symbol, or placeholder-only format template allowed to remain
-# identical to English across all locales.
-GLOBAL_PASSTHROUGH_ALLOWLIST = frozenset(
-    {
-        "chat.command.me",
-        "chat.messages.preview_row",
-        "common.ok",
-        "director.keyframe_index",
-        "docked.animesh",
-        "inventory.sort.az",
-        "minimap.waypoint.x_label",
-        "minimap.waypoint.y_label",
-        "outfits.badge.bom",
-        "payment.notice.summary.status_only",
-        "render_engine_filament_name",
-        "search.group.summary_row",
-        "settings.restrained_love",
-        "settings.tcp_tls",
-        "shell.action.lod",
-        "shell.app_shell.lod",
-        "shell.connected.lod",
-        "shell.director.catmull_rom",
-        "shell.docked.filter_animesh",
-        "shell.docked.im",
-        "shell.docked.zen",
-        "shell.inventory_ext.sort_az",
-        "shell.login.viewer_version",
-        "shell.macro.callback_rule_line",
-        "shell.omnifilter.cmdline",
-        "shell.omnifilter.omnifilter",
-        "shell.outfits.bom",
-    }
+POLICY_ENTRY_RE = re.compile(
+    r'entry\(\s*"([^"]+)"\s*,\s*"[^"]+"\s*,\s*"[^"]+"\s*,\s*"[^"]+"\s*,\s*"([^"]+)"\s*,\s*(?:true|false)\s*,\s*\[([^\]]+)\]',
+    re.MULTILINE | re.DOTALL,
 )
+POLICY_BUNDLED_ARRAY_RE = re.compile(
+    r"static\s+let\s+bundledLocalizations\s*:\s*Set<String>\s*=\s*\[([^\]]+)\]",
+    re.MULTILINE | re.DOTALL,
+)
+POLICY_BUNDLED_ALL_RE = re.compile(
+    r"static\s+let\s+bundledLocalizations\s*:\s*Set<String>\s*=\s*Set\(\s*all\.map\(\s*\\\.bundleLocalization\s*\)\s*\)",
+    re.MULTILINE | re.DOTALL,
+)
+QUOTED_STR_RE = re.compile(r'"([^"]+)"')
 
-# Audited per-locale cognates / standard loanwords that are legitimately
-# spelled identically to English in the given target language.
-PER_LOCALE_PASSTHROUGH_ALLOWLIST: dict[str, frozenset[str]] = {
-    "es": frozenset(
-        {
-            "screen.chat",
-            "screen.radar",
-            "shell.docked.no",
-            "shell.graphics.general",
-            "tab_chat",
-            "tab_radar",
-        }
-    ),
-    "fr": frozenset(
-        {
-            "blacklist.filter.permanent",
-            "camera.label.mode_value",
-            "camera.label.position_value",
-            "camera.label.rotation_value",
-            "chat.messages.title",
-            "chrome.sections",
-            "commerce_mesh_upload_description",
-            "common.actions",
-            "common.mode",
-            "docked.avatar",
-            "inventory.field.mode",
-            "map.waypoint.coord_x",
-            "map.waypoint.coord_y",
-            "more_contacts_label",
-            "parcel.description",
-            "parcel.permissions",
-            "parcel.section.administration",
-            "screen.cache",
-            "screen.chat",
-            "screen.diagnostics",
-            "screen.radar",
-            "screen.transactions",
-            "search.inspector.duration_minutes",
-            "session.teleport.destination",
-            "settings.scripts",
-            "settings.session_info",
-            "shell.app_shell.cache",
-            "shell.app_shell.diagnostics",
-            "shell.app_shell.notifications_count_header",
-            "shell.app_shell.notifications_title",
-            "shell.asset_blacklist.permanent",
-            "shell.asset_blacklist.session",
-            "shell.blacklist.permanent",
-            "shell.calendar.minutes_count",
-            "shell.calendar.slt_time_zone_name",
-            "shell.camera.mode",
-            "shell.camera.position",
-            "shell.camera.zoom",
-            "shell.chat.segment_local",
-            "shell.chat.segment_messages",
-            "shell.common.format",
-            "shell.connected.session_id",
-            "shell.connected.session_value",
-            "shell.contacts.message_action",
-            "shell.docked.actions",
-            "shell.docked.agent",
-            "shell.docked.avatar",
-            "shell.docked.description",
-            "shell.docked.filter_avatars",
-            "shell.docked.local",
-            "shell.docked.session",
-            "shell.groups.paid_invite_message_label",
-            "shell.help.version_label",
-            "shell.inventory.alpha",
-            "shell.inventory_ext.chip_animation",
-            "shell.inventory_ext.chip_script",
-            "shell.inventory_ext.chip_texture",
-            "shell.inventory_ext.mode_header",
-            "shell.notifications.section_count",
-            "shell.notifications.title",
-            "shell.omnifilter.action",
-            "shell.omnifilter.section",
-            "shell.sound.microphone",
-            "shell.text_mode.animations",
-            "shell.text_mode.animesh",
-            "shell.text_mode.avatar",
-            "shell.upload.conversion",
-            "shell.upload.description",
-            "shell.upload.dimensions",
-            "shell.world.cam",
-            "shell.world_controls.axis_zoom",
-            "shell.world_map.mode_destinations",
-            "shell_notification_center_notifications",
-            "sound.section.microphone",
-            "streaming.section.cache_upper",
-            "tab_chat",
-            "tab_radar",
-            "updates.version_build",
-        }
-    ),
-    "de": frozenset(
-        {
-            "chat.local.sender_system",
-            "chat.sender.system",
-            "commerce_grid_search_teleport",
-            "common.details",
-            "common.offline",
-            "common.online",
-            "login.grid",
-            "more_outfits_short",
-            "screen.cache",
-            "screen.chat",
-            "screen.outfits",
-            "screen.radar",
-            "screen.teleport",
-            "search.inspector.region",
-            "search.inspector.status",
-            "shell.app_shell.cache",
-            "shell.app_shell.teleport_action",
-            "shell.common.details",
-            "shell.common.name",
-            "shell.common.status",
-            "shell.contacts.details_section",
-            "shell.contacts.offline_status",
-            "shell.contacts.online_status",
-            "shell.docked.region",
-            "shell.docked.teleport",
-            "shell.help.grid_label",
-            "shell.help.region_label",
-            "shell.login.grid",
-            "shell.login.start_region",
-            "shell.outfits.title",
-            "shell.teleport.region",
-            "social_info_teleport",
-            "tab_chat",
-            "tab_radar",
-        }
-    ),
-    "it": frozenset(
-        {
-            "common.offline",
-            "common.online",
-            "login.grid",
-            "login.password",
-            "screen.cache",
-            "screen.chat",
-            "screen.radar",
-            "search.inspector.area",
-            "shell.action.privacy",
-            "shell.app_shell.cache",
-            "shell.app_shell.password_placeholder",
-            "shell.app_shell.privacy",
-            "shell.connected.privacy",
-            "shell.contacts.offline_status",
-            "shell.contacts.online_status",
-            "shell.docked.no",
-            "shell.help.grid_label",
-            "shell.login.grid",
-            "tab_chat",
-            "tab_radar",
-        }
-    ),
-    "pt-BR": frozenset(
-        {
-            "common.item",
-            "common.offline",
-            "common.online",
-            "screen.cache",
-            "screen.login",
-            "screen.radar",
-            "search.inspector.status",
-            "shell.app_shell.cache",
-            "shell.common.status",
-            "shell.contacts.offline_status",
-            "shell.contacts.online_status",
-            "shell.inventory_ext.item_section",
-            "tab_radar",
-        }
-    ),
-    "ja": frozenset(
-        {
-            "chat.channel_short",
-            "diagnostics.ping_rtt",
-            "shell.chat.channel_short",
-            "shell.docked.coord_x",
-            "shell.docked.coord_y",
-            "shell.docked.coord_z",
-            "shell.help.report_issue_on_github",
-            "shell.inventory_ext.teleport_destination_label",
-        }
-    ),
-}
+
+@dataclass(frozen=True)
+class LocalePackSpec:
+    canonical_tag: str
+    bundle_localization: str
+    plural_quantities: tuple[str, ...]
+
+
+def load_locale_pack_policy(policy_path: Path) -> tuple[list[LocalePackSpec], set[str]]:
+    """Parse LocalePackCatalogPolicy.swift for catalog entries and bundledLocalizations."""
+    source = strip_comments_preserving_lines(policy_path.read_text(encoding="utf-8"))
+    entries: list[LocalePackSpec] = []
+    for match in POLICY_ENTRY_RE.finditer(source):
+        canonical_tag = match.group(1)
+        bundle_loc = match.group(2)
+        plurals = tuple(QUOTED_STR_RE.findall(match.group(3)))
+        entries.append(
+            LocalePackSpec(
+                canonical_tag=canonical_tag,
+                bundle_localization=bundle_loc,
+                plural_quantities=plurals,
+            )
+        )
+    bundled: set[str] = set()
+    bundled_match = POLICY_BUNDLED_ARRAY_RE.search(source)
+    if bundled_match:
+        bundled = set(QUOTED_STR_RE.findall(bundled_match.group(1)))
+    elif POLICY_BUNDLED_ALL_RE.search(source):
+        bundled = {spec.bundle_localization for spec in entries}
+    return entries, bundled
+
+
+def load_passthrough_allowlist(
+    allowlist_path: Path,
+    repo_root: Path,
+    errors: list[str],
+) -> tuple[set[str], dict[str, set[str]]]:
+    """Load scripts/localization-passthrough-allowlist.json (global + perLocale)."""
+    if not allowlist_path.is_file():
+        errors.append(f"Missing English-passthrough allowlist: {allowlist_path.relative_to(repo_root)}")
+        return set(), {}
+    try:
+        doc = json.loads(allowlist_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        errors.append(f"Invalid JSON in {allowlist_path.relative_to(repo_root)}: {exc}")
+        return set(), {}
+
+    raw_global = doc.get("global", [])
+    if not isinstance(raw_global, list) or not all(isinstance(k, str) for k in raw_global):
+        errors.append(f"Invalid 'global' array in {allowlist_path.relative_to(repo_root)}")
+        global_keys: set[str] = set()
+    else:
+        global_keys = set(raw_global)
+
+    raw_per_locale = doc.get("perLocale", {})
+    per_locale: dict[str, set[str]] = {}
+    if not isinstance(raw_per_locale, dict):
+        errors.append(f"Invalid 'perLocale' object in {allowlist_path.relative_to(repo_root)}")
+    else:
+        for tag, keys in raw_per_locale.items():
+            if not isinstance(tag, str) or not isinstance(keys, list) or not all(isinstance(k, str) for k in keys):
+                errors.append(
+                    f"Invalid 'perLocale.{tag}' array in {allowlist_path.relative_to(repo_root)}"
+                )
+                continue
+            per_locale[tag] = set(keys)
+    return global_keys, per_locale
 BARE_STRING_LOCALIZED_RE = re.compile(r"\bString\s*\(\s*localized\s*:")
 STRING_LITERAL_LOCALIZED_RE = re.compile(r'\bString\s*\(\s*localized\s*:\s*"')
 L10N_KEY_DEF_RE = re.compile(r'L10nKey\s*\(\s*rawValue\s*:\s*"([^"]+)"\s*\)')
@@ -476,11 +305,33 @@ def lint(repo_root: Path) -> list[str]:
     linkpoint_dir = repo_root / "Linkpoint"
     xcstrings_path = linkpoint_dir / "Localizable.xcstrings"
     localized_strings_path = linkpoint_dir / "LocalizedStrings.swift"
+    policy_path = linkpoint_dir / "LocalePackCatalogPolicy.swift"
 
     if not xcstrings_path.is_file():
         return [f"Missing string catalogue: {xcstrings_path}"]
     if not localized_strings_path.is_file():
         return [f"Missing typed localization table: {localized_strings_path}"]
+    if not policy_path.is_file():
+        return [f"Missing locale pack policy: {policy_path}"]
+
+    catalog_entries, bundled_localizations = load_locale_pack_policy(policy_path)
+    if not catalog_entries:
+        return [f"No locale pack entries parsed from {policy_path}"]
+    if not bundled_localizations:
+        return [f"No bundledLocalizations parsed from {policy_path}"]
+
+    graduated_specs = [
+        spec
+        for spec in catalog_entries
+        if spec.bundle_localization in bundled_localizations or spec.canonical_tag in bundled_localizations
+    ]
+    if not any(spec.bundle_localization == "en" for spec in graduated_specs):
+        return [f"'en' must be included in bundledLocalizations in {policy_path}"]
+
+    passthrough_allowlist_path = repo_root / "scripts" / "localization-passthrough-allowlist.json"
+    global_passthrough_allowlist, per_locale_passthrough_allowlist = load_passthrough_allowlist(
+        passthrough_allowlist_path, repo_root, errors
+    )
 
     try:
         catalog = json.loads(xcstrings_path.read_text(encoding="utf-8"))
@@ -517,9 +368,17 @@ def lint(repo_root: Path) -> list[str]:
                 f"LocalizedStrings.swift:{line_no}: key '{raw_key}' not found in Localizable.xcstrings"
             )
 
-    # 2. Check translation parity across all 11 locales for 100% of catalog keys,
-    #    CLDR plural quantities, placeholder & format-specifier parity,
-    #    anti-English-passthrough hygiene, and platform terminology hygiene.
+    # 2. Check translation parity across all graduated locales from
+    #    LocalePackCatalogPolicy.swift for 100% of catalog keys:
+    #    - full key parity, state == "translated", & non-empty values
+    #    - full CLDR plural quantity parity
+    #    - {placeholder} & positional format-specifier parity & no %@
+    #    - audited English-passthrough check
+    #    - platform terminology hygiene
+    used_global_passthroughs: set[str] = set()
+    used_per_locale_passthroughs: dict[str, set[str]] = {
+        spec.canonical_tag: set() for spec in graduated_specs if spec.canonical_tag != "en"
+    }
     keys_to_check = sorted(strings_table.keys())
     for key in keys_to_check:
         entry = strings_table.get(key)
@@ -530,15 +389,40 @@ def lint(repo_root: Path) -> list[str]:
         if not isinstance(localizations, dict):
             errors.append(f"Localizable.xcstrings: key '{key}' has no localizations")
             continue
+
+        en_entry = localizations.get("en")
+        en_is_plural = (
+            isinstance(en_entry, dict)
+            and isinstance(en_entry.get("variations", {}).get("plural"), dict)
+        )
+        en_unit_value = (
+            en_entry.get("stringUnit", {}).get("value")
+            if isinstance(en_entry, dict)
+            else None
+        )
+        en_plural_values: set[str] = set()
+        if en_is_plural:
+            for variant_obj in en_entry["variations"]["plural"].values():
+                if isinstance(variant_obj, dict):
+                    v = variant_obj.get("stringUnit", {}).get("value")
+                    if isinstance(v, str):
+                        en_plural_values.add(v)
+        en_has_lld = any("%lld" in v for v in en_plural_values)
+
         placeholders_by_locale: dict[str, set[str]] = {}
         specifiers_by_locale: dict[str, list[str]] = {}
         simple_value_by_locale: dict[str, str] = {}
-        for loc in REQUIRED_LOCALES:
+        for spec in graduated_specs:
+            loc = spec.bundle_localization
             loc_entry = localizations.get(loc)
             values: list[str] = []
             if isinstance(loc_entry, dict):
                 unit = loc_entry.get("stringUnit")
                 if isinstance(unit, dict) and isinstance(unit.get("value"), str):
+                    if en_is_plural:
+                        errors.append(
+                            f"Localizable.xcstrings: plural key '{key}' ({loc}) must use variations.plural, not stringUnit"
+                        )
                     if unit.get("state") != "translated":
                         errors.append(
                             f"Localizable.xcstrings: key '{key}' ({loc}) must have state 'translated', "
@@ -550,41 +434,37 @@ def lint(repo_root: Path) -> list[str]:
                 else:
                     plural_map = loc_entry.get("variations", {}).get("plural")
                     if isinstance(plural_map, dict):
-                        expected_quantities = CLDR_PLURAL_QUANTITIES[loc]
-                        actual_quantities = frozenset(plural_map.keys())
-                        missing_q = sorted(expected_quantities - actual_quantities)
-                        extra_q = sorted(actual_quantities - expected_quantities)
-                        if missing_q:
+                        required_quantities = set(spec.plural_quantities)
+                        present_quantities = set(plural_map.keys())
+                        for missing_q in sorted(required_quantities - present_quantities):
                             errors.append(
-                                f"Localizable.xcstrings: plural key '{key}' ({loc}) is missing "
-                                f"CLDR plural quantities: {missing_q}"
+                                f"Localizable.xcstrings: plural key '{key}' ({loc}) is missing CLDR '{missing_q}' variant"
                             )
-                        if extra_q:
+                        for extra_q in sorted(present_quantities - required_quantities):
                             errors.append(
-                                f"Localizable.xcstrings: plural key '{key}' ({loc}) has unexpected "
-                                f"CLDR plural quantities: {extra_q}"
+                                f"Localizable.xcstrings: plural key '{key}' ({loc}) has unexpected CLDR '{extra_q}' variant"
                             )
-                        for qty, variant_obj in plural_map.items():
+                        for q_name, variant_obj in sorted(plural_map.items()):
                             if isinstance(variant_obj, dict):
                                 v_unit = variant_obj.get("stringUnit", {})
                                 if v_unit.get("state") != "translated":
                                     errors.append(
-                                        f"Localizable.xcstrings: plural key '{key}' ({loc}.{qty}) "
+                                        f"Localizable.xcstrings: plural key '{key}' ({loc}.{q_name}) "
                                         f"must have state 'translated', got {v_unit.get('state')!r}"
                                     )
                                 v = v_unit.get("value")
                                 if isinstance(v, str):
-                                    if "%lld" not in v:
-                                        errors.append(
-                                            f"Localizable.xcstrings: plural key '{key}' ({loc}.{qty}) "
-                                            "must contain '%lld'"
-                                        )
                                     values.append(v)
+                                    if en_has_lld and "%lld" not in v:
+                                        errors.append(
+                                            f"Localizable.xcstrings: plural key '{key}' ({loc}.{q_name}) must contain '%lld'"
+                                        )
             if not values or any(not v.strip() for v in values):
                 errors.append(
                     f"Localizable.xcstrings: key '{key}' is missing non-empty '{loc}' translation"
                 )
                 continue
+
             loc_placeholders: set[str] = set()
             loc_specifiers: list[str] = []
             for value in values:
@@ -607,9 +487,33 @@ def lint(repo_root: Path) -> list[str]:
                 specifiers_by_locale[loc] = loc_specifiers
             placeholders_by_locale[loc] = loc_placeholders
 
-        if len(placeholders_by_locale) == len(REQUIRED_LOCALES):
+            # Anti-English-passthrough check for non-English graduated locales.
+            if spec.canonical_tag != "en":
+                is_passthrough = False
+                if not en_is_plural and isinstance(en_unit_value, str) and len(values) == 1:
+                    is_passthrough = values[0] == en_unit_value
+                elif en_is_plural and en_plural_values and all(v in en_plural_values for v in values):
+                    is_passthrough = True
+
+                if is_passthrough:
+                    in_global = key in global_passthrough_allowlist
+                    in_locale = key in per_locale_passthrough_allowlist.get(spec.canonical_tag, set())
+                    if in_global:
+                        used_global_passthroughs.add(key)
+                    if in_locale:
+                        used_per_locale_passthroughs[spec.canonical_tag].add(key)
+                    if not in_global and not in_locale:
+                        errors.append(
+                            f"Localizable.xcstrings: key '{key}' ({spec.canonical_tag}) is an unallowlisted "
+                            "English passthrough — translate it or add to scripts/localization-passthrough-allowlist.json"
+                        )
+
+        if "en" in placeholders_by_locale:
             en_ph = placeholders_by_locale["en"]
-            for loc in NON_ENGLISH_LOCALES:
+            for spec in graduated_specs:
+                loc = spec.bundle_localization
+                if loc == "en" or loc not in placeholders_by_locale:
+                    continue
                 if placeholders_by_locale[loc] != en_ph:
                     errors.append(
                         f"Localizable.xcstrings: key '{key}' placeholder mismatch for '{loc}': "
@@ -618,26 +522,36 @@ def lint(repo_root: Path) -> list[str]:
 
         if "en" in specifiers_by_locale:
             en_specs = specifiers_by_locale["en"]
-            for loc in NON_ENGLISH_LOCALES:
-                if loc in specifiers_by_locale and specifiers_by_locale[loc] != en_specs:
+            for spec in graduated_specs:
+                loc = spec.bundle_localization
+                if loc == "en" or loc not in specifiers_by_locale:
+                    continue
+                if specifiers_by_locale[loc] != en_specs:
                     errors.append(
                         f"Localizable.xcstrings: key '{key}' format specifier mismatch for '{loc}': "
                         f"expected {en_specs}, got {specifiers_by_locale[loc]}"
                     )
 
-        en_simple = simple_value_by_locale.get("en")
-        if en_simple is not None:
-            for loc in NON_ENGLISH_LOCALES:
-                loc_simple = simple_value_by_locale.get(loc)
-                if loc_simple is not None and loc_simple == en_simple:
-                    per_locale_allowed = PER_LOCALE_PASSTHROUGH_ALLOWLIST.get(loc, frozenset())
-                    if key not in GLOBAL_PASSTHROUGH_ALLOWLIST and key not in per_locale_allowed:
-                        errors.append(
-                            f"Localizable.xcstrings: key '{key}' ({loc}) is an unapproved "
-                            f"English passthrough ({en_simple!r})"
-                        )
+    # Check for stale English-passthrough allowlist entries on graduated locales.
+    for key in sorted(global_passthrough_allowlist):
+        if key not in strings_table:
+            errors.append(
+                f"{passthrough_allowlist_path.relative_to(repo_root)}: stale global entry '{key}' "
+                "(key does not exist in Localizable.xcstrings)"
+            )
+    for spec in graduated_specs:
+        if spec.canonical_tag == "en":
+            continue
+        declared = per_locale_passthrough_allowlist.get(spec.canonical_tag, set())
+        used = used_per_locale_passthroughs.get(spec.canonical_tag, set())
+        for key in sorted(declared - used):
+            errors.append(
+                f"{passthrough_allowlist_path.relative_to(repo_root)}: stale perLocale.{spec.canonical_tag} "
+                f"entry '{key}' (not an English passthrough in '{spec.bundle_localization}')"
+            )
 
-    # 2b. Verify Linkpoint/Info.plist declares CFBundleLocalizations matching REQUIRED_LOCALES.
+    # 2b. Verify Linkpoint/Info.plist declares CFBundleLocalizations matching graduated locales.
+    expected_bundle_locs = [spec.bundle_localization for spec in graduated_specs]
     info_plist_path = linkpoint_dir / "Info.plist"
     if not info_plist_path.is_file():
         errors.append(f"Missing Info.plist: {info_plist_path}")
@@ -646,10 +560,10 @@ def lint(repo_root: Path) -> list[str]:
             with info_plist_path.open("rb") as fh:
                 plist_doc = plistlib.load(fh)
             bundle_locs = plist_doc.get("CFBundleLocalizations")
-            if not isinstance(bundle_locs, list) or set(bundle_locs) != set(REQUIRED_LOCALES):
+            if not isinstance(bundle_locs, list) or set(bundle_locs) != set(expected_bundle_locs):
                 errors.append(
-                    f"Linkpoint/Info.plist: CFBundleLocalizations must contain all 11 locales "
-                    f"{list(REQUIRED_LOCALES)}, got {bundle_locs!r}"
+                    f"Linkpoint/Info.plist: CFBundleLocalizations must contain all graduated locales "
+                    f"{expected_bundle_locs}, got {bundle_locs!r}"
                 )
         except Exception as exc:  # noqa: BLE001
             errors.append(f"Failed to parse {info_plist_path}: {exc}")

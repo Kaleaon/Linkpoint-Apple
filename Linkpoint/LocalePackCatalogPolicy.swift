@@ -143,6 +143,25 @@ enum LocalePackCatalogPolicy {
     /// All 11 Apple bundle localisations shipped in `Localizable.xcstrings`.
     static let bundledLocalizations: Set<String> = Set(all.map(\.bundleLocalization))
 
+    /// Catalog entries currently bundled, in canonical catalog order.
+    static var bundledEntries: [LocalePackEntry] {
+        all.filter {
+            bundledLocalizations.contains($0.bundleLocalization)
+                || bundledLocalizations.contains($0.tag)
+        }
+    }
+
+    /// Canonical BCP-47 tags for bundled locales, in catalog order.
+    static var bundledCanonicalTags: [String] {
+        bundledEntries.map(\.tag)
+    }
+
+    /// Apple bundle localisation identifiers (.lproj / .xcstrings)
+    /// for bundled locales, in catalog order.
+    static var bundledBundleLocalizations: [String] {
+        bundledEntries.map(\.bundleLocalization)
+    }
+
     static func entry(forCanonicalTag tag: String) -> LocalePackEntry? {
         all.first { $0.tag == tag }
     }
@@ -153,6 +172,14 @@ enum LocalePackCatalogPolicy {
 
     static func bundleLocalization(forCanonicalTag tag: String) -> String {
         entry(forCanonicalTag: tag)?.bundleLocalization ?? tag
+    }
+
+    static func isRightToLeft(canonicalTag tag: String) -> Bool {
+        entry(forCanonicalTag: tag)?.isRightToLeft ?? false
+    }
+
+    static func nativeName(forCanonicalTag tag: String) -> String? {
+        entry(forCanonicalTag: tag)?.nativeName
     }
 
     /// Normalise a raw BCP-47 / iOS locale identifier.
