@@ -35,11 +35,17 @@ struct SoundAudioSettings: Equatable {
     var sfxVolume: Float
     var ambientVolume: Float
     var uiVolume: Float
+    var effectsVolume: Float
     var earsAtCamera: Bool
-    var headTrackedSpatialAudioEnabled: Bool
     var parcelStreamEnabled: Bool
     var uiSoundsOn: Bool
     var uiInteractionSoundsOn: Bool
+    var headTrackedSpatialAudio: Bool
+
+    var headTrackedSpatialAudioEnabled: Bool {
+        get { headTrackedSpatialAudio }
+        set { headTrackedSpatialAudio = newValue }
+    }
 
     init(
         mainMuted: Bool,
@@ -50,10 +56,11 @@ struct SoundAudioSettings: Equatable {
         parcelStreamEnabled: Bool = true,
         uiSoundsOn: Bool = true,
         uiInteractionSoundsOn: Bool = true,
+        headTrackedSpatialAudio: Bool = HeadTrackedSpatialAudioPolicy.preferenceDefault,
         sfxVolume: Float = 1.0,
-        ambientVolume: Float = 1.0,
-        uiVolume: Float = 1.0,
-        headTrackedSpatialAudioEnabled: Bool = HeadTrackedSpatialAudioPolicy.preferenceDefault
+        ambientVolume: Float = 0.7,
+        uiVolume: Float = 0.7,
+        effectsVolume: Float = 0.8
     ) {
         self.mainMuted = mainMuted
         self.mainVolume = mainVolume
@@ -62,11 +69,12 @@ struct SoundAudioSettings: Equatable {
         self.sfxVolume = sfxVolume
         self.ambientVolume = ambientVolume
         self.uiVolume = uiVolume
+        self.effectsVolume = effectsVolume
         self.earsAtCamera = earsAtCamera
-        self.headTrackedSpatialAudioEnabled = headTrackedSpatialAudioEnabled
         self.parcelStreamEnabled = parcelStreamEnabled
         self.uiSoundsOn = uiSoundsOn
         self.uiInteractionSoundsOn = uiInteractionSoundsOn
+        self.headTrackedSpatialAudio = headTrackedSpatialAudio
     }
 
     static let `default` = SoundAudioSettings(
@@ -78,10 +86,11 @@ struct SoundAudioSettings: Equatable {
         parcelStreamEnabled: true,
         uiSoundsOn: true,
         uiInteractionSoundsOn: true,
+        headTrackedSpatialAudio: HeadTrackedSpatialAudioPolicy.preferenceDefault,
         sfxVolume: 1.0,
-        ambientVolume: 1.0,
-        uiVolume: 1.0,
-        headTrackedSpatialAudioEnabled: HeadTrackedSpatialAudioPolicy.preferenceDefault
+        ambientVolume: 0.7,
+        uiVolume: 0.7,
+        effectsVolume: 0.8
     )
 
     func clamped() -> SoundAudioSettings {
@@ -94,10 +103,11 @@ struct SoundAudioSettings: Equatable {
             parcelStreamEnabled: parcelStreamEnabled,
             uiSoundsOn: uiSoundsOn,
             uiInteractionSoundsOn: uiInteractionSoundsOn,
+            headTrackedSpatialAudio: headTrackedSpatialAudio,
             sfxVolume: Self.clampUnit(sfxVolume, fallback: Self.default.sfxVolume),
             ambientVolume: Self.clampUnit(ambientVolume, fallback: Self.default.ambientVolume),
             uiVolume: Self.clampUnit(uiVolume, fallback: Self.default.uiVolume),
-            headTrackedSpatialAudioEnabled: headTrackedSpatialAudioEnabled
+            effectsVolume: Self.clampUnit(effectsVolume, fallback: Self.default.effectsVolume)
         )
     }
 
@@ -132,23 +142,31 @@ struct SoundAudioSettings: Equatable {
         return safe.mainMuted ? 0.0 : (safe.mainVolume * safe.parcelStreamVolume)
     }
 
-    /// Effective in-world SFX gain in `[0.0, 1.0]`.
+    /// Effective in-world object SFX / gesture gain in `[0.0, 1.0]`.
+    /// Returns `0.0` when `mainMuted` is enabled; otherwise scales
+    /// `mainVolume * sfxVolume` after clamping both to `[0.0, 1.0]`.
     var effectiveSfxGain: Float {
         let safe = clamped()
         return safe.mainMuted ? 0.0 : (safe.mainVolume * safe.sfxVolume)
     }
 
-    /// Effective in-world ambient loop gain in `[0.0, 1.0]`.
+    /// Effective ambient channel gain in `[0.0, 1.0]`.
     var effectiveAmbientGain: Float {
         let safe = clamped()
         return safe.mainMuted ? 0.0 : (safe.mainVolume * safe.ambientVolume)
     }
 
-    /// Effective UI cue gain in `[0.0, 1.0]`. Master mute deliberately does not
-    /// silence UI cues so the mute toggle itself remains audible (mirror cycle 667).
+    /// Effective UI channel gain in `[0.0, 1.0]`.
+    /// Follows `effectiveUiOn` (master mute does not silence UI cues).
     var effectiveUiGain: Float {
         let safe = clamped()
         return safe.effectiveUiOn ? safe.uiVolume : 0.0
+    }
+
+    /// Effective in-world effects channel gain in `[0.0, 1.0]`.
+    var effectiveEffectsGain: Float {
+        let safe = clamped()
+        return safe.mainMuted ? 0.0 : (safe.mainVolume * safe.effectsVolume)
     }
 
     /// Whether remote WebRTC voice tracks should be enabled (`!mainMuted`).
@@ -182,10 +200,11 @@ enum SoundAudioSettingsStore {
         static let ambientVolume = "linkpoint.sound.ambientVolume"
         static let uiVolume = "linkpoint.sound.uiVolume"
         static let earsAtCamera = "linkpoint.sound.earsAtCamera"
-        static let headTrackedSpatialAudio = HeadTrackedSpatialAudioPolicy.preferenceKey
         static let parcelStreamEnabled = "linkpoint.sound.parcelStreamEnabled"
         static let uiSoundsOn = "linkpoint.sound.uiSoundsOn"
         static let uiInteractionSoundsOn = "linkpoint.sound.uiInteractionSoundsOn"
+        static let headTrackedSpatialAudio = HeadTrackedSpatialAudioPolicy.preferenceKey
+        static let effectsVolume = "linkpoint.sound.effectsVolume"
     }
 
     static func load(defaults: UserDefaults = .standard) -> SoundAudioSettings {
@@ -197,12 +216,13 @@ enum SoundAudioSettingsStore {
         let sfxVolume = defaults.object(forKey: Keys.sfxVolume) as? Float ?? def.sfxVolume
         let ambientVolume = defaults.object(forKey: Keys.ambientVolume) as? Float ?? def.ambientVolume
         let uiVolume = defaults.object(forKey: Keys.uiVolume) as? Float ?? def.uiVolume
+        let effectsVolume = defaults.object(forKey: Keys.effectsVolume) as? Float ?? def.effectsVolume
         let earsAtCamera = defaults.object(forKey: Keys.earsAtCamera) as? Bool ?? def.earsAtCamera
-        let headTrackedSpatialAudio = defaults.object(forKey: Keys.headTrackedSpatialAudio) as? Bool
-            ?? def.headTrackedSpatialAudioEnabled
         let parcelStreamEnabled = defaults.object(forKey: Keys.parcelStreamEnabled) as? Bool ?? def.parcelStreamEnabled
         let uiSoundsOn = defaults.object(forKey: Keys.uiSoundsOn) as? Bool ?? def.uiSoundsOn
         let uiInteractionSoundsOn = defaults.object(forKey: Keys.uiInteractionSoundsOn) as? Bool ?? def.uiInteractionSoundsOn
+        let headTrackedSpatialAudio = defaults.object(forKey: Keys.headTrackedSpatialAudio) as? Bool
+            ?? def.headTrackedSpatialAudio
         return SoundAudioSettings(
             mainMuted: mainMuted,
             mainVolume: mainVolume,
@@ -212,10 +232,11 @@ enum SoundAudioSettingsStore {
             parcelStreamEnabled: parcelStreamEnabled,
             uiSoundsOn: uiSoundsOn,
             uiInteractionSoundsOn: uiInteractionSoundsOn,
+            headTrackedSpatialAudio: headTrackedSpatialAudio,
             sfxVolume: sfxVolume,
             ambientVolume: ambientVolume,
             uiVolume: uiVolume,
-            headTrackedSpatialAudioEnabled: headTrackedSpatialAudio
+            effectsVolume: effectsVolume
         ).clamped()
     }
 
@@ -228,10 +249,11 @@ enum SoundAudioSettingsStore {
         defaults.set(clamped.sfxVolume, forKey: Keys.sfxVolume)
         defaults.set(clamped.ambientVolume, forKey: Keys.ambientVolume)
         defaults.set(clamped.uiVolume, forKey: Keys.uiVolume)
+        defaults.set(clamped.effectsVolume, forKey: Keys.effectsVolume)
         defaults.set(clamped.earsAtCamera, forKey: Keys.earsAtCamera)
-        defaults.set(clamped.headTrackedSpatialAudioEnabled, forKey: Keys.headTrackedSpatialAudio)
         defaults.set(clamped.parcelStreamEnabled, forKey: Keys.parcelStreamEnabled)
         defaults.set(clamped.uiSoundsOn, forKey: Keys.uiSoundsOn)
         defaults.set(clamped.uiInteractionSoundsOn, forKey: Keys.uiInteractionSoundsOn)
+        defaults.set(clamped.headTrackedSpatialAudio, forKey: Keys.headTrackedSpatialAudio)
     }
 }

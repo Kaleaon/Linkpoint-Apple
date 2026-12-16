@@ -42,7 +42,7 @@ final class UiInteractionCuePlayer {
         }
         playTone(
             UiInteractionCuePolicy.tone(for: cue),
-            volume: settings.effectiveUiGain
+            gain: settings.effectiveUiGain
         )
     }
 
@@ -60,10 +60,9 @@ final class UiInteractionCuePlayer {
         )
     }
 
-    private func playTone(_ tone: UiInteractionCueTone, volume: Float) {
-        guard volume > 0 else { return }
+    private func playTone(_ tone: UiInteractionCueTone, gain: Float = 1.0) {
         #if canImport(AVFoundation)
-            guard let buffer = makeBuffer(tone: tone, volume: volume) else {
+            guard gain > 0.0, let buffer = makeBuffer(tone: tone) else {
                 return
             }
             if !isAttached {
@@ -75,6 +74,7 @@ final class UiInteractionCuePlayer {
                 )
                 isAttached = true
             }
+            node.volume = min(1.0, max(0.0, gain))
             if !engine.isRunning {
                 try? engine.start()
             }
@@ -93,8 +93,7 @@ final class UiInteractionCuePlayer {
 
     #if canImport(AVFoundation)
         private func makeBuffer(
-            tone: UiInteractionCueTone,
-            volume: Float
+            tone: UiInteractionCueTone
         ) -> AVAudioPCMBuffer? {
             let sampleRate = 44100.0
             let frameCount = AVAudioFrameCount(
@@ -114,7 +113,6 @@ final class UiInteractionCuePlayer {
                 return nil
             }
             buffer.frameLength = frameCount
-            let scaledGain = 0.18 * Double(min(1.0, max(0.0, volume)))
             var phase = 0.0
             for frame in 0 ..< Int(frameCount) {
                 let progress = Double(frame) / Double(frameCount)
@@ -123,7 +121,7 @@ final class UiInteractionCuePlayer {
                 phase += 2.0 * Double.pi * hz / sampleRate
                 let envelope = sin(Double.pi * progress)
                 channel[frame] = Float(
-                    scaledGain * envelope * sin(phase)
+                    0.18 * envelope * sin(phase)
                 )
             }
             return buffer

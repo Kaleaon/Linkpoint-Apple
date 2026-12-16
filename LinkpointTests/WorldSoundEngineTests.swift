@@ -64,8 +64,8 @@ final class WorldSoundEngineTests: XCTestCase {
 
         let defaultsValue = SoundAudioSettingsStore.load(defaults: defaults)
         XCTAssertEqual(defaultsValue.sfxVolume, 1.0, accuracy: 1e-6)
-        XCTAssertEqual(defaultsValue.ambientVolume, 1.0, accuracy: 1e-6)
-        XCTAssertEqual(defaultsValue.uiVolume, 1.0, accuracy: 1e-6)
+        XCTAssertEqual(defaultsValue.ambientVolume, 0.7, accuracy: 1e-6)
+        XCTAssertEqual(defaultsValue.uiVolume, 0.7, accuracy: 1e-6)
         XCTAssertTrue(defaultsValue.headTrackedSpatialAudioEnabled)
 
         let custom = SoundAudioSettings(
@@ -73,11 +73,11 @@ final class WorldSoundEngineTests: XCTestCase {
             mainVolume: 0.8,
             voiceVolume: 0.9,
             parcelStreamVolume: 0.5,
+            earsAtCamera: false,
+            headTrackedSpatialAudio: false,
             sfxVolume: 1.5,
             ambientVolume: -0.25,
-            uiVolume: 0.6,
-            earsAtCamera: false,
-            headTrackedSpatialAudioEnabled: false
+            uiVolume: 0.6
         )
         SoundAudioSettingsStore.save(custom, defaults: defaults)
         XCTAssertEqual(
@@ -92,12 +92,14 @@ final class WorldSoundEngineTests: XCTestCase {
         XCTAssertFalse(reloaded.headTrackedSpatialAudioEnabled)
         XCTAssertEqual(reloaded.effectiveSfxGain, 0.8, accuracy: 1e-5)
         XCTAssertEqual(reloaded.effectiveAmbientGain, 0.0, accuracy: 1e-5)
-        XCTAssertEqual(reloaded.effectiveUiGain, 0.48, accuracy: 1e-5)
+        XCTAssertEqual(reloaded.effectiveUiGain, 0.6, accuracy: 1e-5)
 
         var muted = reloaded
         muted.mainMuted = true
         XCTAssertEqual(muted.effectiveSfxGain, 0.0, accuracy: 1e-6)
         XCTAssertEqual(muted.effectiveAmbientGain, 0.0, accuracy: 1e-6)
+        XCTAssertEqual(muted.effectiveUiGain, 0.6, accuracy: 1e-6)
+        muted.uiSoundsOn = false
         XCTAssertEqual(muted.effectiveUiGain, 0.0, accuracy: 1e-6)
     }
 
