@@ -15104,28 +15104,28 @@
         }
       }
     },
-      "parcel.add_entry": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Add Entry"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Ajouter une entrée"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "エントリを追加"
-            }
+    "parcel.add_entry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Entry"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter une entrée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エントリを追加"
           }
         }
-      },
+      }
+    },
     "parcel.audio_stream": {
       "localizations": {
         "en": {
@@ -15193,28 +15193,28 @@
         }
       }
     },
-      "parcel.description": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Description"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Description"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "説明"
-            }
+    "parcel.description": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Description"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Description"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "説明"
           }
         }
-      },
+      }
+    },
     "parcel.media": {
       "localizations": {
         "en": {
@@ -16279,71 +16279,71 @@
       }
     },
     "profile.first_life": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "First Life"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Première vie"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "ファーストライフ"
-            }
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First Life"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Première vie"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファーストライフ"
           }
         }
-      },
-      "profile.grid_profile_unavailable": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Grid profile details are not available in this session."
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Les détails du profil de la grille ne sont pas disponibles dans cette session."
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "このセッションではグリッドプロフィールの詳細を利用できません。"
-            }
+      }
+    },
+    "profile.grid_profile_unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid profile details are not available in this session."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les détails du profil de la grille ne sont pas disponibles dans cette session."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このセッションではグリッドプロフィールの詳細を利用できません。"
           }
         }
-      },
-      "profile.muted_suffix": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "· Muted"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "· En sourdine"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "· ミュート中"
-            }
+      }
+    },
+    "profile.muted_suffix": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· Muted"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· En sourdine"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· ミュート中"
           }
         }
-      },
+      }
+    },
     "profile.offer_teleport": {
       "localizations": {
         "en": {
@@ -16366,28 +16366,28 @@
         }
       }
     },
-      "profile.resident": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Resident"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Résident"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "住民"
-            }
+    "profile.resident": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resident"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Résident"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "住民"
           }
         }
-      },
+      }
+    },
     "profile.section.bio": {
       "localizations": {
         "en": {
@@ -16476,28 +16476,28 @@
         }
       }
     },
-      "profile.your_account": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Your account"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Votre compte"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "あなたのアカウント"
-            }
+    "profile.your_account": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your account"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre compte"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "あなたのアカウント"
           }
         }
-      },
+      }
+    },
     "radar.action.instant_message": {
       "localizations": {
         "en": {
@@ -24104,28 +24104,28 @@
         }
       }
     },
-      "shell.asset_blacklist.derender_entry": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Derender Entry"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Entrée de dé-rendu"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "非表示エントリ"
-            }
+    "shell.asset_blacklist.derender_entry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Derender Entry"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entrée de dé-rendu"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "非表示エントリ"
           }
         }
-      },
+      }
+    },
     "shell.asset_blacklist.derendered_count": {
       "localizations": {
         "en": {
@@ -24170,50 +24170,50 @@
         }
       }
     },
-      "shell.asset_blacklist.mute_entry": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Mute Entry"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Entrée de sourdine"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "ミュートエントリ"
-            }
+    "shell.asset_blacklist.mute_entry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mute Entry"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entrée de sourdine"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ミュートエントリ"
           }
         }
-      },
-      "shell.asset_blacklist.mute_sync_unavailable": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Server mute-list sync is not available in this build yet. Local Asset Blacklist derendering is active in the Asset Blacklist tab."
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "La synchronisation de la liste de sourdine du serveur n'est pas encore disponible dans cette version. Le dé-rendu local de la liste noire d'assets est actif dans l'onglet Liste noire d'assets."
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "サーバーのミュートリスト同期はこのビルドではまだ利用できません。ローカルのアセットブラックリスト非表示は「アセットブラックリスト」タブで有効です。"
-            }
+      }
+    },
+    "shell.asset_blacklist.mute_sync_unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server mute-list sync is not available in this build yet. Local Asset Blacklist derendering is active in the Asset Blacklist tab."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La synchronisation de la liste de sourdine du serveur n'est pas encore disponible dans cette version. Le dé-rendu local de la liste noire d'assets est actif dans l'onglet Liste noire d'assets."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サーバーのミュートリスト同期はこのビルドではまだ利用できません。ローカルのアセットブラックリスト非表示は「アセットブラックリスト」タブで有効です。"
           }
         }
-      },
+      }
+    },
     "shell.asset_blacklist.no_derendered_assets": {
       "localizations": {
         "en": {
@@ -24280,28 +24280,28 @@
         }
       }
     },
-      "shell.asset_blacklist.restore_session_temporary_confirm": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Restore all session-temporary derendered objects and avatars?"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Restaurer tous les objets et avatars dé-rendus temporairement pendant la session ?"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "セッション中一時的に非表示にしたオブジェクトとアバターをすべて復元しますか？"
-            }
+    "shell.asset_blacklist.restore_session_temporary_confirm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore all session-temporary derendered objects and avatars?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restaurer tous les objets et avatars dé-rendus temporairement pendant la session ?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "セッション中一時的に非表示にしたオブジェクトとアバターをすべて復元しますか？"
           }
         }
-      },
+      }
+    },
     "shell.asset_blacklist.scope": {
       "localizations": {
         "en": {
@@ -24346,50 +24346,50 @@
         }
       }
     },
-      "shell.asset_blacklist.session": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Session"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Session"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "セッション"
-            }
+    "shell.asset_blacklist.session": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "セッション"
           }
         }
-      },
-      "shell.asset_blacklist.session_derenders_footer": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Session derenders clear automatically on logout or region change. Permanent entries persist per account and grid."
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Les dé-rendus de session sont effacés automatiquement à la déconnexion ou au changement de région. Les entrées permanentes persistent par compte et par grille."
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "セッションの非表示は、ログアウトまたはリージョン変更時に自動的にクリアされます。永続エントリはアカウントとグリッドごとに保持されます。"
-            }
+      }
+    },
+    "shell.asset_blacklist.session_derenders_footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session derenders clear automatically on logout or region change. Permanent entries persist per account and grid."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les dé-rendus de session sont effacés automatiquement à la déconnexion ou au changement de région. Les entrées permanentes persistent par compte et par grille."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "セッションの非表示は、ログアウトまたはリージョン変更時に自動的にクリアされます。永続エントリはアカウントとグリッドごとに保持されます。"
           }
         }
-      },
+      }
+    },
     "shell.asset_blacklist.temporary": {
       "localizations": {
         "en": {
@@ -35360,6 +35360,534 @@
         }
       }
     },
+    "shell.docked.poser_joint_chest": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chest"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Torse"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "胸"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_joint_foot_left": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left Foot"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pied gauche"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "左足"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_joint_foot_right": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Right Foot"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pied droit"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右足"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_joint_head": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Head"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tête"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "頭"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_joint_hip_left": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left Leg"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jambe gauche"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "左脚"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_joint_hip_right": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Right Leg"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jambe droite"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右脚"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_joint_pelvis": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pelvis"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bassin"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "骨盤"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_joint_section": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Joint Selection"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sélection d’articulation"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "関節の選択"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_joint_shoulder_left": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left Arm"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bras gauche"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "左腕"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_joint_shoulder_right": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Right Arm"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bras droit"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右腕"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_local_preview_badge": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local preview — self avatar only"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aperçu local — votre avatar uniquement"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ローカルプレビュー — 自分のアバターのみ"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_local_preview_footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Joint poses apply as a local preview on your own avatar and are not broadcast to other residents."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les poses d’articulations s’appliquent en aperçu local sur votre propre avatar et ne sont pas diffusées aux autres résidents."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "関節のポーズは自分のアバターのローカルプレビューとしてのみ適用され、他の住人には送信されません。"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_pitch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pitch"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tangage"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ピッチ"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_preset_heroic": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heroic"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Héroïque"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヒーロー"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_preset_neutral": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neutral"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neutre"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ニュートラル"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_preset_portrait": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portrait"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portrait"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ポートレート"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_preset_relaxed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relaxed"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Détendu"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リラックス"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_preset_wave": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wave"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saluer"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手を振る"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_presets": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pose Presets"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Préréglages de pose"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ポーズプリセット"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_reset_all": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset All"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout réinitialiser"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてリセット"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_reset_all_done": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset self avatar to neutral pose."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avatar réinitialisé en pose neutre."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自分のアバターをニュートラルポーズにリセットしました。"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_reset_joint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Joint"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réinitialiser l’articulation"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "関節をリセット"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_roll": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roll"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roulis"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ロール"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_rotation_section": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Joint Rotation"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rotation d’articulation"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "関節の回転"
+          }
+        }
+      }
+    },
     "shell.docked.poser_title": {
       "localizations": {
         "en": {
@@ -35400,6 +35928,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "ボーンごとのインタラクティブな回転編集はこのビルドではまだ利用できません。"
+          }
+        }
+      }
+    },
+    "shell.docked.poser_yaw": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yaw"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lacet"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヨー"
           }
         }
       }
@@ -46439,72 +46989,72 @@
         }
       }
     },
-      "shell.notifications.ios_background_power_status": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "iOS Background & Power Status"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "État de l'arrière-plan et de l'alimentation iOS"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "iOSのバックグラウンドと電源の状態"
-            }
+    "shell.notifications.ios_background_power_status": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS Background & Power Status"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "État de l'arrière-plan et de l'alimentation iOS"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOSのバックグラウンドと電源の状態"
           }
         }
-      },
-      "shell.notifications.ios_notification_settings": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "iOS Notification Settings"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Réglages de notification iOS"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "iOSの通知設定"
-            }
+      }
+    },
+    "shell.notifications.ios_notification_settings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS Notification Settings"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réglages de notification iOS"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOSの通知設定"
           }
         }
-      },
-      "shell.notifications.ios_notification_settings_hint": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Manage banners, sounds, and badges in system Settings"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Gérez les bannières, les sons et les badges dans les Réglages du système"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "システム設定でバナー、サウンド、バッジを管理"
-            }
+      }
+    },
+    "shell.notifications.ios_notification_settings_hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage banners, sounds, and badges in system Settings"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gérez les bannières, les sons et les badges dans les Réglages du système"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "システム設定でバナー、サウンド、バッジを管理"
           }
         }
-      },
+      }
+    },
     "shell.notifications.live_protocol_notice": {
       "localizations": {
         "en": {
@@ -46572,28 +47122,28 @@
         }
       }
     },
-      "shell.notifications.notification_categories": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Notification Categories"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Catégories de notifications"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "通知カテゴリ"
-            }
+    "shell.notifications.notification_categories": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notification Categories"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Catégories de notifications"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通知カテゴリ"
           }
         }
-      },
+      }
+    },
     "shell.notifications.object_field": {
       "localizations": {
         "en": {
@@ -46749,50 +47299,50 @@
         }
       }
     },
-      "shell.notifications.system_notifications": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "System Notifications"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Notifications système"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "システム通知"
-            }
+    "shell.notifications.system_notifications": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System Notifications"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications système"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "システム通知"
           }
         }
-      },
-      "shell.notifications.system_notifications_body": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "iOS manages alert presentation for Linkpoint through one app-level notification setting. Local alerts deliver only while Linkpoint remains active during iOS's brief background grace window."
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "iOS gère la présentation des alertes de Linkpoint via un seul réglage de notification au niveau de l'application. Les alertes locales ne sont livrées que pendant que Linkpoint reste actif durant le bref délai de grâce en arrière-plan d'iOS."
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "iOSは、アプリレベルの通知設定1つでLinkpointのアラート表示を管理します。ローカルアラートは、iOSの短いバックグラウンド猶予期間中にLinkpointがアクティブな場合にのみ配信されます。"
-            }
+      }
+    },
+    "shell.notifications.system_notifications_body": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS manages alert presentation for Linkpoint through one app-level notification setting. Local alerts deliver only while Linkpoint remains active during iOS's brief background grace window."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS gère la présentation des alertes de Linkpoint via un seul réglage de notification au niveau de l'application. Les alertes locales ne sont livrées que pendant que Linkpoint reste actif durant le bref délai de grâce en arrière-plan d'iOS."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOSは、アプリレベルの通知設定1つでLinkpointのアラート表示を管理します。ローカルアラートは、iOSの短いバックグラウンド猶予期間中にLinkpointがアクティブな場合にのみ配信されます。"
           }
         }
-      },
+      }
+    },
     "shell.notifications.title": {
       "extractionState": "manual",
       "localizations": {
@@ -49595,6 +50145,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "編集"
+          }
+        }
+      }
+    },
+    "shell.outfits.edit_body_shape": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Body Shape"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifier la silhouette"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ボディシェイプを編集"
           }
         }
       }
@@ -60906,28 +61478,28 @@
         }
       }
     },
-      "world.viewport_ios_only": {
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Metal 3D viewport is currently available on iOS."
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "La vue 3D Metal est actuellement disponible sur iOS."
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Metal 3Dビューポートは現在iOSで利用できます。"
-            }
+    "world.viewport_ios_only": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metal 3D viewport is currently available on iOS."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La vue 3D Metal est actuellement disponible sur iOS."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metal 3Dビューポートは現在iOSで利用できます。"
           }
         }
-      },
+      }
+    },
     "world_build_studio_apply_texture_color": {
       "localizations": {
         "en": {
