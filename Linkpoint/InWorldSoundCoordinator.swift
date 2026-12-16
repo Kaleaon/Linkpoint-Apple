@@ -90,6 +90,7 @@ final class InWorldSoundCoordinator {
             queue.maxConcurrentOperationCount = 1
             return queue
         }()
+
         private var isHeadphoneMotionActive = false
     #endif
 

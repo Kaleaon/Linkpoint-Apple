@@ -205,7 +205,7 @@ final class InWorldSoundPcmCache {
     }
 
     private func evictIfNeededLocked() {
-        while (storage.count > maxEntries || currentBytes > maxBytes), !lruOrder.isEmpty {
+        while storage.count > maxEntries || currentBytes > maxBytes, !lruOrder.isEmpty {
             let oldest = lruOrder.removeFirst()
             if let evicted = storage.removeValue(forKey: oldest) {
                 currentBytes -= evicted.byteSize
