@@ -291,14 +291,18 @@ enum UiFontScale {
             let targetSize = style.basePointSize * scale
             let resolvedWeight = weight ?? style.defaultWeight
             let uiWeight = uiFontWeight(resolvedWeight)
-            let baseFont = makeUIFont(size: targetSize, weight: uiWeight, design: design)
             let traits = dynamicTypeSize.map {
                 UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory($0))
             }
-            return UIFontMetrics(forTextStyle: style.uiTextStyle).scaledFont(
-                for: baseFont,
+            // scaledFont rounds to whole points (21.25 -> 21 at
+            // .large), breaking the exact shell multiplier and
+            // strict Dynamic Type monotonicity; scaledValue is
+            // unrounded, so rebuild the font at that size.
+            let scaledSize = UIFontMetrics(forTextStyle: style.uiTextStyle).scaledValue(
+                for: targetSize,
                 compatibleWith: traits
             )
+            return makeUIFont(size: scaledSize, weight: uiWeight, design: design)
         }
 
         /// Resolves the trait-scaled `UIFont` for an explicit `basePt`,
@@ -313,14 +317,16 @@ enum UiFontScale {
         ) -> UIFont {
             let targetSize = basePt * scale
             let uiWeight = uiFontWeight(weight)
-            let baseFont = makeUIFont(size: targetSize, weight: uiWeight, design: design)
             let traits = dynamicTypeSize.map {
                 UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory($0))
             }
-            return UIFontMetrics.default.scaledFont(
-                for: baseFont,
+            // Unrounded scaledValue, as in the semantic variant:
+            // scaledFont would round away the exact multiplier.
+            let scaledSize = UIFontMetrics.default.scaledValue(
+                for: targetSize,
                 compatibleWith: traits
             )
+            return makeUIFont(size: scaledSize, weight: uiWeight, design: design)
         }
 
         private static func makeUIFont(
