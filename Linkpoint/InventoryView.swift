@@ -108,6 +108,9 @@ struct InventoryView: View {
     @State private var previewingTexture: InventoryItemInfo?
     @State private var notecardEditorMode: NotecardEditMode?
     @State private var attachmentPickerItem: InventoryItemInfo?
+    // Mirror cycle 676: Find Original reveal highlight (row id
+    // scrolled to + tinted after adopting the resolved path).
+    @State private var findOriginalHighlightId: UUID?
     @State private var attachmentPickerModel = OutfitActionPolicy.AttachmentPicker(itemName: "")
 
     private var isDeepSearching: Bool { deepSearchTask != nil }
@@ -335,6 +338,10 @@ struct InventoryView: View {
                     deferModalPresentation {
                         giveTargetItem = item
                     }
+                },
+                onFindOriginal: { item in
+                    activeSheetTarget = nil
+                    findOriginal(item)
                 }
             )
         }
@@ -1223,75 +1230,87 @@ struct InventoryView: View {
     private func entryList(visible: InventoryVisibleEntries) -> some View {
         let isGlobalSearch = visible.isGlobalSearch
         let inMultiSelect = multiSelectState.isMultiSelectMode
-        return List {
-            ForEach(visible.folders) { folder in
-                let isProtected = InventoryMultiSelectBulkPolicy.isProtectedForBulk(
-                    snapshot: snapshot, folder: folder
-                )
-                InventoryFolderRow(
-                    folder: folder,
-                    snapshot: snapshot,
-                    showLocation: isGlobalSearch,
-                    isSelecting: inMultiSelect,
-                    isSelected: multiSelectState.contains(folder.id),
-                    isProtected: isProtected,
-                    onTap: {
-                        switch InventoryMultiSelectBulkPolicy.rowTapDecision(state: multiSelectState) {
-                        case .toggleSelection:
-                            multiSelectState = multiSelectState.toggled(folder.id)
-                        case .inspect:
-                            if isGlobalSearch {
-                                path = snapshot.navigationPathTo(folder.id)
-                                filterQuery = ""
-                            } else {
-                                path.append(folder.id)
+        return ScrollViewReader { proxy in
+            List {
+                ForEach(visible.folders) { folder in
+                    let isProtected = InventoryMultiSelectBulkPolicy.isProtectedForBulk(
+                        snapshot: snapshot, folder: folder
+                    )
+                    InventoryFolderRow(
+                        folder: folder,
+                        snapshot: snapshot,
+                        showLocation: isGlobalSearch,
+                        isSelecting: inMultiSelect,
+                        isSelected: multiSelectState.contains(folder.id),
+                        isProtected: isProtected,
+                        onTap: {
+                            switch InventoryMultiSelectBulkPolicy.rowTapDecision(state: multiSelectState) {
+                            case .toggleSelection:
+                                multiSelectState = multiSelectState.toggled(folder.id)
+                            case .inspect:
+                                findOriginalHighlightId = nil
+                                if isGlobalSearch {
+                                    path = snapshot.navigationPathTo(folder.id)
+                                    filterQuery = ""
+                                } else {
+                                    path.append(folder.id)
+                                }
                             }
+                        },
+                        onLongPress: {
+                            if multiSelectState.isMultiSelectMode {
+                                multiSelectState = multiSelectState.toggled(folder.id)
+                            } else {
+                                multiSelectState = multiSelectState.entered(initialId: folder.id)
+                            }
+                        },
+                        onOpenActions: {
+                            activeSheetTarget = .folder(folder)
                         }
-                    },
-                    onLongPress: {
-                        if multiSelectState.isMultiSelectMode {
-                            multiSelectState = multiSelectState.toggled(folder.id)
-                        } else {
-                            multiSelectState = multiSelectState.entered(initialId: folder.id)
+                    )
+                    .id(folder.id)
+                    .listRowBackground(findOriginalHighlightId == folder.id ? Color.accentColor.opacity(0.18) : Color.clear)
+                }
+                ForEach(visible.items) { item in
+                    InventoryItemRow(
+                        item: item,
+                        snapshot: snapshot,
+                        showLocation: isGlobalSearch,
+                        isFavourite: commerceInventoryStore.isInventoryFavourite(itemId: item.id),
+                        isSelecting: inMultiSelect,
+                        isSelected: multiSelectState.contains(item.id),
+                        onPrimaryTap: {
+                            switch InventoryMultiSelectBulkPolicy.rowTapDecision(state: multiSelectState) {
+                            case .toggleSelection:
+                                multiSelectState = multiSelectState.toggled(item.id)
+                            case .inspect:
+                                handlePrimaryItemTap(item)
+                            }
+                        },
+                        onLongPress: {
+                            if multiSelectState.isMultiSelectMode {
+                                multiSelectState = multiSelectState.toggled(item.id)
+                            } else {
+                                multiSelectState = multiSelectState.entered(initialId: item.id)
+                            }
+                        },
+                        onOpenActions: {
+                            activeSheetTarget = .item(item)
                         }
-                    },
-                    onOpenActions: {
-                        activeSheetTarget = .folder(folder)
-                    }
-                )
+                    )
+                    .id(item.id)
+                    .listRowBackground(findOriginalHighlightId == item.id ? Color.accentColor.opacity(0.18) : Color.clear)
+                }
             }
-            ForEach(visible.items) { item in
-                InventoryItemRow(
-                    item: item,
-                    snapshot: snapshot,
-                    showLocation: isGlobalSearch,
-                    isFavourite: commerceInventoryStore.isInventoryFavourite(itemId: item.id),
-                    isSelecting: inMultiSelect,
-                    isSelected: multiSelectState.contains(item.id),
-                    onPrimaryTap: {
-                        switch InventoryMultiSelectBulkPolicy.rowTapDecision(state: multiSelectState) {
-                        case .toggleSelection:
-                            multiSelectState = multiSelectState.toggled(item.id)
-                        case .inspect:
-                            handlePrimaryItemTap(item)
-                        }
-                    },
-                    onLongPress: {
-                        if multiSelectState.isMultiSelectMode {
-                            multiSelectState = multiSelectState.toggled(item.id)
-                        } else {
-                            multiSelectState = multiSelectState.entered(initialId: item.id)
-                        }
-                    },
-                    onOpenActions: {
-                        activeSheetTarget = .item(item)
-                    }
-                )
+            .listStyle(.plain)
+            .refreshable {
+                await refreshCurrentFolder()
             }
-        }
-        .listStyle(.plain)
-        .refreshable {
-            await refreshCurrentFolder()
+            .task(id: findOriginalHighlightId) {
+                if let findOriginalHighlightId {
+                    withAnimation { proxy.scrollTo(findOriginalHighlightId, anchor: .center) }
+                }
+            }
         }
     }
 
@@ -1308,6 +1327,30 @@ struct InventoryView: View {
             previewingTexture = item
         case .openActionSheet:
             activeSheetTarget = .item(item)
+        }
+    }
+
+    /// Mirror cycle 676: Find Original sheet row. Resolves the
+    /// link against the live snapshot (cycle 675 policy); a
+    /// resolved original adopts its navigation path with search
+    /// and filters cleared so the target row is actually visible,
+    /// then highlights/scrolls to it. Loading/broken/Library
+    /// outcomes surface as the readable error banner, never a
+    /// silent no-op or a jump into the wrong tree.
+    private func findOriginal(_ item: InventoryItemInfo) {
+        let resolution = InventoryFindOriginalPolicy.resolve(state: snapshot, item: item)
+        switch InventoryFindOriginalPolicy.presentation(for: resolution, linkName: item.name) {
+        case .navigate(let targetId, _, let navigationPath):
+            viewMode = .all
+            filterTab = .all
+            filterQuery = ""
+            selectedAssetTypes = []
+            path = navigationPath
+            error = nil
+            findOriginalHighlightId = targetId
+        case .libraryUnsupported(let message), .stillLoading(let message), .brokenLink(let message):
+            findOriginalHighlightId = nil
+            error = message
         }
     }
 
@@ -1894,6 +1937,9 @@ private struct InventoryActionSheetView: View {
     let onAttach: (InventoryItemInfo) -> Void
     let onDetach: (InventoryItemInfo) -> Void
     let onGiveToResident: (InventoryItemInfo) -> Void
+    /// Mirror cycle 676: reveal a link's original (Android
+    /// PR #1086 sheet row; shown only for AT_LINK items).
+    let onFindOriginal: (InventoryItemInfo) -> Void
 
     @Environment(\.dismiss) private var dismiss
 
@@ -1953,6 +1999,15 @@ private struct InventoryActionSheetView: View {
                                 systemImage: commerceInventoryStore.isInventoryFavourite(itemId: item.id)
                                     ? "star.slash" : "star"
                             )
+                        }
+                        if InventoryFindOriginalPolicy.canFindOriginal(item) {
+                            Button {
+                                onFindOriginal(item)
+                            } label: {
+                                Label("Find Original", systemImage: "link")
+                                    .frame(minHeight: 44)
+                            }
+                            .accessibilityIdentifier("inventory_sheet_find_original")
                         }
                         let wearableSpec = InventoryWearableActionSpec.evaluate(
                             item: item,
