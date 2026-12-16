@@ -138,7 +138,7 @@ struct GridSearchView: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(place.name)
                                         .linkpointFont(.headline)
-                                    Text("\(place.simName) · \(place.directoryCoords.maturityLabel)")
+                                    Text(place.rowSubtitle)
                                         .linkpointFont(.subheadline)
                                         .foregroundStyle(.secondary)
                                 }
@@ -200,7 +200,7 @@ struct GridSearchView: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(event.name)
                                         .linkpointFont(.headline)
-                                    Text("\(event.category) · \(event.simName) · \(event.directoryCoords.maturityLabel)")
+                                    Text(event.rowSubtitle)
                                         .linkpointFont(.subheadline)
                                         .foregroundStyle(.secondary)
                                 }
@@ -292,7 +292,6 @@ struct GridSearchView: View {
 struct GridSearchInspectorSheet: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SocialChatStore.self) private var socialChatStore
-    @Environment(NavigationCoordinator.self) private var navigation
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
@@ -301,6 +300,9 @@ struct GridSearchInspectorSheet: View {
     @State private var feedbackMessage: String?
     @State private var needsFeeConfirmation = false
     @State private var joinedGroupIds: Set<UUID> = []
+    @State private var resolvedPlace: GridSearchPlaceResult?
+    @State private var resolvedEvent: GridSearchEventResult?
+    @State private var isLoadingDetails = false
 
     var body: some View {
         switch selection {
@@ -310,13 +312,24 @@ struct GridSearchInspectorSheet: View {
             NavigationStack {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
+                        if isLoadingDetails {
+                            AccessibleLoadingStateView(
+                                AppLocalization.string(
+                                    .searchSearchingProgress,
+                                    locale: locale,
+                                    placeholders: ["name": inspectorTitle.lowercased()]
+                                )
+                            )
+                            .frame(maxWidth: .infinity)
+                        }
+
                         switch selection {
                         case .place(let place):
-                            placeInspector(place)
+                            placeInspector(resolvedPlace ?? place)
                         case .person(let person):
                             personInspector(person)
                         case .event(let event):
-                            eventInspector(event)
+                            eventInspector(resolvedEvent ?? event)
                         case .group:
                             EmptyView()
                         }
@@ -346,6 +359,38 @@ struct GridSearchInspectorSheet: View {
                 }
             }
             .accessibilityIdentifier(inspectorDialogTag)
+            .task(id: selection.id) {
+                loadInspectorDetailsIfNeeded()
+            }
+        }
+    }
+
+    private func loadInspectorDetailsIfNeeded() {
+        switch selection {
+        case .place(let place):
+            let needsLookup = place.simName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                || place.directoryCoords.regionHandle == 0
+            guard needsLookup, UUID(uuidString: place.id) != nil else { return }
+            isLoadingDetails = true
+            teleportStore.fetchPlaceDetails(for: place) { resolved in
+                isLoadingDetails = false
+                if let resolved {
+                    resolvedPlace = resolved
+                }
+            }
+        case .event(let event):
+            let needsLookup = event.simName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                || event.directoryCoords.regionHandle == 0
+            guard needsLookup else { return }
+            isLoadingDetails = true
+            teleportStore.fetchEventDetails(for: event) { resolved in
+                isLoadingDetails = false
+                if let resolved {
+                    resolvedEvent = resolved
+                }
+            }
+        case .person, .group:
+            break
         }
     }
 
@@ -406,8 +451,11 @@ struct GridSearchInspectorSheet: View {
             }
 
             Button(AppLocalization.string(.searchActionTeleportToPlace, locale: locale)) {
-                navigation.teleportFromInspector(name: place.name, simName: place.simName, coords: coords)
-                if let failure = navigation.inspectorError {
+                if let failure = teleportStore.teleportFromInspector(
+                    name: place.name,
+                    simName: place.simName,
+                    coords: coords
+                ) {
                     feedbackMessage = failure
                 } else {
                     dismiss()
@@ -527,8 +575,11 @@ struct GridSearchInspectorSheet: View {
             }
 
             Button(AppLocalization.string(.searchActionTeleportToEvent, locale: locale)) {
-                navigation.teleportFromInspector(name: event.name, simName: event.simName, coords: coords)
-                if let failure = navigation.inspectorError {
+                if let failure = teleportStore.teleportFromInspector(
+                    name: event.name,
+                    simName: event.simName,
+                    coords: coords
+                ) {
                     feedbackMessage = failure
                 } else {
                     dismiss()

@@ -926,6 +926,46 @@ final class SessionBridge {
                 }
             }
         }
+        teleportStore.placeDetailsHandler = { [weak self] parcelId, completion in
+            guard let self else { return }
+            let hasSession = self.session != nil
+            self.directoryGateway.fetchPlaceDetails(parcelId: parcelId, hasSession: hasSession) { outcome in
+                Task { @MainActor in
+                    switch outcome {
+                    case .live(let place):
+                        completion(.success(place))
+                    case .unsupported:
+                        completion(.failure(DirectoryBridgeError(
+                            message: "Parcel details are unavailable on this grid."
+                        )))
+                    case .failed(let message):
+                        completion(.failure(DirectoryBridgeError(message: message)))
+                    }
+                }
+            }
+        }
+        teleportStore.eventDetailsHandler = { [weak self] eventId, completion in
+            guard let self else { return }
+            let hasSession = self.session != nil
+            self.directoryGateway.fetchEventDetails(eventId: eventId, hasSession: hasSession) { outcome in
+                Task { @MainActor in
+                    switch outcome {
+                    case .live(let event):
+                        completion(.success(event))
+                    case .unsupported:
+                        completion(.failure(DirectoryBridgeError(
+                            message: "Event details are unavailable on this grid."
+                        )))
+                    case .failed(let message):
+                        completion(.failure(DirectoryBridgeError(message: message)))
+                    }
+                }
+            }
+        }
+        teleportStore.canTeleportLocationProvider = { [weak self] in
+            guard let self else { return true }
+            return !self.commerceInventoryStore.rlvaRestrictions.isRestricted("tploc")
+        }
         teleportStore.joinGroupHandler = { [weak self] groupId, completion in
             guard let self else { return }
             let hasSession = self.session != nil
@@ -2128,7 +2168,28 @@ final class SessionBridge {
                 }
                 completion(.live(GridSearchResultsPage(events: events)))
             case .groups:
-                completion(.unsupported)
+                let flags = DirFindFlags.shared.GROUPS | DirFindFlags.shared.INCLUDE_ALL_MATURITIES
+                guard let page = try? await session.searchGroups(
+                    text: trimmed,
+                    queryStart: 0,
+                    flags: flags
+                ) else {
+                    completion(.unsupported)
+                    return
+                }
+                let groupHits = page.hits.compactMap { $0 as? linkpoint_base.GroupHit }
+                let groups: [GridSearchGroupResult] = groupHits.compactMap { hit in
+                    guard let groupId = UUID(uuidString: hit.groupId.description) else { return nil }
+                    return GridSearchGroupResult(
+                        id: groupId,
+                        name: hit.groupName,
+                        memberCount: max(0, Int(hit.members)),
+                        openEnrollment: true,
+                        membershipFee: 0,
+                        isMember: false
+                    )
+                }
+                completion(.live(GridSearchResultsPage(groups: groups)))
             }
         }
     }
@@ -2161,20 +2222,36 @@ final class SessionBridge {
         guard let session, let coreId = Uuid.companion.parse(text: avatarId.uuidString.lowercased()) else {
             return nil
         }
-        guard let profile = try? await session.requestProfile(avatarId: coreId) else {
+        let profile: linkpoint_base.AvatarProfile? = await withTaskGroup(of: linkpoint_base.AvatarProfile?.self) { group in
+            group.addTask {
+                try? await session.requestProfile(avatarId: coreId)
+            }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(MapSearchTeleportPolicy.inspectorTimeoutSeconds))
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
+        guard let profile else {
             return nil
         }
         let bio = profile.about.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : profile.about
         let flBio = profile.flAbout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : profile.flAbout
         let bornOn = profile.bornOn.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : profile.bornOn
         let isOnline = (profile.flags & 0x10) != 0
+        var seenGroups = Set<String>()
+        let groups: [String] = profile.groups
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && seenGroups.insert($0).inserted }
         return ResidentProfilePayload(
             id: avatarId,
             bio: bio,
             firstLifeBio: flBio,
             bornOn: bornOn,
             isOnline: isOnline,
-            groups: []
+            groups: groups
         )
     }
 
@@ -6179,7 +6256,11 @@ final class SessionBridge {
                 "addMuteEntryId:name:type:",
                 "muteList",
             ]),
-            localAssetDerender: true
+            localAssetDerender: true,
+            directoryParcelTeleport: hasAnySelector([
+                "requestParcelInfoParcelId:completionHandler:",
+                "requestEventInfoEventId:completionHandler:",
+            ])
         )
     }
 

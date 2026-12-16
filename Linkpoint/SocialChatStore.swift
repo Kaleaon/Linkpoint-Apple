@@ -66,9 +66,11 @@ final class SocialChatStore {
     /// notification wire codecs (U-67). Local persistence and drawer state
     /// remain live while wire replies stay explicitly capability-gated.
     let supportsLiveNotificationProtocols = false
-    /// `linkpoint-base` does not yet export `teleportToParcel` / `ParcelInfoRequest`
-    /// directory search verbs (U-67).
-    let supportsDirectoryParcelTeleport = false
+    /// Derived from runtime `linkpoint_base` capability probing (`ParcelInfoRequest` /
+    /// `EventInfoRequest` directory inspector verbs).
+    var supportsDirectoryParcelTeleport: Bool {
+        muteCapabilities.directoryParcelTeleport
+    }
 
     // MARK: - Slice 3: Server Mute List & Local Asset Blacklist
 
