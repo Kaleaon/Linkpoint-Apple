@@ -1006,22 +1006,41 @@ struct WorldViewportHostView: View {
             }
 
             // Bottom controls: Movement pad (BottomStart) + Cam/Hover/Fly/HUD cluster (BottomEnd)
+            // G-528-1 (mirror cycle 663): the row spans the solved
+            // bottom slots — movementPadBounds / actionClusterBounds
+            // from live viewport, safe areas, pad style, seated /
+            // flying and worn-HUD inputs. The spacer keeps at
+            // least the solved horizontal gap between the slots,
+            // and only on narrow viewports, where the solved
+            // gap cannot carry the row padding, are the pad /
+            // cluster capped at
+            // their solved widths (+ their own 12 pt padding),
+            // anchored to their safe-area edges so neither slides
+            // under a landscape notch. Degenerate geometry keeps
+            // the previous uncapped row.
             if !controller.cockpit.zenMode {
-                VStack {
-                    Spacer(minLength: 0)
-                    HStack(alignment: .bottom, spacing: 8) {
-                        WorldMovementPad(
-                            bottomClearance: effectiveBottomClearance,
-                            hardwareInputActive: renderingSettingsStore.worldInputController.axes.hardwareActive,
-                            joystickHorizontalMode: MovementPreferences.horizontalMode()
-                        )
+                GeometryReader { proxy in
+                    let caps = bottomSlotCaps(proxy: proxy)
+                    VStack {
                         Spacer(minLength: 0)
-                        WorldBottomEndCluster(
-                            state: $controller.bottomEnd,
-                            actions: bottomEndActions
-                        )
-                        .padding(.bottom, max(effectiveBottomClearance - 12, 0))
+                        HStack(alignment: .bottom, spacing: 8) {
+                            WorldMovementPad(
+                                bottomClearance: effectiveBottomClearance,
+                                hardwareInputActive: renderingSettingsStore.worldInputController.axes.hardwareActive,
+                                joystickHorizontalMode: MovementPreferences.horizontalMode()
+                            )
+                            .frame(maxWidth: caps.pad, alignment: .leading)
+                            Spacer(minLength: caps.gap)
+                            WorldBottomEndCluster(
+                                state: $controller.bottomEnd,
+                                actions: bottomEndActions
+                            )
+                            .frame(maxWidth: caps.action, alignment: .trailing)
+                            .padding(.bottom, max(effectiveBottomClearance - 12, 0))
+                        }
+                        .frame(maxWidth: .infinity)
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
 
@@ -1078,6 +1097,47 @@ struct WorldViewportHostView: View {
         return width.isFinite && width > 0
             ? min(CGFloat(width), WorldChatBarGeometry.maxWidth)
             : WorldChatBarGeometry.maxWidth
+    }
+
+    /// Solved bottom-slot pad / action caps (G-528-1, mirror
+    /// cycle 663). `gap` is the solved horizontal separation
+    /// between movementPadBounds and actionClusterBounds,
+    /// floored at the row spacing and capped at the viewport
+    /// width. `pad` / `action` caps apply only when the
+    /// solved gap cannot carry the row's padding + spacing
+    /// (72 pt) — narrow viewports where the uncapped row
+    /// would overflow; otherwise nil (uncapped, the
+    /// pre-663 layout). Each cap adds the view's own 12 pt
+    /// padding on both sides to the solved content width.
+    private func bottomSlotCaps(proxy: GeometryProxy)
+        -> (pad: CGFloat?, action: CGFloat?, gap: CGFloat) {
+        let width = Double(proxy.size.width)
+        guard width.isFinite, width > 0 else { return (nil, nil, 8) }
+        let slots = HudMeasuredSlotLayout.solveBottomSlots(
+            viewportWidth: width,
+            viewportHeight: Double(proxy.size.height),
+            safeAreaBottom: Double(proxy.safeAreaInsets.bottom),
+            safeAreaLeading: Double(proxy.safeAreaInsets.leading),
+            safeAreaTrailing: Double(proxy.safeAreaInsets.trailing),
+            useDpad: renderingSettingsStore.movementControlStyle == .dpad,
+            isSeated: controller.cockpit.isSeated,
+            isFlying: renderingSettingsStore.quickPrefsIsFlying,
+            hasWornHud: !controller.bottomEnd.wornHuds.isEmpty,
+            chatBarVisible: isChatBarVisible
+        )
+        let pad = slots.movementPadBounds
+        let action = slots.actionClusterBounds
+        // Solved gap is content-to-content; the row also
+        // carries each view's 12 pt padding (24 + 24) and
+        // two 8 pt spacings, so subtract those 64 pt or the
+        // row overflows the viewport on wide screens.
+        let gap = min(max(action.left - pad.right - 64, 8), width)
+        guard action.left - pad.right < 72 else {
+            return (nil, nil, CGFloat(gap))
+        }
+        let padCap = pad.width > 0 ? CGFloat(pad.width) + 24 : nil
+        let actionCap = action.width > 0 ? CGFloat(action.width) + 24 : nil
+        return (padCap, actionCap, CGFloat(gap))
     }
 
     private var bottomEndActions: WorldBottomEndActions {

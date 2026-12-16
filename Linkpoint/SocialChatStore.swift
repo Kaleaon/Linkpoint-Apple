@@ -118,9 +118,18 @@ final class SocialChatStore {
     // MARK: - App-Only Excluded-Type State (UIKit / App Target)
 
     #if canImport(UIKit)
+        private(set) var macroPreferences: MacroPreferences = .default
+    #endif
+    // c663: imChatEntries/scriptDialogs are platform-neutral
+    // (ImChatEntry in LocalChatModel, ScriptDialog in the
+    // app-target ScriptDialog.swift, both excluded from SwiftPM
+    // LinkpointCore) and the macOS app target compiles
+    // MessagesView/ScriptDialogView against them — gate on
+    // !SWIFT_PACKAGE, not UIKit (cc441af8 Appetize macOS job
+    // 153388983709; c660 precedent above).
+    #if !SWIFT_PACKAGE
         private(set) var imChatEntries: [ImChatEntry] = []
         private(set) var scriptDialogs: [ScriptDialog] = []
-        private(set) var macroPreferences: MacroPreferences = .default
     #endif
     // c660: omnifilter/cmdline/textmode/filter-log state is
     // platform-neutral (Foundation + linkpoint_base types, excluded
@@ -190,6 +199,8 @@ final class SocialChatStore {
     #endif
     #if canImport(UIKit)
         @ObservationIgnored var onApplyMacroSettings: ((MacroPreferences) -> Void)?
+    #endif
+    #if !SWIFT_PACKAGE
         @ObservationIgnored var onAnswerScriptDialog: ((ScriptDialog, Int) -> ScriptDialogSendOutcome)?
         @ObservationIgnored var onAnswerScriptDialogText: ((ScriptDialog, String) -> ScriptDialogSendOutcome)?
         @ObservationIgnored var onDismissScriptDialog: ((ScriptDialog) -> Void)?
@@ -994,7 +1005,7 @@ final class SocialChatStore {
         }
     #endif
 
-    #if canImport(UIKit)
+    #if !SWIFT_PACKAGE
         /// No-op compatibility hook: `scriptDialogs` updates reactively from `session.offers`.
         func refreshScriptDialogs() {}
 

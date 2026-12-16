@@ -338,7 +338,12 @@ enum TornOffConversations {
 // `ImChatEntry` lives in `LocalChatModel.swift` so both `LinkpointCore`
 // (SwiftPM tests) and the `Linkpoint` app target share a single definition.
 
-#if canImport(UIKit)
+// c663: !SWIFT_PACKAGE, not canImport(UIKit) — MessagesView
+// compiles in the macOS app target and presents this sheet;
+// the sheet itself uses no UIKit API (cc441af8 Appetize
+// macOS job 153388983709). This file is excluded from
+// SwiftPM LinkpointCore in Package.swift either way.
+#if !SWIFT_PACKAGE
 
     // MARK: - Detached conversation sheet
 
