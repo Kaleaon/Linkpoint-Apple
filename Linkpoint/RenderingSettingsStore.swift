@@ -87,6 +87,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     @ObservationIgnored let adaptiveFrameGovernor = AdaptiveFrameGovernor()
     private(set) var adaptiveBudgetSnapshot: AdaptiveBudgetSnapshot?
+    private(set) var resolvedEffectsBudget: ResolvedEffectsBudget?
+    private(set) var rlvaRunSitRestrictions = RlvaRunSitLockPolicy.Restrictions()
+    private(set) var rlvaRunSitNotice: String?
     private(set) var renderStatsHudState = RenderStatsHudState()
     private(set) var lastRenderStatsEffects: [RenderStatsHudEffect] = []
     @ObservationIgnored let xrSessionController = XrSessionController(probe: NoRuntimeXrProbe())
@@ -165,6 +168,30 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored var onCacheOperationExecuted: (@Sendable (String, Bool) -> Void)?
     private(set) var backgroundCacheEngine: BackgroundAssetCacheEngine?
     @ObservationIgnored let predictivePreloader = PredictiveTexturePreloader()
+    @ObservationIgnored var onEffectiveMaxTextureDimensionChanged: ((Int) -> Void)?
+    private(set) var dataSaverCaps: CellularDataSaverRuntimeCaps = .inactive()
+
+    /// Non-destructive effective max texture dimension (capped when Data Saver
+    /// is active; returns the saved Wi-Fi ceiling when inactive).
+    var effectiveMaxTextureDimension: Int {
+        dataSaverCaps.effectiveMaxTextureDimension
+    }
+
+    /// Non-destructive effective predictive texture preloading state (suspended
+    /// while Data Saver is active; restores `graphicsRenderPreferences` on Wi-Fi).
+    var effectivePredictivePreloadingEnabled: Bool {
+        graphicsRenderPreferences.predictiveTexturePreloading
+            && !dataSaverCaps.suspendPredictivePreloading
+    }
+
+    /// Applies non-destructive Data Saver runtime caps without mutating
+    /// `graphicsRenderPreferences`.
+    func applyDataSaverCaps(_ caps: CellularDataSaverRuntimeCaps) {
+        dataSaverCaps = caps
+        predictivePreloader.enabled = graphicsRenderPreferences.predictiveTexturePreloading
+        predictivePreloader.suspendedByDataSaver = caps.suspendPredictivePreloading
+        onEffectiveMaxTextureDimensionChanged?(effectiveMaxTextureDimension)
+    }
 
     var cacheReady: Bool { isCacheReady }
 
@@ -226,6 +253,12 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     private(set) var appearanceLayoutKey: String = AppearanceValue.default.layoutKey
     private(set) var appearancePaletteKey: String = AppearanceValue.default.paletteKey
+    private(set) var persistedCustomTheme: CustomTheme?
+    private(set) var previewCustomTheme: CustomTheme?
+    var customTheme: CustomTheme? {
+        previewCustomTheme ?? persistedCustomTheme
+    }
+
     private(set) var glassEffectsEnabled: Bool = AppearanceValue.default.glassEffectsEnabled
     private(set) var systemHighContrast: Bool = false
     private(set) var systemReduceTransparency: Bool = false
@@ -359,6 +392,19 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             return Locale(identifier: bundleId)
         }
 
+        /// Active picker tag for `AppLanguagePillPolicy` (`""` for system default,
+        /// canonical BCP-47 tag such as `"pt-BR"` or `"zh-CN"` otherwise).
+        var activeLanguagePickerTag: String {
+            let stored = languagePreference.language
+            if stored == LanguagePreferenceValue.defaultCode || stored.isEmpty {
+                return AppLanguagePillPolicy.systemDefaultTag
+            }
+            if case .canonical(let tag) = LocalePackCatalogPolicy.normalize(stored) {
+                return tag
+            }
+            return stored
+        }
+
         /// The app's UI layout direction derived from
         /// `LocalePackCatalogPolicy.entry(forCanonicalTag:)?.isRightToLeft`,
         /// injected at the root via `.environment(\.layoutDirection, appLayoutDirection)`.
@@ -433,7 +479,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         applyAppearance(
             layoutKey: appearance.layoutKey,
             paletteKey: appearance.paletteKey,
-            glassEffectsEnabled: appearance.glassEffectsEnabled
+            glassEffectsEnabled: appearance.glassEffectsEnabled,
+            persistedCustomTheme: CustomThemeCodec.parsePersistedOrNull(appearance.customThemeJson),
+            previewCustomTheme: nil
         )
         #if !SWIFT_PACKAGE
             let langText = LanguagePreferenceStore.load(gridKey: account.gridKey, name: account.name)
@@ -449,6 +497,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         movementWireState = (onDispatchCoreMovement != nil || onSetCoreMovement != nil || onDispatchMovement != nil) ? .ready : .pendingBaseGapB346_1
         graphicsRenderAccount = (gridKey: gridKey, name: name)
         graphicsRenderPreferences = GraphicsRenderPreferences.load(gridKey: gridKey, name: name)
+        predictivePreloader.enabled = graphicsRenderPreferences.predictiveTexturePreloading
+        predictivePreloader.suspendedByDataSaver = dataSaverCaps.suspendPredictivePreloading
         renderBackend = RenderBackend.byKey(graphicsRenderPreferences.renderBackendKey)
         let capability = RenderBackendProbe.detectMetalCapability()
         if !renderAttemptRecoveryChecked {
@@ -525,6 +575,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     func updateGraphicsRenderPreferences(_ preferences: GraphicsRenderPreferences) {
         let clamped = preferences.clamped()
         graphicsRenderPreferences = clamped
+        predictivePreloader.enabled = clamped.predictiveTexturePreloading
+        predictivePreloader.suspendedByDataSaver = dataSaverCaps.suspendPredictivePreloading
         renderBackend = RenderBackend.byKey(clamped.renderBackendKey)
         if let account = graphicsRenderAccount {
             clamped.save(gridKey: account.gridKey, name: account.name)
@@ -1139,7 +1191,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             applyAppearance(
                 layoutKey: pending.layoutKey,
                 paletteKey: pending.paletteKey,
-                glassEffectsEnabled: pending.glassEffectsEnabled
+                glassEffectsEnabled: pending.glassEffectsEnabled,
+                persistedCustomTheme: CustomThemeCodec.parsePersistedOrNull(pending.customThemeJson),
+                previewCustomTheme: nil
             )
             return
         }
@@ -1149,7 +1203,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         applyAppearance(
             layoutKey: parsed.layoutKey,
             paletteKey: parsed.paletteKey,
-            glassEffectsEnabled: parsed.glassEffectsEnabled
+            glassEffectsEnabled: parsed.glassEffectsEnabled,
+            persistedCustomTheme: CustomThemeCodec.parsePersistedOrNull(parsed.customThemeJson),
+            previewCustomTheme: nil
         )
     }
 
@@ -1157,7 +1213,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         applyAppearance(
             layoutKey: LayoutPacks.byKey(key).key,
             paletteKey: appearancePaletteKey,
-            glassEffectsEnabled: glassEffectsEnabled
+            glassEffectsEnabled: glassEffectsEnabled,
+            persistedCustomTheme: persistedCustomTheme,
+            previewCustomTheme: previewCustomTheme
         )
         saveAppearance()
     }
@@ -1166,7 +1224,76 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         applyAppearance(
             layoutKey: appearanceLayoutKey,
             paletteKey: Palettes.byKey(key).key,
-            glassEffectsEnabled: glassEffectsEnabled
+            glassEffectsEnabled: glassEffectsEnabled,
+            persistedCustomTheme: nil,
+            previewCustomTheme: nil
+        )
+        saveAppearance()
+    }
+
+    /// Updates the in-memory custom theme immediately for live preview across the app
+    /// without mutating persisted custom theme state.
+    func setCustomThemePreview(_ theme: CustomTheme?) {
+        let preview = theme.map { raw in
+            CustomTheme(
+                version: CustomThemeCodec.schemaVersion,
+                active: true,
+                name: String(raw.name.prefix(CustomThemeCodec.maxThemeNameLength)),
+                colors: raw.colors
+            )
+        }
+        applyAppearance(
+            layoutKey: appearanceLayoutKey,
+            paletteKey: appearancePaletteKey,
+            glassEffectsEnabled: glassEffectsEnabled,
+            persistedCustomTheme: persistedCustomTheme,
+            previewCustomTheme: preview
+        )
+    }
+
+    /// Clears any active transient custom theme preview, reverting to `persistedCustomTheme`.
+    func clearCustomThemePreview() {
+        guard previewCustomTheme != nil else { return }
+        setCustomThemePreview(nil)
+    }
+
+    /// Persists `theme` to per-account storage under `custom_theme_v1` and activates it immediately.
+    func saveCustomTheme(_ theme: CustomTheme) {
+        let normalized = CustomTheme(
+            version: CustomThemeCodec.schemaVersion,
+            active: true,
+            name: CustomThemeCodec.normalizeThemeName(theme.name),
+            colors: theme.colors
+        )
+        applyAppearance(
+            layoutKey: appearanceLayoutKey,
+            paletteKey: appearancePaletteKey,
+            glassEffectsEnabled: glassEffectsEnabled,
+            persistedCustomTheme: normalized,
+            previewCustomTheme: nil
+        )
+        saveAppearance()
+    }
+
+    /// Validates and imports a version 1 custom theme JSON string.
+    /// Fails closed on invalid/oversized/unsupported payloads, leaving the active theme intact.
+    @discardableResult
+    func importCustomThemeJson(_ json: String) -> ThemeValidationResult {
+        let validation = CustomThemeCodec.validateThemeJson(json)
+        if validation.valid, let imported = validation.theme {
+            saveCustomTheme(imported)
+        }
+        return validation
+    }
+
+    /// Clears any active custom theme override and restores the selected base palette.
+    func resetCustomTheme() {
+        applyAppearance(
+            layoutKey: appearanceLayoutKey,
+            paletteKey: appearancePaletteKey,
+            glassEffectsEnabled: glassEffectsEnabled,
+            persistedCustomTheme: nil,
+            previewCustomTheme: nil
         )
         saveAppearance()
     }
@@ -1175,7 +1302,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         applyAppearance(
             layoutKey: appearanceLayoutKey,
             paletteKey: appearancePaletteKey,
-            glassEffectsEnabled: enabled
+            glassEffectsEnabled: enabled,
+            persistedCustomTheme: persistedCustomTheme,
+            previewCustomTheme: previewCustomTheme
         )
         saveAppearance()
     }
@@ -1196,11 +1325,19 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         applyAppearance(
             layoutKey: appearanceLayoutKey,
             paletteKey: appearancePaletteKey,
-            glassEffectsEnabled: glassEffectsEnabled
+            glassEffectsEnabled: glassEffectsEnabled,
+            persistedCustomTheme: persistedCustomTheme,
+            previewCustomTheme: previewCustomTheme
         )
     }
 
-    private func applyAppearance(layoutKey: String, paletteKey: String, glassEffectsEnabled: Bool) {
+    private func applyAppearance(
+        layoutKey: String,
+        paletteKey: String,
+        glassEffectsEnabled: Bool,
+        persistedCustomTheme: CustomTheme?,
+        previewCustomTheme: CustomTheme? = nil
+    ) {
         if appearanceLayoutKey != layoutKey {
             appearanceLayoutKey = layoutKey
         }
@@ -1210,11 +1347,18 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         if self.glassEffectsEnabled != glassEffectsEnabled {
             self.glassEffectsEnabled = glassEffectsEnabled
         }
+        if self.persistedCustomTheme != persistedCustomTheme {
+            self.persistedCustomTheme = persistedCustomTheme
+        }
+        if self.previewCustomTheme != previewCustomTheme {
+            self.previewCustomTheme = previewCustomTheme
+        }
         let nextTheme = themeCache.resolve(
             paletteKey: appearancePaletteKey,
             layoutKey: appearanceLayoutKey,
             glassEffectsEnabled: effectiveGlassEffectsEnabled,
-            highContrast: effectiveHighContrast
+            highContrast: effectiveHighContrast,
+            customTheme: customTheme
         )
         if appearanceTheme != nextTheme {
             appearanceTheme = nextTheme
@@ -1406,10 +1550,12 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     }
 
     private func saveAppearance() {
+        let customJson = persistedCustomTheme.map { CustomThemeCodec.toJsonString($0, pretty: false) }
         let value = AppearanceValue(
             layoutKey: appearanceLayoutKey,
             paletteKey: appearancePaletteKey,
-            glassEffectsEnabled: glassEffectsEnabled
+            glassEffectsEnabled: glassEffectsEnabled,
+            customThemeJson: customJson
         )
         if let account = appearanceAccount {
             AppearanceStore.save(AppearanceValue.serialize(value), gridKey: account.gridKey, name: account.name)
@@ -1473,8 +1619,44 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     }
 
     func setQuickPrefsAlwaysRun(_ enabled: Bool) {
-        quickPrefsAlwaysRun = enabled
-        onSetCoreAlwaysRun?(enabled)
+        switch RlvaRunSitLockPolicy.setAlwaysRunDecision(
+            enabled: enabled,
+            restrictions: rlvaRunSitRestrictions
+        ) {
+        case .allow:
+            rlvaRunSitNotice = nil
+            quickPrefsAlwaysRun = enabled
+            onSetCoreAlwaysRun?(enabled)
+        case .rejectLocked(let notice):
+            rlvaRunSitNotice = notice
+            quickPrefsAlwaysRun = false
+        }
+    }
+
+    @discardableResult
+    func applyRlvaRunSitRestrictions(
+        _ restrictions: RlvaRunSitLockPolicy.Restrictions,
+        connected: Bool,
+        sceneActive: Bool
+    ) -> RlvaRunSitLockPolicy.RestrictionTransition {
+        rlvaRunSitRestrictions = restrictions
+        let currentState = RlvaRunSitLockPolicy.RunState(
+            alwaysRunPreference: quickPrefsAlwaysRun,
+            transientRunActive: false,
+            fastControls: [],
+            isRunning: quickPrefsAlwaysRun
+        )
+        let transition = RlvaRunSitLockPolicy.applyRestrictions(
+            restrictions,
+            to: currentState,
+            connected: connected,
+            sceneActive: sceneActive
+        )
+        quickPrefsAlwaysRun = transition.state.alwaysRunPreference
+        if let sync = transition.setAlwaysRunToSync, !transition.deferredUntilSceneActive {
+            onSetCoreAlwaysRun?(sync)
+        }
+        return transition
     }
 
     func setQuickPrefsHoverHeight(_ height: Float, syncImmediately: Bool) {
@@ -1865,10 +2047,35 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             pushAgentLanguage()
         }
 
+        /// Maps a picker tag (`""` or canonical BCP-47 tag like `"zh-CN"` / `"pt-BR"`)
+        /// to the stored catalogue code (`"default"` or Apple bundle code).
+        static func storageCode(forPickerTag tag: String) -> String {
+            let trimmed = tag.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty || trimmed == LanguagePreferenceValue.defaultCode {
+                return LanguagePreferenceValue.defaultCode
+            }
+            if case .canonical(let canonical) = LocalePackCatalogPolicy.normalize(trimmed) {
+                return LocalePackCatalogPolicy.bundleLocalization(forCanonicalTag: canonical)
+            }
+            return trimmed
+        }
+
+        /// Applies a UI language pick from `LanguagePickerSheet` without modifying
+        /// the user's `languageIsPublic` (`llGetAgentLanguage`) privacy setting.
+        @discardableResult
+        func applyAppLanguageSelection(tag: String) -> LanguageApplyOutcome {
+            let code = Self.storageCode(forPickerTag: tag)
+            return applyLanguageSettings(
+                code: code,
+                isPublic: languagePreference.languageIsPublic
+            )
+        }
+
         func applyLanguageSettings(code: String, isPublic: Bool) -> LanguageApplyOutcome {
-            guard LanguageResolverValue.pickerCodes.contains(code) else { return .refused }
+            let normalizedCode = Self.storageCode(forPickerTag: code)
+            guard LanguageResolverValue.pickerCodes.contains(normalizedCode) else { return .refused }
             let staged = LanguagePreferenceValue(
-                language: code,
+                language: normalizedCode,
                 languageIsPublic: isPublic,
                 purgeCacheOnNextStartup: languagePreference.purgeCacheOnNextStartup
             )
@@ -1974,6 +2181,26 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             batterySaverEnabled: batterySaverEnabled
         )
         adaptiveBudgetSnapshot = snapshot
+        let thermalTier: ThermalHeadroomTier
+        switch ProcessInfo.processInfo.thermalState {
+        case .nominal:
+            thermalTier = .normal
+        case .fair:
+            thermalTier = .preThrottle
+        case .serious, .critical:
+            thermalTier = .throttled
+        @unknown default:
+            thermalTier = .normal
+        }
+        resolvedEffectsBudget = EffectsBudgetPolicy.resolve(
+            preset: .mid,
+            deviceTier: .standard,
+            drawDistanceMeters: 128,
+            governor: EffectsGovernorBudget(snapshot: snapshot),
+            lowPowerModeEnabled: batterySaverEnabled || ProcessInfo.processInfo.isLowPowerModeEnabled,
+            thermalTier: thermalTier,
+            isForeground: true
+        )
         return snapshot
     }
 
@@ -2099,6 +2326,12 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         cacheOverview = nil
         backgroundCacheEngine?.stop()
         backgroundCacheEngine = nil
+        dataSaverCaps = .inactive(
+            savedMaxTextureDimension: CellularDataSaverPolicy.defaultSavedMaxTextureDimension,
+            savedPredictivePreloadingEnabled: graphicsRenderPreferences.predictiveTexturePreloading,
+            savedParcelAudioEnabled: true
+        )
+        predictivePreloader.suspendedByDataSaver = false
         streamingSnapshot = nil
         worldInputAccount = nil
         worldInputController.clearHeld()
@@ -2115,7 +2348,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             applyAppearance(
                 layoutKey: AppearanceValue.default.layoutKey,
                 paletteKey: AppearanceValue.default.paletteKey,
-                glassEffectsEnabled: AppearanceValue.default.glassEffectsEnabled
+                glassEffectsEnabled: AppearanceValue.default.glassEffectsEnabled,
+                persistedCustomTheme: nil,
+                previewCustomTheme: nil
             )
             #if !SWIFT_PACKAGE
                 languagePreference = .default

@@ -3,6 +3,7 @@
 import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
+    @testable import LinkpointTestContracts
 #else
     @testable import Linkpoint
 #endif

@@ -16,6 +16,7 @@ enum WorldViewportToolAction: Equatable {
     case presentDiagnosticsSheet
     case presentBuildStudio(localId: Int64, objectId: UUID?, label: String, initialFaceIndex: Int)
     case presentPoserSheet
+    case presentOutfitLookbookSheet
     case suspended(WorldToolSuspension)
     case unavailable
 }
@@ -63,7 +64,7 @@ enum WorldViewportActionCoordinator {
             return .buildStudio
         case .poser:
             return .poser
-        case .gestures, .search, .camera, .quickTouch, .inspect3D:
+        case .gestures, .search, .camera, .quickTouch, .inspect3D, .outfits:
             return .none
         }
     }
@@ -122,6 +123,8 @@ enum WorldViewportActionCoordinator {
             }
         case .poser:
             action = .presentPoserSheet
+        case .outfits:
+            action = .presentOutfitLookbookSheet
         }
 
         return WorldViewportToolResolution(
