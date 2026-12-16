@@ -1226,32 +1226,57 @@ struct DockedAreaSearchPanelHost: View {
         }
     }
 
-    @ToolbarContentBuilder
-    private var areaSearchToolbar: some ToolbarContent {
+    // s1345: toolbar split into close/refresh items with the
+    // close label/action precomputed — the if/else-if chain of
+    // ToolbarItems exceeded the type-checker's reasonable-time
+    // budget (Appetize 49679503082, DockedPanelHostViews:1230).
+    private var showsAreaSearchClose: Bool {
+        onClose != nil || showCloseButton || showsDoneButton
+    }
+
+    private var areaSearchCloseLabel: LocalizedStringKey {
+        if onClose != nil || showCloseButton {
+            return L10n.Common.close.key
+        }
+        return L10n.Shell.Common.done.key
+    }
+
+    private var areaSearchCloseMinHeight: CGFloat {
+        onClose != nil ? 48 : 44
+    }
+
+    private func performAreaSearchClose() {
         if let onClose {
+            onClose()
+        } else {
+            dismiss()
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var areaSearchCloseItem: some ToolbarContent {
+        if showsAreaSearchClose {
             ToolbarItem(placement: .cancellationAction) {
-                Button(L10n.Common.close.key) {
-                    onClose()
-                }
-                .frame(minHeight: 48)
-            }
-        } else if showCloseButton {
-            ToolbarItem(placement: .cancellationAction) {
-                Button(L10n.Common.close.key) { dismiss() }
-                    .frame(minHeight: 44)
-            }
-        } else if showsDoneButton {
-            ToolbarItem(placement: .cancellationAction) {
-                Button(L10n.Shell.Common.done.key) { dismiss() }
-                    .frame(minHeight: 44)
+                Button(areaSearchCloseLabel) { performAreaSearchClose() }
+                    .frame(minHeight: areaSearchCloseMinHeight)
             }
         }
+    }
+
+    @ToolbarContentBuilder
+    private var areaSearchRefreshItem: some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             Button(L10n.Shell.Docked.refresh.key) {
                 objects = commerceInventoryStore.nearbyObjects()
             }
             .frame(minHeight: 44)
         }
+    }
+
+    @ToolbarContentBuilder
+    private var areaSearchToolbar: some ToolbarContent {
+        areaSearchCloseItem
+        areaSearchRefreshItem
     }
 }
 

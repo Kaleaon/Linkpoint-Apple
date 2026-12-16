@@ -2534,100 +2534,126 @@ struct AssetBlacklistManagerView: View {
         )
     }
 
+    // s1345: body split into sections/row/toolbar subviews —
+    // the single expression exceeded the type-checker's
+    // reasonable-time budget (Appetize 49679503082,
+    // LinkpointApp.swift:2537). Keys, ids and the EmptyView
+    // footer pin are preserved verbatim.
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    Picker(L10n.Shell.AssetBlacklist.scope.key, selection: $scope) {
-                        Text(L10n.Shell.AssetBlacklist.all.key).tag(AssetBlacklistScope.all)
-                        Text(L10n.Shell.AssetBlacklist.temporary.key).tag(AssetBlacklistScope.temporary)
-                        Text(L10n.Shell.AssetBlacklist.permanent.key).tag(AssetBlacklistScope.permanent)
-                    }
-                    .pickerStyle(.segmented)
-
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            typeFilterChip(
-                                title: L10n.Shell.AssetBlacklist.allTypes.localized(in: locale),
-                                type: nil
-                            )
-                            ForEach(AssetBlacklistType.allCases, id: \.self) { type in
-                                typeFilterChip(title: type.label, type: type)
-                            }
-                        }
-                        .padding(.vertical, 4)
-                    }
-                }
-
-                Section {
-                    if filteredRows.isEmpty {
-                        ContentUnavailableView(
-                            L10n.Shell.AssetBlacklist.noDerenderedAssets.key,
-                            systemImage: "eye.slash",
-                            description: Text(L10n.Shell.AssetBlacklist.derenderedEmptyDescription.key)
-                        )
-                    } else {
-                        ForEach(filteredRows, id: \.entry.id) { row in
-                            HStack(spacing: 12) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(row.entry.name.isEmpty ? row.entry.id.uuidString : row.entry.name)
-                                        .linkpointFont(.body.weight(.medium))
-                                        .lineLimit(1)
-                                    HStack(spacing: 6) {
-                                        Text(row.entry.type.label)
-                                        Text(
-                                            row.isPermanent
-                                                ? L10n.Shell.AssetBlacklist.permanent.key
-                                                : L10n.Shell.AssetBlacklist.temporary.key
-                                        )
-                                        if !row.entry.regionName.isEmpty {
-                                            Text(row.entry.regionName)
-                                        }
-                                    }
-                                    .linkpointFont(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                                }
-                                Spacer(minLength: 8)
-                                Button(L10n.Shell.AssetBlacklist.restore.key) {
-                                    _ = session.restoreBlacklistedAsset(id: row.entry.id)
-                                }
-                                .buttonStyle(.bordered)
-                                .frame(minHeight: 48)
-                                .accessibilityIdentifier("asset_blacklist_restore_\(row.entry.id.uuidString)")
-                            }
-                        }
-                    }
-                } header: {
-                    Text(
-                        L10n.Shell.AssetBlacklist.derenderedCount.formatted(
-                            in: locale,
-                            values: ["count": "\(filteredRows.count)"]
-                        )
-                    )
-                } footer: {
-                    EmptyView()
-                }
-
-                Section {
-                    NavigationLink(L10n.Shell.AssetBlacklist.chatAndContentOmnifilter.key) {
-                        OmnifilterSettingsView()
-                    }
-                }
+                filterSection
+                rowsSection
+                omnifilterSection
             }
             .searchable(text: $searchQuery, prompt: L10n.Shell.AssetBlacklist.searchPrompt.key)
             .navigationTitle(L10n.Shell.AssetBlacklist.title.key)
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button(L10n.Shell.AssetBlacklist.clearTemporary.key) {
-                        _ = session.clearTemporaryBlacklist()
-                    }
-                    .disabled(session.assetBlacklistSnapshot.temporaryEntries.isEmpty)
-                    .accessibilityIdentifier("asset_blacklist_clear_temporary_button")
-                }
-            }
+            .toolbar { clearTemporaryToolbarItem }
         }
         .accessibilityIdentifier("asset_blacklist_manager_view")
+    }
+
+    private var filterSection: some View {
+        Section {
+            Picker(L10n.Shell.AssetBlacklist.scope.key, selection: $scope) {
+                Text(L10n.Shell.AssetBlacklist.all.key).tag(AssetBlacklistScope.all)
+                Text(L10n.Shell.AssetBlacklist.temporary.key).tag(AssetBlacklistScope.temporary)
+                Text(L10n.Shell.AssetBlacklist.permanent.key).tag(AssetBlacklistScope.permanent)
+            }
+            .pickerStyle(.segmented)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    typeFilterChip(
+                        title: L10n.Shell.AssetBlacklist.allTypes.localized(in: locale),
+                        type: nil
+                    )
+                    ForEach(AssetBlacklistType.allCases, id: \.self) { type in
+                        typeFilterChip(title: type.label, type: type)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+        }
+    }
+
+    private var derenderedHeaderText: String {
+        L10n.Shell.AssetBlacklist.derenderedCount.formatted(
+            in: locale,
+            values: ["count": "\(filteredRows.count)"]
+        )
+    }
+
+    private var rowsSection: some View {
+        Section {
+            if filteredRows.isEmpty {
+                ContentUnavailableView(
+                    L10n.Shell.AssetBlacklist.noDerenderedAssets.key,
+                    systemImage: "eye.slash",
+                    description: Text(L10n.Shell.AssetBlacklist.derenderedEmptyDescription.key)
+                )
+            } else {
+                ForEach(filteredRows, id: \.entry.id) { row in
+                    blacklistRow(row)
+                }
+            }
+        } header: {
+            Text(derenderedHeaderText)
+        } footer: {
+            EmptyView()
+        }
+    }
+
+    private func blacklistRow(
+        _ row: (entry: AssetBlacklistEntry, isPermanent: Bool)
+    ) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.entry.name.isEmpty ? row.entry.id.uuidString : row.entry.name)
+                    .linkpointFont(.body.weight(.medium))
+                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(row.entry.type.label)
+                    Text(
+                        row.isPermanent
+                            ? L10n.Shell.AssetBlacklist.permanent.key
+                            : L10n.Shell.AssetBlacklist.temporary.key
+                    )
+                    if !row.entry.regionName.isEmpty {
+                        Text(row.entry.regionName)
+                    }
+                }
+                .linkpointFont(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Button(L10n.Shell.AssetBlacklist.restore.key) {
+                _ = session.restoreBlacklistedAsset(id: row.entry.id)
+            }
+            .buttonStyle(.bordered)
+            .frame(minHeight: 48)
+            .accessibilityIdentifier("asset_blacklist_restore_\(row.entry.id.uuidString)")
+        }
+    }
+
+    private var omnifilterSection: some View {
+        Section {
+            NavigationLink(L10n.Shell.AssetBlacklist.chatAndContentOmnifilter.key) {
+                OmnifilterSettingsView()
+            }
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var clearTemporaryToolbarItem: some ToolbarContent {
+        ToolbarItem(placement: .primaryAction) {
+            Button(L10n.Shell.AssetBlacklist.clearTemporary.key) {
+                _ = session.clearTemporaryBlacklist()
+            }
+            .disabled(session.assetBlacklistSnapshot.temporaryEntries.isEmpty)
+            .accessibilityIdentifier("asset_blacklist_clear_temporary_button")
+        }
     }
 
     private func typeFilterChip(title: String, type: AssetBlacklistType?) -> some View {
