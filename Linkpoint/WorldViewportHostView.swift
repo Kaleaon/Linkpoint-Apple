@@ -1025,23 +1025,59 @@ struct WorldViewportHostView: View {
                 }
             }
 
-            // Bottom-center local chat bar (hidden in Zen or snapshot capture)
+            // Bottom-center local chat bar (hidden in Zen or snapshot capture).
+            // G-528-1 (mirror cycle 662): width caps at the solved
+            // bottom-slot chatBarBounds (680 pt cap, safe-area
+            // leading/trailing clamp for landscape notch / home
+            // indicator), solved from live seated/flying inputs.
+            // Degenerate geometry falls back to the chat bar's own
+            // 680 pt cap, never a guessed width.
             if isChatBarVisible {
-                VStack {
-                    Spacer(minLength: 0)
-                    WorldChatBar(
-                        onTextInputFocusChanged: { focused in
-                            controller.focusController?.textInputFocused = focused
-                        },
-                        onMessageSent: {
-                            controller.focusController?.requestViewportFocus(clearTextInput: true)
-                        }
-                    )
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 8)
+                GeometryReader { proxy in
+                    VStack {
+                        Spacer(minLength: 0)
+                        WorldChatBar(
+                            onTextInputFocusChanged: { focused in
+                                controller.focusController?.textInputFocused = focused
+                            },
+                            onMessageSent: {
+                                controller.focusController?.requestViewportFocus(clearTextInput: true)
+                            }
+                        )
+                        .frame(maxWidth: chatBarSlotMaxWidth(proxy: proxy))
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 8)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
         }
+    }
+
+    /// Solved bottom-slot chat-bar width (G-528-1, mirror
+    /// cycle 662): `HudMeasuredSlotLayout.solveBottomSlots`
+    /// chatBarBounds width for this viewport and its safe
+    /// areas, with live seated/flying inputs. Falls back to
+    /// the chat bar geometry cap when the solver returns no
+    /// usable bounds.
+    private func chatBarSlotMaxWidth(proxy: GeometryProxy) -> CGFloat {
+        let slots = HudMeasuredSlotLayout.solveBottomSlots(
+            viewportWidth: Double(proxy.size.width),
+            viewportHeight: Double(proxy.size.height),
+            safeAreaBottom: Double(proxy.safeAreaInsets.bottom),
+            safeAreaLeading: Double(proxy.safeAreaInsets.leading),
+            safeAreaTrailing: Double(proxy.safeAreaInsets.trailing),
+            isSeated: controller.cockpit.isSeated,
+            isFlying: renderingSettingsStore.quickPrefsIsFlying,
+            chatBarVisible: true
+        )
+        guard let bounds = slots.chatBarBounds else {
+            return WorldChatBarGeometry.maxWidth
+        }
+        let width = bounds.right - bounds.left
+        return width.isFinite && width > 0
+            ? min(CGFloat(width), WorldChatBarGeometry.maxWidth)
+            : WorldChatBarGeometry.maxWidth
     }
 
     private var bottomEndActions: WorldBottomEndActions {
