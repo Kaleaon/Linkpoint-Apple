@@ -1,5 +1,8 @@
 import Foundation
 import XCTest
+#if canImport(UIKit)
+    import UIKit
+#endif
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
@@ -593,4 +596,139 @@ final class AssetUploadCacheAndAllocationTests: XCTestCase {
         store.resetForLogout()
         XCTAssertNil(store.currentInventoryFolderId)
     }
+
+    #if !canImport(LinkpointCore)
+
+        // MARK: - Temporary GLB Export & Off-Main-Actor Image Downsampling
+
+        func testTemporaryGlbExportCreationAndCleanup() async throws {
+            let baseDir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("linkpoint-glb-export-test-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: baseDir, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: baseDir) }
+
+            let converted = try AssetUploadLogic.convertColladaToGltfAndPrepareMesh(
+                daeBytes: makeMinimalCrateDae(),
+                fileName: "crate.dae"
+            )
+            let glb = try XCTUnwrap(converted.glbBytes)
+
+            let firstURL = try await Task.detached(priority: .userInitiated) {
+                try AssetGlbExporter.writeTemporaryExport(
+                    data: glb,
+                    fileName: "../crate",
+                    baseDirectory: baseDir
+                )
+            }.value
+            let secondURL = try await Task.detached(priority: .userInitiated) {
+                try AssetGlbExporter.writeTemporaryExport(
+                    data: glb,
+                    fileName: "crate.glb",
+                    baseDirectory: baseDir
+                )
+            }.value
+
+            let firstDir = firstURL.deletingLastPathComponent()
+            let secondDir = secondURL.deletingLastPathComponent()
+
+            XCTAssertEqual(firstURL.lastPathComponent, "crate.glb")
+            XCTAssertEqual(secondURL.lastPathComponent, "crate.glb")
+            XCTAssertNotEqual(firstDir.standardizedFileURL, secondDir.standardizedFileURL)
+            XCTAssertEqual(firstDir.deletingLastPathComponent().standardizedFileURL, baseDir.standardizedFileURL)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: firstURL.path))
+            XCTAssertTrue(FileManager.default.fileExists(atPath: secondURL.path))
+            XCTAssertEqual(try Data(contentsOf: firstURL), glb)
+            XCTAssertEqual(try Data(contentsOf: secondURL), glb)
+
+            AssetGlbExporter.cleanupTemporaryExport(at: firstURL)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: firstURL.path))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: firstDir.path))
+            XCTAssertTrue(FileManager.default.fileExists(atPath: secondURL.path))
+
+            AssetGlbExporter.cleanupTemporaryExport(at: secondURL)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: secondURL.path))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: secondDir.path))
+            let remaining = try FileManager.default.contentsOfDirectory(atPath: baseDir.path)
+            XCTAssertTrue(remaining.isEmpty)
+        }
+
+        func testTemporaryGlbExportFailureLeavesNoEmptyFiles() throws {
+            let baseDir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("linkpoint-glb-export-fail-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: baseDir, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: baseDir) }
+
+            // Case 1: empty GLB payload fails closed without creating any file or directory.
+            do {
+                _ = try AssetGlbExporter.writeTemporaryExport(
+                    data: Data(),
+                    fileName: "empty.glb",
+                    baseDirectory: baseDir
+                )
+                XCTFail("Expected emptyPayload error for empty GLB export")
+            } catch {
+                if case AssetUploadError.emptyPayload = error {
+                    // Expected.
+                } else {
+                    XCTFail("Unexpected error: \(error)")
+                }
+            }
+            XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: baseDir.path).isEmpty)
+
+            // Case 2: unwritable destination fails without leaving partial or empty files.
+            let blockingFile = baseDir.appendingPathComponent("not-a-directory")
+            try Data("blocker".utf8).write(to: blockingFile)
+            XCTAssertThrowsError(
+                try AssetGlbExporter.writeTemporaryExport(
+                    data: Data([0x67, 0x6C, 0x54, 0x46]),
+                    fileName: "crate.glb",
+                    baseDirectory: blockingFile
+                )
+            )
+            XCTAssertEqual(
+                try FileManager.default.contentsOfDirectory(atPath: baseDir.path),
+                ["not-a-directory"]
+            )
+        }
+
+        #if canImport(UIKit)
+            func testOffMainActorImageDownsampling() async throws {
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = 1.0
+                let largeSource = UIGraphicsImageRenderer(
+                    size: CGSize(width: 1024, height: 512),
+                    format: format
+                ).image { ctx in
+                    UIColor.systemTeal.setFill()
+                    ctx.fill(CGRect(x: 0, y: 0, width: 1024, height: 512))
+                }
+
+                let downsampledLarge = await Task.detached(priority: .userInitiated) {
+                    AssetUploadView.downsampled(largeSource, maxDimension: 256)
+                }.value
+
+                let renderedLarge = try XCTUnwrap(downsampledLarge)
+                let largeDims = SnapshotImageRenderer.pixelDimensions(of: renderedLarge)
+                XCTAssertEqual(largeDims.width, 256)
+                XCTAssertEqual(largeDims.height, 128)
+
+                let smallSource = UIGraphicsImageRenderer(
+                    size: CGSize(width: 128, height: 64),
+                    format: format
+                ).image { ctx in
+                    UIColor.systemBlue.setFill()
+                    ctx.fill(CGRect(x: 0, y: 0, width: 128, height: 64))
+                }
+
+                let unchangedSmall = await Task.detached(priority: .userInitiated) {
+                    AssetUploadView.downsampled(smallSource, maxDimension: 256)
+                }.value
+
+                let renderedSmall = try XCTUnwrap(unchangedSmall)
+                let smallDims = SnapshotImageRenderer.pixelDimensions(of: renderedSmall)
+                XCTAssertEqual(smallDims.width, 128)
+                XCTAssertEqual(smallDims.height, 64)
+            }
+        #endif
+    #endif
 }

@@ -1,6 +1,6 @@
 {
   "entry": "Linkpoint/LinkpointApp.swift",
-  "max_deferred_files": 97,
+  "max_deferred_files": 96,
   "deferred_files": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -27,11 +27,6 @@
       "reason_category": "ffi_blocked",
       "dependency": "Canonical 34-slot avatar wearable texture registry and on-demand BoM legacy baking (cycle 540)"
     },
-    "Linkpoint/BinauralHrtfMixerPolicy.swift": {
-      "owner_wave": "wave-3-voice-audio",
-      "reason_category": "ffi_blocked",
-      "dependency": "AVAudioSourceNode render wiring plus bundled/base Ogg Vorbis decoder and PCM cache (cycle 559)"
-    },
     "Linkpoint/BoundedSessionCachesPolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "reason_category": "ui_wiring_pending",
@@ -46,11 +41,6 @@
       "owner_wave": "wave-3-commerce-land",
       "reason_category": "ffi_blocked",
       "dependency": "linkpoint-base U-67 parcel covenant fetch and Buy Land flow"
-    },
-    "Linkpoint/BuyLindenShortfallPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "iOS object-buy sheet + L$ payment sheet consume grid buy-currency URL validation, shortfall offer placements and browser-return plan (cycle 587)"
     },
     "Linkpoint/CanonicalCatalogOrderPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -96,6 +86,11 @@
       "owner_wave": "wave-3-world-state",
       "reason_category": "ffi_blocked",
       "dependency": "base ViewerAsset settings fetch + LLSD parse dispatch, My Environments sheet and inventory settings actions consume EEP settings policy (cycle 564)"
+    },
+    "Linkpoint/EditHistoryStack.swift": {
+      "owner_wave": "wave-3-world-state",
+      "reason_category": "ui_wiring_pending",
+      "dependency": "Build Studio / Shape Studio / appearance touch sheets hold EditHistoryStack in @State and bind undo/redo buttons to canUndo/canRedo (cycle 674)"
     },
     "Linkpoint/EffectsBudgetPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -146,11 +141,6 @@
       "owner_wave": "wave-3-world-state",
       "reason_category": "ui_wiring_pending",
       "dependency": "QuickPrefs gyro toggle/sensitivity, HUD recenter placement, live camera-rig delta dispatch and scenePhase hookup (cycle 561)"
-    },
-    "Linkpoint/HeadTrackedSpatialAudioPolicy.swift": {
-      "owner_wave": "wave-3-voice-audio",
-      "reason_category": "ffi_blocked",
-      "dependency": "HRTFHQ and motion/system probes plus Settings toggle/chip/announcement wiring (cycle 556)"
     },
     "Linkpoint/HoldJoystickAccessibility.swift": {
       "owner_wave": "wave-3-shell-chrome",
@@ -211,11 +201,6 @@
       "owner_wave": "wave-3-world-state",
       "reason_category": "ffi_blocked",
       "dependency": "iOS LocalWorldSession tangent move + base heightAt sampler run grounded terrain snap per scene tick (cycle 580)"
-    },
-    "Linkpoint/LocalePackCatalogPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "iOS language pill/picker + string catalog consume 11-language canonical tags, legacy migration and parity gate (cycle 586)"
     },
     "Linkpoint/LocalizationRestoration486Policy.swift": {
       "owner_wave": "wave-3-localization",

@@ -1082,6 +1082,18 @@ struct LinkpointTheme: Equatable {
         highContrast ? max(layout.borderWidth, 2.0) : layout.borderWidth
     }
 
+    /// Resolves a translucent SwiftUI material to an opaque themed surface
+    /// whenever Apple Reduce Transparency or disabled glass effects are active.
+    func translucentSurfaceStyle(
+        _ material: Material,
+        reduceTransparency: Bool
+    ) -> AnyShapeStyle {
+        if reduceTransparency || !glassEffectsEnabled {
+            return AnyShapeStyle(scheme.surface.color)
+        }
+        return AnyShapeStyle(material)
+    }
+
     /// The accent slots a matched on-colour can be resolved for —
     /// the Android `ThemedToolChrome.onColorFor` mapping, as an enum
     /// instead of a colour-equality match (Swift has no cheap
