@@ -322,10 +322,9 @@ final class SessionLifecycleStore {
     /// `WorldViewportHostView` observes this alongside `scenePhase` to stop
     /// `CADisplayLink` and retire the `CAMetalLayer` swapchain on background.
     private(set) var isSceneForegroundActive: Bool = true
-    /// Plain-language disconnect notice surfaced on the login screen
-    /// when foreground reconciliation detects that a backgrounded
-    /// session died or expired.
-    private(set) var sessionDisconnectNotice: String?
+    /// Typed disconnect notice surfaced on the login screen when an unexpected
+    /// disconnect returns the user to login.
+    private(set) var sessionDisconnectNotice: NetworkHandoverRecoveryPolicy.DisconnectNotice?
     /// True while `scenePhase == .active`; observed by the Filament Metal
     /// `CADisplayLink` render loop and background workers to pause GPU
     /// submission when backgrounded.
@@ -457,6 +456,7 @@ final class SessionLifecycleStore {
     private let keychain: KeychainStore
 
     // Coordinator hooks (wired by SessionBridge)
+    @ObservationIgnored var onCancelLoginRequested: (() -> Void)?
     @ObservationIgnored var onLogoutRequested: (() -> Void)?
     @ObservationIgnored var onReconnectRequested: ((_ password: String?, _ mfaToken: String) -> Void)?
     /// c648: returns true when base retryRecovery was invoked.
@@ -559,9 +559,42 @@ final class SessionLifecycleStore {
         }
     }
 
-    func setSessionDisconnectNotice(_ notice: String?) {
+    func setSessionDisconnectNotice(
+        _ notice: NetworkHandoverRecoveryPolicy.DisconnectNotice?,
+        userInitiatedLogout: Bool = false
+    ) {
+        guard let notice else {
+            dismissSessionDisconnectNotice()
+            return
+        }
+        guard NetworkHandoverRecoveryPolicy.shouldRecordDisconnectNotice(
+            userInitiatedLogout: userInitiatedLogout
+        ) else {
+            return
+        }
         guard notice != sessionDisconnectNotice else { return }
         sessionDisconnectNotice = notice
+    }
+
+    func recordUnexpectedDisconnectNotice(
+        reason: String,
+        regionName: String? = nil,
+        timestampMs: Int64 = Int64(Date().timeIntervalSince1970 * 1_000),
+        userInitiatedLogout: Bool = false
+    ) {
+        guard NetworkHandoverRecoveryPolicy.shouldRecordDisconnectNotice(
+            userInitiatedLogout: userInitiatedLogout
+        ) else {
+            return
+        }
+        setSessionDisconnectNotice(
+            NetworkHandoverRecoveryPolicy.DisconnectNotice(
+                reason: reason,
+                regionName: regionName,
+                timestampMs: timestampMs
+            ),
+            userInitiatedLogout: false
+        )
     }
 
     /// Dismisses the session-disconnect notice on the login screen.
@@ -637,11 +670,17 @@ final class SessionLifecycleStore {
             rememberName: Bool? = nil,
             allowInsecureHTTP: Bool = false
         ) {
+            dismissSessionDisconnectNotice()
             onLoginRequested?(grid, name, password, start, mfaToken, rememberName ?? self.rememberName, allowInsecureHTTP)
         }
     #endif
 
+    func cancelLogin() {
+        onCancelLoginRequested?()
+    }
+
     func logout() {
+        dismissSessionDisconnectNotice()
         onLogoutRequested?()
     }
 

@@ -1159,9 +1159,13 @@ struct LoginView: View {
     private var loginStatusActionsSection: some View {
         if let disconnectNotice = lifecycleStore.sessionDisconnectNotice {
             ActionErrorBanner(
-                message: disconnectNotice,
+                message: disconnectNotice.formattedDetail(),
+                retryLabel: disconnectNotice.reconnectLabel,
+                onRetry: canSubmitLogin ? { attemptLogin() } : nil,
                 onDismiss: { lifecycleStore.dismissSessionDisconnectNotice() },
-                messageAccessibilityIdentifier: "login_disconnect_notice"
+                messageAccessibilityIdentifier: "login_disconnect_notice",
+                retryAccessibilityIdentifier: "login_disconnect_reconnect",
+                dismissAccessibilityIdentifier: "login_disconnect_dismiss"
             )
         }
 
@@ -1178,28 +1182,47 @@ struct LoginView: View {
                 .linkpointAssertiveAlert(failureMessage)
         }
 
-        Button {
-            attemptLogin()
-        } label: {
-            if working {
-                ProgressView()
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    // Mirror cycle 90 (PR #12): the working
-                    // state is an indeterminate progress
-                    // with a polite live region on the trunk
-                    // (LinkpointLoadingState) — the iOS
-                    // translation speaks "Logging in" when
-                    // the spinner appears.
-                    .linkpointLoadingStatus(L10n.Shell.Login.loggingIn.localized(in: locale))
-            } else {
+        if working {
+            HStack(spacing: 12) {
+                Button {} label: {
+                    ProgressView()
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        // Mirror cycle 90 (PR #12): the working
+                        // state is an indeterminate progress
+                        // with a polite live region on the trunk
+                        // (LinkpointLoadingState) — the iOS
+                        // translation speaks "Logging in" when
+                        // the spinner appears.
+                        .linkpointLoadingStatus(L10n.Shell.Login.loggingIn.localized(in: locale))
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(true)
+
+                Button(role: .cancel) {
+                    lifecycleStore.cancelLogin()
+                } label: {
+                    Text(L10n.Common.cancel.key)
+                        .linkpointFont(.body)
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .accessibilityIdentifier("login_cancel_button")
+                .accessibilityLabel(L10n.Common.cancel.localized(in: locale))
+            }
+        } else {
+            Button {
+                attemptLogin()
+            } label: {
                 Text(mfaMessage != nil ? L10n.Shell.Login.verifyAndLogIn.key : L10n.Shell.Login.logIn.key)
                     .linkpointFont(.body)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(!canSubmitLogin)
         }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.large)
-        .disabled(!canSubmitLogin)
 
         if let loginDisabledReason {
             Text(loginDisabledReason)
