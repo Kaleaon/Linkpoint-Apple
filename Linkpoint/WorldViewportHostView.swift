@@ -637,59 +637,59 @@ struct WorldViewportHostView: View {
 
     private var hostSheets: some View {
         hostLifecycle
-        .sheet(isPresented: $showingGesturesSheet) {
-            GesturesView()
-        }
-        .sheet(isPresented: $showingCameraSheet) {
-            CameraView()
-        }
-        .sheet(isPresented: $showingRlvaAuditSheet) {
-            RlvaAuditSheetView()
-        }
-        .sheet(isPresented: $showingDiagnosticsSheet) {
-            DiagnosticsSummaryView(regionName: activeRegionName)
-        }
-        .sheet(item: $inspectedObject) { object in
-            ObjectInteractionSheetView(object: object)
-        }
-        .sheet(item: $paymentTarget) { target in
-            LindenPaymentView(target: target, onDismiss: { paymentTarget = nil })
-        }
-        .sheet(isPresented: $showingGraphicsSettingsSheet) {
-            GraphicsSettingsView()
-        }
-        .sheet(isPresented: $showingAreaSearchSheet) {
-            DockedAreaSearchPanelHost(onClose: { showingAreaSearchSheet = false })
-                .linkpointScreenSurface()
-        }
-        .sheet(isPresented: $showingPoserSheet) {
-            DockedPoserPanelHost(onClose: { showingPoserSheet = false })
-                .linkpointScreenSurface()
-        }
-        .sheet(item: $buildStudioTarget) { target in
-            BuildStudioSheetView(target: target)
-        }
-        #if canImport(UIKit)
-        .onChange(of: showingSnapshotPreviewSheet) { _, isPresented in
-            controller.setSnapshotPreviewPresented(isPresented)
-            if !isPresented {
-                capturedSnapshotImage = nil
+            .sheet(isPresented: $showingGesturesSheet) {
+                GesturesView()
             }
-        }
-        .sheet(isPresented: $showingSnapshotPreviewSheet) {
-            SnapshotPreviewSheetView(
-                capturedImage: $capturedSnapshotImage,
-                hideHudBeforeCapture: $hideHudBeforeSnapshotCapture,
-                isConnected: isSessionConnected,
-                uploadCapabilityURL: commerceInventoryStore.uploadCapabilityUrl,
-                onRetake: { hideHud in
-                    await captureFrozenViewportFrame(hideHud: hideHud)
-                },
-                onTextInputFocusChanged: { focused in
-                    controller.focusController?.textInputFocused = focused
+            .sheet(isPresented: $showingCameraSheet) {
+                CameraView()
+            }
+            .sheet(isPresented: $showingRlvaAuditSheet) {
+                RlvaAuditSheetView()
+            }
+            .sheet(isPresented: $showingDiagnosticsSheet) {
+                DiagnosticsSummaryView(regionName: activeRegionName)
+            }
+            .sheet(item: $inspectedObject) { object in
+                ObjectInteractionSheetView(object: object)
+            }
+            .sheet(item: $paymentTarget) { target in
+                LindenPaymentView(target: target, onDismiss: { paymentTarget = nil })
+            }
+            .sheet(isPresented: $showingGraphicsSettingsSheet) {
+                GraphicsSettingsView()
+            }
+            .sheet(isPresented: $showingAreaSearchSheet) {
+                DockedAreaSearchPanelHost(onClose: { showingAreaSearchSheet = false })
+                    .linkpointScreenSurface()
+            }
+            .sheet(isPresented: $showingPoserSheet) {
+                DockedPoserPanelHost(onClose: { showingPoserSheet = false })
+                    .linkpointScreenSurface()
+            }
+            .sheet(item: $buildStudioTarget) { target in
+                BuildStudioSheetView(target: target)
+            }
+        #if canImport(UIKit)
+            .onChange(of: showingSnapshotPreviewSheet) { _, isPresented in
+                controller.setSnapshotPreviewPresented(isPresented)
+                if !isPresented {
+                    capturedSnapshotImage = nil
                 }
-            )
-        }
+            }
+            .sheet(isPresented: $showingSnapshotPreviewSheet) {
+                SnapshotPreviewSheetView(
+                    capturedImage: $capturedSnapshotImage,
+                    hideHudBeforeCapture: $hideHudBeforeSnapshotCapture,
+                    isConnected: isSessionConnected,
+                    uploadCapabilityURL: commerceInventoryStore.uploadCapabilityUrl,
+                    onRetake: { hideHud in
+                        await captureFrozenViewportFrame(hideHud: hideHud)
+                    },
+                    onTextInputFocusChanged: { focused in
+                        controller.focusController?.textInputFocused = focused
+                    }
+                )
+            }
         #endif
     }
 
