@@ -37,12 +37,18 @@ struct ResidentProfileSheet: View {
         self.initialTarget = target
     }
 
-    /// Reads live profile updates from `socialChatStore.profileTarget`
-    /// while keeping the initial snapshot as a fallback when hosted in a
-    /// docked panel.
+    /// Reads live profile updates from `socialChatStore.profileTarget` or
+    /// the observable profile cache while keeping the initial snapshot as a
+    /// fallback when hosted without a valid UUID.
     private var profile: ResidentProfileTarget {
         if let active = socialChatStore.profileTarget, active.id == initialTarget.id {
             return active
+        }
+        if initialTarget.hasValidUUID {
+            return socialChatStore.resolvedProfileTarget(
+                id: initialTarget.id,
+                fallbackName: initialTarget.displayName
+            )
         }
         return initialTarget
     }
