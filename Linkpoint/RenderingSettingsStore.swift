@@ -37,6 +37,12 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         capability: RenderBackendProbe.detectMetalCapability()
     )
     static let experimentalFilamentEngineDefaultsKey = "linkpoint.experimentalFilamentEngine"
+    /// Leftover full-Metal start marker (mirror cycle 640, Android #856).
+    static let renderAttemptMarkerDefaultsKey = "linkpoint.renderAttemptMarker"
+    /// The interrupted-start check runs once per process: a later
+    /// bindSession must not mistake this process's live attempt
+    /// marker for a previous process's interrupted one.
+    @ObservationIgnored private var renderAttemptRecoveryChecked = false
 
     /// Explicit opt-in flag keeping `FilamentWorldRenderEngine` selectable during
     /// Phase 2 parity work while Phase 1 defaults to `MetalWorldRenderEngine`.
@@ -387,10 +393,34 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         graphicsRenderAccount = (gridKey: gridKey, name: name)
         graphicsRenderPreferences = GraphicsRenderPreferences.load(gridKey: gridKey, name: name)
         renderBackend = RenderBackend.byKey(graphicsRenderPreferences.renderBackendKey)
-        renderBackendStatus = RenderBackendProbe.evaluatePreFlight(
-            requested: renderBackend,
-            capability: RenderBackendProbe.detectMetalCapability()
-        )
+        let capability = RenderBackendProbe.detectMetalCapability()
+        if !renderAttemptRecoveryChecked {
+            renderAttemptRecoveryChecked = true
+            let marker = UserDefaults.standard.string(forKey: Self.renderAttemptMarkerDefaultsKey)
+            UserDefaults.standard.removeObject(forKey: Self.renderAttemptMarkerDefaultsKey)
+            if let recovery = RenderBackendProbe.buildInterruptedAttemptFallback(
+                requested: renderBackend,
+                capability: capability,
+                marker: marker
+            ) {
+                var prefs = graphicsRenderPreferences
+                prefs.renderBackendKey = RenderBackend.metalReduced.key
+                graphicsRenderPreferences = prefs
+                prefs.save(gridKey: gridKey, name: name)
+                renderBackend = .metalReduced
+                renderBackendStatus = recovery
+            } else {
+                renderBackendStatus = RenderBackendProbe.evaluatePreFlight(
+                    requested: renderBackend,
+                    capability: capability
+                )
+            }
+        } else {
+            renderBackendStatus = RenderBackendProbe.evaluatePreFlight(
+                requested: renderBackend,
+                capability: capability
+            )
+        }
         armAdaptiveQuality()
 
         glowPreferences = GlowPreferences.load()
@@ -521,6 +551,24 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         var status = renderBackendStatus
         status.noticeDismissed = true
         renderBackendStatus = status
+    }
+
+    /// Record that a full-Metal engine start is beginning, so a
+    /// process death before readiness auto-reverts to Reduced
+    /// Metal next launch (mirror cycle 640). Reduced Metal starts
+    /// write nothing — there is no lower tier to revert to.
+    func markRenderAttemptStarted() {
+        guard renderBackend == .metal else { return }
+        UserDefaults.standard.set(
+            RenderBackendProbe.encodeRenderAttemptMarker(backend: renderBackend),
+            forKey: Self.renderAttemptMarkerDefaultsKey
+        )
+    }
+
+    /// The engine reached readiness: the attempt marker has done
+    /// its job and must not trigger a recovery next launch.
+    func clearRenderAttemptMarker() {
+        UserDefaults.standard.removeObject(forKey: Self.renderAttemptMarkerDefaultsKey)
     }
 
     func noteUserPreset(_ preset: GraphicsPreset) {

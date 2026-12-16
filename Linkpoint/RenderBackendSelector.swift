@@ -303,6 +303,65 @@ enum RenderBackendProbe {
         )
     }
 
+    /// Marker written before a full-Metal (Filament) engine start
+    /// and cleared once the engine is ready (Android #856
+    /// `encodeRenderAttemptMarker`). The trunk encodes
+    /// `filament:<api>`; iOS has one GPU API, so the pair is
+    /// `<backend key>:metal` — the two-part shape is kept so a
+    /// malformed leftover is rejected, never guessed at.
+    static func encodeRenderAttemptMarker(backend: RenderBackend) -> String {
+        "\(backend.key):metal"
+    }
+
+    /// Decide whether a leftover render-attempt `marker` from a
+    /// previous process means that attempt died before an engine
+    /// was ready (native crash / process death) and the persisted
+    /// backend must auto-revert to Reduced Metal instead of
+    /// retrying the same Filament configuration on every launch
+    /// (Android #856 `interruptedRenderAttemptDetail`). Returns a
+    /// short human-readable detail for the fallback notice, or
+    /// nil when no recovery is needed: no marker, a malformed
+    /// marker, a marker for the reduced tier, or the user already
+    /// switched to Reduced Metal. Key matching is exact — the
+    /// forgiving `byKey` default must never turn garbage into a
+    /// recovery.
+    static func interruptedRenderAttemptDetail(
+        marker: String?,
+        persistedBackend: RenderBackend
+    ) -> String? {
+        guard let marker else { return nil }
+        let parts = marker.trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count == 2 else { return nil }
+        guard parts[0] == RenderBackend.metal.key, parts[1] == "metal" else { return nil }
+        guard persistedBackend == .metal else { return nil }
+        return "previous Metal (Filament) start did not finish"
+    }
+
+    /// Fallback status for an interrupted full-Metal start, or
+    /// nil when `interruptedRenderAttemptDetail` finds nothing to
+    /// recover. The caller persists the reversion to Reduced
+    /// Metal; this stays pure so every rule is testable without
+    /// a device or defaults.
+    static func buildInterruptedAttemptFallback(
+        requested: RenderBackend,
+        capability: MetalCapability,
+        marker: String?
+    ) -> RenderBackendStatus? {
+        guard let detail = interruptedRenderAttemptDetail(
+            marker: marker,
+            persistedBackend: requested
+        ) else { return nil }
+        return RenderBackendStatus(
+            requestedBackend: requested,
+            activeBackend: .metalReduced,
+            capability: capability,
+            fallbackOccurred: true,
+            fallbackReason: "\(detail). Linkpoint automatically switched to Reduced Metal.",
+            noticeDismissed: false
+        )
+    }
+
     /// Resolve the backend selection for `requested` against the
     /// live device capability: pre-flight first, then the
     /// requested backend when it clears. The renderer leg calls

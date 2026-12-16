@@ -343,4 +343,47 @@ final class RenderBackendSelectorTests: XCTestCase {
         )
         XCTAssertEqual(reduced.statsStrip, "[Reduced] 0/0 objs · 30 fps · 64MB")
     }
+
+    // MARK: - Interrupted start recovery (Android #856, cycle 640)
+
+    func testInterruptedMetalAttemptRecoversToReduced() {
+        let marker = RenderBackendProbe.encodeRenderAttemptMarker(backend: .metal)
+        XCTAssertEqual(marker, "metal:metal")
+        let detail = RenderBackendProbe.interruptedRenderAttemptDetail(
+            marker: marker,
+            persistedBackend: .metal
+        )
+        XCTAssertTrue(detail?.contains("Metal (Filament)") ?? false)
+        let status = RenderBackendProbe.buildInterruptedAttemptFallback(
+            requested: .metal,
+            capability: capable,
+            marker: marker
+        )
+        XCTAssertEqual(status?.activeBackend, .metalReduced)
+        XCTAssertEqual(status?.requestedBackend, .metal)
+        XCTAssertEqual(status?.fallbackOccurred, true)
+        XCTAssertTrue(status?.showFallbackBanner ?? false)
+        XCTAssertTrue(status?.fallbackReason?.contains("Reduced Metal") ?? false)
+    }
+
+    func testNoRecoveryWithoutMarkerOrAfterSwitchingToReduced() {
+        XCTAssertNil(RenderBackendProbe.interruptedRenderAttemptDetail(marker: "", persistedBackend: .metal))
+        XCTAssertNil(RenderBackendProbe.interruptedRenderAttemptDetail(marker: nil, persistedBackend: .metal))
+        XCTAssertNil(RenderBackendProbe.interruptedRenderAttemptDetail(marker: "garbage", persistedBackend: .metal))
+        XCTAssertNil(RenderBackendProbe.interruptedRenderAttemptDetail(marker: "garbage:metal", persistedBackend: .metal))
+        XCTAssertNil(RenderBackendProbe.interruptedRenderAttemptDetail(marker: "metal:vulkan", persistedBackend: .metal))
+        XCTAssertNil(
+            RenderBackendProbe.interruptedRenderAttemptDetail(
+                marker: RenderBackendProbe.encodeRenderAttemptMarker(backend: .metal),
+                persistedBackend: .metalReduced
+            )
+        )
+        XCTAssertNil(
+            RenderBackendProbe.buildInterruptedAttemptFallback(
+                requested: .metalReduced,
+                capability: capable,
+                marker: RenderBackendProbe.encodeRenderAttemptMarker(backend: .metal)
+            )
+        )
+    }
 }
