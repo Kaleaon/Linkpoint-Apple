@@ -1851,16 +1851,12 @@ private struct KeyedWorldViewportHost: View {
     var onOpenAreaSearch: (() -> Void)?
 
     var body: some View {
-        #if canImport(UIKit)
-            WorldViewportHostView(
-                onOpenGraphicsSettings: onOpenGraphicsSettings,
-                onOpenVoiceControls: onOpenVoiceControls,
-                onOpenAreaSearch: onOpenAreaSearch
-            )
-            .id(renderingSettingsStore.renderBackend)
-        #else
-            EmptyView()
-        #endif
+        WorldViewportHostView(
+            onOpenGraphicsSettings: onOpenGraphicsSettings,
+            onOpenVoiceControls: onOpenVoiceControls,
+            onOpenAreaSearch: onOpenAreaSearch
+        )
+        .id(renderingSettingsStore.renderBackend)
     }
 }
 
