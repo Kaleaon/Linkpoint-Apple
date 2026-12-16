@@ -67,6 +67,10 @@ final class CommerceInventoryStore {
     private(set) var paymentTarget: PaymentTarget?
     private(set) var selfId: UUID?
     private(set) var activeGridKey: String?
+    /// Validated HTTPS currency purchase URL for the active grid
+    /// (`agni` / `aditi` -> LindeX; `nil` on custom/OpenSim grids unless
+    /// explicitly configured with a valid HTTPS URL). Cleared on logout.
+    private(set) var buyCurrencyUrl: URL?
     /// Maintainer override for Agni/Aditi live L$ transfers. Defaults to
     /// `LindenTransferGridPolicy.defaultMaintainerLiveTransfersEnabled`
     /// (`false` unless built with `LINKPOINT_ENABLE_LIVE_LINDEN_TRANSFERS`).
@@ -491,10 +495,15 @@ final class CommerceInventoryStore {
         gridKey: String,
         name: String,
         agentId: UUID?,
-        endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly
+        endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly,
+        buyCurrencyUrl: String? = nil
     ) {
         hasActiveSession = true
         activeGridKey = gridKey
+        self.buyCurrencyUrl = BuyLindenShortfallPolicy.resolvedBuyCurrencyURL(
+            gridKey: gridKey,
+            configuredRawURL: buyCurrencyUrl
+        )
         selfId = agentId
         sessionLoginEpochSec = Int64(Date().timeIntervalSince1970)
         self.endpointSecurityPolicy = endpointSecurityPolicy
@@ -613,11 +622,16 @@ final class CommerceInventoryStore {
 
     // MARK: - L$ Payments
 
+    func applyBuyCurrencyUrl(_ rawURL: String?) {
+        buyCurrencyUrl = BuyLindenShortfallPolicy.validatedURL(raw: rawURL)
+    }
+
     func clearPaymentState() {
         lindenBalance = nil
         paymentNotices = []
         paymentTarget = nil
         activeGridKey = nil
+        buyCurrencyUrl = nil
         objectOwnerIds = [:]
         groupOwnedObjects = [:]
         groupNames = [:]

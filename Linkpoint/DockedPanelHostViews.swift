@@ -750,6 +750,7 @@ struct ObjectInteractionSheetView: View {
                     contents: capabilities.taskInventory
                         ? taskItems
                         : (canMutateContents ? commerceInventoryStore.taskInventoryContents(localId: object.localId) : []),
+                    buyCurrencyURL: commerceInventoryStore.buyCurrencyUrl?.absoluteString,
                     onAppearRequest: {
                         commerceInventoryStore.refreshLindenBalance()
                         if canMutateContents {
@@ -763,6 +764,9 @@ struct ObjectInteractionSheetView: View {
                                 await refreshTaskContents()
                             }
                         }
+                    },
+                    onRefreshBalance: {
+                        commerceInventoryStore.refreshLindenBalance()
                     },
                     onConfirmBuy: {
                         if let objectUUID {
