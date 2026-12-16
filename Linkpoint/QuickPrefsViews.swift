@@ -315,6 +315,7 @@ enum QuickPrefsMath {
         var embeddedInNavigationStack: Bool = false
         @Environment(SocialChatStore.self) private var socialChatStore
         @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+        @Environment(VoiceStore.self) private var voiceStore
         @Environment(AutomationCoordinator.self) private var automationCoordinator
         @Environment(\.dismiss) private var dismiss
         @Environment(\.locale) private var locale
@@ -339,7 +340,19 @@ enum QuickPrefsMath {
                         scrollContent
                             .toolbar {
                                 ToolbarItem(placement: .cancellationAction) {
-                                    Button(L10n.Shell.Common.done.key) { dismiss() }
+                                    Button(L10n.Shell.Common.done.key) {
+                                        // Exactly one drawer-close cue, zero
+                                        // button-tap (cycle 667 invariant).
+                                        for cue in UiInteractionCuePolicy
+                                            .drawerCloseCues(owner: .drawer) {
+                                            UiInteractionCuePlayer.shared.play(
+                                                cue,
+                                                settings: voiceStore
+                                                    .soundAudioSettings
+                                            )
+                                        }
+                                        dismiss()
+                                    }
                                         .accessibilityIdentifier("tool_panel_close")
                                 }
                             }
