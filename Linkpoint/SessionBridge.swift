@@ -6936,7 +6936,7 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
                 domain: "LinkpointHttp",
                 code: -1,
                 userInfo: [
-                    NSLocalizedDescriptionKey: "maxResponseBytes must be positive"
+                    NSLocalizedDescriptionKey: "maxResponseBytes must be positive",
                 ]
             )
         )
