@@ -285,9 +285,13 @@
     private struct FilamentPrimEntityRecord {
         let isAvatar: Bool
         let isFlyingRig: Bool
+        let isCpuSkinned: Bool
+        var appliedPoseRevision: Int64
         var customSelfRigRevision: UInt64 = 0
         let meshKey: FilamentPrimGeometryCacheKey?
         var submeshes: [FilamentPrimSubmeshRecord]
+        var ownedVertexBuffers: [LPFilamentVertexBuffer]
+        var ownedIndexBuffers: [LPFilamentIndexBuffer]
     }
 
     // MARK: - FilamentWorldRenderEngine
@@ -354,12 +358,9 @@
         // Shared procedural GPU geometry & placeholders
         private let cubeVertexBuffer: LPFilamentVertexBuffer
         private let cubeIndexBuffer: LPFilamentIndexBuffer
-        private let standingAvatarVertexBuffer: LPFilamentVertexBuffer
-        private let standingAvatarIndexBuffer: LPFilamentIndexBuffer
-        private let flyingAvatarVertexBuffer: LPFilamentVertexBuffer
-        private let flyingAvatarIndexBuffer: LPFilamentIndexBuffer
-        private var customSelfAvatarVertexBuffer: LPFilamentVertexBuffer?
-        private var customSelfAvatarIndexBuffer: LPFilamentIndexBuffer?
+        private let standingAvatarSubmeshes: [FilamentSubmeshBuffers]
+        private let flyingAvatarSubmeshes: [FilamentSubmeshBuffers]
+        private var customSelfAvatarSubmeshes: [FilamentSubmeshBuffers] = []
         private var customSelfAvatarRigRevision: UInt64 = 0
         private var customSelfAvatarIsFlying: Bool = false
         private var customSelfAvatarDirty: Bool = false
@@ -548,26 +549,65 @@
             self.whiteTexture2D = tex2D
             self.whiteCubemap = cubeWhite
 
-            // 5. Build shared GPU meshes (terrain, fallback cube, articulated standing & flying avatars, water plane, weather volume)
+            // 5. Build shared GPU meshes (terrain, fallback cube, per-channel standing & flying avatars, water plane, weather volume)
             let terrainMesh = WorldProceduralGeometry.buildTerrainMesh(cellsPerSide: 32)
             let cubeMesh = WorldProceduralGeometry.buildUnitCube()
-            let standingRig = WorldAvatarRigBuilder.buildArticulatedAvatarRig(isFlying: false)
-            let flyingRig = WorldAvatarRigBuilder.buildArticulatedAvatarRig(isFlying: true)
+            let standingRigSubs = WorldAvatarRigBuilder.buildArticulatedAvatarSubmeshes(isFlying: false, includeSkirt: true)
+            let flyingRigSubs = WorldAvatarRigBuilder.buildArticulatedAvatarSubmeshes(isFlying: true, includeSkirt: true)
             let waterMesh = Self.buildWaterPlaneMesh(waterZ: 0.0)
             let weatherMesh = Self.buildWeatherQuadMesh()
+
+            var uploadedStandingSubs: [FilamentSubmeshBuffers] = []
+            uploadedStandingSubs.reserveCapacity(standingRigSubs.count)
+            for sub in standingRigSubs {
+                if let vb = Self.uploadSkinnedVertices(sub.vertices, bridge: createdBridge),
+                   let ib = Self.uploadIndices(sub.indices, bridge: createdBridge) {
+                    let (bMin, bMax) = Self.computeBounds(for: sub.vertices)
+                    uploadedStandingSubs.append(FilamentSubmeshBuffers(
+                        faceIndex: sub.faceIndex,
+                        vertexBuffer: vb,
+                        indexBuffer: ib,
+                        boundsMin: bMin,
+                        boundsMax: bMax,
+                        isFallbackCube: false
+                    ))
+                }
+            }
+            var uploadedFlyingSubs: [FilamentSubmeshBuffers] = []
+            uploadedFlyingSubs.reserveCapacity(flyingRigSubs.count)
+            for sub in flyingRigSubs {
+                if let vb = Self.uploadSkinnedVertices(sub.vertices, bridge: createdBridge),
+                   let ib = Self.uploadIndices(sub.indices, bridge: createdBridge) {
+                    let (bMin, bMax) = Self.computeBounds(for: sub.vertices)
+                    uploadedFlyingSubs.append(FilamentSubmeshBuffers(
+                        faceIndex: sub.faceIndex,
+                        vertexBuffer: vb,
+                        indexBuffer: ib,
+                        boundsMin: bMin,
+                        boundsMax: bMax,
+                        isFallbackCube: false
+                    ))
+                }
+            }
 
             guard let tVB = Self.uploadRigidVertices(terrainMesh.vertices, bridge: createdBridge),
                   let tIB = Self.uploadIndices(terrainMesh.indices, bridge: createdBridge),
                   let cVB = Self.uploadRigidVertices(cubeMesh.vertices, bridge: createdBridge),
                   let cIB = Self.uploadIndices(cubeMesh.indices, bridge: createdBridge),
-                  let sVB = Self.uploadSkinnedVertices(standingRig.vertices, bridge: createdBridge),
-                  let sIB = Self.uploadIndices(standingRig.indices, bridge: createdBridge),
-                  let fVB = Self.uploadSkinnedVertices(flyingRig.vertices, bridge: createdBridge),
-                  let fIB = Self.uploadIndices(flyingRig.indices, bridge: createdBridge),
+                  !uploadedStandingSubs.isEmpty,
+                  !uploadedFlyingSubs.isEmpty,
                   let wVB = Self.uploadRigidVertices(waterMesh.vertices, bridge: createdBridge),
                   let wIB = Self.uploadIndices(waterMesh.indices, bridge: createdBridge),
                   let pVB = Self.uploadRigidVertices(weatherMesh.vertices, bridge: createdBridge),
                   let pIB = Self.uploadIndices(weatherMesh.indices, bridge: createdBridge) else {
+                for sub in uploadedStandingSubs {
+                    createdBridge.destroy(sub.vertexBuffer)
+                    createdBridge.destroy(sub.indexBuffer)
+                }
+                for sub in uploadedFlyingSubs {
+                    createdBridge.destroy(sub.vertexBuffer)
+                    createdBridge.destroy(sub.indexBuffer)
+                }
                 createdBridge.destroy(tex2D)
                 createdBridge.destroy(cubeWhite)
                 createdBridge.destroyCamera(for: camEntity)
@@ -583,10 +623,8 @@
             self.terrainIndexBuffer = tIB
             self.cubeVertexBuffer = cVB
             self.cubeIndexBuffer = cIB
-            self.standingAvatarVertexBuffer = sVB
-            self.standingAvatarIndexBuffer = sIB
-            self.flyingAvatarVertexBuffer = fVB
-            self.flyingAvatarIndexBuffer = fIB
+            self.standingAvatarSubmeshes = uploadedStandingSubs
+            self.flyingAvatarSubmeshes = uploadedFlyingSubs
             self.waterVertexBuffer = wVB
             self.waterIndexBuffer = wIB
             self.weatherVertexBuffer = pVB
@@ -784,8 +822,6 @@
             for vb in [
                 terrainVertexBuffer,
                 cubeVertexBuffer,
-                standingAvatarVertexBuffer,
-                flyingAvatarVertexBuffer,
                 waterVertexBuffer,
                 weatherVertexBuffer,
             ] {
@@ -794,21 +830,24 @@
             for ib in [
                 terrainIndexBuffer,
                 cubeIndexBuffer,
-                standingAvatarIndexBuffer,
-                flyingAvatarIndexBuffer,
                 waterIndexBuffer,
                 weatherIndexBuffer,
             ] {
                 bridge.destroy(ib)
             }
-            if let customVB = customSelfAvatarVertexBuffer {
-                bridge.destroy(customVB)
-                customSelfAvatarVertexBuffer = nil
+            for sub in standingAvatarSubmeshes {
+                bridge.destroy(sub.vertexBuffer)
+                bridge.destroy(sub.indexBuffer)
             }
-            if let customIB = customSelfAvatarIndexBuffer {
-                bridge.destroy(customIB)
-                customSelfAvatarIndexBuffer = nil
+            for sub in flyingAvatarSubmeshes {
+                bridge.destroy(sub.vertexBuffer)
+                bridge.destroy(sub.indexBuffer)
             }
+            for sub in customSelfAvatarSubmeshes {
+                bridge.destroy(sub.vertexBuffer)
+                bridge.destroy(sub.indexBuffer)
+            }
+            customSelfAvatarSubmeshes.removeAll()
             bridge.destroy(whiteTexture2D)
             bridge.destroy(whiteCubemap)
 
@@ -974,32 +1013,48 @@
             guard needsRebuild else { return }
             customSelfAvatarDirty = false
 
-            let oldVB = customSelfAvatarVertexBuffer
-            let oldIB = customSelfAvatarIndexBuffer
+            let oldSubmeshes = customSelfAvatarSubmeshes
 
             if hasCustomSelfAvatarRig {
-                let rig = buildSelfAvatarRig(isFlying: isFlying)
-                if let newVB = Self.uploadSkinnedVertices(rig.vertices, bridge: bridge),
-                   let newIB = Self.uploadIndices(rig.indices, bridge: bridge) {
-                    customSelfAvatarVertexBuffer = newVB
-                    customSelfAvatarIndexBuffer = newIB
+                let builtSubmeshes = buildSelfAvatarSubmeshes(isFlying: isFlying)
+                var uploaded: [FilamentSubmeshBuffers] = []
+                uploaded.reserveCapacity(builtSubmeshes.count)
+                for sub in builtSubmeshes {
+                    guard let newVB = Self.uploadSkinnedVertices(sub.vertices, bridge: bridge),
+                          let newIB = Self.uploadIndices(sub.indices, bridge: bridge) else {
+                        continue
+                    }
+                    let (bMin, bMax) = Self.computeBounds(for: sub.vertices)
+                    uploaded.append(FilamentSubmeshBuffers(
+                        faceIndex: sub.faceIndex,
+                        vertexBuffer: newVB,
+                        indexBuffer: newIB,
+                        boundsMin: bMin,
+                        boundsMax: bMax
+                    ))
+                }
+                if !uploaded.isEmpty {
+                    customSelfAvatarSubmeshes = uploaded
                     customSelfAvatarRigRevision = selfAvatarRigRevision
                     customSelfAvatarIsFlying = isFlying
                 }
             } else {
-                customSelfAvatarVertexBuffer = nil
-                customSelfAvatarIndexBuffer = nil
+                customSelfAvatarSubmeshes.removeAll()
                 customSelfAvatarRigRevision = 0
                 customSelfAvatarIsFlying = false
             }
 
             rebuildPrimEntities(from: scenePrims)
 
-            if let oldVB, oldVB !== customSelfAvatarVertexBuffer {
-                bridge.destroy(oldVB)
-            }
-            if let oldIB, oldIB !== customSelfAvatarIndexBuffer {
-                bridge.destroy(oldIB)
+            let activeVertexIds = Set(customSelfAvatarSubmeshes.map { ObjectIdentifier($0.vertexBuffer) })
+            let activeIndexIds = Set(customSelfAvatarSubmeshes.map { ObjectIdentifier($0.indexBuffer) })
+            for sub in oldSubmeshes {
+                if !activeVertexIds.contains(ObjectIdentifier(sub.vertexBuffer)) {
+                    bridge.destroy(sub.vertexBuffer)
+                }
+                if !activeIndexIds.contains(ObjectIdentifier(sub.indexBuffer)) {
+                    bridge.destroy(sub.indexBuffer)
+                }
             }
         }
 
@@ -1058,6 +1113,10 @@
                 up: simd_double3(Double(pose.up.x), Double(pose.up.y), Double(pose.up.z)),
                 on: camera
             )
+
+            // Step per-avatar poses and CPU-reskin rigged meshes within 48m when poseRevision changes
+            stepAvatarPoses(dt: Float(dt), cameraPosition: pose.eye)
+            reskinActiveRiggedEntitiesIfNeeded(cameraPosition: pose.eye)
 
             // Execute the 9-module frame pipeline coordinator
             let step = pipeline.stepFrame(
@@ -1378,12 +1437,142 @@
                 bridge.destroy(sub.entity)
                 bridge.destroy(sub.materialInstance)
             }
+            for vb in record.ownedVertexBuffers {
+                bridge.destroy(vb)
+            }
+            for ib in record.ownedIndexBuffers {
+                bridge.destroy(ib)
+            }
             releaseCachedMesh(for: record.meshKey)
+        }
+
+        /// Re-skin active CPU-skinned rigged meshes when `poseRevision` advances and
+        /// the avatar is within `PoseRiggedUnifyPolicy.avatarSkinDistance` (48m) or self.
+        private func reskinActiveRiggedEntitiesIfNeeded(cameraPosition: SIMD3<Float>) {
+            for prim in scenePrims {
+                guard prim.hasSkin,
+                      !prim.isWaterPrim,
+                      prim.isAvatar || !isHudAttachmentPoint(prim.attachmentPoint),
+                      let existing = primEntities[prim.localId],
+                      existing.isCpuSkinned,
+                      let assetId = prim.sculptAssetId,
+                      let mesh = meshSupply?.peek(assetId: assetId),
+                      let skin = meshSupply?.peekSkin(assetId: assetId) else {
+                    continue
+                }
+                let ownerAvatar = prim.parentId > 0 ? primsByLocalId[prim.parentId] : nil
+                guard let decision = WorldAvatarRigBuilder.riggedDecision(
+                    for: prim,
+                    ownerAvatar: ownerAvatar,
+                    selfLocalId: selfAvatarLocalId,
+                    cameraPosition: cameraPosition
+                ) else {
+                    continue
+                }
+                let anchorPrim = ownerAvatar ?? prim
+                let dVec = anchorPrim.position - cameraPosition
+                let isSelf = prim.isSelfAvatar || decision.isSelfAttachment
+                let withinDistance = isSelf || PoseRiggedUnifyPolicy.withinReskinDistance(
+                    dx: dVec.x,
+                    dy: dVec.y,
+                    dz: dVec.z,
+                    isGpuSkinned: false,
+                    maxSkinDistance: PoseRiggedUnifyPolicy.avatarSkinDistance,
+                    maxGpuSkinDistance: PoseRiggedUnifyPolicy.avatarSkinDistance
+                )
+                guard withinDistance else { continue }
+
+                let poseState = avatarPoseCoordinator.state(for: decision.poseOwnerId)
+                let reskinAction = PoseRiggedUnifyPolicy.reskin(
+                    hasSkin: prim.hasSkin,
+                    isAnimesh: decision.isAnimesh,
+                    hasState: avatarPoseCoordinator.hasState(for: decision.poseOwnerId),
+                    jellyDolled: poseState.jellyDolled,
+                    appliedPoseRevision: existing.appliedPoseRevision,
+                    poseRevision: poseState.poseRevision,
+                    isGpuSkinned: false,
+                    decodedFaceCount: mesh.faces.count,
+                    drawnFaceCount: existing.submeshes.count
+                )
+                guard reskinAction == .reskinCpuFaces else { continue }
+
+                let isSelfPose = anchorPrim.isSelfAvatar
+                    || (selfAvatarLocalId != nil && anchorPrim.localId == selfAvatarLocalId)
+                let avatarIsFlying = isSelfPose ? (isFlying || anchorPrim.isFlying) : anchorPrim.isFlying
+                let built = WorldAvatarRigBuilder.skinPrimFaces(
+                    prim: prim,
+                    mesh: mesh,
+                    skin: skin,
+                    poseState: poseState,
+                    ownerHeightMeters: decision.fallbackScaleZ,
+                    isFlying: avatarIsFlying
+                )
+                guard !built.isEmpty else { continue }
+
+                let skinMat = decision.isAnimesh
+                    ? modelMatrix(for: prim)
+                    : WorldCameraMath.modelMatrix(
+                        position: SIMD3<Float>(
+                            anchorPrim.position.x,
+                            anchorPrim.position.y,
+                            anchorPrim.position.z - (anchorPrim.scale.z * 0.5)
+                        ),
+                        rotation: anchorPrim.rotation,
+                        scale: SIMD3<Float>(1, 1, 1)
+                    )
+                var updatedRecord = existing
+                var newOwnedVbs: [LPFilamentVertexBuffer] = []
+                var newOwnedIbs: [LPFilamentIndexBuffer] = []
+                let builtByFace = Dictionary(uniqueKeysWithValues: built.map { ($0.faceIndex, $0) })
+
+                for idx in updatedRecord.submeshes.indices {
+                    let subRecord = updatedRecord.submeshes[idx]
+                    guard let skinned = builtByFace[subRecord.faceIndex],
+                          !skinned.vertices.isEmpty,
+                          !skinned.indices.isEmpty,
+                          let vb = Self.uploadRigidVertices(skinned.vertices, bridge: bridge),
+                          let ib = Self.uploadIndices(skinned.indices, bridge: bridge) else {
+                        continue
+                    }
+                    let (bMin, bMax) = Self.computeBounds(for: skinned.vertices)
+                    bridge.destroyRenderableComponent(on: subRecord.entity)
+                    bridge.buildRenderable(
+                        on: subRecord.entity,
+                        vertexBuffer: vb,
+                        indexBuffer: ib,
+                        materialInstance: subRecord.materialInstance,
+                        boundsMin: bMin,
+                        boundsMax: bMax,
+                        layerMaskSelect: UInt8(WaterRenderLayers.defaultLayerMask),
+                        layerMaskValues: UInt8(WaterRenderLayers.defaultLayerMask),
+                        culling: true,
+                        castShadows: !subRecord.isUnlit,
+                        receiveShadows: true,
+                        boneCount: 0
+                    )
+                    bridge.setTransformMatrix(skinMat, on: subRecord.entity)
+                    newOwnedVbs.append(vb)
+                    newOwnedIbs.append(ib)
+                }
+
+                for oldVb in updatedRecord.ownedVertexBuffers {
+                    bridge.destroy(oldVb)
+                }
+                for oldIb in updatedRecord.ownedIndexBuffers {
+                    bridge.destroy(oldIb)
+                }
+                updatedRecord.ownedVertexBuffers = newOwnedVbs
+                updatedRecord.ownedIndexBuffers = newOwnedIbs
+                updatedRecord.appliedPoseRevision = poseState.poseRevision
+                primEntities[prim.localId] = updatedRecord
+            }
         }
 
         private func rebuildPrimEntities(from prims: [WorldRenderPrim]) {
             let pose = cameraPose
-            let activePrims = prims.filter { !$0.isWaterPrim }
+            // Exclude water prims and HUD attachments from the 3D world pass.
+            let activePrims = prims.filter { !$0.isWaterPrim && ($0.isAvatar || !isHudAttachmentPoint($0.attachmentPoint)) }
+            let primsById = Dictionary(uniqueKeysWithValues: activePrims.map { ($0.localId, $0) })
             let incomingIds = Set(activePrims.map(\.localId))
 
             for (existingId, record) in primEntities where !incomingIds.contains(existingId) {
@@ -1394,34 +1583,257 @@
             for prim in activePrims {
                 let dVec = prim.position - pose.eye
                 let distSq = simd_dot(dVec, dVec)
-                let isRiggedAvatar = prim.isAvatar || (prim.isAnimesh && PoseRiggedUnifyPolicy.tracksAnimesh(sculpt: prim.sculptKind))
-                let useFlyingRig = prim.isSelfAvatar && isFlying
+                let ownerAvatar = prim.parentId > 0 ? primsById[prim.parentId] : nil
+                let isRiggedAttachment = !prim.isAvatar && prim.attachmentPoint > 0 && prim.hasSkin
+                let isRigidAttachment = !prim.isAvatar && prim.attachmentPoint > 0 && !prim.hasSkin
+                let isRiggedAvatar = prim.isAvatar
+                    || (prim.isAnimesh && PoseRiggedUnifyPolicy.tracksAnimesh(sculpt: prim.sculptKind))
+                    || isRiggedAttachment
 
                 if isRiggedAvatar {
-                    let avatarMat = avatarModelMatrix(for: prim)
-                    let useCustomSelfRig = prim.isSelfAvatar
-                        && hasCustomSelfAvatarRig
-                        && customSelfAvatarVertexBuffer != nil
-                        && customSelfAvatarIndexBuffer != nil
-                    let desiredCustomRevision: UInt64 = useCustomSelfRig ? customSelfAvatarRigRevision : 0
-                    if var existing = primEntities[prim.localId],
-                       existing.isAvatar,
-                       existing.isFlyingRig == useFlyingRig,
-                       existing.customSelfRigRevision == desiredCustomRevision {
-                        for idx in existing.submeshes.indices {
-                            bridge.setTransformMatrix(avatarMat, on: existing.submeshes[idx].entity)
+                    guard let decision = WorldAvatarRigBuilder.riggedDecision(
+                        for: prim,
+                        ownerAvatar: ownerAvatar,
+                        selfLocalId: selfAvatarLocalId,
+                        cameraPosition: pose.eye
+                    ) else {
+                        continue
+                    }
+
+                    let anchorPrim = ownerAvatar ?? prim
+                    let isSelfPose = anchorPrim.isSelfAvatar
+                        || (selfAvatarLocalId != nil && anchorPrim.localId == selfAvatarLocalId)
+                    let useFlyingRig = isSelfPose ? (isFlying || anchorPrim.isFlying) : anchorPrim.isFlying
+                    let poseState = avatarPoseCoordinator.state(for: decision.poseOwnerId)
+                    let priorityTier = (decision.isSelfAttachment || prim.isSelfAvatar)
+                        ? TexturePriorityTier.selfAvatar
+                        : TexturePriorityTier.otherAvatarOrHud
+
+                    // CPU-skinned rigged mesh body, rigged attachment, or animesh
+                    if prim.hasSkin,
+                       let assetId = prim.sculptAssetId,
+                       let mesh = meshSupply?.peek(assetId: assetId),
+                       let skin = meshSupply?.peekSkin(assetId: assetId) {
+                        if !decision.isAnimesh && poseState.jellyDolled {
+                            if let old = primEntities.removeValue(forKey: prim.localId) {
+                                destroyPrimEntityRecord(old)
+                            }
+                            continue
+                        }
+                        let rev = meshSupply?.revision(for: assetId) ?? 0
+                        let desiredKey = FilamentPrimGeometryCacheKey(prim: prim, sculptRevision: rev)
+                        let skinMat = decision.isAnimesh
+                            ? modelMatrix(for: prim)
+                            : WorldCameraMath.modelMatrix(
+                                position: SIMD3<Float>(
+                                    anchorPrim.position.x,
+                                    anchorPrim.position.y,
+                                    anchorPrim.position.z - (anchorPrim.scale.z * 0.5)
+                                ),
+                                rotation: anchorPrim.rotation,
+                                scale: SIMD3<Float>(1, 1, 1)
+                            )
+
+                        if var existing = primEntities[prim.localId],
+                           existing.isCpuSkinned,
+                           existing.meshKey == desiredKey {
+                            let reskinAction = PoseRiggedUnifyPolicy.reskin(
+                                hasSkin: prim.hasSkin,
+                                isAnimesh: decision.isAnimesh,
+                                hasState: avatarPoseCoordinator.hasState(for: decision.poseOwnerId),
+                                jellyDolled: poseState.jellyDolled,
+                                appliedPoseRevision: existing.appliedPoseRevision,
+                                poseRevision: poseState.poseRevision,
+                                isGpuSkinned: false,
+                                decodedFaceCount: mesh.faces.count,
+                                drawnFaceCount: existing.submeshes.count
+                            )
+                            if reskinAction == .skipRevisionCurrent {
+                                for idx in existing.submeshes.indices {
+                                    let faceIdx = existing.submeshes[idx].faceIndex
+                                    let appearance = prim.appearance(forFace: faceIdx)
+                                    let tex = resolveGpuTexture(
+                                        id: appearance.textureId,
+                                        priorityTier: priorityTier,
+                                        distanceSq: distSq
+                                    )
+                                    existing.submeshes[idx].textureId = appearance.textureId
+                                    existing.submeshes[idx].boundTextureId = tex != nil ? appearance.textureId : nil
+                                    bridge.setTransformMatrix(skinMat, on: existing.submeshes[idx].entity)
+                                    applyRigidMaterialParameters(
+                                        on: existing.submeshes[idx].materialInstance,
+                                        appearance: appearance,
+                                        texture: tex,
+                                        isUnlit: existing.submeshes[idx].isUnlit
+                                    )
+                                }
+                                primEntities[prim.localId] = existing
+                                continue
+                            }
+                        }
+
+                        if let old = primEntities.removeValue(forKey: prim.localId) {
+                            destroyPrimEntityRecord(old)
+                        }
+
+                        let skinnedSubs = WorldAvatarRigBuilder.skinPrimFaces(
+                            prim: prim,
+                            mesh: mesh,
+                            skin: skin,
+                            poseState: poseState,
+                            ownerHeightMeters: decision.fallbackScaleZ,
+                            isFlying: useFlyingRig
+                        )
+                        var subRecords: [FilamentPrimSubmeshRecord] = []
+                        var ownedVbs: [LPFilamentVertexBuffer] = []
+                        var ownedIbs: [LPFilamentIndexBuffer] = []
+                        subRecords.reserveCapacity(skinnedSubs.count)
+
+                        for sub in skinnedSubs {
+                            guard !sub.vertices.isEmpty,
+                                  !sub.indices.isEmpty,
+                                  let vb = Self.uploadRigidVertices(sub.vertices, bridge: bridge),
+                                  let ib = Self.uploadIndices(sub.indices, bridge: bridge) else {
+                                continue
+                            }
+                            let appearance = prim.appearance(forFace: sub.faceIndex)
+                            let useUnlit = appearance.fullbright
+                            let matKey = useUnlit ? "prim" : "prim_lit"
+                            guard let mat = loadedMaterials[matKey] ?? loadedMaterials["prim"],
+                                  let mi = bridge.createMaterialInstance(from: mat, name: "skinned_\(prim.localId)_f\(sub.faceIndex)") else {
+                                bridge.destroy(vb)
+                                bridge.destroy(ib)
+                                continue
+                            }
                             let tex = resolveGpuTexture(
-                                id: prim.defaultTextureId,
-                                priorityTier: prim.isSelfAvatar ? TexturePriorityTier.selfAvatar : TexturePriorityTier.otherAvatarOrHud,
+                                id: appearance.textureId,
+                                priorityTier: priorityTier,
                                 distanceSq: distSq
                             )
-                            existing.submeshes[idx].textureId = prim.defaultTextureId
-                            applySkinnedMaterialParameters(
-                                on: existing.submeshes[idx].materialInstance,
-                                color: tex != nil ? SIMD4<Float>(1, 1, 1, 1) : prim.color,
-                                texture: tex
+                            applyRigidMaterialParameters(
+                                on: mi,
+                                appearance: appearance,
+                                texture: tex,
+                                isUnlit: useUnlit || (loadedMaterials["prim_lit"] == nil)
                             )
-                            existing.submeshes[idx].boundTextureId = tex != nil ? prim.defaultTextureId : nil
+                            let (bMin, bMax) = Self.computeBounds(for: sub.vertices)
+                            let entity = bridge.createEntity()
+                            bridge.buildRenderable(
+                                on: entity,
+                                vertexBuffer: vb,
+                                indexBuffer: ib,
+                                materialInstance: mi,
+                                boundsMin: bMin,
+                                boundsMax: bMax,
+                                layerMaskSelect: UInt8(WaterRenderLayers.defaultLayerMask),
+                                layerMaskValues: UInt8(WaterRenderLayers.defaultLayerMask),
+                                culling: true,
+                                castShadows: !useUnlit,
+                                receiveShadows: true,
+                                boneCount: 0
+                            )
+                            bridge.setTransformMatrix(skinMat, on: entity)
+                            bridge.add(entity, to: scene)
+
+                            ownedVbs.append(vb)
+                            ownedIbs.append(ib)
+                            subRecords.append(FilamentPrimSubmeshRecord(
+                                entity: entity,
+                                materialInstance: mi,
+                                faceIndex: sub.faceIndex,
+                                isSkinned: false,
+                                isUnlit: useUnlit || (loadedMaterials["prim_lit"] == nil),
+                                textureId: appearance.textureId,
+                                boundTextureId: tex != nil ? appearance.textureId : nil
+                            ))
+                        }
+
+                        if !subRecords.isEmpty {
+                            primEntities[prim.localId] = FilamentPrimEntityRecord(
+                                isAvatar: true,
+                                isFlyingRig: useFlyingRig,
+                                isCpuSkinned: true,
+                                appliedPoseRevision: poseState.poseRevision,
+                                meshKey: desiredKey,
+                                submeshes: subRecords,
+                                ownedVertexBuffers: ownedVbs,
+                                ownedIndexBuffers: ownedIbs
+                            )
+                            continue
+                        }
+                    }
+
+                    if isRiggedAttachment {
+                        continue
+                    }
+
+                    // Classic per-channel avatar rig (head 8, upper 9, lower 10, eyes 11, skirt 19, hair 20)
+                    let avatarMat = avatarModelMatrix(
+                        for: anchorPrim,
+                        fallbackScaleZ: decision.fallbackScaleZ,
+                        isAnimesh: decision.isAnimesh
+                    )
+                    let useCustomSelfRig = prim.isSelfAvatar
+                        && hasCustomSelfAvatarRig
+                        && !customSelfAvatarSubmeshes.isEmpty
+                    let desiredCustomRevision: UInt64 = useCustomSelfRig ? customSelfAvatarRigRevision : 0
+                    let channelBuffers = useCustomSelfRig
+                        ? customSelfAvatarSubmeshes
+                        : (useFlyingRig ? flyingAvatarSubmeshes : standingAvatarSubmeshes)
+                    let visibleChannels = channelBuffers.filter { sub in
+                        let appearance = prim.bakedAppearance(forChannelSlot: sub.faceIndex)
+                        return !WorldAvatarRigBuilder.shouldHideAvatarChannel(
+                            slot: sub.faceIndex,
+                            appearance: appearance
+                        )
+                    }
+                    let visibleSlots = visibleChannels.map(\.faceIndex)
+                    let isJellyDoll = !decision.isAnimesh && poseState.jellyDolled
+
+                    if var existing = primEntities[prim.localId],
+                       existing.isAvatar,
+                       !existing.isCpuSkinned,
+                       existing.isFlyingRig == useFlyingRig,
+                       existing.customSelfRigRevision == desiredCustomRevision,
+                       existing.submeshes.map(\.faceIndex) == visibleSlots {
+                        for idx in existing.submeshes.indices {
+                            let slot = existing.submeshes[idx].faceIndex
+                            let appearance = prim.bakedAppearance(forChannelSlot: slot)
+                            bridge.setTransformMatrix(avatarMat, on: existing.submeshes[idx].entity)
+                            let tex = isJellyDoll ? nil : resolveGpuTexture(
+                                id: appearance.textureId,
+                                priorityTier: priorityTier,
+                                distanceSq: distSq
+                            )
+                            let slotColor: SIMD4<Float>
+                            if isJellyDoll {
+                                slotColor = SIMD4<Float>(0.62, 0.66, 0.72, 1.0)
+                            } else if tex != nil {
+                                slotColor = appearance.color
+                            } else {
+                                slotColor = WorldAvatarRigBuilder.fallbackColor(
+                                    forBakedSlot: slot,
+                                    accentColor: prim.color
+                                )
+                            }
+                            existing.submeshes[idx].textureId = appearance.textureId
+                            if existing.submeshes[idx].isSkinned {
+                                applySkinnedMaterialParameters(
+                                    on: existing.submeshes[idx].materialInstance,
+                                    color: slotColor,
+                                    texture: tex
+                                )
+                            } else {
+                                var tintedAppearance = appearance
+                                tintedAppearance.color = slotColor
+                                applyRigidMaterialParameters(
+                                    on: existing.submeshes[idx].materialInstance,
+                                    appearance: tintedAppearance,
+                                    texture: tex,
+                                    isUnlit: existing.submeshes[idx].isUnlit
+                                )
+                            }
+                            existing.submeshes[idx].boundTextureId = tex != nil ? appearance.textureId : nil
                         }
                         primEntities[prim.localId] = existing
                         continue
@@ -1431,77 +1843,123 @@
                         destroyPrimEntityRecord(old)
                     }
 
-                    guard let mat = loadedMaterials["prim_lit_skinned"] ?? loadedMaterials["prim_lit"] ?? loadedMaterials["prim"],
-                          let mi = bridge.createMaterialInstance(from: mat, name: "avatar_\(prim.localId)") else {
+                    let isSkinnedMat = (loadedMaterials["prim_lit_skinned"] != nil)
+                    guard let mat = loadedMaterials["prim_lit_skinned"] ?? loadedMaterials["prim_lit"] ?? loadedMaterials["prim"] else {
                         continue
                     }
-                    let isSkinnedMat = (loadedMaterials["prim_lit_skinned"] != nil)
-                    let tex = resolveGpuTexture(
-                        id: prim.defaultTextureId,
-                        priorityTier: prim.isSelfAvatar ? TexturePriorityTier.selfAvatar : TexturePriorityTier.otherAvatarOrHud,
-                        distanceSq: distSq
-                    )
-                    if isSkinnedMat {
-                        applySkinnedMaterialParameters(
-                            on: mi,
-                            color: tex != nil ? SIMD4<Float>(1, 1, 1, 1) : prim.color,
-                            texture: tex
+
+                    var subRecords: [FilamentPrimSubmeshRecord] = []
+                    subRecords.reserveCapacity(visibleChannels.count)
+                    for sub in visibleChannels {
+                        let slot = sub.faceIndex
+                        let appearance = prim.bakedAppearance(forChannelSlot: slot)
+                        guard let mi = bridge.createMaterialInstance(from: mat, name: "avatar_\(prim.localId)_ch\(slot)") else {
+                            continue
+                        }
+                        let tex = isJellyDoll ? nil : resolveGpuTexture(
+                            id: appearance.textureId,
+                            priorityTier: priorityTier,
+                            distanceSq: distSq
                         )
-                    } else {
-                        applyRigidMaterialParameters(
-                            on: mi,
-                            appearance: WorldPrimFaceAppearance(textureId: prim.defaultTextureId, color: prim.color),
-                            texture: tex,
-                            isUnlit: false
+                        let slotColor: SIMD4<Float>
+                        if isJellyDoll {
+                            slotColor = SIMD4<Float>(0.62, 0.66, 0.72, 1.0)
+                        } else if tex != nil {
+                            slotColor = appearance.color
+                        } else {
+                            slotColor = WorldAvatarRigBuilder.fallbackColor(
+                                forBakedSlot: slot,
+                                accentColor: prim.color
+                            )
+                        }
+                        if isSkinnedMat {
+                            applySkinnedMaterialParameters(
+                                on: mi,
+                                color: slotColor,
+                                texture: tex
+                            )
+                        } else {
+                            var tintedAppearance = appearance
+                            tintedAppearance.color = slotColor
+                            applyRigidMaterialParameters(
+                                on: mi,
+                                appearance: tintedAppearance,
+                                texture: tex,
+                                isUnlit: loadedMaterials["prim_lit"] == nil
+                            )
+                        }
+
+                        let entity = bridge.createEntity()
+                        bridge.buildRenderable(
+                            on: entity,
+                            vertexBuffer: sub.vertexBuffer,
+                            indexBuffer: sub.indexBuffer,
+                            materialInstance: mi,
+                            boundsMin: sub.boundsMin,
+                            boundsMax: sub.boundsMax,
+                            layerMaskSelect: UInt8(WaterRenderLayers.defaultLayerMask),
+                            layerMaskValues: UInt8(WaterRenderLayers.defaultLayerMask),
+                            culling: true,
+                            castShadows: true,
+                            receiveShadows: true,
+                            boneCount: isSkinnedMat ? 4 : 0
                         )
+                        bridge.setTransformMatrix(avatarMat, on: entity)
+                        bridge.add(entity, to: scene)
+                        subRecords.append(FilamentPrimSubmeshRecord(
+                            entity: entity,
+                            materialInstance: mi,
+                            faceIndex: slot,
+                            isSkinned: isSkinnedMat,
+                            isUnlit: !isSkinnedMat && loadedMaterials["prim_lit"] == nil,
+                            textureId: appearance.textureId,
+                            boundTextureId: tex != nil ? appearance.textureId : nil
+                        ))
                     }
 
-                    let boundVB = (useCustomSelfRig ? customSelfAvatarVertexBuffer : nil)
-                        ?? (useFlyingRig ? flyingAvatarVertexBuffer : standingAvatarVertexBuffer)
-                    let boundIB = (useCustomSelfRig ? customSelfAvatarIndexBuffer : nil)
-                        ?? (useFlyingRig ? flyingAvatarIndexBuffer : standingAvatarIndexBuffer)
-
-                    let entity = bridge.createEntity()
-                    bridge.buildRenderable(
-                        on: entity,
-                        vertexBuffer: boundVB,
-                        indexBuffer: boundIB,
-                        materialInstance: mi,
-                        boundsMin: SIMD3<Float>(-0.8, -0.8, 0.0),
-                        boundsMax: SIMD3<Float>(0.8, 0.8, 2.5),
-                        layerMaskSelect: UInt8(WaterRenderLayers.defaultLayerMask),
-                        layerMaskValues: UInt8(WaterRenderLayers.defaultLayerMask),
-                        culling: true,
-                        castShadows: true,
-                        receiveShadows: true,
-                        boneCount: 4
-                    )
-                    bridge.setTransformMatrix(avatarMat, on: entity)
-                    bridge.add(entity, to: scene)
-                    let sub = FilamentPrimSubmeshRecord(
-                        entity: entity,
-                        materialInstance: mi,
-                        faceIndex: 0,
-                        isSkinned: isSkinnedMat,
-                        isUnlit: false,
-                        textureId: prim.defaultTextureId,
-                        boundTextureId: tex != nil ? prim.defaultTextureId : nil
-                    )
                     primEntities[prim.localId] = FilamentPrimEntityRecord(
                         isAvatar: true,
                         isFlyingRig: useFlyingRig,
+                        isCpuSkinned: false,
+                        appliedPoseRevision: poseState.poseRevision,
                         customSelfRigRevision: desiredCustomRevision,
                         meshKey: nil,
-                        submeshes: [sub]
+                        submeshes: subRecords,
+                        ownedVertexBuffers: [],
+                        ownedIndexBuffers: []
                     )
                     continue
                 }
 
-                // Rigid prim / mesh / sculpt with per-face submeshes
+                if isRigidAttachment,
+                   let ownerAvatar,
+                   avatarPoseCoordinator.hasState(for: ownerAvatar.localId),
+                   avatarPoseCoordinator.state(for: ownerAvatar.localId).jellyDolled {
+                    if let old = primEntities.removeValue(forKey: prim.localId) {
+                        destroyPrimEntityRecord(old)
+                    }
+                    continue
+                }
+
+                // Rigid prim / mesh / sculpt / non-HUD rigid attachment with per-face submeshes
                 let rev = prim.sculptAssetId.flatMap { meshSupply?.revision(for: $0) } ?? 0
                 let desiredKey = FilamentPrimGeometryCacheKey(prim: prim, sculptRevision: rev)
-                let mat4 = modelMatrix(for: prim)
-                let priorityTier = distSq < 400.0 ? TexturePriorityTier.worldNear : TexturePriorityTier.worldDistant
+                let mat4: simd_float4x4
+                if isRigidAttachment, let ownerAvatar {
+                    let ownerFlying = ownerAvatar.isSelfAvatar
+                        ? (isFlying || ownerAvatar.isFlying)
+                        : ownerAvatar.isFlying
+                    mat4 = WorldAvatarRigBuilder.rigidAttachmentModelMatrix(
+                        attachment: prim,
+                        parentAvatar: ownerAvatar,
+                        isFlying: ownerFlying
+                    )
+                } else {
+                    mat4 = modelMatrix(for: prim)
+                }
+                let priorityTier = isRigidAttachment
+                    ? TexturePriorityTier.otherAvatarOrHud
+                    : (distSq < 400.0 ? TexturePriorityTier.worldNear : TexturePriorityTier.worldDistant)
 
                 if var existing = primEntities[prim.localId],
                    !existing.isAvatar,
@@ -1588,8 +2046,12 @@
                 primEntities[prim.localId] = FilamentPrimEntityRecord(
                     isAvatar: false,
                     isFlyingRig: false,
+                    isCpuSkinned: false,
+                    appliedPoseRevision: 0,
                     meshKey: meshKey,
-                    submeshes: subRecords
+                    submeshes: subRecords,
+                    ownedVertexBuffers: [],
+                    ownedIndexBuffers: []
                 )
             }
         }
@@ -1747,9 +2209,15 @@
                     if record.submeshes[idx].isSkinned {
                         bridge.setTexture(texture, samplerMode: .repeatLinear, forParameter: "baseColorMap", on: mi)
                         bridge.setFloat(flag, forParameter: "useBaseColorMap", on: mi)
+                        if enabled {
+                            bridge.setFloat4(SIMD4<Float>(1, 1, 1, 1), forParameter: "baseColorFactor", on: mi)
+                        }
                     } else {
                         bridge.setTexture(texture, samplerMode: .repeatLinear, forParameter: "uTexture", on: mi)
                         bridge.setFloat(flag, forParameter: "uUseTexture", on: mi)
+                        if enabled && record.isAvatar {
+                            bridge.setFloat4(SIMD4<Float>(1, 1, 1, 1), forParameter: "uColor", on: mi)
+                        }
                     }
                     record.submeshes[idx].boundTextureId = enabled ? textureId : nil
                     modified = true
@@ -2079,12 +2547,16 @@
             return mat
         }
 
-        private func avatarModelMatrix(for prim: WorldRenderPrim) -> simd_float4x4 {
+        private func avatarModelMatrix(
+            for prim: WorldRenderPrim,
+            fallbackScaleZ: Float? = nil,
+            isAnimesh: Bool? = nil
+        ) -> simd_float4x4 {
             let scaleFactor: Float = (prim.isSelfAvatar && selfShapePreviewVisualParams != nil)
                 ? 1.0
                 : PoseRiggedUnifyPolicy.fallbackPoseScaleZ(
-                    isAnimesh: prim.isAnimesh,
-                    scaleZ: max(prim.scale.z, 0.5)
+                    isAnimesh: isAnimesh ?? prim.isAnimesh,
+                    scaleZ: max(fallbackScaleZ ?? prim.scale.z, 0.5)
                 ) / 1.8
             let rigBasePos = SIMD3<Float>(
                 prim.position.x,
