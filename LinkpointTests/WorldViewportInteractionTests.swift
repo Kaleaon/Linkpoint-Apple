@@ -202,6 +202,7 @@ final class WorldViewportInteractionTests: XCTestCase {
 
     func testWorldToolsMenuPoserGatingPreservesRestState() {
         var cockpit = WorldCockpitState()
+        XCTAssertFalse(cockpit.poserAvailable)
         XCTAssertFalse(WorldToolsMenu(cockpit: cockpit).visibleItems.contains(.poser))
 
         cockpit.poserAvailable = true

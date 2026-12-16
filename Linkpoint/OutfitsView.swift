@@ -380,35 +380,6 @@ private struct OutfitsContentView: View {
                 } header: {
                     Text(L10n.Shell.Outfits.myOutfitsCount.formatted(in: locale, values: ["count": "\(outfits.count)"]))
                 }
-
-                Section(L10n.Shell.Outfits.bodyShape.key) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(BodyShapeEditorPolicy.shapeCategories.joined(separator: " · "))
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                        Button {
-                            openShapeStudioInSaveAs = false
-                            showingShapeStudio = true
-                        } label: {
-                            Label(L10n.Shell.Outfits.editBodyShape.key, systemImage: "slider.horizontal.3")
-                                .frame(
-                                    maxWidth: .infinity,
-                                    minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt)
-                                )
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!commerceInventoryStore.supportsBodyShapeSave)
-                        .accessibilityLabel(L10n.Shell.Outfits.editShapeA11y.key)
-                        .accessibilityIdentifier("outfits_edit_body_shape_button")
-                        if !commerceInventoryStore.supportsBodyShapeSave {
-                            Text(CommerceInventoryStore.bodyShapeCapabilityNotice)
-                                .linkpointFont(.footnote)
-                                .foregroundStyle(.secondary)
-                                .accessibilityIdentifier("outfits_body_shape_capability_notice")
-                        }
-                    }
-                    .frame(minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt), alignment: .leading)
-                }
             }
             .linkpointFormSurface()
             .linkpointFont(.body)

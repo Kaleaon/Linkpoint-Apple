@@ -141979,6 +141979,76 @@
         }
       }
     },
+    "shell.inventory_ext.give_item_unavailable": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إرسال عناصر المخزون غير متاح في هذا الإصدار بعد."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Weitergeben von Inventargegenständen ist in dieser Version noch nicht verfügbar."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giving inventory items is not available in this build yet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dar objetos del inventario aún no está disponible en esta versión."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’envoi d’objets d’inventaire n’est pas encore disponible dans cette version."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’invio di oggetti dall’inventario non è ancora disponibile in questa versione."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "インベントリアイテムの受け渡しはこのビルドではまだ利用できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "인벤토리 아이템 전달은 이 빌드에서 아직 사용할 수 없습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar itens do inventário ainda não está disponível nesta versão."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Передача предметов инвентаря пока недоступна в этой сборке."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此版本暂不支持赠送物品栏中的物品。"
+          }
+        }
+      }
+    },
     "shell.inventory_ext.give_no_copy_confirm": {
       "localizations": {
         "ar": {
@@ -170340,6 +170410,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "身体 体型"
+          }
+        }
+      }
+    },
+    "shell.outfits.body_shape_save_unavailable": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حفظ تغييرات شكل الجسم غير متاح في هذا الإصدار بعد."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Speichern von Körperform-Änderungen ist in dieser Version noch nicht verfügbar."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving body shape changes is not available in this build yet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar los cambios de forma corporal aún no está disponible en esta versión."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’enregistrement des modifications de silhouette n’est pas encore disponible dans cette version."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il salvataggio delle modifiche alla forma del corpo non è ancora disponibile in questa versione."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ボディシェイプの変更の保存はこのビルドではまだ利用できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "체형 변경 사항 저장은 이 빌드에서 아직 사용할 수 없습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvar alterações da forma corporal ainda não está disponível nesta versão."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранение изменений формы тела пока недоступно в этой сборке."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此版本暂不支持保存体型更改。"
           }
         }
       }
