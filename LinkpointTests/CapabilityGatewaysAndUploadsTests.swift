@@ -506,6 +506,8 @@ final class CapabilityGatewaysAndUploadsTests: XCTestCase {
         XCTAssertEqual(motionGateway.requestMotionTick(hasSession: true), .ticked)
         XCTAssertEqual(motionGateway.requestMotionTick(hasSession: false), .noSession)
 
+        let parcelId = UUID()
+        let groupId = UUID()
         let dirGateway = LiveDirectorySearchGateway(
             hasSessionProvider: { connected },
             searchHandler: { _, query, completion in
@@ -514,7 +516,16 @@ final class CapabilityGatewaysAndUploadsTests: XCTestCase {
                 )))
             },
             joinGroupHandler: { _, completion in completion(.live(true)) },
-            activateGroupTagHandler: { _, completion in completion(.live(true)) }
+            activateGroupTagHandler: { _, completion in completion(.live(true)) },
+            parcelInfoHandler: { id, completion in
+                completion(.live(GridSearchPlaceResult(id: id.uuidString, name: "Cafe", simName: "Ahern")))
+            },
+            eventInfoHandler: { id, completion in
+                completion(.live(GridSearchEventResult(id: id, name: "Concert", simName: "Morris")))
+            },
+            groupProfileHandler: { id, completion in
+                completion(.live(GridSearchGroupResult(id: id, name: "Builders", charter: "Build", openEnrollment: true)))
+            }
         )
         XCTAssertEqual(dirGateway.capabilityStatus, .available)
         var searchResult: DirectoryGatewayOutcome<GridSearchResultsPage>?
@@ -523,6 +534,39 @@ final class CapabilityGatewaysAndUploadsTests: XCTestCase {
             XCTAssertEqual(page.people.first?.displayName, "Alice")
         } else {
             XCTFail("Expected .live directory page")
+        }
+
+        var parcelOutcome: DirectoryGatewayOutcome<GridSearchPlaceResult>?
+        dirGateway.fetchParcelInfo(parcelId: parcelId, hasSession: true) { parcelOutcome = $0 }
+        if case .live(let place) = parcelOutcome {
+            XCTAssertEqual(place.simName, "Ahern")
+        } else {
+            XCTFail("Expected .live parcel info")
+        }
+
+        var eventOutcome: DirectoryGatewayOutcome<GridSearchEventResult>?
+        dirGateway.fetchEventInfo(eventId: 42, hasSession: true) { eventOutcome = $0 }
+        if case .live(let event) = eventOutcome {
+            XCTAssertEqual(event.simName, "Morris")
+        } else {
+            XCTFail("Expected .live event info")
+        }
+
+        var groupOutcome: DirectoryGatewayOutcome<GridSearchGroupResult>?
+        dirGateway.fetchGroupProfile(groupId: groupId, hasSession: true) { groupOutcome = $0 }
+        if case .live(let group) = groupOutcome {
+            XCTAssertEqual(group.charter, "Build")
+        } else {
+            XCTFail("Expected .live group profile")
+        }
+
+        let pendingDir = PendingBaseDirectorySearchGateway()
+        var pendingParcel: DirectoryGatewayOutcome<GridSearchPlaceResult>?
+        pendingDir.fetchParcelInfo(parcelId: parcelId, hasSession: true) { pendingParcel = $0 }
+        if case .unsupported = pendingParcel {
+            // expected
+        } else {
+            XCTFail("Expected .unsupported from PendingBaseDirectorySearchGateway")
         }
 
         connected = false

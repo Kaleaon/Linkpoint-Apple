@@ -239,12 +239,10 @@ enum LanguageResolverValue {
         LocalePackCatalogPolicy.bundledCanonicalTags
     }
 
-    /// Community catalogue codes Aurora ships at release
-    /// (known, unshipped here — the resolver knows them,
-    /// coverage reports them absent).
+    /// Community catalogue codes Aurora ships at release that are not
+    /// yet part of the 11-locale parity set.
     static let community: [String] = [
-        "de", "es", "it", "nb", "pl", "pt-BR", "pt-PT",
-        "ru", "tr", "uk", "zh-Hans", "zh-Hant",
+        "nb", "pl", "pt-PT", "tr", "uk", "zh-Hant",
     ]
 
     /// The catalogue codes the picker offers: System default

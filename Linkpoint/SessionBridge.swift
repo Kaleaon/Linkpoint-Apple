@@ -46,6 +46,8 @@ final class SessionBridge {
     let cameraDirectorStore: CameraDirectorStore
     let commerceInventoryStore: CommerceInventoryStore
     let renderingSettingsStore: RenderingSettingsStore
+    let eventReminderStore = EventReminderStore()
+    let eventReminderNotificationCoordinator = EventReminderNotificationCoordinator()
 
     /// App Store update controller (mirror cycle 76).
     var updates: AppUpdateController { lifecycleStore.updates }
@@ -183,6 +185,8 @@ final class SessionBridge {
     private let audioSessionCoordinator = AvAudioSessionCoordinator()
     /// Native `AVPlayer` parcel audio stream coordinator.
     private let parcelAudioCoordinator = ParcelAudioStreamCoordinator()
+    /// Native `AVAudioEngine` + `AVAudioEnvironmentNode` in-world 3D sound coordinator.
+    private let inWorldSoundCoordinator = InWorldSoundCoordinator()
     /// Native `AVPlayer` parcel audio controller observing `TeleportStore.currentParcel`.
     let parcelAudioPlayer: ParcelAudioPlayerController
     /// Native `AVAudioEnvironmentNode` (`HRTFHQ`) + `CMHeadphoneMotionManager` engine
@@ -474,6 +478,7 @@ final class SessionBridge {
 
     var appearanceTheme: LinkpointTheme { renderingSettingsStore.appearanceTheme }
     var appearancePaletteKey: String { renderingSettingsStore.appearancePaletteKey }
+    var customTheme: CustomTheme? { renderingSettingsStore.customTheme }
     var filamentLightCount: Int { renderingSettingsStore.filamentLightCount }
     var waterUnderwater: Bool { renderingSettingsStore.waterUnderwater }
     var waterFogBinding: WaterFogBinding { renderingSettingsStore.waterFogBinding }
@@ -515,6 +520,7 @@ final class SessionBridge {
         lastIngestedSceneVersion = -1
         lastIngestedSceneLocalIds.removeAll()
         renderingSettingsStore.clearSceneStore()
+        commerceInventoryStore.resetObjectPropertiesForRegionChange()
     }
 
     /// Record a live `SceneDiagnosticsSnapshot` produced by the Filament Metal renderer.
@@ -643,7 +649,7 @@ final class SessionBridge {
         directoryGateway: (any DirectorySearchGateway)? = nil,
         parcelAdminGateway: (any ParcelAdminGateway)? = nil,
         residentProfileGateway: (any ResidentProfileGateway)? = nil,
-        objectPropertiesGateway: any ObjectPropertiesGateway = PendingBaseObjectPropertiesGateway(),
+        objectPropertiesGateway: (any ObjectPropertiesGateway)? = nil,
         objectCommerceGateway: any ObjectCommerceGateway = PendingBaseObjectCommerceGateway(),
         taskInventoryGateway: any TaskInventoryGateway = PendingBaseTaskInventoryGateway()
     ) {
@@ -653,10 +659,24 @@ final class SessionBridge {
         let anchor = SessionGatewayAnchor()
         self.gatewayAnchor = anchor
 
+        let resolvedObjectProperties: any ObjectPropertiesGateway = objectPropertiesGateway
+            ?? LiveObjectPropertiesGateway(
+                hasSessionProvider: { anchor.bridge?.session != nil },
+                supportsObjectPropertiesProvider: {
+                    anchor.bridge?.commerceInventoryStore.baseCapabilities.objectProperties ?? false
+                },
+                cachedPropertiesProvider: { localId in
+                    anchor.bridge?.cachedObjectPropertiesSnapshot(localId: localId)
+                },
+                requestPropertiesHandler: { localId in
+                    anchor.bridge?.enqueueObjectPropertiesRefresh(localId: localId) ?? false
+                }
+            )
+
         let lifecycle = SessionLifecycleStore()
         let teleport = TeleportStore()
         let commerce = CommerceInventoryStore(
-            objectPropertiesGateway: objectPropertiesGateway,
+            objectPropertiesGateway: resolvedObjectProperties,
             objectCommerceGateway: objectCommerceGateway,
             taskInventoryGateway: taskInventoryGateway
         )
@@ -676,7 +696,8 @@ final class SessionBridge {
             )
         let resolvedDirectory: any DirectorySearchGateway = directoryGateway
             ?? LinkpointBaseDirectorySearchGateway(
-                sessionProvider: { anchor.bridge?.session }
+                sessionProvider: { anchor.bridge?.session },
+                groupMembershipsProvider: { anchor.bridge?.socialChatStore.groupMemberships ?? [] }
             )
         let resolvedParcelAdmin: any ParcelAdminGateway = parcelAdminGateway
             ?? LinkpointBaseParcelAdminGateway(
@@ -714,6 +735,57 @@ final class SessionBridge {
 
         wireStoreCallbacks()
         self.parcelAudioCoordinator.applySoundAudioSettings(self.voiceStore.soundAudioSettings)
+        self.inWorldSoundCoordinator.rawAssetProvider = { [weak self] soundId in
+            guard let self else { return nil }
+            let (capUrl, policy, fetchDisabled) = await MainActor.run {
+                (
+                    self.lifecycleStore.sessionCapabilities["ViewerAsset"],
+                    self.lifecycleStore.endpointSecurityPolicy,
+                    self.renderingSettingsStore.textMode
+                )
+            }
+            guard !fetchDisabled,
+                  let capUrl,
+                  let url = ViewerAssetSoundURL.build(
+                      capabilityUrl: capUrl,
+                      soundId: soundId,
+                      policy: policy
+                  ) else {
+                return nil
+            }
+            var request = URLRequest(url: url)
+            request.httpMethod = "GET"
+            request.timeoutInterval = 15
+            do {
+                let (data, response) = try await URLSession.shared.boundedData(
+                    for: request,
+                    maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+                )
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                guard (200 ..< 300).contains(status), !data.isEmpty else {
+                    return nil
+                }
+                return data
+            } catch {
+                return nil
+            }
+        }
+        self.inWorldSoundCoordinator.onSpatialStatusChanged = { [weak self] status, announcement in
+            self?.voiceStore.applySpatialAudioStatus(status, announcement: announcement)
+        }
+        self.inWorldSoundCoordinator.applySoundAudioSettings(self.voiceStore.soundAudioSettings)
+        self.voiceStore.applySpatialAudioStatus(self.inWorldSoundCoordinator.currentSpatialStatus)
+        self.audioSessionCoordinator.registerInWorldSoundLifecycle(
+            onInterruption: { [weak self] interrupted, shouldResume in
+                self?.inWorldSoundCoordinator.handleAudioInterruption(
+                    interrupted: interrupted,
+                    shouldResume: shouldResume
+                )
+            },
+            onRouteChange: { [weak self] in
+                self?.inWorldSoundCoordinator.handleAudioRouteChanged()
+            }
+        )
         self.parcelAudioCoordinator.onStateChanged = { [weak self] state, enabled in
             self?.voiceStore.applyParcelAudioState(state, enabled: enabled)
         }
@@ -770,14 +842,53 @@ final class SessionBridge {
                 }
             }
         #endif
-        // Register the LINKPOINT_VOICE_INCOMING_CALL and ChatDirectReplyPolicy notification
-        // categories, multiplex UNUserNotificationCenter responses, and bind CallKit
-        // credential resolution, accept, decline, ringing sync, mute, and end-call actions.
-        self.voiceCallKitCoordinator.registerIncomingCallNotificationCategory()
-        self.registerDirectReplyNotificationCategories()
+        // Register the LINKPOINT_VOICE_INCOMING_CALL, ChatDirectReplyPolicy, and
+        // EVENT_TELEPORT_REMINDER notification categories in a single atomic
+        // batch, multiplex UNUserNotificationCenter responses, and bind CallKit
+        // credential resolution, accept, decline, ringing sync, mute, and
+        // end-call actions.
+        self.registerAllNotificationCategories()
+        self.eventReminderNotificationCoordinator.onTeleportSlurl = { [weak self] slurl in
+            _ = self?.handleExternalSlurl(slurl)
+        }
+        self.eventReminderNotificationCoordinator.onSnoozeReminder = { [weak self] reminderId, minutes in
+            guard let self,
+                  let snoozed = self.eventReminderStore.snooze(
+                      id: reminderId,
+                      byMinutes: minutes,
+                      notify: false
+                  )
+            else {
+                return
+            }
+            let locale = self.renderingSettingsStore.appLocale
+            _ = await self.eventReminderNotificationCoordinator.scheduleNotification(
+                for: snoozed,
+                locale: locale
+            )
+        }
+        self.eventReminderStore.onReminderScheduled = { [weak self] reminder in
+            guard let self else { return }
+            let locale = self.renderingSettingsStore.appLocale
+            Task { @MainActor [weak self] in
+                _ = await self?.eventReminderNotificationCoordinator.scheduleNotification(
+                    for: reminder,
+                    locale: locale
+                )
+            }
+        }
+        self.eventReminderStore.onReminderCancelled = { [weak self] reminderId in
+            self?.eventReminderNotificationCoordinator.cancelNotification(for: reminderId)
+        }
         #if canImport(UserNotifications)
             self.voiceCallKitCoordinator.onUnhandledNotificationResponse = { [weak self] response, completionHandler in
                 guard let self else { return false }
+                if self.eventReminderNotificationCoordinator.handleNotificationResponse(
+                    response,
+                    completionHandler: completionHandler
+                ) {
+                    return true
+                }
                 return self.handleDirectReplyNotificationResponse(
                     response,
                     completionHandler: completionHandler
@@ -913,6 +1024,12 @@ final class SessionBridge {
             self?.backgroundController.clearForLogoutOrAltSwitch()
             self?.clearReconnectContextAndBackgroundTask()
         }
+        lifecycleStore.onRemoveSavedAccount = { [weak self] profile in
+            self?.commerceInventoryStore.outfitLookbookStore.clearAccountData(
+                gridKey: profile.gridKey,
+                name: profile.name
+            )
+        }
         lifecycleStore.onPlayAlertFeedback = { [weak self] in
             self?.playAlertFeedback()
         }
@@ -1038,6 +1155,60 @@ final class SessionBridge {
                 }
             }
         }
+        teleportStore.fetchParcelInfoHandler = { [weak self] parcelId, completion in
+            guard let self else { return }
+            let hasSession = self.session != nil
+            self.directoryGateway.fetchParcelInfo(parcelId: parcelId, hasSession: hasSession) { outcome in
+                Task { @MainActor in
+                    switch outcome {
+                    case .live(let place):
+                        completion(.success(place))
+                    case .unsupported:
+                        completion(.failure(DirectoryBridgeError(
+                            message: "Place details are not available on this grid."
+                        )))
+                    case .failed(let message):
+                        completion(.failure(DirectoryBridgeError(message: message)))
+                    }
+                }
+            }
+        }
+        teleportStore.fetchEventInfoHandler = { [weak self] eventId, completion in
+            guard let self else { return }
+            let hasSession = self.session != nil
+            self.directoryGateway.fetchEventInfo(eventId: eventId, hasSession: hasSession) { outcome in
+                Task { @MainActor in
+                    switch outcome {
+                    case .live(let event):
+                        completion(.success(event))
+                    case .unsupported:
+                        completion(.failure(DirectoryBridgeError(
+                            message: "Event details are not available on this grid."
+                        )))
+                    case .failed(let message):
+                        completion(.failure(DirectoryBridgeError(message: message)))
+                    }
+                }
+            }
+        }
+        teleportStore.fetchGroupProfileHandler = { [weak self] groupId, completion in
+            guard let self else { return }
+            let hasSession = self.session != nil
+            self.directoryGateway.fetchGroupProfile(groupId: groupId, hasSession: hasSession) { outcome in
+                Task { @MainActor in
+                    switch outcome {
+                    case .live(let group):
+                        completion(.success(group))
+                    case .unsupported:
+                        completion(.failure(DirectoryBridgeError(
+                            message: "Group profile details are not available on this grid."
+                        )))
+                    case .failed(let message):
+                        completion(.failure(DirectoryBridgeError(message: message)))
+                    }
+                }
+            }
+        }
         teleportStore.saveParcelPropertiesHandler = { [weak self] request, authority in
             guard let self else { return .failed("Session unavailable.") }
             return self.parcelAdminGateway.updateParcelProperties(
@@ -1061,6 +1232,28 @@ final class SessionBridge {
                 authority: authority,
                 hasSession: self.session != nil
             )
+        }
+        teleportStore.onRequestParcelAccessLists = { [weak self] localId in
+            guard let self, let session = self.session else { return nil }
+            let obj = session as NSObject
+            guard obj.responds(to: NSSelectorFromString(LinkpointBaseParcelAdminGateway.requestParcelAccessListSelector)) else {
+                return nil
+            }
+            guard let lists = try? await session.requestParcelAccessList(
+                localId: Int32(localId),
+                timeoutMs: 5_000
+            ) else {
+                return nil
+            }
+            let allowed = lists.allowed.compactMap { entry -> ParcelAccessEntry? in
+                guard let uuid = UUID(uuidString: "\(entry.id)") else { return nil }
+                return ParcelAccessEntry(id: uuid, name: "", flags: Int(entry.flags))
+            }
+            let banned = lists.banned.compactMap { entry -> ParcelAccessEntry? in
+                guard let uuid = UUID(uuidString: "\(entry.id)") else { return nil }
+                return ParcelAccessEntry(id: uuid, name: "", flags: Int(entry.flags))
+            }
+            return (allowed: allowed, banned: banned)
         }
         renderingSettingsStore.onVerifiedHeadingYaw = { [weak self] bodyYaw in
             self?.teleportStore.noteVerifiedHeadingYaw(bodyYaw)
@@ -1177,6 +1370,7 @@ final class SessionBridge {
             self?.voiceEngine?.applySoundAudioSettings(settings)
             self?.parcelAudioCoordinator.applySoundAudioSettings(settings)
             self?.parcelAudioPlayer.applySoundAudioSettings(settings)
+            self?.inWorldSoundCoordinator.applySoundAudioSettings(settings)
             self?.spatialAudioEngine.applySoundAudioSettings(settings)
         }
         voiceStore.onSetParcelAudioEnabled = { [weak self] enabled in
@@ -1287,28 +1481,40 @@ final class SessionBridge {
             session.payObject(objectId: id, amount: Int32(amount), objectName: description)
         }
         commerceInventoryStore.onRequestObjectProperties = { [weak self] objectId in
-            guard let session = self?.session,
+            guard let self, let session = self.session,
                   let coreId = Uuid.companion.parse(text: objectId.uuidString) else {
                 return nil
             }
             do {
                 let propsMap = try await session.requestObjectProperties(ids: [coreId], requestFlags: 0)
-                guard let props = propsMap[coreId] else {
+                guard let props = propsMap[coreId] ?? session.propertiesStore.get(fullId: coreId) else {
                     return nil
                 }
-                let ownerUuid = UUID(uuidString: "\(props.ownerId)")
-                let groupUuid = UUID(uuidString: "\(props.groupId)")
-                let nilId = GroupOwnedObjectOwnerResolver.nilUUID
-                if let ownerUuid, ownerUuid != nilId,
-                   let ownerCoreId = Uuid.companion.parse(text: ownerUuid.uuidString) {
-                    _ = try? await session.resolveNames(ids: [ownerCoreId])
+                let rawProps = Self.extractRawObjectProperties(from: props, fallbackFullId: objectId)
+                await self.resolveMissingAgentNames(
+                    for: [rawProps.creatorId, rawProps.ownerId],
+                    in: session
+                )
+                guard self.session === session else { return nil }
+                if let sceneObj = session.scene.snapshot().first(where: {
+                    $0.fullId.flatMap { UUID(uuidString: "\($0)") } == objectId
+                }) {
+                    let worldMetadata = ObjectPropertiesMapper.worldMetadata(
+                        localId: Int64(sceneObj.localId),
+                        raw: rawProps,
+                        isAvatar: sceneObj.isAvatar,
+                        isAnimeshRoot: sceneObj.isAnimeshRoot,
+                        parentId: Int64(sceneObj.parentId),
+                        knownAgentNames: self.commerceInventoryStore.knownAgentNames
+                    )
+                    self.commerceInventoryStore.applyObjectProperties(worldMetadata)
                 }
                 return ObjectSaleMetadata(
                     objectId: objectId,
                     name: props.name,
                     description: props.description_,
-                    ownerId: ownerUuid,
-                    groupId: groupUuid,
+                    ownerId: UUID(uuidString: "\(props.ownerId)"),
+                    groupId: UUID(uuidString: "\(props.groupId)"),
                     saleType: Int(props.saleType),
                     salePrice: Int(props.salePrice)
                 )
@@ -1572,12 +1778,29 @@ final class SessionBridge {
             let started = session.playGesture(itemId: id)
             if !started {
                 self.lifecycleStore.consumeViewerNotice(key: .gestureFetchFailed)
+            } else if let soundUuid = UUID(uuidString: itemId) {
+                self.inWorldSoundCoordinator.handleSoundEvent(
+                    .gestureSound(
+                        soundId: soundUuid,
+                        position: self.currentInWorldAvatarPosition(),
+                        gain: 1.0
+                    )
+                )
             }
             return started
         }
         commerceInventoryStore.onPlayGestureAsset = { [weak self] assetId in
-            guard let session = self?.session, let id = Uuid.companion.parse(text: assetId) else { return false }
+            guard let self, let session = self.session, let id = Uuid.companion.parse(text: assetId) else { return false }
             session.playGestureAsset(assetId: id)
+            if let soundUuid = UUID(uuidString: assetId) {
+                self.inWorldSoundCoordinator.handleSoundEvent(
+                    .gestureSound(
+                        soundId: soundUuid,
+                        position: self.currentInWorldAvatarPosition(),
+                        gain: 1.0
+                    )
+                )
+            }
             return true
         }
         commerceInventoryStore.onStartAnimation = { [weak self] id in
@@ -1602,9 +1825,23 @@ final class SessionBridge {
         commerceInventoryStore.onNearbyObjects = { [weak self] in
             guard let self, let session = self.session else { return [] }
             let cachedProps = self.commerceInventoryStore.objectPropertiesByLocalId
+            let knownNames = self.commerceInventoryStore.knownAgentNames
             return session.scene.snapshot().map { obj in
                 let localId = Int64(obj.localId)
                 let cached = cachedProps[localId]
+                let fullUuid = obj.fullId.flatMap { UUID(uuidString: "\($0)") }
+                let storeMeta: WorldObjectMetadata? = obj.fullId
+                    .flatMap { session.propertiesStore.get(fullId: $0) }
+                    .map { props in
+                        ObjectPropertiesMapper.worldMetadata(
+                            localId: localId,
+                            raw: Self.extractRawObjectProperties(from: props, fallbackFullId: fullUuid),
+                            isAvatar: obj.isAvatar,
+                            isAnimeshRoot: obj.isAnimeshRoot,
+                            parentId: Int64(obj.parentId),
+                            knownAgentNames: knownNames
+                        )
+                    }
                 let nsObj = obj as NSObject
                 let dynamicName = Self.dynamicStringProperty(nsObj, keys: ["name"])
                 let dynamicDesc = Self.dynamicStringProperty(nsObj, keys: ["description_", "desc"])
@@ -1614,7 +1851,27 @@ final class SessionBridge {
                 let dynamicOwnerId = Self.dynamicUuidProperty(nsObj, keys: ["ownerId", "ownerID"])
                 let dynamicSaleType = Self.dynamicIntProperty(nsObj, keys: ["saleType"]) ?? 0
                 let dynamicSalePrice = Self.dynamicIntProperty(nsObj, keys: ["salePrice"]) ?? 0
-                let dynamicParentId = Int64(Self.dynamicIntProperty(nsObj, keys: ["parentId", "parentID"]) ?? 0)
+                let resolvedCreatorId = cached?.creatorId ?? storeMeta?.creatorId ?? dynamicCreatorId
+                let resolvedOwnerId = cached?.ownerId ?? storeMeta?.ownerId ?? dynamicOwnerId
+                let resolvedCreatorName = ObjectPropertiesMapper.normalizedText(cached?.creatorName)
+                    ?? ObjectPropertiesMapper.normalizedText(storeMeta?.creatorName)
+                    ?? resolvedCreatorId.flatMap { ObjectPropertiesMapper.normalizedText(knownNames[$0]) }
+                    ?? dynamicCreatorName
+                let resolvedOwnerName = ObjectPropertiesMapper.normalizedText(cached?.ownerName)
+                    ?? ObjectPropertiesMapper.normalizedText(storeMeta?.ownerName)
+                    ?? resolvedOwnerId.flatMap { ObjectPropertiesMapper.normalizedText(knownNames[$0]) }
+                    ?? dynamicOwnerName
+                let resolvedName = ObjectPropertiesMapper.normalizedText(cached?.name)
+                    ?? ObjectPropertiesMapper.normalizedText(storeMeta?.name)
+                    ?? dynamicName
+                let resolvedDesc = ObjectPropertiesMapper.normalizedText(cached?.descriptionText)
+                    ?? ObjectPropertiesMapper.normalizedText(storeMeta?.descriptionText)
+                    ?? dynamicDesc
+                let resolvedSaleType = cached?.saleType ?? storeMeta?.saleType ?? dynamicSaleType
+                let resolvedSalePrice = cached?.salePrice ?? storeMeta?.salePrice ?? dynamicSalePrice
+                let resolvedParentId = Int64(obj.parentId) != 0
+                    ? Int64(obj.parentId)
+                    : (cached?.parentId ?? 0)
                 let worldPos: (x: Double, y: Double, z: Double) = {
                     if let wt = session.scene.worldTransform(o: obj), let pos = wt.first {
                         return (Double(pos.x), Double(pos.y), Double(pos.z))
@@ -1626,20 +1883,28 @@ final class SessionBridge {
                     fullId: obj.fullId?.description,
                     isAvatar: obj.isAvatar,
                     isAnimeshRoot: obj.isAnimeshRoot,
-                    name: cached?.name ?? dynamicName,
-                    descriptionText: cached?.descriptionText ?? dynamicDesc,
-                    creatorId: cached?.creatorId ?? dynamicCreatorId,
-                    creatorName: cached?.creatorName ?? dynamicCreatorName,
-                    ownerId: cached?.ownerId ?? dynamicOwnerId,
-                    ownerName: cached?.ownerName ?? dynamicOwnerName,
-                    saleType: cached?.saleType ?? dynamicSaleType,
-                    salePrice: cached?.salePrice ?? dynamicSalePrice,
-                    parentId: cached?.parentId ?? dynamicParentId,
+                    name: resolvedName,
+                    descriptionText: resolvedDesc,
+                    creatorId: resolvedCreatorId,
+                    creatorName: resolvedCreatorName,
+                    ownerId: resolvedOwnerId,
+                    ownerName: resolvedOwnerName,
+                    saleType: resolvedSaleType,
+                    salePrice: resolvedSalePrice,
+                    parentId: resolvedParentId,
                     x: worldPos.x,
                     y: worldPos.y,
                     z: worldPos.z
                 )
             }
+        }
+        commerceInventoryStore.onInspectObjectProperties = { [weak self] localId in
+            guard let self else { return nil }
+            return await self.fetchLiveObjectMetadata(localId: localId)
+        }
+        commerceInventoryStore.onRequestObjectPropertiesBatch = { [weak self] objectIds in
+            guard let self else { return [] }
+            return await self.fetchLiveObjectMetadataBatch(objectIds: objectIds)
         }
         socialChatStore.onLocalDerenderChanged = { [weak self] snapshot in
             guard let self, let session = self.session else { return }
@@ -2251,16 +2516,19 @@ final class SessionBridge {
                     completion(.unsupported)
                     return
                 }
+                let memberIds = Set(socialChatStore.groupMemberships.map(\.id))
                 let groupHits = page.hits.compactMap { $0 as? linkpoint_base.GroupHit }
                 let groups: [GridSearchGroupResult] = groupHits.compactMap { hit in
                     guard let groupId = UUID(uuidString: hit.groupId.description) else { return nil }
                     return GridSearchGroupResult(
                         id: groupId,
                         name: hit.groupName,
+                        charter: "",
                         memberCount: max(0, Int(hit.members)),
-                        openEnrollment: true,
+                        roleCount: 0,
+                        openEnrollment: false,
                         membershipFee: 0,
-                        isMember: false
+                        isMember: memberIds.contains(groupId)
                     )
                 }
                 completion(.live(GridSearchResultsPage(groups: groups)))
@@ -2276,8 +2544,18 @@ final class SessionBridge {
             completion(.failed("Not connected to grid"))
             return
         }
-        session.joinGroup(groupId: coreId)
-        completion(.live(true))
+        let timeoutMs = Int64(MapSearchTeleportPolicy.inspectorTimeoutSeconds * 1000)
+        Task { @MainActor in
+            do {
+                guard let joined = try await session.joinGroupAsync(groupId: coreId, timeoutMs: timeoutMs) else {
+                    completion(.failed("Group join request timed out."))
+                    return
+                }
+                completion(.live(joined.boolValue))
+            } catch {
+                completion(.failed(error.localizedDescription))
+            }
+        }
     }
 
     private func performLiveActivateGroupTag(
@@ -3018,6 +3296,7 @@ final class SessionBridge {
         reconnectToken655.invalidate()
         flowSubscriptions.cancelAll()
         parcelAudioCoordinator.stopAndRelease()
+        inWorldSoundCoordinator.stopAll()
         stopVoiceSpatialTick()
         pauseDebounceTask?.cancel()
         pauseDebounceTask = nil
@@ -4163,6 +4442,7 @@ final class SessionBridge {
             foregroundWatchdogTask?.cancel()
             foregroundWatchdogTask = nil
             lifecycleCoordinator.handleScenePhase(.background)
+            inWorldSoundCoordinator.setForegroundActive(false)
             sitPauseHandoverExecutor.handleScenePhase(
                 .background,
                 connectionState: currentSitPauseConnectionState()
@@ -4205,6 +4485,7 @@ final class SessionBridge {
             }
             backgroundController.handleSceneActivityChanged(.active)
             lifecycleCoordinator.handleScenePhase(.active)
+            inWorldSoundCoordinator.setForegroundActive(true)
             if session != nil, let rejoinTarget = voiceCoordinator.consumeForegroundRejoinTarget() {
                 switch rejoinTarget {
                 case .spatial(let parcelLocalId):
@@ -4222,6 +4503,7 @@ final class SessionBridge {
             stopVoiceSpatialTick()
             backgroundController.handleSceneActivityChanged(.inactive)
             lifecycleCoordinator.handleScenePhase(.inactive)
+            inWorldSoundCoordinator.setForegroundActive(false)
             sitPauseHandoverExecutor.handleScenePhase(
                 .inactive,
                 connectionState: currentSitPauseConnectionState()
@@ -4842,8 +5124,31 @@ final class SessionBridge {
 
     // MARK: - ChatDirectReplyPolicy (Inline Notification Reply & Reconnect)
 
-    private func registerDirectReplyNotificationCategories() {
+    private func registerAllNotificationCategories() {
         #if canImport(UserNotifications)
+            var categories: [UNNotificationCategory] = []
+            if let incomingCallCategory = self.voiceCallKitCoordinator.prepareIncomingCallNotificationCategory() {
+                categories.append(incomingCallCategory)
+            }
+            categories.append(contentsOf: self.makeDirectReplyNotificationCategories())
+            categories.append(
+                self.eventReminderNotificationCoordinator.makeNotificationCategory(
+                    locale: self.renderingSettingsStore.appLocale
+                )
+            )
+            let center = UNUserNotificationCenter.current()
+            center.getNotificationCategories { existing in
+                var updated = existing
+                for category in categories {
+                    updated.update(with: category)
+                }
+                center.setNotificationCategories(updated)
+            }
+        #endif
+    }
+
+    #if canImport(UserNotifications)
+        private func makeDirectReplyNotificationCategories() -> [UNNotificationCategory] {
             let replyTitle = NSLocalizedString(
                 ChatDirectReplyPolicy.replyLabelKey,
                 value: "Reply",
@@ -4885,16 +5190,9 @@ final class SessionBridge {
                 intentIdentifiers: [],
                 options: []
             )
-            let center = UNUserNotificationCenter.current()
-            center.getNotificationCategories { existing in
-                var updated = existing
-                updated.update(with: privateImCategory)
-                updated.update(with: groupChatCategory)
-                updated.update(with: disconnectedCategory)
-                center.setNotificationCategories(updated)
-            }
-        #endif
-    }
+            return [privateImCategory, groupChatCategory, disconnectedCategory]
+        }
+    #endif
 
     #if canImport(UserNotifications)
         private func handleDirectReplyNotificationResponse(
@@ -6158,7 +6456,105 @@ final class SessionBridge {
             let mapped = state.map { Self.mapCameraState($0) }
             cameraDirectorStore?.applyCoreCameraState(mapped)
             teleportStore?.applyCameraState(mapped)
+            self?.syncInWorldSoundListenerPose()
         }
+    }
+
+    // MARK: - In-World 3D Sound Event Bridging
+
+    /// Bridges Second Life `SoundTrigger` messages into `InWorldSoundCoordinator`.
+    func handleSoundTrigger(
+        soundId: UUID,
+        objectId: UUID? = nil,
+        ownerId: UUID? = nil,
+        position: HeadTrackedSpatialAudioPolicy.Vec3,
+        gain: Float,
+        isAmbient: Bool = false
+    ) {
+        inWorldSoundCoordinator.handleSoundEvent(
+            .soundTrigger(
+                soundId: soundId,
+                objectId: objectId,
+                ownerId: ownerId,
+                position: position,
+                gain: gain,
+                isAmbient: isAmbient
+            )
+        )
+    }
+
+    /// Bridges Second Life `AttachedSound` messages into `InWorldSoundCoordinator`.
+    func handleAttachedSound(
+        soundId: UUID,
+        objectId: UUID,
+        ownerId: UUID? = nil,
+        position: HeadTrackedSpatialAudioPolicy.Vec3,
+        gain: Float,
+        flags: InWorldSoundFlags
+    ) {
+        inWorldSoundCoordinator.handleSoundEvent(
+            .attachedSound(
+                soundId: soundId,
+                objectId: objectId,
+                ownerId: ownerId,
+                position: position,
+                gain: gain,
+                flags: flags
+            )
+        )
+    }
+
+    /// Bridges Second Life `PreloadSound` messages into `InWorldSoundCoordinator`.
+    func handlePreloadSound(soundId: UUID, objectId: UUID? = nil) {
+        inWorldSoundCoordinator.handleSoundEvent(
+            .preloadSound(soundId: soundId, objectId: objectId)
+        )
+    }
+
+    /// Plays a non-spatial UI cue through `InWorldSoundCoordinator`.
+    func playInWorldUiCue(soundId: UUID, gain: Float = 1.0) {
+        inWorldSoundCoordinator.handleSoundEvent(.uiCue(soundId: soundId, gain: gain))
+    }
+
+    private func currentInWorldAvatarPosition() -> HeadTrackedSpatialAudioPolicy.Vec3? {
+        guard let regionPos = latestCoreRegionInfo?.position, regionPos.size >= 3 else {
+            return nil
+        }
+        return HeadTrackedSpatialAudioPolicy.Vec3(
+            x: Float(regionPos.get(index: 0)),
+            y: Float(regionPos.get(index: 1)),
+            z: Float(regionPos.get(index: 2))
+        )
+    }
+
+    private func syncInWorldSoundListenerPose() {
+        let camPos: HeadTrackedSpatialAudioPolicy.Vec3?
+        let camFwd: HeadTrackedSpatialAudioPolicy.Vec3?
+        if let cam = latestCoreCameraState {
+            let eye = HeadTrackedSpatialAudioPolicy.Vec3(
+                x: cam.position.x,
+                y: cam.position.y,
+                z: cam.position.z
+            )
+            let focus = HeadTrackedSpatialAudioPolicy.Vec3(
+                x: cam.focus.x,
+                y: cam.focus.y,
+                z: cam.focus.z
+            )
+            camPos = eye
+            camFwd = (focus - eye).normalizedOrZero()
+        } else {
+            camPos = nil
+            camFwd = nil
+        }
+
+        let avatarPos = currentInWorldAvatarPosition()
+        inWorldSoundCoordinator.updateListenerPose(
+            cameraPosition: camPos,
+            cameraForward: camFwd,
+            avatarPosition: avatarPos,
+            avatarForward: camFwd
+        )
     }
 
     // MARK: - Core-to-Swift Mapping Helpers
@@ -6341,11 +6737,9 @@ final class SessionBridge {
             selectors.contains { obj.responds(to: NSSelectorFromString($0)) }
         }
         return LinkpointBaseCapabilities(
-            objectProperties: hasAnySelector([
-                "inspectObjectLocalId:",
-                "requestObjectPropertiesLocalId:",
-                "objectProperties",
-            ]),
+            objectProperties: LinkpointBaseCapabilityProbe.supportsObjectProperties {
+                obj.responds(to: NSSelectorFromString($0))
+            },
             taskInventory: hasAnySelector([
                 "requestTaskInventoryLocalId:",
                 "moveTaskInventoryToFolderLocalId:itemId:folderId:",
@@ -6370,15 +6764,15 @@ final class SessionBridge {
                 "estateOwnerId",
             ]),
             updateParcelProperties: hasAnySelector([
-                "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:",
+                LinkpointBaseParcelAdminGateway.updateParcelPropertiesSelector,
                 "updateParcelPropertiesParcelId:name:description:musicUrl:mediaUrl:flags:",
             ]),
             updateParcelAccessList: hasAnySelector([
-                "updateParcelAccessListLocalId:isBanList:entries:",
+                LinkpointBaseParcelAdminGateway.updateParcelAccessListSelector,
                 "updateParcelAccessListParcelId:flags:entries:",
             ]),
             returnParcelObjects: hasAnySelector([
-                "returnParcelObjectsLocalId:returnType:",
+                LinkpointBaseParcelAdminGateway.returnParcelObjectsSelector,
                 "returnParcelObjectsParcelId:returnType:",
             ]),
             muteListSync: hasAnySelector([
@@ -6429,6 +6823,172 @@ final class SessionBridge {
             }
         }
         return false
+    }
+
+    // MARK: - Live Object Properties Helpers
+
+    private static func extractRawObjectProperties(
+        from props: linkpoint_base.ObjectProperties,
+        fallbackFullId: UUID?
+    ) -> RawObjectProperties {
+        let nsProps = props as NSObject
+        let fullId = dynamicUuidProperty(nsProps, keys: ["fullId", "objectId", "id"]) ?? fallbackFullId
+        let creatorId = dynamicUuidProperty(nsProps, keys: ["creatorId", "creatorID"])
+        let ownerId = UUID(uuidString: "\(props.ownerId)")
+        let groupId = UUID(uuidString: "\(props.groupId)")
+        return RawObjectProperties(
+            fullId: fullId,
+            name: props.name,
+            descriptionText: props.description_,
+            creatorId: creatorId,
+            ownerId: ownerId,
+            groupId: groupId,
+            saleType: Int(props.saleType),
+            salePrice: Int(props.salePrice)
+        )
+    }
+
+    private func resolveMissingAgentNames(
+        for ids: [UUID?],
+        in session: ViewerSession
+    ) async {
+        let knownNames = commerceInventoryStore.knownAgentNames
+        var coreIds: [linkpoint_base.Uuid] = []
+        var seen: Set<UUID> = []
+        for rawId in ids {
+            guard let uuid = ObjectPropertiesMapper.normalizedUUID(rawId),
+                  knownNames[uuid] == nil,
+                  seen.insert(uuid).inserted,
+                  let coreId = Uuid.companion.parse(text: uuid.uuidString) else {
+                continue
+            }
+            coreIds.append(coreId)
+        }
+        guard !coreIds.isEmpty else { return }
+        _ = try? await session.resolveNames(ids: coreIds)
+    }
+
+    private func cachedObjectPropertiesSnapshot(localId: Int64) -> ObjectPropertiesSnapshot? {
+        if let cached = commerceInventoryStore.objectPropertiesByLocalId[localId] {
+            return ObjectPropertiesMapper.snapshot(from: cached)
+        }
+        guard let session,
+              let sceneObj = session.scene.snapshot().first(where: { Int64($0.localId) == localId }),
+              let coreId = sceneObj.fullId,
+              let props = session.propertiesStore.get(fullId: coreId) else {
+            return nil
+        }
+        let raw = Self.extractRawObjectProperties(
+            from: props,
+            fallbackFullId: UUID(uuidString: "\(coreId)")
+        )
+        let metadata = ObjectPropertiesMapper.worldMetadata(
+            localId: localId,
+            raw: raw,
+            isAvatar: sceneObj.isAvatar,
+            isAnimeshRoot: sceneObj.isAnimeshRoot,
+            parentId: Int64(sceneObj.parentId),
+            knownAgentNames: commerceInventoryStore.knownAgentNames
+        )
+        return ObjectPropertiesMapper.snapshot(from: metadata)
+    }
+
+    private func enqueueObjectPropertiesRefresh(localId: Int64) -> Bool {
+        guard session != nil else { return false }
+        Task { @MainActor [weak self] in
+            _ = await self?.fetchLiveObjectMetadata(localId: localId)
+        }
+        return true
+    }
+
+    private func fetchLiveObjectMetadata(localId: Int64) async -> WorldObjectMetadata? {
+        guard let session else { return nil }
+        guard let sceneObj = session.scene.snapshot().first(where: { Int64($0.localId) == localId }),
+              let coreId = sceneObj.fullId else {
+            return commerceInventoryStore.objectPropertiesByLocalId[localId]
+        }
+        let propsMap = await (try? session.requestObjectProperties(ids: [coreId], requestFlags: 0)) ?? [:]
+        guard self.session === session else { return nil }
+        guard let props = propsMap[coreId] ?? session.propertiesStore.get(fullId: coreId) else {
+            return commerceInventoryStore.objectPropertiesByLocalId[localId]
+        }
+        let raw = Self.extractRawObjectProperties(
+            from: props,
+            fallbackFullId: UUID(uuidString: "\(coreId)")
+        )
+        await resolveMissingAgentNames(for: [raw.creatorId, raw.ownerId], in: session)
+        guard self.session === session else { return nil }
+        let metadata = ObjectPropertiesMapper.worldMetadata(
+            localId: localId,
+            raw: raw,
+            isAvatar: sceneObj.isAvatar,
+            isAnimeshRoot: sceneObj.isAnimeshRoot,
+            parentId: Int64(sceneObj.parentId),
+            knownAgentNames: commerceInventoryStore.knownAgentNames
+        )
+        commerceInventoryStore.applyObjectProperties(metadata)
+        return metadata
+    }
+
+    private func fetchLiveObjectMetadataBatch(objectIds: [UUID]) async -> [WorldObjectMetadata] {
+        guard let session, !objectIds.isEmpty else { return [] }
+        var sceneMetaByUuid: [UUID: (localId: Int64, isAvatar: Bool, isAnimeshRoot: Bool, parentId: Int64)] = [:]
+        for obj in session.scene.snapshot() {
+            if let coreId = obj.fullId, let uuid = UUID(uuidString: "\(coreId)") {
+                sceneMetaByUuid[uuid] = (
+                    localId: Int64(obj.localId),
+                    isAvatar: obj.isAvatar,
+                    isAnimeshRoot: obj.isAnimeshRoot,
+                    parentId: Int64(obj.parentId)
+                )
+            }
+        }
+        var coreIds: [linkpoint_base.Uuid] = []
+        var coreIdByUuid: [UUID: linkpoint_base.Uuid] = [:]
+        coreIds.reserveCapacity(objectIds.count)
+        for uuid in objectIds {
+            if let coreId = Uuid.companion.parse(text: uuid.uuidString) {
+                coreIds.append(coreId)
+                coreIdByUuid[uuid] = coreId
+            }
+        }
+        guard !coreIds.isEmpty else { return [] }
+
+        let propsMap = await (try? session.requestObjectProperties(ids: coreIds, requestFlags: 0)) ?? [:]
+        guard self.session === session, !Task.isCancelled else { return [] }
+
+        var rawEntries: [(localId: Int64, isAvatar: Bool, isAnimeshRoot: Bool, parentId: Int64, raw: RawObjectProperties)] = []
+        var agentIdsToResolve: [UUID?] = []
+        for uuid in objectIds {
+            guard let sceneMeta = sceneMetaByUuid[uuid], let coreId = coreIdByUuid[uuid] else { continue }
+            guard let props = propsMap[coreId] ?? session.propertiesStore.get(fullId: coreId) else { continue }
+            let raw = Self.extractRawObjectProperties(from: props, fallbackFullId: uuid)
+            rawEntries.append((
+                localId: sceneMeta.localId,
+                isAvatar: sceneMeta.isAvatar,
+                isAnimeshRoot: sceneMeta.isAnimeshRoot,
+                parentId: sceneMeta.parentId,
+                raw: raw
+            ))
+            agentIdsToResolve.append(raw.creatorId)
+            agentIdsToResolve.append(raw.ownerId)
+        }
+        guard !rawEntries.isEmpty else { return [] }
+
+        await resolveMissingAgentNames(for: agentIdsToResolve, in: session)
+        guard self.session === session, !Task.isCancelled else { return [] }
+
+        let knownNames = commerceInventoryStore.knownAgentNames
+        return rawEntries.map { entry in
+            ObjectPropertiesMapper.worldMetadata(
+                localId: entry.localId,
+                raw: entry.raw,
+                isAvatar: entry.isAvatar,
+                isAnimeshRoot: entry.isAnimeshRoot,
+                parentId: entry.parentId,
+                knownAgentNames: knownNames
+            )
+        }
     }
 
     private static func dynamicUuidProperty(_ obj: NSObject, keys: [String]) -> UUID? {
@@ -7682,3 +8242,64 @@ private final class SessionOutfitRlvaGateAdapter: NSObject, ViewerSessionOutfitR
         gateBox.canModifyOutfit()
     }
 }
+
+#if canImport(Network)
+    extension SessionBridge {
+        /// Plan a DNS-pinned HTTP/HTTPS hop via `DnsRebindingPinPolicy` (cycle 505).
+        /// Always connects through `Network.framework` `NWConnection` rather than
+        /// `URLSession` (`DnsRebindingPinPolicy.urlSessionCanPin == false`).
+        static func planDnsPinnedHop(
+            url: String,
+            method: String,
+            headers: [(name: String, value: String)] = [],
+            hasBody: Bool = false,
+            contentType: String? = nil,
+            policy: DnsRebindingPinPolicy
+        ) throws -> PinnedHopPlan {
+            try policy.plan(
+                url: url,
+                method: method,
+                headers: headers,
+                hasBody: hasBody,
+                contentType: contentType
+            )
+        }
+
+        /// Build a `Network.framework` `NWConnection` pinned directly to a
+        /// validated `PinnedAddress` with SNI set to `plan.tlsServerName`.
+        static func makeDnsPinnedConnection(
+            for plan: PinnedHopPlan,
+            address: PinnedAddress
+        ) -> NWConnection? {
+            guard !DnsRebindingPinPolicy.urlSessionCanPin,
+                  let portValue = UInt16(exactly: plan.port),
+                  let port = NWEndpoint.Port(rawValue: portValue) else {
+                return nil
+            }
+            let host: NWEndpoint.Host
+            if address.isIpv6 {
+                guard let ipv6 = IPv6Address(Data(address.bytes)) else { return nil }
+                host = .ipv6(ipv6)
+            } else {
+                guard let ipv4 = IPv4Address(Data(address.bytes)) else { return nil }
+                host = .ipv4(ipv4)
+            }
+            let parameters: NWParameters
+            if plan.isHttps {
+                let tlsOptions = NWProtocolTLS.Options()
+                if let sni = plan.tlsServerName {
+                    sni.withCString { cString in
+                        sec_protocol_options_set_tls_server_name(
+                            tlsOptions.securityProtocolOptions,
+                            cString
+                        )
+                    }
+                }
+                parameters = NWParameters(tls: tlsOptions)
+            } else {
+                parameters = .tcp
+            }
+            return NWConnection(host: host, port: port, using: parameters)
+        }
+    }
+#endif

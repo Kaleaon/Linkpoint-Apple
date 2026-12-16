@@ -312,6 +312,7 @@ final class WorldViewportHostController {
         cockpit.aoSlotShortLabel = aoAdapter.runtime.detectedSlot.shortLabel
         cockpit.buildStudioAvailable = (selectedPick?.localId ?? 0) > 0
         cockpit.poserAvailable = true
+        cockpit.outfitsAvailable = true
         cockpit.rlvaEnabled = commerceStore.rlvaRestrictions.enabled
         cockpit.rlvaRestrictionCount = WorldViewportActionCoordinator
             .rlvaAuditSnapshot(from: commerceStore.rlvaRestrictions)
@@ -473,6 +474,7 @@ struct WorldViewportHostView: View {
     @State private var showingGraphicsSettingsSheet = false
     @State private var showingAreaSearchSheet = false
     @State private var showingPoserSheet = false
+    @State private var showingOutfitLookbookSheet = false
     @State private var buildStudioTarget: BuildStudioTarget?
     @State private var suppressHudForSnapshotCapture = false
     #if canImport(UIKit)
@@ -675,6 +677,27 @@ struct WorldViewportHostView: View {
                 DockedPoserPanelHost(onClose: { showingPoserSheet = false })
                     .linkpointScreenSurface()
             }
+            .sheet(isPresented: $showingOutfitLookbookSheet) {
+                #if canImport(UIKit)
+                    OutfitLookbookSheetView(
+                        onCaptureViewportThumbnail: {
+                            await captureFrozenViewportFrame(hideHud: true)
+                        }
+                    )
+                #else
+                    OutfitLookbookSheetView()
+                #endif
+            }
+        #if canImport(UIKit)
+            .onAppear {
+                commerceInventoryStore.onCaptureViewportThumbnail = {
+                    await captureFrozenViewportFrame(hideHud: true)
+                }
+            }
+            .onDisappear {
+                commerceInventoryStore.onCaptureViewportThumbnail = nil
+            }
+        #endif
             .sheet(item: $buildStudioTarget) { target in
                 BuildStudioSheetView(target: target)
             }
@@ -1360,6 +1383,8 @@ struct WorldViewportHostView: View {
             }
         case .presentPoserSheet:
             showingPoserSheet = true
+        case .presentOutfitLookbookSheet:
+            showingOutfitLookbookSheet = true
         case .suspended, .unavailable:
             break
         }

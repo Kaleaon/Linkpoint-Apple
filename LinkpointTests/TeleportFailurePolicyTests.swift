@@ -133,4 +133,57 @@ final class TeleportFailurePolicyTests: XCTestCase {
             .recordSent, .sendInitialUpdate,
         ]))
     }
+
+    func testAll13TeleportErrorKeysExistInAll11Locales() throws {
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let catalogURL = repoRoot
+            .appendingPathComponent("Linkpoint")
+            .appendingPathComponent("Localizable.xcstrings")
+        let data = try Data(contentsOf: catalogURL)
+        let root = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: data) as? [String: Any]
+        )
+        let strings = try XCTUnwrap(root["strings"] as? [String: [String: Any]])
+        let expectedLocales = LocalePackCatalogPolicy.all.map(\.bundleLocalization)
+        XCTAssertEqual(expectedLocales.count, 11)
+
+        for code in TeleportFailurePolicy.allReasonCodes {
+            let key = "session.teleport.error.\(code)"
+            let entry = try XCTUnwrap(strings[key], "Missing catalog key \(key)")
+            let locs = try XCTUnwrap(entry["localizations"] as? [String: [String: Any]])
+            for locale in expectedLocales {
+                let loc = try XCTUnwrap(locs[locale], "Missing \(locale) for \(key)")
+                let unit = try XCTUnwrap(loc["stringUnit"] as? [String: Any])
+                XCTAssertEqual(unit["state"] as? String, "translated", "\(key) [\(locale)]")
+                let value = (unit["value"] as? String ?? "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                XCTAssertFalse(value.isEmpty, "Empty \(key) [\(locale)]")
+            }
+        }
+    }
+
+    func testStoreResolvesLocalizedTeleportErrorForAll13Codes() {
+        for code in TeleportFailurePolicy.allReasonCodes {
+            let store = TeleportSessionStore()
+            store.localeProvider = { Locale(identifier: "ar") }
+            var resolvedKeys: [String] = []
+            store.stringResolver = { key, fallback, locale in
+                resolvedKeys.append("\(locale.identifier):\(key)")
+                if key == "session.teleport.error.\(code)" {
+                    return "AR:\(code)"
+                }
+                return fallback
+            }
+            let started = store.startTeleportSession(destination: "Ahern")
+            store.failTeleportSession(reason: code, attemptId: started.attemptId)
+            XCTAssertEqual(store.session?.reasonCode, code)
+            XCTAssertEqual(store.session?.error, "AR:\(code)")
+            XCTAssertTrue(
+                resolvedKeys.contains("ar:session.teleport.error.\(code)"),
+                "Expected localized lookup for \(code), saw \(resolvedKeys)"
+            )
+        }
+    }
 }

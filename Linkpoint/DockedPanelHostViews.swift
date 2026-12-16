@@ -1023,12 +1023,17 @@ struct DockedObjectsPanelHost: View {
                     Button(L10n.Shell.Docked.refresh.key) {
                         objects = commerceInventoryStore.nearbyObjects()
                         commerceInventoryStore.refreshLindenBalance()
+                        commerceInventoryStore.startObjectPropertiesPrefetch(for: objects)
                     }
                     .frame(minHeight: 44)
                 }
             }
             .onAppear {
                 objects = commerceInventoryStore.nearbyObjects()
+                commerceInventoryStore.startObjectPropertiesPrefetch(for: objects)
+            }
+            .onDisappear {
+                commerceInventoryStore.cancelObjectPropertiesPrefetch()
             }
             .sheet(item: $inspectedObject) { object in
                 ObjectInteractionSheetView(object: object)
@@ -1125,6 +1130,10 @@ struct DockedAreaSearchPanelHost: View {
             .toolbar { areaSearchToolbar }
             .onAppear {
                 objects = commerceInventoryStore.nearbyObjects()
+                commerceInventoryStore.startObjectPropertiesPrefetch(for: objects)
+            }
+            .onDisappear {
+                commerceInventoryStore.cancelObjectPropertiesPrefetch()
             }
             .sheet(item: $inspectedObject) { object in
                 ObjectInteractionSheetView(object: object)
@@ -1360,6 +1369,7 @@ struct DockedAreaSearchPanelHost: View {
         ToolbarItem(placement: .primaryAction) {
             Button(L10n.Shell.Docked.refresh.key) {
                 objects = commerceInventoryStore.nearbyObjects()
+                commerceInventoryStore.startObjectPropertiesPrefetch(for: objects)
             }
             .frame(minHeight: 44)
         }
