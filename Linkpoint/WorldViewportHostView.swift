@@ -121,7 +121,7 @@ final class WorldViewportHostController {
         let createdEngine: any WorldRenderEngine
         let resolvedStatus: RenderBackendStatus
 
-        #if os(iOS)
+        #if os(iOS) || os(macOS)
             if selection.backend == .metal && renderingStore.experimentalFilamentEngineEnabled {
                 // Arm the interrupted-start marker before native engine
                 // creation (mirror cycle 641, Android #856): a process
@@ -1382,40 +1382,6 @@ struct WorldViewportHostView: View {
                             isImmersiveSpaceOpen = true
                         }
                     }
-
-                    Button {
-                        if renderingSettingsStore.onDerenderObject?(
-                            pick.localId,
-                            pick.label,
-                            pick.isAvatar,
-                            false
-                        ) == true {
-                            controller.dismissPick()
-                        }
-                    } label: {
-                        Label("Derender", systemImage: "eye.slash")
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityLabel("Temporarily derender \(pick.label)")
-                    .accessibilityIdentifier("world_pick_derender_temp_button")
-
-                    Button(role: .destructive) {
-                        if renderingSettingsStore.onDerenderObject?(
-                            pick.localId,
-                            pick.label,
-                            pick.isAvatar,
-                            true
-                        ) == true {
-                            controller.dismissPick()
-                        }
-                    } label: {
-                        Label("Blacklist", systemImage: "hand.raised.slash")
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityLabel("Permanently blacklist \(pick.label)")
-                    .accessibilityIdentifier("world_pick_derender_perm_button")
                 }
             } label: {
                 Label(

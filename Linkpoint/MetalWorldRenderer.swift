@@ -1948,10 +1948,14 @@
             }
         }
     #elseif canImport(AppKit)
-        /// Composite `NSView` hosting the live `MTKView` underneath and the accessible
-        /// `WorldSurfaceView` directly above it for mouse drags, scroll/pinch zoom, and VoiceOver.
+        /// Composite `NSView` hosting either a `FilamentMetalLayerView` (for
+        /// `FilamentWorldRenderEngine` on macOS) or an `MTKView` (for `MetalWorldRenderEngine`)
+        /// underneath the accessible `WorldSurfaceView` for mouse drags, scroll/pinch zoom, and VoiceOver.
         final class MetalWorldViewportContainerView: NSView {
             let mtkView = MTKView()
+            #if os(macOS)
+                let filamentLayerView = FilamentMetalLayerView()
+            #endif
             let surfaceView = WorldSurfaceView()
 
             override init(frame frameRect: NSRect) {
@@ -1959,8 +1963,16 @@
                 wantsLayer = true
                 layer?.backgroundColor = NSColor.black.cgColor
 
+                #if os(macOS)
+                    filamentLayerView.frame = bounds
+                    filamentLayerView.autoresizingMask = [.width, .height]
+                    filamentLayerView.isHidden = true
+                    addSubview(filamentLayerView)
+                #endif
+
                 mtkView.frame = bounds
                 mtkView.autoresizingMask = [.width, .height]
+                mtkView.isHidden = true
                 addSubview(mtkView)
 
                 surfaceView.frame = bounds
@@ -1971,6 +1983,22 @@
             @available(*, unavailable)
             required init?(coder: NSCoder) {
                 fatalError("init(coder:) has not been implemented")
+            }
+
+            func attachEngine(_ engine: any WorldRenderEngine) {
+                #if os(macOS)
+                    if let filamentEngine = engine as? FilamentWorldRenderEngine {
+                        mtkView.isHidden = true
+                        filamentLayerView.isHidden = false
+                        filamentEngine.attach(to: filamentLayerView)
+                        return
+                    }
+                    filamentLayerView.isHidden = true
+                #endif
+                if let metalEngine = engine as? MetalWorldRenderEngine {
+                    mtkView.isHidden = false
+                    metalEngine.attach(to: mtkView)
+                }
             }
         }
 
@@ -1983,9 +2011,7 @@
 
             func makeNSView(context: Context) -> MetalWorldViewportContainerView {
                 let container = MetalWorldViewportContainerView(frame: .zero)
-                if let metalEngine = engine as? MetalWorldRenderEngine {
-                    metalEngine.attach(to: container.mtkView)
-                }
+                container.attachEngine(engine)
 
                 let surface = container.surfaceView
                 if let baseEngine = engine as? BaseWorldRenderEngine {
