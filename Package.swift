@@ -134,6 +134,7 @@ let package = Package(
                 "NotificationPresentationViews.swift",
                 "OmnifilterPreferences.swift",
                 "OmnifilterViews.swift",
+                "OutfitLookbookSheetView.swift",
                 "OutfitsView.swift",
                 "PaidGroupInviteConfirmationSheet.swift",
                 "ParcelAudioPlayerController.swift",

@@ -41224,6 +41224,52 @@
         }
       }
     },
+    "shell.inventory.find_original": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find Original"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trouver l’original"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オリジナルを表示"
+          }
+        }
+      }
+    },
+    "shell.inventory.find_original_item_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find original item for {name}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trouver l’élément original pour {name}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name} のオリジナルアイテムを表示"
+          }
+        }
+      }
+    },
     "shell.inventory.folder_name": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -51314,6 +51360,75 @@
         }
       }
     },
+    "shell.outfits.add_to_outfit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to Outfit"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter à la tenue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アウトフィットに追加"
+          }
+        }
+      }
+    },
+    "shell.outfits.add_to_outfit_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add {name} to current outfit"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter {name} à la tenue actuelle"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name} を現在のアウトフィットに追加"
+          }
+        }
+      }
+    },
+    "shell.outfits.all_count": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All ({count})"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toutes ({count})"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべて ({count})"
+          }
+        }
+      }
+    },
     "shell.outfits.attachment": {
       "localizations": {
         "en": {
@@ -51398,6 +51513,144 @@
           "stringUnit": {
             "state": "translated",
             "value": "BoM"
+          }
+        }
+      }
+    },
+    "shell.outfits.capture_viewport_thumbnail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture viewport thumbnail"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capturer une vignette de la vue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ビューポートのサムネイルを撮影"
+          }
+        }
+      }
+    },
+    "shell.outfits.captured_thumbnail_preview_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Captured viewport thumbnail preview"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aperçu de la vignette capturée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "撮影したビューポートサムネイルのプレビュー"
+          }
+        }
+      }
+    },
+    "shell.outfits.capturing_viewport_snapshot": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capturing viewport snapshot..."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture de la vue en cours…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ビューポートのスナップショットを撮影中…"
+          }
+        }
+      }
+    },
+    "shell.outfits.clear_search_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear outfit search"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effacer la recherche de tenue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アウトフィットの検索をクリア"
+          }
+        }
+      }
+    },
+    "shell.outfits.close_lookbook_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close Outfit Lookbook"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fermer le catalogue de tenues"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アウトフィットルックブックを閉じる"
+          }
+        }
+      }
+    },
+    "shell.outfits.currently_active_outfit_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Currently active outfit"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tenue actuellement portée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現在着用中のアウトフィット"
           }
         }
       }
@@ -51556,6 +51809,29 @@
         }
       }
     },
+    "shell.outfits.dismiss_notice_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss outfit notice"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fermer la notification de tenue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アウトフィットの通知を閉じる"
+          }
+        }
+      }
+    },
     "shell.outfits.edit": {
       "localizations": {
         "en": {
@@ -51622,6 +51898,52 @@
         }
       }
     },
+    "shell.outfits.filter_by_name": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter outfits by name"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtrer les tenues par nom"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名前でアウトフィットを絞り込む"
+          }
+        }
+      }
+    },
+    "shell.outfits.find_original_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find original for {name}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trouver l’original pour {name}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name} のオリジナルを表示"
+          }
+        }
+      }
+    },
     "shell.outfits.folder_empty": {
       "localizations": {
         "en": {
@@ -51640,6 +51962,75 @@
           "stringUnit": {
             "state": "translated",
             "value": "{name} にはまだ装着可能なアイテムが読み込まれていません。"
+          }
+        }
+      }
+    },
+    "shell.outfits.item_count_many": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{count} items"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{count} éléments"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{count} 個のアイテム"
+          }
+        }
+      }
+    },
+    "shell.outfits.item_count_one": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 item"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 élément"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 個のアイテム"
+          }
+        }
+      }
+    },
+    "shell.outfits.lookbook_thumbnail_section": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lookbook Thumbnail"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vignette du catalogue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ルックブックのサムネイル"
           }
         }
       }
@@ -51754,6 +52145,52 @@
         }
       }
     },
+    "shell.outfits.new_outfit_name_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New outfit name"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nom de la nouvelle tenue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しいアウトフィット名"
+          }
+        }
+      }
+    },
+    "shell.outfits.new_outfit_placeholder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "e.g. Evening Look"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ex. Tenue de soirée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "例：イブニングルック"
+          }
+        }
+      }
+    },
     "shell.outfits.no_additional_attachments": {
       "localizations": {
         "en": {
@@ -51820,6 +52257,52 @@
         }
       }
     },
+    "shell.outfits.open_actions_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open actions for {name}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir les actions pour {name}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name} の操作を開く"
+          }
+        }
+      }
+    },
+    "shell.outfits.outfit_items_count": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outfit Items ({count})"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Éléments de la tenue ({count})"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アウトフィットのアイテム ({count})"
+          }
+        }
+      }
+    },
     "shell.outfits.outfit_name": {
       "localizations": {
         "en": {
@@ -51842,6 +52325,29 @@
         }
       }
     },
+    "shell.outfits.pinned_count": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinned ({count})"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Épinglées ({count})"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ピン留め ({count})"
+          }
+        }
+      }
+    },
     "shell.outfits.refresh_outfits": {
       "localizations": {
         "en": {
@@ -51860,6 +52366,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "アウトフィットを更新"
+          }
+        }
+      }
+    },
+    "shell.outfits.refresh_thumbnail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh Thumbnail"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualiser la vignette"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サムネイルを更新"
           }
         }
       }
@@ -52062,6 +52591,52 @@
         }
       }
     },
+    "shell.outfits.save_as": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save As"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrer sous"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名前を付けて保存"
+          }
+        }
+      }
+    },
+    "shell.outfits.save_as_lookbook_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save current outfit as new lookbook entry"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrer la tenue actuelle dans le catalogue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現在のアウトフィットを新しいルックブック項目として保存"
+          }
+        }
+      }
+    },
     "shell.outfits.save_current_outfit": {
       "localizations": {
         "en": {
@@ -52172,6 +52747,52 @@
         }
       }
     },
+    "shell.outfits.thumbnail_for_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thumbnail for {name}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vignette pour {name}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name} のサムネイル"
+          }
+        }
+      }
+    },
+    "shell.outfits.thumbnail_placeholder_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name}, {count} items, no thumbnail"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name}, {count} éléments, aucune vignette"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name}、{count} 個のアイテム、サムネイルなし"
+          }
+        }
+      }
+    },
     "shell.outfits.title": {
       "localizations": {
         "en": {
@@ -52212,6 +52833,98 @@
           "stringUnit": {
             "state": "translated",
             "value": "アウトフィットを更新中"
+          }
+        }
+      }
+    },
+    "shell.outfits.wear": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wear"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porter"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "着用"
+          }
+        }
+      }
+    },
+    "shell.outfits.wear_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wear {name}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porter {name}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name} を着用"
+          }
+        }
+      }
+    },
+    "shell.outfits.wear_hint_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replaces your current outfit with {name}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remplace votre tenue actuelle par {name}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現在のアウトフィットを {name} に置き換えます"
+          }
+        }
+      }
+    },
+    "shell.outfits.wear_replace": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wear (Replace)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porter (Remplacer)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "着用（置き換え）"
           }
         }
       }
