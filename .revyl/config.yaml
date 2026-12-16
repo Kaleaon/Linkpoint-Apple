@@ -1,0 +1,45 @@
+# Revyl build recipe for Linkpoint (iOS).
+#
+# Linkpoint-Apple is a native Swift/Xcode app, not an Expo/React Native
+# project: there is no eas.json and no EAS profile to set
+# `"ios": { "simulator": true }` on. Revyl's equivalent requirement for
+# Xcode/Swift is a simulator-slice .app (iphonesimulator SDK, arm64,
+# Debug preferred) -- see docs/REVYL.md.
+#
+# scripts/package-appetize.sh already produces exactly that artifact
+# (build-appetize/Linkpoint.appetize.zip, one Linkpoint.app at the zip
+# top level) and is the same script the Appetize GitHub Actions workflow
+# runs, so this recipe reuses it instead of duplicating xcodebuild flags.
+# It also builds Linkpoint/Frameworks/linkpoint_base.xcframework first
+# when missing, fetching the linkpoint-base commit pinned in
+# linkpoint-base.rev.
+#
+# app_id is intentionally omitted: it is the UUID of the Revyl iOS app
+# that receives the build and must come from the signed-in Revyl account
+# (`revyl app create --name 'Linkpoint-Apple ios' --platform ios --json`,
+# or pick the existing app in the dashboard). Remote builds require it;
+# add it here once known. Never put a Revyl API key in this file.
+#
+# project.id is a stable locally generated UUID (what `revyl init`
+# writes). It exists only in this file until the signed-in account
+# creates the project (`revyl config push` with the repo connected, or
+# pushing this file to the default branch of a connected repo). If the
+# Revyl dashboard already has a project for this repo, replace it with
+# that project's ID instead of creating a second one.
+project:
+  id: ad9fc1bb-55bc-4476-b973-057fd444c684
+build:
+  framework: ios
+  profiles:
+    development:
+      ios:
+        setup_commands:
+          - name: Show toolchain (Xcode + JDK 17+ for linkpoint-base)
+            run: xcodebuild -version && java -version
+        build_commands:
+          - name: Build Debug arm64 iOS Simulator .app and zip it
+            run: >-
+              export JAVA_HOME="$(/usr/libexec/java_home -v 17 2>/dev/null
+              || /usr/libexec/java_home)"; sh scripts/package-appetize.sh
+        output_path: build-appetize/Linkpoint.appetize.zip
+        timeout_seconds: 3600
