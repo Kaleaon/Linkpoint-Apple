@@ -213,4 +213,118 @@ final class OutfitActionPolicyTests: XCTestCase {
         let picker = P.AttachmentPicker(itemName: "Sword")
         XCTAssertEqual(picker.encoded(pointId: 6), 6 | 0x80)
     }
+
+    func testSavedOutfitItemActionsWearableLayering() {
+        func worn(_ slot: Int, _ id: UUID) -> WornWearableInfo {
+            WornWearableInfo(
+                slotCode: slot, slotLabel: "S\(slot)", itemId: id,
+                assetId: nil, name: "W", isBodyPart: slot <= 3,
+                isMandatoryBodyPart: slot <= 3
+            )
+        }
+        // Unworn shirt link: Add primary, layering supported.
+        let shirt = InventoryItemInfo(
+            id: UUID(), parentId: UUID(), name: "Blue Shirt",
+            assetType: 5, description: "", assetId: nil,
+            invType: 18, flags: 4
+        )
+        let shirtLink = InventoryItemInfo(
+            id: UUID(), parentId: UUID(), name: "Link",
+            assetType: 24, description: "", assetId: shirt.id
+        )
+        let snap = snapshot([shirt, shirtLink])
+        let unworn = P.resolveSavedOutfitItemActions(
+            snapshot: snap, item: shirtLink, worn: [],
+            wornAttachmentIds: []
+        )
+        XCTAssertEqual(unworn.resolvedName, "Blue Shirt")
+        XCTAssertEqual(unworn.typeLabel, "Shirt")
+        XCTAssertFalse(unworn.isWorn)
+        XCTAssertTrue(unworn.supportsLayering)
+        XCTAssertEqual(unworn.primaryAction, .add)
+        XCTAssertTrue(unworn.canAdd)
+        XCTAssertTrue(unworn.canWearReplace)
+        XCTAssertFalse(unworn.canTakeOffOrDetach)
+        XCTAssertTrue(unworn.canRemoveFromOutfit)
+        // Worn via link target: Take Off primary + gate open.
+        let wornState = P.resolveSavedOutfitItemActions(
+            snapshot: snap, item: shirtLink,
+            worn: [worn(4, shirt.id)], wornAttachmentIds: []
+        )
+        XCTAssertTrue(wornState.isWorn)
+        XCTAssertEqual(wornState.primaryAction, .takeOff)
+        XCTAssertTrue(wornState.canTakeOffOrDetach)
+        XCTAssertTrue(wornState.canWearReplace)
+        // Mandatory shape: no layering, take-off gate shut.
+        let shape = InventoryItemInfo(
+            id: UUID(), parentId: UUID(), name: "Shape",
+            assetType: 13, description: "", assetId: nil,
+            invType: 18, flags: 0
+        )
+        let shapeSnap = snapshot([shape])
+        let shapeState = P.resolveSavedOutfitItemActions(
+            snapshot: shapeSnap, item: shape,
+            worn: [worn(0, shape.id)], wornAttachmentIds: []
+        )
+        XCTAssertTrue(shapeState.isMandatoryBodyPart)
+        XCTAssertFalse(shapeState.supportsLayering)
+        XCTAssertFalse(shapeState.canAdd)
+        XCTAssertFalse(shapeState.canTakeOffOrDetach)
+        // Physics (slot 15): single layer, Wear primary.
+        let physics = InventoryItemInfo(
+            id: UUID(), parentId: UUID(), name: "Physics",
+            assetType: 5, description: "", assetId: nil,
+            invType: 18, flags: 15
+        )
+        let physicsState = P.resolveSavedOutfitItemActions(
+            snapshot: snapshot([physics]), item: physics, worn: [],
+            wornAttachmentIds: []
+        )
+        XCTAssertFalse(physicsState.supportsLayering)
+        XCTAssertEqual(physicsState.primaryAction, .wear)
+    }
+
+    func testSavedOutfitItemActionsAttachmentAndOther() {
+        let hat = item(UUID(), type: 49)
+        let snap = snapshot([hat])
+        let unworn = P.resolveSavedOutfitItemActions(
+            snapshot: snap, item: hat, worn: [], wornAttachmentIds: []
+        )
+        XCTAssertTrue(unworn.isAttachment)
+        XCTAssertEqual(unworn.typeLabel, "Mesh")
+        XCTAssertEqual(unworn.primaryAction, .add)
+        let attached = P.resolveSavedOutfitItemActions(
+            snapshot: snap, item: hat, worn: [],
+            wornAttachmentIds: [hat.id]
+        )
+        XCTAssertTrue(attached.isWorn)
+        XCTAssertEqual(attached.primaryAction, .detach)
+        XCTAssertTrue(attached.canTakeOffOrDetach)
+        // COF link alone also marks attached.
+        let cofId = UUID()
+        let cofLink = InventoryItemInfo(
+            id: UUID(), parentId: cofId, name: "Hat link",
+            assetType: 24, description: "", assetId: hat.id
+        )
+        let cofSnap = InventorySnapshot(
+            folders: [cofId: InventoryFolderInfo(
+                id: cofId, parentId: nil, name: "Current Outfit",
+                typeDefault: 46, version: 1
+            )],
+            items: [cofId: [cofLink], UUID(): [hat]]
+        )
+        XCTAssertTrue(P.isItemAttached(
+            snapshot: cofSnap, item: hat, wornAttachmentIds: []
+        ))
+        // Non-wearable: no primary action, removal still offered.
+        let note = item(UUID(), type: 7)
+        let noteState = P.resolveSavedOutfitItemActions(
+            snapshot: snapshot([note]), item: note, worn: [],
+            wornAttachmentIds: []
+        )
+        XCTAssertEqual(noteState.primaryAction, .none)
+        XCTAssertEqual(noteState.typeLabel, "Notecard")
+        XCTAssertFalse(noteState.canAdd)
+        XCTAssertTrue(noteState.canRemoveFromOutfit)
+    }
 }
