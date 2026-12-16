@@ -103,6 +103,7 @@ final class CommerceInventoryStore {
             && onCopyTaskInventoryToFolder != nil
             && onDeleteObject != nil
     }
+
     /// True when connected and the region advertises `UpdateNotecardAgentInventory`.
     /// Gates notecard editing UI in `InventoryView` so unavailable edit flows
     /// stay hidden.
