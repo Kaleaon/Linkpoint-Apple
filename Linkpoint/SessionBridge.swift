@@ -6369,7 +6369,7 @@ final class SessionBridge {
               let coreId = sceneObj.fullId else {
             return commerceInventoryStore.objectPropertiesByLocalId[localId]
         }
-        let propsMap = (try? await session.requestObjectProperties(ids: [coreId], requestFlags: 0)) ?? [:]
+        let propsMap = await (try? session.requestObjectProperties(ids: [coreId], requestFlags: 0)) ?? [:]
         guard self.session === session else { return nil }
         guard let props = propsMap[coreId] ?? session.propertiesStore.get(fullId: coreId) else {
             return commerceInventoryStore.objectPropertiesByLocalId[localId]
@@ -6416,7 +6416,7 @@ final class SessionBridge {
         }
         guard !coreIds.isEmpty else { return [] }
 
-        let propsMap = (try? await session.requestObjectProperties(ids: coreIds, requestFlags: 0)) ?? [:]
+        let propsMap = await (try? session.requestObjectProperties(ids: coreIds, requestFlags: 0)) ?? [:]
         guard self.session === session, !Task.isCancelled else { return [] }
 
         var rawEntries: [(localId: Int64, isAvatar: Bool, isAnimeshRoot: Bool, parentId: Int64, raw: RawObjectProperties)] = []
