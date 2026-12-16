@@ -120,6 +120,7 @@ let package = Package(
                 "InWorldSoundCoordinator.swift",
                 "InWorldSpatialAudioEngine.swift",
                 "InventoryAssetPickerSheetView.swift",
+                "InventorySharePickerSheetView.swift",
                 "InventoryView.swift",
                 "IosWebRtcVoiceEngine.swift",
                 "LanguagePickerSheet.swift",
