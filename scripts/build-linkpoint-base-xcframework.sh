@@ -311,6 +311,18 @@ if [ -f "$MOVEMENT_SIT_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged directory discovery & inspector hydration patch
+# (searchGroups, requestParcelInfo, requestEventInfo, requestGroupProfile)
+# if upstream linkpoint-base has not landed it yet (idempotent).
+DIRECTORY_DISCOVERY_PATCH="$REPO_ROOT/docs/linkpoint-base-directory-discovery.patch"
+if [ -f "$DIRECTORY_DISCOVERY_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "suspend fun searchGroups(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged directory discovery patch to $BASE"
+    git -C "$BASE" apply --check "$DIRECTORY_DISCOVERY_PATCH"
+    git -C "$BASE" apply "$DIRECTORY_DISCOVERY_PATCH"
+  fi
+fi
+
 # Apply staged visionOS Kotlin/Native targets patch (xrosArm64, xrosSimulatorArm64)
 # if upstream linkpoint-base has not landed them yet (idempotent) — ONLY when
 # an xros/visionOS slice was actually requested. The pinned Kotlin (2.4.21)

@@ -95,6 +95,14 @@ public struct GridSearchPlaceResult: Equatable, Identifiable {
             coords: directoryCoords
         )
     }
+
+    /// True when this hit came from a live `DirPlacesReply` (UUID parcel ID)
+    /// and is missing its region name or teleportable coordinates.
+    public var needsDetailHydration: Bool {
+        guard UUID(uuidString: id) != nil else { return false }
+        return simName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || inspectorTeleport == .unavailable
+    }
 }
 
 /// A resident directory result (`DirPeopleReply`).
@@ -181,6 +189,14 @@ public struct GridSearchEventResult: Equatable, Identifiable {
             simName: simName,
             coords: directoryCoords
         )
+    }
+
+    /// True when this hit came from a live `DirEventsReply` and is missing
+    /// its region name or teleportable coordinates.
+    public var needsDetailHydration: Bool {
+        guard id != 0 else { return false }
+        return simName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || inspectorTeleport == .unavailable
     }
 }
 

@@ -160,6 +160,24 @@ protocol DirectorySearchGateway {
         hasSession: Bool,
         completion: @escaping (DirectoryGatewayOutcome<Bool>) -> Void
     )
+
+    func fetchPlaceDetail(
+        parcelId: UUID,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchPlaceResult>) -> Void
+    )
+
+    func fetchEventDetail(
+        eventId: UInt32,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchEventResult>) -> Void
+    )
+
+    func fetchGroupProfile(
+        groupId: UUID,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchGroupResult>) -> Void
+    )
 }
 
 /// Default gateway when `linkpoint_base` has not yet exported live directory or
@@ -199,6 +217,45 @@ struct PendingBaseDirectorySearchGateway: DirectorySearchGateway {
         groupId: UUID,
         hasSession: Bool,
         completion: @escaping (DirectoryGatewayOutcome<Bool>) -> Void
+    ) {
+        _ = groupId
+        guard hasSession else {
+            completion(.failed("Not connected to grid"))
+            return
+        }
+        completion(.unsupported)
+    }
+
+    func fetchPlaceDetail(
+        parcelId: UUID,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchPlaceResult>) -> Void
+    ) {
+        _ = parcelId
+        guard hasSession else {
+            completion(.failed("Not connected to grid"))
+            return
+        }
+        completion(.unsupported)
+    }
+
+    func fetchEventDetail(
+        eventId: UInt32,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchEventResult>) -> Void
+    ) {
+        _ = eventId
+        guard hasSession else {
+            completion(.failed("Not connected to grid"))
+            return
+        }
+        completion(.unsupported)
+    }
+
+    func fetchGroupProfile(
+        groupId: UUID,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchGroupResult>) -> Void
     ) {
         _ = groupId
         guard hasSession else {
@@ -643,17 +700,26 @@ struct LiveDirectorySearchGateway: DirectorySearchGateway {
     private let searchHandler: (GridSearchTab, String, @escaping (DirectoryGatewayOutcome<GridSearchResultsPage>) -> Void) -> Void
     private let joinGroupHandler: (UUID, @escaping (DirectoryGatewayOutcome<Bool>) -> Void) -> Void
     private let activateGroupTagHandler: (UUID, @escaping (DirectoryGatewayOutcome<Bool>) -> Void) -> Void
+    private let placeDetailHandler: ((UUID, @escaping (DirectoryGatewayOutcome<GridSearchPlaceResult>) -> Void) -> Void)?
+    private let eventDetailHandler: ((UInt32, @escaping (DirectoryGatewayOutcome<GridSearchEventResult>) -> Void) -> Void)?
+    private let groupProfileHandler: ((UUID, @escaping (DirectoryGatewayOutcome<GridSearchGroupResult>) -> Void) -> Void)?
 
     init(
         hasSessionProvider: @escaping () -> Bool,
         searchHandler: @escaping (GridSearchTab, String, @escaping (DirectoryGatewayOutcome<GridSearchResultsPage>) -> Void) -> Void,
         joinGroupHandler: @escaping (UUID, @escaping (DirectoryGatewayOutcome<Bool>) -> Void) -> Void,
-        activateGroupTagHandler: @escaping (UUID, @escaping (DirectoryGatewayOutcome<Bool>) -> Void) -> Void
+        activateGroupTagHandler: @escaping (UUID, @escaping (DirectoryGatewayOutcome<Bool>) -> Void) -> Void,
+        placeDetailHandler: ((UUID, @escaping (DirectoryGatewayOutcome<GridSearchPlaceResult>) -> Void) -> Void)? = nil,
+        eventDetailHandler: ((UInt32, @escaping (DirectoryGatewayOutcome<GridSearchEventResult>) -> Void) -> Void)? = nil,
+        groupProfileHandler: ((UUID, @escaping (DirectoryGatewayOutcome<GridSearchGroupResult>) -> Void) -> Void)? = nil
     ) {
         self.hasSessionProvider = hasSessionProvider
         self.searchHandler = searchHandler
         self.joinGroupHandler = joinGroupHandler
         self.activateGroupTagHandler = activateGroupTagHandler
+        self.placeDetailHandler = placeDetailHandler
+        self.eventDetailHandler = eventDetailHandler
+        self.groupProfileHandler = groupProfileHandler
     }
 
     var capabilityStatus: CapabilityAvailability {
@@ -695,6 +761,54 @@ struct LiveDirectorySearchGateway: DirectorySearchGateway {
             return
         }
         activateGroupTagHandler(groupId, completion)
+    }
+
+    func fetchPlaceDetail(
+        parcelId: UUID,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchPlaceResult>) -> Void
+    ) {
+        guard hasSession else {
+            completion(.failed("Not connected to grid"))
+            return
+        }
+        guard let placeDetailHandler else {
+            completion(.unsupported)
+            return
+        }
+        placeDetailHandler(parcelId, completion)
+    }
+
+    func fetchEventDetail(
+        eventId: UInt32,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchEventResult>) -> Void
+    ) {
+        guard hasSession else {
+            completion(.failed("Not connected to grid"))
+            return
+        }
+        guard let eventDetailHandler else {
+            completion(.unsupported)
+            return
+        }
+        eventDetailHandler(eventId, completion)
+    }
+
+    func fetchGroupProfile(
+        groupId: UUID,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchGroupResult>) -> Void
+    ) {
+        guard hasSession else {
+            completion(.failed("Not connected to grid"))
+            return
+        }
+        guard let groupProfileHandler else {
+            completion(.unsupported)
+            return
+        }
+        groupProfileHandler(groupId, completion)
     }
 }
 

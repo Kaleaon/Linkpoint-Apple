@@ -301,51 +301,62 @@ struct GridSearchInspectorSheet: View {
     @State private var feedbackMessage: String?
     @State private var needsFeeConfirmation = false
     @State private var joinedGroupIds: Set<UUID> = []
+    @State private var hydratedPlace: GridSearchPlaceResult?
+    @State private var hydratedEvent: GridSearchEventResult?
+    @State private var hydratedGroup: GridSearchGroupResult?
+    @State private var isHydratingDetails = false
+    @State private var hydrationErrorMessage: String?
+    @State private var hasHydratedGroupProfile = false
 
     var body: some View {
-        switch selection {
-        case .group(let group):
-            groupModalView(group)
-        case .place, .person, .event:
-            NavigationStack {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        switch selection {
-                        case .place(let place):
-                            placeInspector(place)
-                        case .person(let person):
-                            personInspector(person)
-                        case .event(let event):
-                            eventInspector(event)
-                        case .group:
-                            EmptyView()
-                        }
+        Group {
+            switch selection {
+            case .group(let group):
+                groupModalView(hydratedGroup ?? group)
+            case .place, .person, .event:
+                NavigationStack {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            switch selection {
+                            case .place(let place):
+                                placeInspector(hydratedPlace ?? place)
+                            case .person(let person):
+                                personInspector(person)
+                            case .event(let event):
+                                eventInspector(hydratedEvent ?? event)
+                            case .group:
+                                EmptyView()
+                            }
 
-                        if let feedbackMessage {
-                            Text(feedbackMessage)
-                                .linkpointFont(.footnote)
-                                .foregroundStyle(.secondary)
-                                .accessibilityLabel(
-                                    AppLocalization.string(
-                                        .commonStatusLabel,
-                                        locale: locale,
-                                        placeholders: ["status": feedbackMessage]
+                            if let feedbackMessage {
+                                Text(feedbackMessage)
+                                    .linkpointFont(.footnote)
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityLabel(
+                                        AppLocalization.string(
+                                            .commonStatusLabel,
+                                            locale: locale,
+                                            placeholders: ["status": feedbackMessage]
+                                        )
                                     )
-                                )
+                            }
+                        }
+                        .padding()
+                    }
+                    .navigationTitle(inspectorTitle)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(AppLocalization.string(.commonClose, locale: locale)) { dismiss() }
+                                .frame(minWidth: 44, minHeight: 44)
                         }
                     }
-                    .padding()
                 }
-                .navigationTitle(inspectorTitle)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(AppLocalization.string(.commonClose, locale: locale)) { dismiss() }
-                            .frame(minWidth: 44, minHeight: 44)
-                    }
-                }
+                .accessibilityIdentifier(inspectorDialogTag)
             }
-            .accessibilityIdentifier(inspectorDialogTag)
+        }
+        .task(id: selection.id) {
+            hydrateSelectedDetailsIfNeeded(forceRefresh: false)
         }
     }
 
@@ -367,6 +378,95 @@ struct GridSearchInspectorSheet: View {
         }
     }
 
+    // MARK: - On-demand detail hydration
+
+    private func hydrateSelectedDetailsIfNeeded(forceRefresh: Bool) {
+        switch selection {
+        case .place(let place):
+            guard forceRefresh || place.needsDetailHydration else { return }
+            isHydratingDetails = true
+            hydrationErrorMessage = nil
+            teleportStore.hydratePlaceDetail(place, forceRefresh: forceRefresh) { result in
+                isHydratingDetails = false
+                switch result {
+                case .success(let resolved):
+                    hydratedPlace = resolved
+                    hydrationErrorMessage = nil
+                case .failure(let error):
+                    hydrationErrorMessage = error.localizedDescription
+                }
+            }
+
+        case .event(let event):
+            guard forceRefresh || event.needsDetailHydration else { return }
+            isHydratingDetails = true
+            hydrationErrorMessage = nil
+            teleportStore.hydrateEventDetail(event, forceRefresh: forceRefresh) { result in
+                isHydratingDetails = false
+                switch result {
+                case .success(let resolved):
+                    hydratedEvent = resolved
+                    hydrationErrorMessage = nil
+                case .failure(let error):
+                    hydrationErrorMessage = error.localizedDescription
+                }
+            }
+
+        case .group(let group):
+            if !forceRefresh, let cached = teleportStore.cachedGroupProfile(groupId: group.id) {
+                hydratedGroup = cached
+                hasHydratedGroupProfile = true
+                isHydratingDetails = false
+                hydrationErrorMessage = nil
+                return
+            }
+            guard teleportStore.isSessionConnected else {
+                isHydratingDetails = false
+                hasHydratedGroupProfile = group.isMember
+                return
+            }
+            isHydratingDetails = true
+            hydrationErrorMessage = nil
+            teleportStore.hydrateGroupProfile(group, forceRefresh: forceRefresh) { result in
+                isHydratingDetails = false
+                switch result {
+                case .success(let resolved):
+                    hydratedGroup = resolved
+                    hasHydratedGroupProfile = true
+                    hydrationErrorMessage = nil
+                case .failure(let error):
+                    hydrationErrorMessage = error.localizedDescription
+                }
+            }
+
+        case .person:
+            break
+        }
+    }
+
+    @ViewBuilder
+    private func hydrationStatusSection(retryAction: @escaping () -> Void) -> some View {
+        if isHydratingDetails {
+            HStack(spacing: 8) {
+                ProgressView()
+                Text("Loading destination details...")
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityLabel("Loading destination details")
+        } else if let hydrationErrorMessage, !hydrationErrorMessage.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(hydrationErrorMessage)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                Button("Retry", action: retryAction)
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: SearchActionsPolicy.actionMinHeightPt)
+                    .accessibilityIdentifier("grid_search_inspector_retry")
+            }
+        }
+    }
+
     // MARK: - Place inspector
 
     private func placeInspector(_ place: GridSearchPlaceResult) -> some View {
@@ -380,6 +480,9 @@ struct GridSearchInspectorSheet: View {
             Text(place.name)
                 .linkpointFont(.title2, weight: .semibold)
                 .linkpointHeading(.h2)
+            hydrationStatusSection {
+                hydrateSelectedDetailsIfNeeded(forceRefresh: true)
+            }
             if !place.description.isEmpty {
                 Text(place.description)
                     .linkpointFont(.body)
@@ -487,6 +590,9 @@ struct GridSearchInspectorSheet: View {
             Text(event.name)
                 .linkpointFont(.title2, weight: .semibold)
                 .linkpointHeading(.h2)
+            hydrationStatusSection {
+                hydrateSelectedDetailsIfNeeded(forceRefresh: true)
+            }
             if !event.description.isEmpty {
                 Text(event.description)
                     .linkpointFont(.body)
@@ -600,7 +706,13 @@ struct GridSearchInspectorSheet: View {
             onDismiss: {
                 dismiss()
             },
-            statusMessage: feedbackMessage
+            statusMessage: feedbackMessage,
+            isLoadingDetails: isHydratingDetails,
+            detailErrorMessage: hydrationErrorMessage,
+            onRetryDetails: {
+                hydrateSelectedDetailsIfNeeded(forceRefresh: true)
+            },
+            canAttemptJoin: hasHydratedGroupProfile && teleportStore.isSessionConnected
         )
     }
 
