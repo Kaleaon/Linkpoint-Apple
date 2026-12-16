@@ -247,12 +247,10 @@ final class SocialChatStore {
         chatReadCursors.reset()
         chatUnreadCounts = ChatUnreadCounts485()
         groupSnoozeAccount = (gridKey: gridKey, name: name)
-        #if canImport(UIKit)
-            groupSnoozes = GroupSnooze.pruneExpired(
-                GroupSnooze.parse(GroupSnoozeStore.load(gridKey: gridKey, name: name)),
-                nowMs: Int64(Date().timeIntervalSince1970 * 1000)
-            )
-        #endif
+        groupSnoozes = GroupSnooze.pruneExpired(
+            GroupSnooze.parse(GroupSnoozeStore.load(gridKey: gridKey, name: name)),
+            nowMs: Int64(Date().timeIntervalSince1970 * 1000)
+        )
         if let agentId, !agentId.isEmpty {
             restoreNotificationsForAccount(agentKey: agentId)
         }
@@ -336,13 +334,7 @@ final class SocialChatStore {
         groupChatEntries = filtered
         for entry in filtered where entry.id > lastGroupUnreadChatId {
             lastGroupUnreadChatId = entry.id
-            let snoozed: Bool = {
-                #if canImport(UIKit)
-                    return isGroupSnoozed(groupId: entry.groupId)
-                #else
-                    return false
-                #endif
-            }()
+            let snoozed = isGroupSnoozed(groupId: entry.groupId)
             if !entry.outgoing, !entry.history, !snoozed {
                 groupUnreadCounts[entry.groupId, default: 0] += 1
             }
@@ -662,27 +654,25 @@ final class SocialChatStore {
         groupTarget = nil
     }
 
-    #if canImport(UIKit)
-        func isGroupSnoozed(groupId: UUID) -> Bool {
-            let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-            return GroupSnooze.isSnoozed(groupSnoozes, groupId: groupId, nowMs: nowMs)
-        }
+    func isGroupSnoozed(groupId: UUID) -> Bool {
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        return GroupSnooze.isSnoozed(groupSnoozes, groupId: groupId, nowMs: nowMs)
+    }
 
-        func snoozeGroup(groupId: UUID, durationMs: Int64) {
-            let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-            groupSnoozes = GroupSnooze.snooze(groupSnoozes, groupId: groupId, durationMs: durationMs, nowMs: nowMs)
-            if let account = groupSnoozeAccount {
-                GroupSnoozeStore.save(GroupSnooze.serialize(groupSnoozes), gridKey: account.gridKey, name: account.name)
-            }
+    func snoozeGroup(groupId: UUID, durationMs: Int64) {
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        groupSnoozes = GroupSnooze.snooze(groupSnoozes, groupId: groupId, durationMs: durationMs, nowMs: nowMs)
+        if let account = groupSnoozeAccount {
+            GroupSnoozeStore.save(GroupSnooze.serialize(groupSnoozes), gridKey: account.gridKey, name: account.name)
         }
+    }
 
-        func unsnoozeGroup(groupId: UUID) {
-            groupSnoozes = GroupSnooze.unsnooze(groupSnoozes, groupId: groupId)
-            if let account = groupSnoozeAccount {
-                GroupSnoozeStore.save(GroupSnooze.serialize(groupSnoozes), gridKey: account.gridKey, name: account.name)
-            }
+    func unsnoozeGroup(groupId: UUID) {
+        groupSnoozes = GroupSnooze.unsnooze(groupSnoozes, groupId: groupId)
+        if let account = groupSnoozeAccount {
+            GroupSnoozeStore.save(GroupSnooze.serialize(groupSnoozes), gridKey: account.gridKey, name: account.name)
         }
-    #endif
+    }
 
     // MARK: - IM Detach / Send
 
@@ -1357,13 +1347,7 @@ final class SocialChatStore {
     }
 
     func visibleGroupUnreadCount(groupId: UUID) -> Int {
-        let snoozed: Bool = {
-            #if canImport(UIKit)
-                return isGroupSnoozed(groupId: groupId)
-            #else
-                return false
-            #endif
-        }()
+        let snoozed = isGroupSnoozed(groupId: groupId)
         return GroupSnoozeNotificationFilter.visibleUnreadCount(
             rawUnread: groupUnreadCounts[groupId] ?? 0,
             isSnoozed: snoozed

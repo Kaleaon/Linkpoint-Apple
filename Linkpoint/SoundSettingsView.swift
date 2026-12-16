@@ -75,8 +75,7 @@ struct SoundSettingsView: View {
                             UiInteractionCuePlayer.shared
                                 .playMasterMute(
                                     nextMuted: muted,
-                                    settings:
-                                        voiceStore.soundAudioSettings
+                                    settings: voiceStore.soundAudioSettings
                                 )
                         }
                     )

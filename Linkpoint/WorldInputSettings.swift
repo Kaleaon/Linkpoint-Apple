@@ -391,9 +391,18 @@ struct WorldInputSettingsView: View {
             .linkpointFormSurface()
             .linkpointFont(.body)
             .background {
-                WorldHardwareKeyCaptureView(controller: controller, captureOnly: true)
-                    .frame(width: 0, height: 0)
-                    .accessibilityHidden(true)
+                #if canImport(UIKit)
+                    WorldHardwareKeyCaptureView(controller: controller, captureOnly: true)
+                        .frame(width: 0, height: 0)
+                        .accessibilityHidden(true)
+                #else
+                    // Native macOS has no UIKit key-capture responder;
+                    // the sheet's buttons still bind/cancel, and an
+                    // AppKit key monitor is the queued follow-up.
+                    Color.clear
+                        .frame(width: 0, height: 0)
+                        .accessibilityHidden(true)
+                #endif
             }
             .navigationTitle("Rebind key")
             .navigationBarTitleDisplayMode(.inline)
