@@ -770,6 +770,13 @@
 		A1B2C3D4E5F60547 /* FilamentMetalHostIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60546 /* FilamentMetalHostIntegrationTests.swift */; };
 		F18100000000000000000002 /* Filament.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = F18100000000000000000001 /* Filament.xcframework */; platformFilters = (ios, ); };
 		F18100000000000000000005 /* FilamentMetalBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000004 /* FilamentMetalBridge.mm */; platformFilters = (ios, ); };
+		B7D400000000000000000003 /* LinkpointVorbisDecoder.c in Sources */ = {isa = PBXBuildFile; fileRef = B7D400000000000000000002 /* LinkpointVorbisDecoder.c */; };
+		B7D400000000000000000005 /* OggVorbisDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7D400000000000000000004 /* OggVorbisDecoder.swift */; };
+		B7D400000000000000000007 /* WorldSoundEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7D400000000000000000006 /* WorldSoundEvents.swift */; };
+		B7D400000000000000000009 /* WorldSoundAssetPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7D400000000000000000008 /* WorldSoundAssetPipeline.swift */; };
+		B7D40000000000000000000B /* WorldSoundMixerCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7D40000000000000000000A /* WorldSoundMixerCore.swift */; };
+		B7D40000000000000000000D /* WorldSoundEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7D40000000000000000000C /* WorldSoundEngine.swift */; };
+		B7D40000000000000000000F /* WorldSoundEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7D40000000000000000000E /* WorldSoundEngineTests.swift */; };
 		F18100000000000000000008 /* FilamentMaterialCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000007 /* FilamentMaterialCatalog.swift */; };
 		F1810000000000000000000A /* FilamentWorldRenderEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000009 /* FilamentWorldRenderEngine.swift */; };
 		F1810000000000000000000C /* FilamentBridgeAndPipelineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1810000000000000000000B /* FilamentBridgeAndPipelineTests.swift */; };
@@ -1572,6 +1579,14 @@
 		F18100000000000000000001 /* Filament.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/Filament.xcframework; sourceTree = "<group>"; };
 		F18100000000000000000003 /* FilamentMetalBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = FilamentMetalBridge.h; sourceTree = "<group>"; };
 		F18100000000000000000004 /* FilamentMetalBridge.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = FilamentMetalBridge.mm; sourceTree = "<group>"; };
+		B7D400000000000000000001 /* LinkpointVorbisDecoder.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = LinkpointVorbisDecoder.h; path = "Vorbis/include/LinkpointVorbisDecoder.h"; sourceTree = "<group>"; };
+		B7D400000000000000000002 /* LinkpointVorbisDecoder.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = LinkpointVorbisDecoder.c; path = "Vorbis/LinkpointVorbisDecoder.c"; sourceTree = "<group>"; };
+		B7D400000000000000000004 /* OggVorbisDecoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OggVorbisDecoder.swift; sourceTree = "<group>"; };
+		B7D400000000000000000006 /* WorldSoundEvents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldSoundEvents.swift; sourceTree = "<group>"; };
+		B7D400000000000000000008 /* WorldSoundAssetPipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldSoundAssetPipeline.swift; sourceTree = "<group>"; };
+		B7D40000000000000000000A /* WorldSoundMixerCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldSoundMixerCore.swift; sourceTree = "<group>"; };
+		B7D40000000000000000000C /* WorldSoundEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldSoundEngine.swift; sourceTree = "<group>"; };
+		B7D40000000000000000000E /* WorldSoundEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldSoundEngineTests.swift; sourceTree = "<group>"; };
 		F18100000000000000000006 /* Linkpoint-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Linkpoint-Bridging-Header.h"; sourceTree = "<group>"; };
 		F18100000000000000000007 /* FilamentMaterialCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentMaterialCatalog.swift; sourceTree = "<group>"; };
 		F18100000000000000000009 /* FilamentWorldRenderEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentWorldRenderEngine.swift; sourceTree = "<group>"; };
@@ -2096,6 +2111,13 @@
 				A1B2C3D4E5F60524 /* IosTextureFetchSource.swift */,
 				F18100000000000000000003 /* FilamentMetalBridge.h */,
 				F18100000000000000000004 /* FilamentMetalBridge.mm */,
+				B7D400000000000000000001 /* LinkpointVorbisDecoder.h */,
+				B7D400000000000000000002 /* LinkpointVorbisDecoder.c */,
+				B7D400000000000000000004 /* OggVorbisDecoder.swift */,
+				B7D400000000000000000006 /* WorldSoundEvents.swift */,
+				B7D400000000000000000008 /* WorldSoundAssetPipeline.swift */,
+				B7D40000000000000000000A /* WorldSoundMixerCore.swift */,
+				B7D40000000000000000000C /* WorldSoundEngine.swift */,
 				F18100000000000000000006 /* Linkpoint-Bridging-Header.h */,
 				F18100000000000000000007 /* FilamentMaterialCatalog.swift */,
 				F18100000000000000000009 /* FilamentWorldRenderEngine.swift */,
@@ -2393,6 +2415,7 @@
 				5A500000000000000000000A /* ShapeStudioIntegrationTests.swift */,
 				A1B2C3D4E5F6F323 /* AppearanceWire148PolicyTests.swift */,
 				A1B2C3D4E5F60F17 /* VoiceMixerAndAudioSettingsTests.swift */,
+				B7D40000000000000000000E /* WorldSoundEngineTests.swift */,
 				D91A4B000000000000000006 /* ParcelAudioAndPhotoToolsTests.swift */,
 				C7A1B20000000008 /* ParcelAudioAndLiveGatewaysTests.swift */,
 				A1B2C3D4E5F60546 /* FilamentMetalHostIntegrationTests.swift */,
@@ -2984,6 +3007,12 @@
 				A1B2C3D4E5F60523 /* FilamentWorldPipeline.swift in Sources */,
 				A1B2C3D4E5F60525 /* IosTextureFetchSource.swift in Sources */,
 				F18100000000000000000005 /* FilamentMetalBridge.mm in Sources */,
+				B7D400000000000000000003 /* LinkpointVorbisDecoder.c in Sources */,
+				B7D400000000000000000005 /* OggVorbisDecoder.swift in Sources */,
+				B7D400000000000000000007 /* WorldSoundEvents.swift in Sources */,
+				B7D400000000000000000009 /* WorldSoundAssetPipeline.swift in Sources */,
+				B7D40000000000000000000B /* WorldSoundMixerCore.swift in Sources */,
+				B7D40000000000000000000D /* WorldSoundEngine.swift in Sources */,
 				F18100000000000000000008 /* FilamentMaterialCatalog.swift in Sources */,
 				F1810000000000000000000A /* FilamentWorldRenderEngine.swift in Sources */,
 				E35EE37CF40E61B96948B6C9 /* SocialActionsGateway.swift in Sources */,
@@ -3271,6 +3300,7 @@
 				5A5000000000000000000009 /* ShapeStudioIntegrationTests.swift in Sources */,
 				A1B2C3D4E5F6F322 /* AppearanceWire148PolicyTests.swift in Sources */,
 				A1B2C3D4E5F60F16 /* VoiceMixerAndAudioSettingsTests.swift in Sources */,
+				B7D40000000000000000000F /* WorldSoundEngineTests.swift in Sources */,
 				D91A4B000000000000000005 /* ParcelAudioAndPhotoToolsTests.swift in Sources */,
 				C7A1B20000000007 /* ParcelAudioAndLiveGatewaysTests.swift in Sources */,
 				A1B2C3D4E5F60547 /* FilamentMetalHostIntegrationTests.swift in Sources */,

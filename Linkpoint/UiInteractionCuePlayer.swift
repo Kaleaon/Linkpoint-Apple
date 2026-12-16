@@ -40,7 +40,10 @@ final class UiInteractionCuePlayer {
         ) else {
             return
         }
-        playTone(UiInteractionCuePolicy.tone(for: cue))
+        playTone(
+            UiInteractionCuePolicy.tone(for: cue),
+            volume: settings.effectiveUiGain
+        )
     }
 
     /// Master-mute call site: muting falls, unmuting rises,
@@ -57,9 +60,10 @@ final class UiInteractionCuePlayer {
         )
     }
 
-    private func playTone(_ tone: UiInteractionCueTone) {
+    private func playTone(_ tone: UiInteractionCueTone, volume: Float) {
+        guard volume > 0 else { return }
         #if canImport(AVFoundation)
-            guard let buffer = makeBuffer(tone: tone) else {
+            guard let buffer = makeBuffer(tone: tone, volume: volume) else {
                 return
             }
             if !isAttached {
@@ -89,7 +93,8 @@ final class UiInteractionCuePlayer {
 
     #if canImport(AVFoundation)
         private func makeBuffer(
-            tone: UiInteractionCueTone
+            tone: UiInteractionCueTone,
+            volume: Float
         ) -> AVAudioPCMBuffer? {
             let sampleRate = 44100.0
             let frameCount = AVAudioFrameCount(
@@ -109,6 +114,7 @@ final class UiInteractionCuePlayer {
                 return nil
             }
             buffer.frameLength = frameCount
+            let scaledGain = 0.18 * Double(min(1.0, max(0.0, volume)))
             var phase = 0.0
             for frame in 0 ..< Int(frameCount) {
                 let progress = Double(frame) / Double(frameCount)
@@ -117,7 +123,7 @@ final class UiInteractionCuePlayer {
                 phase += 2.0 * Double.pi * hz / sampleRate
                 let envelope = sin(Double.pi * progress)
                 channel[frame] = Float(
-                    0.18 * envelope * sin(phase)
+                    scaledGain * envelope * sin(phase)
                 )
             }
             return buffer

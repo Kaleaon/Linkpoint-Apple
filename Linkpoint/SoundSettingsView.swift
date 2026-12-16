@@ -105,6 +105,45 @@ struct SoundSettingsView: View {
                     enabled: !voiceStore.soundAudioSettings.mainMuted
                 )
 
+                AccessibleLabeledSlider(
+                    label: L10n.Shell.Sound.sfxVolume.localized(in: locale),
+                    value: Binding(
+                        get: { voiceStore.soundAudioSettings.sfxVolume },
+                        set: { voiceStore.setSfxVolume($0) }
+                    ),
+                    range: 0.0 ... 1.0,
+                    step: 0.05,
+                    unit: .percent,
+                    enabled: !voiceStore.soundAudioSettings.mainMuted
+                )
+                .accessibilityIdentifier("sound_settings_sfx_volume")
+
+                AccessibleLabeledSlider(
+                    label: L10n.Shell.Sound.ambientVolume.localized(in: locale),
+                    value: Binding(
+                        get: { voiceStore.soundAudioSettings.ambientVolume },
+                        set: { voiceStore.setAmbientVolume($0) }
+                    ),
+                    range: 0.0 ... 1.0,
+                    step: 0.05,
+                    unit: .percent,
+                    enabled: !voiceStore.soundAudioSettings.mainMuted
+                )
+                .accessibilityIdentifier("sound_settings_ambient_volume")
+
+                AccessibleLabeledSlider(
+                    label: L10n.Shell.Sound.uiVolume.localized(in: locale),
+                    value: Binding(
+                        get: { voiceStore.soundAudioSettings.uiVolume },
+                        set: { voiceStore.setUiVolume($0) }
+                    ),
+                    range: 0.0 ... 1.0,
+                    step: 0.05,
+                    unit: .percent,
+                    enabled: voiceStore.soundAudioSettings.effectiveUiOn
+                )
+                .accessibilityIdentifier("sound_settings_ui_volume")
+
                 AccessibleSwitchRow(
                     title: L10n.Shell.Sound.parcelMusicStream.localized(in: locale),
                     isOn: Binding(
@@ -175,6 +214,46 @@ struct SoundSettingsView: View {
                 .accessibilityIdentifier(
                     "sound_settings_ui_interaction_sounds_toggle"
                 )
+            }
+
+            // 3D spatial audio & head-tracking status (D627 Appendix C.8)
+            Section(L10n.Shell.Sound.spatialAudioSection.key) {
+                HStack(alignment: .center, spacing: 8) {
+                    AccessibleSwitchRow(
+                        title: L10n.Shell.Sound.headTrackedSpatialAudio.localized(in: locale),
+                        isOn: Binding(
+                            get: { voiceStore.soundAudioSettings.headTrackedSpatialAudioEnabled },
+                            set: { voiceStore.setHeadTrackedSpatialAudioEnabled($0) }
+                        )
+                    )
+                    .accessibilityIdentifier(HeadTrackedSpatialAudioPolicy.toggleIdentifier)
+
+                    Text(voiceStore.spatialAudioRouteChip.label)
+                        .linkpointFont(.caption2)
+                        .foregroundStyle(
+                            voiceStore.spatialAudioRouteChip == .spatializer51
+                                ? Color.green
+                                : Color.secondary
+                        )
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(
+                                    voiceStore.spatialAudioRouteChip == .spatializer51
+                                        ? Color.green
+                                        : Color.secondary,
+                                    lineWidth: 1
+                                )
+                        )
+                        .accessibilityIdentifier("sound_settings_spatial_route_chip")
+                }
+
+                Text(voiceStore.spatialAudioSummary.englishDefault)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("sound_settings_spatial_status_summary")
+                    .linkpointPoliteStatus(voiceStore.spatialAudioAnnouncement?.text)
             }
 
             // Voice processing settings (persisted per account + mid-session track swap)
