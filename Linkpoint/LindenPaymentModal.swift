@@ -749,8 +749,17 @@ enum LindenPaymentModalDefaults {
         step == .entry && validationIsValid(validation)
     }
 
-    static func canTransmitMoneyTransfer(step: PaymentModalStep, validation: PaymentValidationResult) -> Bool {
+    static func canTransmitMoneyTransfer(
+        step: PaymentModalStep,
+        validation: PaymentValidationResult,
+        guardrail: SpendGuardrailSheetGate? = nil
+    ) -> Bool {
+        // Mirror cycle 682: the spend-guardrail gate is UI-only
+        // (never a protocol rule) — hard block, or an
+        // unacknowledged soft warning / rapid duplicate, keeps
+        // Confirm disabled on top of the draft validation.
         step == .confirm && validationIsValid(validation)
+            && (guardrail?.canSend ?? true)
     }
 
     /// Resolve a validated inline Buy L$ shortfall offer for the payment
@@ -812,6 +821,13 @@ private extension Array {
         @State private var rejectedReason: PaymentValidationResult?
         @State private var browserTripOutstanding = false
         @State private var loadTask: Task<Void, Never>?
+        // Mirror cycle 682: per-account spend-guardrail config
+        // (loaded in `load()`) and the amount the user has
+        // explicitly acknowledged a warning for. Keying the
+        // acknowledgement to the amount means editing the
+        // amount after acknowledging re-arms the warning.
+        @State private var spendGuardrailConfig = LindenSpendGuardrailConfig()
+        @State private var spendGuardrailAcknowledgedAmount: Int?
         @FocusState private var focusedField: PaymentField?
 
         private enum PaymentField {
@@ -852,6 +868,39 @@ private extension Array {
 
         private var validationText: String? {
             LindenPaymentModalDefaults.validationMessage(evaluation.validation)
+        }
+
+        /// Mirror cycle 682: live guardrail evaluation for the
+        /// current draft against the session payment notices
+        /// (the local ledger until the persisted ledger lands).
+        private var spendGuardrailGate: SpendGuardrailSheetGate {
+            let amount = evaluation.effectiveAmount ?? 0
+            let guardrail = LindenPaymentModalDefaults.spendGuardrailEvaluation(
+                amount: amount,
+                targetId: target.targetId,
+                targetName: recipientName == "—" ? "" : recipientName,
+                ledger: commerceInventoryStore.paymentNotices,
+                config: spendGuardrailConfig,
+                nowMs: Int64(Date().timeIntervalSince1970 * 1_000)
+            )
+            return SpendGuardrailSheetGate(
+                evaluation: guardrail,
+                acknowledged: amount > 0
+                    && spendGuardrailAcknowledgedAmount == amount
+            )
+        }
+
+        @ViewBuilder
+        private var spendGuardrailBanners: some View {
+            let gate = spendGuardrailGate
+            if (evaluation.effectiveAmount ?? 0) > 0,
+               !gate.bannerMessages.isEmpty {
+                AccessibleStatusBanner(
+                    gate.bannerMessages.joined(separator: "\n"),
+                    role: gate.evaluation.isHardBlocked ? .error : .warning
+                )
+                .accessibilityIdentifier("payment_spend_guardrail_banner")
+            }
         }
 
         private var buyLindenOffer: BuyLindenOffer? {
@@ -1041,6 +1090,7 @@ private extension Array {
                 submitError = nil
                 rejectedReason = nil
                 browserTripOutstanding = false
+                spendGuardrailAcknowledgedAmount = nil
                 load()
             }
             .onChange(of: commerceInventoryStore.lindenBalance) { _, newBalance in
@@ -1141,6 +1191,7 @@ private extension Array {
                     AccessibleStatusBanner(issue, role: .error)
                         .accessibilityIdentifier("payment_validation_error")
                 }
+                spendGuardrailBanners
                 if let offer = buyLindenOffer, offer.placement == .paymentEntry {
                     BuyLindenShortfallButton(
                         offer: offer,
@@ -1219,6 +1270,27 @@ private extension Array {
                 .padding(14)
                 .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
                 .accessibilityIdentifier("payment_confirmation_summary")
+                spendGuardrailBanners
+                if spendGuardrailGate.evaluation.requiresExplicitConfirmation {
+                    Toggle(
+                        "I understand the warning above — send anyway",
+                        isOn: Binding(
+                            get: {
+                                spendGuardrailAcknowledgedAmount == confirmedAmount
+                            },
+                            set: { acknowledged in
+                                spendGuardrailAcknowledgedAmount =
+                                    acknowledged ? confirmedAmount : nil
+                            }
+                        )
+                    )
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("payment_spend_guardrail_acknowledge")
+                }
+                if let blocked = spendGuardrailGate.blockedMessage {
+                    AccessibleStatusBanner(blocked, role: .error)
+                        .accessibilityIdentifier("payment_spend_guardrail_blocked")
+                }
                 if let issue = submitError ?? validationText {
                     AccessibleStatusBanner(issue, role: .error)
                         .accessibilityIdentifier("payment_confirm_error")
@@ -1236,6 +1308,7 @@ private extension Array {
                     Button(L10n.Common.back.key) {
                         submitError = nil
                         rejectedReason = nil
+                        spendGuardrailAcknowledgedAmount = nil
                         step = .entry
                     }
                     .buttonStyle(.bordered)
@@ -1248,7 +1321,13 @@ private extension Array {
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .frame(minHeight: 44)
-                    .disabled(!LindenPaymentModalDefaults.canTransmitMoneyTransfer(step: step, validation: evaluation.validation))
+                    .disabled(
+                        !LindenPaymentModalDefaults.canTransmitMoneyTransfer(
+                            step: step,
+                            validation: evaluation.validation,
+                            guardrail: spendGuardrailGate
+                        )
+                    )
                     .accessibilityIdentifier("payment_confirm_send_button")
                 }
             }
@@ -1276,6 +1355,11 @@ private extension Array {
 
         private func load() {
             loadTask?.cancel()
+            spendGuardrailConfig = LindenSpendGuardrailStore.load(
+                gridKey: commerceInventoryStore.activeGridKey
+                    ?? lifecycleStore.lastGridKey,
+                name: lifecycleStore.signedInDisplayName
+            )
             commerceInventoryStore.refreshLindenBalance()
             guard commerceInventoryStore.canSendLiveLindenTransfer else {
                 loadingPayPrice = false
@@ -1312,6 +1396,14 @@ private extension Array {
         }
 
         private func confirmSend(amount: Int, note: String) {
+            // Defence in depth behind the disabled Confirm
+            // button: never transmit past a hard block or an
+            // unacknowledged warning, whatever re-enabled it.
+            guard spendGuardrailGate.canSend else {
+                submitError = spendGuardrailGate.blockedMessage
+                    ?? "Please acknowledge the spend-guardrail warning before sending."
+                return
+            }
             let result = commerceInventoryStore.submitConfirmedPayment(
                 target: target,
                 amount: amount,

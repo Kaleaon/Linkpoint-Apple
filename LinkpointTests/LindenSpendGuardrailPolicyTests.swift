@@ -137,4 +137,115 @@ final class LindenSpendGuardrailPolicyTests: XCTestCase {
         XCTAssertTrue(evaluation.requiresExplicitConfirmation)
         XCTAssertTrue(evaluation.hasAnyAlert)
     }
+    // Mirror cycle 682: sheet gate + per-account persistence.
+
+    func testSheetGateHardBlockSoftAckAndDuplicateAlone() {
+        let ledger = [notice(amount: 900)]
+        let hard = LindenSpendGuardrailEvaluator.evaluate(
+            amount: 200, targetId: target, targetName: "Resident",
+            ledger: ledger,
+            config: LindenSpendGuardrailConfig(dailyCapLinden: 1_000, mode: .hardBlock),
+            checkDuplicate: false, nowMs: nowMs, timeZone: utc
+        )
+        XCTAssertFalse(SpendGuardrailSheetGate(evaluation: hard, acknowledged: true).canSend)
+        XCTAssertNotNil(SpendGuardrailSheetGate(evaluation: hard, acknowledged: true).blockedMessage)
+        let soft = LindenSpendGuardrailEvaluator.evaluate(
+            amount: 200, targetId: target, targetName: "Resident",
+            ledger: ledger,
+            config: LindenSpendGuardrailConfig(dailyCapLinden: 1_000),
+            checkDuplicate: false, nowMs: nowMs, timeZone: utc
+        )
+        XCTAssertFalse(SpendGuardrailSheetGate(evaluation: soft, acknowledged: false).canSend)
+        XCTAssertTrue(SpendGuardrailSheetGate(evaluation: soft, acknowledged: true).canSend)
+        XCTAssertNil(SpendGuardrailSheetGate(evaluation: soft, acknowledged: true).blockedMessage)
+        // Duplicate alone never hard-blocks, even in hard mode:
+        // acknowledgement alone re-enables sending.
+        let duplicate = LindenSpendGuardrailEvaluator.evaluate(
+            amount: 250, targetId: target, targetName: "Resident",
+            ledger: [notice(targetId: target, amount: 250)],
+            config: LindenSpendGuardrailConfig(mode: .hardBlock),
+            nowMs: nowMs, timeZone: utc
+        )
+        XCTAssertFalse(SpendGuardrailSheetGate(evaluation: duplicate, acknowledged: false).canSend)
+        XCTAssertTrue(SpendGuardrailSheetGate(evaluation: duplicate, acknowledged: true).canSend)
+        // Clear evaluation sends without acknowledgement.
+        let clear = LindenSpendGuardrailEvaluator.evaluate(
+            amount: 10, targetId: target, targetName: "Resident",
+            ledger: [], config: LindenSpendGuardrailConfig(),
+            nowMs: nowMs, timeZone: utc
+        )
+        XCTAssertTrue(SpendGuardrailSheetGate(evaluation: clear, acknowledged: false).canSend)
+        XCTAssertTrue(SpendGuardrailSheetGate(evaluation: clear, acknowledged: false).bannerMessages.isEmpty)
+    }
+
+    func testSheetGateBannerMessagesCoverEachGuardrail() {
+        let evaluation = LindenSpendGuardrailEvaluator.evaluate(
+            amount: 500, targetId: target, targetName: "Resident",
+            ledger: [
+                notice(id: 1, amount: 900),
+                notice(id: 2, targetId: target, amount: 500),
+            ],
+            config: LindenSpendGuardrailConfig(
+                dailyCapLinden: 1_000,
+                singlePaymentThresholdLinden: 500,
+                duplicateWindowSeconds: 90
+            ),
+            nowMs: nowMs, timeZone: utc
+        )
+        let messages = SpendGuardrailSheetGate(
+            evaluation: evaluation, acknowledged: false
+        ).bannerMessages
+        XCTAssertEqual(messages.count, 3)
+        XCTAssertTrue(messages[0].contains("L$ 1900"))
+        XCTAssertTrue(messages[0].contains("L$ 1000"))
+        XCTAssertTrue(messages[0].contains("L$ 1400 already sent"))
+        XCTAssertTrue(messages[1].contains("single-payment"))
+        XCTAssertTrue(messages[2].contains("duplicate"))
+        XCTAssertTrue(messages[2].contains("90 seconds"))
+    }
+
+    func testStoreRoundTripsPerAccountAndDefaultsWhenUnscoped() {
+        let suite = "linkpoint.test.spendGuardrails682"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let config = LindenSpendGuardrailConfig(
+            dailyCapLinden: 2_000, singlePaymentThresholdLinden: 750,
+            mode: .hardBlock, duplicateWindowSeconds: 120
+        )
+        LindenSpendGuardrailStore.save(
+            config, gridKey: "agni", name: "Resident One", defaults: defaults
+        )
+        XCTAssertEqual(
+            LindenSpendGuardrailStore.load(
+                gridKey: "agni", name: "Resident One", defaults: defaults
+            ),
+            config
+        )
+        // Another account and an unscoped load both get defaults.
+        XCTAssertEqual(
+            LindenSpendGuardrailStore.load(
+                gridKey: "agni", name: "Other Resident", defaults: defaults
+            ),
+            LindenSpendGuardrailConfig()
+        )
+        XCTAssertEqual(
+            LindenSpendGuardrailStore.load(
+                gridKey: nil, name: nil, defaults: defaults
+            ),
+            LindenSpendGuardrailConfig()
+        )
+        // Unscoped save is a no-op, never a shared global config.
+        LindenSpendGuardrailStore.save(
+            config, gridKey: "  ", name: "", defaults: defaults
+        )
+        XCTAssertNil(LindenSpendGuardrailStore.accountScope(gridKey: " ", name: "x"))
+        XCTAssertEqual(
+            LindenSpendGuardrailStore.accountScope(
+                gridKey: " agni ", name: " Resident One "
+            )?.name,
+            "Resident One"
+        )
+    }
+
 }

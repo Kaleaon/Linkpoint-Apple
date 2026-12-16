@@ -1,10 +1,11 @@
 import Foundation
 
-/// Mirror cycle 681: Android PR #1245 per-account L$ spend
+/// Mirror cycles 681-682: Android PR #1245 per-account L$ spend
 /// guardrails (`LindenSpendGuardrails.kt`), iOS parameters.
-/// Pure policy only — the touch payment sheet binds the
-/// evaluation (warning banner / hard block) in a follow-up;
-/// nothing here sends, blocks, or persists on its own.
+/// Cycle 681 landed the pure evaluator; cycle 682 adds the
+/// touch-sheet gate (banner / acknowledgement / hard block)
+/// and per-account persistence. Nothing here sends a payment:
+/// the gate is UI-only and the sheet enforces it.
 
 /// Enforcement policy when a proposed L$ payment crosses a
 /// configured spend limit.
@@ -98,6 +99,7 @@ struct SpendGuardrailEvaluation {
     let exceedsSinglePaymentThreshold: Bool
     let recentDuplicate: PaymentNotice?
     let mode: SpendGuardrailMode
+    let duplicateWindowSeconds: Int
 
     /// True when the configured mode forbids sending outright.
     var isHardBlocked: Bool {
@@ -207,7 +209,129 @@ enum LindenSpendGuardrailEvaluator {
             exceedsDailyCap: exceedsDaily,
             exceedsSinglePaymentThreshold: exceedsSingle,
             recentDuplicate: duplicate,
-            mode: safeConfig.mode
+            mode: safeConfig.mode,
+            duplicateWindowSeconds: safeConfig.duplicateWindowSeconds
+        )
+    }
+}
+
+/// Mirror cycle 682: how the iOS touch payment sheet presents
+/// one guardrail evaluation. Pure value — the sheet renders
+/// `bannerMessages`, binds a 44 pt acknowledgement toggle when
+/// `evaluation.requiresExplicitConfirmation`, and disables
+/// Confirm while `canSend` is false. A rapid duplicate alone
+/// never hard-blocks (even in hard-block mode, matching
+/// Android): it only requires explicit acknowledgement.
+struct SpendGuardrailSheetGate {
+    let evaluation: SpendGuardrailEvaluation
+    let acknowledged: Bool
+
+    /// True only when sending may proceed: never while
+    /// hard-blocked, and a soft warning / duplicate must be
+    /// explicitly acknowledged first.
+    var canSend: Bool {
+        !evaluation.isHardBlocked
+            && (!evaluation.requiresExplicitConfirmation || acknowledged)
+    }
+
+    /// One line per tripped guardrail, in daily-cap,
+    /// single-threshold, duplicate order. Empty when clear.
+    var bannerMessages: [String] {
+        var messages: [String] = []
+        if evaluation.exceedsDailyCap {
+            messages.append(
+                "Daily L$ cap exceeded: L$ \(evaluation.projectedDailyOutflowLinden) "
+                    + "projected today against your L$ \(evaluation.dailyCapLinden) cap "
+                    + "(L$ \(evaluation.todayOutflowLinden) already sent)."
+            )
+        }
+        if evaluation.exceedsSinglePaymentThreshold {
+            messages.append(
+                "This payment meets your L$ "
+                    + "\(evaluation.singlePaymentThresholdLinden) "
+                    + "single-payment threshold."
+            )
+        }
+        if let duplicate = evaluation.recentDuplicate {
+            let name = duplicate.targetName
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            messages.append(
+                "Possible duplicate: L$ \(duplicate.amount) to "
+                    + "\(name.isEmpty ? "this recipient" : name) was already "
+                    + "sent within the last "
+                    + "\(evaluation.duplicateWindowSeconds) seconds."
+            )
+        }
+        return messages
+    }
+
+    /// Instruction shown under the banner while hard-blocked,
+    /// or nil when sending is not hard-blocked.
+    var blockedMessage: String? {
+        guard evaluation.isHardBlocked else { return nil }
+        return "Sending is blocked by your L$ spend guardrails. "
+            + "Lower the amount or relax the limit in Settings."
+    }
+}
+
+/// Per-account persistence for the guardrail config, in the
+/// shell's existing `AccountUserDefaults` format (one JSON
+/// string per grid + avatar name, Android's JSON keys inside).
+/// The settings UI that edits the config is queued; the sheet
+/// already reads through here, so a stored config takes
+/// effect immediately and the default (caps off, 60-second
+/// duplicate window) applies until one is saved.
+enum LindenSpendGuardrailStore {
+    static let prefsDomain = "linden_spend_guardrails_v1"
+
+    /// Trimmed account scope, or nil when either half is
+    /// missing — an unscoped load is the default config and an
+    /// unscoped save is a no-op, never a shared global config.
+    static func accountScope(
+        gridKey: String?,
+        name: String?
+    ) -> (gridKey: String, name: String)? {
+        let grid = gridKey?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let account = name?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !grid.isEmpty, !account.isEmpty else { return nil }
+        return (gridKey: grid, name: account)
+    }
+
+    static func load(
+        gridKey: String?,
+        name: String?,
+        defaults: UserDefaults = .standard
+    ) -> LindenSpendGuardrailConfig {
+        guard let scope = accountScope(gridKey: gridKey, name: name) else {
+            return LindenSpendGuardrailConfig()
+        }
+        return LindenSpendGuardrailConfig.fromJson(
+            AccountUserDefaults.loadString(
+                domain: prefsDomain,
+                gridKey: scope.gridKey,
+                name: scope.name,
+                defaults: defaults
+            )
+        )
+    }
+
+    static func save(
+        _ config: LindenSpendGuardrailConfig,
+        gridKey: String?,
+        name: String?,
+        defaults: UserDefaults = .standard
+    ) {
+        guard let scope = accountScope(gridKey: gridKey, name: name) else {
+            return
+        }
+        AccountUserDefaults.saveString(
+            config.clamped().toJson(),
+            domain: prefsDomain,
+            gridKey: scope.gridKey,
+            name: scope.name,
+            defaults: defaults
         )
     }
 }
