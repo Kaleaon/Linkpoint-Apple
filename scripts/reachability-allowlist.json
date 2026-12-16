@@ -97,6 +97,11 @@
       "reason_category": "ffi_blocked",
       "dependency": "base ViewerAsset settings fetch + LLSD parse dispatch, My Environments sheet and inventory settings actions consume EEP settings policy (cycle 564)"
     },
+    "Linkpoint/EditHistoryStack.swift": {
+      "owner_wave": "wave-3-world-state",
+      "reason_category": "ui_wiring_pending",
+      "dependency": "Build Studio / Shape Studio / appearance touch sheets hold EditHistoryStack in @State and bind undo/redo buttons to canUndo/canRedo (cycle 674)"
+    },
     "Linkpoint/EffectsBudgetPolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "reason_category": "ui_wiring_pending",
