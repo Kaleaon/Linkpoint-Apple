@@ -138,9 +138,7 @@ enum CameraBookmarkPolicy {
         var seenIds: Set<String> = []
         for b in bookmarks {
             if out.count >= maxSavedBookmarks { break }
-            let name = String(b.name.trimmingCharacters(
-                in: .whitespacesAndNewlines
-            ).prefix(maxNameLength))
+            let name = sanitizeName(b.name)
             if name.isEmpty { continue }
             guard b.yaw.isFinite, b.pitch.isFinite,
                   b.distance.isFinite else { continue }
@@ -253,6 +251,119 @@ enum CameraBookmarkPolicy {
         return CameraVec3(x: x, y: y, z: z)
     }
 
+    // MARK: Preset naming + overwrite (mirror cycle 673)
+
+    //
+    // Android 3a35000e (PR #1156) added a Phototools camera
+    // preset name field plus an overwrite action:
+    // resolveCameraPresetName sanitizes typed input, or
+    // falls back to the first free "Shot #n (fov, roll)"
+    // label; captureCameraBookmark re-captures the live rig
+    // under an existing preset's id + name; the codec's
+    // addOrReplace replaces by sanitized name and moves
+    // the entry to the end, keeping the newest 50.
+    //
+    // iOS translation: the policy half lands here so the
+    // single-window touch drawer (live rig seam U-66,
+    // still queued) binds a name field capped at
+    // maxNameLength and an overwrite button to exactly
+    // these verbs — no drawer view is claimed this cycle.
+
+    /// Android CameraBookmarkCodec.sanitizeName: trim,
+    /// collapse internal whitespace runs to one space,
+    /// cap at maxNameLength.
+    static func sanitizeName(_ raw: String) -> String {
+        let collapsed = raw.components(
+            separatedBy: .whitespacesAndNewlines
+        ).filter { !$0.isEmpty }.joined(separator: " ")
+        return String(collapsed.prefix(maxNameLength))
+    }
+
+    private static func formatSignedDegrees(
+        _ value: Float
+    ) -> String {
+        let rounded = Int(clampRollDegrees(value)
+            .rounded(.toNearestOrEven))
+        return rounded > 0 ? "+\(rounded)°" : "\(rounded)°"
+    }
+
+    /// Typed name wins (sanitized); blank input falls back
+    /// to the first free Shot label for this fov/roll, so
+    /// deleting Shot #1 lets the next save reuse #1 while
+    /// a surviving Shot #2 is never collided with.
+    static func resolvePresetName(
+        rawInput: String,
+        existing: [CameraBookmark],
+        fovDeg: Float,
+        rollDeg: Float
+    ) -> String {
+        let sanitized = sanitizeName(rawInput)
+        if !sanitized.isEmpty { return sanitized }
+        let existingNames = Set(existing.map {
+            sanitizeName($0.name)
+        })
+        let fov = Int(clampFovDegrees(fovDeg)
+            .rounded(.toNearestOrEven))
+        let suffix = "(\(fov)°, "
+            + "\(formatSignedDegrees(rollDeg)))"
+        var idx = 1
+        while existingNames.contains("Shot #\(idx) \(suffix)") {
+            idx += 1
+        }
+        return "Shot #\(idx) \(suffix)"
+    }
+
+    /// Capture the current pose under a name; pass an
+    /// existing preset's id + name to overwrite it in
+    /// place (Android captureCameraBookmark).
+    static func capturePreset(
+        id: String = UUID().uuidString,
+        name: String,
+        yaw: Float,
+        pitch: Float,
+        distance: Float,
+        fovDegrees: Float,
+        mode: CameraBookmarkMode,
+        focusTarget: CameraVec3?,
+        freeOffset: CameraVec3,
+        rollDegrees: Float
+    ) -> CameraBookmark {
+        CameraBookmark(
+            id: id, name: name, yaw: yaw, pitch: pitch,
+            distance: distance, fovDegrees: fovDegrees,
+            mode: mode, focusTarget: focusTarget,
+            freeOffset: freeOffset, rollDegrees: rollDegrees
+        )
+    }
+
+    /// Android addOrReplace: blank name is a no-op keeping
+    /// the newest 50; otherwise any same-name entry is
+    /// replaced, the new entry lands last, and overflow
+    /// drops the oldest (never the just-saved preset).
+    static func addOrReplace(
+        _ existing: [CameraBookmark],
+        _ bookmark: CameraBookmark
+    ) -> [CameraBookmark] {
+        let cleanName = sanitizeName(bookmark.name)
+        if cleanName.isEmpty {
+            return Array(existing.suffix(maxSavedBookmarks))
+        }
+        var incoming = bookmark
+        incoming.name = cleanName
+        if incoming.id.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        ).isEmpty {
+            incoming.id = UUID().uuidString
+        }
+        guard let normalized = sanitize([incoming]).first
+        else { return Array(existing.suffix(maxSavedBookmarks)) }
+        var list = existing.filter {
+            sanitizeName($0.name) != cleanName
+        }
+        list.append(normalized)
+        return sanitize(Array(list.suffix(maxSavedBookmarks)))
+    }
+
     // MARK: Store (UserDefaults, app sandbox)
 
     /// v1 first; legacy fallback only when v1 absent/blank
@@ -284,6 +395,18 @@ enum CameraBookmarkPolicy {
                     to defaults: UserDefaults = .standard)
         -> [CameraBookmark] {
         let stored = sanitize(load(from: defaults) + [bookmark])
+        save(stored, to: defaults)
+        return stored
+    }
+
+    /// Overwrite-aware save for the preset drawer: same
+    /// name replaces, new name appends (addOrReplace).
+    @discardableResult
+    static func addOrReplace(
+        _ bookmark: CameraBookmark,
+        to defaults: UserDefaults = .standard
+    ) -> [CameraBookmark] {
+        let stored = addOrReplace(load(from: defaults), bookmark)
         save(stored, to: defaults)
         return stored
     }

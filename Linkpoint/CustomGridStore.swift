@@ -12,7 +12,7 @@ public typealias CustomGrid = CustomGridRecord
 
 /// One persisted custom OpenSim grid entry.
 /// NEVER stores passwords or session credentials.
-public struct CustomGridRecord: Codable, Equatable, Identifiable {
+public struct CustomGridRecord: Codable, Equatable, Hashable, Identifiable {
     public static let keyPrefix = "custom:"
 
     public let key: String
@@ -692,5 +692,346 @@ enum SessionLoginGate {
             return .reject(message: "Please accept \(gridLabel)'s Terms of Service before reconnecting.")
         }
         return .allow(effectivePassword: effectivePassword ?? "")
+    }
+}
+
+/// Outcome of resolving an SLurl or `hop://` destination's `gridHost`
+/// against built-in domains and persisted `CustomGridStore` entries.
+public enum SlurlGridResolution: Equatable, Hashable {
+    /// The SLurl did not specify a grid authority (e.g. `secondlife://Ahern/128/128/30`).
+    case unspecified
+    /// The SLurl host matched a built-in grid key (`agni`, `aditi`, `osgrid`, `kitely`).
+    case builtIn(gridKey: String)
+    /// The SLurl host matched a persisted custom grid record in `CustomGridStore`.
+    case custom(CustomGridRecord)
+    /// The SLurl specified a host that matched neither built-in nor saved custom grids.
+    case unrecognized(host: String)
+
+    /// Resolved grid key when matched to a built-in or saved custom grid; `nil` otherwise.
+    public var matchedGridKey: String? {
+        switch self {
+        case .builtIn(let key):
+            return key
+        case .custom(let record):
+            return record.key
+        case .unspecified, .unrecognized:
+            return nil
+        }
+    }
+
+    /// The unrecognized host string when resolution failed closed; `nil` otherwise.
+    public var unrecognizedHost: String? {
+        if case .unrecognized(let host) = self {
+            return host
+        }
+        return nil
+    }
+
+    /// True when the SLurl named a grid host that is not recognized.
+    public var isUnrecognized: Bool {
+        unrecognizedHost != nil
+    }
+}
+
+/// Mismatch state between a custom-start SLurl's `gridHost` and the active login grid.
+public enum SlurlGridMismatch: Equatable, Hashable {
+    /// The SLurl targets an unrecognized grid host not yet saved in `CustomGridStore`.
+    case unrecognizedHost(String)
+    /// The SLurl targets a recognized grid (`expectedGridKey`) that differs from the selected grid.
+    case mismatchedGrid(host: String, expectedGridKey: String)
+
+    /// The host authority named by the SLurl.
+    public var host: String {
+        switch self {
+        case .unrecognizedHost(let host), .mismatchedGrid(let host, _):
+            return host
+        }
+    }
+}
+
+/// Prefill candidate derived from an unrecognized `hop://` host for the custom grid form.
+/// Always proposes `https://` — never silently downgrades to cleartext `http://`.
+public struct SlurlCustomGridPrefill: Equatable {
+    public let label: String
+    public let loginUrl: String
+
+    public init(label: String, loginUrl: String) {
+        self.label = label
+        self.loginUrl = loginUrl
+    }
+}
+
+/// Unified, pure-Swift SLurl `gridHost` resolver shared by deep-link ingestion
+/// (`SessionLifecycleStore`), login validation (`LoginFormValidator`), and `LoginView`.
+///
+/// Checks built-in domains first via `SlurlParser.matchKnownGridKey`, then matches
+/// normalized hostname and optional port against persisted `CustomGridStore` entries,
+/// preferring an exact host-and-port match over a host-only match.
+public enum SlurlGridResolver {
+    /// Normalized host authority (`host` lowercased, trailing DNS root dot removed,
+    /// IPv6 brackets stripped) plus optional validated TCP port (`1...65535`).
+    public struct NormalizedHostAuthority: Equatable, Hashable {
+        public let host: String
+        public let port: Int?
+
+        public init(host: String, port: Int? = nil) {
+            self.host = host
+            self.port = port
+        }
+    }
+
+    /// Parses and normalizes a bare authority string (`host`, `host:port`,
+    /// `[ipv6]`, `[ipv6]:port`, or bare IPv6 literal).
+    public static func normalizedAuthority(from rawAuthority: String) -> NormalizedHostAuthority? {
+        let trimmed = rawAuthority.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        let rawHost: String
+        let port: Int?
+
+        if trimmed.hasPrefix("[") {
+            guard let closeBracket = trimmed.firstIndex(of: "]") else { return nil }
+            rawHost = String(trimmed[trimmed.index(after: trimmed.startIndex) ..< closeBracket])
+            let remainder = trimmed[trimmed.index(after: closeBracket)...]
+            if remainder.isEmpty {
+                port = nil
+            } else if remainder.hasPrefix(":") {
+                guard let parsedPort = parsePort(String(remainder.dropFirst())) else { return nil }
+                port = parsedPort
+            } else {
+                return nil
+            }
+        } else {
+            let colonCount = trimmed.filter { $0 == ":" }.count
+            if colonCount == 0 {
+                rawHost = trimmed
+                port = nil
+            } else if colonCount == 1, let colon = trimmed.firstIndex(of: ":") {
+                rawHost = String(trimmed[..<colon])
+                guard let parsedPort = parsePort(String(trimmed[trimmed.index(after: colon)...])) else {
+                    return nil
+                }
+                port = parsedPort
+            } else {
+                // Unbracketed IPv6 literal (e.g. `2001:db8::1` or `::1`).
+                rawHost = trimmed
+                port = nil
+            }
+        }
+
+        guard let host = normalizeHost(rawHost) else { return nil }
+        return NormalizedHostAuthority(host: host, port: port)
+    }
+
+    /// Parses a normalized host, explicit port, and scheme default port from a grid login URL.
+    private static func normalizedEndpoint(
+        fromLoginURL rawUrl: String
+    ) -> (host: String, port: Int?, defaultPort: Int?)? {
+        let trimmed = rawUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let components = URLComponents(string: trimmed),
+              let rawHost = components.host,
+              let host = normalizeHost(rawHost)
+        else {
+            return nil
+        }
+        let scheme = components.scheme?.lowercased()
+        let defaultPort: Int?
+        switch scheme {
+        case "https":
+            defaultPort = 443
+        case "http":
+            defaultPort = 80
+        default:
+            defaultPort = nil
+        }
+        return (host: host, port: components.port, defaultPort: defaultPort)
+    }
+
+    private static func parsePort(_ rawPort: String) -> Int? {
+        guard !rawPort.isEmpty,
+              rawPort.allSatisfy(\.isASCII),
+              rawPort.allSatisfy(\.isNumber),
+              let value = Int(rawPort),
+              (1 ... 65535).contains(value)
+        else {
+            return nil
+        }
+        return value
+    }
+
+    private static func normalizeHost(_ rawHost: String) -> String? {
+        var host = rawHost.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if host.hasPrefix("[") && host.hasSuffix("]") && host.count >= 2 {
+            host = String(host.dropFirst().dropLast())
+        }
+        guard !host.isEmpty else { return nil }
+
+        // IPv6 literals contain colons and do not use DNS root-dot label rules.
+        if host.contains(":") {
+            return host
+        }
+
+        if host.hasSuffix(".") {
+            host.removeLast()
+        }
+        guard !host.isEmpty,
+              !host.split(separator: ".", omittingEmptySubsequences: false).contains(where: { $0.isEmpty })
+        else {
+            return nil
+        }
+        return host
+    }
+
+    /// Resolves `gridHost` against built-in domains first, then against `customGrids`.
+    public static func resolve(
+        gridHost: String?,
+        customGrids: [CustomGridRecord]
+    ) -> SlurlGridResolution {
+        guard let trimmed = gridHost?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty
+        else {
+            return .unspecified
+        }
+
+        if let builtInKey = SlurlParser.matchKnownGridKey(trimmed) {
+            return .builtIn(gridKey: builtInKey)
+        }
+
+        if let query = normalizedAuthority(from: trimmed) {
+            var hostOnlyMatch: CustomGridRecord?
+            for record in customGrids {
+                guard let endpoint = normalizedEndpoint(fromLoginURL: record.loginUrl),
+                      endpoint.host == query.host
+                else {
+                    continue
+                }
+                let exactPortMatch: Bool
+                if let queryPort = query.port {
+                    exactPortMatch = (endpoint.port == queryPort)
+                        || (endpoint.port == nil && endpoint.defaultPort == queryPort)
+                } else {
+                    exactPortMatch = (endpoint.port == nil)
+                }
+                if exactPortMatch {
+                    return .custom(record)
+                }
+                if hostOnlyMatch == nil {
+                    hostOnlyMatch = record
+                }
+            }
+            if let hostOnlyMatch {
+                return .custom(hostOnlyMatch)
+            }
+        }
+
+        return .unrecognized(host: trimmed)
+    }
+
+    /// Resolves `gridHost` against built-in domains first, then against persisted
+    /// `CustomGridStore` entries in `defaults`.
+    public static func resolve(
+        gridHost: String?,
+        in defaults: UserDefaults = .standard
+    ) -> SlurlGridResolution {
+        resolve(gridHost: gridHost, customGrids: CustomGridStore.load(from: defaults))
+    }
+
+    /// Resolves a parsed `SlurlDestination`'s `gridHost` against built-in domains and `customGrids`.
+    static func resolve(
+        destination: SlurlDestination?,
+        customGrids: [CustomGridRecord]
+    ) -> SlurlGridResolution {
+        resolve(gridHost: destination?.gridHost, customGrids: customGrids)
+    }
+
+    /// Resolves a parsed `SlurlDestination`'s `gridHost` against built-in domains and `CustomGridStore`.
+    static func resolve(
+        destination: SlurlDestination?,
+        in defaults: UserDefaults = .standard
+    ) -> SlurlGridResolution {
+        resolve(gridHost: destination?.gridHost, in: defaults)
+    }
+
+    /// Checks whether `destination` targets an unrecognized grid host or a recognized
+    /// grid that does not match `activeGridKey`.
+    static func mismatch(
+        for destination: SlurlDestination?,
+        activeGridKey: String,
+        customGrids: [CustomGridRecord]
+    ) -> SlurlGridMismatch? {
+        guard let destination,
+              let rawHost = destination.gridHost?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !rawHost.isEmpty
+        else {
+            return nil
+        }
+
+        let normalizedActiveKey = GridRegistry.migratedGridKey(activeGridKey)
+        switch resolve(gridHost: rawHost, customGrids: customGrids) {
+        case .unspecified:
+            return nil
+        case .builtIn(let expectedKey):
+            return normalizedActiveKey == expectedKey
+                ? nil
+                : .mismatchedGrid(host: rawHost, expectedGridKey: expectedKey)
+        case .custom(let record):
+            return normalizedActiveKey == record.key
+                ? nil
+                : .mismatchedGrid(host: rawHost, expectedGridKey: record.key)
+        case .unrecognized(let host):
+            return .unrecognizedHost(host)
+        }
+    }
+
+    /// Checks whether `destination` targets an unrecognized or mismatched grid host
+    /// using persisted `CustomGridStore` entries from `defaults`.
+    static func mismatch(
+        for destination: SlurlDestination?,
+        activeGridKey: String,
+        in defaults: UserDefaults = .standard
+    ) -> SlurlGridMismatch? {
+        mismatch(
+            for: destination,
+            activeGridKey: activeGridKey,
+            customGrids: CustomGridStore.load(from: defaults)
+        )
+    }
+
+    /// Builds a prefill candidate (derived display label + `https://` login URI)
+    /// for an unrecognized `hop://` host. Never emits cleartext `http://`.
+    public static func prefillCustomGrid(forHost rawHost: String) -> SlurlCustomGridPrefill? {
+        guard let normalized = normalizedAuthority(from: rawHost) else {
+            return nil
+        }
+        let hostComponent = normalized.host.contains(":")
+            ? "[\(normalized.host)]"
+            : normalized.host
+        let authority = normalized.port.map { "\(hostComponent):\($0)" } ?? hostComponent
+        let loginUrl = "https://\(authority)/"
+        guard LoginTransportSecurity.validateLoginURL(
+            loginUrl,
+            gridKey: CustomGridStore.legacyCustomKey,
+            allowInsecureHTTP: false
+        ).isAllowed else {
+            return nil
+        }
+        return SlurlCustomGridPrefill(
+            label: normalized.host,
+            loginUrl: loginUrl
+        )
+    }
+
+    /// Formats a `SlurlDestination` for the login screen's custom start text field.
+    /// Preserves `hop://<gridHost>/...` when `gridHost` is present so live parsing
+    /// retains grid authority context; uses `Region/x/y/z` otherwise.
+    static func editableInput(for destination: SlurlDestination) -> String {
+        guard let host = destination.gridHost?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !host.isEmpty
+        else {
+            return destination.toCoordinatePath()
+        }
+        let encodedRegion = destination.region.replacingOccurrences(of: " ", with: "%20")
+        return "hop://\(host)/\(encodedRegion)/\(destination.x)/\(destination.y)/\(destination.z)"
     }
 }

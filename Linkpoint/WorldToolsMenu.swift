@@ -65,6 +65,7 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
     case inspect3D
     case buildStudio
     case poser
+    case outfits
 
     var testTag: String {
         switch self {
@@ -78,6 +79,7 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         case .inspect3D: return "world_inspect_3d_button"
         case .buildStudio: return "world_build_studio_chip"
         case .poser: return "world_poser_chip"
+        case .outfits: return "world_outfits_chip"
         }
     }
 
@@ -95,6 +97,7 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         case .inspect3D: return "Inspect 3D"
         case .buildStudio: return "Build Studio"
         case .poser: return "Poser"
+        case .outfits: return "Outfits"
         }
     }
 
@@ -110,6 +113,7 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         case .inspect3D: return "ant.fill"
         case .buildStudio: return "hammer.fill"
         case .poser: return "figure.stand"
+        case .outfits: return "tshirt.fill"
         }
     }
 }
@@ -134,6 +138,7 @@ struct WorldToolsMenu: View {
         .inspect3D,
         .buildStudio,
         .poser,
+        .outfits,
     ]
 
     /// The cockpit state the menu reads: quick-touch, RLVa,
@@ -171,6 +176,7 @@ struct WorldToolsMenu: View {
         items.append(contentsOf: [.gestures, .search, .camera, .quickTouch])
         if cockpit.buildStudioAvailable { items.append(.buildStudio) }
         if cockpit.poserAvailable { items.append(.poser) }
+        if cockpit.outfitsAvailable { items.append(.outfits) }
         if cockpit.rlvaEnabled { items.append(.rlva) }
         if cockpit.developerMode && !cockpit.diagnosticPickMode { items.append(.inspect3D) }
         return items.filter { supportedItems.contains($0) }

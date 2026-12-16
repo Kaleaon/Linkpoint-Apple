@@ -208,12 +208,99 @@ final class BuyLindenShortfallPolicyTests: XCTestCase {
         XCTAssertTrue(P.returnPlan.refreshBalance)
         XCTAssertTrue(P.returnPlan.reevaluateShortfall)
         XCTAssertFalse(P.returnPlan.autoResubmit)
+
+        let url = URL(string: valid)!
+        XCTAssertEqual(
+            P.launchDecision(url: url, browserTripOutstanding: false),
+            .open(url)
+        )
+        XCTAssertEqual(
+            P.launchDecision(url: url, browserTripOutstanding: true),
+            .ignoreDuplicateTap
+        )
+        XCTAssertEqual(
+            P.launchDecision(url: nil, browserTripOutstanding: false),
+            .noOffer
+        )
+    }
+
+    func testResolvedBuyCurrencyURLMapsSecondLifeAndNeverFallsBackOnCustomGrids() {
+        XCTAssertEqual(
+            P.resolvedBuyCurrencyURL(gridKey: "agni")?.absoluteString,
+            valid
+        )
+        XCTAssertEqual(
+            P.resolvedBuyCurrencyURL(gridKey: "aditi")?.absoluteString,
+            valid
+        )
+        XCTAssertEqual(
+            P.resolvedBuyCurrencyURL(gridKey: "  AGNI ")?.absoluteString,
+            valid
+        )
+        for nonSecondLife in [nil, "", "osgrid", "kitely", "local", "custom-grid"] {
+            XCTAssertNil(
+                P.resolvedBuyCurrencyURL(gridKey: nonSecondLife),
+                "Expected nil for \(nonSecondLife ?? "nil")"
+            )
+        }
+        let customUrl = "https://grid.example.org/buy"
+        XCTAssertEqual(
+            P.resolvedBuyCurrencyURL(
+                gridKey: "custom-grid",
+                configuredRawURL: customUrl
+            )?.absoluteString,
+            customUrl
+        )
+        XCTAssertNil(
+            P.resolvedBuyCurrencyURL(
+                gridKey: "agni",
+                configuredRawURL: "http://insecure.example.org/buy"
+            )
+        )
+        XCTAssertNil(
+            P.resolvedBuyCurrencyURL(
+                gridKey: "custom-grid",
+                configuredRawURL: "http://insecure.example.org/buy"
+            )
+        )
+    }
+
+    @MainActor
+    func testCommerceInventoryStoreBuyCurrencyUrlResolvesOnBindAndClearsOnLogout() {
+        let store = CommerceInventoryStore()
+        XCTAssertNil(store.buyCurrencyUrl)
+
+        store.bindSession(gridKey: "agni", name: "Tester Resident", agentId: UUID())
+        XCTAssertEqual(store.buyCurrencyUrl?.absoluteString, valid)
+
+        store.bindSession(gridKey: "aditi", name: "Tester Resident", agentId: UUID())
+        XCTAssertEqual(store.buyCurrencyUrl?.absoluteString, valid)
+
+        store.bindSession(gridKey: "osgrid", name: "Tester Resident", agentId: UUID())
+        XCTAssertNil(store.buyCurrencyUrl)
+
+        let customUrl = "https://grid.example.org/currency/buy"
+        store.bindSession(
+            gridKey: "custom-grid",
+            name: "Tester Resident",
+            agentId: UUID(),
+            buyCurrencyUrl: customUrl
+        )
+        XCTAssertEqual(store.buyCurrencyUrl?.absoluteString, customUrl)
+
+        store.applyBuyCurrencyUrl("http://not-https.example.org/buy")
+        XCTAssertNil(store.buyCurrencyUrl)
+
+        store.bindSession(gridKey: "agni", name: "Tester Resident", agentId: UUID())
+        XCTAssertEqual(store.buyCurrencyUrl?.absoluteString, valid)
+        store.resetForLogout()
+        XCTAssertNil(store.buyCurrencyUrl)
     }
 
     @MainActor
     func testCommerceStorePropagatesAndClearsActiveGridBuyCurrencyUrl() {
         let store = CommerceInventoryStore()
-        XCTAssertNil(store.activeGridBuyCurrencyUrl)
+        XCTAssertNil(store.buyCurrencyUrl)
 
         store.bindSession(
             gridKey: "agni",
@@ -221,10 +308,7 @@ final class BuyLindenShortfallPolicyTests: XCTestCase {
             agentId: UUID(),
             buyCurrencyUrl: CustomGridStore.buyCurrencyURL(forGridKey: "agni")
         )
-        XCTAssertEqual(
-            P.validatedURL(raw: store.activeGridBuyCurrencyUrl)?.absoluteString,
-            valid
-        )
+        XCTAssertEqual(store.buyCurrencyUrl?.absoluteString, valid)
 
         // OpenSim without buyCurrencyUrl yields nil (never falls back to Second Life).
         store.bindSession(
@@ -233,10 +317,10 @@ final class BuyLindenShortfallPolicyTests: XCTestCase {
             agentId: UUID(),
             buyCurrencyUrl: CustomGridStore.buyCurrencyURL(forGridKey: "osgrid")
         )
-        XCTAssertNil(P.validatedURL(raw: store.activeGridBuyCurrencyUrl))
+        XCTAssertNil(store.buyCurrencyUrl)
 
         store.clearPaymentState()
-        XCTAssertNil(store.activeGridBuyCurrencyUrl)
+        XCTAssertNil(store.buyCurrencyUrl)
     }
 
     func testShortfallPolicyAndBalanceSheetWiringInProductionViews() throws {
@@ -270,7 +354,7 @@ final class BuyLindenShortfallPolicyTests: XCTestCase {
         XCTAssertTrue(paymentSource.contains("BuyLindenShortfallPolicy.returnPlan"))
         XCTAssertTrue(paymentSource.contains("@Environment(\\.scenePhase)"))
 
-        // BalanceAndPaymentsView validates activeGridBuyCurrencyUrl instead of opening hardcoded buyLindenUrl.
+        // BalanceAndPaymentsView validates buyCurrencyUrl instead of opening hardcoded buyLindenUrl.
         XCTAssertTrue(paymentSource.contains("BuyLindenShortfallPolicy.validatedURL("))
         XCTAssertFalse(paymentSource.contains("openURL(LindenPaymentModalDefaults.buyLindenUrl)"))
     }

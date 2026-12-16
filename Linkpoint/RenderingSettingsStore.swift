@@ -87,6 +87,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     @ObservationIgnored let adaptiveFrameGovernor = AdaptiveFrameGovernor()
     private(set) var adaptiveBudgetSnapshot: AdaptiveBudgetSnapshot?
+    private(set) var resolvedEffectsBudget: ResolvedEffectsBudget?
+    private(set) var rlvaRunSitRestrictions = RlvaRunSitLockPolicy.Restrictions()
+    private(set) var rlvaRunSitNotice: String?
     private(set) var renderStatsHudState = RenderStatsHudState()
     private(set) var lastRenderStatsEffects: [RenderStatsHudEffect] = []
     @ObservationIgnored let xrSessionController = XrSessionController(probe: NoRuntimeXrProbe())
@@ -226,8 +229,15 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     private(set) var appearanceLayoutKey: String = AppearanceValue.default.layoutKey
     private(set) var appearancePaletteKey: String = AppearanceValue.default.paletteKey
+    private(set) var persistedCustomTheme: CustomTheme?
+    private(set) var previewCustomTheme: CustomTheme?
+    var customTheme: CustomTheme? {
+        previewCustomTheme ?? persistedCustomTheme
+    }
+
     private(set) var glassEffectsEnabled: Bool = AppearanceValue.default.glassEffectsEnabled
     private(set) var systemHighContrast: Bool = false
+    private(set) var systemReduceTransparency: Bool = false
     private(set) var accessibilitySettings: AccessibilitySettingsValue = .default
     @ObservationIgnored private var pendingPreLoginAccessibility: AccessibilitySettingsValue?
     @ObservationIgnored private var themeCache: LinkpointThemeCache = LinkpointThemeCache(
@@ -248,6 +258,12 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             inApp: accessibilitySettings.highContrast,
             systemIncreasedContrast: systemHighContrast
         )
+    }
+
+    /// Effective glass-effects state combining the per-account preference
+    /// with Apple Reduce Transparency (`systemReduceTransparency`).
+    var effectiveGlassEffectsEnabled: Bool {
+        glassEffectsEnabled && !systemReduceTransparency
     }
 
     // MARK: - Quick-Prefs & World Input / Movement (cycles 78, 344, 346, 347)
@@ -300,9 +316,6 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         private(set) var languagePreference: LanguagePreferenceValue = .default
         private(set) var languagePush: LanguagePushResult = .noSession
     #endif
-    #if canImport(UIKit)
-        private(set) var remapTable: AccessibilityRemapTable = .default
-    #endif
 
     #if !SWIFT_PACKAGE
         @ObservationIgnored private var pendingPreLoginLanguage: LanguagePreferenceValue?
@@ -318,19 +331,29 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     #if !SWIFT_PACKAGE
         private var resolvedLanguageDisplay: String {
-            if hasActiveSession, let core = onResolvedCoreLanguage?() {
-                return core
-            }
-            return LanguageResolverValue.resolve(
+            let localResolved = LanguageResolverValue.resolve(
                 languagePreference.language,
                 systemLanguage: LanguageResolverValue.systemLanguageCode()
             )
+            if hasActiveSession, let core = onResolvedCoreLanguage?() {
+                if case .canonical(let coreTag) = LocalePackCatalogPolicy.normalize(core),
+                   LocalePackCatalogPolicy.bundledCanonicalTags.contains(coreTag) {
+                    if coreTag == "en", localResolved != "en" {
+                        return localResolved
+                    }
+                    return coreTag
+                }
+                return localResolved
+            }
+            return localResolved
         }
 
         var resolvedLanguageLabel: String { resolvedLanguageDisplay }
         var languageGridCode: String { LanguageResolverValue.gridCode(resolvedLanguageDisplay) }
         var languageSectionAvailable: Bool { LanguagePreferenceValue.capabilityAvailableInM2 }
-        /// The app's UI locale (D-LANG-4): the resolved language,
+        /// The app's UI locale (D-LANG-4): the resolved language mapped
+        /// through `LocalePackCatalogPolicy.bundleLocalization(forCanonicalTag:)`
+        /// (so canonical `zh-CN` resolves to Apple bundle `zh-Hans`),
         /// injected at the root via `.environment(\.locale, appLocale)`.
         /// SwiftUI controls using `LocalizedStringKey` (via `L10n.*.key`)
         /// and computed strings using `LocalizedStrings.resolve(_:locale:)`
@@ -338,7 +361,34 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         /// or `appLocale`) update live with no app restart. Bare
         /// `String(localized:)` reads the process locale and does NOT
         /// follow `.environment(\.locale)`, so views must not call it.
-        var appLocale: Locale { Locale(identifier: resolvedLanguageDisplay) }
+        var appLocale: Locale {
+            let bundleId = LocalePackCatalogPolicy.bundleLocalization(
+                forCanonicalTag: resolvedLanguageDisplay
+            )
+            return Locale(identifier: bundleId)
+        }
+
+        /// Active picker tag for `AppLanguagePillPolicy` (`""` for system default,
+        /// canonical BCP-47 tag such as `"pt-BR"` or `"zh-CN"` otherwise).
+        var activeLanguagePickerTag: String {
+            let stored = languagePreference.language
+            if stored == LanguagePreferenceValue.defaultCode || stored.isEmpty {
+                return AppLanguagePillPolicy.systemDefaultTag
+            }
+            if case .canonical(let tag) = LocalePackCatalogPolicy.normalize(stored) {
+                return tag
+            }
+            return stored
+        }
+
+        /// The app's UI layout direction derived from
+        /// `LocalePackCatalogPolicy.entry(forCanonicalTag:)?.isRightToLeft`,
+        /// injected at the root via `.environment(\.layoutDirection, appLayoutDirection)`.
+        var appLayoutDirection: LayoutDirection {
+            LocalePackCatalogPolicy.entry(forCanonicalTag: resolvedLanguageDisplay)?.isRightToLeft == true
+                ? .rightToLeft
+                : .leftToRight
+        }
     #endif
 
     // Account bindings & session flags
@@ -405,14 +455,14 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         applyAppearance(
             layoutKey: appearance.layoutKey,
             paletteKey: appearance.paletteKey,
-            glassEffectsEnabled: appearance.glassEffectsEnabled
+            glassEffectsEnabled: appearance.glassEffectsEnabled,
+            persistedCustomTheme: CustomThemeCodec.parsePersistedOrNull(appearance.customThemeJson),
+            previewCustomTheme: nil
         )
         #if !SWIFT_PACKAGE
             let langText = LanguagePreferenceStore.load(gridKey: account.gridKey, name: account.name)
-            languagePreference = LanguagePreferenceValue.parse(langText)
-        #endif
-        #if canImport(UIKit)
-            remapTable = AccessibilityRemapStore.load(gridKey: account.gridKey, name: account.name)
+            let parsed = LanguagePreferenceValue.parse(langText)
+            languagePreference = migrateAndPersistLanguagePreference(parsed, account: account)
         #endif
     }
 
@@ -483,9 +533,6 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             animeshAccount = (gridKey: gridKey, name: name)
             animeshPreferences = AnimeshPreferences.load(gridKey: gridKey, name: name)
             onApplyCoreAnimeshSettings?(animeshPreferences)
-        #endif
-        #if canImport(UIKit)
-            remapTable = AccessibilityRemapStore.load(gridKey: gridKey, name: name)
         #endif
         #if !SWIFT_PACKAGE
             languageAccount = (gridKey: gridKey, name: name)
@@ -1116,7 +1163,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             applyAppearance(
                 layoutKey: pending.layoutKey,
                 paletteKey: pending.paletteKey,
-                glassEffectsEnabled: pending.glassEffectsEnabled
+                glassEffectsEnabled: pending.glassEffectsEnabled,
+                persistedCustomTheme: CustomThemeCodec.parsePersistedOrNull(pending.customThemeJson),
+                previewCustomTheme: nil
             )
             return
         }
@@ -1126,7 +1175,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         applyAppearance(
             layoutKey: parsed.layoutKey,
             paletteKey: parsed.paletteKey,
-            glassEffectsEnabled: parsed.glassEffectsEnabled
+            glassEffectsEnabled: parsed.glassEffectsEnabled,
+            persistedCustomTheme: CustomThemeCodec.parsePersistedOrNull(parsed.customThemeJson),
+            previewCustomTheme: nil
         )
     }
 
@@ -1134,7 +1185,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         applyAppearance(
             layoutKey: LayoutPacks.byKey(key).key,
             paletteKey: appearancePaletteKey,
-            glassEffectsEnabled: glassEffectsEnabled
+            glassEffectsEnabled: glassEffectsEnabled,
+            persistedCustomTheme: persistedCustomTheme,
+            previewCustomTheme: previewCustomTheme
         )
         saveAppearance()
     }
@@ -1143,7 +1196,76 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         applyAppearance(
             layoutKey: appearanceLayoutKey,
             paletteKey: Palettes.byKey(key).key,
-            glassEffectsEnabled: glassEffectsEnabled
+            glassEffectsEnabled: glassEffectsEnabled,
+            persistedCustomTheme: nil,
+            previewCustomTheme: nil
+        )
+        saveAppearance()
+    }
+
+    /// Updates the in-memory custom theme immediately for live preview across the app
+    /// without mutating persisted custom theme state.
+    func setCustomThemePreview(_ theme: CustomTheme?) {
+        let preview = theme.map { raw in
+            CustomTheme(
+                version: CustomThemeCodec.schemaVersion,
+                active: true,
+                name: String(raw.name.prefix(CustomThemeCodec.maxThemeNameLength)),
+                colors: raw.colors
+            )
+        }
+        applyAppearance(
+            layoutKey: appearanceLayoutKey,
+            paletteKey: appearancePaletteKey,
+            glassEffectsEnabled: glassEffectsEnabled,
+            persistedCustomTheme: persistedCustomTheme,
+            previewCustomTheme: preview
+        )
+    }
+
+    /// Clears any active transient custom theme preview, reverting to `persistedCustomTheme`.
+    func clearCustomThemePreview() {
+        guard previewCustomTheme != nil else { return }
+        setCustomThemePreview(nil)
+    }
+
+    /// Persists `theme` to per-account storage under `custom_theme_v1` and activates it immediately.
+    func saveCustomTheme(_ theme: CustomTheme) {
+        let normalized = CustomTheme(
+            version: CustomThemeCodec.schemaVersion,
+            active: true,
+            name: CustomThemeCodec.normalizeThemeName(theme.name),
+            colors: theme.colors
+        )
+        applyAppearance(
+            layoutKey: appearanceLayoutKey,
+            paletteKey: appearancePaletteKey,
+            glassEffectsEnabled: glassEffectsEnabled,
+            persistedCustomTheme: normalized,
+            previewCustomTheme: nil
+        )
+        saveAppearance()
+    }
+
+    /// Validates and imports a version 1 custom theme JSON string.
+    /// Fails closed on invalid/oversized/unsupported payloads, leaving the active theme intact.
+    @discardableResult
+    func importCustomThemeJson(_ json: String) -> ThemeValidationResult {
+        let validation = CustomThemeCodec.validateThemeJson(json)
+        if validation.valid, let imported = validation.theme {
+            saveCustomTheme(imported)
+        }
+        return validation
+    }
+
+    /// Clears any active custom theme override and restores the selected base palette.
+    func resetCustomTheme() {
+        applyAppearance(
+            layoutKey: appearanceLayoutKey,
+            paletteKey: appearancePaletteKey,
+            glassEffectsEnabled: glassEffectsEnabled,
+            persistedCustomTheme: nil,
+            previewCustomTheme: nil
         )
         saveAppearance()
     }
@@ -1152,7 +1274,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         applyAppearance(
             layoutKey: appearanceLayoutKey,
             paletteKey: appearancePaletteKey,
-            glassEffectsEnabled: enabled
+            glassEffectsEnabled: enabled,
+            persistedCustomTheme: persistedCustomTheme,
+            previewCustomTheme: previewCustomTheme
         )
         saveAppearance()
     }
@@ -1163,15 +1287,29 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         refreshAppearanceTheme()
     }
 
+    func setSystemReduceTransparency(_ enabled: Bool) {
+        guard systemReduceTransparency != enabled else { return }
+        systemReduceTransparency = enabled
+        refreshAppearanceTheme()
+    }
+
     private func refreshAppearanceTheme() {
         applyAppearance(
             layoutKey: appearanceLayoutKey,
             paletteKey: appearancePaletteKey,
-            glassEffectsEnabled: glassEffectsEnabled
+            glassEffectsEnabled: glassEffectsEnabled,
+            persistedCustomTheme: persistedCustomTheme,
+            previewCustomTheme: previewCustomTheme
         )
     }
 
-    private func applyAppearance(layoutKey: String, paletteKey: String, glassEffectsEnabled: Bool) {
+    private func applyAppearance(
+        layoutKey: String,
+        paletteKey: String,
+        glassEffectsEnabled: Bool,
+        persistedCustomTheme: CustomTheme?,
+        previewCustomTheme: CustomTheme? = nil
+    ) {
         if appearanceLayoutKey != layoutKey {
             appearanceLayoutKey = layoutKey
         }
@@ -1181,11 +1319,18 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         if self.glassEffectsEnabled != glassEffectsEnabled {
             self.glassEffectsEnabled = glassEffectsEnabled
         }
+        if self.persistedCustomTheme != persistedCustomTheme {
+            self.persistedCustomTheme = persistedCustomTheme
+        }
+        if self.previewCustomTheme != previewCustomTheme {
+            self.previewCustomTheme = previewCustomTheme
+        }
         let nextTheme = themeCache.resolve(
             paletteKey: appearancePaletteKey,
             layoutKey: appearanceLayoutKey,
-            glassEffectsEnabled: self.glassEffectsEnabled,
-            highContrast: effectiveHighContrast
+            glassEffectsEnabled: effectiveGlassEffectsEnabled,
+            highContrast: effectiveHighContrast,
+            customTheme: customTheme
         )
         if appearanceTheme != nextTheme {
             appearanceTheme = nextTheme
@@ -1377,10 +1522,12 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     }
 
     private func saveAppearance() {
+        let customJson = persistedCustomTheme.map { CustomThemeCodec.toJsonString($0, pretty: false) }
         let value = AppearanceValue(
             layoutKey: appearanceLayoutKey,
             paletteKey: appearancePaletteKey,
-            glassEffectsEnabled: glassEffectsEnabled
+            glassEffectsEnabled: glassEffectsEnabled,
+            customThemeJson: customJson
         )
         if let account = appearanceAccount {
             AppearanceStore.save(AppearanceValue.serialize(value), gridKey: account.gridKey, name: account.name)
@@ -1393,16 +1540,35 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     // MARK: - Quick-Prefs & World Input / Movement
 
+    private static func legacyHoldToggleMigrationKey(gridKey: String, name: String) -> String {
+        let safeGrid = AccessibilityRemapStore.sanitize(gridKey)
+        let safeName = AccessibilityRemapStore.sanitize(name)
+        return "linkpoint.worldInput.migratedLegacyHoldToggle.\(safeGrid)_\(safeName)"
+    }
+
     func loadWorldInputSettings() {
         guard let account = worldInputAccount else { return }
-        #if canImport(UIKit)
-            if let stored = WorldInputSettingsStore.load(
+        #if !SWIFT_PACKAGE
+            var resolved = WorldInputSettingsStore.load(
                 gridKey: account.gridKey, name: account.name
-            ) {
-                worldInputController.updateConfig(stored)
-            } else {
-                worldInputController.updateConfig(.default)
+            ) ?? .default
+            let migrationKey = Self.legacyHoldToggleMigrationKey(
+                gridKey: account.gridKey, name: account.name
+            )
+            if !UserDefaults.standard.bool(forKey: migrationKey) {
+                let legacyTable = AccessibilityRemapStore.load(
+                    gridKey: account.gridKey, name: account.name
+                )
+                let migrated = resolved.mergingLegacyHoldToggle(legacyTable)
+                if migrated != resolved {
+                    resolved = migrated
+                    _ = WorldInputSettingsStore.save(
+                        resolved, gridKey: account.gridKey, name: account.name
+                    )
+                }
+                UserDefaults.standard.set(true, forKey: migrationKey)
             }
+            worldInputController.updateConfig(resolved)
         #else
             _ = account
             worldInputController.updateConfig(.default)
@@ -1411,7 +1577,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     @discardableResult
     func applyWorldInputConfig(_ next: WorldInputConfig) -> Bool {
-        #if canImport(UIKit)
+        #if !SWIFT_PACKAGE
             if let account = worldInputAccount {
                 guard WorldInputSettingsStore.save(
                     next, gridKey: account.gridKey, name: account.name
@@ -1425,8 +1591,44 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     }
 
     func setQuickPrefsAlwaysRun(_ enabled: Bool) {
-        quickPrefsAlwaysRun = enabled
-        onSetCoreAlwaysRun?(enabled)
+        switch RlvaRunSitLockPolicy.setAlwaysRunDecision(
+            enabled: enabled,
+            restrictions: rlvaRunSitRestrictions
+        ) {
+        case .allow:
+            rlvaRunSitNotice = nil
+            quickPrefsAlwaysRun = enabled
+            onSetCoreAlwaysRun?(enabled)
+        case .rejectLocked(let notice):
+            rlvaRunSitNotice = notice
+            quickPrefsAlwaysRun = false
+        }
+    }
+
+    @discardableResult
+    func applyRlvaRunSitRestrictions(
+        _ restrictions: RlvaRunSitLockPolicy.Restrictions,
+        connected: Bool,
+        sceneActive: Bool
+    ) -> RlvaRunSitLockPolicy.RestrictionTransition {
+        rlvaRunSitRestrictions = restrictions
+        let currentState = RlvaRunSitLockPolicy.RunState(
+            alwaysRunPreference: quickPrefsAlwaysRun,
+            transientRunActive: false,
+            fastControls: [],
+            isRunning: quickPrefsAlwaysRun
+        )
+        let transition = RlvaRunSitLockPolicy.applyRestrictions(
+            restrictions,
+            to: currentState,
+            connected: connected,
+            sceneActive: sceneActive
+        )
+        quickPrefsAlwaysRun = transition.state.alwaysRunPreference
+        if let sync = transition.setAlwaysRunToSync, !transition.deferredUntilSceneActive {
+            onSetCoreAlwaysRun?(sync)
+        }
+        return transition
     }
 
     func setQuickPrefsHoverHeight(_ height: Float, syncImmediately: Bool) {
@@ -1765,29 +1967,87 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     #endif
 
     #if !SWIFT_PACKAGE
+        private func migrateLanguagePreference(
+            _ preference: LanguagePreferenceValue
+        ) -> (value: LanguagePreferenceValue, didRewrite: Bool) {
+            guard preference.language != LanguagePreferenceValue.defaultCode else {
+                return (preference, false)
+            }
+            switch LocalePackCatalogPolicy.migrationPlan(storedTag: preference.language) {
+            case .none, .preserveUnsupported:
+                return (preference, false)
+            case .rewrite(let canonicalTag):
+                var migrated = preference
+                migrated.language = canonicalTag
+                return (migrated, true)
+            }
+        }
+
+        private func migrateAndPersistLanguagePreference(
+            _ preference: LanguagePreferenceValue,
+            account: (gridKey: String, name: String)
+        ) -> LanguagePreferenceValue {
+            let result = migrateLanguagePreference(preference)
+            if result.didRewrite {
+                _ = LanguagePreferenceStore.save(
+                    result.value.serialize(),
+                    gridKey: account.gridKey,
+                    name: account.name
+                )
+            }
+            return result.value
+        }
+
         // Language methods are platform-neutral like the members above;
         // LanguageSettingsView (native macOS) calls applyLanguageSettings.
         func loadLanguagePreference() {
             guard let account = languageAccount else { return }
             if let pending = pendingPreLoginLanguage {
                 pendingPreLoginLanguage = nil
+                let migrated = migrateLanguagePreference(pending).value
                 LanguagePreferenceStore.save(
-                    pending.serialize(),
+                    migrated.serialize(),
                     gridKey: account.gridKey, name: account.name
                 )
-                languagePreference = pending
+                languagePreference = migrated
             } else {
                 let text = LanguagePreferenceStore.load(gridKey: account.gridKey, name: account.name)
-                languagePreference = LanguagePreferenceValue.parse(text)
+                let parsed = LanguagePreferenceValue.parse(text)
+                languagePreference = migrateAndPersistLanguagePreference(parsed, account: account)
             }
             onApplyCoreLanguagePreference?(languagePreference)
             pushAgentLanguage()
         }
 
+        /// Maps a picker tag (`""` or canonical BCP-47 tag like `"zh-CN"` / `"pt-BR"`)
+        /// to the stored catalogue code (`"default"` or Apple bundle code).
+        static func storageCode(forPickerTag tag: String) -> String {
+            let trimmed = tag.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty || trimmed == LanguagePreferenceValue.defaultCode {
+                return LanguagePreferenceValue.defaultCode
+            }
+            if case .canonical(let canonical) = LocalePackCatalogPolicy.normalize(trimmed) {
+                return LocalePackCatalogPolicy.bundleLocalization(forCanonicalTag: canonical)
+            }
+            return trimmed
+        }
+
+        /// Applies a UI language pick from `LanguagePickerSheet` without modifying
+        /// the user's `languageIsPublic` (`llGetAgentLanguage`) privacy setting.
+        @discardableResult
+        func applyAppLanguageSelection(tag: String) -> LanguageApplyOutcome {
+            let code = Self.storageCode(forPickerTag: tag)
+            return applyLanguageSettings(
+                code: code,
+                isPublic: languagePreference.languageIsPublic
+            )
+        }
+
         func applyLanguageSettings(code: String, isPublic: Bool) -> LanguageApplyOutcome {
-            guard LanguageResolverValue.pickerCodes.contains(code) else { return .refused }
+            let normalizedCode = Self.storageCode(forPickerTag: code)
+            guard LanguageResolverValue.pickerCodes.contains(normalizedCode) else { return .refused }
             let staged = LanguagePreferenceValue(
-                language: code,
+                language: normalizedCode,
                 languageIsPublic: isPublic,
                 purgeCacheOnNextStartup: languagePreference.purgeCacheOnNextStartup
             )
@@ -1829,18 +2089,6 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
                     self?.languagePush = result
                 }
             }
-        }
-    #endif
-
-    #if canImport(UIKit)
-        func applyRemapTable(_ staged: AccessibilityRemapTable) -> Bool {
-            remapTable = staged
-            if let account = accessibilityAccount {
-                return AccessibilityRemapStore.save(staged, gridKey: account.gridKey, name: account.name)
-            } else if let remembered = onRememberedAccount?() {
-                return AccessibilityRemapStore.save(staged, gridKey: remembered.gridKey, name: remembered.name)
-            }
-            return true
         }
     #endif
 
@@ -1905,6 +2153,26 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             batterySaverEnabled: batterySaverEnabled
         )
         adaptiveBudgetSnapshot = snapshot
+        let thermalTier: ThermalHeadroomTier
+        switch ProcessInfo.processInfo.thermalState {
+        case .nominal:
+            thermalTier = .normal
+        case .fair:
+            thermalTier = .preThrottle
+        case .serious, .critical:
+            thermalTier = .throttled
+        @unknown default:
+            thermalTier = .normal
+        }
+        resolvedEffectsBudget = EffectsBudgetPolicy.resolve(
+            preset: .mid,
+            deviceTier: .standard,
+            drawDistanceMeters: 128,
+            governor: EffectsGovernorBudget(snapshot: snapshot),
+            lowPowerModeEnabled: batterySaverEnabled || ProcessInfo.processInfo.isLowPowerModeEnabled,
+            thermalTier: thermalTier,
+            isForeground: true
+        )
         return snapshot
     }
 
@@ -2046,7 +2314,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             applyAppearance(
                 layoutKey: AppearanceValue.default.layoutKey,
                 paletteKey: AppearanceValue.default.paletteKey,
-                glassEffectsEnabled: AppearanceValue.default.glassEffectsEnabled
+                glassEffectsEnabled: AppearanceValue.default.glassEffectsEnabled,
+                persistedCustomTheme: nil,
+                previewCustomTheme: nil
             )
             #if !SWIFT_PACKAGE
                 languagePreference = .default

@@ -30,6 +30,7 @@ on:
       - main
     paths:
       - "Linkpoint/**"
+      - "LinkpointTestContracts/**"
       - "LinkpointTests/**"
       - "Package.swift"
       - "linkpoint-base.rev"
@@ -91,7 +92,7 @@ jobs:
           if [ -n "${CHANGED_FILES}" ]; then
             while IFS= read -r file; do
               case "${file}" in
-                Linkpoint/*|LinkpointTests/*|Package.swift|linkpoint-base.rev|scripts/*|materials/*|.github/workflows/appetize.yml)
+                Linkpoint/*|LinkpointTestContracts/*|LinkpointTests/*|Package.swift|linkpoint-base.rev|scripts/*|materials/*|.github/workflows/appetize.yml)
                   should_build="true"
                   break
                   ;;
@@ -693,6 +694,10 @@ jobs:
             echo "::error::Missing required linkpoint_base.xcframework/macos-arm64 slice."
             exit 1
           fi
+          if [ ! -f "Linkpoint/Frameworks/Filament.xcframework/macos-arm64/libFilament.a" ]; then
+            echo "::error::Missing required Filament.xcframework/macos-arm64/libFilament.a slice."
+            exit 1
+          fi
           if ! xcodebuild test \
             -project Linkpoint/Linkpoint.xcodeproj \
             -scheme Linkpoint \
@@ -718,8 +723,11 @@ jobs:
   # resolve on stock Kotlin (target list covers macOS,
   # iOS, tvOS, watchOS only; verified 2026-12-15,
   # session 1331), so this job fails at the XCFramework
-  # step for a toolchain gap, not a code defect. The
-  # job stays for signal; remove continue-on-error and
+  # step for a toolchain gap, not a code defect.
+  # In the meantime, Vision Pro runs the iOS app bundle
+  # via SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = YES with
+  # full Filament PBR and WebRTC voice (ios-arm64 slices).
+  # The job stays for signal; remove continue-on-error and
   # restore the ci-gate requirement when JetBrains
   # ships the target and linkpoint-base declares it.
   visionos:

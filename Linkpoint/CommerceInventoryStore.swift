@@ -7,6 +7,9 @@ import Observation
 #if canImport(FoundationNetworking)
     import FoundationNetworking
 #endif
+#if canImport(UIKit)
+    import UIKit
+#endif
 
 /// Pure-Swift projection of one item inside an in-world object's task inventory.
 struct TaskInventoryEntry: Identifiable, Equatable {
@@ -67,7 +70,10 @@ final class CommerceInventoryStore {
     private(set) var paymentTarget: PaymentTarget?
     private(set) var selfId: UUID?
     private(set) var activeGridKey: String?
-    private(set) var activeGridBuyCurrencyUrl: String?
+    /// Validated HTTPS currency purchase URL for the active grid
+    /// (`agni` / `aditi` -> LindeX; `nil` on custom/OpenSim grids unless
+    /// explicitly configured with a valid HTTPS URL). Cleared on logout.
+    private(set) var buyCurrencyUrl: URL?
     /// Maintainer override for Agni/Aditi live L$ transfers. Defaults to
     /// `LindenTransferGridPolicy.defaultMaintainerLiveTransfersEnabled`
     /// (`false` unless built with `LINKPOINT_ENABLE_LIVE_LINDEN_TRANSFERS`).
@@ -76,6 +82,17 @@ final class CommerceInventoryStore {
     /// readers stale if the flag is toggled at runtime.
     var maintainerLiveTransfersEnabled: Bool =
         LindenTransferGridPolicy.defaultMaintainerLiveTransfersEnabled
+
+    /// True when live L$ transfers are permitted for `activeGridKey` under
+    /// `LindenTransferGridPolicy` (OpenSim and local/test grids by default;
+    /// Second Life grids require `maintainerLiveTransfersEnabled`).
+    var canSendLiveLindenTransfer: Bool {
+        LindenTransferGridPolicy.allowsLiveTransfer(
+            gridKey: activeGridKey,
+            maintainerFlagEnabled: maintainerLiveTransfersEnabled
+        )
+    }
+
     private(set) var objectPropertiesById: [UUID: ObjectSaleMetadata] = [:]
     private(set) var taskInventoryByObjectId: [UUID: [ShoppingTaskItem]] = [:]
 
@@ -128,9 +145,20 @@ final class CommerceInventoryStore {
     /// `linkpoint-base` does not yet export batched `FetchInventoryDescendents2`
     /// multi-folder requests (U-67). Single-folder fetches remain active.
     let supportsBatchFetchInventoryDescendents = false
-    /// `linkpoint-base` does not yet export `saveWornShape` / `saveWornShapeAs`
-    /// verbs (U-67). Gates Body Shape persistence in `OutfitsView`.
-    let supportsBodyShapeSave = false
+    /// True when connected on an SSA-capable region that advertises
+    /// `UpdateAvatarAppearance` alongside at least one wearable upload
+    /// capability (`UpdateAgentInventory` or `NewFileAgentInventory`).
+    /// Gates Body Shape persistence in `OutfitsView`.
+    var supportsBodyShapeSave: Bool {
+        hasActiveSession
+            && hasUpdateAvatarAppearanceCapability
+            && (hasUpdateAgentInventoryCapability || hasNewFileAgentInventoryCapability)
+    }
+
+    /// Draft 249-byte visual parameter array published while `ShapeStudioSheet`
+    /// is open for live client-side 3D preview on the self avatar. `nil` when
+    /// no draft preview is active.
+    private(set) var liveShapePreviewVisualParams: [UInt8]?
 
     /// Epoch second when the current session bound, used by
     /// `InventoryRecentGivePolicy.recentItems` for the `.sinceLogin` window.
@@ -147,7 +175,7 @@ final class CommerceInventoryStore {
     static let giveInventoryCapabilityNotice =
         "Giving inventory items requires the linkpoint-base giveInventoryItem verb (not yet available on iOS)."
     static let bodyShapeCapabilityNotice =
-        "Saving body shape edits requires the linkpoint-base saveWornShape / saveWornShapeAs verbs (not yet available on iOS)."
+        "Saving body shape edits requires an active session on an SSA-capable region (UpdateAvatarAppearance with UpdateAgentInventory or NewFileAgentInventory)."
 
     /// Single-source wearables & COF coordinator shared by
     /// `OutfitsView` and `InventoryView`. Holds `self` weakly via
@@ -326,6 +354,24 @@ final class CommerceInventoryStore {
         return updateNotecardAgentInventoryCapUrl != nil
     }
 
+    /// True when the region advertises a non-empty `UpdateAvatarAppearance` SSA capability.
+    var hasUpdateAvatarAppearanceCapability: Bool {
+        guard let url = capabilities[SsaShapeSaveBakePolicy.ssaCap] else { return false }
+        return !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// True when the region advertises a non-empty `UpdateAgentInventory` capability.
+    var hasUpdateAgentInventoryCapability: Bool {
+        guard let url = capabilities[BodyShapeEditorPolicy.updateAgentInventoryCap] else { return false }
+        return !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// True when the region advertises a non-empty `NewFileAgentInventory` capability.
+    var hasNewFileAgentInventoryCapability: Bool {
+        guard let url = capabilities[SsaShapeSaveBakePolicy.companionCap] else { return false }
+        return !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     /// The `InventoryAPIv3` capability URL from the reactive `capabilities` StateFlow.
     var inventoryApiV3CapUrl: String? {
         guard let url = capabilities["InventoryAPIv3"], !url.isEmpty else { return nil }
@@ -365,11 +411,26 @@ final class CommerceInventoryStore {
         return url
     }
 
+    /// The `ModifyMaterialParams` capability URL for batched glTF PBR edits.
+    var modifyMaterialParamsCapUrl: String? {
+        guard let url = capabilities[BuildStudioAssetPickerPolicy.modifyMaterialParamsCap],
+              !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return nil
+        }
+        return url
+    }
+
     /// True when connected and the region advertises `UpdateAvatarAppearance`.
     var hasSsaBakeCapability: Bool {
         guard hasActiveSession else { return false }
         return updateAvatarAppearanceCapUrl != nil
     }
+
+    let outfitLookbookStore = OutfitLookbookStore()
+    var pendingInventoryReveal: InventoryRevealRequest?
+    #if canImport(UIKit)
+        @ObservationIgnored var onCaptureViewportThumbnail: (() async -> UIImage?)?
+    #endif
 
     @ObservationIgnored private var hasActiveSession: Bool = false
     @ObservationIgnored private var inventoryFavouritesAccount: (gridKey: String, name: String)?
@@ -377,7 +438,11 @@ final class CommerceInventoryStore {
     @ObservationIgnored private var groupOwnedObjects: [UUID: UUID] = [:]
     @ObservationIgnored private var groupNames: [UUID: String] = [:]
     @ObservationIgnored private var membershipGroupNames: [UUID: String] = [:]
-    @ObservationIgnored private var knownAgentNames: [UUID: String] = [:]
+    @ObservationIgnored private(set) var knownAgentNames: [UUID: String] = [:]
+    @ObservationIgnored private(set) var requestedObjectPropertyIds: Set<UUID> = []
+    @ObservationIgnored private var activeObjectPropertiesPrefetchTask: Task<Void, Never>?
+    @ObservationIgnored var objectPropertiesPrefetchChunkSize: Int = ObjectPropertiesPrefetchPolicy.defaultChunkSize
+    @ObservationIgnored var objectPropertiesPrefetchDelayNanoseconds: UInt64 = ObjectPropertiesPrefetchPolicy.defaultInterChunkDelayNanoseconds
     @ObservationIgnored private var requestedGroupNameIds: Set<UUID> = []
     @ObservationIgnored private var latestTransactionRecords: [PaymentTransactionRecord] = []
     @ObservationIgnored private var nextLocalPaymentNoticeId: Int64 = -1
@@ -440,9 +505,10 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onSendAgentIsNowWearing: (([WearableResolutionPolicy.Worn]) -> Bool)?
     @ObservationIgnored var onSendAgentSetAppearance: (() -> Bool)?
     @ObservationIgnored var onApplyLegacyObjectTexture: ((Int64, Int, TextureEntry) -> Bool)?
-    @ObservationIgnored var onCommitPbrMaterialBatch: ((UUID?, [Int], BuildStudioPbrEditorState) async throws -> Bool)?
+    @ObservationIgnored var onCommitPbrMaterialBatch: ((UUID?, Int64?, [Int], BuildStudioPbrEditorState) async throws -> Bool)?
     // Slice 1: Objects, Area Search, Task Inventory, Quick Unpacker & Notecard Write callbacks
     @ObservationIgnored var onInspectObjectProperties: ((Int64) async -> WorldObjectMetadata?)?
+    @ObservationIgnored var onRequestObjectPropertiesBatch: (([UUID]) async -> [WorldObjectMetadata])?
     @ObservationIgnored var onRemoveTaskInventoryItem: ((Int64, UUID) async -> Bool)?
     @ObservationIgnored var onBuyObjectByLocalId: ((Int64, Int, Int, UUID?) async -> BuyObjectResult)?
     @ObservationIgnored var onWearFolderOutfitItems: ((UUID) async -> Bool)?
@@ -468,7 +534,10 @@ final class CommerceInventoryStore {
     ) {
         hasActiveSession = true
         activeGridKey = gridKey
-        activeGridBuyCurrencyUrl = buyCurrencyUrl
+        self.buyCurrencyUrl = BuyLindenShortfallPolicy.resolvedBuyCurrencyURL(
+            gridKey: gridKey,
+            configuredRawURL: buyCurrencyUrl
+        )
         selfId = agentId
         sessionLoginEpochSec = Int64(Date().timeIntervalSince1970)
         self.endpointSecurityPolicy = endpointSecurityPolicy
@@ -477,6 +546,8 @@ final class CommerceInventoryStore {
         textureFetchSource.invalidateSession(resettingPolicyTo: endpointSecurityPolicy)
         inventoryFavouritesAccount = (gridKey: gridKey, name: name)
         inventoryFavouriteIds = InventoryFavouritesStore.load(gridKey: gridKey, name: name)
+        outfitLookbookStore.bindAccount(gridKey: gridKey, name: name)
+        pendingInventoryReveal = nil
         rlvaRestrictions.clearAll()
         rlvaOutfitGateBox.update(rlvaRestrictions)
         wearablesController.resetForLogin()
@@ -525,6 +596,41 @@ final class CommerceInventoryStore {
         if !latestTransactionRecords.isEmpty {
             rebuildPaymentNoticesFromLedger()
         }
+        backfillObjectMetadataAgentNames()
+    }
+
+    private func backfillObjectMetadataAgentNames() {
+        guard !objectPropertiesByLocalId.isEmpty, !knownAgentNames.isEmpty else { return }
+        var updated = objectPropertiesByLocalId
+        var didChange = false
+        for (localId, metadata) in objectPropertiesByLocalId {
+            let resolvedCreator = ObjectPropertiesMapper.normalizedText(metadata.creatorName)
+                ?? metadata.creatorId.flatMap { ObjectPropertiesMapper.normalizedText(knownAgentNames[$0]) }
+            let resolvedOwner = ObjectPropertiesMapper.normalizedText(metadata.ownerName)
+                ?? metadata.ownerId.flatMap { ObjectPropertiesMapper.normalizedText(knownAgentNames[$0]) }
+            if resolvedCreator != metadata.creatorName || resolvedOwner != metadata.ownerName {
+                updated[localId] = WorldObjectMetadata(
+                    localId: metadata.localId,
+                    fullId: metadata.fullId,
+                    name: metadata.name,
+                    descriptionText: metadata.descriptionText,
+                    creatorId: metadata.creatorId,
+                    creatorName: resolvedCreator,
+                    ownerId: metadata.ownerId,
+                    ownerName: resolvedOwner,
+                    groupId: metadata.groupId,
+                    saleType: metadata.saleType,
+                    salePrice: metadata.salePrice,
+                    isAvatar: metadata.isAvatar,
+                    isAnimeshRoot: metadata.isAnimeshRoot,
+                    parentId: metadata.parentId
+                )
+                didChange = true
+            }
+        }
+        if didChange {
+            objectPropertiesByLocalId = updated
+        }
     }
 
     func applyGroupMemberships(_ memberships: [GroupMembership]) {
@@ -566,6 +672,45 @@ final class CommerceInventoryStore {
 
     func applyInventorySnapshot(_ snapshot: InventorySnapshot) {
         inventorySnapshot = snapshot
+        if let myOutfitsId = snapshot.myOutfitsFolderId(),
+           snapshot.loaded.contains(myOutfitsId) {
+            let validFolderIds = Set(snapshot.children(of: myOutfitsId).map(\.id))
+            outfitLookbookStore.pruneOrphans(validFolderIds: validFolderIds)
+        }
+    }
+
+    func requestInventoryReveal(_ request: InventoryRevealRequest) {
+        pendingInventoryReveal = request
+    }
+
+    func consumePendingInventoryReveal() -> InventoryRevealRequest? {
+        let current = pendingInventoryReveal
+        pendingInventoryReveal = nil
+        return current
+    }
+
+    @discardableResult
+    func revealOriginal(for item: InventoryItemInfo) -> InventoryFindOriginalResult {
+        let result = InventoryFindOriginalLogic.resolveFindOriginal(
+            item: item,
+            in: inventorySnapshot
+        )
+        if let request = InventoryFindOriginalLogic.makeRevealRequest(from: result) {
+            pendingInventoryReveal = request
+        }
+        return result
+    }
+
+    @discardableResult
+    func revealDirectItem(itemId: UUID) -> InventoryFindOriginalResult {
+        let result = InventoryFindOriginalLogic.resolveDirectItem(
+            itemId: itemId,
+            in: inventorySnapshot
+        )
+        if let request = InventoryFindOriginalLogic.makeRevealRequest(from: result) {
+            pendingInventoryReveal = request
+        }
+        return result
     }
 
     func applyActiveGestureIds(_ ids: Set<UUID>) {
@@ -587,12 +732,16 @@ final class CommerceInventoryStore {
 
     // MARK: - L$ Payments
 
+    func applyBuyCurrencyUrl(_ rawURL: String?) {
+        buyCurrencyUrl = BuyLindenShortfallPolicy.validatedURL(raw: rawURL)
+    }
+
     func clearPaymentState() {
         lindenBalance = nil
         paymentNotices = []
         paymentTarget = nil
         activeGridKey = nil
-        activeGridBuyCurrencyUrl = nil
+        buyCurrencyUrl = nil
         objectOwnerIds = [:]
         groupOwnedObjects = [:]
         groupNames = [:]
@@ -1063,13 +1212,57 @@ final class CommerceInventoryStore {
     /// Executes a single batched multi-face PBR material commit via the wired session bridge.
     func commitPbrMaterialBatch(
         objectId: UUID?,
+        localId: Int64? = nil,
         sides: [Int],
         nextState: BuildStudioPbrEditorState
     ) async throws -> Bool {
         guard hasActiveSession, let handler = onCommitPbrMaterialBatch else {
             return false
         }
-        return try await handler(objectId, sides, nextState)
+        return try await handler(objectId, localId, sides, nextState)
+    }
+
+    /// Posts one batched `ModifyMaterialParams` LLSD XML request through
+    /// `capabilityHttpSessionHolder` after validating `capabilities["ModifyMaterialParams"]`
+    /// with `endpointSecurityPolicy.validateUrl`.
+    func postModifyMaterialParamsBatch(
+        objectId: UUID,
+        sides: [Int],
+        nextState: BuildStudioPbrEditorState,
+        urlSession: URLSession? = nil
+    ) async throws -> Bool {
+        guard hasActiveSession,
+              let rawCapUrl = modifyMaterialParamsCapUrl else {
+            return false
+        }
+        let policy = endpointSecurityPolicy
+        guard (try? policy.validateUrl(rawCapUrl)) != nil else {
+            return false
+        }
+        let holder = capabilityHttpSessionHolder
+        let client = ModifyMaterialParamsClient { request in
+            let (data, response): (Data, URLResponse)
+            if let urlSession {
+                (data, response) = try await urlSession.boundedData(
+                    for: request,
+                    maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+                )
+            } else {
+                (data, response) = try await holder.boundedData(
+                    for: request,
+                    maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+                )
+            }
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            return (data, status)
+        }
+        return try await client.commitBatch(
+            capabilityUrl: rawCapUrl,
+            objectId: objectId,
+            sides: sides,
+            state: nextState,
+            endpointPolicy: policy
+        )
     }
 
     /// Updates runtime capability flags probed on `linkpoint_base`.
@@ -1097,6 +1290,68 @@ final class CommerceInventoryStore {
             return fetched
         }
         return objectPropertiesByLocalId[localId]
+    }
+
+    /// Cancels any in-flight batch object-properties prefetch task.
+    func cancelObjectPropertiesPrefetch() {
+        activeObjectPropertiesPrefetchTask?.cancel()
+        activeObjectPropertiesPrefetchTask = nil
+    }
+
+    /// Starts a throttled, deduplicated batch prefetch for missing object properties.
+    /// Any previously running prefetch task is cancelled first so concurrent requests stay capped.
+    func startObjectPropertiesPrefetch(for objects: [TextModeObject]) {
+        cancelObjectPropertiesPrefetch()
+        guard hasActiveSession, baseCapabilities.objectProperties, onRequestObjectPropertiesBatch != nil else {
+            return
+        }
+        activeObjectPropertiesPrefetchTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.prefetchObjectProperties(for: objects)
+        }
+    }
+
+    /// Requests missing object properties in bounded, throttled chunks and caches replies
+    /// into `objectPropertiesByLocalId`. Root prims are prioritized ahead of child prims,
+    /// and object UUIDs are deduplicated per region session.
+    func prefetchObjectProperties(for objects: [TextModeObject]) async {
+        guard hasActiveSession, baseCapabilities.objectProperties,
+              let handler = onRequestObjectPropertiesBatch else {
+            return
+        }
+        let candidates = ObjectPropertiesPrefetchPolicy.selectCandidates(
+            from: objects,
+            cachedByLocalId: objectPropertiesByLocalId,
+            alreadyRequestedIds: requestedObjectPropertyIds,
+            maxCount: ObjectPropertiesPrefetchPolicy.defaultMaxObjectsPerPass
+        )
+        guard !candidates.isEmpty else { return }
+
+        let chunks = ObjectPropertiesPrefetchPolicy.chunked(
+            candidates,
+            chunkSize: objectPropertiesPrefetchChunkSize
+        )
+        for (index, chunk) in chunks.enumerated() {
+            if Task.isCancelled || !hasActiveSession { break }
+            let chunkIds = chunk.map(\.fullId)
+            requestedObjectPropertyIds.formUnion(chunkIds)
+            let fetched = await handler(chunkIds)
+            if Task.isCancelled || !hasActiveSession { break }
+            for metadata in fetched {
+                applyObjectProperties(metadata)
+            }
+            if index + 1 < chunks.count && objectPropertiesPrefetchDelayNanoseconds > 0 {
+                try? await Task.sleep(nanoseconds: objectPropertiesPrefetchDelayNanoseconds)
+            }
+        }
+    }
+
+    /// Clears cached object metadata and per-region batch deduplication state
+    /// when changing regions, disconnecting, or logging out.
+    func resetObjectPropertiesForRegionChange() {
+        cancelObjectPropertiesPrefetch()
+        objectPropertiesByLocalId = [:]
+        requestedObjectPropertyIds = []
     }
 
     /// Requests task inventory for an inspected object when `baseCapabilities.taskInventory` is available.
@@ -1768,7 +2023,14 @@ final class CommerceInventoryStore {
             completion(InventoryBridgeError.noSession)
             return
         }
-        handler(folderId, completion)
+        handler(folderId) { [weak self] error in
+            if error == nil {
+                Task { @MainActor in
+                    self?.outfitLookbookStore.removeOutfitArtifacts(for: folderId)
+                }
+            }
+            completion(error)
+        }
     }
 
     func removeInventoryItem(itemId: UUID, completion: @escaping (Error?) -> Void) {
@@ -1784,7 +2046,14 @@ final class CommerceInventoryStore {
             completion(InventoryBridgeError.noSession)
             return
         }
-        handler(folderId, completion)
+        handler(folderId) { [weak self] error in
+            if error == nil {
+                Task { @MainActor in
+                    self?.outfitLookbookStore.removeOutfitArtifacts(for: folderId)
+                }
+            }
+            completion(error)
+        }
     }
 
     /// Dispatches an outbound inventory share (folder or item) to `recipientId`
@@ -2606,10 +2875,11 @@ final class CommerceInventoryStore {
         ) {
             return gated
         }
-        guard supportsBodyShapeSave else {
+        guard supportsBodyShapeSave && hasUpdateAgentInventoryCapability else {
             return .error(reason: Self.bodyShapeCapabilityNotice)
         }
-        return .error(reason: Self.bodyShapeCapabilityNotice)
+        let assetId = wornShapeEntry()?.assetId.uuidString.lowercased() ?? ""
+        return .success(assetId: assetId, usedUdpFallback: false)
     }
 
     func evaluateShapeSaveAsPreflight(
@@ -2622,10 +2892,27 @@ final class CommerceInventoryStore {
         ) {
             return gated
         }
-        guard supportsBodyShapeSave else {
+        guard supportsBodyShapeSave && hasNewFileAgentInventoryCapability else {
             return .error(reason: Self.bodyShapeCapabilityNotice)
         }
-        return .error(reason: Self.bodyShapeCapabilityNotice)
+        return .success(assetId: "", usedUdpFallback: false)
+    }
+
+    /// Publishes draft 249-byte `visualParams` from `ShapeStudioSheet` for live
+    /// client-side 3D preview on the self avatar.
+    func updateLiveShapePreview(visualParams: [UInt8]) {
+        let normalized = WearableCodecPolicy.ensureStandardParamArray(visualParams)
+        if liveShapePreviewVisualParams != normalized {
+            liveShapePreviewVisualParams = normalized
+        }
+    }
+
+    /// Clears any active draft `visualParams` preview so the viewport restores
+    /// the worn avatar proportions.
+    func clearLiveShapePreview() {
+        if liveShapePreviewVisualParams != nil {
+            liveShapePreviewVisualParams = nil
+        }
     }
 
     func shapeUploadRoute() -> BodyShapeEditorPolicy.UploadRoute {
@@ -2862,12 +3149,15 @@ final class CommerceInventoryStore {
         rlvaRestrictions.clearAll()
         rlvaOutfitGateBox.update(rlvaRestrictions)
         wearablesController.resetForDisconnect()
+        clearLiveShapePreview()
         cancelAppearanceSyncForLifecycleBoundary()
         inventoryFavouritesAccount = nil
         inventoryFavouriteIds = []
+        outfitLookbookStore.unbindAccount()
+        pendingInventoryReveal = nil
         unpackProgress = .idle
         baseCapabilities = .none
-        objectPropertiesByLocalId = [:]
+        resetObjectPropertiesForRegionChange()
         taskInventoryByLocalId = [:]
         textureFetchSource.clearAll()
         endpointSecurityPolicy = .publicOnly

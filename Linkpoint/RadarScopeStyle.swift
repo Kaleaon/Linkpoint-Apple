@@ -444,6 +444,38 @@ enum RadarScopeStyle {
     static let m3RingAlpha: CGFloat = 0.34
     static let m3RingWidth: CGFloat = 2
 
+    // MARK: - Polar sqrt distance rings (WHISPER 10m / CHAT 20m / SHOUT 100m)
+
+    /// Dashed stroke patterns for the three concentric polar chat rings.
+    static let polarWhisperDash: [CGFloat] = [4, 4]
+    static let polarChatDash: [CGFloat] = [6, 4]
+    static let polarShoutDash: [CGFloat] = [8, 6]
+
+    /// High-contrast WCAG AA ring stroke alphas for polar scope rings.
+    static func polarRingAlpha(for band: RadarDistanceBand, chrome: NavChrome) -> CGFloat {
+        switch band {
+        case .whisper:
+            return chrome == .pipBoy ? 0.92 : 0.82
+        case .chat:
+            return chrome == .pipBoy ? 0.85 : 0.72
+        case .shout:
+            return chrome == .pipBoy ? 0.76 : 0.62
+        case .outOfRange:
+            return 0.45
+        }
+    }
+
+    /// Ring stroke width for concentric polar chat rings.
+    static func polarRingStrokeWidth(for band: RadarDistanceBand, chrome: NavChrome) -> CGFloat {
+        let base: CGFloat = chrome == .m3Expressive ? 2.0 : 1.5
+        switch band {
+        case .whisper: return base + 0.25
+        case .chat: return base
+        case .shout: return base
+        case .outOfRange: return 1.0
+        }
+    }
+
     // MARK: - Arc polygons
 
     /// Points along an arc in screen coordinates (y down, angle 0°
@@ -499,6 +531,10 @@ struct RadarScopeOverlayView: View {
     var selfPoint: CGPoint = CGPoint(x: 0.5, y: 0.5)
     /// Whether the map backdrop is shown — the dim only applies then.
     var showMapBackdrop: Bool = false
+    /// When true, renders self-centered sqrt polar `WHISPER 10m`, `CHAT 20m`,
+    /// and `SHOUT 100m` dashed rings around the scope centre instead of the
+    /// legacy linear 256 m box rings.
+    var usePolarRings: Bool = false
 
     @Environment(\.linkpointTheme) private var theme
 
@@ -518,9 +554,21 @@ struct RadarScopeOverlayView: View {
         let rect = CGRect(origin: .zero, size: size)
         let scopeCenter = CGPoint(x: size.width / 2, y: size.height / 2)
         let scopeRadius = RadarScopeStyle.scopeRadius(minDimension: min(size.width, size.height))
-        let center = CGPoint(x: selfPoint.x * size.width, y: selfPoint.y * size.height)
-        let sayRadius = RadarScopeStyle.sayRadiusFactor * size.width
-        let shoutRadius = RadarScopeStyle.shoutRadiusFactor * size.width
+        let center = usePolarRings
+            ? scopeCenter
+            : CGPoint(x: selfPoint.x * size.width, y: selfPoint.y * size.height)
+        let sayRadius = usePolarRings
+            ? RadarPolarScopeModel.polarRingRadius(
+                distanceMetres: RadarPolarScopeModel.chatRangeMetres,
+                scopeRadius: scopeRadius
+            )
+            : RadarScopeStyle.sayRadiusFactor * size.width
+        let shoutRadius = usePolarRings
+            ? RadarPolarScopeModel.polarRingRadius(
+                distanceMetres: RadarPolarScopeModel.shoutRangeMetres,
+                scopeRadius: scopeRadius
+            )
+            : RadarScopeStyle.shoutRadiusFactor * size.width
         let coneRadius = RadarScopeStyle.coneRadius(sayRadius: sayRadius)
         let primary = scheme.primary.color
         let secondary = scheme.secondary.color
@@ -606,44 +654,73 @@ struct RadarScopeOverlayView: View {
             crt: crt
         )
 
-        // Shout ring, dashed 8/6 (trunk :764-772).
-        let shoutRect = CGRect(
-            x: center.x - shoutRadius, y: center.y - shoutRadius,
-            width: shoutRadius * 2, height: shoutRadius * 2
-        )
-        context.stroke(
-            Path(ellipseIn: shoutRect),
-            with: .color(tertiary.opacity(RadarScopeStyle.shoutRingAlpha(for: chrome))),
-            style: StrokeStyle(lineWidth: RadarScopeStyle.ringStrokeWidth(for: chrome), dash: RadarScopeStyle.ringDash)
-        )
+        if usePolarRings {
+            // Concentric dashed WHISPER 10m, CHAT 20m, and SHOUT 100m sqrt polar rings.
+            let whisperRadius = RadarPolarScopeModel.polarRingRadius(
+                distanceMetres: RadarPolarScopeModel.whisperRangeMetres,
+                scopeRadius: scopeRadius
+            )
+            let polarRings: [(band: RadarDistanceBand, radius: CGFloat, color: Color, dash: [CGFloat])] = [
+                (.shout, shoutRadius, tertiary, RadarScopeStyle.polarShoutDash),
+                (.chat, sayRadius, primary, RadarScopeStyle.polarChatDash),
+                (.whisper, whisperRadius, secondary, RadarScopeStyle.polarWhisperDash),
+            ]
+            for ring in polarRings where ring.radius > 0 {
+                let ringRect = CGRect(
+                    x: center.x - ring.radius,
+                    y: center.y - ring.radius,
+                    width: ring.radius * 2,
+                    height: ring.radius * 2
+                )
+                context.stroke(
+                    Path(ellipseIn: ringRect),
+                    with: .color(ring.color.opacity(RadarScopeStyle.polarRingAlpha(for: ring.band, chrome: chrome))),
+                    style: StrokeStyle(
+                        lineWidth: RadarScopeStyle.polarRingStrokeWidth(for: ring.band, chrome: chrome),
+                        dash: ring.dash
+                    )
+                )
+            }
+        } else {
+            // Shout ring, dashed 8/6 (trunk :764-772).
+            let shoutRect = CGRect(
+                x: center.x - shoutRadius, y: center.y - shoutRadius,
+                width: shoutRadius * 2, height: shoutRadius * 2
+            )
+            context.stroke(
+                Path(ellipseIn: shoutRect),
+                with: .color(tertiary.opacity(RadarScopeStyle.shoutRingAlpha(for: chrome))),
+                style: StrokeStyle(lineWidth: RadarScopeStyle.ringStrokeWidth(for: chrome), dash: RadarScopeStyle.ringDash)
+            )
 
-        // Say halo (trunk :773-786).
-        let sayRect = CGRect(
-            x: center.x - sayRadius, y: center.y - sayRadius,
-            width: sayRadius * 2, height: sayRadius * 2
-        )
-        switch RadarScopeStyle.sayHalo(for: chrome) {
-        case .liquid:
+            // Say halo (trunk :773-786).
+            let sayRect = CGRect(
+                x: center.x - sayRadius, y: center.y - sayRadius,
+                width: sayRadius * 2, height: sayRadius * 2
+            )
+            switch RadarScopeStyle.sayHalo(for: chrome) {
+            case .liquid:
+                context.stroke(
+                    Path(ellipseIn: sayRect),
+                    with: .color(primary.opacity(RadarScopeStyle.liquidHaloAlpha)),
+                    lineWidth: RadarScopeStyle.liquidHaloWidth
+                )
+            case .m3:
+                context.fill(
+                    Path(ellipseIn: sayRect),
+                    with: .color(primaryContainer.opacity(RadarScopeStyle.m3FillAlpha))
+                )
+            case .none:
+                break
+            }
+
+            // Say ring (trunk :787-792).
             context.stroke(
                 Path(ellipseIn: sayRect),
-                with: .color(primary.opacity(RadarScopeStyle.liquidHaloAlpha)),
-                lineWidth: RadarScopeStyle.liquidHaloWidth
+                with: .color(primary.opacity(RadarScopeStyle.sayRingAlpha(for: chrome))),
+                lineWidth: RadarScopeStyle.sayRingStrokeWidth(for: chrome)
             )
-        case .m3:
-            context.fill(
-                Path(ellipseIn: sayRect),
-                with: .color(primaryContainer.opacity(RadarScopeStyle.m3FillAlpha))
-            )
-        case .none:
-            break
         }
-
-        // Say ring (trunk :787-792).
-        context.stroke(
-            Path(ellipseIn: sayRect),
-            with: .color(primary.opacity(RadarScopeStyle.sayRingAlpha(for: chrome))),
-            lineWidth: RadarScopeStyle.sayRingStrokeWidth(for: chrome)
-        )
 
         // Heading cone, 50° wedge (trunk drawArc useCenter, :794-810).
         let coneStart = yawDegrees - RadarScopeStyle.coneSweepDegrees / 2
