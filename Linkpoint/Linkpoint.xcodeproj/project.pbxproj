@@ -11,6 +11,7 @@
 		A1B2C3D4E5F60002 /* SessionBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60012 /* SessionBridge.swift */; };
 		A1B2C3D4E5F6D001 /* FlowBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D002 /* FlowBridge.swift */; };
 		A1B2C3D4E5F6D003 /* CapabilityGateways.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D004 /* CapabilityGateways.swift */; };
+		E7E1B2C300000001 /* ExtEnvironmentGateway.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7E1B2C300000002 /* ExtEnvironmentGateway.swift */; };
 		A1B2C3D4E5F6D005 /* SessionLifecycleStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D006 /* SessionLifecycleStore.swift */; };
 		A1B2C3D4E5F6D007 /* TeleportStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D008 /* TeleportStore.swift */; };
 		A1B2C3D4E5F6D009 /* VoiceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D00A /* VoiceStore.swift */; };
@@ -753,6 +754,7 @@
 		C7A1B20000000001 /* ParcelAudioModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7A1B20000000002 /* ParcelAudioModel.swift */; };
 		C7A1B20000000005 /* LinkpointBaseGateways.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7A1B20000000006 /* LinkpointBaseGateways.swift */; };
 		C7A1B20000000007 /* ParcelAudioAndLiveGatewaysTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7A1B20000000008 /* ParcelAudioAndLiveGatewaysTests.swift */; };
+		E7E1B2C300000003 /* ExtEnvironmentAndParcelAdminTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7E1B2C300000004 /* ExtEnvironmentAndParcelAdminTests.swift */; };
 		A1B2C3D4E5F6F21C /* ParcelInfoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F21D /* ParcelInfoView.swift */; };
 		A1B2C3D4E5F6F400 /* WorldToolsBridgeModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F401 /* WorldToolsBridgeModels.swift */; };
 		A1B2C3D4E5F6F402 /* MuteListPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F403 /* MuteListPolicy.swift */; };
@@ -808,6 +810,7 @@
 		A1B2C3D4E5F60012 /* SessionBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionBridge.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6D002 /* FlowBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowBridge.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6D004 /* CapabilityGateways.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapabilityGateways.swift; sourceTree = "<group>"; };
+		E7E1B2C300000002 /* ExtEnvironmentGateway.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtEnvironmentGateway.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6D006 /* SessionLifecycleStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionLifecycleStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6D008 /* TeleportStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleportStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6D00A /* VoiceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceStore.swift; sourceTree = "<group>"; };
@@ -1554,6 +1557,7 @@
 		C7A1B20000000002 /* ParcelAudioModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelAudioModel.swift; sourceTree = "<group>"; };
 		C7A1B20000000006 /* LinkpointBaseGateways.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkpointBaseGateways.swift; sourceTree = "<group>"; };
 		C7A1B20000000008 /* ParcelAudioAndLiveGatewaysTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelAudioAndLiveGatewaysTests.swift; sourceTree = "<group>"; };
+		E7E1B2C300000004 /* ExtEnvironmentAndParcelAdminTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtEnvironmentAndParcelAdminTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F21D /* ParcelInfoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelInfoView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F401 /* WorldToolsBridgeModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldToolsBridgeModels.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F403 /* MuteListPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MuteListPolicy.swift; sourceTree = "<group>"; };
@@ -1613,6 +1617,7 @@
 				A1B2C3D4E5F60012 /* SessionBridge.swift */,
 				A1B2C3D4E5F6D002 /* FlowBridge.swift */,
 				A1B2C3D4E5F6D004 /* CapabilityGateways.swift */,
+				E7E1B2C300000002 /* ExtEnvironmentGateway.swift */,
 				A1B2C3D4E5F6D006 /* SessionLifecycleStore.swift */,
 				A1B2C3D4E5F6D008 /* TeleportStore.swift */,
 				A1B2C3D4E5F6D00A /* VoiceStore.swift */,
@@ -2395,6 +2400,7 @@
 				A1B2C3D4E5F60F17 /* VoiceMixerAndAudioSettingsTests.swift */,
 				D91A4B000000000000000006 /* ParcelAudioAndPhotoToolsTests.swift */,
 				C7A1B20000000008 /* ParcelAudioAndLiveGatewaysTests.swift */,
+				E7E1B2C300000004 /* ExtEnvironmentAndParcelAdminTests.swift */,
 				A1B2C3D4E5F60546 /* FilamentMetalHostIntegrationTests.swift */,
 				F1810000000000000000000B /* FilamentBridgeAndPipelineTests.swift */,
 				AB479B1B2A9E3A588EEB7B40 /* SocialActionsGatewayTests.swift */,
@@ -2513,6 +2519,7 @@
 				A1B2C3D4E5F60002 /* SessionBridge.swift in Sources */,
 				A1B2C3D4E5F6D001 /* FlowBridge.swift in Sources */,
 				A1B2C3D4E5F6D003 /* CapabilityGateways.swift in Sources */,
+				E7E1B2C300000001 /* ExtEnvironmentGateway.swift in Sources */,
 				A1B2C3D4E5F6D005 /* SessionLifecycleStore.swift in Sources */,
 				A1B2C3D4E5F6D007 /* TeleportStore.swift in Sources */,
 				A1B2C3D4E5F6D009 /* VoiceStore.swift in Sources */,
@@ -3273,6 +3280,7 @@
 				A1B2C3D4E5F60F16 /* VoiceMixerAndAudioSettingsTests.swift in Sources */,
 				D91A4B000000000000000005 /* ParcelAudioAndPhotoToolsTests.swift in Sources */,
 				C7A1B20000000007 /* ParcelAudioAndLiveGatewaysTests.swift in Sources */,
+				E7E1B2C300000003 /* ExtEnvironmentAndParcelAdminTests.swift in Sources */,
 				A1B2C3D4E5F60547 /* FilamentMetalHostIntegrationTests.swift in Sources */,
 				F1810000000000000000000C /* FilamentBridgeAndPipelineTests.swift in Sources */,
 				579916CD39E2DC35126B3FDA /* SocialActionsGatewayTests.swift in Sources */,

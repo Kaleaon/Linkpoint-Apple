@@ -986,6 +986,96 @@ final class SessionBridge {
                 hasSession: self.session != nil
             )
         }
+        teleportStore.onUpdateParcelProperties = { [weak self] localId, draft in
+            guard let self else { return false }
+            let authority = self.currentParcelAdminAuthority()
+            let current = self.teleportStore.currentParcel
+            let changedIdentity = current.map { draft.name != $0.name || draft.descriptionText != $0.descriptionText } ?? true
+            let changedMedia = current.map { draft.musicUrl != ($0.musicUrl ?? "") || draft.mediaUrl != ($0.mediaUrl ?? "") } ?? false
+            let changedFlags = current.map { draft.flags != ($0.flags ?? 0) } ?? false
+            let requiredAction: ParcelAdminAction
+            if changedIdentity {
+                requiredAction = .editIdentity
+            } else if changedMedia {
+                requiredAction = .changeMedia
+            } else if changedFlags {
+                requiredAction = .changeOptions
+            } else if authority.canPerform(.editIdentity) {
+                requiredAction = .editIdentity
+            } else if authority.canPerform(.changeMedia) {
+                requiredAction = .changeMedia
+            } else {
+                requiredAction = .changeOptions
+            }
+            let request = ParcelPropertiesUpdateRequest(
+                parcelLocalId: localId,
+                name: draft.name,
+                descriptionText: draft.descriptionText,
+                musicUrl: draft.musicUrl,
+                mediaUrl: draft.mediaUrl,
+                flags: draft.flags,
+                requiredAction: requiredAction
+            )
+            return self.parcelAdminGateway.updateParcelProperties(
+                request,
+                authority: authority,
+                hasSession: self.session != nil
+            ) == .sent
+        }
+        teleportStore.onUpdateParcelAccessList = { [weak self] localId, isBanList, entryIds in
+            guard let self else { return false }
+            let authority = self.currentParcelAdminAuthority()
+            let request = ParcelAccessListUpdateRequest(
+                parcelLocalId: localId,
+                isBanList: isBanList,
+                entryIds: entryIds
+            )
+            return self.parcelAdminGateway.updateParcelAccessList(
+                request,
+                authority: authority,
+                hasSession: self.session != nil
+            ) == .sent
+        }
+        teleportStore.onReturnParcelObjects = { [weak self] localId, kind in
+            guard let self else { return false }
+            let authority = self.currentParcelAdminAuthority()
+            let mode: ParcelReturnObjectsMode
+            switch kind {
+            case .others:
+                mode = .nonGroup
+            case .group:
+                mode = .groupOwned
+            case .owner:
+                mode = .groupSet
+            }
+            let request = ParcelReturnObjectsRequest(
+                parcelLocalId: localId,
+                mode: mode
+            )
+            return self.parcelAdminGateway.returnParcelObjects(
+                request,
+                authority: authority,
+                hasSession: self.session != nil
+            ) == .sent
+        }
+        teleportStore.onRequestParcelAccessLists = { [weak self] localId in
+            guard let self, self.session != nil else { return nil }
+            let allowOutcome = self.parcelAdminGateway.requestParcelAccessList(
+                parcelLocalId: localId,
+                isBanList: false,
+                hasSession: true
+            )
+            let banOutcome = self.parcelAdminGateway.requestParcelAccessList(
+                parcelLocalId: localId,
+                isBanList: true,
+                hasSession: true
+            )
+            guard allowOutcome == .sent || banOutcome == .sent else { return nil }
+            return (
+                allowed: self.teleportStore.parcelAccessList,
+                banned: self.teleportStore.parcelBanList
+            )
+        }
         renderingSettingsStore.onVerifiedHeadingYaw = { [weak self] bodyYaw in
             self?.teleportStore.noteVerifiedHeadingYaw(bodyYaw)
         }
@@ -6126,6 +6216,16 @@ final class SessionBridge {
         let completion: @convention(block) (NSNumber?, Error?) -> Void = { _, _ in }
         obj.perform(selector, with: completion)
         return true
+    }
+
+    private func currentParcelAdminAuthority() -> ParcelAdminAuthorityContext {
+        ParcelAdminAuthorityContext(
+            parcel: teleportStore.currentParcel?.adminParcel,
+            selfId: lifecycleStore.selfId,
+            groups: socialChatStore.groupMemberships.map(\.parcelAdminGroup),
+            estateOwnerId: teleportStore.estateOwnerId ?? teleportStore.currentRegionEstateOwnerId,
+            isGodlike: teleportStore.isGodlike || teleportStore.isCurrentSessionGodlike
+        )
     }
 
     private static func probeBaseCapabilities(for session: ViewerSession) -> LinkpointBaseCapabilities {

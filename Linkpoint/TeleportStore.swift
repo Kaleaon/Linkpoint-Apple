@@ -1483,61 +1483,45 @@ final class TeleportStore {
             return .notAuthorized
         }
         let adminParcel = parcel.adminParcel
+        let effectiveEstateOwnerId = estateOwnerId ?? currentRegionEstateOwnerId
+        let effectiveIsGodlike = isGodlike || isCurrentSessionGodlike
         let changedIdentity = draft.name != parcel.name || draft.descriptionText != parcel.descriptionText
         let changedMedia = draft.musicUrl != (parcel.musicUrl ?? "") || draft.mediaUrl != (parcel.mediaUrl ?? "")
         let changedFlags = draft.flags != (parcel.flags ?? 0)
 
-        let identityOk = !changedIdentity || ParcelAdminGatingPolicy.canPerform(
+        let canEditIdentity = ParcelAdminGatingPolicy.canPerform(
             .editIdentity,
             parcel: adminParcel,
             selfId: selfId,
             groups: groups,
-            estateOwnerId: estateOwnerId,
-            isGodlike: isGodlike
+            estateOwnerId: effectiveEstateOwnerId,
+            isGodlike: effectiveIsGodlike
         )
-        let mediaOk = !changedMedia || ParcelAdminGatingPolicy.canPerform(
+        let canChangeMedia = ParcelAdminGatingPolicy.canPerform(
             .changeMedia,
             parcel: adminParcel,
             selfId: selfId,
             groups: groups,
-            estateOwnerId: estateOwnerId,
-            isGodlike: isGodlike
+            estateOwnerId: effectiveEstateOwnerId,
+            isGodlike: effectiveIsGodlike
         )
-        let flagsOk = !changedFlags || ParcelAdminGatingPolicy.canPerform(
+        let canChangeOptions = ParcelAdminGatingPolicy.canPerform(
             .changeOptions,
             parcel: adminParcel,
             selfId: selfId,
             groups: groups,
-            estateOwnerId: estateOwnerId,
-            isGodlike: isGodlike
+            estateOwnerId: effectiveEstateOwnerId,
+            isGodlike: effectiveIsGodlike
         )
-        let anyLandPermission = ParcelAdminGatingPolicy.canPerform(
-            .editIdentity,
-            parcel: adminParcel,
-            selfId: selfId,
-            groups: groups,
-            estateOwnerId: estateOwnerId,
-            isGodlike: isGodlike
-        ) || ParcelAdminGatingPolicy.canPerform(
-            .changeMedia,
-            parcel: adminParcel,
-            selfId: selfId,
-            groups: groups,
-            estateOwnerId: estateOwnerId,
-            isGodlike: isGodlike
-        ) || ParcelAdminGatingPolicy.canPerform(
-            .changeOptions,
-            parcel: adminParcel,
-            selfId: selfId,
-            groups: groups,
-            estateOwnerId: estateOwnerId,
-            isGodlike: isGodlike
-        )
+        let identityOk = !changedIdentity || canEditIdentity
+        let mediaOk = !changedMedia || canChangeMedia
+        let flagsOk = !changedFlags || canChangeOptions
+        let anyLandPermission = canEditIdentity || canChangeMedia || canChangeOptions
 
         guard anyLandPermission && identityOk && mediaOk && flagsOk else {
             return .notAuthorized
         }
-        guard parcelCapabilities.updateParcelProperties, let handler = onUpdateParcelProperties else {
+        guard parcelCapabilities.updateParcelProperties else {
             return .notAuthorized
         }
 
@@ -1549,7 +1533,51 @@ final class TeleportStore {
             startedAtMonotonic: startedAt
         )
 
-        let sent = await handler(parcel.localId, draft)
+        let sent: Bool
+        if let handler = onUpdateParcelProperties {
+            sent = await handler(parcel.localId, draft)
+        } else if let gatewayHandler = saveParcelPropertiesHandler {
+            let requiredAction: ParcelAdminAction
+            if changedIdentity {
+                requiredAction = .editIdentity
+            } else if changedMedia {
+                requiredAction = .changeMedia
+            } else if changedFlags {
+                requiredAction = .changeOptions
+            } else if canEditIdentity {
+                requiredAction = .editIdentity
+            } else if canChangeMedia {
+                requiredAction = .changeMedia
+            } else {
+                requiredAction = .changeOptions
+            }
+            let request = ParcelPropertiesUpdateRequest(
+                parcelLocalId: parcel.localId,
+                name: draft.name,
+                descriptionText: draft.descriptionText,
+                musicUrl: draft.musicUrl,
+                mediaUrl: draft.mediaUrl,
+                flags: draft.flags,
+                requiredAction: requiredAction
+            )
+            let authority = ParcelAdminAuthorityContext(
+                parcel: adminParcel,
+                selfId: selfId,
+                groups: groups,
+                estateOwnerId: effectiveEstateOwnerId,
+                isGodlike: effectiveIsGodlike
+            )
+            switch gatewayHandler(request, authority) {
+            case .sent:
+                sent = true
+            case .notAuthorized:
+                return .notAuthorized
+            case .unsupported, .failed:
+                sent = false
+            }
+        } else {
+            return .notAuthorized
+        }
         guard sent else {
             return .timedOut
         }
@@ -1580,21 +1608,42 @@ final class TeleportStore {
         groups: [ParcelAdminGroup]
     ) async -> Bool {
         guard hasActiveSession, let parcel = currentParcel else { return false }
+        let effectiveEstateOwnerId = estateOwnerId ?? currentRegionEstateOwnerId
+        let effectiveIsGodlike = isGodlike || isCurrentSessionGodlike
         let action: ParcelAdminAction = isBanList ? .manageBanned : .manageAllowed
         guard ParcelAdminGatingPolicy.canPerform(
             action,
             parcel: parcel.adminParcel,
             selfId: selfId,
             groups: groups,
-            estateOwnerId: estateOwnerId,
-            isGodlike: isGodlike
+            estateOwnerId: effectiveEstateOwnerId,
+            isGodlike: effectiveIsGodlike
         ) else {
             return false
         }
-        guard parcelCapabilities.updateParcelAccessList, let handler = onUpdateParcelAccessList else {
+        guard parcelCapabilities.updateParcelAccessList else {
             return false
         }
-        let ok = await handler(parcel.localId, isBanList, entries.map(\.id))
+        let ok: Bool
+        if let handler = onUpdateParcelAccessList {
+            ok = await handler(parcel.localId, isBanList, entries.map(\.id))
+        } else if let gatewayHandler = updateParcelAccessListHandler {
+            let request = ParcelAccessListUpdateRequest(
+                parcelLocalId: parcel.localId,
+                isBanList: isBanList,
+                entryIds: entries.map(\.id)
+            )
+            let authority = ParcelAdminAuthorityContext(
+                parcel: parcel.adminParcel,
+                selfId: selfId,
+                groups: groups,
+                estateOwnerId: effectiveEstateOwnerId,
+                isGodlike: effectiveIsGodlike
+            )
+            ok = gatewayHandler(request, authority) == .sent
+        } else {
+            return false
+        }
         if ok {
             if isBanList {
                 parcelBanList = entries
@@ -1614,20 +1663,48 @@ final class TeleportStore {
         groups: [ParcelAdminGroup]
     ) async -> Bool {
         guard hasActiveSession, let parcel = currentParcel else { return false }
+        let effectiveEstateOwnerId = estateOwnerId ?? currentRegionEstateOwnerId
+        let effectiveIsGodlike = isGodlike || isCurrentSessionGodlike
         guard ParcelAdminGatingPolicy.canPerform(
             kind.requiredAction,
             parcel: parcel.adminParcel,
             selfId: selfId,
             groups: groups,
-            estateOwnerId: estateOwnerId,
-            isGodlike: isGodlike
+            estateOwnerId: effectiveEstateOwnerId,
+            isGodlike: effectiveIsGodlike
         ) else {
             return false
         }
-        guard parcelCapabilities.returnParcelObjects, let handler = onReturnParcelObjects else {
+        guard parcelCapabilities.returnParcelObjects else {
             return false
         }
-        return await handler(parcel.localId, kind)
+        if let handler = onReturnParcelObjects {
+            return await handler(parcel.localId, kind)
+        }
+        if let gatewayHandler = returnParcelObjectsHandler {
+            let mode: ParcelReturnObjectsMode
+            switch kind {
+            case .others:
+                mode = .nonGroup
+            case .group:
+                mode = .groupOwned
+            case .owner:
+                mode = .groupSet
+            }
+            let request = ParcelReturnObjectsRequest(
+                parcelLocalId: parcel.localId,
+                mode: mode
+            )
+            let authority = ParcelAdminAuthorityContext(
+                parcel: parcel.adminParcel,
+                selfId: selfId,
+                groups: groups,
+                estateOwnerId: effectiveEstateOwnerId,
+                isGodlike: effectiveIsGodlike
+            )
+            return gatewayHandler(request, authority) == .sent
+        }
+        return false
     }
 
     // MARK: - Logout Reset

@@ -205,13 +205,59 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
 final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
     private let sessionProvider: () -> ViewerSession?
 
+    private static let updatePropertiesSelector = NSSelectorFromString(
+        "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:"
+    )
+    private static let updateAccessListSelector = NSSelectorFromString(
+        "updateParcelAccessListLocalId:isBanList:entries:"
+    )
+    private static let returnObjectsSelector = NSSelectorFromString(
+        "returnParcelObjectsLocalId:returnType:"
+    )
+    private static let requestAccessListSelector = NSSelectorFromString(
+        "requestParcelAccessListLocalId:isBanList:"
+    )
+
+    private typealias UpdatePropertiesIMP = @convention(c) (
+        AnyObject,
+        Selector,
+        Int32,
+        NSString,
+        NSString,
+        NSString,
+        NSString,
+        Int32
+    ) -> ObjCBool
+
+    private typealias UpdateAccessListIMP = @convention(c) (
+        AnyObject,
+        Selector,
+        Int32,
+        ObjCBool,
+        NSArray
+    ) -> ObjCBool
+
+    private typealias ReturnObjectsIMP = @convention(c) (
+        AnyObject,
+        Selector,
+        Int32,
+        Int32
+    ) -> ObjCBool
+
+    private typealias RequestAccessListIMP = @convention(c) (
+        AnyObject,
+        Selector,
+        Int32,
+        ObjCBool
+    ) -> ObjCBool
+
     init(sessionProvider: @escaping () -> ViewerSession?) {
         self.sessionProvider = sessionProvider
     }
 
     var capabilityStatus: CapabilityAvailability {
         guard let session = sessionProvider() as NSObject? else { return .unavailable }
-        if session.responds(to: NSSelectorFromString("updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:")) {
+        if session.responds(to: Self.updatePropertiesSelector) {
             return .available
         }
         return .pendingBase
@@ -225,12 +271,27 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         guard authority.canPerform(request.requiredAction) else {
             return .notAuthorized
         }
-        guard hasSession, sessionProvider() != nil else {
+        guard hasSession, let session = sessionProvider() as NSObject? else {
             return .failed("Not connected to grid")
         }
-        return .unsupported(
-            "Parcel property mutation verbs are not yet exported by this linkpoint-base build."
-        )
+        guard session.responds(to: Self.updatePropertiesSelector),
+              let imp = session.method(for: Self.updatePropertiesSelector) else {
+            return .unsupported(
+                "Parcel property mutation verbs are not yet exported by this linkpoint-base build."
+            )
+        }
+        let invoke = unsafeBitCast(imp, to: UpdatePropertiesIMP.self)
+        let sent = invoke(
+            session,
+            Self.updatePropertiesSelector,
+            Int32(truncatingIfNeeded: request.parcelLocalId),
+            request.name as NSString,
+            request.descriptionText as NSString,
+            request.musicUrl as NSString,
+            request.mediaUrl as NSString,
+            Int32(truncatingIfNeeded: request.flags ?? 0)
+        ).boolValue
+        return sent ? .sent : .failed("Failed to dispatch parcel property update to simulator.")
     }
 
     func updateParcelAccessList(
@@ -241,12 +302,25 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         guard authority.canPerform(request.requiredAction) else {
             return .notAuthorized
         }
-        guard hasSession, sessionProvider() != nil else {
+        guard hasSession, let session = sessionProvider() as NSObject? else {
             return .failed("Not connected to grid")
         }
-        return .unsupported(
-            "Parcel access-list mutation verbs are not yet exported by this linkpoint-base build."
-        )
+        guard session.responds(to: Self.updateAccessListSelector),
+              let imp = session.method(for: Self.updateAccessListSelector) else {
+            return .unsupported(
+                "Parcel access-list mutation verbs are not yet exported by this linkpoint-base build."
+            )
+        }
+        let coreIds = request.entryIds.compactMap { Uuid.companion.parse(text: $0.uuidString) }
+        let invoke = unsafeBitCast(imp, to: UpdateAccessListIMP.self)
+        let sent = invoke(
+            session,
+            Self.updateAccessListSelector,
+            Int32(truncatingIfNeeded: request.parcelLocalId),
+            ObjCBool(request.isBanList),
+            coreIds as NSArray
+        ).boolValue
+        return sent ? .sent : .failed("Failed to dispatch parcel access-list update to simulator.")
     }
 
     func returnParcelObjects(
@@ -257,11 +331,55 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         guard authority.canPerform(request.mode.requiredAction) else {
             return .notAuthorized
         }
-        guard hasSession, sessionProvider() != nil else {
+        guard hasSession, let session = sessionProvider() as NSObject? else {
             return .failed("Not connected to grid")
         }
-        return .unsupported(
-            "Parcel object return verbs are not yet exported by this linkpoint-base build."
-        )
+        guard session.responds(to: Self.returnObjectsSelector),
+              let imp = session.method(for: Self.returnObjectsSelector) else {
+            return .unsupported(
+                "Parcel object return verbs are not yet exported by this linkpoint-base build."
+            )
+        }
+        let returnType: Int32
+        switch request.mode {
+        case .nonGroup:
+            returnType = 8 // RT_OTHER
+        case .groupOwned:
+            returnType = 4 // RT_GROUP
+        case .groupSet:
+            returnType = 2 // RT_OWNER
+        }
+        let invoke = unsafeBitCast(imp, to: ReturnObjectsIMP.self)
+        let sent = invoke(
+            session,
+            Self.returnObjectsSelector,
+            Int32(truncatingIfNeeded: request.parcelLocalId),
+            returnType
+        ).boolValue
+        return sent ? .sent : .failed("Failed to dispatch parcel object return to simulator.")
+    }
+
+    func requestParcelAccessList(
+        parcelLocalId: Int,
+        isBanList: Bool,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        guard hasSession, let session = sessionProvider() as NSObject? else {
+            return .failed("Not connected to grid")
+        }
+        guard session.responds(to: Self.requestAccessListSelector),
+              let imp = session.method(for: Self.requestAccessListSelector) else {
+            return .unsupported(
+                "Parcel access-list request verbs are not yet exported by this linkpoint-base build."
+            )
+        }
+        let invoke = unsafeBitCast(imp, to: RequestAccessListIMP.self)
+        let sent = invoke(
+            session,
+            Self.requestAccessListSelector,
+            Int32(truncatingIfNeeded: parcelLocalId),
+            ObjCBool(isBanList)
+        ).boolValue
+        return sent ? .sent : .failed("Failed to request parcel access list from simulator.")
     }
 }

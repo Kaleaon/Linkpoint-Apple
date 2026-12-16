@@ -311,6 +311,22 @@ if [ -f "$MOVEMENT_SIT_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged parcel administration verbs patch (updateParcelProperties,
+# updateParcelAccessList, returnParcelObjects, requestParcelAccessList,
+# estateOwnerId, isGodlike) if upstream linkpoint-base has not landed it
+# yet (idempotent).
+PARCEL_VERBS_PATCH="$REPO_ROOT/docs/linkpoint-base-parcel-verbs.patch"
+if [ -f "$PARCEL_VERBS_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun updateParcelProperties(" "$VIEWER_SESSION_KT"; then
+    if git -C "$BASE" apply --check "$PARCEL_VERBS_PATCH" 2>/dev/null; then
+      echo "Applying staged parcel verbs patch to $BASE"
+      git -C "$BASE" apply "$PARCEL_VERBS_PATCH"
+    else
+      echo "Parcel verbs patch does not apply (upstream changed); continuing"
+    fi
+  fi
+fi
+
 # Apply staged visionOS Kotlin/Native targets patch (xrosArm64, xrosSimulatorArm64)
 # if upstream linkpoint-base has not landed them yet (idempotent) — ONLY when
 # an xros/visionOS slice was actually requested. The pinned Kotlin (2.4.21)

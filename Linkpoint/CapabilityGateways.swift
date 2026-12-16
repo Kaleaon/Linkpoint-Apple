@@ -1308,6 +1308,26 @@ protocol ParcelAdminGateway {
         authority: ParcelAdminAuthorityContext,
         hasSession: Bool
     ) -> ParcelAdminGatewayOutcome
+
+    func requestParcelAccessList(
+        parcelLocalId: Int,
+        isBanList: Bool,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome
+}
+
+extension ParcelAdminGateway {
+    func requestParcelAccessList(
+        parcelLocalId: Int,
+        isBanList: Bool,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        _ = (parcelLocalId, isBanList)
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Parcel access-list requests are pending linkpoint-base support.")
+    }
 }
 
 /// Default parcel administration gateway when `linkpoint_base` has not yet
