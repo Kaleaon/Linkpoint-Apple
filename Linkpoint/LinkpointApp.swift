@@ -238,13 +238,15 @@ struct LinkpointApp: App {
                     }
                     // U-63 live switch (D-LANG-4): the root injects
                     // `.environment(\.locale, bridge.renderingSettingsStore.appLocale)`
+                    // and `.environment(\.layoutDirection, bridge.renderingSettingsStore.appLayoutDirection)`
                     // so SwiftUI controls using `LocalizedStringKey`
-                    // (`L10n.*.key`) and computed strings using
-                    // `LocalizedStrings.resolve(_:locale:)` (via
-                    // `LocalizedStringResource`) re-render live with
-                    // no app restart. Bare `String(localized:)` does
-                    // NOT follow `.environment(\.locale)`.
+                    // (`L10n.*.key`), computed strings using
+                    // `LocalizedStrings.resolve(_:locale:)`, and RTL
+                    // locales (Arabic) re-render live with no app restart.
+                    // Bare `String(localized:)` does NOT follow
+                    // `.environment(\.locale)`.
                     .environment(\.locale, bridge.renderingSettingsStore.appLocale)
+                    .environment(\.layoutDirection, bridge.renderingSettingsStore.appLayoutDirection)
                     // CRT host pref (mirror cycle 353, Root.kt:76,81):
                     // the shared pref feeds the environment value.
                     .environment(\.crtEffectsEnabled, crtEffects.isEnabled)
@@ -348,6 +350,7 @@ struct LinkpointApp: App {
             ImmersiveSpace(id: LinkpointXrSpace.immersiveSpaceId) {
                 VisionOsImmersiveWorldView(xrController: xrSessionController)
                     .environment(\.locale, bridge.renderingSettingsStore.appLocale)
+                    .environment(\.layoutDirection, bridge.renderingSettingsStore.appLayoutDirection)
                     .environment(bridge.lifecycleStore)
                     .environment(bridge.cameraDirectorStore)
                     .environment(bridge.renderingSettingsStore)

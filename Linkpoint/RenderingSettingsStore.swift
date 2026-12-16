@@ -322,19 +322,29 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     #if !SWIFT_PACKAGE
         private var resolvedLanguageDisplay: String {
-            if hasActiveSession, let core = onResolvedCoreLanguage?() {
-                return core
-            }
-            return LanguageResolverValue.resolve(
+            let localResolved = LanguageResolverValue.resolve(
                 languagePreference.language,
                 systemLanguage: LanguageResolverValue.systemLanguageCode()
             )
+            if hasActiveSession, let core = onResolvedCoreLanguage?() {
+                if case .canonical(let coreTag) = LocalePackCatalogPolicy.normalize(core),
+                   LocalePackCatalogPolicy.bundledCanonicalTags.contains(coreTag) {
+                    if coreTag == "en", localResolved != "en" {
+                        return localResolved
+                    }
+                    return coreTag
+                }
+                return localResolved
+            }
+            return localResolved
         }
 
         var resolvedLanguageLabel: String { resolvedLanguageDisplay }
         var languageGridCode: String { LanguageResolverValue.gridCode(resolvedLanguageDisplay) }
         var languageSectionAvailable: Bool { LanguagePreferenceValue.capabilityAvailableInM2 }
-        /// The app's UI locale (D-LANG-4): the resolved language,
+        /// The app's UI locale (D-LANG-4): the resolved language mapped
+        /// through `LocalePackCatalogPolicy.bundleLocalization(forCanonicalTag:)`
+        /// (so canonical `zh-CN` resolves to Apple bundle `zh-Hans`),
         /// injected at the root via `.environment(\.locale, appLocale)`.
         /// SwiftUI controls using `LocalizedStringKey` (via `L10n.*.key`)
         /// and computed strings using `LocalizedStrings.resolve(_:locale:)`
@@ -342,7 +352,21 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         /// or `appLocale`) update live with no app restart. Bare
         /// `String(localized:)` reads the process locale and does NOT
         /// follow `.environment(\.locale)`, so views must not call it.
-        var appLocale: Locale { Locale(identifier: resolvedLanguageDisplay) }
+        var appLocale: Locale {
+            let bundleId = LocalePackCatalogPolicy.bundleLocalization(
+                forCanonicalTag: resolvedLanguageDisplay
+            )
+            return Locale(identifier: bundleId)
+        }
+
+        /// The app's UI layout direction derived from
+        /// `LocalePackCatalogPolicy.entry(forCanonicalTag:)?.isRightToLeft`,
+        /// injected at the root via `.environment(\.layoutDirection, appLayoutDirection)`.
+        var appLayoutDirection: LayoutDirection {
+            LocalePackCatalogPolicy.entry(forCanonicalTag: resolvedLanguageDisplay)?.isRightToLeft == true
+                ? .rightToLeft
+                : .leftToRight
+        }
     #endif
 
     // Account bindings & session flags
@@ -413,7 +437,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         )
         #if !SWIFT_PACKAGE
             let langText = LanguagePreferenceStore.load(gridKey: account.gridKey, name: account.name)
-            languagePreference = LanguagePreferenceValue.parse(langText)
+            let parsed = LanguagePreferenceValue.parse(langText)
+            languagePreference = migrateAndPersistLanguagePreference(parsed, account: account)
         #endif
     }
 
@@ -1788,20 +1813,53 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     #endif
 
     #if !SWIFT_PACKAGE
+        private func migrateLanguagePreference(
+            _ preference: LanguagePreferenceValue
+        ) -> (value: LanguagePreferenceValue, didRewrite: Bool) {
+            guard preference.language != LanguagePreferenceValue.defaultCode else {
+                return (preference, false)
+            }
+            switch LocalePackCatalogPolicy.migrationPlan(storedTag: preference.language) {
+            case .none, .preserveUnsupported:
+                return (preference, false)
+            case .rewrite(let canonicalTag):
+                var migrated = preference
+                migrated.language = canonicalTag
+                return (migrated, true)
+            }
+        }
+
+        private func migrateAndPersistLanguagePreference(
+            _ preference: LanguagePreferenceValue,
+            account: (gridKey: String, name: String)
+        ) -> LanguagePreferenceValue {
+            let result = migrateLanguagePreference(preference)
+            if result.didRewrite {
+                _ = LanguagePreferenceStore.save(
+                    result.value.serialize(),
+                    gridKey: account.gridKey,
+                    name: account.name
+                )
+            }
+            return result.value
+        }
+
         // Language methods are platform-neutral like the members above;
         // LanguageSettingsView (native macOS) calls applyLanguageSettings.
         func loadLanguagePreference() {
             guard let account = languageAccount else { return }
             if let pending = pendingPreLoginLanguage {
                 pendingPreLoginLanguage = nil
+                let migrated = migrateLanguagePreference(pending).value
                 LanguagePreferenceStore.save(
-                    pending.serialize(),
+                    migrated.serialize(),
                     gridKey: account.gridKey, name: account.name
                 )
-                languagePreference = pending
+                languagePreference = migrated
             } else {
                 let text = LanguagePreferenceStore.load(gridKey: account.gridKey, name: account.name)
-                languagePreference = LanguagePreferenceValue.parse(text)
+                let parsed = LanguagePreferenceValue.parse(text)
+                languagePreference = migrateAndPersistLanguagePreference(parsed, account: account)
             }
             onApplyCoreLanguagePreference?(languagePreference)
             pushAgentLanguage()
