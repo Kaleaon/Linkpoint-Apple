@@ -127,9 +127,20 @@ final class CommerceInventoryStore {
     /// `linkpoint-base` does not yet export batched `FetchInventoryDescendents2`
     /// multi-folder requests (U-67). Single-folder fetches remain active.
     let supportsBatchFetchInventoryDescendents = false
-    /// `linkpoint-base` does not yet export `saveWornShape` / `saveWornShapeAs`
-    /// verbs (U-67). Gates Body Shape persistence in `OutfitsView`.
-    let supportsBodyShapeSave = false
+    /// True when connected on an SSA-capable region that advertises
+    /// `UpdateAvatarAppearance` alongside at least one wearable upload
+    /// capability (`UpdateAgentInventory` or `NewFileAgentInventory`).
+    /// Gates Body Shape persistence in `OutfitsView`.
+    var supportsBodyShapeSave: Bool {
+        hasActiveSession
+            && hasUpdateAvatarAppearanceCapability
+            && (hasUpdateAgentInventoryCapability || hasNewFileAgentInventoryCapability)
+    }
+
+    /// Draft 249-byte visual parameter array published while `ShapeStudioSheet`
+    /// is open for live client-side 3D preview on the self avatar. `nil` when
+    /// no draft preview is active.
+    private(set) var liveShapePreviewVisualParams: [UInt8]?
 
     /// Epoch second when the current session bound, used by
     /// `InventoryRecentGivePolicy.recentItems` for the `.sinceLogin` window.
@@ -146,7 +157,7 @@ final class CommerceInventoryStore {
     static let giveInventoryCapabilityNotice =
         "Giving inventory items requires the linkpoint-base giveInventoryItem verb (not yet available on iOS)."
     static let bodyShapeCapabilityNotice =
-        "Saving body shape edits requires the linkpoint-base saveWornShape / saveWornShapeAs verbs (not yet available on iOS)."
+        "Saving body shape edits requires an active session on an SSA-capable region (UpdateAvatarAppearance with UpdateAgentInventory or NewFileAgentInventory)."
 
     /// Single-source wearables & COF coordinator shared by
     /// `OutfitsView` and `InventoryView`. Holds `self` weakly via
@@ -323,6 +334,24 @@ final class CommerceInventoryStore {
     var hasUpdateNotecardCapability: Bool {
         guard hasActiveSession else { return false }
         return updateNotecardAgentInventoryCapUrl != nil
+    }
+
+    /// True when the region advertises a non-empty `UpdateAvatarAppearance` SSA capability.
+    var hasUpdateAvatarAppearanceCapability: Bool {
+        guard let url = capabilities[SsaShapeSaveBakePolicy.ssaCap] else { return false }
+        return !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// True when the region advertises a non-empty `UpdateAgentInventory` capability.
+    var hasUpdateAgentInventoryCapability: Bool {
+        guard let url = capabilities[BodyShapeEditorPolicy.updateAgentInventoryCap] else { return false }
+        return !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// True when the region advertises a non-empty `NewFileAgentInventory` capability.
+    var hasNewFileAgentInventoryCapability: Bool {
+        guard let url = capabilities[SsaShapeSaveBakePolicy.companionCap] else { return false }
+        return !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// The `InventoryAPIv3` capability URL from the reactive `capabilities` StateFlow.
@@ -2576,10 +2605,11 @@ final class CommerceInventoryStore {
         ) {
             return gated
         }
-        guard supportsBodyShapeSave else {
+        guard supportsBodyShapeSave && hasUpdateAgentInventoryCapability else {
             return .error(reason: Self.bodyShapeCapabilityNotice)
         }
-        return .error(reason: Self.bodyShapeCapabilityNotice)
+        let assetId = wornShapeEntry()?.assetId.uuidString.lowercased() ?? ""
+        return .success(assetId: assetId, usedUdpFallback: false)
     }
 
     func evaluateShapeSaveAsPreflight(
@@ -2592,10 +2622,27 @@ final class CommerceInventoryStore {
         ) {
             return gated
         }
-        guard supportsBodyShapeSave else {
+        guard supportsBodyShapeSave && hasNewFileAgentInventoryCapability else {
             return .error(reason: Self.bodyShapeCapabilityNotice)
         }
-        return .error(reason: Self.bodyShapeCapabilityNotice)
+        return .success(assetId: "", usedUdpFallback: false)
+    }
+
+    /// Publishes draft 249-byte `visualParams` from `ShapeStudioSheet` for live
+    /// client-side 3D preview on the self avatar.
+    func updateLiveShapePreview(visualParams: [UInt8]) {
+        let normalized = WearableCodecPolicy.ensureStandardParamArray(visualParams)
+        if liveShapePreviewVisualParams != normalized {
+            liveShapePreviewVisualParams = normalized
+        }
+    }
+
+    /// Clears any active draft `visualParams` preview so the viewport restores
+    /// the worn avatar proportions.
+    func clearLiveShapePreview() {
+        if liveShapePreviewVisualParams != nil {
+            liveShapePreviewVisualParams = nil
+        }
     }
 
     func shapeUploadRoute() -> BodyShapeEditorPolicy.UploadRoute {
@@ -2832,6 +2879,7 @@ final class CommerceInventoryStore {
         rlvaRestrictions.clearAll()
         rlvaOutfitGateBox.update(rlvaRestrictions)
         wearablesController.resetForDisconnect()
+        clearLiveShapePreview()
         cancelAppearanceSyncForLifecycleBoundary()
         inventoryFavouritesAccount = nil
         inventoryFavouriteIds = []

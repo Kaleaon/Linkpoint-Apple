@@ -622,6 +622,12 @@ struct WorldViewportHostView: View {
             controller.engine?.setCameraMode(rigMode)
             controller.cockpit.cameraModeLabel = rigMode.label
         }
+        .onChange(of: cameraDirectorStore.selfPoserOverrides) { _, nextOverrides in
+            controller.engine?.updateSelfPoserOverrides(nextOverrides.overrides(isSelf: true))
+        }
+        .onChange(of: commerceInventoryStore.liveShapePreviewVisualParams) { _, nextParams in
+            controller.engine?.updateSelfShapePreview(visualParams: nextParams)
+        }
         .onChange(of: controller.cockpit.activeTool) { _, nextTool in
             if nextTool != .none {
                 controller.selectedPick = nil
@@ -714,6 +720,12 @@ struct WorldViewportHostView: View {
             commerceStore: commerceInventoryStore,
             aoStore: clientAoStore,
             aoAdapter: clientAoAdapter
+        )
+        controller.engine?.updateSelfPoserOverrides(
+            cameraDirectorStore.selfPoserOverrides.overrides(isSelf: true)
+        )
+        controller.engine?.updateSelfShapePreview(
+            visualParams: commerceInventoryStore.liveShapePreviewVisualParams
         )
     }
 

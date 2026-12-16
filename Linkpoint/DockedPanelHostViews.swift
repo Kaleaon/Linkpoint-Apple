@@ -1338,18 +1338,36 @@ struct DockedParcelPanelHost: View {
 
 // MARK: - Poser (`poser`)
 
-/// Docked host for `poser`: displays live animation-stop and
-/// `PoseRiggedUnifyPolicy` status with honest capability gating.
+/// Docked host for `poser`: interactive client-side local self-avatar poser
+/// with joint selection, Pitch/Yaw/Roll sliders, pose presets, reset controls,
+/// and live animation-stop. Poses apply to the self avatar locally only.
 struct DockedPoserPanelHost: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(CameraDirectorStore.self) private var cameraDirectorStore
     @Environment(\.locale) private var locale
+    @State private var selectedJoint: SelfPoserJoint = .mHead
     @State private var statusMessage: String?
     var onClose: (() -> Void)?
+
+    private var minTouchTarget: CGFloat {
+        CGFloat(BodyShapeEditorPolicy.minTouchTargetPt)
+    }
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
+                    HStack(spacing: 8) {
+                        Image(systemName: "person.crop.circle.badge.checkmark")
+                            .foregroundStyle(.tint)
+                            .accessibilityHidden(true)
+                        Text(L10n.Shell.Docked.poserLocalPreviewBadge.key)
+                            .linkpointFont(.footnote)
+                            .fontWeight(.semibold)
+                    }
+                    .frame(minHeight: minTouchTarget, alignment: .leading)
+                    .accessibilityIdentifier("poser_local_preview_badge")
+
                     LabeledContent(
                         L10n.Shell.Docked.skinningDistance.key,
                         value: "\(Int(PoseRiggedUnifyPolicy.avatarSkinDistance)) m"
@@ -1364,6 +1382,96 @@ struct DockedPoserPanelHost: View {
                 }
 
                 Section {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(SelfPoserPreset.allCases) { preset in
+                                let isSelected = cameraDirectorStore.activeSelfPoserPreset == preset
+                                Button {
+                                    cameraDirectorStore.applySelfPoserPreset(preset)
+                                } label: {
+                                    Text(presetLabel(preset).key)
+                                        .linkpointFont(.subheadline)
+                                        .padding(.horizontal, 12)
+                                        .frame(minHeight: minTouchTarget)
+                                }
+                                .buttonStyle(.bordered)
+                                .tint(isSelected ? .accentColor : .secondary)
+                                .accessibilityIdentifier("poser_preset_\(preset.rawValue)")
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                } header: {
+                    Text(L10n.Shell.Docked.poserPresets.key)
+                        .accessibilityAddTraits(.isHeader)
+                }
+
+                Section {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(SelfPoserJoint.allCases) { joint in
+                                let isSelected = selectedJoint == joint
+                                Button {
+                                    selectedJoint = joint
+                                } label: {
+                                    Text(jointLabel(joint).key)
+                                        .linkpointFont(.subheadline)
+                                        .padding(.horizontal, 12)
+                                        .frame(minHeight: minTouchTarget)
+                                }
+                                .buttonStyle(.bordered)
+                                .tint(isSelected ? .accentColor : .secondary)
+                                .accessibilityIdentifier("poser_joint_\(joint.rawValue)")
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                } header: {
+                    Text(L10n.Shell.Docked.poserJointSection.key)
+                        .accessibilityAddTraits(.isHeader)
+                }
+
+                Section {
+                    poserAxisRow(
+                        label: L10n.Shell.Docked.poserPitch,
+                        value: pitchBinding(for: selectedJoint),
+                        identifier: "poser_slider_pitch"
+                    )
+                    poserAxisRow(
+                        label: L10n.Shell.Docked.poserYaw,
+                        value: yawBinding(for: selectedJoint),
+                        identifier: "poser_slider_yaw"
+                    )
+                    poserAxisRow(
+                        label: L10n.Shell.Docked.poserRoll,
+                        value: rollBinding(for: selectedJoint),
+                        identifier: "poser_slider_roll"
+                    )
+
+                    HStack(spacing: 12) {
+                        Button(L10n.Shell.Docked.poserResetJoint.key) {
+                            cameraDirectorStore.resetSelfPoserBone(selectedJoint.rawValue)
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                        .disabled(cameraDirectorStore.selfPoserAngles(for: selectedJoint.rawValue).isZero)
+                        .accessibilityIdentifier("poser_reset_joint_button")
+
+                        Button(L10n.Shell.Docked.poserResetAll.key, role: .destructive) {
+                            cameraDirectorStore.resetAllSelfPoserOverrides()
+                            statusMessage = L10n.Shell.Docked.poserResetAllDone.localized(in: locale)
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                        .disabled(!cameraDirectorStore.hasActiveSelfPoserOverrides)
+                        .accessibilityIdentifier("poser_reset_all_button")
+                    }
+                } header: {
+                    Text(L10n.Shell.Docked.poserRotationSection.key)
+                        .accessibilityAddTraits(.isHeader)
+                }
+
+                Section {
                     Button(L10n.Shell.Docked.stopAllAnimations.key) {
                         commerceInventoryStore.stopAllAnimations()
                         statusMessage = L10n.Shell.Docked.stoppedAllAnimations.localized(in: locale)
@@ -1374,8 +1482,9 @@ struct DockedPoserPanelHost: View {
                     Text(L10n.Shell.Docked.liveControls.key)
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text(L10n.Shell.Docked.poserUnavailableFooter.key)
+                    Text(L10n.Shell.Docked.poserLocalPreviewFooter.key)
                         .linkpointFont(.footnote)
+                        .accessibilityIdentifier("poser_local_preview_footer")
                 }
 
                 if let statusMessage {
@@ -1401,6 +1510,96 @@ struct DockedPoserPanelHost: View {
                     }
                 }
             }
+        }
+    }
+
+    private func poserAxisRow(
+        label: L10nKey,
+        value: Binding<Float>,
+        identifier: String
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(label.key)
+                    .linkpointFont(.subheadline)
+                Spacer()
+                Text("\(Int(value.wrappedValue.rounded()))°")
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            Slider(value: value, in: -90 ... 90, step: 1)
+                .frame(minHeight: minTouchTarget)
+                .accessibilityIdentifier(identifier)
+        }
+    }
+
+    private func pitchBinding(for joint: SelfPoserJoint) -> Binding<Float> {
+        Binding<Float>(
+            get: { cameraDirectorStore.selfPoserAngles(for: joint.rawValue).pitchDegrees },
+            set: { newValue in
+                let current = cameraDirectorStore.selfPoserAngles(for: joint.rawValue)
+                cameraDirectorStore.setSelfPoserBoneRotation(
+                    boneName: joint.rawValue,
+                    pitchDegrees: newValue,
+                    yawDegrees: current.yawDegrees,
+                    rollDegrees: current.rollDegrees
+                )
+            }
+        )
+    }
+
+    private func yawBinding(for joint: SelfPoserJoint) -> Binding<Float> {
+        Binding<Float>(
+            get: { cameraDirectorStore.selfPoserAngles(for: joint.rawValue).yawDegrees },
+            set: { newValue in
+                let current = cameraDirectorStore.selfPoserAngles(for: joint.rawValue)
+                cameraDirectorStore.setSelfPoserBoneRotation(
+                    boneName: joint.rawValue,
+                    pitchDegrees: current.pitchDegrees,
+                    yawDegrees: newValue,
+                    rollDegrees: current.rollDegrees
+                )
+            }
+        )
+    }
+
+    private func rollBinding(for joint: SelfPoserJoint) -> Binding<Float> {
+        Binding<Float>(
+            get: { cameraDirectorStore.selfPoserAngles(for: joint.rawValue).rollDegrees },
+            set: { newValue in
+                let current = cameraDirectorStore.selfPoserAngles(for: joint.rawValue)
+                cameraDirectorStore.setSelfPoserBoneRotation(
+                    boneName: joint.rawValue,
+                    pitchDegrees: current.pitchDegrees,
+                    yawDegrees: current.yawDegrees,
+                    rollDegrees: newValue
+                )
+            }
+        )
+    }
+
+    private func presetLabel(_ preset: SelfPoserPreset) -> L10nKey {
+        switch preset {
+        case .neutral: return L10n.Shell.Docked.poserPresetNeutral
+        case .wave: return L10n.Shell.Docked.poserPresetWave
+        case .heroic: return L10n.Shell.Docked.poserPresetHeroic
+        case .relaxed: return L10n.Shell.Docked.poserPresetRelaxed
+        case .portrait: return L10n.Shell.Docked.poserPresetPortrait
+        }
+    }
+
+    private func jointLabel(_ joint: SelfPoserJoint) -> L10nKey {
+        switch joint {
+        case .mPelvis: return L10n.Shell.Docked.poserJointPelvis
+        case .mChest: return L10n.Shell.Docked.poserJointChest
+        case .mHead: return L10n.Shell.Docked.poserJointHead
+        case .mShoulderLeft: return L10n.Shell.Docked.poserJointShoulderLeft
+        case .mShoulderRight: return L10n.Shell.Docked.poserJointShoulderRight
+        case .mHipLeft: return L10n.Shell.Docked.poserJointHipLeft
+        case .mHipRight: return L10n.Shell.Docked.poserJointHipRight
+        case .mFootLeft: return L10n.Shell.Docked.poserJointFootLeft
+        case .mFootRight: return L10n.Shell.Docked.poserJointFootRight
         }
     }
 }
