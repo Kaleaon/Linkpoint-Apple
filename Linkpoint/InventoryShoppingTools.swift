@@ -22,16 +22,11 @@
 // - Android's 48dp minimum touch target is the iOS 44pt minimum.
 //
 // HONEST LINES — what is NOT live yet (see LANDING-NOTE.md §6):
-// - D342.1 BASE GAP: the unpack session verbs do not exist in
-//   linkpoint-base at f251ca87 — no rezInventoryItem,
-//   inspectObject, requestTaskInventory, taskInventories,
-//   copyTaskInventoryToFolder, deleteObject, objectProperties,
-//   createNotecardAsync, saveNotecardText; the Messages builders
-//   rezObject / objectSelect / requestTaskInventory /
-//   moveTaskInventory are absent too (base HAS objectDelete,
-//   createInventoryFolder, createInventoryItem,
-//   fetchInventoryFolder). Until base lands them, the staged
-//   `SessionBridge.unpackBoxItem` reports the honest pending
+// - D342.1 (CLOSED): the seven unpack session verbs landed in
+//   linkpoint-base (4fa5741c) and `SessionBridge` wires all seven
+//   callbacks into `CommerceInventoryStore`, which computes
+//   `supportsQuickUnpack` dynamically from their presence. Unwired
+//   stores (tests and previews) still report the honest pending
 //   error through this same state machine — no fake success,
 //   no silent no-op.
 // - D342.2 The rezzed-object name match is unavailable on iOS:

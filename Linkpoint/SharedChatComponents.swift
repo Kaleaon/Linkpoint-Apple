@@ -125,7 +125,7 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
                     .frame(minHeight: 44, alignment: .leading)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Open profile for \(senderName)")
+            .accessibilityLabel(L10n.Shell.Ui.openProfileFor.formatted(in: locale, ["v1": "\(senderName)"]))
         } else {
             senderText
         }
@@ -147,11 +147,11 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
                     .frame(minHeight: 44, alignment: .leading)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(senderName) mentioned you. Tap to open profile.")
+            .accessibilityLabel(L10n.Shell.Ui.mentionedYouTapToOpenProfile.formatted(in: locale, ["v1": "\(senderName)"]))
             .linkpointPoliteStatus("\(senderName) mentioned you")
         } else {
             badgeText
-                .accessibilityLabel("\(senderName) mentioned you")
+                .accessibilityLabel(L10n.Shell.Ui.mentionedYou.formatted(in: locale, ["v1": "\(senderName)"]))
                 .linkpointPoliteStatus("\(senderName) mentioned you")
         }
     }
@@ -168,6 +168,7 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
 /// `ActionErrorBanner`, and preserves 44 pt text field / 48 pt Send button
 /// minimum touch targets.
 struct ChatMessageComposerView: View {
+    @Environment(\.locale) private var locale
     let hint: String
     var failureMessage: String = "Could not send message. Check your connection and try again."
     var mentionCandidatesProvider: ((String) -> [String])?
@@ -207,7 +208,7 @@ struct ChatMessageComposerView: View {
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                             .frame(minHeight: 44)
-                            .accessibilityLabel("Mention \(name)")
+                            .accessibilityLabel(L10n.Shell.Ui.mention.formatted(in: locale, ["v1": "\(name)"]))
                         }
                     }
                     .padding(.horizontal, 12)
@@ -239,7 +240,7 @@ struct ChatMessageComposerView: View {
 
     @ViewBuilder
     private var sendButton: some View {
-        let button = Button("Send") { send() }
+        let button = Button(L10n.Common.send.key) { send() }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .frame(minHeight: 48)

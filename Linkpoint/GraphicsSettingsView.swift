@@ -186,7 +186,7 @@ struct GraphicsSettingsView: View {
 
             Section {
                 AccessibleSwitchRow(
-                    title: "Battery Saver",
+                    title: L10n.Shell.Ui.batterySaver.localized(in: locale),
                     isOn: Binding(
                         get: { prefs.batterySaverEnabled },
                         set: { next in
@@ -352,7 +352,7 @@ struct GraphicsSettingsView: View {
                             } label: {
                                 Image(systemName: "trash")
                             }
-                            .accessibilityLabel("Delete saved preset \(preset.name)")
+                            .accessibilityLabel(L10n.Shell.Ui.deleteSavedPreset.formatted(in: locale, ["v1": "\(preset.name)"]))
                             .accessibilityIdentifier("settings_delete_preset_\(preset.name.lowercased().replacingOccurrences(of: " ", with: "_"))")
                         }
                     }
@@ -432,10 +432,15 @@ struct GraphicsSettingsView: View {
                 )
                 if prefs.predictiveTexturePreloading,
                    renderingSettingsStore.dataSaverCaps.suspendPredictivePreloading {
-                    Text("Paused by Data Saver (\(renderingSettingsStore.dataSaverCaps.triggerReason.shortTriggerLabel)) — your saved Wi-Fi preference is preserved.")
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.orange)
-                        .accessibilityIdentifier("settings_predictive_preload_data_saver_note")
+                    Text(
+                        L10n.Shell.Ui.pausedByDataSaverNote.formatted(
+                            in: locale,
+                            ["v1": renderingSettingsStore.dataSaverCaps.triggerReason.shortTriggerLabel]
+                        )
+                    )
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.orange)
+                    .accessibilityIdentifier("settings_predictive_preload_data_saver_note")
                 }
             } header: {
                 Text(L10n.Shell.Graphics.general.key)
@@ -463,7 +468,7 @@ struct GraphicsSettingsView: View {
                     }
                 )
                 AccessibleLabeledSlider(
-                    label: "Avatar LOD factor",
+                    label: L10n.Shell.Lod.avatarLodFactor.localized(in: locale),
                     value: .constant(LodPreferences.defaultAvatarLodFactor),
                     range: 0.01 ... 4.0,
                     summary: "Avatar LOD is not modelled yet — no avatar LOD resolver exists (design §6).",
@@ -511,7 +516,7 @@ struct GraphicsSettingsView: View {
             Section {
                 ShadowDetailPicker()
                 SpotShadowMapsStatusView()
-                Picker("Ambient Occlusion (SSAO)", selection: Binding(
+                Picker(L10n.Shell.Ui.ambientOcclusionSsao.key, selection: Binding(
                     get: { prefs.ssaoQuality },
                     set: { next in
                         var updated = prefs
@@ -527,7 +532,7 @@ struct GraphicsSettingsView: View {
                 }
                 .accessibilityIdentifier("settings_ssao_quality_picker")
 
-                Picker("Anti-Aliasing", selection: Binding(
+                Picker(L10n.Shell.Ui.antiAliasing.key, selection: Binding(
                     get: { prefs.antiAliasingMode },
                     set: { next in
                         var updated = prefs
@@ -544,7 +549,7 @@ struct GraphicsSettingsView: View {
                 .accessibilityIdentifier("settings_anti_aliasing_picker")
 
                 AccessibleSwitchRow(
-                    title: "Screen-Space Reflections (SSR)",
+                    title: L10n.Shell.Ui.screenSpaceReflectionsSsr.localized(in: locale),
                     isOn: Binding(
                         get: { prefs.resolvedSsrEnabled },
                         set: { next in
@@ -697,9 +702,9 @@ struct GraphicsSettingsView: View {
             }
 
             Section {
-                DisclosureGroup("LOD Debug Overlay", isExpanded: $showLodDebugDisclosure) {
+                DisclosureGroup(L10n.Shell.Ui.lodDebugOverlay.key, isExpanded: $showLodDebugDisclosure) {
                     AccessibleSwitchRow(
-                        title: "Show LOD debug",
+                        title: L10n.Shell.Lod.showLodDebug.localized(in: locale),
                         isOn: Binding(
                             get: { renderingSettingsStore.showLodDebug },
                             set: { renderingSettingsStore.setShowLodDebug($0) }
@@ -717,7 +722,7 @@ struct GraphicsSettingsView: View {
                 }
                 .accessibilityIdentifier("settings_lod_debug_disclosure")
 
-                DisclosureGroup("Motion Smoothing (Coming with 3D View)", isExpanded: $showMotionSmoothingDisclosure) {
+                DisclosureGroup(L10n.Shell.Ui.motionSmoothingComingWith3dView.key, isExpanded: $showMotionSmoothingDisclosure) {
                     motionSmoothingRows
                 }
                 .accessibilityIdentifier("settings_motion_smoothing_disclosure")
@@ -756,7 +761,7 @@ struct GraphicsSettingsView: View {
         .onChange(of: renderingSettingsStore.glowOn) { _, _ in
             qualityLevelDraft = Float(sliderLevel)
         }
-        .alert("Save Graphics Preset", isPresented: $showSavePresetDialog) {
+        .alert(L10n.Shell.Ui.saveGraphicsPreset.key, isPresented: $showSavePresetDialog) {
             TextField(L10n.Shell.Graphics.presetNameEGClubbing.key, text: $newPresetName)
             Button(L10n.Common.save.key) {
                 let name = SavedGraphicsPresetCodec.sanitizeName(newPresetName)
@@ -807,7 +812,7 @@ struct GraphicsSettingsView: View {
         let guidance = dataSaverMonitor.thermalPowerGuidance
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Text("Apple Thermal & Power Performance")
+                Text(L10n.Shell.Ui.appleThermalPowerPerformance.key)
                     .linkpointFont(.subheadline)
                 Spacer()
                 Label(guidance.badgeText, systemImage: appleThermalPowerBadgeIcon)

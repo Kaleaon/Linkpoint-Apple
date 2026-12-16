@@ -472,7 +472,7 @@ struct AssetUploadView: View {
 
     private var uploadRow: some View {
         HStack(spacing: 12) {
-            Button("Upload (\(costLabel))") { Task { await runUpload() } }
+            Button(L10n.Shell.Ui.upload.formatted(in: locale, ["v1": "\(costLabel)"])) { Task { await runUpload() } }
                 .buttonStyle(.borderedProminent)
                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 .disabled(!payloadReady || uploading || isLoadingFile || !commerceInventoryStore.hasUploadCapability)
@@ -992,7 +992,7 @@ struct ColladaToGltfPipelineCard: View {
             .background(active ? theme.scheme.primaryContainer.color : theme.scheme.surfaceVariant.color)
             .foregroundStyle(active ? theme.scheme.onPrimaryContainer.color : theme.scheme.onSurface.color)
             .clipShape(Capsule())
-            .accessibilityLabel("Step \(n), \(label)")
+            .accessibilityLabel(L10n.Shell.Ui.step.formatted(in: locale, ["v1": "\(n)", "v2": "\(label)"]))
             .accessibilityValue(active ? "Ready" : "Pending")
     }
 
@@ -1028,7 +1028,7 @@ struct NonMeshAssetInspectionCard: View {
                         .resizable()
                         .scaledToFit()
                         .frame(maxHeight: 160)
-                        .accessibilityLabel("Image preview, \(img.widthPx) by \(img.heightPx) pixels")
+                        .accessibilityLabel(L10n.Shell.Ui.imagePreviewByPixels.formatted(in: locale, ["v1": "\(img.widthPx)", "v2": "\(img.heightPx)"]))
                 }
                 LabeledContent(L10n.Shell.Common.format.key, value: img.formatLabel)
                 LabeledContent(L10n.Shell.Upload.dimensions.key, value: "\(img.widthPx) × \(img.heightPx)")
@@ -1110,7 +1110,7 @@ struct UploadReceiptsCard: View {
                             valueToCopy: receipt.assetId.uuidString
                         )
                         .controlSize(.small)
-                        .accessibilityLabel("Copy UUID for \(receipt.name)")
+                        .accessibilityLabel(L10n.Shell.Ui.copyUuidFor.formatted(in: locale, ["v1": "\(receipt.name)"]))
                         .accessibilityIdentifier("upload_copy_uuid_\(receipt.assetId.uuidString)")
                     }
                 }

@@ -405,13 +405,13 @@ struct GyroCameraPreferences: Equatable {
         var body: some View {
             if isVisible {
                 Button(action: action) {
-                    Label("Recenter gyro", systemImage: "gyroscope")
+                    Label(L10n.Shell.Ui.recenterGyro.key, systemImage: "gyroscope")
                         .linkpointFont(.footnote)
                         .padding(.horizontal, 10)
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Recenter gyro")
+                .accessibilityLabel(L10n.Shell.Ui.recenterGyro.key)
                 .accessibilityIdentifier("world_gyro_recenter_chip")
             }
         }

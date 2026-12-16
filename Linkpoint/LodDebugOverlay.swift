@@ -147,7 +147,7 @@ struct LodDebugOverlayView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(L10n.Shell.Lod.meshLod.key)
                 .linkpointFont(.headline)
-                .accessibilityLabel("Mesh L O D debug overlay")
+                .accessibilityLabel(L10n.Shell.Ui.meshLODDebugOverlay.key)
                 .linkpointHeading(.h2)
             // Histogram strip: "—" before the first frame, zeros as 0.
             HStack {

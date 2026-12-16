@@ -407,13 +407,13 @@ enum QuickPrefsMath {
                     Button {
                         showAutomationStudio = true
                     } label: {
-                        Label("Routines & Rules", systemImage: "slider.horizontal.3")
+                        Label(L10n.Shell.Ui.routinesAndRules.key, systemImage: "slider.horizontal.3")
                             .linkpointFont(.footnote, weight: .semibold)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .linkpointTouchTarget(minWidth: 48, minHeight: 48)
-                    .accessibilityLabel("Open Routines and Auto Rules Studio")
+                    .accessibilityLabel(L10n.Shell.Ui.openRoutinesAndAutoRulesStudio.key)
                     .accessibilityIdentifier("quick_routines_manage_button")
                 }
 
@@ -536,7 +536,7 @@ enum QuickPrefsMath {
                 )
                 // Hover Height (spec §3.4): slider + Reset.
                 AccessibleLabeledSlider(
-                    label: "Hover Height",
+                    label: L10n.Shell.Ui.hoverHeight.localized(in: locale),
                     value: $hoverDraft,
                     range: QuickPrefsMath.hoverMin ... QuickPrefsMath.hoverMax,
                     accessibilityIdentifier: "quick_prefs_hover_slider",
@@ -564,7 +564,7 @@ enum QuickPrefsMath {
                     .linkpointTouchTarget()
                     .disabled(!QuickPrefsMath.isHoverResetEnabled(hoverDraft))
                     .accessibilityIdentifier("quick_prefs_hover_reset")
-                    .accessibilityHint("Resets avatar hover height to 0.00 metres")
+                    .accessibilityHint(L10n.Shell.Ui.resetsAvatarHoverHeightTo0.key)
                 }
             }
         }

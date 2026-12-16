@@ -249,6 +249,87 @@ final class InventoryShoppingToolsTests: XCTestCase {
     }
 
     @MainActor
+    func testWiredStoreEnablesUnpackBoxInObjectActionSheetVisibility() {
+        let rootId = UUID()
+        let folderId = UUID()
+        let boxedObject = InventoryItemInfo(
+            id: UUID(),
+            parentId: folderId,
+            name: "Boxed Jacket",
+            assetType: InventoryActionLogic.assetObject,
+            description: "",
+            assetId: UUID()
+        )
+        let notecard = InventoryItemInfo(
+            id: UUID(),
+            parentId: folderId,
+            name: "Instructions",
+            assetType: InventoryActionLogic.assetNotecard,
+            description: "",
+            assetId: UUID()
+        )
+        let snapshot = InventorySnapshot(
+            rootId: rootId,
+            folders: [
+                rootId: InventoryFolderInfo(id: rootId, parentId: nil, name: "My Inventory", typeDefault: 8, version: 1),
+                folderId: InventoryFolderInfo(id: folderId, parentId: rootId, name: "Objects", typeDefault: -1, version: 1),
+            ],
+            items: [folderId: [boxedObject, notecard]],
+            loaded: [rootId, folderId]
+        )
+
+        let objectCaps = InventoryActionLogic.capabilitiesFor(state: snapshot, target: .item(boxedObject))
+        let notecardCaps = InventoryActionLogic.capabilitiesFor(state: snapshot, target: .item(notecard))
+        let wearableSpec = InventoryWearableActionSpec.evaluate(
+            item: boxedObject,
+            snapshot: snapshot,
+            worn: []
+        )
+
+        let store = CommerceInventoryStore()
+        let unwiredVisibility = InventoryActionSheetVisibility.evaluate(
+            target: .item(boxedObject),
+            capabilities: objectCaps,
+            showsWearableAttachRow: wearableSpec.showsAttachRow,
+            supportsPurgeInventoryFolder: store.supportsPurgeInventoryFolder,
+            supportsNotecardEditing: store.supportsNotecardEditing,
+            supportsBoxUnpacking: store.supportsBoxUnpacking
+        )
+        XCTAssertFalse(unwiredVisibility.showsUnpackBox)
+
+        store.onRezInventoryItem = { _, _, completion in completion(nil) }
+        store.onRezzedObjectCandidates = { [] }
+        store.onRequestTaskInventory = { _ in true }
+        store.onTaskInventoryItems = { _ in nil }
+        store.onCreateInventoryFolderReturningId = { _, _, completion in completion(UUID(), nil) }
+        store.onCopyTaskInventoryToFolder = { _, _, _ in true }
+        store.onDeleteObject = { _, _ in true }
+
+        XCTAssertTrue(store.supportsQuickUnpack)
+        XCTAssertTrue(store.supportsBoxUnpacking)
+
+        let wiredObjectVisibility = InventoryActionSheetVisibility.evaluate(
+            target: .item(boxedObject),
+            capabilities: objectCaps,
+            showsWearableAttachRow: wearableSpec.showsAttachRow,
+            supportsPurgeInventoryFolder: store.supportsPurgeInventoryFolder,
+            supportsNotecardEditing: store.supportsNotecardEditing,
+            supportsBoxUnpacking: store.supportsBoxUnpacking
+        )
+        XCTAssertTrue(wiredObjectVisibility.showsUnpackBox)
+
+        let wiredNotecardVisibility = InventoryActionSheetVisibility.evaluate(
+            target: .item(notecard),
+            capabilities: notecardCaps,
+            showsWearableAttachRow: false,
+            supportsPurgeInventoryFolder: store.supportsPurgeInventoryFolder,
+            supportsNotecardEditing: store.supportsNotecardEditing,
+            supportsBoxUnpacking: store.supportsBoxUnpacking
+        )
+        XCTAssertFalse(wiredNotecardVisibility.showsUnpackBox)
+    }
+
+    @MainActor
     func testSupportsQuickUnpackRequiresAllSevenCallbacks() {
         let store = CommerceInventoryStore()
         store.onRezInventoryItem = { _, _, completion in completion(nil) }

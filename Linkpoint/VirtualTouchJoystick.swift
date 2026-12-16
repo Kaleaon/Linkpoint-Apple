@@ -330,7 +330,7 @@ struct VirtualTouchJoystick: View {
                 ? "Virtual movement joystick: drag to walk, run, and turn"
                 : "Virtual movement joystick: drag to walk, run, and strafe"
         )
-        .accessibilityHint("Drag to move, or use VoiceOver actions to step or switch to D-Pad.")
+        .accessibilityHint(L10n.Shell.Ui.dragToMoveOrUseVoiceover.key)
         .accessibilityAction(named: "Step Forward") {
             onStep?(.forward, 1)
         }

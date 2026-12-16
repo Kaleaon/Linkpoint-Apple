@@ -7692,12 +7692,49 @@ final class SessionBridge {
                 displayName = "Object \(localId)"
             }
 
+            let isAnimeshRoot = obj.isAnimeshRoot || animeshRootIds.contains(localId)
+            let isRiggedAttachment = !obj.isAvatar
+                && attachmentPoint > 0
+                && !isHud
+                && sculptKind == .mesh
+                && (sculptAssetId.map { renderingSettingsStore.waterPrimMeshSupply.hasSkin(assetId: $0) } ?? false)
+            let primHasSkin = isAnimeshRoot || isRiggedAttachment
+
+            let primVelocity = resolveObjectVelocity(obj)
+            let primIsFlying: Bool
+            if obj.isAvatar {
+                if isSelfAvatar {
+                    primIsFlying = renderingSettingsStore.quickPrefsIsFlying || inferAvatarFlying(
+                        obj: obj,
+                        worldPos: worldPos,
+                        scaleZ: scale.z,
+                        parentId: parentId,
+                        terrainHeights: terrainHeights
+                    )
+                } else {
+                    primIsFlying = inferAvatarFlying(
+                        obj: obj,
+                        worldPos: worldPos,
+                        scaleZ: scale.z,
+                        parentId: parentId,
+                        terrainHeights: terrainHeights
+                    )
+                }
+            } else {
+                primIsFlying = false
+            }
+
             let baseColor: SIMD4<Float>
             if obj.isAvatar {
-                baseColor = isSelfAvatar
-                    ? SIMD4<Float>(0.24, 0.58, 0.88, 1.0)
-                    : SIMD4<Float>(0.36, 0.64, 0.52, 1.0)
-            } else if defaultTextureId != nil {
+                let hasResolvedTextures = defaultTextureId != nil || !faceAppearances.isEmpty
+                if hasResolvedTextures {
+                    baseColor = SIMD4<Float>(1.0, 1.0, 1.0, 1.0)
+                } else {
+                    baseColor = isSelfAvatar
+                        ? SIMD4<Float>(0.24, 0.58, 0.88, 1.0)
+                        : SIMD4<Float>(0.36, 0.64, 0.52, 1.0)
+                }
+            } else if defaultTextureId != nil || !faceAppearances.isEmpty {
                 baseColor = SIMD4<Float>(1.0, 1.0, 1.0, 1.0)
             } else {
                 baseColor = SIMD4<Float>(0.80, 0.78, 0.74, 1.0)
@@ -7720,11 +7757,13 @@ final class SessionBridge {
                 sculptKind: sculptKind,
                 defaultTextureId: defaultTextureId,
                 faceAppearances: faceAppearances,
-                isAnimesh: obj.isAnimeshRoot || animeshRootIds.contains(localId),
+                isAnimesh: isAnimeshRoot,
                 isSelfAvatar: isSelfAvatar,
                 isWaterPrim: isWaterPrim,
                 attachmentPoint: attachmentPoint,
-                hasSkin: obj.isAnimeshRoot || animeshRootIds.contains(localId)
+                hasSkin: primHasSkin,
+                isFlying: primIsFlying,
+                velocity: primVelocity
             ))
         }
 
@@ -7773,6 +7812,43 @@ final class SessionBridge {
             hops += 1
         }
         return false
+    }
+
+    private func resolveObjectVelocity(_ obj: linkpoint_base.SimObject) -> SIMD3<Float> {
+        guard obj.responds(to: NSSelectorFromString("velocity")),
+              let raw = obj.value(forKey: "velocity") as? NSObject else {
+            return SIMD3<Float>(0, 0, 0)
+        }
+        let vx = (raw.responds(to: NSSelectorFromString("x")) ? (raw.value(forKey: "x") as? NSNumber)?.floatValue : nil) ?? 0
+        let vy = (raw.responds(to: NSSelectorFromString("y")) ? (raw.value(forKey: "y") as? NSNumber)?.floatValue : nil) ?? 0
+        let vz = (raw.responds(to: NSSelectorFromString("z")) ? (raw.value(forKey: "z") as? NSNumber)?.floatValue : nil) ?? 0
+        return SIMD3<Float>(vx, vy, vz)
+    }
+
+    private func inferAvatarFlying(
+        obj: linkpoint_base.SimObject,
+        worldPos: SIMD3<Float>,
+        scaleZ: Float,
+        parentId: Int64,
+        terrainHeights: [Float]
+    ) -> Bool {
+        // Seated avatars (attached to a seat prim) are not flying.
+        if parentId != 0 { return false }
+        for key in ["isFlying", "flying"] where obj.responds(to: NSSelectorFromString(key)) {
+            if let flag = obj.value(forKey: key) as? NSNumber {
+                return flag.boolValue
+            }
+        }
+        let feetZ = worldPos.z - (max(scaleZ, 0.5) * 0.5)
+        let groundZ: Float
+        if terrainHeights.count >= 256 * 256 {
+            let ix = min(max(Int(worldPos.x.rounded()), 0), 255)
+            let iy = min(max(Int(worldPos.y.rounded()), 0), 255)
+            groundZ = terrainHeights[iy * 256 + ix]
+        } else {
+            groundZ = WorldProceduralGeometry.terrainHeight(x: worldPos.x, y: worldPos.y)
+        }
+        return feetZ - groundZ > 1.25
     }
 
     private func resolveFaceAppearances(

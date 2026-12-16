@@ -95,6 +95,7 @@ struct BuildStudioStatusBanner: View {
 
 /// Native SwiftUI Build Studio inspector sheet for Legacy Texture & glTF PBR Material editing.
 struct BuildStudioSheetView: View {
+    @Environment(\.locale) private var locale
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
 
     let target: BuildStudioTarget
@@ -199,7 +200,7 @@ struct BuildStudioSheetView: View {
             VStack(alignment: .leading, spacing: 14) {
                 faceSelectorSection
 
-                Picker("Texture Mode", selection: $selectedMode) {
+                Picker(L10n.Shell.Ui.textureMode.key, selection: $selectedMode) {
                     ForEach(BuildStudioTextureMode.allCases) { mode in
                         Text(mode.label).tag(mode)
                     }
@@ -371,7 +372,7 @@ struct BuildStudioSheetView: View {
                     .keyboardType(.decimalPad)
                 #endif
 
-                Button("Blank") {
+                Button(L10n.Shell.Ui.blank.key) {
                     legacyTextureUuidText = TextureEntry.blankId.uuidString.lowercased()
                     pickedLegacyTextureName = "Blank Texture"
                     legacyTextureUuidError = nil
@@ -387,7 +388,7 @@ struct BuildStudioSheetView: View {
             sliderRow(title: "Glow", value: $glow, range: 0 ... 1, format: "%.2f")
 
             AccessibleSwitchRow(
-                title: "Fullbright",
+                title: L10n.Shell.Ui.fullbright.localized(in: locale),
                 isOn: $fullbright,
                 accessibilityIdentifier: "build_legacy_fullbright"
             )
@@ -680,11 +681,11 @@ struct BuildStudioSheetView: View {
                             )
                     }
                     .buttonStyle(.bordered)
-                    .accessibilityLabel("Clear \(slot.label) texture")
+                    .accessibilityLabel(L10n.Shell.Ui.clearTexture.formatted(in: locale, ["v1": "\(slot.label)"]))
                     .accessibilityIdentifier("\(slot.accessibilityIdentifier)_clear")
                 }
 
-                Button("Browse") {
+                Button(L10n.Shell.Ui.browse.key) {
                     activeAssetPicker = BuildStudioAssetPickerRequest(
                         assetType: InventoryAssetPickerLogic.assetTexture,
                         title: "Select \(slot.label) Texture",
@@ -698,7 +699,7 @@ struct BuildStudioSheetView: View {
                 }
                 .buttonStyle(.bordered)
                 .frame(minHeight: minTouchTarget)
-                .accessibilityLabel("Browse \(slot.label) texture")
+                .accessibilityLabel(L10n.Shell.Ui.browseTexture.formatted(in: locale, ["v1": "\(slot.label)"]))
                 .accessibilityIdentifier("\(slot.accessibilityIdentifier)_browse")
             }
 
@@ -733,7 +734,7 @@ struct BuildStudioSheetView: View {
                         .textInputAutocapitalization(.never)
                     #endif
 
-                    Button("Set") {
+                    Button(L10n.Shell.Ao.set.key) {
                         let raw = draftBinding.wrappedValue
                         guard let parsed = BuildStudioTextureLogic.parseRequiredUuid(raw) else {
                             pbrSlotErrors[slot] = BuildStudioTextureLogic.invalidUuidGuidance
@@ -857,7 +858,7 @@ struct BuildStudioSheetView: View {
 
                 Spacer(minLength: 0)
 
-                Button("Browse", action: onBrowse)
+                Button(L10n.Shell.Ui.browse.key, action: onBrowse)
                     .buttonStyle(.bordered)
                     .frame(minHeight: minTouchTarget)
                     .accessibilityIdentifier(browseIdentifier)

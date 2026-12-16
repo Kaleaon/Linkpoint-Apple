@@ -71,8 +71,12 @@ final class WaterPrimMeshSupply {
     /// however many syncs ask).
     private var requested: Set<UUID> = []
     /// Decoded faces per sculpt asset id (LlMesh faces or a
-    /// sculpt-map grid face).
+    /// sculpt-map grid face), preserving `skinWeights`, `skinJoints`,
+    /// and optional `MeshSkin` for rigged avatar meshes.
     private var supplied: [UUID: PrimMesh] = [:]
+    /// Decoded `MeshSkin` per asset id for rigged mesh bodies,
+    /// attachments, and animesh roots.
+    private var suppliedSkins: [UUID: MeshSkin] = [:]
     /// Cached triangulated meshes per sculpt asset id, populated lazily on
     /// first `peekTriangulated` read and invalidated on supply/fail/clear.
     private var triangulatedCache: [UUID: PrimMesh] = [:]
@@ -102,12 +106,26 @@ final class WaterPrimMeshSupply {
         return true
     }
 
-    /// Record the decoded faces for an asset id (the feed point calls
-    /// this with the base's LlMesh decode / Sculpt.build result).
+    /// Record the decoded faces (and optional `MeshSkin`) for an asset id
+    /// (the feed point calls this with the base's LlMesh decode /
+    /// Sculpt.build result). Preserves `MeshFace.skinWeights`,
+    /// `MeshFace.skinJoints`, and `MeshSkin` for rigged avatar meshes.
     /// Clears any recorded failure and invalidates any cached triangulated
     /// mesh and local bounds for that id.
-    func noteSupplied(assetId: UUID, mesh: PrimMesh) {
-        supplied[assetId] = mesh
+    func noteSupplied(assetId: UUID, mesh: PrimMesh, skin: MeshSkin? = nil) {
+        let resolvedSkin = skin ?? mesh.skin
+        let storedMesh: PrimMesh
+        if resolvedSkin != mesh.skin {
+            storedMesh = PrimMesh(faces: mesh.faces, skin: resolvedSkin)
+        } else {
+            storedMesh = mesh
+        }
+        supplied[assetId] = storedMesh
+        if let resolvedSkin {
+            suppliedSkins[assetId] = resolvedSkin
+        } else {
+            suppliedSkins.removeValue(forKey: assetId)
+        }
         triangulatedCache.removeValue(forKey: assetId)
         boundsCache.removeValue(forKey: assetId)
         failed.remove(assetId)
@@ -121,15 +139,29 @@ final class WaterPrimMeshSupply {
     /// Invalidates any cached triangulated mesh and bounds for that id.
     func noteFailed(assetId: UUID) {
         failed.insert(assetId)
+        suppliedSkins.removeValue(forKey: assetId)
         triangulatedCache.removeValue(forKey: assetId)
         boundsCache.removeValue(forKey: assetId)
     }
 
-    /// The decoded faces for an asset id if they have arrived, nil
-    /// while pending, failed or unavailable.
+    /// The decoded faces (with `skinWeights`, `skinJoints`, and `skin`
+    /// preserved) for an asset id if they have arrived, nil while
+    /// pending, failed or unavailable.
     func peek(assetId: UUID) -> PrimMesh? {
         if failed.contains(assetId) { return nil }
         return supplied[assetId]
+    }
+
+    /// The decoded `MeshSkin` for a rigged LLMesh asset id, or nil when
+    /// the asset is unrigged, pending, or failed.
+    func peekSkin(assetId: UUID) -> MeshSkin? {
+        if failed.contains(assetId) { return nil }
+        return suppliedSkins[assetId] ?? supplied[assetId]?.skin
+    }
+
+    /// True when the supplied LLMesh asset carries a decoded `MeshSkin`.
+    func hasSkin(assetId: UUID) -> Bool {
+        peekSkin(assetId: assetId) != nil
     }
 
     /// The triangulated mesh for an asset id if its faces have
@@ -192,6 +224,7 @@ final class WaterPrimMeshSupply {
     func clear() {
         requested.removeAll()
         supplied.removeAll()
+        suppliedSkins.removeAll()
         triangulatedCache.removeAll()
         boundsCache.removeAll()
         revisions.removeAll()

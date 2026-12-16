@@ -9,13 +9,15 @@
 // 5. `WorldMovementPad` (BottomStart joystick / D-pad)
 // 6. `WorldBottomEndCluster` (BottomEnd Cam/Hover, Fly, HUD scale)
 //
-// Multiplatform host view (`iOS`, `macOS`, `visionOS`); UIKit-only snapshot
-// capture helpers remain guarded with `#if canImport(UIKit)`.
+// Multiplatform host view (`iOS`, `macOS`, `visionOS`); UIKit and AppKit
+// snapshot capture helpers are guarded with `#if canImport(UIKit)` / `#if canImport(AppKit)`.
 
 import Observation
 import SwiftUI
 #if canImport(UIKit)
     import UIKit
+#elseif canImport(AppKit)
+    import AppKit
 #endif
 
 // MARK: - Host Controller (owns engine lifecycle & HUD state)
@@ -482,10 +484,15 @@ struct WorldViewportHostView: View {
         @State private var capturedSnapshotImage: UIImage?
         @State private var hideHudBeforeSnapshotCapture = false
         @State private var viewportCaptureAnchor = SnapshotViewportCaptureBox()
+    #elseif canImport(AppKit)
+        @State private var showingSnapshotPreviewSheet = false
+        @State private var capturedSnapshotImage: NSImage?
+        @State private var hideHudBeforeSnapshotCapture = false
+        @State private var viewportCaptureAnchor = SnapshotViewportCaptureBox()
     #endif
 
     private var isSnapshotPreviewPresented: Bool {
-        #if canImport(UIKit)
+        #if canImport(UIKit) || canImport(AppKit)
             showingSnapshotPreviewSheet
         #else
             false
@@ -701,7 +708,7 @@ struct WorldViewportHostView: View {
             .sheet(item: $buildStudioTarget) { target in
                 BuildStudioSheetView(target: target)
             }
-        #if canImport(UIKit)
+        #if canImport(UIKit) || canImport(AppKit)
             .onChange(of: showingSnapshotPreviewSheet) { _, isPresented in
                 controller.setSnapshotPreviewPresented(isPresented)
                 if !isPresented {
@@ -807,7 +814,7 @@ struct WorldViewportHostView: View {
 
     @ViewBuilder
     private var snapshotCaptureBackground: some View {
-        #if canImport(UIKit)
+        #if canImport(UIKit) || canImport(AppKit)
             SnapshotViewportCaptureAnchor(box: viewportCaptureAnchor)
         #else
             EmptyView()
@@ -849,7 +856,7 @@ struct WorldViewportHostView: View {
                     .padding(.horizontal, 24)
                     .accessibilityIdentifier("world_viewport_error_reason")
                 HStack(spacing: 12) {
-                    Button("Retry") {
+                    Button(L10n.Common.retry.key) {
                         controller.retryAttachment(
                             renderingStore: renderingSettingsStore,
                             teleportStore: teleportStore,
@@ -863,7 +870,7 @@ struct WorldViewportHostView: View {
                     .frame(minHeight: 48)
                     .accessibilityIdentifier("world_viewport_retry_button")
 
-                    Button("Open Graphics Settings") {
+                    Button(L10n.Shell.Connected.openGraphicsSettings.key) {
                         openGraphicsSettings()
                     }
                     .buttonStyle(.bordered)
@@ -910,7 +917,7 @@ struct WorldViewportHostView: View {
                                 .frame(minWidth: 48, minHeight: 48)
                         }
                         .buttonStyle(.bordered)
-                        .accessibilityLabel("Reopen \(reopenPane.label) pane")
+                        .accessibilityLabel(L10n.Shell.Ui.reopenPane.formatted(in: locale, ["v1": "\(reopenPane.label)"]))
                         .accessibilityIdentifier("world_cockpit_reopen_button")
                     }
 
@@ -1103,12 +1110,12 @@ struct WorldViewportHostView: View {
                             Button {
                                 standUp()
                             } label: {
-                                Label("Stand", systemImage: "chair")
+                                Label(L10n.Shell.Ui.stand.key, systemImage: "chair")
                                     .linkpointFont(.body, weight: .semibold)
                                     .frame(width: slot.width, height: 48)
                             }
                             .buttonStyle(.borderedProminent)
-                            .accessibilityLabel("Stand up")
+                            .accessibilityLabel(L10n.Shell.TextMode.standUp.key)
                             .accessibilityIdentifier("world_stand_up_bottom_button")
                             Spacer(minLength: 0)
                         }
@@ -1334,7 +1341,7 @@ struct WorldViewportHostView: View {
         )
         switch resolution.action {
         case .presentSnapshotPreview:
-            #if canImport(UIKit)
+            #if canImport(UIKit) || canImport(AppKit)
                 Task { @MainActor in
                     capturedSnapshotImage = await captureFrozenViewportFrame(
                         hideHud: hideHudBeforeSnapshotCapture
@@ -1393,6 +1400,20 @@ struct WorldViewportHostView: View {
     #if canImport(UIKit)
         @MainActor
         private func captureFrozenViewportFrame(hideHud: Bool) async -> UIImage? {
+            if hideHud {
+                suppressHudForSnapshotCapture = true
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            defer {
+                if hideHud {
+                    suppressHudForSnapshotCapture = false
+                }
+            }
+            return viewportCaptureAnchor.captureImage()
+        }
+    #elseif canImport(AppKit)
+        @MainActor
+        private func captureFrozenViewportFrame(hideHud: Bool) async -> NSImage? {
             if hideHud {
                 suppressHudForSnapshotCapture = true
                 try? await Task.sleep(for: .milliseconds(50))
@@ -1481,12 +1502,12 @@ struct WorldViewportHostView: View {
                 .linkpointFont(.footnote)
                 .foregroundStyle(.primary)
             HStack(spacing: 12) {
-                Button("Dismiss") { renderingSettingsStore.dismissRenderFallbackNotice() }
+                Button(L10n.Common.dismiss.key) { renderingSettingsStore.dismissRenderFallbackNotice() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .frame(minHeight: 48)
                     .accessibilityIdentifier("render_fallback_dismiss_button")
-                Button("Open Graphics Settings") {
+                Button(L10n.Shell.Connected.openGraphicsSettings.key) {
                     renderingSettingsStore.dismissRenderFallbackNotice()
                     openGraphicsSettings()
                 }
@@ -1537,7 +1558,7 @@ struct WorldViewportHostView: View {
                 })
                 .buttonStyle(.bordered)
                 .frame(minWidth: 48, minHeight: 48)
-                .accessibilityLabel("Close object selection")
+                .accessibilityLabel(L10n.Shell.Ui.closeObjectSelection.key)
                 .accessibilityIdentifier("world_pick_close_button")
             }
 
@@ -1555,11 +1576,11 @@ struct WorldViewportHostView: View {
                             st: (pick.st.x, pick.st.y)
                         )
                     } label: {
-                        Label("Touch", systemImage: "hand.tap.fill")
+                        Label(L10n.Shell.Docked.touch.key, systemImage: "hand.tap.fill")
                             .frame(maxWidth: .infinity, minHeight: 48)
                     }
                     .buttonStyle(.borderedProminent)
-                    .accessibilityLabel("Touch \(pick.label)")
+                    .accessibilityLabel(L10n.Shell.Ui.touch.formatted(in: locale, ["v1": "\(pick.label)"]))
                     .accessibilityIdentifier("world_pick_touch_button")
                 }
 
@@ -1574,12 +1595,12 @@ struct WorldViewportHostView: View {
                         controller.dismissPick()
                     }
                 } label: {
-                    Label("Sit", systemImage: "figure.seated.side")
+                    Label(L10n.Shell.Ui.sit.key, systemImage: "figure.seated.side")
                         .frame(maxWidth: .infinity, minHeight: 48)
                 }
                 .buttonStyle(.bordered)
                 .disabled(!canSit)
-                .accessibilityLabel("Sit on \(pick.label)")
+                .accessibilityLabel(L10n.Shell.Ui.sitOn.formatted(in: locale, ["v1": "\(pick.label)"]))
                 .accessibilityHint(
                     canSit
                         ? "Sits your avatar on the selected object."
@@ -1592,7 +1613,7 @@ struct WorldViewportHostView: View {
                         paymentTarget = resolvedPayTarget
                     }
                 } label: {
-                    Label("Pay", systemImage: "dollarsign.circle.fill")
+                    Label(L10n.Shell.TextMode.pay.key, systemImage: "dollarsign.circle.fill")
                         .frame(maxWidth: .infinity, minHeight: 48)
                 }
                 .buttonStyle(.bordered)
@@ -1608,11 +1629,11 @@ struct WorldViewportHostView: View {
                 Button {
                     inspectedObject = resolvedInspectObject
                 } label: {
-                    Label("Inspect", systemImage: "info.circle.fill")
+                    Label(L10n.Shell.Docked.inspect.key, systemImage: "info.circle.fill")
                         .frame(maxWidth: .infinity, minHeight: 48)
                 }
                 .buttonStyle(.bordered)
-                .accessibilityLabel("Inspect \(pick.label)")
+                .accessibilityLabel(L10n.Shell.Ui.inspect.formatted(in: locale, ["v1": "\(pick.label)"]))
                 .accessibilityIdentifier("world_pick_inspect_button")
 
                 if resolved.showBuild {
@@ -1624,11 +1645,11 @@ struct WorldViewportHostView: View {
                             initialFaceIndex: pick.face
                         )
                     } label: {
-                        Label("Build", systemImage: "hammer.fill")
+                        Label(L10n.Shell.Ui.build.key, systemImage: "hammer.fill")
                             .frame(maxWidth: .infinity, minHeight: 48)
                     }
                     .buttonStyle(.bordered)
-                    .accessibilityLabel("Inspect in Build Studio")
+                    .accessibilityLabel(L10n.Shell.Ui.inspectInBuildStudio.key)
                     .accessibilityIdentifier("world_pick_build_button")
                 }
             }
@@ -1716,6 +1737,49 @@ struct WorldViewportHostView: View {
 
         func updateUIView(_ uiView: UIView, context: Context) {
             box.anchorView = uiView
+        }
+    }
+#elseif canImport(AppKit)
+    /// Holds a weak reference to the viewport anchor `NSView` so Phototools can
+    /// freeze the hosting window content view's viewport bounds on macOS without
+    /// capturing presented sheets or surrounding window chrome.
+    @MainActor
+    private final class SnapshotViewportCaptureBox {
+        weak var anchorView: NSView?
+
+        func captureImage() -> NSImage? {
+            guard let anchor = anchorView else {
+                return nil
+            }
+            let targetView = anchor.window?.contentView ?? anchor.superview ?? anchor
+            guard targetView.bounds.width > 0,
+                  targetView.bounds.height > 0 else {
+                return nil
+            }
+
+            let cropRect = anchor.convert(anchor.bounds, to: targetView)
+            guard cropRect.width > 0, cropRect.height > 0,
+                  let rep = targetView.bitmapImageRepForCachingDisplay(in: cropRect) else {
+                return nil
+            }
+            targetView.cacheDisplay(in: cropRect, to: rep)
+            let image = NSImage(size: cropRect.size)
+            image.addRepresentation(rep)
+            return image
+        }
+    }
+
+    private struct SnapshotViewportCaptureAnchor: NSViewRepresentable {
+        let box: SnapshotViewportCaptureBox
+
+        func makeNSView(context: Context) -> NSView {
+            let view = NSView(frame: .zero)
+            box.anchorView = view
+            return view
+        }
+
+        func updateNSView(_ nsView: NSView, context: Context) {
+            box.anchorView = nsView
         }
     }
 #endif

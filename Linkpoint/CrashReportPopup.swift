@@ -598,7 +598,7 @@ extension GitHubIssuePayload: Identifiable {
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(.red)
-                            .accessibilityLabel("Send bug report to GitHub")
+                            .accessibilityLabel(L10n.Shell.Ui.sendBugReportToGithub.key)
                             .accessibilityIdentifier("crash_dialog_send_github")
                             HStack(spacing: 8) {
                                 Button {
@@ -649,7 +649,7 @@ extension GitHubIssuePayload: Identifiable {
                                     onClose()
                                 }
                                 .frame(minHeight: 44)
-                                .accessibilityLabel("Dismiss crash report prompt")
+                                .accessibilityLabel(L10n.Shell.Ui.dismissCrashReportPrompt.key)
                                 .accessibilityIdentifier("crash_dialog_dismiss")
                             }
                         }
@@ -664,7 +664,7 @@ extension GitHubIssuePayload: Identifiable {
                 }
                 .linkpointScreenSurface()
                 .linkpointFont(.body)
-                .navigationTitle("Previous Crash Detected")
+                .navigationTitle(L10n.Shell.Ui.previousCrashDetected.key)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {

@@ -54,6 +54,7 @@ enum TexturePreviewLoadError: LocalizedError {
 /// zoom, transparency toggle, UUID copy — Android's dialog in
 /// iOS parameters.
 struct InventoryTexturePreviewView: View {
+    @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
     let item: InventoryItemInfo
     /// Loads one decoded preview frame for an asset id. D342.3:
@@ -177,7 +178,7 @@ struct InventoryTexturePreviewView: View {
                                 .buttonStyle(.bordered)
                                 .linkpointTouchTarget()
                                 .tint(abs(displayZoom - preset) < 0.25 ? .accentColor : .secondary)
-                                .accessibilityLabel("Zoom \(Int(preset))x")
+                                .accessibilityLabel(L10n.Shell.Ui.zoomX.formatted(in: locale, ["v1": "\(Int(preset))"]))
                                 .accessibilityIdentifier("texture_preview_zoom_\(Int(preset))x")
                             }
                             Button {
@@ -424,14 +425,14 @@ struct NotecardEditorView: View {
                 )
             )
             .confirmationDialog(
-                "Discard unsaved changes?",
+                L10n.Shell.Ui.discardUnsavedChanges.key,
                 isPresented: $confirmDiscardChanges,
                 titleVisibility: .visible
             ) {
-                Button("Discard Changes", role: .destructive) {
+                Button(L10n.Shell.ShapeStudio.discardChanges.key, role: .destructive) {
                     onDismiss()
                 }
-                Button("Keep Editing", role: .cancel) {}
+                Button(L10n.Shell.Ui.keepEditing.key, role: .cancel) {}
             } message: {
                 Text(LocalizedStringKey("inventory.notecard.discard_message"))
             }
@@ -482,7 +483,7 @@ struct InventoryUnpackStatusBanner: View {
                         .foregroundStyle(.secondary)
                     if case .unconfirmed(_, _, let boxLocalId) = state,
                        let onDeleteBox {
-                        Button("Delete Box") { onDeleteBox(boxLocalId) }
+                        Button(L10n.Shell.Ui.deleteBox.key) { onDeleteBox(boxLocalId) }
                             .buttonStyle(.bordered)
                             .frame(minHeight: 44)
                             .accessibilityIdentifier("inventory_unpack_banner_delete_box")
@@ -496,7 +497,7 @@ struct InventoryUnpackStatusBanner: View {
                         Image(systemName: "xmark")
                     }
                     .frame(minWidth: 44, minHeight: 44)
-                    .accessibilityLabel("Dismiss unpack status")
+                    .accessibilityLabel(L10n.Shell.Ui.dismissUnpackStatus.key)
                     .accessibilityIdentifier("inventory_unpack_banner_dismiss")
                 }
             }
