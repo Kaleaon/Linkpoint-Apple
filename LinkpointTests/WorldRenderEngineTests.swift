@@ -805,7 +805,7 @@ final class WorldRenderEngineTests: XCTestCase {
             normals: [0, 0, 1, 0, 0, 1, 0, 0, 1],
             uvs: [0, 0, 1, 0, 0, 1],
             indices: [0, 1, 2],
-            skinWeights: [1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0],
+            skinWeights: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0],
             skinJoints: [0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]
         )
         let hiddenFace = MeshFace(
@@ -849,7 +849,7 @@ final class WorldRenderEngineTests: XCTestCase {
             selfLocalId: 900,
             cameraPosition: SIMD3<Float>(120, 128, 22)
         ))
-        XCTAssertEqual(decision.poseOwnerLocalId, 900)
+        XCTAssertEqual(decision.poseOwnerId, 900)
         XCTAssertFalse(decision.isAnimesh)
 
         var poseState = AvatarPoseState(localId: 900)
@@ -925,9 +925,23 @@ final class WorldRenderEngineTests: XCTestCase {
 
     func testStepAvatarPosesHonorsDistanceThrottleAndArcJellyDollGuard() {
         let engine = BaseWorldRenderEngine(backend: .metalReduced)
-        var prefs = GraphicsRenderPreferences.default
-        prefs.maxAvatarComplexity = 1000
-        engine.applyGraphicsSettings(prefs.snapshot(shadowDetail: 0, glowOn: false))
+        let prefs = GraphicsRenderPreferences.default
+        engine.applyGraphicsSettings(
+            prefs.snapshot(shadowDetail: 0, glowOn: false, maxAvatarComplexity: 20_000)
+        )
+        XCTAssertEqual(engine.avatarPoseCoordinator.maxAvatarComplexity, 20_000)
+
+        let meshSupply = WaterPrimMeshSupply()
+        let heavyMeshId = UUID()
+        let heavyFace = MeshFace(
+            faceIndex: 0,
+            positions: [0, 0, 0, 1, 0, 0, 0, 1, 0],
+            normals: [0, 0, 1, 0, 0, 1, 0, 0, 1],
+            uvs: [0, 0, 1, 0, 0, 1],
+            indices: Array(repeating: 0, count: 2500 * 3)
+        )
+        meshSupply.noteSupplied(assetId: heavyMeshId, mesh: PrimMesh(faces: [heavyFace]))
+        engine.meshSupply = meshSupply
 
         let selfAvatar = WorldRenderPrim(
             localId: 1000,
@@ -955,13 +969,15 @@ final class WorldRenderEngineTests: XCTestCase {
             isAvatar: true,
             velocity: SIMD3<Float>(1.5, 0, 0)
         )
-        // One un-supplied attachment adds 200 * 10 = 2000 ARC, exceeding maxAvatarComplexity (1000).
+        // Supplied 2500-triangle mesh attachment adds 2500 * 10 = 25000 ARC, exceeding maxAvatarComplexity (20000).
         let heavyAttachment = WorldRenderPrim(
             localId: 1003,
             name: "Heavy Attachment",
             position: SIMD3<Float>(138, 128, 22),
             scale: SIMD3<Float>(1, 1, 1),
             parentId: 1001,
+            sculptAssetId: heavyMeshId,
+            sculptKind: .mesh,
             attachmentPoint: 1
         )
         let selfAttachment = WorldRenderPrim(
@@ -970,6 +986,8 @@ final class WorldRenderEngineTests: XCTestCase {
             position: SIMD3<Float>(128, 128, 22),
             scale: SIMD3<Float>(1, 1, 1),
             parentId: 1000,
+            sculptAssetId: heavyMeshId,
+            sculptKind: .mesh,
             attachmentPoint: 1
         )
 
