@@ -91,6 +91,9 @@ final class AccessibleTextFieldAuditTests: XCTestCase {
         "InventoryAssetPickerSheetView.swift": [
             "TextField(\"Search loaded inventory\", text: $searchQuery)",
         ],
+        "MoreHubStyle.swift": [
+            "TextField(L10n.Common.search.key, text: $searchQuery)",
+        ],
         // Single-field alerts and search bars
         "GraphicsSettingsView.swift": [
             "TextField(L10n.Shell.Graphics.presetNameEGClubbing.key, text: $newPresetName)",

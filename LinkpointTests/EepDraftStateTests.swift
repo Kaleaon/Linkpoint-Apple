@@ -632,38 +632,49 @@ final class EepDraftStateTests: XCTestCase {
     }
 
     @MainActor
-    func testRenderingSettingsStoreLiveEepGridApplyAndInventoryUpload() async throws {
+    func testRenderingSettingsStoreLiveEepGridApplyAndInventoryUpload() async {
         let store = RenderingSettingsStore()
+        store.bindSession(gridKey: "sl", name: "Test Resident")
         let draft = EepDraftState.fromEnvironment(.fallback, assetName: "Live Dusk", saveTarget: .sky)
 
         // Default capabilities are fail-closed.
-        do {
-            _ = try await store.applyEepToGrid(scope: .region, draft: draft, parcelLocalId: nil)
-            XCTFail("Expected unsupported error when eepGridApply capability is false")
-        } catch let error as EepGridWriteError {
-            XCTAssertEqual(error, .unsupported("Region"))
+        let unsupportedResult = await store.applyEepToGrid(scope: .region, parcelLocalId: nil, draft: draft)
+        if case .failure(let error as EepGridWriteError) = unsupportedResult {
+            XCTAssertEqual(error, .unsupportedOnBuild(.region))
+        } else {
+            XCTFail("Expected unsupportedOnBuild(.region) when eepGridApply capability is false")
         }
 
         store.applyBaseCapabilities(.allLive)
         var capturedScope: EepGridApplyScope?
         var capturedParcelId: Int?
-        store.onApplyEepToGrid = { scope, _, parcelLocalId in
+        let expectedSnapshot = EepEnvironmentSnapshot(regionName: "Test Region", parcelLocalId: 12, parcelName: "Pier")
+        store.onApplyEepToGrid = { scope, parcelLocalId, _ in
             capturedScope = scope
             capturedParcelId = parcelLocalId
-            return "Applied EEP to parcel"
+            return .success(expectedSnapshot)
         }
-        let applyMessage = try await store.applyEepToGrid(scope: .parcel, draft: draft, parcelLocalId: 12)
-        XCTAssertEqual(applyMessage, "Applied EEP to parcel")
+        let applyResult = await store.applyEepToGrid(scope: .parcel, parcelLocalId: 12, draft: draft)
+        if case .success(let snapshot) = applyResult {
+            XCTAssertEqual(snapshot, expectedSnapshot)
+        } else {
+            XCTFail("Expected successful EEP grid apply")
+        }
         XCTAssertEqual(capturedScope, .parcel)
         XCTAssertEqual(capturedParcelId, 12)
 
         var uploadedName: String?
+        let expectedAssetId = UUID()
         store.onSaveEepInventoryAsset = { savedDraft in
             uploadedName = savedDraft.assetName
-            return "Saved to inventory"
+            return .success(expectedAssetId)
         }
-        let uploadMessage = try await store.saveEepInventoryAsset(from: draft)
-        XCTAssertEqual(uploadMessage, "Saved to inventory")
+        let uploadResult = await store.saveEepInventoryAsset(from: draft)
+        if case .success(let assetId) = uploadResult {
+            XCTAssertEqual(assetId, expectedAssetId)
+        } else {
+            XCTFail("Expected successful EEP inventory asset upload")
+        }
         XCTAssertEqual(uploadedName, "Live Dusk")
 
         store.resetForLogout()

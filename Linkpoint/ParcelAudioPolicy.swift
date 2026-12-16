@@ -151,6 +151,8 @@ enum ParcelAudioPlaybackState: Equatable, Sendable {
                 return "Paused (Audio Output Disconnected)"
             case .activationDenied:
                 return "Paused (Audio Busy)"
+            case .backgrounded:
+                return "Paused (Background)"
             case .none:
                 return "Paused"
             }
@@ -360,6 +362,42 @@ final class AudioFocusCoordinatorCore {
         lock.lock()
         let actions = arbiter.routeNewDeviceAvailable()
         lock.unlock()
+        return actions
+    }
+
+    @discardableResult
+    func enterBackground(hasAudioBackgroundMode: Bool) -> [AudioFocusAction] {
+        lock.lock()
+        let actions = arbiter.enterBackground(hasAudioBackgroundMode: hasAudioBackgroundMode)
+        let snapshot = (arbiter.mediaState, arbiter.suspension)
+        let managed = voiceManagedByCallKit
+        lock.unlock()
+
+        execute(
+            actions: actions,
+            mediaState: snapshot.0,
+            suspension: snapshot.1,
+            voiceOwnerForDenial: nil,
+            managedByCallKit: managed
+        )
+        return actions
+    }
+
+    @discardableResult
+    func returnToForeground() -> [AudioFocusAction] {
+        lock.lock()
+        let actions = arbiter.returnToForeground()
+        let snapshot = (arbiter.mediaState, arbiter.suspension)
+        let managed = voiceManagedByCallKit
+        lock.unlock()
+
+        execute(
+            actions: actions,
+            mediaState: snapshot.0,
+            suspension: snapshot.1,
+            voiceOwnerForDenial: nil,
+            managedByCallKit: managed
+        )
         return actions
     }
 

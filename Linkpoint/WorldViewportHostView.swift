@@ -121,7 +121,7 @@ final class WorldViewportHostController {
         let createdEngine: any WorldRenderEngine
         let resolvedStatus: RenderBackendStatus
 
-        #if os(iOS)
+        #if os(iOS) || os(macOS)
             if selection.backend == .metal && renderingStore.experimentalFilamentEngineEnabled {
                 // Arm the interrupted-start marker before native engine
                 // creation (mirror cycle 641, Android #856): a process
@@ -312,6 +312,7 @@ final class WorldViewportHostController {
         cockpit.aoSlotShortLabel = aoAdapter.runtime.detectedSlot.shortLabel
         cockpit.buildStudioAvailable = (selectedPick?.localId ?? 0) > 0
         cockpit.poserAvailable = true
+        cockpit.outfitsAvailable = true
         cockpit.rlvaEnabled = commerceStore.rlvaRestrictions.enabled
         cockpit.rlvaRestrictionCount = WorldViewportActionCoordinator
             .rlvaAuditSnapshot(from: commerceStore.rlvaRestrictions)
@@ -452,6 +453,8 @@ struct WorldViewportHostView: View {
     @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.openWorldAreaSearch) private var openWorldAreaSearch
     @Environment(\.onWorldZenModeChanged) private var onWorldZenModeChanged
     #if os(visionOS)
@@ -471,6 +474,7 @@ struct WorldViewportHostView: View {
     @State private var showingGraphicsSettingsSheet = false
     @State private var showingAreaSearchSheet = false
     @State private var showingPoserSheet = false
+    @State private var showingOutfitLookbookSheet = false
     @State private var buildStudioTarget: BuildStudioTarget?
     @State private var suppressHudForSnapshotCapture = false
     #if canImport(UIKit)
@@ -628,6 +632,12 @@ struct WorldViewportHostView: View {
             controller.engine?.setCameraMode(rigMode)
             controller.cockpit.cameraModeLabel = rigMode.label
         }
+        .onChange(of: cameraDirectorStore.selfPoserOverrides) { _, nextOverrides in
+            controller.engine?.updateSelfPoserOverrides(nextOverrides.overrides(isSelf: true))
+        }
+        .onChange(of: commerceInventoryStore.liveShapePreviewVisualParams) { _, nextParams in
+            controller.engine?.updateSelfShapePreview(visualParams: nextParams)
+        }
         .onChange(of: controller.cockpit.activeTool) { _, nextTool in
             if nextTool != .none {
                 controller.selectedPick = nil
@@ -673,6 +683,27 @@ struct WorldViewportHostView: View {
                 DockedPoserPanelHost(onClose: { showingPoserSheet = false })
                     .linkpointScreenSurface()
             }
+            .sheet(isPresented: $showingOutfitLookbookSheet) {
+                #if canImport(UIKit)
+                    OutfitLookbookSheetView(
+                        onCaptureViewportThumbnail: {
+                            await captureFrozenViewportFrame(hideHud: true)
+                        }
+                    )
+                #else
+                    OutfitLookbookSheetView()
+                #endif
+            }
+        #if canImport(UIKit)
+            .onAppear {
+                commerceInventoryStore.onCaptureViewportThumbnail = {
+                    await captureFrozenViewportFrame(hideHud: true)
+                }
+            }
+            .onDisappear {
+                commerceInventoryStore.onCaptureViewportThumbnail = nil
+            }
+        #endif
             .sheet(item: $buildStudioTarget) { target in
                 BuildStudioSheetView(target: target)
             }
@@ -720,6 +751,12 @@ struct WorldViewportHostView: View {
             commerceStore: commerceInventoryStore,
             aoStore: clientAoStore,
             aoAdapter: clientAoAdapter
+        )
+        controller.engine?.updateSelfPoserOverrides(
+            cameraDirectorStore.selfPoserOverrides.overrides(isSelf: true)
+        )
+        controller.engine?.updateSelfShapePreview(
+            visualParams: commerceInventoryStore.liveShapePreviewVisualParams
         )
     }
 
@@ -965,15 +1002,19 @@ struct WorldViewportHostView: View {
                                 let parcelLocalId = controller.eepSession.parcelLocalId
                                     ?? teleportStore.currentParcel?.localId
                                 Task { @MainActor in
-                                    do {
-                                        let message = try await renderingSettingsStore.applyEepToGrid(
-                                            scope: scope,
-                                            draft: draftSnapshot,
-                                            parcelLocalId: parcelLocalId
-                                        )
+                                    let result = await renderingSettingsStore.applyEepToGrid(
+                                        scope: scope,
+                                        parcelLocalId: parcelLocalId,
+                                        draft: draftSnapshot
+                                    )
+                                    switch result {
+                                    case .success(let updated):
                                         renderingSettingsStore.clearEepLocalPreview()
-                                        controller.eepSession.completeGridApply(scope: scope, message: message)
-                                    } catch {
+                                        controller.eepSession.completeGridApply(
+                                            scope: scope,
+                                            updatedRegionEnvironment: updated
+                                        )
+                                    case .failure(let error):
                                         controller.eepSession.failGridApply(
                                             scope: scope,
                                             message: error.localizedDescription
@@ -987,13 +1028,15 @@ struct WorldViewportHostView: View {
                                 controller.eepSession.statusMessage = nil
                                 Task { @MainActor in
                                     defer { controller.eepSession.isWorking = false }
-                                    do {
-                                        let message = try await renderingSettingsStore.saveEepInventoryAsset(
-                                            from: draftSnapshot
-                                        )
+                                    let result = await renderingSettingsStore.saveEepInventoryAsset(
+                                        from: draftSnapshot
+                                    )
+                                    switch result {
+                                    case .success:
                                         controller.eepSession.errorMessage = nil
-                                        controller.eepSession.statusMessage = message
-                                    } catch {
+                                        controller.eepSession.statusMessage =
+                                            "Saved \(draftSnapshot.saveTarget.label) \"\(draftSnapshot.resolvedAssetName)\" to Inventory"
+                                    case .failure(let error):
                                         controller.eepSession.statusMessage = nil
                                         controller.eepSession.errorMessage = error.localizedDescription
                                     }
@@ -1373,16 +1416,19 @@ struct WorldViewportHostView: View {
             showingRlvaAuditSheet = true
         case .presentDiagnosticsSheet:
             showingDiagnosticsSheet = true
-        case .presentBuildStudio(let localId, let label, let initialFaceIndex):
+        case .presentBuildStudio(let localId, let objectId, let label, let initialFaceIndex):
             if localId > 0 {
                 buildStudioTarget = BuildStudioTarget(
                     localId: localId,
+                    objectId: objectId,
                     label: label,
                     initialFaceIndex: initialFaceIndex
                 )
             }
         case .presentPoserSheet:
             showingPoserSheet = true
+        case .presentOutfitLookbookSheet:
+            showingOutfitLookbookSheet = true
         case .suspended, .unavailable:
             break
         }
@@ -1420,40 +1466,6 @@ struct WorldViewportHostView: View {
                             isImmersiveSpaceOpen = true
                         }
                     }
-
-                    Button {
-                        if renderingSettingsStore.onDerenderObject?(
-                            pick.localId,
-                            pick.label,
-                            pick.isAvatar,
-                            false
-                        ) == true {
-                            controller.dismissPick()
-                        }
-                    } label: {
-                        Label("Derender", systemImage: "eye.slash")
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityLabel("Temporarily derender \(pick.label)")
-                    .accessibilityIdentifier("world_pick_derender_temp_button")
-
-                    Button(role: .destructive) {
-                        if renderingSettingsStore.onDerenderObject?(
-                            pick.localId,
-                            pick.label,
-                            pick.isAvatar,
-                            true
-                        ) == true {
-                            controller.dismissPick()
-                        }
-                    } label: {
-                        Label("Blacklist", systemImage: "hand.raised.slash")
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityLabel("Permanently blacklist \(pick.label)")
-                    .accessibilityIdentifier("world_pick_derender_perm_button")
                 }
             } label: {
                 Label(
@@ -1534,7 +1546,10 @@ struct WorldViewportHostView: View {
             }
         }
         .padding(10)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .background(
+            theme.translucentSurfaceStyle(.ultraThinMaterial, reduceTransparency: reduceTransparency),
+            in: RoundedRectangle(cornerRadius: 10)
+        )
         .accessibilityIdentifier("render_fallback_banner")
     }
 
@@ -1653,6 +1668,7 @@ struct WorldViewportHostView: View {
                     Button {
                         buildStudioTarget = BuildStudioTarget(
                             localId: pick.localId,
+                            objectId: pick.fullId,
                             label: pick.label,
                             initialFaceIndex: pick.face
                         )
@@ -1668,7 +1684,10 @@ struct WorldViewportHostView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .background(
+            theme.translucentSurfaceStyle(.regularMaterial, reduceTransparency: reduceTransparency),
+            in: RoundedRectangle(cornerRadius: 12)
+        )
         .accessibilityIdentifier("world_pick_card")
     }
 }

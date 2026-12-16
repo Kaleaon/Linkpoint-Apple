@@ -340,10 +340,16 @@ enum LoginGatingPolicy {
         ) {
             return baseReason
         }
-        if LoginFormValidator.blockingReason(for: input) == .invalidCustomStart {
+        switch LoginFormValidator.blockingReason(for: input) {
+        case .invalidCustomStart:
             return "Enter a valid custom start region or SLurl, or choose Last Location or Home to log in."
+        case .unrecognizedCustomStartGrid(let host):
+            return "Add \(host) as a custom grid or choose Last Location or Home to log in."
+        case .mismatchedCustomStartGrid(let host):
+            return "Switch to the grid matching \(host) or choose Last Location or Home to log in."
+        default:
+            return nil
         }
-        return nil
     }
 
     /// Returns an explicit inline explanation when `Log in` is disabled,

@@ -45,25 +45,15 @@ struct DockedResidentProfilePanelHost: View {
             return active
         }
         if let selfId = lifecycleStore.selfId {
-            return ResidentProfileTarget(
+            return socialChatStore.resolvedProfileTarget(
                 id: selfId,
-                name: lifecycleStore.signedInDisplayName ?? session.displayName,
-                fetchedGroups: socialChatStore.groupMemberships.map(\.name),
-                isOnlineOverride: true,
-                distanceMeters: 0,
-                isSelf: true,
-                loadState: .loading
+                fallbackName: lifecycleStore.signedInDisplayName ?? session.displayName
             )
         }
         if let parsed = UUID(uuidString: session.agentId) {
-            return ResidentProfileTarget(
+            return socialChatStore.resolvedProfileTarget(
                 id: parsed,
-                name: session.displayName,
-                fetchedGroups: socialChatStore.groupMemberships.map(\.name),
-                isOnlineOverride: true,
-                distanceMeters: 0,
-                isSelf: true,
-                loadState: .loading
+                fallbackName: session.displayName
             )
         }
         return nil
@@ -750,6 +740,7 @@ struct ObjectInteractionSheetView: View {
                     contents: capabilities.taskInventory
                         ? taskItems
                         : (canMutateContents ? commerceInventoryStore.taskInventoryContents(localId: object.localId) : []),
+                    buyCurrencyURL: commerceInventoryStore.buyCurrencyUrl?.absoluteString,
                     onAppearRequest: {
                         commerceInventoryStore.refreshLindenBalance()
                         if canMutateContents {
@@ -763,6 +754,9 @@ struct ObjectInteractionSheetView: View {
                                 await refreshTaskContents()
                             }
                         }
+                    },
+                    onRefreshBalance: {
+                        commerceInventoryStore.refreshLindenBalance()
                     },
                     onConfirmBuy: {
                         if let objectUUID {
@@ -1029,12 +1023,17 @@ struct DockedObjectsPanelHost: View {
                     Button(L10n.Shell.Docked.refresh.key) {
                         objects = commerceInventoryStore.nearbyObjects()
                         commerceInventoryStore.refreshLindenBalance()
+                        commerceInventoryStore.startObjectPropertiesPrefetch(for: objects)
                     }
                     .frame(minHeight: 44)
                 }
             }
             .onAppear {
                 objects = commerceInventoryStore.nearbyObjects()
+                commerceInventoryStore.startObjectPropertiesPrefetch(for: objects)
+            }
+            .onDisappear {
+                commerceInventoryStore.cancelObjectPropertiesPrefetch()
             }
             .sheet(item: $inspectedObject) { object in
                 ObjectInteractionSheetView(object: object)
@@ -1054,16 +1053,48 @@ struct DockedAreaSearchPanelHost: View {
     var showsDoneButton: Bool = false
     @Environment(\.locale) private var locale
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @Environment(\.dismiss) private var dismiss
     @State private var queryText = ""
     @State private var kindFilter: AreaSearchKindFilter = .all
+    @State private var rangeFilter: AreaSearchRangeFilter = AreaSearchRangeModel.defaultRangeFilter
     @State private var forSaleOnly = false
     @State private var objects: [TextModeObject] = []
     @State private var inspectedObject: TextModeObject?
+    @State private var teleportStatusBanner: String?
     var onClose: (() -> Void)?
 
+    private var selfPosition: (x: Double, y: Double, z: Double)? {
+        teleportStore.minimapSnapshot?.selfPosition
+    }
+
+    private var currentRegionName: String {
+        if let name = teleportStore.minimapSnapshot?.regionName, !name.isEmpty {
+            return name
+        }
+        if case .connected(let session) = lifecycleStore.state,
+           let name = session.regionName, !name.isEmpty {
+            return name
+        }
+        return ""
+    }
+
+    private var isRlvaTeleportAllowed: Bool {
+        !commerceInventoryStore.rlvaRestrictions.isRestricted("tploc")
+    }
+
     private var filteredObjects: [TextModeObject] {
-        objects.filter { obj in
+        let origin = selfPosition
+        return objects.filter { obj in
+            let dist = AreaSearchRangeModel.distanceMetres(
+                from: origin,
+                to: (x: obj.x, y: obj.y, z: obj.z)
+            )
+            guard AreaSearchRangeModel.matchesRange(dist, filter: rangeFilter) else {
+                return false
+            }
             let meta = commerceInventoryStore.objectPropertiesByLocalId[obj.localId] ?? obj.worldMetadata
             return AreaSearchFilter.matches(
                 query: queryText,
@@ -1081,6 +1112,14 @@ struct DockedAreaSearchPanelHost: View {
     var body: some View {
         NavigationStack {
             List {
+                if let banner = teleportStatusBanner, !banner.isEmpty {
+                    Section {
+                        Text(banner)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                            .linkpointPoliteStatus(banner)
+                    }
+                }
                 filterSection
                 resultsSection
             }
@@ -1091,6 +1130,10 @@ struct DockedAreaSearchPanelHost: View {
             .toolbar { areaSearchToolbar }
             .onAppear {
                 objects = commerceInventoryStore.nearbyObjects()
+                commerceInventoryStore.startObjectPropertiesPrefetch(for: objects)
+            }
+            .onDisappear {
+                commerceInventoryStore.cancelObjectPropertiesPrefetch()
             }
             .sheet(item: $inspectedObject) { object in
                 ObjectInteractionSheetView(object: object)
@@ -1118,6 +1161,8 @@ struct DockedAreaSearchPanelHost: View {
             )
             .textInputAutocapitalization(.never)
             .disableAutocorrection(true)
+
+            AreaSearchRangeFilterBar(selection: $rangeFilter)
 
             Picker(L10n.Shell.Docked.category.key, selection: $kindFilter) {
                 ForEach(AreaSearchKindFilter.allCases, id: \.self) { kind in
@@ -1148,9 +1193,9 @@ struct DockedAreaSearchPanelHost: View {
     }
 
     private var matchesHeaderText: String {
-        L10n.Shell.Docked.matchesCount.formatted(
-            in: locale,
-            values: ["count": "\(filteredObjects.count)"]
+        AreaSearchRangeModel.formatAreaSearchSubtitle(
+            matchCount: filteredObjects.count,
+            rangeFilter: rangeFilter
         )
     }
 
@@ -1171,14 +1216,53 @@ struct DockedAreaSearchPanelHost: View {
         }
     }
 
-    private func kindKey(for object: TextModeObject) -> LocalizedStringKey {
+    private func kindText(for object: TextModeObject) -> String {
         if object.isAvatar {
-            return L10n.Shell.Docked.avatar.key
+            return L10n.Shell.Docked.avatar.localized(in: locale)
         }
         if object.isAnimeshRoot {
-            return L10n.Shell.Docked.filterAnimesh.key
+            return L10n.Shell.Docked.filterAnimesh.localized(in: locale)
         }
-        return L10n.Shell.Docked.objectKindSingle.key
+        return L10n.Shell.Docked.objectKindSingle.localized(in: locale)
+    }
+
+    private func handleAreaSearchTeleport(
+        object: TextModeObject,
+        displayName: String,
+        availability: AreaSearchTeleportAvailability
+    ) {
+        if let reason = availability.blockedReason {
+            teleportStatusBanner = reason
+            return
+        }
+        guard let x = object.x, let y = object.y, let z = object.z,
+              x.isFinite, y.isFinite, z.isFinite else {
+            teleportStatusBanner = AreaSearchRangeModel.evaluateTeleportAvailability(
+                isLocalAvatar: false,
+                isConnected: true,
+                isRlvaTeleportAllowed: true,
+                hasCoordinates: false
+            ).blockedReason
+            return
+        }
+        let regionName = currentRegionName
+        guard !regionName.isEmpty else {
+            teleportStatusBanner = AreaSearchRangeModel.missingRegionReason
+            return
+        }
+        let coords = AreaSearchRangeModel.formatAreaSearchCoordinates(x: x, y: y, z: z)
+        teleportStatusBanner = AreaSearchRangeModel.teleportStartedStatus(
+            for: displayName,
+            coordinates: coords
+        )
+        navigationCoordinator.teleport(
+            to: .namedRegion(
+                regionName: regionName,
+                x: Float(x),
+                y: Float(y),
+                z: Float(z)
+            )
+        )
     }
 
     private func objectRow(_ object: TextModeObject) -> some View {
@@ -1187,43 +1271,60 @@ struct DockedAreaSearchPanelHost: View {
         let ownerName = cached?.ownerName ?? object.ownerName
         let isForSale = cached?.isForSale ?? (object.saleType > 0)
         let salePrice = cached?.salePrice ?? object.salePrice
-        return Button {
-            inspectedObject = object
-        } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(displayName)
-                        .linkpointFont(.body)
-                    if let ownerName, !ownerName.isEmpty {
-                        Text(
-                            L10n.Shell.Docked.ownerWithName.formatted(
-                                in: locale,
-                                values: ["name": ownerName]
-                            )
-                        )
-                        .linkpointFont(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    } else if let fullId = object.fullId, !fullId.isEmpty {
-                        Text(fullId)
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
-                Spacer()
-                if isForSale {
-                    Text(ObjectBuySheetLogic.priceFormatted(price: salePrice))
-                        .linkpointFont(.caption)
-                        .foregroundStyle(Color.accentColor)
-                } else {
-                    Text(kindKey(for: object))
-                        .linkpointFont(.caption)
-                        .foregroundStyle(.secondary)
-                }
+        let secondaryText: String? = {
+            if let ownerName, !ownerName.isEmpty {
+                return L10n.Shell.Docked.ownerWithName.formatted(
+                    in: locale,
+                    values: ["name": ownerName]
+                )
             }
-            .frame(minHeight: 44)
-        }
+            if let fullId = object.fullId, !fullId.isEmpty {
+                return fullId
+            }
+            return nil
+        }()
+        let distance = AreaSearchRangeModel.distanceMetres(
+            from: selfPosition,
+            to: (x: object.x, y: object.y, z: object.z)
+        )
+        let distanceAndCoordinates = AreaSearchRangeModel.formatDistanceAndCoordinates(
+            distanceMetres: distance,
+            x: object.x,
+            y: object.y,
+            z: object.z
+        )
+        let badgeText = isForSale
+            ? ObjectBuySheetLogic.priceFormatted(price: salePrice)
+            : kindText(for: object)
+        let hasCoords = object.x != nil && object.y != nil && object.z != nil
+        let isLocal = AreaSearchRangeModel.isLocalAvatar(
+            object: object,
+            localAgentId: lifecycleStore.selfId
+        )
+        let availability = AreaSearchRangeModel.evaluateTeleportAvailability(
+            isLocalAvatar: isLocal,
+            isConnected: lifecycleStore.hasLiveSession,
+            isRlvaTeleportAllowed: isRlvaTeleportAllowed,
+            hasCoordinates: hasCoords
+        )
+        return AreaSearchResultRowView(
+            displayName: displayName,
+            secondaryText: secondaryText,
+            distanceAndCoordinates: distanceAndCoordinates,
+            badgeText: badgeText,
+            isForSale: isForSale,
+            teleportAvailability: availability,
+            onInspect: {
+                inspectedObject = object
+            },
+            onTeleport: {
+                handleAreaSearchTeleport(
+                    object: object,
+                    displayName: displayName,
+                    availability: availability
+                )
+            }
+        )
     }
 
     // s1345: toolbar split into close/refresh items with the
@@ -1268,6 +1369,7 @@ struct DockedAreaSearchPanelHost: View {
         ToolbarItem(placement: .primaryAction) {
             Button(L10n.Shell.Docked.refresh.key) {
                 objects = commerceInventoryStore.nearbyObjects()
+                commerceInventoryStore.startObjectPropertiesPrefetch(for: objects)
             }
             .frame(minHeight: 44)
         }
@@ -1295,68 +1397,35 @@ struct DockedParcelPanelHost: View {
 
 // MARK: - Poser (`poser`)
 
-/// Docked host for `poser`: provides live self-avatar per-bone Pitch/Yaw/Roll
-/// posing, built-in presets, joint/all reset, and animation-stop controls
-/// routed into `AvatarPoseCoordinator.selfPoserOverrides` via
-/// `RenderingSettingsStore.updateAvatarPoserState`.
+/// Docked host for `poser`: interactive client-side local self-avatar poser
+/// with joint selection, Pitch/Yaw/Roll sliders, pose presets, reset controls,
+/// and live animation-stop. Poses apply to the self avatar locally only.
 struct DockedPoserPanelHost: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
-    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(CameraDirectorStore.self) private var cameraDirectorStore
     @Environment(\.locale) private var locale
+    @State private var selectedJoint: SelfPoserJoint = .mHead
     @State private var statusMessage: String?
     var onClose: (() -> Void)?
 
-    private var poserState: AvatarPoserState {
-        renderingSettingsStore.avatarPoserState
-    }
-
-    private var selectedRotation: PoserEulerDegrees {
-        poserState.rotation(for: poserState.selectedJoint)
-    }
-
-    private func updatePoserState(_ mutate: (inout AvatarPoserState) -> Void) {
-        var next = renderingSettingsStore.avatarPoserState
-        mutate(&next)
-        renderingSettingsStore.updateAvatarPoserState(next)
-    }
-
-    private func axisBinding(
-        _ keyPath: WritableKeyPath<PoserEulerDegrees, Float>
-    ) -> Binding<Float> {
-        Binding(
-            get: {
-                renderingSettingsStore.avatarPoserState
-                    .rotation(for: renderingSettingsStore.avatarPoserState.selectedJoint)[keyPath: keyPath]
-            },
-            set: { nextAngle in
-                updatePoserState { state in
-                    var rot = state.rotation(for: state.selectedJoint)
-                    rot[keyPath: keyPath] = nextAngle
-                    state.setRotation(rot, for: state.selectedJoint)
-                }
-            }
-        )
+    private var minTouchTarget: CGFloat {
+        CGFloat(BodyShapeEditorPolicy.minTouchTargetPt)
     }
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    AccessibleSwitchRow(
-                        title: AppLocalization.string("docked.poser.enable", locale: locale),
-                        isOn: Binding(
-                            get: { poserState.enabled },
-                            set: { enabled in
-                                updatePoserState { $0.enabled = enabled }
-                            }
-                        ),
-                        accessibilityIdentifier: "poser_enable_toggle"
-                    )
-
-                    LabeledContent(
-                        LocalizedStringKey("docked.poser.active_joints"),
-                        value: "\(poserState.activeJointCount)"
-                    )
+                    HStack(spacing: 8) {
+                        Image(systemName: "person.crop.circle.badge.checkmark")
+                            .foregroundStyle(.tint)
+                            .accessibilityHidden(true)
+                        Text(L10n.Shell.Docked.poserLocalPreviewBadge.key)
+                            .linkpointFont(.footnote)
+                            .fontWeight(.semibold)
+                    }
+                    .frame(minHeight: minTouchTarget, alignment: .leading)
+                    .accessibilityIdentifier("poser_local_preview_badge")
                     LabeledContent(
                         L10n.Shell.Docked.skinningDistance.key,
                         value: "\(Int(PoseRiggedUnifyPolicy.avatarSkinDistance)) m"
@@ -1373,86 +1442,90 @@ struct DockedPoserPanelHost: View {
                 Section {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
-                            ForEach(PoserPreset.builtIn) { preset in
-                                Button(preset.label) {
-                                    updatePoserState { $0.applyPreset(preset) }
-                                    statusMessage = preset.label
+                            ForEach(SelfPoserPreset.allCases) { preset in
+                                let isSelected = cameraDirectorStore.activeSelfPoserPreset == preset
+                                Button {
+                                    cameraDirectorStore.applySelfPoserPreset(preset)
+                                } label: {
+                                    Text(presetLabel(preset).key)
+                                        .linkpointFont(.subheadline)
+                                        .padding(.horizontal, 12)
+                                        .frame(minHeight: minTouchTarget)
                                 }
                                 .buttonStyle(.bordered)
-                                .frame(minHeight: 44)
-                                .accessibilityIdentifier("poser_preset_\(preset.id)")
+                                .tint(isSelected ? .accentColor : .secondary)
+                                .accessibilityIdentifier("poser_preset_\(preset.rawValue)")
                             }
                         }
                         .padding(.vertical, 2)
                     }
                 } header: {
-                    Text(LocalizedStringKey("docked.poser.presets"))
+                    Text(L10n.Shell.Docked.poserPresets.key)
                         .accessibilityAddTraits(.isHeader)
                 }
 
                 Section {
-                    Picker(
-                        LocalizedStringKey("docked.poser.joint_picker"),
-                        selection: Binding(
-                            get: { poserState.selectedJoint },
-                            set: { joint in
-                                updatePoserState { $0.selectedJoint = joint }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(SelfPoserJoint.allCases) { joint in
+                                let isSelected = selectedJoint == joint
+                                Button {
+                                    selectedJoint = joint
+                                } label: {
+                                    Text(jointLabel(joint).key)
+                                        .linkpointFont(.subheadline)
+                                        .padding(.horizontal, 12)
+                                        .frame(minHeight: minTouchTarget)
+                                }
+                                .buttonStyle(.bordered)
+                                .tint(isSelected ? .accentColor : .secondary)
+                                .accessibilityIdentifier("poser_joint_\(joint.rawValue)")
                             }
-                        )
-                    ) {
-                        ForEach(PoserBoneDescriptor.catalog) { bone in
-                            Text(bone.label).tag(bone.id)
                         }
+                        .padding(.vertical, 2)
                     }
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("poser_joint_picker")
+                } header: {
+                    Text(L10n.Shell.Docked.poserJointSection.key)
+                        .accessibilityAddTraits(.isHeader)
+                }
 
-                    AccessibleLabeledSlider(
-                        label: AppLocalization.string("docked.poser.pitch", locale: locale),
-                        value: axisBinding(\.pitch),
-                        range: -180 ... 180,
-                        unit: .integer,
-                        accessibilityIdentifier: "poser_pitch_slider",
-                        formattedValueOverride: "\(Int(selectedRotation.pitch.rounded()))°"
+                Section {
+                    poserAxisRow(
+                        label: L10n.Shell.Docked.poserPitch,
+                        value: pitchBinding(for: selectedJoint),
+                        identifier: "poser_slider_pitch"
+                    )
+                    poserAxisRow(
+                        label: L10n.Shell.Docked.poserYaw,
+                        value: yawBinding(for: selectedJoint),
+                        identifier: "poser_slider_yaw"
+                    )
+                    poserAxisRow(
+                        label: L10n.Shell.Docked.poserRoll,
+                        value: rollBinding(for: selectedJoint),
+                        identifier: "poser_slider_roll"
                     )
 
-                    AccessibleLabeledSlider(
-                        label: AppLocalization.string("docked.poser.yaw", locale: locale),
-                        value: axisBinding(\.yaw),
-                        range: -180 ... 180,
-                        unit: .integer,
-                        accessibilityIdentifier: "poser_yaw_slider",
-                        formattedValueOverride: "\(Int(selectedRotation.yaw.rounded()))°"
-                    )
-
-                    AccessibleLabeledSlider(
-                        label: AppLocalization.string("docked.poser.roll", locale: locale),
-                        value: axisBinding(\.roll),
-                        range: -180 ... 180,
-                        unit: .integer,
-                        accessibilityIdentifier: "poser_roll_slider",
-                        formattedValueOverride: "\(Int(selectedRotation.roll.rounded()))°"
-                    )
-
-                    HStack(spacing: 10) {
-                        Button(LocalizedStringKey("docked.poser.reset_joint")) {
-                            updatePoserState { $0.resetJoint($0.selectedJoint) }
+                    HStack(spacing: 12) {
+                        Button(L10n.Shell.Docked.poserResetJoint.key) {
+                            cameraDirectorStore.resetSelfPoserBone(selectedJoint.rawValue)
                         }
                         .buttonStyle(.bordered)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .disabled(selectedRotation.isZero)
+                        .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                        .disabled(cameraDirectorStore.selfPoserAngles(for: selectedJoint.rawValue).isZero)
                         .accessibilityIdentifier("poser_reset_joint_button")
 
-                        Button(LocalizedStringKey("docked.poser.reset_all")) {
-                            updatePoserState { $0.resetAll() }
+                        Button(L10n.Shell.Docked.poserResetAll.key, role: .destructive) {
+                            cameraDirectorStore.resetAllSelfPoserOverrides()
+                            statusMessage = L10n.Shell.Docked.poserResetAllDone.localized(in: locale)
                         }
                         .buttonStyle(.bordered)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .disabled(poserState.activeJointCount == 0)
+                        .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                        .disabled(!cameraDirectorStore.hasActiveSelfPoserOverrides)
                         .accessibilityIdentifier("poser_reset_all_button")
                     }
                 } header: {
-                    Text(LocalizedStringKey("docked.poser.joint_controls"))
+                    Text(L10n.Shell.Docked.poserRotationSection.key)
                         .accessibilityAddTraits(.isHeader)
                 }
 
@@ -1467,8 +1540,9 @@ struct DockedPoserPanelHost: View {
                     Text(L10n.Shell.Docked.liveControls.key)
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text(LocalizedStringKey("docked.poser.local_only_footer"))
+                    Text(L10n.Shell.Docked.poserLocalPreviewFooter.key)
                         .linkpointFont(.footnote)
+                        .accessibilityIdentifier("poser_local_preview_footer")
                 }
 
                 if let statusMessage {
@@ -1494,6 +1568,90 @@ struct DockedPoserPanelHost: View {
                     }
                 }
             }
+        }
+    }
+
+    private func poserAxisRow(
+        label: L10nKey,
+        value: Binding<Float>,
+        identifier: String
+    ) -> some View {
+        AccessibleLabeledSlider(
+            label: label.localized(in: locale),
+            value: value,
+            range: -90 ... 90,
+            unit: .integer,
+            accessibilityIdentifier: identifier,
+            formattedValueOverride: "\(Int(value.wrappedValue.rounded()))°"
+        )
+    }
+
+    private func pitchBinding(for joint: SelfPoserJoint) -> Binding<Float> {
+        Binding<Float>(
+            get: { cameraDirectorStore.selfPoserAngles(for: joint.rawValue).pitchDegrees },
+            set: { newValue in
+                let current = cameraDirectorStore.selfPoserAngles(for: joint.rawValue)
+                cameraDirectorStore.setSelfPoserBoneRotation(
+                    boneName: joint.rawValue,
+                    pitchDegrees: newValue,
+                    yawDegrees: current.yawDegrees,
+                    rollDegrees: current.rollDegrees
+                )
+            }
+        )
+    }
+
+    private func yawBinding(for joint: SelfPoserJoint) -> Binding<Float> {
+        Binding<Float>(
+            get: { cameraDirectorStore.selfPoserAngles(for: joint.rawValue).yawDegrees },
+            set: { newValue in
+                let current = cameraDirectorStore.selfPoserAngles(for: joint.rawValue)
+                cameraDirectorStore.setSelfPoserBoneRotation(
+                    boneName: joint.rawValue,
+                    pitchDegrees: current.pitchDegrees,
+                    yawDegrees: newValue,
+                    rollDegrees: current.rollDegrees
+                )
+            }
+        )
+    }
+
+    private func rollBinding(for joint: SelfPoserJoint) -> Binding<Float> {
+        Binding<Float>(
+            get: { cameraDirectorStore.selfPoserAngles(for: joint.rawValue).rollDegrees },
+            set: { newValue in
+                let current = cameraDirectorStore.selfPoserAngles(for: joint.rawValue)
+                cameraDirectorStore.setSelfPoserBoneRotation(
+                    boneName: joint.rawValue,
+                    pitchDegrees: current.pitchDegrees,
+                    yawDegrees: current.yawDegrees,
+                    rollDegrees: newValue
+                )
+            }
+        )
+    }
+
+    private func presetLabel(_ preset: SelfPoserPreset) -> L10nKey {
+        switch preset {
+        case .neutral: return L10n.Shell.Docked.poserPresetNeutral
+        case .wave: return L10n.Shell.Docked.poserPresetWave
+        case .heroic: return L10n.Shell.Docked.poserPresetHeroic
+        case .relaxed: return L10n.Shell.Docked.poserPresetRelaxed
+        case .portrait: return L10n.Shell.Docked.poserPresetPortrait
+        }
+    }
+
+    private func jointLabel(_ joint: SelfPoserJoint) -> L10nKey {
+        switch joint {
+        case .mPelvis: return L10n.Shell.Docked.poserJointPelvis
+        case .mChest: return L10n.Shell.Docked.poserJointChest
+        case .mHead: return L10n.Shell.Docked.poserJointHead
+        case .mShoulderLeft: return L10n.Shell.Docked.poserJointShoulderLeft
+        case .mShoulderRight: return L10n.Shell.Docked.poserJointShoulderRight
+        case .mHipLeft: return L10n.Shell.Docked.poserJointHipLeft
+        case .mHipRight: return L10n.Shell.Docked.poserJointHipRight
+        case .mFootLeft: return L10n.Shell.Docked.poserJointFootLeft
+        case .mFootRight: return L10n.Shell.Docked.poserJointFootRight
         }
     }
 }
@@ -1734,15 +1892,19 @@ struct DockedPhotoToolsPanelHost: View {
                         let parcelLocalId = eepSessionState.parcelLocalId
                             ?? teleportStore.currentParcel?.localId
                         Task { @MainActor in
-                            do {
-                                let message = try await renderingSettingsStore.applyEepToGrid(
-                                    scope: scope,
-                                    draft: draftSnapshot,
-                                    parcelLocalId: parcelLocalId
-                                )
+                            let result = await renderingSettingsStore.applyEepToGrid(
+                                scope: scope,
+                                parcelLocalId: parcelLocalId,
+                                draft: draftSnapshot
+                            )
+                            switch result {
+                            case .success(let updated):
                                 renderingSettingsStore.clearEepLocalPreview()
-                                eepSessionState.completeGridApply(scope: scope, message: message)
-                            } catch {
+                                eepSessionState.completeGridApply(
+                                    scope: scope,
+                                    updatedRegionEnvironment: updated
+                                )
+                            case .failure(let error):
                                 eepSessionState.failGridApply(
                                     scope: scope,
                                     message: error.localizedDescription
@@ -1756,13 +1918,15 @@ struct DockedPhotoToolsPanelHost: View {
                         eepSessionState.statusMessage = nil
                         Task { @MainActor in
                             defer { eepSessionState.isWorking = false }
-                            do {
-                                let message = try await renderingSettingsStore.saveEepInventoryAsset(
-                                    from: draftSnapshot
-                                )
+                            let result = await renderingSettingsStore.saveEepInventoryAsset(
+                                from: draftSnapshot
+                            )
+                            switch result {
+                            case .success:
                                 eepSessionState.errorMessage = nil
-                                eepSessionState.statusMessage = message
-                            } catch {
+                                eepSessionState.statusMessage =
+                                    "Saved \(draftSnapshot.saveTarget.label) \"\(draftSnapshot.resolvedAssetName)\" to Inventory"
+                            case .failure(let error):
                                 eepSessionState.statusMessage = nil
                                 eepSessionState.errorMessage = error.localizedDescription
                             }

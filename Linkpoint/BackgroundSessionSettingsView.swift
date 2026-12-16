@@ -185,6 +185,7 @@ struct NotificationsSettingsView: View {
 struct ConnectionBackgroundSettingsView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(NetworkDataSaverMonitor.self) private var dataSaverMonitor
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
@@ -266,6 +267,8 @@ struct ConnectionBackgroundSettingsView: View {
                 }
             }
 
+            dataSaverSection
+
             Section {
                 Button {
                     openSystemAppSettings()
@@ -296,6 +299,128 @@ struct ConnectionBackgroundSettingsView: View {
         .linkpointFont(.body)
         .navigationTitle("Connection & Background")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var dataSaverSection: some View {
+        Section {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Data Saver Status")
+                        .linkpointFont(.body)
+                    Text(dataSaverMonitor.preferences.mode.summary)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text(dataSaverMonitor.triggerReason.badgeLabel)
+                    .linkpointFont(.caption)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(
+                        Capsule()
+                            .fill(
+                                dataSaverMonitor.isDataSaverActive
+                                    ? Color.orange.opacity(0.18)
+                                    : Color.green.opacity(0.16)
+                            )
+                    )
+                    .foregroundStyle(
+                        dataSaverMonitor.isDataSaverActive ? Color.orange : Color.green
+                    )
+            }
+            .frame(minHeight: CellularDataSaverPolicy.minTouchTargetPt)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(
+                "Data Saver status: \(dataSaverMonitor.triggerReason.badgeLabel). \(dataSaverMonitor.preferences.mode.summary)"
+            )
+            .accessibilityIdentifier("settings_data_saver_status_badge")
+
+            Picker("Mode", selection: Binding(
+                get: { dataSaverMonitor.preferences.mode },
+                set: { dataSaverMonitor.setMode($0) }
+            )) {
+                ForEach(CellularDataSaverMode.allCases, id: \.self) { mode in
+                    Text(mode.label)
+                        .linkpointFont(.body)
+                        .tag(mode)
+                }
+            }
+            .frame(minHeight: CellularDataSaverPolicy.minTouchTargetPt)
+            .accessibilityLabel("Data Saver mode")
+            .accessibilityIdentifier("settings_data_saver_mode_picker")
+
+            Picker("Texture Cap Preset", selection: Binding(
+                get: { dataSaverMonitor.preferences.preset },
+                set: { dataSaverMonitor.setPreset($0) }
+            )) {
+                ForEach(CellularDataSaverPreset.allCases, id: \.self) { preset in
+                    Text(preset.label)
+                        .linkpointFont(.body)
+                        .tag(preset)
+                }
+            }
+            .frame(minHeight: CellularDataSaverPolicy.minTouchTargetPt)
+            .accessibilityLabel("Data Saver texture cap preset")
+            .accessibilityIdentifier("settings_data_saver_preset_picker")
+
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Session Metered Data")
+                        .linkpointFont(.body)
+                    Text(dataSaverMonitor.formattedSessionMegabytes)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("settings_data_saver_session_mb")
+                }
+                Spacer()
+                Button("Reset Counter") {
+                    dataSaverMonitor.resetSessionTrafficCounter()
+                }
+                .buttonStyle(.bordered)
+                .frame(minHeight: CellularDataSaverPolicy.minTouchTargetPt)
+                .accessibilityLabel("Reset session metered data counter")
+                .accessibilityIdentifier("settings_data_saver_reset_counter")
+            }
+            .frame(minHeight: CellularDataSaverPolicy.minTouchTargetPt)
+
+            Picker("Session Budget Warning", selection: Binding(
+                get: { dataSaverMonitor.preferences.budgetWarningMb },
+                set: { dataSaverMonitor.setBudgetWarningMb($0) }
+            )) {
+                ForEach(CellularDataBudgetThreshold.presetOptionsMb, id: \.self) { option in
+                    Text(CellularDataBudgetThreshold.label(for: option))
+                        .linkpointFont(.body)
+                        .tag(option)
+                }
+            }
+            .frame(minHeight: CellularDataSaverPolicy.minTouchTargetPt)
+            .accessibilityLabel("Session data budget warning threshold")
+            .accessibilityIdentifier("settings_data_saver_budget_picker")
+
+            if let warningMessage = dataSaverMonitor.budgetWarningMessage {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                        .accessibilityHidden(true)
+                    Text(warningMessage)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.primary)
+                }
+                .padding(.vertical, 6)
+                .frame(minHeight: CellularDataSaverPolicy.minTouchTargetPt, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Metered data budget warning: \(warningMessage)")
+                .accessibilityIdentifier("settings_data_saver_budget_warning_banner")
+            }
+        } header: {
+            Text("Adaptive Data Saver")
+                .accessibilityAddTraits(.isHeader)
+        } footer: {
+            Text(
+                "Detects cellular, personal hotspot, and iOS Low Data Mode automatically. Caps textures (\(dataSaverMonitor.preferences.preset.label)), pauses predictive preloading, and pauses metered parcel audio without overwriting your saved Wi-Fi preferences."
+            )
+            .linkpointFont(.footnote)
+        }
     }
 
     private func openSystemAppSettings() {

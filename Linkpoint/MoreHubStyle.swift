@@ -296,16 +296,44 @@ enum MoreScreen: String, CaseIterable {
         }
     }
 
-    func localizedLabel(in locale: Locale) -> String {
-        AppLocalization.string(labelKey, locale: locale)
+    func label(parcelMutationAvailable: Bool) -> String {
+        if self == .parcel, !parcelMutationAvailable {
+            return "Land & parcel info"
+        }
+        return label
+    }
+
+    func subtitle(parcelMutationAvailable: Bool) -> String {
+        if self == .parcel, !parcelMutationAvailable {
+            return "Parcel details & media (read-only)"
+        }
+        return subtitle
+    }
+
+    func labelKey(parcelMutationAvailable: Bool) -> String {
+        if self == .parcel, !parcelMutationAvailable {
+            return "more_parcel_read_only_label"
+        }
+        return labelKey
+    }
+
+    func subtitleKey(parcelMutationAvailable: Bool) -> String? {
+        if self == .parcel, !parcelMutationAvailable {
+            return "more_parcel_read_only_subtitle"
+        }
+        return subtitleKey
+    }
+
+    func localizedLabel(in locale: Locale, parcelMutationAvailable: Bool = true) -> String {
+        AppLocalization.string(labelKey(parcelMutationAvailable: parcelMutationAvailable), locale: locale)
     }
 
     func localizedShortTitle(in locale: Locale) -> String {
         AppLocalization.string(shortTitleKey, locale: locale)
     }
 
-    func localizedSubtitle(in locale: Locale) -> String {
-        guard let subtitleKey else { return "" }
+    func localizedSubtitle(in locale: Locale, parcelMutationAvailable: Bool = true) -> String {
+        guard let subtitleKey = subtitleKey(parcelMutationAvailable: parcelMutationAvailable) else { return "" }
         return AppLocalization.string(subtitleKey, locale: locale)
     }
 
@@ -998,21 +1026,324 @@ struct MoreSectionTitleView: View {
 
 // MARK: - Hub view (staged unmounted — D352-3)
 
+/// Searchable metadata for a destination in `UnifiedSettingsHubView`.
+/// Shared between `MoreHubView` (inline settings deep-links) and
+/// `UnifiedSettingsHubView` (live `.searchable` filtering).
+struct SettingsSearchItem: Identifiable, Hashable {
+    let destinationId: String
+    let title: String
+    let subtitle: String
+    let sectionTitle: String
+    let systemImage: String
+    let keywords: [String]
+
+    var id: String { destinationId }
+
+    func matches(query: String) -> Bool {
+        MoreHubSearch.matchesTokens(
+            query: query,
+            fields: [title, subtitle, sectionTitle] + keywords
+        )
+    }
+}
+
+/// Pure, testable search catalog and filter helpers for `MoreHubView`
+/// and `UnifiedSettingsHubView`.
+enum MoreHubSearch {
+    /// Canonical searchable catalog for all 22 `SettingsDestination` entries.
+    static let allSettingsItems: [SettingsSearchItem] = [
+        SettingsSearchItem(
+            destinationId: "appearance",
+            title: "Appearance",
+            subtitle: "Themes, palettes & layout packs",
+            sectionTitle: "Appearance & Interface",
+            systemImage: "paintpalette.fill",
+            keywords: ["theme", "palette", "color", "colour", "layout", "pack", "dark", "light", "pipboy", "lcars"]
+        ),
+        SettingsSearchItem(
+            destinationId: "dockedLayout",
+            title: "Docked layout",
+            subtitle: "Opt-in multi-panel workspace on next login",
+            sectionTitle: "Appearance & Interface",
+            systemImage: "rectangle.split.3x1",
+            keywords: ["dock", "workspace", "panels", "multi-panel", "tabs", "desktop"]
+        ),
+        SettingsSearchItem(
+            destinationId: "language",
+            title: "Language",
+            subtitle: "App language & script sharing",
+            sectionTitle: "Appearance & Interface",
+            systemImage: "globe",
+            keywords: ["locale", "translation", "english", "french", "japanese", "i18n"]
+        ),
+        SettingsSearchItem(
+            destinationId: "accessibility",
+            title: "Accessibility",
+            subtitle: "Text scale, reduce motion & remaps",
+            sectionTitle: "Appearance & Interface",
+            systemImage: "accessibility",
+            keywords: ["a11y", "voiceover", "font", "text size", "colourblind", "colorblind", "motion", "captions", "fov"]
+        ),
+        SettingsSearchItem(
+            destinationId: "notifications",
+            title: "Notifications",
+            subtitle: "Alerts, IM badges & quiet hours",
+            sectionTitle: "Notifications",
+            systemImage: "bell.badge.fill",
+            keywords: ["alerts", "bell", "dnd", "do not disturb", "im", "push", "badges"]
+        ),
+        SettingsSearchItem(
+            destinationId: "connectionBackground",
+            title: "Connection & Background",
+            subtitle: "Auto-reconnect, background keep-alive & power",
+            sectionTitle: "Connection & Background",
+            systemImage: "wifi",
+            keywords: ["network", "reconnect", "background", "battery", "power", "disconnect", "wifi"]
+        ),
+        SettingsSearchItem(
+            destinationId: "graphics",
+            title: "Graphics",
+            subtitle: "Render backend, LOD, shadows, glow & motion",
+            sectionTitle: "Graphics & Rendering",
+            systemImage: "sparkles",
+            keywords: ["render", "metal", "filament", "lod", "shadows", "glow", "bloom", "draw distance", "fps", "water", "sky"]
+        ),
+        SettingsSearchItem(
+            destinationId: "quickPrefs",
+            title: "Quick-Prefs",
+            subtitle: "Fast render & complexity adjustments",
+            sectionTitle: "Graphics & Rendering",
+            systemImage: "slider.horizontal.3",
+            keywords: ["quick", "complexity", "render", "sliders", "fast", "draw distance", "avatar"]
+        ),
+        SettingsSearchItem(
+            destinationId: "assetStreaming",
+            title: "Asset streaming",
+            subtitle: "Priority streaming & diagnostics",
+            sectionTitle: "Graphics & Rendering",
+            systemImage: "arrow.down.circle",
+            keywords: ["textures", "mesh", "bandwidth", "download", "streaming", "assets"]
+        ),
+        SettingsSearchItem(
+            destinationId: "controls",
+            title: "Controls",
+            subtitle: "Movement pad, joystick & input settings",
+            sectionTitle: "Controls, Voice & Privacy",
+            systemImage: "gamecontroller.fill",
+            keywords: ["movement", "joystick", "gamepad", "controller", "keybindings", "keyboard", "input", "walk", "fly"]
+        ),
+        SettingsSearchItem(
+            destinationId: "sound",
+            title: "Sound, voice & media",
+            subtitle: "Master volume, spatial audio & voice processing",
+            sectionTitle: "Controls, Voice & Privacy",
+            systemImage: "speaker.wave.3.fill",
+            keywords: ["audio", "volume", "mute", "music", "parcel stream", "webrtc", "microphone", "ears", "sound", "voice", "media"]
+        ),
+        SettingsSearchItem(
+            destinationId: "voiceModeration",
+            title: "Voice moderation",
+            subtitle: "Parcel voice moderation & audio processing",
+            sectionTitle: "Controls, Voice & Privacy",
+            systemImage: "speaker.wave.2.fill",
+            keywords: ["voice", "moderation", "parcel", "mute", "audio"]
+        ),
+        SettingsSearchItem(
+            destinationId: "privacy",
+            title: "Privacy",
+            subtitle: "Nearby recording consent settings",
+            sectionTitle: "Controls, Voice & Privacy",
+            systemImage: "hand.raised.fill",
+            keywords: ["recording", "consent", "safety", "block", "mute"]
+        ),
+        SettingsSearchItem(
+            destinationId: "messageRules",
+            title: "Message rules",
+            subtitle: "Omnifilter chat & alert rules",
+            sectionTitle: "Controls, Voice & Privacy",
+            systemImage: "line.3.horizontal.decrease.circle",
+            keywords: ["omnifilter", "filter", "spam", "chat", "auto-reply", "rules", "triggers"]
+        ),
+        SettingsSearchItem(
+            destinationId: "savedAccounts",
+            title: "Saved accounts",
+            subtitle: "Switch or remove saved logins",
+            sectionTitle: "Account & System",
+            systemImage: "person.2.fill",
+            keywords: ["alts", "accounts", "login", "profiles", "switch", "credentials"]
+        ),
+        SettingsSearchItem(
+            destinationId: "presence",
+            title: "Presence & auto-reply",
+            subtitle: "Online, Away & Busy messages",
+            sectionTitle: "Account & System",
+            systemImage: "person.crop.circle.badge.checkmark",
+            keywords: ["status", "away", "busy", "online", "auto-response", "auto-reply", "teleport", "decline"]
+        ),
+        SettingsSearchItem(
+            destinationId: "cache",
+            title: "Cache",
+            subtitle: "Storage usage & cache clearing",
+            sectionTitle: "Account & System",
+            systemImage: "internaldrive",
+            keywords: ["storage", "disk", "clear", "textures", "space", "cleanup"]
+        ),
+        SettingsSearchItem(
+            destinationId: "diagnostics",
+            title: "Diagnostics",
+            subtitle: "Live session metrics & health",
+            sectionTitle: "Account & System",
+            systemImage: "waveform.path.ecg",
+            keywords: ["health", "metrics", "ping", "fps", "connection", "session", "stats"]
+        ),
+        SettingsSearchItem(
+            destinationId: "bugReports",
+            title: "Bug reports",
+            subtitle: "Crash logs & issue submission",
+            sectionTitle: "Account & System",
+            systemImage: "ladybug.fill",
+            keywords: ["crash", "issue", "feedback", "report", "logs"]
+        ),
+        SettingsSearchItem(
+            destinationId: "helpAndAbout",
+            title: "Help & About",
+            subtitle: "Version, renderer info & support links",
+            sectionTitle: "Account & System",
+            systemImage: "questionmark.circle",
+            keywords: ["version", "about", "support", "docs", "credits", "license"]
+        ),
+        SettingsSearchItem(
+            destinationId: "updates",
+            title: "Updates",
+            subtitle: "App version & update checks",
+            sectionTitle: "Account & System",
+            systemImage: "arrow.triangle.2.circlepath",
+            keywords: ["upgrade", "release", "version", "check"]
+        ),
+        SettingsSearchItem(
+            destinationId: "developerSettings",
+            title: "Developer settings",
+            subtitle: "Performance monitor HUD & render stats",
+            sectionTitle: "Account & System",
+            systemImage: "wrench.and.screwdriver",
+            keywords: ["dev", "debug", "hud", "performance", "monitor", "render stats", "fps", "overlay"]
+        ),
+    ]
+
+    static let settingsByDestinationId: [String: SettingsSearchItem] = Dictionary(
+        uniqueKeysWithValues: allSettingsItems.map { ($0.destinationId, $0) }
+    )
+
+    static func normalizedTokens(from query: String) -> [String] {
+        query
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(whereSeparator: { $0.isWhitespace })
+            .map { $0.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current) }
+            .filter { !$0.isEmpty }
+    }
+
+    static func matchesTokens(query: String, fields: [String]) -> Bool {
+        let tokens = normalizedTokens(from: query)
+        guard !tokens.isEmpty else { return true }
+        let foldedFields = fields.map {
+            $0.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+        }
+        return tokens.allSatisfy { token in
+            foldedFields.contains { $0.contains(token) }
+        }
+    }
+
+    static func matchesSetting(
+        destinationId: String,
+        title: String,
+        subtitle: String,
+        sectionTitle: String,
+        query: String
+    ) -> Bool {
+        let keywords = settingsByDestinationId[destinationId]?.keywords ?? []
+        return matchesTokens(
+            query: query,
+            fields: [title, subtitle, sectionTitle] + keywords
+        )
+    }
+
+    static func filterSettings(query: String) -> [SettingsSearchItem] {
+        guard !normalizedTokens(from: query).isEmpty else { return allSettingsItems }
+        return allSettingsItems.filter { $0.matches(query: query) }
+    }
+
+    static func matches(
+        screen: MoreScreen,
+        query: String,
+        locale: Locale = .current
+    ) -> Bool {
+        var fields = [
+            screen.label,
+            screen.shortTitle,
+            screen.subtitle,
+            screen.localizedLabel(in: locale),
+            screen.localizedShortTitle(in: locale),
+            screen.localizedSubtitle(in: locale),
+        ]
+        if let section = screen.section {
+            fields.append(section.title)
+            fields.append(section.localizedTitle(in: locale))
+        }
+        return matchesTokens(query: query, fields: fields)
+    }
+
+    static func filterQuickTiles(
+        query: String,
+        locale: Locale = .current
+    ) -> [MoreScreen] {
+        MoreScreen.quickTiles.filter { matches(screen: $0, query: query, locale: locale) }
+    }
+
+    static func filterSectionItems(
+        _ section: MoreSection,
+        query: String,
+        locale: Locale = .current
+    ) -> [MoreScreen] {
+        section.items.filter { matches(screen: $0, query: query, locale: locale) }
+    }
+}
+
 /// The R4 More hub as SwiftUI — the profile card, the
 /// 2-column quick-tile grid, and the sectioned list, in trunk
-/// order. Staged UNMOUNTED: iOS has no More hub host view,
-/// so no screen wires this in yet (D352-3). The host supplies
-/// the account label and the presence status (D352-2) and
-/// receives the tapped destination; navigation itself stays
-/// with the host.
+/// order. The host supplies the account label, presence status,
+/// and navigation callbacks.
 struct MoreHubView: View {
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.locale) private var locale
 
     let accountLabel: String
     let presenceStatus: MorePresenceStatus
+    var parcelMutationAvailable: Bool = false
     let onOpenProfile: () -> Void
     let onOpenScreen: (MoreScreen) -> Void
+    var onOpenSettingsDestination: ((String) -> Void)?
+
+    @State private var searchQuery: String = ""
+
+    private var isSearching: Bool {
+        !MoreHubSearch.normalizedTokens(from: searchQuery).isEmpty
+    }
+
+    private var filteredQuickTiles: [MoreScreen] {
+        MoreHubSearch.filterQuickTiles(query: searchQuery, locale: locale)
+    }
+
+    private var filteredSections: [(section: MoreSection, items: [MoreScreen])] {
+        MoreSection.allCases.compactMap { section in
+            let items = MoreHubSearch.filterSectionItems(section, query: searchQuery, locale: locale)
+            return items.isEmpty ? nil : (section, items)
+        }
+    }
+
+    private var filteredSettingsMatches: [SettingsSearchItem] {
+        guard isSearching else { return [] }
+        return MoreHubSearch.filterSettings(query: searchQuery)
+    }
 
     var body: some View {
         ScrollView {
@@ -1020,15 +1351,75 @@ struct MoreHubView: View {
                 alignment: .leading,
                 spacing: MoreHubStyle.hubSpacing(theme.layout)
             ) {
-                profileCard
-                quickTiles
-                ForEach(MoreSection.allCases, id: \.self) { section in
-                    sectionBlock(section)
+                searchBar
+                if !isSearching {
+                    profileCard
+                }
+                if !filteredQuickTiles.isEmpty {
+                    quickTilesView(filteredQuickTiles)
+                }
+                ForEach(filteredSections, id: \.section) { entry in
+                    sectionBlock(entry.section, items: entry.items)
+                }
+                if !filteredSettingsMatches.isEmpty {
+                    settingsMatchesSection(filteredSettingsMatches)
+                }
+                if isSearching
+                    && filteredQuickTiles.isEmpty
+                    && filteredSections.isEmpty
+                    && filteredSettingsMatches.isEmpty {
+                    ContentUnavailableView.search(text: searchQuery)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 24)
+                        .accessibilityIdentifier("more_hub_search_empty")
                 }
             }
             .padding(MoreHubStyle.hubContentPadding)
         }
         .background(theme.scheme.background.color)
+    }
+
+    // MARK: Search bar
+
+    private var searchBar: some View {
+        let layout = theme.layout
+        let chrome = layout.navChrome
+        let radius = MoreHubStyle.tileCornerRadius(layout)
+        return HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .linkpointFont(MoreHubStyle.chevronSize)
+                .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                .accessibilityHidden(true)
+            TextField(L10n.Common.search.key, text: $searchQuery)
+                .textFieldStyle(.plain)
+                .autocorrectionDisabled()
+                .linkpointFont(.body)
+                .foregroundStyle(theme.scheme.onSurface.color)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("more_hub_search_field")
+            if !searchQuery.isEmpty {
+                Button {
+                    searchQuery = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .linkpointFont(MoreHubStyle.chevronSize)
+                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.Inventory.clearSearch.key)
+                .accessibilityIdentifier("more_hub_search_clear")
+            }
+        }
+        .padding(.horizontal, MoreHubStyle.rowPaddingH)
+        .background(
+            MoreHubStyle.sectionSurface(chrome).color(theme.scheme),
+            in: RoundedRectangle(cornerRadius: radius)
+        )
+        .overlay {
+            borderOverlay(layout: layout, radius: radius)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: radius))
     }
 
     // MARK: Profile card
@@ -1116,8 +1507,8 @@ struct MoreHubView: View {
 
     // MARK: Quick tiles
 
-    private var quickTiles: some View {
-        let rows = MoreScreen.quickTiles.chunked(into: 2)
+    private func quickTilesView(_ tiles: [MoreScreen]) -> some View {
+        let rows = tiles.chunked(into: 2)
         return VStack(spacing: MoreHubStyle.quickTileRowSpacing) {
             ForEach(rows.indices, id: \.self) { rowIndex in
                 HStack(spacing: MoreHubStyle.quickTileRowSpacing) {
@@ -1187,11 +1578,10 @@ struct MoreHubView: View {
 
     // MARK: Sections
 
-    private func sectionBlock(_ section: MoreSection) -> some View {
+    private func sectionBlock(_ section: MoreSection, items: [MoreScreen]) -> some View {
         let layout = theme.layout
         let chrome = layout.navChrome
         let radius = MoreHubStyle.sectionCornerRadius(layout)
-        let items = section.items
         return VStack(
             alignment: .leading,
             spacing: MoreHubStyle.sectionColumnSpacing
@@ -1231,10 +1621,13 @@ struct MoreHubView: View {
                     .linkpointFont(MoreHubStyle.rowIconSize)
                     .foregroundStyle(theme.scheme.primary.color)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(screen.localizedLabel(in: locale))
+                    Text(screen.localizedLabel(in: locale, parcelMutationAvailable: parcelMutationAvailable))
                         .linkpointFont(.body)
                         .lineLimit(1)
-                    let localizedSub = screen.localizedSubtitle(in: locale)
+                    let localizedSub = screen.localizedSubtitle(
+                        in: locale,
+                        parcelMutationAvailable: parcelMutationAvailable
+                    )
                     if !localizedSub.isEmpty {
                         Text(localizedSub)
                             .linkpointFont(.subheadline)
@@ -1254,6 +1647,75 @@ struct MoreHubView: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(screen.testTag)
+    }
+
+    // MARK: Settings search results
+
+    private func settingsMatchesSection(_ items: [SettingsSearchItem]) -> some View {
+        let layout = theme.layout
+        let chrome = layout.navChrome
+        let radius = MoreHubStyle.sectionCornerRadius(layout)
+        return VStack(
+            alignment: .leading,
+            spacing: MoreHubStyle.sectionColumnSpacing
+        ) {
+            MoreSectionTitleView(title: L10n.Screen.settings.localized(in: locale))
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(items.indices, id: \.self) { index in
+                    settingsMatchRow(items[index])
+                    if index < items.count - 1 {
+                        Divider()
+                            .background(theme.scheme.outlineVariant.color
+                                .opacity(MoreHubStyle.dividerAlpha))
+                            .padding(.leading, MoreHubStyle.dividerLeadingInset)
+                    }
+                }
+            }
+            .background(
+                MoreHubStyle.sectionSurface(chrome).color(theme.scheme),
+                in: RoundedRectangle(cornerRadius: radius)
+            )
+            .overlay {
+                borderOverlay(layout: layout, radius: radius)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: radius))
+        }
+        .accessibilityIdentifier("section_more_settings_search")
+    }
+
+    private func settingsMatchRow(_ item: SettingsSearchItem) -> some View {
+        Button {
+            if let onOpenSettingsDestination {
+                onOpenSettingsDestination(item.destinationId)
+            } else {
+                onOpenScreen(.settings)
+            }
+        } label: {
+            HStack(spacing: MoreHubStyle.rowContentSpacing) {
+                Image(systemName: item.systemImage)
+                    .linkpointFont(MoreHubStyle.rowIconSize)
+                    .foregroundStyle(theme.scheme.primary.color)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(item.title)
+                        .linkpointFont(.body)
+                        .lineLimit(1)
+                    Text(item.subtitle)
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                        .lineLimit(1)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .linkpointFont(MoreHubStyle.chevronSize)
+                    .foregroundStyle(theme.scheme.onSurfaceVariant.color
+                        .opacity(MoreHubStyle.rowChevronAlpha))
+            }
+            .padding(.horizontal, MoreHubStyle.rowPaddingH)
+            .padding(.vertical, MoreHubStyle.rowPaddingV)
+            .frame(minHeight: MoreHubStyle.rowMinHeight)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("more_search_setting_\(item.destinationId)")
     }
 
     // MARK: Shared border
