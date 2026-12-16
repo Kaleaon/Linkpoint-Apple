@@ -79,6 +79,17 @@ final class CommerceInventoryStore {
     /// readers stale if the flag is toggled at runtime.
     var maintainerLiveTransfersEnabled: Bool =
         LindenTransferGridPolicy.defaultMaintainerLiveTransfersEnabled
+
+    /// True when live L$ transfers are permitted for `activeGridKey` under
+    /// `LindenTransferGridPolicy` (OpenSim and local/test grids by default;
+    /// Second Life grids require `maintainerLiveTransfersEnabled`).
+    var canSendLiveLindenTransfer: Bool {
+        LindenTransferGridPolicy.allowsLiveTransfer(
+            gridKey: activeGridKey,
+            maintainerFlagEnabled: maintainerLiveTransfersEnabled
+        )
+    }
+
     private(set) var objectPropertiesById: [UUID: ObjectSaleMetadata] = [:]
     private(set) var taskInventoryByObjectId: [UUID: [ShoppingTaskItem]] = [:]
 

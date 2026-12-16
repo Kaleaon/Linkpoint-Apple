@@ -1645,6 +1645,7 @@ extension EnvironmentValues {
                     MoreHubView(
                         accountLabel: more.accountLabel,
                         presenceStatus: more.presenceStatus,
+                        parcelMutationAvailable: teleportStore.supportsParcelMutation,
                         onOpenProfile: {
                             socialChatStore.openMyProfile(
                                 id: lifecycleStore.selfId,

@@ -897,7 +897,21 @@ private extension Array {
                         .padding(12)
                         .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
 
-                        if target.isResident == false && loadingPayPrice {
+                        if !commerceInventoryStore.canSendLiveLindenTransfer {
+                            AccessibleStatusBanner(
+                                L10n.Shell.Payment.transferDisabled.localized(in: locale),
+                                role: .status,
+                                font: .body
+                            )
+                            .accessibilityIdentifier("payment_transfer_disabled_banner")
+                            HStack {
+                                Spacer()
+                                Button(L10n.Common.close.key, action: onDismiss)
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.large)
+                                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            }
+                        } else if target.isResident == false && loadingPayPrice {
                             // Before PayPriceReply arrives, object presets
                             // + custom input stay HIDDEN (loading state).
                             AccessibleLoadingRow(L10n.Shell.Payment.loadingPayPrices.localized(in: locale))
@@ -963,7 +977,9 @@ private extension Array {
                 .linkpointFont(.body)
                 .navigationTitle(
                     AppLocalization.string(
-                        step == .confirm ? "payment.modal.confirm_title" : "payment.modal.pay_title",
+                        commerceInventoryStore.canSendLiveLindenTransfer && step == .confirm
+                            ? "payment.modal.confirm_title"
+                            : "payment.modal.pay_title",
                         locale: locale
                     )
                 )
@@ -1226,6 +1242,11 @@ private extension Array {
         private func load() {
             loadTask?.cancel()
             commerceInventoryStore.refreshLindenBalance()
+            guard commerceInventoryStore.canSendLiveLindenTransfer else {
+                loadingPayPrice = false
+                payPricePresentation = nil
+                return
+            }
             switch target {
             case .resident:
                 loadingPayPrice = false
