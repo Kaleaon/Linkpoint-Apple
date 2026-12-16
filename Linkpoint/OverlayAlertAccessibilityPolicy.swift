@@ -33,8 +33,10 @@
 // UNVERIFIED-ON-APPLE (no Xcode); Appetize verdict owed (G-539-2).
 
 import Foundation
-#if canImport(SwiftUI) && canImport(UIKit)
+#if canImport(SwiftUI)
     import SwiftUI
+#endif
+#if canImport(UIKit)
     import UIKit
 #endif
 
