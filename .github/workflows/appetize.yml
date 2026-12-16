@@ -168,7 +168,7 @@ jobs:
           java-version: "17"
 
       - name: Cache Gradle & Kotlin/Native toolchain
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
@@ -204,7 +204,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Cache SwiftPM build (.build)
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: Linkpoint-Apple/.build
           key: ${{ runner.os }}-swiftpm-${{ steps.toolchain.outputs.swift_version }}-${{ hashFiles('Linkpoint-Apple/Package.swift') }}
@@ -321,7 +321,7 @@ jobs:
           echo "destination=platform=iOS Simulator,id=$SIM_UDID" >> "$GITHUB_OUTPUT"
 
       - name: Cache Xcode DerivedData
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: Linkpoint-Apple/build-appetize/DerivedData
           key: ${{ runner.os }}-xcode-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/project.pbxproj', 'Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/xcshareddata/xcschemes/Linkpoint.xcscheme') }}
@@ -521,7 +521,7 @@ jobs:
           java-version: "17"
 
       - name: Cache Gradle & Kotlin/Native toolchain
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
@@ -664,7 +664,7 @@ jobs:
           java-version: "17"
 
       - name: Cache Gradle & Kotlin/Native toolchain
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
@@ -769,7 +769,7 @@ jobs:
           java-version: "17"
 
       - name: Cache Gradle & Kotlin/Native toolchain
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
