@@ -13,15 +13,15 @@ final class LocalizedMessageTests: XCTestCase {
 
     func testOfBuildsKeyAndArgs() {
         let msg = LocalizedMessage.of(
-            "inventory.offer.received",
+            "inventory.offer_received",
             ("name", "Ada Resident")
         )
-        XCTAssertEqual(msg.key, "inventory.offer.received")
+        XCTAssertEqual(msg.key, "inventory.offer_received")
         XCTAssertEqual(msg.args, ["name": "Ada Resident"])
         XCTAssertEqual(
             msg,
             LocalizedMessage(
-                key: "inventory.offer.received",
+                key: "inventory.offer_received",
                 args: ["name": "Ada Resident"]
             )
         )
@@ -32,7 +32,7 @@ final class LocalizedMessageTests: XCTestCase {
         // Templates are the base StringsTable copy asserted by
         // base LocalizedMessageTest for INVENTORY_OFFER_RECEIVED.
         let msg = LocalizedMessage.of(
-            "inventory.offer.received",
+            "inventory.offer_received",
             ("name", "Ada Resident")
         )
         XCTAssertEqual(
@@ -57,7 +57,7 @@ final class LocalizedMessageTests: XCTestCase {
 
     func testRenderedKeepsUnknownAndDoesNotRescanArgs() {
         let msg = LocalizedMessage.of(
-            "inventory.offer.received",
+            "inventory.offer_received",
             ("name", "{status}")
         )
         XCTAssertEqual(
