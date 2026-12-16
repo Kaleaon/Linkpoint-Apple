@@ -1,0 +1,369 @@
+// LinkpointTests — Pure-Swift unit tests for Custom Theme Studio engine,
+// v1 JSON validation, #RGB normalization, 500 KB payload cap, 18-pair WCAG AA
+// contrast auditing, unpadded base64url share-link codec, theme override
+// merging, and per-account `custom_theme_v1` persistence.
+
+import Foundation
+import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
+
+final class CustomThemeStudioTests: XCTestCase {
+    private let sampleColors: [String: String] = [
+        "pri": "#6CFF9A",
+        "sec": "#8AD0B0",
+        "sec2": "#F2A65A",
+        "bg": "#0A1112",
+        "surf": "#101A1C",
+        "surf2": "#1B2A2D",
+        "ink": "#D7F5E6",
+        "ink2": "#A7C8BC",
+        "ok": "#6CFF9A",
+        "warn": "#FFC98A",
+        "err": "#FF8093",
+        "onerr": "#0A1112",
+        "onok": "#0A1112",
+        "onwarn": "#0A1112",
+        "muted": "#9BB8AD",
+    ]
+
+    // MARK: - Token & Pair Catalog
+
+    func testCatalogMatchesUpstreamTokenAndPairCounts() {
+        XCTAssertEqual(CustomThemeCodec.editableThemeTokens.count, 15)
+        let required = CustomThemeCodec.editableThemeTokens.filter { !$0.optional }
+        let optional = CustomThemeCodec.editableThemeTokens.filter(\.optional)
+        XCTAssertEqual(required.count, 11)
+        XCTAssertEqual(optional.count, 4)
+        XCTAssertEqual(Set(optional.map(\.key)), CustomThemeCodec.optionalThemeTokens)
+        XCTAssertEqual(CustomThemeCodec.customThemeContrastPairs.count, 18)
+    }
+
+    // MARK: - Hex Normalization & Parsing
+
+    func testShortHexNormalizationAndValidation() {
+        XCTAssertTrue(CustomThemeCodec.isValidHexColor("#abc"))
+        XCTAssertTrue(CustomThemeCodec.isValidHexColor("#A1B2C3"))
+        XCTAssertTrue(CustomThemeCodec.isValidHexColor("  #0f8  "))
+        XCTAssertFalse(CustomThemeCodec.isValidHexColor("AABBCC"))
+        XCTAssertFalse(CustomThemeCodec.isValidHexColor("#1234"))
+        XCTAssertFalse(CustomThemeCodec.isValidHexColor("#12345G"))
+        XCTAssertFalse(CustomThemeCodec.isValidHexColor(""))
+
+        XCTAssertEqual(CustomThemeCodec.normalizeHexColor("#0f8"), "#00FF88")
+        XCTAssertEqual(CustomThemeCodec.normalizeHexColor(" #a1b2c3 "), "#A1B2C3")
+        XCTAssertEqual(CustomThemeCodec.parseHexToARGB("#0f8"), 0xFF00_FF88)
+        XCTAssertEqual(CustomThemeCodec.argbToHex(0xFF00_FF88), "#00FF88")
+        XCTAssertNil(CustomThemeCodec.parseHexToARGB("invalid"))
+
+        let rgb = CustomThemeCodec.parseHexToRGB("#3366CC")
+        XCTAssertNotNil(rgb)
+        if let rgb {
+            XCTAssertEqual(CustomThemeCodec.rgbToHex(rgb), "#3366CC")
+        }
+    }
+
+    // MARK: - Schema Validation
+
+    func testValidateThemeJsonAcceptsValidV1AndNormalizesShortHexAndName() {
+        let longName = "   " + String(repeating: "A", count: 60) + "   "
+        let json = """
+        {
+            "version": 1,
+            "name": "\(longName)",
+            "colors": {
+                "pri": "#0f8",
+                "sec": "#8ad0b0",
+                "sec2": "#f2a65a",
+                "bg": "#000",
+                "surf": "#111",
+                "surf2": "#222",
+                "ink": "#fff",
+                "ink2": "#ccc",
+                "ok": "#0f0",
+                "warn": "#ff0",
+                "err": "#f00"
+            }
+        }
+        """
+
+        let result = CustomThemeCodec.validateThemeJson(json)
+        XCTAssertTrue(result.valid, "Expected valid JSON, got errors: \(result.errors)")
+        XCTAssertTrue(result.errors.isEmpty)
+        XCTAssertEqual(result.theme?.version, 1)
+        XCTAssertEqual(result.theme?.active, true)
+        XCTAssertEqual(result.theme?.name.count, CustomThemeCodec.maxThemeNameLength)
+        XCTAssertEqual(result.theme?.colors["pri"], "#00FF88")
+        XCTAssertEqual(result.theme?.colors["bg"], "#000000")
+        XCTAssertEqual(result.theme?.colors["ink"], "#FFFFFF")
+        XCTAssertNil(result.theme?.colors["onerr"])
+    }
+
+    func testValidateThemeJsonDefaultsBlankName() {
+        let theme = CustomTheme(name: "   ", colors: sampleColors)
+        let json = CustomThemeCodec.toJsonString(theme, pretty: false)
+        let result = CustomThemeCodec.validateThemeJson(json)
+        XCTAssertTrue(result.valid)
+        XCTAssertEqual(result.theme?.name, CustomThemeCodec.defaultThemeName)
+    }
+
+    func testValidateThemeJsonRejectsEmptyMalformedAndNonObjectPayloads() {
+        let empty = CustomThemeCodec.validateThemeJson("")
+        XCTAssertFalse(empty.valid)
+        XCTAssertEqual(empty.validationErrors, [.emptyPayload])
+
+        let malformed = CustomThemeCodec.validateThemeJson("{bad json")
+        XCTAssertFalse(malformed.valid)
+        XCTAssertNil(malformed.theme)
+
+        let arrayRoot = CustomThemeCodec.validateThemeJson("[1, 2, 3]")
+        XCTAssertFalse(arrayRoot.valid)
+        XCTAssertEqual(arrayRoot.validationErrors, [.nonObjectRoot(got: "Array")])
+
+        let nullRoot = CustomThemeCodec.validateThemeJson("null")
+        XCTAssertFalse(nullRoot.valid)
+        XCTAssertEqual(nullRoot.validationErrors, [.nonObjectRoot(got: "null")])
+    }
+
+    func testValidateThemeJsonRejectsUnsupportedVersionsIncludingBooleans() {
+        for rawVersion in ["2", "0", "\"1\"", "true", "false", "null"] {
+            let json = """
+            {"version": \(rawVersion), "name": "Bad", "colors": {
+                "pri": "#6CFF9A", "sec": "#8AD0B0", "sec2": "#F2A65A",
+                "bg": "#0A1112", "surf": "#101A1C", "surf2": "#1B2A2D",
+                "ink": "#D7F5E6", "ink2": "#A7C8BC", "ok": "#6CFF9A",
+                "warn": "#FFC98A", "err": "#FF8093"
+            }}
+            """
+            let result = CustomThemeCodec.validateThemeJson(json)
+            XCTAssertFalse(result.valid, "Version \(rawVersion) must be rejected")
+            XCTAssertNil(result.theme)
+        }
+    }
+
+    func testValidateThemeJsonRejectsMissingOrInvalidTokens() {
+        let missingPri = """
+        {"version": 1, "name": "Missing", "colors": {
+            "sec": "#8AD0B0", "sec2": "#F2A65A",
+            "bg": "#0A1112", "surf": "#101A1C", "surf2": "#1B2A2D",
+            "ink": "#D7F5E6", "ink2": "#A7C8BC", "ok": "#6CFF9A",
+            "warn": "#FFC98A", "err": "#FF8093"
+        }}
+        """
+        let missingResult = CustomThemeCodec.validateThemeJson(missingPri)
+        XCTAssertFalse(missingResult.valid)
+        XCTAssertTrue(missingResult.validationErrors.contains(.missingRequiredToken(key: "pri", label: "Primary")))
+
+        let badHex = """
+        {"version": 1, "name": "BadHex", "colors": {
+            "pri": "#ZZZZZZ", "sec": "#8AD0B0", "sec2": "#F2A65A",
+            "bg": "#0A1112", "surf": "#101A1C", "surf2": "#1B2A2D",
+            "ink": "#D7F5E6", "ink2": "#A7C8BC", "ok": "#6CFF9A",
+            "warn": "#FFC98A", "err": "#FF8093"
+        }}
+        """
+        let badHexResult = CustomThemeCodec.validateThemeJson(badHex)
+        XCTAssertFalse(badHexResult.valid)
+        XCTAssertTrue(badHexResult.validationErrors.contains(.invalidHexColor(key: "pri", value: "#ZZZZZZ")))
+
+        let nonString = """
+        {"version": 1, "name": "NonString", "colors": {
+            "pri": 123456, "sec": "#8AD0B0", "sec2": "#F2A65A",
+            "bg": "#0A1112", "surf": "#101A1C", "surf2": "#1B2A2D",
+            "ink": "#D7F5E6", "ink2": "#A7C8BC", "ok": "#6CFF9A",
+            "warn": "#FFC98A", "err": "#FF8093"
+        }}
+        """
+        let nonStringResult = CustomThemeCodec.validateThemeJson(nonString)
+        XCTAssertFalse(nonStringResult.valid)
+        XCTAssertTrue(nonStringResult.validationErrors.contains(.nonStringTokenValue(key: "pri")))
+    }
+
+    func testValidateThemeJsonEnforces500KBPayloadCap() {
+        let oversizedPadding = String(repeating: " ", count: CustomThemeCodec.maxThemeFileSize + 16)
+        let oversized = "{\"version\":1}" + oversizedPadding
+        let result = CustomThemeCodec.validateThemeJson(oversized)
+        XCTAssertFalse(result.valid)
+        XCTAssertNil(result.theme)
+        if case .payloadTooLarge = result.validationErrors.first {
+            // Expected
+        } else {
+            XCTFail("Expected payloadTooLarge error, got \(result.validationErrors)")
+        }
+    }
+
+    // MARK: - 18-Pair WCAG AA Contrast Auditor
+
+    func testContrastAuditorPassesHighContrastThemeAndFlagsLowContrastPairs() {
+        let passingWarnings = CustomThemeCodec.auditCustomThemeContrast(colors: sampleColors)
+        XCTAssertTrue(passingWarnings.isEmpty, "Expected 0 warnings, got \(passingWarnings)")
+
+        var lowContrast = sampleColors
+        lowContrast["ink"] = "#121A1B" // Nearly invisible on bg/surf/surf2
+        lowContrast["onerr"] = "#FF8093" // Same color as err (1.0:1)
+
+        let warnings = CustomThemeCodec.auditCustomThemeContrast(colors: lowContrast)
+        let ids = Set(warnings.map(\.id))
+        XCTAssertTrue(ids.contains("ink_on_bg"))
+        XCTAssertTrue(ids.contains("ink_on_surf"))
+        XCTAssertTrue(ids.contains("ink_on_surf2"))
+        XCTAssertTrue(ids.contains("onerr_on_err"))
+        if let errWarning = warnings.first(where: { $0.id == "onerr_on_err" }) {
+            XCTAssertEqual(errWarning.ratio, 1.0, accuracy: 0.01)
+            XCTAssertEqual(errWarning.formattedRatio, "1.0:1")
+        }
+    }
+
+    func testContrastAuditorCoversAll18PairsWhenAllIdentical() {
+        var flatColors: [String: String] = [:]
+        for token in CustomThemeCodec.editableThemeTokens {
+            flatColors[token.key] = "#777777"
+        }
+        let warnings = CustomThemeCodec.auditCustomThemeContrast(colors: flatColors)
+        XCTAssertEqual(warnings.count, 18)
+    }
+
+    // MARK: - Unpadded Base64url Share-Link Codec
+
+    func testBase64UrlShareLinkRoundTrip() {
+        let original = CustomTheme(
+            version: 1,
+            active: true,
+            name: "Midnight Phosphor",
+            colors: sampleColors
+        )
+        let encoded = CustomThemeCodec.encodeSharedTheme(original)
+        XCTAssertFalse(encoded.contains("="), "Base64url payload must be unpadded")
+        XCTAssertFalse(encoded.contains("+"), "Base64url payload must not contain '+'")
+        XCTAssertFalse(encoded.contains("/"), "Base64url payload must not contain '/'")
+
+        let link = CustomThemeCodec.encodeShareLink(original)
+        XCTAssertTrue(link.hasPrefix(CustomThemeCodec.shareLinkPrefix))
+
+        let decodedRaw = CustomThemeCodec.decodeSharedTheme(encoded)
+        XCTAssertEqual(decodedRaw, original)
+
+        let decodedLink = CustomThemeCodec.decodeSharedTheme(link)
+        XCTAssertEqual(decodedLink, original)
+
+        let decodedFragment = CustomThemeCodec.decodeSharedTheme("https://linkpoint.app/#theme=\(encoded)&foo=bar")
+        XCTAssertEqual(decodedFragment, original)
+
+        XCTAssertNil(CustomThemeCodec.decodeSharedTheme(nil))
+        XCTAssertNil(CustomThemeCodec.decodeSharedTheme(""))
+        XCTAssertNil(CustomThemeCodec.decodeSharedTheme("!!!not-base64url!!!"))
+        XCTAssertNil(CustomThemeCodec.decodeSharedTheme("https://linkpoint.app/?theme=e30"))
+    }
+
+    // MARK: - Theme Merging, Safety Floors & Persistence
+
+    func testMergeWithPaletteAndThemeResolutionRespectsOverridesAndSafetyFloors() {
+        let base = Palettes.byKey("ink")
+        let custom = CustomTheme(
+            version: 1,
+            active: true,
+            name: "Daylight Studio",
+            colors: [
+                "pri": "#0055AA",
+                "sec": "#226688",
+                "sec2": "#774400",
+                "bg": "#F8FAFC",
+                "surf": "#FFFFFF",
+                "surf2": "#EEF2F6",
+                "ink": "#111827",
+                "ink2": "#374151",
+                "ok": "#166534",
+                "warn": "#92400E",
+                "err": "#991B1B",
+                "onerr": "#FFFFFF",
+                "onok": "#FFFFFF",
+                "onwarn": "#FFFFFF",
+                "muted": "#4B5563",
+            ]
+        )
+
+        let merged = CustomThemeCodec.mergeWithPalette(base: base, customTheme: custom)
+        XCTAssertEqual(merged.name, "Daylight Studio")
+        XCTAssertTrue(merged.light, "Light bg override should switch polarity to light")
+        XCTAssertEqual(merged.tokens["pri"], 0xFF00_55AA)
+        XCTAssertEqual(merged.tokens["onerr"], 0xFFFF_FFFF)
+
+        let resolved = LinkpointTheme.resolve(
+            paletteKey: base.key,
+            layoutKey: LayoutPacks.default.key,
+            customTheme: custom
+        )
+        XCTAssertTrue(resolved.extra.isLight)
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(resolved.scheme.onError, resolved.scheme.error),
+            ColorContrast.wcagAAText
+        )
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(resolved.extra.onOk, resolved.extra.ok),
+            ColorContrast.wcagAAText
+        )
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(resolved.extra.onWarn, resolved.extra.warn),
+            ColorContrast.wcagAAText
+        )
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(resolved.extra.mutedOnSurface, resolved.scheme.surface),
+            ColorContrast.wcagAAText
+        )
+    }
+
+    func testLinkpointThemeCacheInvalidatesOnCustomThemeChange() {
+        var cache = LinkpointThemeCache(paletteKey: "ink", layoutKey: "polished")
+        XCTAssertEqual(cache.resolveCount, 1)
+
+        _ = cache.resolve(paletteKey: "ink", layoutKey: "polished", customTheme: nil)
+        XCTAssertEqual(cache.resolveCount, 1)
+
+        let custom = CustomTheme(name: "Custom", colors: sampleColors)
+        _ = cache.resolve(paletteKey: "ink", layoutKey: "polished", customTheme: custom)
+        XCTAssertEqual(cache.resolveCount, 2)
+
+        _ = cache.resolve(paletteKey: "ink", layoutKey: "polished", customTheme: custom)
+        XCTAssertEqual(cache.resolveCount, 2)
+
+        _ = cache.resolve(paletteKey: "ink", layoutKey: "polished", customTheme: nil)
+        XCTAssertEqual(cache.resolveCount, 3)
+    }
+
+    func testAppearanceValueCustomThemePersistenceRoundTrip() {
+        let custom = CustomTheme(name: "Saved Studio", colors: sampleColors)
+        let compactJson = CustomThemeCodec.toJsonString(custom, pretty: false)
+        let value = AppearanceValue(
+            layoutKey: "terminal",
+            paletteKey: "ink",
+            glassEffectsEnabled: false,
+            customThemeJson: compactJson
+        )
+        let serialized = AppearanceValue.serialize(value)
+        XCTAssertTrue(serialized.contains("\(AppearanceValue.customThemeStorageKey)="))
+
+        let parsed = AppearanceValue.parse(serialized)
+        XCTAssertEqual(parsed.layoutKey, "terminal")
+        XCTAssertEqual(parsed.paletteKey, "ink")
+        XCTAssertFalse(parsed.glassEffectsEnabled)
+        XCTAssertEqual(CustomThemeCodec.parsePersistedOrNull(parsed.customThemeJson), custom)
+
+        // Corrupt custom_theme_v1 fails closed to nil while preserving layout/palette.
+        let corrupt = "# linkpoint-appearance v1\nlayout=terminal\npalette=ink\ncustom_theme_v1={broken\n"
+        let parsedCorrupt = AppearanceValue.parse(corrupt)
+        XCTAssertEqual(parsedCorrupt.layoutKey, "terminal")
+        XCTAssertEqual(parsedCorrupt.paletteKey, "ink")
+        XCTAssertNil(parsedCorrupt.customThemeJson)
+    }
+
+    func testExportFileNameSlug() {
+        let theme = CustomTheme(name: "Midnight Phosphor v2!", colors: sampleColors)
+        XCTAssertEqual(CustomThemeCodec.exportFileName(for: theme), "midnight-phosphor-v2.linkpoint-theme.json")
+
+        let symbolsOnly = CustomTheme(name: "!!!", colors: sampleColors)
+        XCTAssertEqual(CustomThemeCodec.exportFileName(for: symbolsOnly), "linkpoint-theme.linkpoint-theme.json")
+    }
+}

@@ -78,6 +78,9 @@
 		A1B2C3D4E5F600CA /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600CB /* Theme.swift */; };
 		A1B2C3D4E5F600CC /* Palettes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600CD /* Palettes.swift */; };
 		A1B2C3D4E5F600CE /* AppearanceViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600CF /* AppearanceViews.swift */; };
+		C7570D100000000000000001 /* CustomThemeStudioModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7570D100000000000000002 /* CustomThemeStudioModel.swift */; };
+		C7570D100000000000000003 /* CustomThemeStudioView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7570D100000000000000004 /* CustomThemeStudioView.swift */; };
+		C7570D100000000000000005 /* CustomThemeStudioTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7570D100000000000000006 /* CustomThemeStudioTests.swift */; };
 		A1B2C3D4E5F6030C /* MoreHubStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6030D /* MoreHubStyle.swift */; };
 		A1B2C3D4E5F60310 /* DesignPackShells.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60311 /* DesignPackShells.swift */; };
 		A1B2C3D4E5F60314 /* NotecardEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60315 /* NotecardEncoder.swift */; };
@@ -875,6 +878,9 @@
 		A1B2C3D4E5F600CB /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600CD /* Palettes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Palettes.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600CF /* AppearanceViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceViews.swift; sourceTree = "<group>"; };
+		C7570D100000000000000002 /* CustomThemeStudioModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomThemeStudioModel.swift; sourceTree = "<group>"; };
+		C7570D100000000000000004 /* CustomThemeStudioView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomThemeStudioView.swift; sourceTree = "<group>"; };
+		C7570D100000000000000006 /* CustomThemeStudioTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomThemeStudioTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6030D /* MoreHubStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoreHubStyle.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60311 /* DesignPackShells.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignPackShells.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60315 /* NotecardEncoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotecardEncoder.swift; sourceTree = "<group>"; };
@@ -1680,6 +1686,8 @@
 				A1B2C3D4E5F600CB /* Theme.swift */,
 				A1B2C3D4E5F600CD /* Palettes.swift */,
 				A1B2C3D4E5F600CF /* AppearanceViews.swift */,
+				C7570D100000000000000002 /* CustomThemeStudioModel.swift */,
+				C7570D100000000000000004 /* CustomThemeStudioView.swift */,
 				A1B2C3D4E5F6030D /* MoreHubStyle.swift */,
 				A1B2C3D4E5F60311 /* DesignPackShells.swift */,
 				A1B2C3D4E5F60315 /* NotecardEncoder.swift */,
@@ -2117,6 +2125,7 @@
 		A1B2C3D4E5F6020C /* LinkpointTests */ = {
 			isa = PBXGroup;
 			children = (
+				C7570D100000000000000006 /* CustomThemeStudioTests.swift */,
 				A1B2C3D4E5F60202 /* SlurlAndMinimapTests.swift */,
 				A1B2C3D4E5F60204 /* RenderingAndSceneTests.swift */,
 				A1B2C3D4E5F60206 /* CameraXrAndVoiceTests.swift */,
@@ -2580,6 +2589,8 @@
 				A1B2C3D4E5F600CA /* Theme.swift in Sources */,
 				A1B2C3D4E5F600CC /* Palettes.swift in Sources */,
 				A1B2C3D4E5F600CE /* AppearanceViews.swift in Sources */,
+				C7570D100000000000000001 /* CustomThemeStudioModel.swift in Sources */,
+				C7570D100000000000000003 /* CustomThemeStudioView.swift in Sources */,
 				A1B2C3D4E5F6030C /* MoreHubStyle.swift in Sources */,
 				A1B2C3D4E5F60310 /* DesignPackShells.swift in Sources */,
 				A1B2C3D4E5F60314 /* NotecardEncoder.swift in Sources */,
@@ -2995,6 +3006,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C7570D100000000000000005 /* CustomThemeStudioTests.swift in Sources */,
 				A1B2C3D4E5F60201 /* SlurlAndMinimapTests.swift in Sources */,
 				A1B2C3D4E5F60203 /* RenderingAndSceneTests.swift in Sources */,
 				A1B2C3D4E5F60205 /* CameraXrAndVoiceTests.swift in Sources */,

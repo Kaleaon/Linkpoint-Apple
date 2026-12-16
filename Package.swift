@@ -92,6 +92,7 @@ let package = Package(
                 "ClientAoSettings.swift",
                 "CmdLinePreferences.swift",
                 "ContactsView.swift",
+                "CustomThemeStudioView.swift",
                 "DeveloperSettingsView.swift",
                 "DiagnosticsViews.swift",
                 "DiagnosticsSummary.swift",

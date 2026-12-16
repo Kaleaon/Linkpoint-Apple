@@ -450,6 +450,7 @@ final class SessionBridge {
 
     var appearanceTheme: LinkpointTheme { renderingSettingsStore.appearanceTheme }
     var appearancePaletteKey: String { renderingSettingsStore.appearancePaletteKey }
+    var customTheme: CustomTheme? { renderingSettingsStore.customTheme }
     var filamentLightCount: Int { renderingSettingsStore.filamentLightCount }
     var waterUnderwater: Bool { renderingSettingsStore.waterUnderwater }
     var waterFogBinding: WaterFogBinding { renderingSettingsStore.waterFogBinding }

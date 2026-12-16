@@ -1,0 +1,638 @@
+// Linkpoint for iOS — Custom Theme Studio pure-Swift engine.
+//
+// Pure-Swift implementation of the upstream `linkpoint-design` v1 custom theme
+// schema (`themeValidator.js`, `customTheme.js`), 18-pair WCAG AA (4.5:1)
+// contrast auditor, unpadded base64url share-link encoder/decoder, and
+// `PaletteDef` override merger. Included in `LinkpointCore` so `swift test`
+// verifies every rule cross-platform without UIKit or a simulator.
+
+#if canImport(CoreFoundation)
+    import CoreFoundation
+#endif
+import Foundation
+
+/// Editable custom theme token definition matching upstream
+/// `EDITABLE_THEME_TOKENS` in `linkpoint-design/docs/react/src/theme/customTheme.js`.
+struct EditableThemeToken: Equatable, Hashable, Identifiable, Sendable {
+    let key: String
+    let label: String
+    let optional: Bool
+
+    var id: String { key }
+
+    init(key: String, label: String, optional: Bool = false) {
+        self.key = key
+        self.label = label
+        self.optional = optional
+    }
+}
+
+/// Audited foreground/background pair matching upstream
+/// `CUSTOM_THEME_CONTRAST_PAIRS`.
+struct ThemeContrastPair: Equatable, Hashable, Identifiable, Sendable {
+    let label: String
+    let foregroundKey: String
+    let backgroundKey: String
+
+    var id: String { "\(foregroundKey)_on_\(backgroundKey)" }
+}
+
+/// Live contrast warning emitted when a raw token pair falls below WCAG AA (4.5:1).
+struct ThemeContrastWarning: Equatable, Hashable, Identifiable, Sendable {
+    let label: String
+    let foregroundKey: String
+    let backgroundKey: String
+    let ratio: Double
+
+    var id: String { "\(foregroundKey)_on_\(backgroundKey)" }
+
+    /// Formatted ratio string (e.g. "2.4:1").
+    var formattedRatio: String {
+        String(format: "%.1f:1", locale: Locale(identifier: "en_US_POSIX"), ratio)
+    }
+}
+
+/// Version 1 custom theme payload compatible with upstream `linkpoint-design`
+/// and `Linkpoint-Android`.
+struct CustomTheme: Equatable, Hashable, Sendable {
+    var version: Int
+    var active: Bool
+    var name: String
+    var colors: [String: String]
+
+    init(
+        version: Int = CustomThemeCodec.schemaVersion,
+        active: Bool = true,
+        name: String = CustomThemeCodec.defaultThemeName,
+        colors: [String: String] = [:]
+    ) {
+        self.version = version
+        self.active = active
+        self.name = name
+        self.colors = colors
+    }
+}
+
+/// Typed validation error produced by `CustomThemeCodec.validateThemeJson`.
+enum ThemeValidationError: Error, Equatable, Hashable, Sendable {
+    case emptyPayload
+    case payloadTooLarge(actualKB: Int, maxKB: Int)
+    case invalidJSONSyntax(detail: String)
+    case nonObjectRoot(got: String)
+    case unsupportedVersion(got: String)
+    case missingColorsObject
+    case missingRequiredToken(key: String, label: String)
+    case nonStringTokenValue(key: String)
+    case invalidHexColor(key: String, value: String)
+
+    var message: String {
+        switch self {
+        case .emptyPayload:
+            return "File is empty or invalid content."
+        case let .payloadTooLarge(actualKB, maxKB):
+            return "File size (\(actualKB)KB) exceeds the maximum limit of \(maxKB)KB."
+        case let .invalidJSONSyntax(detail):
+            return "Invalid JSON syntax: \(detail)"
+        case let .nonObjectRoot(got):
+            return "Theme JSON payload must be a JSON object, got \(got)."
+        case let .unsupportedVersion(got):
+            return "Unsupported theme version: \(got). Only version \(CustomThemeCodec.schemaVersion) is supported."
+        case .missingColorsObject:
+            return "Theme payload is missing a valid 'colors' object."
+        case let .missingRequiredToken(key, label):
+            return "Missing required color token \"\(key)\" (\(label))."
+        case let .nonStringTokenValue(key):
+            return "Color token \"\(key)\" must be a string."
+        case let .invalidHexColor(key, value):
+            return "Invalid hex color format for token \"\(key)\": \"\(value)\". Expected #RGB or #RRGGBB."
+        }
+    }
+}
+
+/// Diagnostic result returned by `CustomThemeCodec.validateThemeJson`.
+struct ThemeValidationResult: Equatable, Sendable {
+    let valid: Bool
+    let errors: [String]
+    let validationErrors: [ThemeValidationError]
+    let theme: CustomTheme?
+
+    static func failure(_ errors: [ThemeValidationError]) -> ThemeValidationResult {
+        ThemeValidationResult(
+            valid: false,
+            errors: errors.map(\.message),
+            validationErrors: errors,
+            theme: nil
+        )
+    }
+
+    static func success(_ theme: CustomTheme) -> ThemeValidationResult {
+        ThemeValidationResult(
+            valid: true,
+            errors: [],
+            validationErrors: [],
+            theme: theme
+        )
+    }
+}
+
+/// Pure-Swift codec, validator, 18-pair WCAG AA contrast auditor, base64url
+/// share-link encoder/decoder, and `PaletteDef` override merger.
+enum CustomThemeCodec {
+    static let schemaVersion: Int = 1
+    static let maxThemeFileSize: Int = 500 * 1024 // 500 KB
+    static let maxThemeNameLength: Int = 48
+    static let defaultThemeName: String = "My Linkpoint theme"
+    static let contrastAAMin: Double = ColorContrast.wcagAAText
+    static let shareLinkPrefix: String = "https://linkpoint.app/?theme="
+
+    static let optionalThemeTokens: Set<String> = [
+        "onerr",
+        "onok",
+        "onwarn",
+        "muted",
+    ]
+
+    static let editableThemeTokens: [EditableThemeToken] = [
+        EditableThemeToken(key: "pri", label: "Primary"),
+        EditableThemeToken(key: "sec", label: "Secondary"),
+        EditableThemeToken(key: "sec2", label: "Accent"),
+        EditableThemeToken(key: "bg", label: "Background"),
+        EditableThemeToken(key: "surf", label: "Surface"),
+        EditableThemeToken(key: "surf2", label: "Raised surface"),
+        EditableThemeToken(key: "ink", label: "Text"),
+        EditableThemeToken(key: "ink2", label: "Muted text"),
+        EditableThemeToken(key: "ok", label: "Success"),
+        EditableThemeToken(key: "warn", label: "Warning"),
+        EditableThemeToken(key: "err", label: "Danger"),
+        EditableThemeToken(key: "onerr", label: "Danger text", optional: true),
+        EditableThemeToken(key: "onok", label: "Success text", optional: true),
+        EditableThemeToken(key: "onwarn", label: "Warning text", optional: true),
+        EditableThemeToken(key: "muted", label: "Timestamp text", optional: true),
+    ]
+
+    static let customThemeContrastPairs: [ThemeContrastPair] = [
+        ThemeContrastPair(label: "Text on background", foregroundKey: "ink", backgroundKey: "bg"),
+        ThemeContrastPair(label: "Text on surface", foregroundKey: "ink", backgroundKey: "surf"),
+        ThemeContrastPair(label: "Text on raised surface", foregroundKey: "ink", backgroundKey: "surf2"),
+        ThemeContrastPair(label: "Muted text on background", foregroundKey: "ink2", backgroundKey: "bg"),
+        ThemeContrastPair(label: "Muted text on surface", foregroundKey: "ink2", backgroundKey: "surf"),
+        ThemeContrastPair(label: "Muted text on raised surface", foregroundKey: "ink2", backgroundKey: "surf2"),
+        ThemeContrastPair(label: "Timestamp text on background", foregroundKey: "muted", backgroundKey: "bg"),
+        ThemeContrastPair(label: "Timestamp text on surface", foregroundKey: "muted", backgroundKey: "surf"),
+        ThemeContrastPair(label: "Timestamp text on raised surface", foregroundKey: "muted", backgroundKey: "surf2"),
+        ThemeContrastPair(label: "Primary on background", foregroundKey: "pri", backgroundKey: "bg"),
+        ThemeContrastPair(label: "Primary on surface", foregroundKey: "pri", backgroundKey: "surf"),
+        ThemeContrastPair(label: "Secondary on background", foregroundKey: "sec", backgroundKey: "bg"),
+        ThemeContrastPair(label: "Secondary on surface", foregroundKey: "sec", backgroundKey: "surf"),
+        ThemeContrastPair(label: "Accent on background", foregroundKey: "sec2", backgroundKey: "bg"),
+        ThemeContrastPair(label: "Accent on surface", foregroundKey: "sec2", backgroundKey: "surf"),
+        ThemeContrastPair(label: "Success text on success", foregroundKey: "onok", backgroundKey: "ok"),
+        ThemeContrastPair(label: "Warning text on warning", foregroundKey: "onwarn", backgroundKey: "warn"),
+        ThemeContrastPair(label: "Danger text on danger", foregroundKey: "onerr", backgroundKey: "err"),
+    ]
+
+    // MARK: - Hex & Color Conversion
+
+    /// Returns true when `hex` is a valid `#RGB` or `#RRGGBB` hex string.
+    static func isValidHexColor(_ hex: String) -> Bool {
+        let trimmed = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.first == "#" else { return false }
+        let digits = trimmed.dropFirst()
+        guard digits.count == 3 || digits.count == 6 else { return false }
+        return digits.allSatisfy(\.isHexDigit)
+    }
+
+    /// Normalizes a 3-digit or 6-digit hex color (`#RGB` -> `#RRGGBB`, uppercase).
+    static func normalizeHexColor(_ hex: String) -> String {
+        let trimmed = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.first == "#" else { return trimmed.uppercased() }
+        let digits = Array(trimmed.dropFirst())
+        if digits.count == 3 && digits.allSatisfy(\.isHexDigit) {
+            let expanded = "#\(digits[0])\(digits[0])\(digits[1])\(digits[1])\(digits[2])\(digits[2])"
+            return expanded.uppercased()
+        }
+        return trimmed.uppercased()
+    }
+
+    /// Parses `#RGB` or `#RRGGBB` into an opaque ARGB `UInt32` (`0xFFRRGGBB`), or nil if invalid.
+    static func parseHexToARGB(_ hex: String) -> UInt32? {
+        guard isValidHexColor(hex) else { return nil }
+        let normalized = normalizeHexColor(hex)
+        guard let rgb = UInt32(normalized.dropFirst(), radix: 16) else { return nil }
+        return 0xFF00_0000 | (rgb & 0x00FF_FFFF)
+    }
+
+    /// Parses `#RGB` or `#RRGGBB` into a `LinkpointRGB`, or nil if invalid.
+    static func parseHexToRGB(_ hex: String) -> LinkpointRGB? {
+        parseHexToARGB(hex).map(LinkpointRGB.init(hex:))
+    }
+
+    /// Formats an opaque ARGB `UInt32` (`0xFFRRGGBB`) as uppercase `#RRGGBB`.
+    static func argbToHex(_ argb: UInt32) -> String {
+        String(format: "#%06X", locale: Locale(identifier: "en_US_POSIX"), argb & 0x00FF_FFFF)
+    }
+
+    /// Formats a `LinkpointRGB` as uppercase `#RRGGBB`.
+    static func rgbToHex(_ color: LinkpointRGB) -> String {
+        let r = Int((min(max(color.red, 0), 1) * 255.0).rounded())
+        let g = Int((min(max(color.green, 0), 1) * 255.0).rounded())
+        let b = Int((min(max(color.blue, 0), 1) * 255.0).rounded())
+        let clampedR = min(max(r, 0), 255)
+        let clampedG = min(max(g, 0), 255)
+        let clampedB = min(max(b, 0), 255)
+        return String(
+            format: "#%02X%02X%02X",
+            locale: Locale(identifier: "en_US_POSIX"),
+            clampedR,
+            clampedG,
+            clampedB
+        )
+    }
+
+    /// Trims and caps a custom theme name to `maxThemeNameLength` characters,
+    /// falling back to `defaultThemeName` when blank.
+    static func normalizeThemeName(_ raw: String?) -> String {
+        guard let raw else { return defaultThemeName }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let capped = String(trimmed.prefix(maxThemeNameLength))
+        return capped.isEmpty ? defaultThemeName : capped
+    }
+
+    // MARK: - JSON Validation & Serialization
+
+    private static func isJSONBoolean(_ value: Any) -> Bool {
+        #if canImport(CoreFoundation)
+            if let number = value as? NSNumber {
+                return CFGetTypeID(number) == CFBooleanGetTypeID()
+            }
+        #endif
+        return value is Bool
+    }
+
+    /// Validates a version 1 theme JSON payload fail-closed, matching upstream
+    /// `linkpoint-design` `validateThemeJson`.
+    static func validateThemeJson(
+        _ jsonInput: String?,
+        maxBytes: Int = maxThemeFileSize
+    ) -> ThemeValidationResult {
+        guard let jsonInput, !jsonInput.isEmpty else {
+            return .failure([.emptyPayload])
+        }
+
+        let utf8Data = Data(jsonInput.utf8)
+        let byteLength = max(jsonInput.count, utf8Data.count)
+        if byteLength > maxBytes {
+            let sizeKB = Int((Double(byteLength) / 1024.0).rounded())
+            let maxKB = Int((Double(maxBytes) / 1024.0).rounded())
+            return .failure([.payloadTooLarge(actualKB: sizeKB, maxKB: maxKB)])
+        }
+
+        let parsedAny: Any
+        do {
+            parsedAny = try JSONSerialization.jsonObject(with: utf8Data, options: [.fragmentsAllowed])
+        } catch {
+            return .failure([.invalidJSONSyntax(detail: error.localizedDescription)])
+        }
+
+        guard let root = parsedAny as? [String: Any] else {
+            let got: String
+            if parsedAny is NSNull {
+                got = "null"
+            } else if parsedAny is [Any] {
+                got = "Array"
+            } else {
+                got = String(describing: type(of: parsedAny))
+            }
+            return .failure([.nonObjectRoot(got: got)])
+        }
+
+        var errors: [ThemeValidationError] = []
+
+        if let versionVal = root["version"] {
+            let isVersionOne: Bool
+            if isJSONBoolean(versionVal) || versionVal is NSNull {
+                isVersionOne = false
+            } else if let intVal = versionVal as? Int {
+                isVersionOne = intVal == schemaVersion
+            } else if let doubleVal = versionVal as? Double {
+                isVersionOne = doubleVal == Double(schemaVersion)
+            } else {
+                isVersionOne = false
+            }
+            if !isVersionOne {
+                let got = (versionVal is NSNull) ? "null" : String(describing: versionVal)
+                errors.append(.unsupportedVersion(got: got))
+            }
+        }
+
+        guard let colorsObj = root["colors"] as? [String: Any] else {
+            errors.append(.missingColorsObject)
+            return .failure(errors)
+        }
+
+        for token in editableThemeTokens {
+            guard let rawVal = colorsObj[token.key], !(rawVal is NSNull) else {
+                if !token.optional {
+                    errors.append(.missingRequiredToken(key: token.key, label: token.label))
+                }
+                continue
+            }
+            guard let strVal = rawVal as? String else {
+                errors.append(.nonStringTokenValue(key: token.key))
+                continue
+            }
+            if !isValidHexColor(strVal) {
+                errors.append(.invalidHexColor(key: token.key, value: strVal))
+            }
+        }
+
+        if !errors.isEmpty {
+            return .failure(errors)
+        }
+
+        var normalizedColors: [String: String] = [:]
+        normalizedColors.reserveCapacity(editableThemeTokens.count)
+        for token in editableThemeTokens {
+            if let strVal = colorsObj[token.key] as? String {
+                normalizedColors[token.key] = normalizeHexColor(strVal)
+            }
+        }
+
+        let rawName: String?
+        if let nameVal = root["name"], !(nameVal is NSNull) {
+            rawName = (nameVal as? String) ?? String(describing: nameVal)
+        } else {
+            rawName = nil
+        }
+        let themeName = normalizeThemeName(rawName)
+
+        return .success(
+            CustomTheme(
+                version: schemaVersion,
+                active: true,
+                name: themeName,
+                colors: normalizedColors
+            )
+        )
+    }
+
+    /// Serializes `theme` into version 1 JSON compatible with upstream `validateThemeJson`.
+    static func toJsonString(_ theme: CustomTheme, pretty: Bool = true) -> String {
+        var colorsDict: [String: String] = [:]
+        for token in editableThemeTokens {
+            guard let hex = theme.colors[token.key], isValidHexColor(hex) else { continue }
+            colorsDict[token.key] = normalizeHexColor(hex)
+        }
+        let payload: [String: Any] = [
+            "version": schemaVersion,
+            "active": theme.active,
+            "name": normalizeThemeName(theme.name),
+            "colors": colorsDict,
+        ]
+        var options: JSONSerialization.WritingOptions = [.sortedKeys]
+        if pretty {
+            options.insert(.prettyPrinted)
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: payload, options: options),
+              let string = String(data: data, encoding: .utf8)
+        else {
+            return "{}"
+        }
+        return string
+    }
+
+    /// Safely parses persisted v1 JSON, returning nil if absent or invalid.
+    static func parsePersistedOrNull(_ rawJson: String?) -> CustomTheme? {
+        guard let rawJson else { return nil }
+        let trimmed = rawJson.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let result = validateThemeJson(trimmed)
+        return result.valid ? result.theme : nil
+    }
+
+    // MARK: - Unpadded Base64url Share Codec
+
+    /// Encodes `theme` as an unpadded base64url string matching upstream `encodeSharedTheme`.
+    static func encodeSharedTheme(_ theme: CustomTheme) -> String {
+        let compactJson = toJsonString(theme, pretty: false)
+        let base64 = Data(compactJson.utf8).base64EncodedString()
+        return base64
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+
+    /// Formats a shareable URL containing the unpadded base64url theme payload.
+    static func encodeShareLink(_ theme: CustomTheme) -> String {
+        "\(shareLinkPrefix)\(encodeSharedTheme(theme))"
+    }
+
+    /// Decodes a raw base64url payload or a share link (`?theme=...` / `#theme=...`)
+    /// into a validated `CustomTheme`, or returns nil on any error.
+    static func decodeSharedTheme(_ value: String?) -> CustomTheme? {
+        guard let value else { return nil }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let token = extractSharePayload(trimmed)
+        guard !token.isEmpty else { return nil }
+
+        // Reject characters outside the base64url alphabet (and optional '=' padding).
+        let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_=")
+        guard token.unicodeScalars.allSatisfy({ allowed.contains($0) }) else { return nil }
+
+        var base64 = token
+            .replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+        let remainder = base64.count % 4
+        if remainder == 1 {
+            return nil
+        } else if remainder > 0 {
+            base64 += String(repeating: "=", count: 4 - remainder)
+        }
+
+        guard let data = Data(base64Encoded: base64),
+              let json = String(data: data, encoding: .utf8)
+        else {
+            return nil
+        }
+        let result = validateThemeJson(json)
+        return result.valid ? result.theme : nil
+    }
+
+    private static func extractSharePayload(_ input: String) -> String {
+        guard let range = input.range(of: "theme=") else {
+            return input
+        }
+        var after = String(input[range.upperBound...])
+        if let amp = after.firstIndex(of: "&") {
+            after = String(after[..<amp])
+        }
+        if let hash = after.firstIndex(of: "#") {
+            after = String(after[..<hash])
+        }
+        return after.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    // MARK: - Palette Derivation, Auditing & Merging
+
+    /// Resolves all 15 editable token `#RRGGBB` hex values from a base `PaletteDef`,
+    /// deriving AA-compliant defaults for optional tokens (`onerr`, `onok`, `onwarn`,
+    /// `muted`) when not explicitly stored in `palette.tokens`.
+    static func fallbackColorsForPalette(_ palette: PaletteDef) -> [String: String] {
+        let bg = palette.color("bg")
+        let surf = palette.color("surf")
+        let surf2 = palette.color("surf2")
+        let ink = palette.color("ink")
+        let ink2 = palette.color("ink2")
+        let ok = palette.color("ok")
+        let warn = palette.color("warn")
+        let err = palette.color("err")
+
+        let derivedOnErr = palette.optionalColor("onerr") ?? ColorContrast.bestOnColor(
+            container: err,
+            preferred: palette.light ? .white : bg,
+            alternate: ink,
+            minRatio: ColorContrast.wcagAAText
+        )
+        let derivedOnOk = palette.optionalColor("onok") ?? ColorContrast.bestOnColor(
+            container: ok,
+            preferred: bg,
+            alternate: ink,
+            minRatio: ColorContrast.wcagAAText
+        )
+        let derivedOnWarn = palette.optionalColor("onwarn") ?? ColorContrast.bestOnColor(
+            container: warn,
+            preferred: bg,
+            alternate: ink,
+            minRatio: ColorContrast.wcagAAText
+        )
+        let derivedMuted = palette.optionalColor("muted") ?? ColorContrast.ensureMinContrastAgainstAll(
+            ColorContrast.blend(ink2, surf, fraction: 0.20),
+            backgrounds: [bg, surf, surf2],
+            minRatio: ColorContrast.wcagAAText
+        )
+
+        var result: [String: String] = [:]
+        result.reserveCapacity(editableThemeTokens.count)
+        for token in editableThemeTokens {
+            switch token.key {
+            case "onerr":
+                result[token.key] = rgbToHex(derivedOnErr)
+            case "onok":
+                result[token.key] = rgbToHex(derivedOnOk)
+            case "onwarn":
+                result[token.key] = rgbToHex(derivedOnWarn)
+            case "muted":
+                result[token.key] = rgbToHex(derivedMuted)
+            default:
+                if let argb = palette.tokens[token.key] {
+                    result[token.key] = argbToHex(argb)
+                } else {
+                    result[token.key] = rgbToHex(ink)
+                }
+            }
+        }
+        return result
+    }
+
+    /// Seeds a `CustomTheme` from a built-in `PaletteDef`.
+    static func themeFromPalette(
+        _ palette: PaletteDef,
+        name: String? = nil,
+        active: Bool = false
+    ) -> CustomTheme {
+        CustomTheme(
+            version: schemaVersion,
+            active: active,
+            name: normalizeThemeName(name ?? palette.name),
+            colors: fallbackColorsForPalette(palette)
+        )
+    }
+
+    /// Audits raw token values across all 18 upstream WCAG AA contrast pairs
+    /// using `ColorContrast.contrastRatio`. Returns warnings for every pair below `minRatio`.
+    static func auditCustomThemeContrast(
+        colors: [String: String]?,
+        fallbackColors: [String: String] = [:],
+        minRatio: Double = contrastAAMin
+    ) -> [ThemeContrastWarning] {
+        guard let colors else { return [] }
+        var warnings: [ThemeContrastWarning] = []
+        for pair in customThemeContrastPairs {
+            guard let fgHex = colors[pair.foregroundKey] ?? fallbackColors[pair.foregroundKey],
+                  let bgHex = colors[pair.backgroundKey] ?? fallbackColors[pair.backgroundKey],
+                  let fg = parseHexToRGB(fgHex),
+                  let bg = parseHexToRGB(bgHex)
+            else {
+                continue
+            }
+            let ratio = ColorContrast.contrastRatio(fg, bg)
+            if ratio < minRatio {
+                warnings.append(
+                    ThemeContrastWarning(
+                        label: pair.label,
+                        foregroundKey: pair.foregroundKey,
+                        backgroundKey: pair.backgroundKey,
+                        ratio: ratio
+                    )
+                )
+            }
+        }
+        return warnings
+    }
+
+    /// Merges active `customTheme` token overrides onto `base`.
+    /// Updates light/dark polarity when `bg` is customized (`relativeLuminance > 0.45`).
+    static func mergeWithPalette(
+        base: PaletteDef,
+        customTheme: CustomTheme?
+    ) -> PaletteDef {
+        guard let customTheme, customTheme.active, !customTheme.colors.isEmpty else {
+            return base
+        }
+
+        var mergedTokens = base.tokens
+        for (key, hex) in customTheme.colors {
+            guard let argb = parseHexToARGB(hex) else { continue }
+            mergedTokens[key] = argb
+        }
+
+        let effectiveLight: Bool
+        if let customBgHex = customTheme.colors["bg"], let customBg = parseHexToRGB(customBgHex) {
+            effectiveLight = ColorContrast.relativeLuminance(customBg) > 0.45
+        } else {
+            effectiveLight = base.light
+        }
+
+        return PaletteDef(
+            key: base.key,
+            name: normalizeThemeName(customTheme.name),
+            light: effectiveLight,
+            note: base.note,
+            tokens: mergedTokens
+        )
+    }
+
+    /// Produces a safe filename slug for JSON export.
+    static func exportFileName(for theme: CustomTheme) -> String {
+        let normalized = normalizeThemeName(theme.name).lowercased()
+        var slug = ""
+        var lastWasDash = false
+        for scalar in normalized.unicodeScalars {
+            let isAlnum = (scalar.value >= 97 && scalar.value <= 122)
+                || (scalar.value >= 48 && scalar.value <= 57)
+            if isAlnum {
+                slug.unicodeScalars.append(scalar)
+                lastWasDash = false
+            } else if !lastWasDash && !slug.isEmpty {
+                slug.append("-")
+                lastWasDash = true
+            }
+        }
+        while slug.hasSuffix("-") {
+            slug.removeLast()
+        }
+        let stem = slug.isEmpty ? "linkpoint-theme" : slug
+        return "\(stem).linkpoint-theme.json"
+    }
+}
