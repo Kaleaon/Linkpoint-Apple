@@ -353,7 +353,7 @@ enum QuickPrefsMath {
                                         }
                                         dismiss()
                                     }
-                                        .accessibilityIdentifier("tool_panel_close")
+                                    .accessibilityIdentifier("tool_panel_close")
                                 }
                             }
                     }

@@ -2251,7 +2251,13 @@ final class SocialChatStore {
     private func reapplyMuteFilters() {
         localChatEntries = muteStore.filterLocalChat(localChatEntries)
         groupChatEntries = muteStore.filterGroupChat(groupChatEntries)
-        imChatEntries = muteStore.filterImChat(imChatEntries)
+        // s1390: imChatEntries is !SWIFT_PACKAGE (c663); the
+        // ungated filterImChat (s1389) must not pull the
+        // property into SwiftPM LinkpointCore (d9804d86
+        // Appetize sim/mac SwiftPM compile failure).
+        #if !SWIFT_PACKAGE
+            imChatEntries = muteStore.filterImChat(imChatEntries)
+        #endif
         pendingTeleportRequests = pendingTeleportRequests.filter { offer in
             guard let senderId = offer.blockableSenderId else { return true }
             return !muteStore.isMuted(agentId: senderId)
