@@ -11,14 +11,18 @@ Enforces:
 3. Every `L10n.<Path>` / `LocalizedStrings.<Path>` key reference in
    `Linkpoint/*.swift` resolves to a defined constant in `LocalizedStrings.swift`.
 4. Every key (100% of entries, dotted and non-dotted) in
-   `Linkpoint/Localizable.xcstrings` has non-empty `state: "translated"` entries
-   for all 11 bundle locales (`en`, `es`, `fr`, `de`, `it`, `pt-BR`, `ru`, `ja`,
-   `ko`, `zh-Hans`, `ar`), exact CLDR plural forms per locale, matching
-   `{placeholder}` variables, and no unallowlisted English passthroughs.
-5. No catalog translation contains disallowed non-Apple platform terminology
+   `Linkpoint/Localizable.xcstrings` has non-empty, translated entries for every
+   graduated locale declared in `Linkpoint/LocalePackCatalogPolicy.swift`
+   (`bundledLocalizations`), with matching `{placeholder}` variables,
+   matching positional format specifiers (`%1$@`, `%1$lld`, etc.),
+   full CLDR plural quantity sets, and no unallowlisted English passthroughs
+   outside `scripts/localization-passthrough-allowlist.json`.
+5. `Linkpoint/Info.plist` declares `CFBundleLocalizations` matching all
+   graduated bundle localizations.
+6. No catalog translation contains disallowed non-Apple platform terminology
    (`Android`, `Android Keystore`, `OpenGL ES`, `GLES`) outside the explicit
    3-key explanatory allowlist.
-6. No SwiftUI view file outside `scripts/localization-view-allowlist.json`
+7. No SwiftUI view file outside `scripts/localization-view-allowlist.json`
    contains hardcoded English UI literals, and the allowlist contains no
    stale entries.
 """
@@ -27,25 +31,95 @@ from __future__ import annotations
 
 import argparse
 import json
+import plistlib
 import re
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
-REQUIRED_LOCALES = ("en", "es", "fr", "de", "it", "pt-BR", "ru", "ja", "ko", "zh-Hans", "ar")
-REQUIRED_PLURAL_FORMS: dict[str, tuple[str, ...]] = {
-    "en": ("one", "other"),
-    "es": ("one", "many", "other"),
-    "fr": ("one", "many", "other"),
-    "de": ("one", "other"),
-    "it": ("one", "many", "other"),
-    "pt-BR": ("one", "many", "other"),
-    "ru": ("one", "few", "many", "other"),
-    "ja": ("other",),
-    "ko": ("other",),
-    "zh-Hans": ("other",),
-    "ar": ("zero", "one", "two", "few", "many", "other"),
-}
 PLACEHOLDER_RE = re.compile(r"\{([a-zA-Z_][a-zA-Z0-9_]*)\}")
+POSITIONAL_SPEC_RE = re.compile(r"%(\d+\$)?(?:lld|ld|d|u|f|@)")
+POLICY_ENTRY_RE = re.compile(
+    r'entry\(\s*"([^"]+)"\s*,\s*"[^"]+"\s*,\s*"[^"]+"\s*,\s*"[^"]+"\s*,\s*"([^"]+)"\s*,\s*(?:true|false)\s*,\s*\[([^\]]+)\]',
+    re.MULTILINE | re.DOTALL,
+)
+POLICY_BUNDLED_ARRAY_RE = re.compile(
+    r"static\s+let\s+bundledLocalizations\s*:\s*Set<String>\s*=\s*\[([^\]]+)\]",
+    re.MULTILINE | re.DOTALL,
+)
+POLICY_BUNDLED_ALL_RE = re.compile(
+    r"static\s+let\s+bundledLocalizations\s*:\s*Set<String>\s*=\s*Set\(\s*all\.map\(\s*\\\.bundleLocalization\s*\)\s*\)",
+    re.MULTILINE | re.DOTALL,
+)
+QUOTED_STR_RE = re.compile(r'"([^"]+)"')
+
+
+@dataclass(frozen=True)
+class LocalePackSpec:
+    canonical_tag: str
+    bundle_localization: str
+    plural_quantities: tuple[str, ...]
+
+
+def load_locale_pack_policy(policy_path: Path) -> tuple[list[LocalePackSpec], set[str]]:
+    """Parse LocalePackCatalogPolicy.swift for catalog entries and bundledLocalizations."""
+    source = strip_comments_preserving_lines(policy_path.read_text(encoding="utf-8"))
+    entries: list[LocalePackSpec] = []
+    for match in POLICY_ENTRY_RE.finditer(source):
+        canonical_tag = match.group(1)
+        bundle_loc = match.group(2)
+        plurals = tuple(QUOTED_STR_RE.findall(match.group(3)))
+        entries.append(
+            LocalePackSpec(
+                canonical_tag=canonical_tag,
+                bundle_localization=bundle_loc,
+                plural_quantities=plurals,
+            )
+        )
+    bundled: set[str] = set()
+    bundled_match = POLICY_BUNDLED_ARRAY_RE.search(source)
+    if bundled_match:
+        bundled = set(QUOTED_STR_RE.findall(bundled_match.group(1)))
+    elif POLICY_BUNDLED_ALL_RE.search(source):
+        bundled = {spec.bundle_localization for spec in entries}
+    return entries, bundled
+
+
+def load_passthrough_allowlist(
+    allowlist_path: Path,
+    repo_root: Path,
+    errors: list[str],
+) -> tuple[set[str], dict[str, set[str]]]:
+    """Load scripts/localization-passthrough-allowlist.json (global + perLocale)."""
+    if not allowlist_path.is_file():
+        errors.append(f"Missing English-passthrough allowlist: {allowlist_path.relative_to(repo_root)}")
+        return set(), {}
+    try:
+        doc = json.loads(allowlist_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        errors.append(f"Invalid JSON in {allowlist_path.relative_to(repo_root)}: {exc}")
+        return set(), {}
+
+    raw_global = doc.get("global", [])
+    if not isinstance(raw_global, list) or not all(isinstance(k, str) for k in raw_global):
+        errors.append(f"Invalid 'global' array in {allowlist_path.relative_to(repo_root)}")
+        global_keys: set[str] = set()
+    else:
+        global_keys = set(raw_global)
+
+    raw_per_locale = doc.get("perLocale", {})
+    per_locale: dict[str, set[str]] = {}
+    if not isinstance(raw_per_locale, dict):
+        errors.append(f"Invalid 'perLocale' object in {allowlist_path.relative_to(repo_root)}")
+    else:
+        for tag, keys in raw_per_locale.items():
+            if not isinstance(tag, str) or not isinstance(keys, list) or not all(isinstance(k, str) for k in keys):
+                errors.append(
+                    f"Invalid 'perLocale.{tag}' array in {allowlist_path.relative_to(repo_root)}"
+                )
+                continue
+            per_locale[tag] = set(keys)
+    return global_keys, per_locale
 BARE_STRING_LOCALIZED_RE = re.compile(r"\bString\s*\(\s*localized\s*:")
 STRING_LITERAL_LOCALIZED_RE = re.compile(r'\bString\s*\(\s*localized\s*:\s*"')
 L10N_KEY_DEF_RE = re.compile(r'L10nKey\s*\(\s*rawValue\s*:\s*"([^"]+)"\s*\)')
@@ -66,354 +140,6 @@ PLATFORM_TERMINOLOGY_ALLOWLIST = frozenset(
         "shell.local_region.hosting_runs_only_while_the",
     }
 )
-
-PASSTHROUGH_GLOBAL_ALLOWLIST = frozenset(
-    {
-        'chat.channel_short',
-        'common.ok',
-        'diagnostics.ping_rtt',
-        'docked.animesh',
-        'docked.avatar',
-        'inventory.action.tp_destination',
-        'outfits.badge.bom',
-        'render_engine_filament_name',
-        'screen.radar',
-        'settings.restrained_love',
-        'settings.tcp_tls',
-        'shell.action.lod',
-        'shell.app_shell.lod',
-        'shell.calendar.slt_time_zone_name',
-        'shell.camera.zoom',
-        'shell.chat.channel_short',
-        'shell.connected.lod',
-        'shell.director.catmull_rom',
-        'shell.docked.avatar',
-        'shell.docked.filter_animesh',
-        'shell.docked.im',
-        'shell.docked.zen',
-        'shell.help.report_issue_on_github',
-        'shell.inventory_ext.teleport_destination_label',
-        'shell.macro.command_placeholder',
-        'shell.omnifilter.cmdline',
-        'shell.omnifilter.omnifilter',
-        'shell.outfits.bom',
-        'shell.text_mode.animesh',
-        'shell.ui.zoom_x',
-        'shell.world_controls.axis_zoom',
-        'snapshot.sl_j2k_dimensions',
-        'tab_radar',
-    }
-)
-
-PASSTHROUGH_PER_LOCALE_ALLOWLIST: dict[str, frozenset[str]] = {
-    'es': frozenset(
-        {
-            'notecard.bytes_utf8',
-            'screen.chat',
-            'settings.scripts',
-            'shell.action.director',
-            'shell.app_shell.director',
-            'shell.chat.segment_local',
-            'shell.connected.director',
-            'shell.docked.console_error',
-            'shell.docked.local',
-            'shell.docked.local_id',
-            'shell.docked.no',
-            'shell.graphics.general',
-            'shell.inventory_ext.chip_script',
-            'shell.lod.avatar_lod_factor',
-            'shell.lod.lod_factor',
-            'shell.macro.error_format',
-            'shell.text_mode.avatar',
-            'shell.ui.error',
-            'tab_chat',
-        }
-    ),
-    'fr': frozenset(
-        {
-            'blacklist.filter.permanent',
-            'camera.label.mode_value',
-            'camera.label.position_value',
-            'camera.label.rotation_value',
-            'chat.command.me',
-            'chat.messages.title',
-            'chrome.sections',
-            'commerce_mesh_upload_description',
-            'common.actions',
-            'common.mode',
-            'inventory.field.mode',
-            'more_contacts_label',
-            'parcel.description',
-            'parcel.permissions',
-            'parcel.section.administration',
-            'screen.cache',
-            'screen.chat',
-            'screen.diagnostics',
-            'screen.transactions',
-            'search.inspector.duration_minutes',
-            'session.teleport.destination',
-            'settings.scripts',
-            'settings.session_info',
-            'shell.app_shell.cache',
-            'shell.app_shell.diagnostics',
-            'shell.app_shell.notifications_count_header',
-            'shell.app_shell.notifications_title',
-            'shell.asset_blacklist.permanent',
-            'shell.asset_blacklist.session',
-            'shell.blacklist.permanent',
-            'shell.calendar.minutes_count',
-            'shell.camera.mode',
-            'shell.camera.position',
-            'shell.chat.segment_local',
-            'shell.chat.segment_messages',
-            'shell.common.format',
-            'shell.connected.session_id',
-            'shell.connected.session_value',
-            'shell.contacts.message_action',
-            'shell.docked.actions',
-            'shell.docked.agent',
-            'shell.docked.description',
-            'shell.docked.filter_avatars',
-            'shell.docked.local',
-            'shell.docked.session',
-            'shell.groups.paid_invite_message_label',
-            'shell.help.version_label',
-            'shell.inventory.alpha',
-            'shell.inventory_ext.chip_animation',
-            'shell.inventory_ext.chip_script',
-            'shell.inventory_ext.chip_texture',
-            'shell.inventory_ext.mode_header',
-            'shell.login.viewer_version',
-            'shell.macro.callback_rule_line',
-            'shell.notifications.section_count',
-            'shell.notifications.title',
-            'shell.omnifilter.action',
-            'shell.omnifilter.section',
-            'shell.sound.microphone',
-            'shell.text_mode.animations',
-            'shell.text_mode.avatar',
-            'shell.ui.destination',
-            'shell.ui.distance',
-            'shell.ui.message',
-            'shell.ui.type',
-            'shell.ui.volume',
-            'shell.upload.conversion',
-            'shell.upload.description',
-            'shell.upload.dimensions',
-            'shell.world.cam',
-            'shell.world_map.mode_destinations',
-            'shell_notification_center_notifications',
-            'sound.section.microphone',
-            'streaming.section.cache_upper',
-            'tab_chat',
-            'updates.version_build',
-        }
-    ),
-    'de': frozenset(
-        {
-            'ao.runtime.slot_value',
-            'camera.label.position_value',
-            'chat.local.sender_system',
-            'chat.sender.system',
-            'commerce_grid_search_teleport',
-            'common.details',
-            'common.offline',
-            'common.online',
-            'common.status_label',
-            'diagnostics.simulator_fps',
-            'docked.teleport_status',
-            'group.chat.live_badge',
-            'login.grid',
-            'login.grid_name',
-            'login.start.region',
-            'map.region.agents_online',
-            'more_outfits_short',
-            'more_section_viewer_system',
-            'notices.offline_im',
-            'parcel.audio_stream',
-            'radar.region_coords_value',
-            'screen.cache',
-            'screen.chat',
-            'screen.offlinegrid',
-            'screen.outfits',
-            'screen.teleport',
-            'search.inspector.region',
-            'search.inspector.status',
-            'settings.chat_and_im',
-            'settings.system_match',
-            'shell.ao.asset_uuid',
-            'shell.ao.slot',
-            'shell.app_shell.cache',
-            'shell.app_shell.teleport_action',
-            'shell.camera.position',
-            'shell.common.details',
-            'shell.common.format',
-            'shell.common.name',
-            'shell.common.status',
-            'shell.connected.region',
-            'shell.connected.region_value',
-            'shell.contacts.details_section',
-            'shell.contacts.offline_status',
-            'shell.contacts.online_status',
-            'shell.director.keyframe',
-            'shell.docked.agent',
-            'shell.docked.avatar_position',
-            'shell.docked.local_region_hosting_lan',
-            'shell.docked.poser_title',
-            'shell.docked.region',
-            'shell.docked.region_handle',
-            'shell.docked.teleport',
-            'shell.docked.teleport_status',
-            'shell.groups.live',
-            'shell.help.grid_label',
-            'shell.help.region_label',
-            'shell.help.renderer_label',
-            'shell.help.version_label',
-            'shell.inventory.alpha',
-            'shell.inventory_ext.chip_animation',
-            'shell.local_region.hosting',
-            'shell.lod.mesh_lod',
-            'shell.login.grid',
-            'shell.login.start_region',
-            'shell.login.viewer_version',
-            'shell.macro.callbacks',
-            'shell.macro.callbacks_header',
-            'shell.outfits.title',
-            'shell.radar.region_coords',
-            'shell.rlva.rlva_status',
-            'shell.sound.live',
-            'shell.streaming.asset_streaming',
-            'shell.teleport.region',
-            'shell.ui.d_pad',
-            'shell.ui.lod_debug_overlay',
-            'shell.ui.offline',
-            'shell.ui.online',
-            'shell.ui.region',
-            'shell.ui.status',
-            'shell.ui.teleport_phase',
-            'shell.world_map.agents_online',
-            'shell.world_map.grid_coords',
-            'shell_login_expressive_viewer',
-            'social_info_teleport',
-            'streaming.section.cache_upper',
-            'tab_chat',
-            'voice.section.moderation',
-            'world_map.agents_online',
-        }
-    ),
-    'it': frozenset(
-        {
-            'ao.runtime.slot_value',
-            'chat.command.me',
-            'chrome.backspace',
-            'chrome.linkpoint_logo',
-            'chrome.topbar.account_menu_a11y',
-            'common.directory',
-            'common.offline',
-            'common.online',
-            'docked.console_input',
-            'login.password',
-            'map.region.agents_online',
-            'notices.offline_im',
-            'screen.cache',
-            'screen.chat',
-            'search.inspector.area',
-            'search.inspector.duration_minutes',
-            'settings.nav_layout',
-            'shell.action.privacy',
-            'shell.ao.slot',
-            'shell.app_shell.cache',
-            'shell.app_shell.password_placeholder',
-            'shell.app_shell.privacy',
-            'shell.app_shell.section_chat_privacy',
-            'shell.connected.privacy',
-            'shell.contacts.offline_status',
-            'shell.contacts.online_status',
-            'shell.docked.console_input',
-            'shell.docked.local_region_hosting_lan',
-            'shell.docked.no',
-            'shell.docked.poser_title',
-            'shell.help.renderer_label',
-            'shell.inventory_ext.chip_script',
-            'shell.inventory_ext.chip_texture',
-            'shell.local_region.hosting',
-            'shell.lod.lod_debug',
-            'shell.lod.mesh_lod',
-            'shell.macro.console_title',
-            'shell.section.chat_privacy',
-            'shell.text_mode.avatar',
-            'shell.ui.d_pad',
-            'shell.ui.offline',
-            'shell.ui.online',
-            'shell.ui.volume',
-            'shell.upload.file',
-            'shell.world_map.agents_online',
-            'shell.world_map.directory',
-            'streaming.section.cache_upper',
-            'tab_chat',
-            'teleport.slurl_input',
-            'world_map.agents_online',
-        }
-    ),
-    'pt-BR': frozenset(
-        {
-            'common.item',
-            'common.offline',
-            'common.online',
-            'common.status_label',
-            'login.grid',
-            'login.login_uri',
-            'login.login_uri_placeholder',
-            'map.region.agents_online',
-            'notecard.bytes_utf8',
-            'notices.offline_im',
-            'screen.cache',
-            'screen.gridconsole',
-            'screen.login',
-            'screen.offlinegrid',
-            'search.inspector.status',
-            'settings.nav_layout',
-            'settings.scripts',
-            'shell.app_shell.cache',
-            'shell.app_shell.external_teleport_grid_host',
-            'shell.chat.segment_local',
-            'shell.common.status',
-            'shell.connected.grid_host_value',
-            'shell.connected.slurl_grid_host',
-            'shell.contacts.offline_status',
-            'shell.contacts.online_status',
-            'shell.docked.grid_console_title',
-            'shell.docked.local',
-            'shell.docked.local_id',
-            'shell.docked.vector_grid',
-            'shell.help.grid_label',
-            'shell.inventory_ext.chip_script',
-            'shell.inventory_ext.item_section',
-            'shell.inventory_ext.window_since_login',
-            'shell.login.grid',
-            'shell.macro.console_title',
-            'shell.rlva.rlva_status',
-            'shell.text_mode.avatar',
-            'shell.ui.ao_status',
-            'shell.ui.offline',
-            'shell.ui.online',
-            'shell.ui.status',
-            'shell.ui.volume',
-            'shell.world_map.agents_online',
-            'shell.world_map.grid_coords',
-            'shell_login_sgc_dialing_console_grid_link',
-            'streaming.section.cache_upper',
-            'world_map.agents_online',
-        }
-    ),
-    'ja': frozenset(
-        {
-            'chat.command.me',
-            'shell.login.viewer_version',
-            'shell.macro.callback_rule_line',
-        }
-    ),
-}
 
 UI_LITERAL_RE = re.compile(
     r"""(?:\b(?:Text|Button|Label|Section|TextField|SecureField|Picker|Toggle|LabeledContent|GroupBox|NavigationLink|Stepper|Menu|DisclosureGroup|CommandMenu|AccessibleSwitchRow|AccessibleInlineToggle|AccessibleLabeledSlider|UnavailableCapabilityRow)\s*\(\s*|\.(?:navigationTitle|accessibilityLabel|accessibilityHint|alert|confirmationDialog|help)\s*\(\s*)(?:(?:title|label|prompt)\s*:\s*)?"((?:[^"\\]|\\.)+)" """.strip(),
@@ -579,11 +305,33 @@ def lint(repo_root: Path) -> list[str]:
     linkpoint_dir = repo_root / "Linkpoint"
     xcstrings_path = linkpoint_dir / "Localizable.xcstrings"
     localized_strings_path = linkpoint_dir / "LocalizedStrings.swift"
+    policy_path = linkpoint_dir / "LocalePackCatalogPolicy.swift"
 
     if not xcstrings_path.is_file():
         return [f"Missing string catalogue: {xcstrings_path}"]
     if not localized_strings_path.is_file():
         return [f"Missing typed localization table: {localized_strings_path}"]
+    if not policy_path.is_file():
+        return [f"Missing locale pack policy: {policy_path}"]
+
+    catalog_entries, bundled_localizations = load_locale_pack_policy(policy_path)
+    if not catalog_entries:
+        return [f"No locale pack entries parsed from {policy_path}"]
+    if not bundled_localizations:
+        return [f"No bundledLocalizations parsed from {policy_path}"]
+
+    graduated_specs = [
+        spec
+        for spec in catalog_entries
+        if spec.bundle_localization in bundled_localizations or spec.canonical_tag in bundled_localizations
+    ]
+    if not any(spec.bundle_localization == "en" for spec in graduated_specs):
+        return [f"'en' must be included in bundledLocalizations in {policy_path}"]
+
+    passthrough_allowlist_path = repo_root / "scripts" / "localization-passthrough-allowlist.json"
+    global_passthrough_allowlist, per_locale_passthrough_allowlist = load_passthrough_allowlist(
+        passthrough_allowlist_path, repo_root, errors
+    )
 
     try:
         catalog = json.loads(xcstrings_path.read_text(encoding="utf-8"))
@@ -620,9 +368,17 @@ def lint(repo_root: Path) -> list[str]:
                 f"LocalizedStrings.swift:{line_no}: key '{raw_key}' not found in Localizable.xcstrings"
             )
 
-    # 2. Check translation parity across all 11 bundle locales for 100% of catalog keys,
-    #    enforce CLDR plural forms, state == "translated", placeholder parity,
-    #    platform terminology hygiene, and anti-English passthrough checks.
+    # 2. Check translation parity across all graduated locales from
+    #    LocalePackCatalogPolicy.swift for 100% of catalog keys:
+    #    - full key parity, state == "translated", & non-empty values
+    #    - full CLDR plural quantity parity
+    #    - {placeholder} & positional format-specifier parity & no %@
+    #    - audited English-passthrough check
+    #    - platform terminology hygiene
+    used_global_passthroughs: set[str] = set()
+    used_per_locale_passthroughs: dict[str, set[str]] = {
+        spec.canonical_tag: set() for spec in graduated_specs if spec.canonical_tag != "en"
+    }
     keys_to_check = sorted(strings_table.keys())
     for key in keys_to_check:
         entry = strings_table.get(key)
@@ -633,51 +389,84 @@ def lint(repo_root: Path) -> list[str]:
         if not isinstance(localizations, dict):
             errors.append(f"Localizable.xcstrings: key '{key}' has no localizations")
             continue
+
+        en_entry = localizations.get("en")
+        en_is_plural = (
+            isinstance(en_entry, dict)
+            and isinstance(en_entry.get("variations", {}).get("plural"), dict)
+        )
+        en_unit_value = (
+            en_entry.get("stringUnit", {}).get("value")
+            if isinstance(en_entry, dict)
+            else None
+        )
+        en_plural_values: set[str] = set()
+        if en_is_plural:
+            for variant_obj in en_entry["variations"]["plural"].values():
+                if isinstance(variant_obj, dict):
+                    v = variant_obj.get("stringUnit", {}).get("value")
+                    if isinstance(v, str):
+                        en_plural_values.add(v)
+        en_has_lld = any("%lld" in v for v in en_plural_values)
+
         placeholders_by_locale: dict[str, set[str]] = {}
-        simple_values_by_locale: dict[str, str] = {}
-        for loc in REQUIRED_LOCALES:
+        specifiers_by_locale: dict[str, list[str]] = {}
+        simple_value_by_locale: dict[str, str] = {}
+        for spec in graduated_specs:
+            loc = spec.bundle_localization
             loc_entry = localizations.get(loc)
             values: list[str] = []
             if isinstance(loc_entry, dict):
                 unit = loc_entry.get("stringUnit")
                 if isinstance(unit, dict) and isinstance(unit.get("value"), str):
-                    unit_val = unit["value"]
+                    if en_is_plural:
+                        errors.append(
+                            f"Localizable.xcstrings: plural key '{key}' ({loc}) must use variations.plural, not stringUnit"
+                        )
                     if unit.get("state") != "translated":
                         errors.append(
                             f"Localizable.xcstrings: key '{key}' ({loc}) must have state 'translated', "
-                            f"found '{unit.get('state')}'"
+                            f"got {unit.get('state')!r}"
                         )
+                    unit_val = unit["value"]
                     values.append(unit_val)
-                    simple_values_by_locale[loc] = unit_val
+                    simple_value_by_locale[loc] = unit_val
                 else:
                     plural_map = loc_entry.get("variations", {}).get("plural")
                     if isinstance(plural_map, dict):
-                        for req_qty in REQUIRED_PLURAL_FORMS[loc]:
-                            if req_qty not in plural_map:
-                                errors.append(
-                                    f"Localizable.xcstrings: plural key '{key}' ({loc}) is missing '{req_qty}' variant"
-                                )
-                        for qty, variant_obj in plural_map.items():
+                        required_quantities = set(spec.plural_quantities)
+                        present_quantities = set(plural_map.keys())
+                        for missing_q in sorted(required_quantities - present_quantities):
+                            errors.append(
+                                f"Localizable.xcstrings: plural key '{key}' ({loc}) is missing CLDR '{missing_q}' variant"
+                            )
+                        for extra_q in sorted(present_quantities - required_quantities):
+                            errors.append(
+                                f"Localizable.xcstrings: plural key '{key}' ({loc}) has unexpected CLDR '{extra_q}' variant"
+                            )
+                        for q_name, variant_obj in sorted(plural_map.items()):
                             if isinstance(variant_obj, dict):
-                                v_unit = variant_obj.get("stringUnit")
-                                if isinstance(v_unit, dict) and isinstance(v_unit.get("value"), str):
-                                    if v_unit.get("state") != "translated":
-                                        errors.append(
-                                            f"Localizable.xcstrings: plural key '{key}' ({loc}.{qty}) must have "
-                                            f"state 'translated', found '{v_unit.get('state')}'"
-                                        )
-                                    v = v_unit["value"]
-                                    if "%lld" not in v:
-                                        errors.append(
-                                            f"Localizable.xcstrings: plural key '{key}' ({loc}.{qty}) must contain %lld"
-                                        )
+                                v_unit = variant_obj.get("stringUnit", {})
+                                if v_unit.get("state") != "translated":
+                                    errors.append(
+                                        f"Localizable.xcstrings: plural key '{key}' ({loc}.{q_name}) "
+                                        f"must have state 'translated', got {v_unit.get('state')!r}"
+                                    )
+                                v = v_unit.get("value")
+                                if isinstance(v, str):
                                     values.append(v)
+                                    if en_has_lld and "%lld" not in v:
+                                        errors.append(
+                                            f"Localizable.xcstrings: plural key '{key}' ({loc}.{q_name}) must contain '%lld'"
+                                        )
             if not values or any(not v.strip() for v in values):
                 errors.append(
                     f"Localizable.xcstrings: key '{key}' is missing non-empty '{loc}' translation"
                 )
                 continue
+
             loc_placeholders: set[str] = set()
+            loc_specifiers: list[str] = []
             for value in values:
                 loc_placeholders.update(PLACEHOLDER_RE.findall(value))
                 if "%@" in value:
@@ -691,25 +480,93 @@ def lint(repo_root: Path) -> list[str]:
                             f"Localizable.xcstrings: key '{key}' ({loc}) contains disallowed "
                             f"platform terminology '{term_match.group(0)}'"
                         )
+            if loc in simple_value_by_locale:
+                loc_specifiers = sorted(
+                    m.group(0) for m in POSITIONAL_SPEC_RE.finditer(simple_value_by_locale[loc])
+                )
+                specifiers_by_locale[loc] = loc_specifiers
             placeholders_by_locale[loc] = loc_placeholders
-        if len(placeholders_by_locale) == len(REQUIRED_LOCALES):
+
+            # Anti-English-passthrough check for non-English graduated locales.
+            if spec.canonical_tag != "en":
+                is_passthrough = False
+                if not en_is_plural and isinstance(en_unit_value, str) and len(values) == 1:
+                    is_passthrough = values[0] == en_unit_value
+                elif en_is_plural and en_plural_values and all(v in en_plural_values for v in values):
+                    is_passthrough = True
+
+                if is_passthrough:
+                    in_global = key in global_passthrough_allowlist
+                    in_locale = key in per_locale_passthrough_allowlist.get(spec.canonical_tag, set())
+                    if in_global:
+                        used_global_passthroughs.add(key)
+                    if in_locale:
+                        used_per_locale_passthroughs[spec.canonical_tag].add(key)
+                    if not in_global and not in_locale:
+                        errors.append(
+                            f"Localizable.xcstrings: key '{key}' ({spec.canonical_tag}) is an unallowlisted "
+                            "English passthrough — translate it or add to scripts/localization-passthrough-allowlist.json"
+                        )
+
+        if "en" in placeholders_by_locale:
             en_ph = placeholders_by_locale["en"]
-            for loc in REQUIRED_LOCALES[1:]:
+            for spec in graduated_specs:
+                loc = spec.bundle_localization
+                if loc == "en" or loc not in placeholders_by_locale:
+                    continue
                 if placeholders_by_locale[loc] != en_ph:
                     errors.append(
                         f"Localizable.xcstrings: key '{key}' placeholder mismatch for '{loc}': "
                         f"expected {sorted(en_ph)}, got {sorted(placeholders_by_locale[loc])}"
                     )
-        en_simple = simple_values_by_locale.get("en")
-        if en_simple is not None:
-            en_static = PLACEHOLDER_RE.sub("", en_simple)
-            if ENGLISH_WORD_RE.search(en_static) and key not in PASSTHROUGH_GLOBAL_ALLOWLIST:
-                for loc in REQUIRED_LOCALES[1:]:
-                    loc_simple = simple_values_by_locale.get(loc)
-                    if loc_simple == en_simple and key not in PASSTHROUGH_PER_LOCALE_ALLOWLIST.get(loc, frozenset()):
-                        errors.append(
-                            f"Localizable.xcstrings: key '{key}' ({loc}) is an unallowlisted English passthrough: {en_simple!r}"
-                        )
+
+        if "en" in specifiers_by_locale:
+            en_specs = specifiers_by_locale["en"]
+            for spec in graduated_specs:
+                loc = spec.bundle_localization
+                if loc == "en" or loc not in specifiers_by_locale:
+                    continue
+                if specifiers_by_locale[loc] != en_specs:
+                    errors.append(
+                        f"Localizable.xcstrings: key '{key}' format specifier mismatch for '{loc}': "
+                        f"expected {en_specs}, got {specifiers_by_locale[loc]}"
+                    )
+
+    # Check for stale English-passthrough allowlist entries on graduated locales.
+    for key in sorted(global_passthrough_allowlist):
+        if key not in strings_table:
+            errors.append(
+                f"{passthrough_allowlist_path.relative_to(repo_root)}: stale global entry '{key}' "
+                "(key does not exist in Localizable.xcstrings)"
+            )
+    for spec in graduated_specs:
+        if spec.canonical_tag == "en":
+            continue
+        declared = per_locale_passthrough_allowlist.get(spec.canonical_tag, set())
+        used = used_per_locale_passthroughs.get(spec.canonical_tag, set())
+        for key in sorted(declared - used):
+            errors.append(
+                f"{passthrough_allowlist_path.relative_to(repo_root)}: stale perLocale.{spec.canonical_tag} "
+                f"entry '{key}' (not an English passthrough in '{spec.bundle_localization}')"
+            )
+
+    # 2b. Verify Linkpoint/Info.plist declares CFBundleLocalizations matching graduated locales.
+    expected_bundle_locs = [spec.bundle_localization for spec in graduated_specs]
+    info_plist_path = linkpoint_dir / "Info.plist"
+    if not info_plist_path.is_file():
+        errors.append(f"Missing Info.plist: {info_plist_path}")
+    else:
+        try:
+            with info_plist_path.open("rb") as fh:
+                plist_doc = plistlib.load(fh)
+            bundle_locs = plist_doc.get("CFBundleLocalizations")
+            if not isinstance(bundle_locs, list) or set(bundle_locs) != set(expected_bundle_locs):
+                errors.append(
+                    f"Linkpoint/Info.plist: CFBundleLocalizations must contain all graduated locales "
+                    f"{expected_bundle_locs}, got {bundle_locs!r}"
+                )
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"Failed to parse {info_plist_path}: {exc}")
 
     # 3. Scan all Swift files in Linkpoint/ for bare String(localized:) and unknown L10n references.
     swift_files = sorted(linkpoint_dir.glob("*.swift"))

@@ -449,6 +449,9 @@ final class DomainStoresAndFlowBridgeTests: XCTestCase {
             objectCommerceGateway: LiveObjectCommerceGateway(destinationFolderId: folderId),
             taskInventoryGateway: LiveTaskInventoryGateway(items: [liveItem])
         )
+        var refreshCalls = 0
+        store.onRequestBalanceRefresh = { refreshCalls += 1 }
+        store.maintainerLiveTransfersEnabled = true
         store.bindSession(gridKey: "agni", name: "Test Resident", agentId: UUID())
 
         XCTAssertEqual(store.objectPropertiesCapabilityStatus, .available)
@@ -464,6 +467,7 @@ final class DomainStoresAndFlowBridgeTests: XCTestCase {
         let buyResult = await store.buyObject(localId: 77, saleType: 2, salePrice: 25)
         if case .sent(let dest, _) = buyResult {
             XCTAssertEqual(dest, folderId)
+            XCTAssertEqual(refreshCalls, 1)
         } else {
             XCTFail("Expected .sent result from LiveObjectCommerceGateway")
         }

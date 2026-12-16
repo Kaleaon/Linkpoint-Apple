@@ -4,11 +4,10 @@
 // The Settings ACCESSIBILITY section in iOS parameters:
 // the M2 rows of the Windows reference spec §2, staged
 // behind the section's own APPLY button (the D-LANG-3
-// pattern — nothing is written until Apply), in its own
-// sheet — there is no unified Settings screen in the iOS
-// shell yet (session 361 F361.10), so this section lives
-// as its own sheet, the same pattern as Language /
-// Privacy / Camera / Text Mode.
+// pattern — nothing is written until Apply). Pushed inside
+// `UnifiedSettingsHubView` (`embeddedInNavigationStack: true`)
+// and also presentable standalone as a sheet
+// (`embeddedInNavigationStack: false`).
 //
 // Rows (Windows spec §2, iOS reading — see
 // docs/ACCESSIBILITY-IOS.md for the decisions):
@@ -39,6 +38,9 @@
 // UNVERIFIED-ON-APPLE: no Xcode compile here.
 
 import SwiftUI
+#if canImport(UIKit)
+    import UIKit
+#endif
 
 /// The Accessibility sheet: the U-74 rows, staged behind
 /// the section's own Apply button. Reached from the
@@ -52,6 +54,7 @@ struct AccessibilitySettingsView: View {
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.openURL) private var openURL
 
     /// Staged values — what Apply will save. Seeded from
     /// the bridge on appear and whenever the saved
@@ -162,11 +165,23 @@ struct AccessibilitySettingsView: View {
             }
 
             Section {
-                NavigationLink(L10n.Shell.Ui.remapKeysButtons.key) {
-                    AccessibilityRemapView()
+                NavigationLink {
+                    WorldInputSettingsView(
+                        controller: renderingSettingsStore.worldInputController,
+                        onChange: { next in
+                            _ = renderingSettingsStore.applyWorldInputConfig(next)
+                        },
+                        onControlStyleChange: { next in
+                            renderingSettingsStore.setMovementControlStyle(next)
+                        }
+                    )
+                } label: {
+                    Text(L10n.Shell.Ui.controlsAndKeybindingsTitle.key)
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                 }
-                .accessibilityLabel(L10n.Shell.Ui.remapKeysAndButtons.key)
-                Text(L10n.Shell.Accessibility.keyboardTableWithAHold.key)
+                .accessibilityLabel(L10n.Shell.Ui.controlsAndKeybindings.key)
+                .accessibilityHint(L10n.Shell.Ui.opensLiveKeyboardAndGameController.key)
+                Text(L10n.Shell.Ui.customizeKeyboardChordsGameController.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             } header: {
@@ -191,9 +206,18 @@ struct AccessibilitySettingsView: View {
             }
 
             Section {
-                Text(L10n.Shell.Accessibility.liveCaptionsUnavailableTheVoice.key)
+                Text(L10n.Shell.Ui.liveCaptionsVoiceDescription.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
+                Button {
+                    openSystemLiveCaptionsSettings()
+                } label: {
+                    Label(L10n.Shell.Ui.openAppleLiveCaptionsSettings.key, systemImage: "captions.bubble")
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                }
+                .accessibilityLabel(L10n.Shell.Ui.openAppleLiveCaptionsSettings.key)
+                .accessibilityHint(L10n.Shell.Ui.opensSystemAccessibilityLiveCaptions.key)
+                .accessibilityIdentifier("accessibility_open_live_captions_button")
             } header: {
                 Text(L10n.Shell.Accessibility.liveCaptions.key)
                     .accessibilityAddTraits(.isHeader)
@@ -312,154 +336,17 @@ struct AccessibilitySettingsView: View {
     private func effectiveSize(base: Double) -> String {
         String(format: "%.1f", base * stagedTextScale.multiplier)
     }
-}
 
-/// The input remap editor: the Avatar-mode keyboard table
-/// with a hold/toggle column and a conflict banner. The
-/// table + hold/toggle choices are LIVE as editor (they
-/// persist on Apply); key rebind capture waits on the
-/// GameController / UIKeyCommand input path — no capture
-/// button is shipped that cannot capture.
-struct AccessibilityRemapView: View {
-    @Environment(\.locale) private var locale
-    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
-
-    /// The staged table — what Apply will save. Seeded
-    /// from the bridge on appear and whenever the saved
-    /// table changes.
-    @State private var stagedTable: AccessibilityRemapTable = .default
-    /// The transient Apply status line, or nil before the
-    /// first Apply.
-    @State private var statusLine: String?
-    @State private var statusIsError = false
-
-    /// The staged table's conflicts (action-vs-action —
-    /// one key, two actions). Apply is blocked while any
-    /// conflict stands: the file is never written with a
-    /// conflict in it.
-    private var conflicts: [(key: String, labels: [String])] {
-        stagedTable.conflicts()
-    }
-
-    var body: some View {
-        Form {
-            if let first = conflicts.first {
-                Section {
-                    AccessibleStatusBanner(
-                        "“\(first.key)” is bound to \(first.labels.joined(separator: "” and “")) — the first action keeps the key and the other is unbound. Nothing is saved while a conflict stands.",
-                        role: .warning
-                    )
-                    Button(L10n.Shell.Ui.replaceUnbind.formatted(in: locale, ["v1": "\(first.labels.dropFirst().joined(separator: " and "))"])) {
-                        replaceConflict(first)
-                    }
-                    .accessibilityLabel(L10n.Shell.Ui.replaceUnbindTheOtherAction.key)
-                    Text(L10n.Shell.Accessibility.swapExchangeTheTwoBindings.key)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                } header: {
-                    Text(L10n.Shell.Accessibility.conflict.key)
-                        .accessibilityAddTraits(.isHeader)
-                }
+    /// Opens the platform's system Accessibility / Live Captions settings.
+    private func openSystemLiveCaptionsSettings() {
+        #if os(macOS)
+            if let url = URL(string: "x-apple.systempreferences:com.apple.Accessibility-Settings.extension?Captioning") {
+                openURL(url)
             }
-
-            Section {
-                Text(LocalizedStringKey("accessibility.legacy_remap_footer"))
-                    .linkpointFont(.footnote)
-                    .foregroundStyle(.secondary)
-                ForEach(AccessibilityRemapAction.avatarActions, id: \.label) { action in
-                    HStack {
-                        Text(action.label)
-                            .linkpointFont(.body)
-                        Spacer()
-                        Text(stagedTable.key(for: action) ?? "Unbound")
-                            .linkpointFont(.body)
-                            .foregroundStyle(.secondary)
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel(L10n.Shell.Ui.boundTo.formatted(in: locale, ["v1": "\(action.label)", "v2": "\(stagedTable.key(for: action) ?? "nothing")"]))
-                    if action.toggleable {
-                        Picker(L10n.Shell.Accessibility.holdOrToggle.key, selection: bindingForHoldToggle(action)) {
-                            Text(L10n.Shell.Accessibility.hold.key).tag(AccessibilityHoldToggle.hold)
-                            Text(L10n.Shell.Accessibility.toggle.key).tag(AccessibilityHoldToggle.toggle)
-                        }
-                        .pickerStyle(.segmented)
-                        .accessibilityLabel(L10n.Shell.Ui.holdOrToggle.formatted(in: locale, ["v1": "\(action.label)"]))
-                    } else {
-                        Text(L10n.Shell.Accessibility.holdOnly.key)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            } header: {
-                Text(LocalizedStringKey("shell.accessibility.keyboard_avatar_mode"))
-                    .accessibilityAddTraits(.isHeader)
+        #elseif canImport(UIKit)
+            if let url = URL(string: UIApplication.openSettingsURLString) {
+                openURL(url)
             }
-
-            Section {
-                Button(L10n.Shell.Common.apply.key) {
-                    applyStaged()
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(!conflicts.isEmpty || stagedTable == renderingSettingsStore.remapTable)
-                .accessibilityLabel(L10n.Shell.Ui.applyRemapTable.key)
-                Text(L10n.Shell.Accessibility.savedForThisAccountIn.key)
-                    .linkpointFont(.footnote)
-                    .foregroundStyle(.secondary)
-                if let statusLine {
-                    AccessibleStatusBanner(statusLine, role: statusIsError ? .error : .status)
-                }
-            }
-        }
-        .linkpointFormSurface()
-        .linkpointFont(.body)
-        .navigationTitle(L10n.Shell.Ui.remapKeysButtons.key)
-        .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            stagedTable = renderingSettingsStore.remapTable
-        }
-        .onChange(of: renderingSettingsStore.remapTable) { _, _ in
-            stagedTable = renderingSettingsStore.remapTable
-        }
-    }
-
-    /// A binding for one action's hold/toggle picker that
-    /// writes into the staged table.
-    private func bindingForHoldToggle(
-        _ action: AccessibilityRemapAction
-    ) -> Binding<AccessibilityHoldToggle> {
-        Binding(
-            get: { stagedTable.holdToggle(for: action) },
-            set: { choice in
-                stagedTable = stagedTable.withHoldToggle(choice, for: action)
-            }
-        )
-    }
-
-    /// Replace: the first action keeps the key; every
-    /// other action on it is unbound ("steal the key").
-    private func replaceConflict(_ conflict: (key: String, labels: [String])) {
-        for label in conflict.labels.dropFirst() {
-            guard let action = AccessibilityRemapAction.avatarActions.first(where: { $0.label == label }) else { continue }
-            stagedTable = stagedTable.withKey(nil, for: action)
-        }
-    }
-
-    /// Apply the staged table: write the mappings file
-    /// through the bridge. Blocked while a conflict stands
-    /// (the button disables then, so this is a second
-    /// guard, not the only one).
-    private func applyStaged() {
-        guard conflicts.isEmpty else {
-            statusIsError = true
-            statusLine = "Resolve the key conflict first — nothing is saved while two actions share a key."
-            return
-        }
-        if renderingSettingsStore.applyRemapTable(stagedTable) {
-            statusIsError = false
-            statusLine = "Remap table saved for this account."
-        } else {
-            statusIsError = true
-            statusLine = "Could not save the remap table."
-        }
+        #endif
     }
 }

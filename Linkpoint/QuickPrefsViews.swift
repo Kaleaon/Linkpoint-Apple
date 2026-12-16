@@ -316,6 +316,7 @@ enum QuickPrefsMath {
         @Environment(SocialChatStore.self) private var socialChatStore
         @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
         @Environment(VoiceStore.self) private var voiceStore
+        @Environment(AutomationCoordinator.self) private var automationCoordinator
         @Environment(\.dismiss) private var dismiss
         @Environment(\.locale) private var locale
 
@@ -328,6 +329,7 @@ enum QuickPrefsMath {
         @State private var hoverDraft: Float = 0
         @State private var drawDistanceDraft: Float = QuickPrefsMath.drawDistanceDefault
         @State private var complexityDraft: Float = Float(QuickPrefsMath.complexityDefault)
+        @State private var showAutomationStudio: Bool = false
 
         var body: some View {
             Group {
@@ -358,6 +360,9 @@ enum QuickPrefsMath {
                 }
             }
             .accessibilityIdentifier("world_quick_prefs_drawer")
+            .sheet(isPresented: $showAutomationStudio) {
+                RoutinesAndRulesView()
+            }
             .onAppear {
                 movementStyle = MovementPreferences.controlStyle()
                 joystickAxis = MovementPreferences.horizontalMode()
@@ -370,6 +375,8 @@ enum QuickPrefsMath {
         private var scrollContent: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    quickRoutinesSection
+                    Divider()
                     presenceSection
                     Divider()
                     movementSection
@@ -385,7 +392,68 @@ enum QuickPrefsMath {
             .linkpointScreenSurface()
             .linkpointFont(.body)
             .navigationTitle(L10n.Shell.Connected.quickPrefs.key)
-            .navigationBarTitleDisplayMode(.inline)
+            #if canImport(UIKit)
+                .navigationBarTitleDisplayMode(.inline)
+            #endif
+        }
+
+        // MARK: Quick Routines & Automation Studio
+
+        private var quickRoutinesSection: some View {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    AccessibleSectionHeader("Quick Routines")
+                    Spacer()
+                    Button {
+                        showAutomationStudio = true
+                    } label: {
+                        Label(L10n.Shell.Ui.routinesAndRules.key, systemImage: "slider.horizontal.3")
+                            .linkpointFont(.footnote, weight: .semibold)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .linkpointTouchTarget(minWidth: 48, minHeight: 48)
+                    .accessibilityLabel(L10n.Shell.Ui.openRoutinesAndAutoRulesStudio.key)
+                    .accessibilityIdentifier("quick_routines_manage_button")
+                }
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(automationCoordinator.allRoutines) { routine in
+                            let isRunningThis = automationCoordinator.routineStatus.runningRoutineId == routine.id
+                            Button {
+                                if isRunningThis {
+                                    automationCoordinator.stopActiveRoutine()
+                                } else {
+                                    _ = automationCoordinator.runRoutine(routine)
+                                }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: isRunningThis ? "stop.fill" : routine.icon.systemImage)
+                                        .linkpointFont(.footnote)
+                                        .accessibilityHidden(true)
+                                    Text(isRunningThis ? "Stop \(routine.name)" : routine.name)
+                                        .linkpointFont(.footnote, weight: .semibold)
+                                        .lineLimit(1)
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .linkpointTouchTarget(minWidth: 48, minHeight: 48)
+                            .tint(isRunningThis ? .red : nil)
+                            .disabled(
+                                automationCoordinator.isKillSwitchEngaged
+                                    || (automationCoordinator.routineStatus.isRunning && !isRunningThis)
+                            )
+                            .accessibilityLabel(isRunningThis ? "Stop routine \(routine.name)" : "Run routine \(routine.name)")
+                            .accessibilityHint(routine.summary)
+                            .accessibilityIdentifier("quick_routine_chip_\(routine.id)")
+                        }
+                    }
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("quick_routines_section")
         }
 
         // MARK: Presence (spec §2.1, 343-staged)

@@ -506,11 +506,27 @@ private struct GroupSessionNoticeListView: View {
 /// shares a temp .ics file through ShareLink; the file is written
 /// fresh on every tap, never cached as a calendar event.
 struct GroupNoticeCardView: View {
+    @Environment(\.locale) private var locale
+    @Environment(EventReminderStore.self) private var eventReminderStore
+    @Environment(EventReminderNotificationCoordinator.self) private var reminderNotifications
+
     let notice: GroupNoticeRow
     var showGroupName: Bool = true
 
+    @State private var calendarSavePayload: EventCalendarPayload?
+    @State private var showReminderLeadTimeDialog = false
+    @State private var statusMessage: String?
+
     private var isEventLike: Bool {
         GroupIcs.looksLikeEventNotice(subject: notice.subject, body: notice.body)
+    }
+
+    private var reminderId: String {
+        ScheduledEventReminder.groupNoticeId(for: notice.id)
+    }
+
+    private var displaySubject: String {
+        notice.subject.isEmpty ? "Group Notice" : notice.subject
     }
 
     private var metaLine: String {
@@ -525,7 +541,7 @@ struct GroupNoticeCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text(notice.subject.isEmpty ? "Group Notice" : notice.subject)
+                Text(displaySubject)
                     .linkpointFont(.subheadline)
                     .fontWeight(.bold)
                     .linkpointHeading(.h3)
@@ -544,34 +560,76 @@ struct GroupNoticeCardView: View {
             if notice.hasAttachment {
                 GroupNoticeAttachmentView(notice: notice)
             }
+            if isEventLike {
+                let hasReminder = eventReminderStore.hasReminder(forId: reminderId)
+                HStack(spacing: 8) {
+                    Button {
+                        calendarSavePayload = EventCalendarPayload.fromGroupNotice(notice)
+                    } label: {
+                        Label(L10n.Shell.Calendar.saveToCalendar.key, systemImage: "calendar.badge.plus")
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .accessibilityIdentifier("notice_save_calendar_\(notice.id.uuidString)")
+                    .accessibilityLabel(
+                        L10n.Shell.Calendar.saveToCalendarA11y.formatted(
+                            in: locale,
+                            values: ["name": displaySubject]
+                        )
+                    )
+
+                    Button {
+                        showReminderLeadTimeDialog = true
+                    } label: {
+                        Label(
+                            hasReminder ? L10n.Shell.Calendar.reminderSet.key : L10n.Shell.Calendar.remindMe.key,
+                            systemImage: hasReminder ? "bell.badge.fill" : "bell.badge"
+                        )
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .accessibilityIdentifier("notice_remind_me_\(notice.id.uuidString)")
+                    .accessibilityLabel(
+                        (hasReminder ? L10n.Shell.Calendar.reminderSetA11y : L10n.Shell.Calendar.remindMeA11y)
+                            .formatted(in: locale, values: ["name": displaySubject])
+                    )
+                }
+
+                if let statusMessage {
+                    Text(statusMessage)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+
+                if reminderNotifications.authorizationState == .denied {
+                    Label(
+                        L10n.Shell.Calendar.notificationsDeniedNotice.localized(in: locale),
+                        systemImage: "bell.slash"
+                    )
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                }
+            }
             HStack {
                 Spacer()
                 let transferable = GroupNoticeIcsTransferable(notice: notice)
                 if transferable.canExport {
-                    let previewTitle = notice.subject.isEmpty ? "Group Notice" : notice.subject
-                    if isEventLike {
-                        ShareLink(
-                            item: transferable,
-                            preview: SharePreview(previewTitle, image: Image(systemName: "calendar"))
-                        ) {
-                            Label(L10n.Shell.Groups.addEventIcs.key, systemImage: "calendar")
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                        .frame(minHeight: 48)
-                        .accessibilityIdentifier("notice_export_ics_\(notice.id.uuidString)")
-                    } else {
-                        ShareLink(
-                            item: transferable,
-                            preview: SharePreview(previewTitle, image: Image(systemName: "calendar"))
-                        ) {
-                            Label(L10n.Shell.Groups.exportIcs.key, systemImage: "calendar")
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.large)
-                        .frame(minHeight: 48)
-                        .accessibilityIdentifier("notice_export_ics_\(notice.id.uuidString)")
+                    let previewTitle = displaySubject
+                    ShareLink(
+                        item: transferable,
+                        preview: SharePreview(previewTitle, image: Image(systemName: "calendar"))
+                    ) {
+                        Label(
+                            isEventLike ? L10n.Shell.Groups.addEventIcs.key : L10n.Shell.Groups.exportIcs.key,
+                            systemImage: "calendar"
+                        )
                     }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .frame(minHeight: 48)
+                    .accessibilityIdentifier("notice_export_ics_\(notice.id.uuidString)")
                 }
             }
         }
@@ -579,6 +637,37 @@ struct GroupNoticeCardView: View {
         .background(Color.secondary.opacity(0.12))
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .accessibilityIdentifier("group_notice_card_\(notice.id.uuidString)")
+        .sheet(item: $calendarSavePayload) { payload in
+            NativeCalendarSaveSheet(payload: payload) { result in
+                if result == .saved {
+                    statusMessage = L10n.Shell.Calendar.calendarSaved.localized(in: locale)
+                }
+            }
+        }
+        .confirmationDialog(
+            L10n.Shell.Calendar.chooseLeadTime.localized(in: locale),
+            isPresented: $showReminderLeadTimeDialog,
+            titleVisibility: .visible
+        ) {
+            ForEach(EventReminderLeadTime.allCases) { leadTime in
+                Button(leadTime.labelKey.localized(in: locale)) {
+                    let reminder = ScheduledEventReminder.fromGroupNotice(
+                        notice,
+                        leadTime: leadTime
+                    )
+                    eventReminderStore.schedule(reminder)
+                    statusMessage = L10n.Shell.Calendar.reminderScheduled.formatted(
+                        in: locale,
+                        values: ["minutes": "\(leadTime.minutes)"]
+                    )
+                }
+            }
+            if eventReminderStore.hasReminder(forId: reminderId) {
+                Button(L10n.Shell.Calendar.cancelReminder.localized(in: locale), role: .destructive) {
+                    eventReminderStore.cancel(id: reminderId)
+                }
+            }
+        }
     }
 }
 

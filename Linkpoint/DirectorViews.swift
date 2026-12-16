@@ -50,6 +50,7 @@ import SwiftUI
 
 /// The Director timeline sheet.
 struct DirectorView: View {
+    var embeddedInNavigationStack: Bool = false
     @Environment(CameraDirectorStore.self) private var cameraDirectorStore
     @Environment(\.locale) private var locale
 
@@ -86,7 +87,10 @@ struct DirectorView: View {
         .onDisappear {
             cameraDirectorStore.directorStop()
         }
-        .linkpointSheetChrome(title: L10n.Shell.Connected.director)
+        .linkpointSheetChrome(
+            title: L10n.Shell.Connected.director,
+            embeddedInNavigationStack: embeddedInNavigationStack
+        )
         .destructiveConfirmation($pendingDestructiveAction)
     }
 

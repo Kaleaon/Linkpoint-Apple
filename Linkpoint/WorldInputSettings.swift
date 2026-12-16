@@ -296,10 +296,29 @@ struct WorldInputSettingsView: View {
                 Spacer()
                 bindingSlotButton(action: action, slot: 1)
             }
+            if action.supportsHoldToggle {
+                Picker(L10n.Shell.Accessibility.holdOrToggle.key, selection: holdToggleBinding(for: action)) {
+                    Text(L10n.Shell.Accessibility.hold.key).tag(AccessibilityHoldToggle.hold)
+                    Text(L10n.Shell.Accessibility.toggle.key).tag(AccessibilityHoldToggle.toggle)
+                }
+                .pickerStyle(.segmented)
+                .frame(minHeight: 48)
+                .accessibilityLabel(L10n.Shell.Ui.holdOrToggle.formatted(in: locale, ["v1": action.label]))
+                .accessibilityHint(L10n.Shell.Ui.holdToggleHint.key)
+            }
         }
         .frame(minHeight: 48)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(action.label)")
+    }
+
+    private func holdToggleBinding(for action: WorldAction) -> Binding<AccessibilityHoldToggle> {
+        Binding(
+            get: { config.holdToggleMode(for: action) },
+            set: { nextMode in
+                applyConfig(config.withHoldToggle(nextMode, for: action))
+            }
+        )
     }
 
     private func bindingSlotButton(action: WorldAction, slot: Int) -> some View {

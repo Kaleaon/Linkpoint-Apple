@@ -91,6 +91,7 @@ enum CameraFloaterSliderRanges {
 }
 
 struct CameraView: View {
+    var embeddedInNavigationStack: Bool = false
     @Environment(CameraDirectorStore.self) private var cameraDirectorStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.dismiss) private var dismiss
@@ -174,74 +175,86 @@ struct CameraView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                if let cameraError = lifecycleStore.cameraErrorNotice {
-                    Section(LocalizedStringKey("shell.notice.error_title")) {
-                        HStack(alignment: .top, spacing: 12) {
-                            Text(cameraError.message)
-                                .linkpointFont(.footnote)
-                                .foregroundStyle(.red)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Spacer()
-                            Button(LocalizedStringKey("common.dismiss")) {
-                                lifecycleStore.dismissViewerNotices(in: .camera)
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .linkpointTouchTarget()
-                            .accessibilityLabel(Text(LocalizedStringKey("notices.dismiss")))
-                        }
-                        .accessibilityIdentifier("camera_inline_error")
-                    }
+        Group {
+            if embeddedInNavigationStack {
+                cameraContent
+            } else {
+                NavigationStack {
+                    cameraContent
                 }
-                presetsSection
-                editorSection
-                poseSection
-                modeSection
-                saveSection
-                resetSection
-                leapSection
-                if let status {
-                    Section {
-                        Text(status)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                            .linkpointPoliteStatus(status)
-                    }
-                }
-            }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(L10n.Shell.Connected.camera.key)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.Shell.Common.done.key) { dismiss() }
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Button(L10n.Shell.Common.refresh.key) { refresh() }
-                        .accessibilityLabel(L10n.Shell.Ui.refreshCameraPresetsAndTheCamera.key)
-                }
-            }
-            .onAppear { refresh() }
-            .alert(
-                L10n.Shell.Ui.replace.formatted(in: locale, ["v1": "\(selectedPreset.name)"]),
-                isPresented: $showingReplaceConfirm
-            ) {
-                Button(L10n.Shell.Camera.replace.key, role: .destructive) {
-                    saveDraftConfirmed(applyAfter: pendingSaveShouldApply)
-                }
-                Button(L10n.Common.cancel.key, role: .cancel) {}
-            } message: {
-                // The official Save floater replaces a built-in
-                // silently; this shell confirms, because the
-                // replace is silent in the file and destroys the
-                // built-in's values until Reset.
-                Text(L10n.Shell.Camera.savingUnderABuiltIn.key)
             }
         }
         .destructiveConfirmation($pendingDestructiveAction)
+    }
+
+    private var cameraContent: some View {
+        List {
+            if let cameraError = lifecycleStore.cameraErrorNotice {
+                Section(LocalizedStringKey("shell.notice.error_title")) {
+                    HStack(alignment: .top, spacing: 12) {
+                        Text(cameraError.message)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        Button(LocalizedStringKey("common.dismiss")) {
+                            lifecycleStore.dismissViewerNotices(in: .camera)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .linkpointTouchTarget()
+                        .accessibilityLabel(Text(LocalizedStringKey("notices.dismiss")))
+                    }
+                    .accessibilityIdentifier("camera_inline_error")
+                }
+            }
+            presetsSection
+            editorSection
+            poseSection
+            modeSection
+            saveSection
+            resetSection
+            leapSection
+            if let status {
+                Section {
+                    Text(status)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .linkpointPoliteStatus(status)
+                }
+            }
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .navigationTitle(L10n.Shell.Connected.camera.key)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !embeddedInNavigationStack {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.Shell.Common.done.key) { dismiss() }
+                }
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button(L10n.Shell.Common.refresh.key) { refresh() }
+                    .accessibilityLabel(L10n.Shell.Ui.refreshCameraPresetsAndTheCamera.key)
+            }
+        }
+        .onAppear { refresh() }
+        .alert(
+            L10n.Shell.Ui.replace.formatted(in: locale, ["v1": "\(selectedPreset.name)"]),
+            isPresented: $showingReplaceConfirm
+        ) {
+            Button(L10n.Shell.Camera.replace.key, role: .destructive) {
+                saveDraftConfirmed(applyAfter: pendingSaveShouldApply)
+            }
+            Button(L10n.Common.cancel.key, role: .cancel) {}
+        } message: {
+            // The official Save floater replaces a built-in
+            // silently; this shell confirms, because the
+            // replace is silent in the file and destroys the
+            // built-in's values until Reset.
+            Text(L10n.Shell.Camera.savingUnderABuiltIn.key)
+        }
     }
 
     // MARK: - Presets
