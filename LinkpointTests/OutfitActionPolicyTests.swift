@@ -246,6 +246,21 @@ final class OutfitActionPolicyTests: XCTestCase {
         XCTAssertTrue(unworn.canWearReplace)
         XCTAssertFalse(unworn.canTakeOffOrDetach)
         XCTAssertTrue(unworn.canRemoveFromOutfit)
+        XCTAssertTrue(unworn.hasOverflowActions)
+        // Non-link original wearable in the outfit folder:
+        // wearable verbs stay, removal must not (deleting it
+        // would destroy the original asset; Android
+        // 285b678f case 10).
+        let original = P.resolveSavedOutfitItemActions(
+            snapshot: snap, item: shirt, worn: [],
+            wornAttachmentIds: []
+        )
+        XCTAssertTrue(original.isWearable)
+        XCTAssertEqual(original.primaryAction, .add)
+        XCTAssertTrue(original.canAdd)
+        XCTAssertTrue(original.canWearReplace)
+        XCTAssertFalse(original.canRemoveFromOutfit)
+        XCTAssertTrue(original.hasOverflowActions)
         // Worn via link target: Take Off primary + gate open.
         let wornState = P.resolveSavedOutfitItemActions(
             snapshot: snap, item: shirtLink,
@@ -316,7 +331,8 @@ final class OutfitActionPolicyTests: XCTestCase {
         XCTAssertTrue(P.isItemAttached(
             snapshot: cofSnap, item: hat, wornAttachmentIds: []
         ))
-        // Non-wearable: no primary action, removal still offered.
+        // Non-link original non-wearable: no primary action,
+        // no removal, no overflow (Android 285b678f case 11).
         let note = item(UUID(), type: 7)
         let noteState = P.resolveSavedOutfitItemActions(
             snapshot: snapshot([note]), item: note, worn: [],
@@ -325,6 +341,22 @@ final class OutfitActionPolicyTests: XCTestCase {
         XCTAssertEqual(noteState.primaryAction, .none)
         XCTAssertEqual(noteState.typeLabel, "Notecard")
         XCTAssertFalse(noteState.canAdd)
-        XCTAssertTrue(noteState.canRemoveFromOutfit)
+        XCTAssertFalse(noteState.canWearReplace)
+        XCTAssertFalse(noteState.canTakeOffOrDetach)
+        XCTAssertFalse(noteState.canRemoveFromOutfit)
+        XCTAssertFalse(noteState.hasOverflowActions)
+        // The same notecard as an AT_LINK entry: removal and
+        // overflow return (only the link is deleted).
+        let noteLink = InventoryItemInfo(
+            id: UUID(), parentId: UUID(), name: "Note link",
+            assetType: 24, description: "", assetId: note.id
+        )
+        let noteLinkState = P.resolveSavedOutfitItemActions(
+            snapshot: snapshot([note, noteLink]), item: noteLink,
+            worn: [], wornAttachmentIds: []
+        )
+        XCTAssertEqual(noteLinkState.primaryAction, .none)
+        XCTAssertTrue(noteLinkState.canRemoveFromOutfit)
+        XCTAssertTrue(noteLinkState.hasOverflowActions)
     }
 }
