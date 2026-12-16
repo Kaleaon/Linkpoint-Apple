@@ -225,6 +225,8 @@
 		A1B2C3D4E5F6B202 /* MetalWorldRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B203 /* MetalWorldRenderer.swift */; };
 		A1B2C3D4E5F6B204 /* WorldViewportHostView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B205 /* WorldViewportHostView.swift */; };
 		A1B2C3D4E5F60308 /* RadarScopeStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60309 /* RadarScopeStyle.swift */; };
+		A1B2C3D4E5F6E801 /* RadarPolarScopeModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6E802 /* RadarPolarScopeModel.swift */; };
+		A1B2C3D4E5F6E803 /* AreaSearchRangeModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6E804 /* AreaSearchRangeModel.swift */; };
 		A1B2C3D4E5F60304 /* AppearancePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60305 /* AppearancePreview.swift */; };
 		A1B2C3D4E5F60300 /* SettingsThemeStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60301 /* SettingsThemeStyle.swift */; };
 		A1B2C3D4E5F600D3 /* FilamentVersion.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600D4 /* FilamentVersion.swift */; };
@@ -606,6 +608,8 @@
 		A1B2C3D4E5F60322 /* ThemeData370Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60323 /* ThemeData370Tests.swift */; };
 		C47747747747747747747760 /* EntityStatusAccessibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47747747747747747747761 /* EntityStatusAccessibilityTests.swift */; };
 		A1B2C3D4E5F6030A /* RadarScopeStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6030B /* RadarScopeStyleTests.swift */; };
+		A1B2C3D4E5F6E805 /* RadarPolarScopeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6E806 /* RadarPolarScopeTests.swift */; };
+		A1B2C3D4E5F6E807 /* AreaSearchRangeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6E808 /* AreaSearchRangeTests.swift */; };
 		A1B2C3D4E5F60306 /* AppearancePreviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60307 /* AppearancePreviewTests.swift */; };
 		A1B2C3D4E5F60302 /* SettingsThemeStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60303 /* SettingsThemeStyleTests.swift */; };
 		A1B2C3D4E5F602FC /* ThemedToolChromeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602FD /* ThemedToolChromeTests.swift */; };
@@ -1034,6 +1038,8 @@
 		A1B2C3D4E5F6B203 /* MetalWorldRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalWorldRenderer.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B205 /* WorldViewportHostView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldViewportHostView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60309 /* RadarScopeStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarScopeStyle.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6E802 /* RadarPolarScopeModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarPolarScopeModel.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6E804 /* AreaSearchRangeModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AreaSearchRangeModel.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60305 /* AppearancePreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearancePreview.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60301 /* SettingsThemeStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsThemeStyle.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600D4 /* FilamentVersion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentVersion.swift; sourceTree = "<group>"; };
@@ -1415,6 +1421,8 @@
 		A1B2C3D4E5F60323 /* ThemeData370Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeData370Tests.swift; sourceTree = "<group>"; };
 		C47747747747747747747761 /* EntityStatusAccessibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EntityStatusAccessibilityTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6030B /* RadarScopeStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarScopeStyleTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6E806 /* RadarPolarScopeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarPolarScopeTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6E808 /* AreaSearchRangeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AreaSearchRangeTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60307 /* AppearancePreviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearancePreviewTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60303 /* SettingsThemeStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsThemeStyleTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602FD /* ThemedToolChromeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemedToolChromeTests.swift; sourceTree = "<group>"; };
@@ -1933,6 +1941,8 @@
 				A1B2C3D4E5F6B203 /* MetalWorldRenderer.swift */,
 				A1B2C3D4E5F6B205 /* WorldViewportHostView.swift */,
 				A1B2C3D4E5F60309 /* RadarScopeStyle.swift */,
+				A1B2C3D4E5F6E802 /* RadarPolarScopeModel.swift */,
+				A1B2C3D4E5F6E804 /* AreaSearchRangeModel.swift */,
 				A1B2C3D4E5F60305 /* AppearancePreview.swift */,
 				A1B2C3D4E5F60301 /* SettingsThemeStyle.swift */,
 				A1B2C3D4E5F600D4 /* FilamentVersion.swift */,
@@ -2400,6 +2410,8 @@
 				A1B2C3D4E5F60323 /* ThemeData370Tests.swift */,
 				C47747747747747747747761 /* EntityStatusAccessibilityTests.swift */,
 				A1B2C3D4E5F6030B /* RadarScopeStyleTests.swift */,
+				A1B2C3D4E5F6E806 /* RadarPolarScopeTests.swift */,
+				A1B2C3D4E5F6E808 /* AreaSearchRangeTests.swift */,
 				A1B2C3D4E5F60307 /* AppearancePreviewTests.swift */,
 				A1B2C3D4E5F60303 /* SettingsThemeStyleTests.swift */,
 				A1B2C3D4E5F602FD /* ThemedToolChromeTests.swift */,
@@ -2844,6 +2856,8 @@
 				A1B2C3D4E5F6B202 /* MetalWorldRenderer.swift in Sources */,
 				A1B2C3D4E5F6B204 /* WorldViewportHostView.swift in Sources */,
 				A1B2C3D4E5F60308 /* RadarScopeStyle.swift in Sources */,
+				A1B2C3D4E5F6E801 /* RadarPolarScopeModel.swift in Sources */,
+				A1B2C3D4E5F6E803 /* AreaSearchRangeModel.swift in Sources */,
 				A1B2C3D4E5F60304 /* AppearancePreview.swift in Sources */,
 				A1B2C3D4E5F60300 /* SettingsThemeStyle.swift in Sources */,
 				A1B2C3D4E5F600D3 /* FilamentVersion.swift in Sources */,
@@ -3289,6 +3303,8 @@
 				A1B2C3D4E5F60322 /* ThemeData370Tests.swift in Sources */,
 				C47747747747747747747760 /* EntityStatusAccessibilityTests.swift in Sources */,
 				A1B2C3D4E5F6030A /* RadarScopeStyleTests.swift in Sources */,
+				A1B2C3D4E5F6E805 /* RadarPolarScopeTests.swift in Sources */,
+				A1B2C3D4E5F6E807 /* AreaSearchRangeTests.swift in Sources */,
 				A1B2C3D4E5F60306 /* AppearancePreviewTests.swift in Sources */,
 				A1B2C3D4E5F60302 /* SettingsThemeStyleTests.swift in Sources */,
 				A1B2C3D4E5F602FC /* ThemedToolChromeTests.swift in Sources */,

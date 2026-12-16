@@ -1048,16 +1048,48 @@ struct DockedAreaSearchPanelHost: View {
     var showsDoneButton: Bool = false
     @Environment(\.locale) private var locale
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @Environment(\.dismiss) private var dismiss
     @State private var queryText = ""
     @State private var kindFilter: AreaSearchKindFilter = .all
+    @State private var rangeFilter: AreaSearchRangeFilter = AreaSearchRangeModel.defaultRangeFilter
     @State private var forSaleOnly = false
     @State private var objects: [TextModeObject] = []
     @State private var inspectedObject: TextModeObject?
+    @State private var teleportStatusBanner: String?
     var onClose: (() -> Void)?
 
+    private var selfPosition: (x: Double, y: Double, z: Double)? {
+        teleportStore.minimapSnapshot?.selfPosition
+    }
+
+    private var currentRegionName: String {
+        if let name = teleportStore.minimapSnapshot?.regionName, !name.isEmpty {
+            return name
+        }
+        if case .connected(let session) = lifecycleStore.state,
+           let name = session.regionName, !name.isEmpty {
+            return name
+        }
+        return ""
+    }
+
+    private var isRlvaTeleportAllowed: Bool {
+        !commerceInventoryStore.rlvaRestrictions.isRestricted("tploc")
+    }
+
     private var filteredObjects: [TextModeObject] {
-        objects.filter { obj in
+        let origin = selfPosition
+        return objects.filter { obj in
+            let dist = AreaSearchRangeModel.distanceMetres(
+                from: origin,
+                to: (x: obj.x, y: obj.y, z: obj.z)
+            )
+            guard AreaSearchRangeModel.matchesRange(dist, filter: rangeFilter) else {
+                return false
+            }
             let meta = commerceInventoryStore.objectPropertiesByLocalId[obj.localId] ?? obj.worldMetadata
             return AreaSearchFilter.matches(
                 query: queryText,
@@ -1075,6 +1107,14 @@ struct DockedAreaSearchPanelHost: View {
     var body: some View {
         NavigationStack {
             List {
+                if let banner = teleportStatusBanner, !banner.isEmpty {
+                    Section {
+                        Text(banner)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                            .linkpointPoliteStatus(banner)
+                    }
+                }
                 filterSection
                 resultsSection
             }
@@ -1113,6 +1153,8 @@ struct DockedAreaSearchPanelHost: View {
             .textInputAutocapitalization(.never)
             .disableAutocorrection(true)
 
+            AreaSearchRangeFilterBar(selection: $rangeFilter)
+
             Picker(L10n.Shell.Docked.category.key, selection: $kindFilter) {
                 ForEach(AreaSearchKindFilter.allCases, id: \.self) { kind in
                     Text(kind.rawValue).tag(kind)
@@ -1142,9 +1184,9 @@ struct DockedAreaSearchPanelHost: View {
     }
 
     private var matchesHeaderText: String {
-        L10n.Shell.Docked.matchesCount.formatted(
-            in: locale,
-            values: ["count": "\(filteredObjects.count)"]
+        AreaSearchRangeModel.formatAreaSearchSubtitle(
+            matchCount: filteredObjects.count,
+            rangeFilter: rangeFilter
         )
     }
 
@@ -1165,14 +1207,53 @@ struct DockedAreaSearchPanelHost: View {
         }
     }
 
-    private func kindKey(for object: TextModeObject) -> LocalizedStringKey {
+    private func kindText(for object: TextModeObject) -> String {
         if object.isAvatar {
-            return L10n.Shell.Docked.avatar.key
+            return L10n.Shell.Docked.avatar.localized(in: locale)
         }
         if object.isAnimeshRoot {
-            return L10n.Shell.Docked.filterAnimesh.key
+            return L10n.Shell.Docked.filterAnimesh.localized(in: locale)
         }
-        return L10n.Shell.Docked.objectKindSingle.key
+        return L10n.Shell.Docked.objectKindSingle.localized(in: locale)
+    }
+
+    private func handleAreaSearchTeleport(
+        object: TextModeObject,
+        displayName: String,
+        availability: AreaSearchTeleportAvailability
+    ) {
+        if let reason = availability.blockedReason {
+            teleportStatusBanner = reason
+            return
+        }
+        guard let x = object.x, let y = object.y, let z = object.z,
+              x.isFinite, y.isFinite, z.isFinite else {
+            teleportStatusBanner = AreaSearchRangeModel.evaluateTeleportAvailability(
+                isLocalAvatar: false,
+                isConnected: true,
+                isRlvaTeleportAllowed: true,
+                hasCoordinates: false
+            ).blockedReason
+            return
+        }
+        let regionName = currentRegionName
+        guard !regionName.isEmpty else {
+            teleportStatusBanner = AreaSearchRangeModel.missingRegionReason
+            return
+        }
+        let coords = AreaSearchRangeModel.formatAreaSearchCoordinates(x: x, y: y, z: z)
+        teleportStatusBanner = AreaSearchRangeModel.teleportStartedStatus(
+            for: displayName,
+            coordinates: coords
+        )
+        navigationCoordinator.teleport(
+            to: .namedRegion(
+                regionName: regionName,
+                x: Float(x),
+                y: Float(y),
+                z: Float(z)
+            )
+        )
     }
 
     private func objectRow(_ object: TextModeObject) -> some View {
@@ -1181,43 +1262,60 @@ struct DockedAreaSearchPanelHost: View {
         let ownerName = cached?.ownerName ?? object.ownerName
         let isForSale = cached?.isForSale ?? (object.saleType > 0)
         let salePrice = cached?.salePrice ?? object.salePrice
-        return Button {
-            inspectedObject = object
-        } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(displayName)
-                        .linkpointFont(.body)
-                    if let ownerName, !ownerName.isEmpty {
-                        Text(
-                            L10n.Shell.Docked.ownerWithName.formatted(
-                                in: locale,
-                                values: ["name": ownerName]
-                            )
-                        )
-                        .linkpointFont(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    } else if let fullId = object.fullId, !fullId.isEmpty {
-                        Text(fullId)
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
-                Spacer()
-                if isForSale {
-                    Text(ObjectBuySheetLogic.priceFormatted(price: salePrice))
-                        .linkpointFont(.caption)
-                        .foregroundStyle(Color.accentColor)
-                } else {
-                    Text(kindKey(for: object))
-                        .linkpointFont(.caption)
-                        .foregroundStyle(.secondary)
-                }
+        let secondaryText: String? = {
+            if let ownerName, !ownerName.isEmpty {
+                return L10n.Shell.Docked.ownerWithName.formatted(
+                    in: locale,
+                    values: ["name": ownerName]
+                )
             }
-            .frame(minHeight: 44)
-        }
+            if let fullId = object.fullId, !fullId.isEmpty {
+                return fullId
+            }
+            return nil
+        }()
+        let distance = AreaSearchRangeModel.distanceMetres(
+            from: selfPosition,
+            to: (x: object.x, y: object.y, z: object.z)
+        )
+        let distanceAndCoordinates = AreaSearchRangeModel.formatDistanceAndCoordinates(
+            distanceMetres: distance,
+            x: object.x,
+            y: object.y,
+            z: object.z
+        )
+        let badgeText = isForSale
+            ? ObjectBuySheetLogic.priceFormatted(price: salePrice)
+            : kindText(for: object)
+        let hasCoords = object.x != nil && object.y != nil && object.z != nil
+        let isLocal = AreaSearchRangeModel.isLocalAvatar(
+            object: object,
+            localAgentId: lifecycleStore.selfId
+        )
+        let availability = AreaSearchRangeModel.evaluateTeleportAvailability(
+            isLocalAvatar: isLocal,
+            isConnected: lifecycleStore.hasLiveSession,
+            isRlvaTeleportAllowed: isRlvaTeleportAllowed,
+            hasCoordinates: hasCoords
+        )
+        return AreaSearchResultRowView(
+            displayName: displayName,
+            secondaryText: secondaryText,
+            distanceAndCoordinates: distanceAndCoordinates,
+            badgeText: badgeText,
+            isForSale: isForSale,
+            teleportAvailability: availability,
+            onInspect: {
+                inspectedObject = object
+            },
+            onTeleport: {
+                handleAreaSearchTeleport(
+                    object: object,
+                    displayName: displayName,
+                    availability: availability
+                )
+            }
+        )
     }
 
     // s1345: toolbar split into close/refresh items with the
