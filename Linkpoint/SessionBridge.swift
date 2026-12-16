@@ -2206,7 +2206,9 @@ final class SessionBridge {
             allowInsecureHTTP: allowInsecureHTTP
         ) {
             _ = connectRetention653.complete(
-                token: attempt653, outcome: .failed(code: "login_rejected"))
+                token: attempt653,
+                outcome: .failed(code: "login_rejected")
+            )
             lifecycleStore.updateState(.failed(message: message))
             return
         }
@@ -2249,16 +2251,20 @@ final class SessionBridge {
                 } else if let failure = error as? LoginFailure {
                     if failure.mfaRequired {
                         verdict653 = self.connectRetention653.complete(
-                            token: attempt653, outcome: .mfaPending)
+                            token: attempt653,
+                            outcome: .mfaPending
+                        )
                     } else {
                         verdict653 = self.connectRetention653.complete(
                             token: attempt653,
-                            outcome: .failed(code: failure.code))
+                            outcome: .failed(code: failure.code)
+                        )
                     }
                 } else {
                     verdict653 = self.connectRetention653.complete(
                         token: attempt653,
-                        outcome: .failed(code: "connect_failed"))
+                        outcome: .failed(code: "connect_failed")
+                    )
                 }
                 guard verdict653 == .applied else { return }
                 if let result {
@@ -6896,6 +6902,148 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
                     headers: headers,
                     timeoutInterval: timeout,
                     maxResponseBytes: defaultMaxResponseBytes
+                )
+                completionHandler(
+                    linkpoint_base.HttpResponse(
+                        status: Int32(status),
+                        body: Self.kotlinByteArray(from: data)
+                    ),
+                    nil
+                )
+            } catch {
+                self.recordIfTooLarge(error)
+                completionHandler(nil, error)
+            }
+        }
+    }
+
+    // Base pin 4fa5741c added explicit-cap overloads to
+    // linkpoint_base.Http; Kotlin default implementations do not
+    // satisfy the Swift protocol, so the adapter implements them
+    // with the caller's cap enforced by CachingHttp streaming.
+    // A non-positive cap is rejected before sending, matching
+    // the base contract.
+    private func explicitCap(_ maxResponseBytes: Int32) -> Int? {
+        maxResponseBytes > 0 ? Int(maxResponseBytes) : nil
+    }
+
+    private func rejectNonPositiveCap(
+        completionHandler: @escaping (linkpoint_base.HttpResponse?, Error?) -> Void
+    ) {
+        completionHandler(
+            nil,
+            NSError(
+                domain: "LinkpointHttp",
+                code: -1,
+                userInfo: [
+                    NSLocalizedDescriptionKey: "maxResponseBytes must be positive"
+                ]
+            )
+        )
+    }
+
+    func get(
+        url: String,
+        headers: [String: String],
+        timeoutMs: Int32,
+        maxResponseBytes: Int32,
+        completionHandler: @escaping (linkpoint_base.HttpResponse?, Error?) -> Void
+    ) {
+        guard let cap = explicitCap(maxResponseBytes) else {
+            rejectNonPositiveCap(completionHandler: completionHandler)
+            return
+        }
+        let timeout = timeoutInterval(for: timeoutMs)
+        Task { [client] in
+            do {
+                let parsedUrl = try EndpointSecurityPolicy.parseHttpUrl(url)
+                let (status, data) = try await client.get(
+                    url: parsedUrl,
+                    headers: headers,
+                    timeoutInterval: timeout,
+                    maxResponseBytes: cap
+                )
+                completionHandler(
+                    linkpoint_base.HttpResponse(
+                        status: Int32(status),
+                        body: Self.kotlinByteArray(from: data)
+                    ),
+                    nil
+                )
+            } catch {
+                self.recordIfTooLarge(error)
+                completionHandler(nil, error)
+            }
+        }
+    }
+
+    func post(
+        url: String,
+        body: KotlinByteArray,
+        contentType: String,
+        headers: [String: String],
+        timeoutMs: Int32,
+        maxResponseBytes: Int32,
+        completionHandler: @escaping (linkpoint_base.HttpResponse?, Error?) -> Void
+    ) {
+        guard let cap = explicitCap(maxResponseBytes) else {
+            rejectNonPositiveCap(completionHandler: completionHandler)
+            return
+        }
+        let bodyData = Self.data(from: body)
+        let timeout = timeoutInterval(for: timeoutMs)
+        Task { [client] in
+            do {
+                let parsedUrl = try EndpointSecurityPolicy.parseHttpUrl(url)
+                let (status, data) = try await client.post(
+                    url: parsedUrl,
+                    body: bodyData,
+                    contentType: contentType,
+                    headers: headers,
+                    timeoutInterval: timeout,
+                    maxResponseBytes: cap
+                )
+                completionHandler(
+                    linkpoint_base.HttpResponse(
+                        status: Int32(status),
+                        body: Self.kotlinByteArray(from: data)
+                    ),
+                    nil
+                )
+            } catch {
+                self.recordIfTooLarge(error)
+                completionHandler(nil, error)
+            }
+        }
+    }
+
+    func request(
+        method: String,
+        url: String,
+        body: KotlinByteArray?,
+        contentType: String?,
+        headers: [String: String],
+        timeoutMs: Int32,
+        maxResponseBytes: Int32,
+        completionHandler: @escaping (linkpoint_base.HttpResponse?, Error?) -> Void
+    ) {
+        guard let cap = explicitCap(maxResponseBytes) else {
+            rejectNonPositiveCap(completionHandler: completionHandler)
+            return
+        }
+        let bodyData = body.map(Self.data(from:))
+        let timeout = timeoutInterval(for: timeoutMs)
+        Task { [client] in
+            do {
+                let parsedUrl = try EndpointSecurityPolicy.parseHttpUrl(url)
+                let (status, data) = try await client.request(
+                    method: method,
+                    url: parsedUrl,
+                    body: bodyData,
+                    contentType: contentType,
+                    headers: headers,
+                    timeoutInterval: timeout,
+                    maxResponseBytes: cap
                 )
                 completionHandler(
                     linkpoint_base.HttpResponse(

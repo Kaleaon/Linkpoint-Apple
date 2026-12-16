@@ -16,8 +16,11 @@ final class ConnectResultRetention653Tests: XCTestCase {
         let first = retention.begin()
         XCTAssertEqual(
             retention.complete(
-                token: first, outcome: .failed(code: "bad_password")),
-            .applied)
+                token: first,
+                outcome: .failed(code: "bad_password")
+            ),
+            .applied
+        )
         let second = retention.begin()
         XCTAssertGreaterThan(second, first)
         XCTAssertEqual(retention.outcome, .inFlight)
@@ -30,8 +33,11 @@ final class ConnectResultRetention653Tests: XCTestCase {
         let second = retention.begin()
         XCTAssertEqual(
             retention.complete(
-                token: first, outcome: .failed(code: "late")),
-            .droppedSuperseded)
+                token: first,
+                outcome: .failed(code: "late")
+            ),
+            .droppedSuperseded
+        )
         XCTAssertEqual(retention.completeSuccess(token: first),
                        .droppedSuperseded)
         XCTAssertEqual(retention.outcome, .inFlight)
@@ -42,21 +48,32 @@ final class ConnectResultRetention653Tests: XCTestCase {
         var retention = ConnectResultRetention653()
         let first = retention.begin()
         XCTAssertEqual(
-            retention.complete(token: first, outcome: .mfaPending),
-            .applied)
+            retention.complete(
+                token: first,
+                outcome: .mfaPending
+            ),
+            .applied
+        )
         XCTAssertFalse(retention.isTerminal)
         // A second MFA entry for a stale token is refused.
         XCTAssertEqual(
-            retention.complete(token: first + 99, outcome: .mfaPending),
-            .droppedSuperseded)
+            retention.complete(
+                token: first + 99,
+                outcome: .mfaPending
+            ),
+            .droppedSuperseded
+        )
         // The MFA resubmit is a new attempt; the pre-MFA
         // token's late terminal can no longer land.
         let resubmit = retention.begin()
         XCTAssertEqual(retention.outcome, .inFlight)
         XCTAssertEqual(
             retention.complete(
-                token: first, outcome: .failed(code: "mfa_failed")),
-            .droppedSuperseded)
+                token: first,
+                outcome: .failed(code: "mfa_failed")
+            ),
+            .droppedSuperseded
+        )
         XCTAssertEqual(retention.completeSuccess(token: resubmit),
                        .applied)
         XCTAssertEqual(retention.outcome, .none)
@@ -67,8 +84,11 @@ final class ConnectResultRetention653Tests: XCTestCase {
         let token = retention.begin()
         XCTAssertEqual(
             retention.complete(
-                token: token, outcome: .failed(code: "bad_password")),
-            .applied)
+                token: token,
+                outcome: .failed(code: "bad_password")
+            ),
+            .applied
+        )
         XCTAssertTrue(retention.isTerminal)
         XCTAssertFalse(retention.isRecoveryEpisode)
         XCTAssertFalse(retention.recoveryBannerEligible)
@@ -83,8 +103,11 @@ final class ConnectResultRetention653Tests: XCTestCase {
                        .droppedSuperseded)
         XCTAssertEqual(
             retention.complete(
-                token: token, outcome: .failed(code: "late")),
-            .droppedSuperseded)
+                token: token,
+                outcome: .failed(code: "late")
+            ),
+            .droppedSuperseded
+        )
     }
 
     func testLogoutClearDropsInFlightCallback() {
@@ -97,8 +120,11 @@ final class ConnectResultRetention653Tests: XCTestCase {
                        .droppedSuperseded)
         XCTAssertEqual(
             retention.complete(
-                token: token, outcome: .mfaPending),
-            .droppedSuperseded)
+                token: token,
+                outcome: .mfaPending
+            ),
+            .droppedSuperseded
+        )
     }
 
     func testCancelOnlyByOwningToken() {
@@ -119,7 +145,9 @@ final class ConnectResultRetention653Tests: XCTestCase {
         let token = retention.begin()
         XCTAssertEqual(retention.delivery(seenAttempt: 0), .wait)
         _ = retention.complete(
-            token: token, outcome: .failed(code: "bad_password"))
+            token: token,
+            outcome: .failed(code: "bad_password")
+        )
         XCTAssertEqual(retention.delivery(seenAttempt: 0), .deliver)
         XCTAssertEqual(retention.delivery(seenAttempt: token), .nothing)
     }
@@ -129,13 +157,17 @@ final class ConnectResultRetention653Tests: XCTestCase {
         let token = retention.begin()
         _ = retention.complete(
             token: token,
-            outcome: .failed(code: "Bad Password: hunter2!"))
+            outcome: .failed(code: "Bad Password: hunter2!")
+        )
         XCTAssertEqual(retention.outcome,
                        .failed(code: "login_failed"))
         XCTAssertEqual(
             ConnectResultRetention653.sanitiseCode("mfa_failed"),
-            "mfa_failed")
+            "mfa_failed"
+        )
         XCTAssertEqual(
-            ConnectResultRetention653.sanitiseCode(""), "login_failed")
+            ConnectResultRetention653.sanitiseCode(""),
+            "login_failed"
+        )
     }
 }

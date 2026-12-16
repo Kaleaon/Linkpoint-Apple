@@ -169,14 +169,15 @@ struct ConnectResultRetention653: Equatable {
     /// Only a machine code is retained.
     static func sanitiseCode(_ code: String) -> String {
         let trimmed = code.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty, trimmed.count <= 64 else {
             return "login_failed"
         }
         let allowed = CharacterSet(
-            charactersIn: "abcdefghijklmnopqrstuvwxyz0123456789_.-")
-        guard trimmed.unicodeScalars.allSatisfy(
-            allowed.contains) else {
+            charactersIn: "abcdefghijklmnopqrstuvwxyz0123456789_.-"
+        )
+        guard trimmed.unicodeScalars.allSatisfy(allowed.contains) else {
             return "login_failed"
         }
         return trimmed
