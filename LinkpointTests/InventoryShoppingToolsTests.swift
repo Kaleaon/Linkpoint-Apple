@@ -244,7 +244,27 @@ final class InventoryShoppingToolsTests: XCTestCase {
         let store = CommerceInventoryStore()
         XCTAssertTrue(store.supportsPurgeInventoryFolder)
         XCTAssertFalse(store.supportsNotecardEditing)
+        XCTAssertFalse(store.supportsQuickUnpack)
         XCTAssertFalse(store.supportsBoxUnpacking)
+    }
+
+    @MainActor
+    func testSupportsQuickUnpackRequiresAllSevenCallbacks() {
+        let store = CommerceInventoryStore()
+        store.onRezInventoryItem = { _, _, completion in completion(nil) }
+        store.onRezzedObjectCandidates = { [] }
+        store.onRequestTaskInventory = { _ in true }
+        store.onTaskInventoryItems = { _ in [] }
+        store.onCreateInventoryFolderReturningId = { _, _, completion in completion(UUID(), nil) }
+        store.onCopyTaskInventoryToFolder = { _, _, _ in true }
+
+        // Missing onDeleteObject — must remain false.
+        XCTAssertFalse(store.supportsQuickUnpack)
+        XCTAssertFalse(store.supportsBoxUnpacking)
+
+        store.onDeleteObject = { _, _ in true }
+        XCTAssertTrue(store.supportsQuickUnpack)
+        XCTAssertTrue(store.supportsBoxUnpacking)
     }
 
     func testTrashFolderActionSheetRendersSingleEmptyTrashRow() {
