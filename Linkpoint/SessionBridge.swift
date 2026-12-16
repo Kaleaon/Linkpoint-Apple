@@ -2581,9 +2581,19 @@ final class SessionBridge {
         )
 
         let sessionHttp = makeSessionHttpClient(grid: grid, name: name)
+        // Mirror cycle 657: base pin 4fa5741c ViewerSession gained
+        // complexity/network/recovery params whose Kotlin defaults do
+        // not cross into Swift. Pass the base defaults explicitly
+        // (250 ms debounce, 1 s max wait, Dispatchers.Default,
+        // BasicNetworkMonitor, ErrorRecoveryManager(monitor, scope))
+        // via ShellScope helpers, since Dispatchers/BasicNetworkMonitor
+        // are not re-exported through the generated header. One monitor
+        // and one scope are shared exactly as the Kotlin defaults do.
+        let sessionScope = Self.makeSessionScope()
+        let networkMonitor = ShellScopeKt.linkpointBasicNetworkMonitor()
         let session = ViewerSession(
             http: sessionHttp,
-            scope: Self.makeSessionScope(),
+            scope: sessionScope,
             circuitFactory: { scope, host, port in
                 Circuit.companion.to(
                     scope: scope, host: host, port: port.int32Value,
@@ -2593,7 +2603,15 @@ final class SessionBridge {
             clock: { KotlinLong(value: Int64(Date().timeIntervalSince1970 * 1_000)) },
             handshakeTimeoutMs: 30_000,
             silenceTimeoutMs: 60_000,
-            watchdogIntervalMs: 5_000
+            watchdogIntervalMs: 5_000,
+            complexityDebounceMs: 250,
+            complexityMaxWaitMs: 1_000,
+            complexityDispatcher: ShellScopeKt.linkpointDefaultDispatcher(),
+            networkMonitor: networkMonitor,
+            errorRecoveryManager: ShellScopeKt.linkpointErrorRecoveryManager(
+                networkMonitor: networkMonitor,
+                scope: sessionScope
+            )
         )
         self.session = session
         session.outfitRlvaGate = SessionOutfitRlvaGateAdapter(
@@ -2654,7 +2672,7 @@ final class SessionBridge {
         // `session.connect(result:)` so zero early emissions can be lost.
         startFlowCollectors(for: session)
 
-        session.connect(result: result) { [weak self] error in
+        session.connect(result: result) { [weak self] (error: Error?) in
             guard let self else { return }
             Task { @MainActor in
                 if let error {

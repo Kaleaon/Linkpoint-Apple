@@ -187,6 +187,22 @@ EOF
 
 VIEWER_SESSION_KT="$BASE/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt"
 
+# Mirror cycle 657: ViewerSession's complexity/network/recovery init
+# params have Kotlin defaults that do not cross into Swift, and
+# Dispatchers/BasicNetworkMonitor are not re-exported through the
+# generated header (same reason ShellScope.linkpointMainScope exists).
+# Apply the staged ShellScope helper patch when its marker is absent;
+# if upstream lands the helpers itself the guard skips the patch.
+SHELLSCOPE_KT="$BASE/src/commonMain/kotlin/app/linkpoint/core/ShellScope.kt"
+SHELLSCOPE_PATCH="$REPO_ROOT/docs/linkpoint-base-shellscope-session-params.patch"
+if [ -f "$SHELLSCOPE_PATCH" ] && [ -f "$SHELLSCOPE_KT" ]; then
+  if ! grep -q "fun linkpointDefaultDispatcher" "$SHELLSCOPE_KT"; then
+    echo "Applying staged ShellScope session-params patch to $BASE"
+    git -C "$BASE" apply --check "$SHELLSCOPE_PATCH"
+    git -C "$BASE" apply "$SHELLSCOPE_PATCH"
+  fi
+fi
+
 # Mirror cycle 652: pinned base 4fa5741c nests the ReplyTaskInventory /
 # UpdateCreateInventoryItem / BulkUpdateInventory handlers inside the
 # ObjectPropertiesFamily branch (missing close brace, stray close after

@@ -1,0 +1,51 @@
+--- a/src/commonMain/kotlin/app/linkpoint/core/ShellScope.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/ShellScope.kt
+@@ -1,6 +1,11 @@
+ package app.linkpoint.core
+ 
++import app.linkpoint.core.net.BasicNetworkMonitor
++import app.linkpoint.core.net.ErrorRecoveryManager
++import app.linkpoint.core.net.NetworkMonitor
++import kotlinx.coroutines.CoroutineDispatcher
+ import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.MainScope
+ 
+ /**
+@@ -14,3 +19,36 @@
+  * directly and do not need this.
+  */
+ fun linkpointMainScope(): CoroutineScope = MainScope()
++
++/**
++ * The `Dispatchers.Default` instance for shells that cannot name it.
++ *
++ * [ViewerSession]'s `complexityDispatcher` parameter defaults to
++ * `Dispatchers.Default` in Kotlin, but default values do not cross
++ * into Swift and the `Dispatchers` object itself is not re-exported
++ * through the generated header, so the core hands shells the
++ * dispatcher here (mirror cycle 657).
++ */
++fun linkpointDefaultDispatcher(): CoroutineDispatcher = Dispatchers.Default
++
++/**
++ * A fresh [BasicNetworkMonitor] for shells that cannot construct one.
++ *
++ * [ViewerSession]'s `networkMonitor` parameter defaults to
++ * `BasicNetworkMonitor()` in Kotlin; the class is not re-exported
++ * through the generated header, so the core hands shells an instance
++ * here. Callers pass the same instance to
++ * [linkpointErrorRecoveryManager], matching the Kotlin defaults.
++ */
++fun linkpointBasicNetworkMonitor(): NetworkMonitor = BasicNetworkMonitor()
++
++/**
++ * An [ErrorRecoveryManager] wired exactly as [ViewerSession]'s
++ * Kotlin default wires it: the caller's [networkMonitor] and [scope],
++ * with the manager's own backoff defaults left in Kotlin where they
++ * belong.
++ */
++fun linkpointErrorRecoveryManager(
++    networkMonitor: NetworkMonitor,
++    scope: CoroutineScope,
++): ErrorRecoveryManager = ErrorRecoveryManager(networkMonitor, scope)
