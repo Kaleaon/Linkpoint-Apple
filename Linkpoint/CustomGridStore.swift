@@ -279,6 +279,127 @@ public enum CustomGridStore {
         record(forLoginURL: loginUrl, in: defaults)
     }
 
+    /// Parsed lowercased hostname and optional port extracted from a SLurl
+    /// authority (`host[:port]`) or full login URL (`https://host[:port]/...`).
+    public struct ParsedHostAuthority: Equatable {
+        public let host: String
+        public let port: Int?
+        public let defaultPort: Int?
+
+        public init(host: String, port: Int? = nil, defaultPort: Int? = nil) {
+            self.host = host
+            self.port = port
+            self.defaultPort = defaultPort
+        }
+    }
+
+    /// Extracts a normalized lowercased hostname and optional port from a bare
+    /// authority (`grid.example.org:8002`) or full URL (`https://grid.example.org:8002/`).
+    public static func parsedHostAuthority(from raw: String) -> ParsedHostAuthority? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        let hasScheme = trimmed.contains("://")
+        let candidate = hasScheme ? trimmed : "https://\(trimmed)"
+        guard let components = URLComponents(string: candidate),
+              var host = components.host?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              !host.isEmpty
+        else {
+            return nil
+        }
+
+        if host.hasPrefix("["), host.hasSuffix("]") {
+            host = String(host.dropFirst().dropLast())
+        }
+        if host.hasSuffix(".") {
+            host.removeLast()
+        }
+        guard !host.isEmpty else { return nil }
+        if !host.contains(":"),
+           host.split(separator: ".", omittingEmptySubsequences: false).contains(where: { $0.isEmpty }) {
+            return nil
+        }
+
+        let defaultPort: Int?
+        if hasScheme {
+            switch components.scheme?.lowercased() {
+            case "https":
+                defaultPort = 443
+            case "http":
+                defaultPort = 80
+            default:
+                defaultPort = nil
+            }
+        } else {
+            defaultPort = nil
+        }
+
+        return ParsedHostAuthority(host: host, port: components.port, defaultPort: defaultPort)
+    }
+
+    /// Returns `true` when `rawHost` (exact host or dot-delimited subdomain,
+    /// respecting any explicit port) matches the normalized host/port of `loginUrl`.
+    public static func hostAuthorityMatches(_ rawHost: String, loginUrl: String) -> Bool {
+        guard let query = parsedHostAuthority(from: rawHost),
+              let target = parsedHostAuthority(from: loginUrl)
+        else {
+            return false
+        }
+        guard portsCompatible(query: query, target: target) else { return false }
+        return query.host == target.host || isSubdomainMatch(query.host, target.host)
+    }
+
+    /// Looks up all persisted custom grid records matching a normalized SLurl
+    /// host (and optional port). Exact host matches take precedence over
+    /// subdomain matches so a more specific saved grid is not shadowed by a
+    /// parent domain.
+    public static func records(matchingHost rawHost: String, in defaults: UserDefaults = .standard) -> [CustomGridRecord] {
+        guard let query = parsedHostAuthority(from: rawHost) else { return [] }
+        var exactMatches: [CustomGridRecord] = []
+        var subdomainMatches: [CustomGridRecord] = []
+
+        for record in load(from: defaults) {
+            guard let target = parsedHostAuthority(from: record.loginUrl),
+                  portsCompatible(query: query, target: target)
+            else {
+                continue
+            }
+            if query.host == target.host {
+                exactMatches.append(record)
+            } else if isSubdomainMatch(query.host, target.host) {
+                subdomainMatches.append(record)
+            }
+        }
+
+        return exactMatches.isEmpty ? subdomainMatches : exactMatches
+    }
+
+    private static func portsCompatible(query: ParsedHostAuthority, target: ParsedHostAuthority) -> Bool {
+        guard let queryPort = query.port else { return true }
+        if let targetPort = target.port {
+            return queryPort == targetPort
+        }
+        return queryPort == target.defaultPort
+    }
+
+    private static func isSubdomainMatch(_ lhs: String, _ rhs: String) -> Bool {
+        guard !isIPAddress(lhs), !isIPAddress(rhs),
+              lhs.contains("."), rhs.contains(".")
+        else {
+            return false
+        }
+        return lhs.hasSuffix(".\(rhs)") || rhs.hasSuffix(".\(lhs)")
+    }
+
+    private static func isIPAddress(_ host: String) -> Bool {
+        if host.contains(":") { return true }
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 4 else { return false }
+        return parts.allSatisfy { segment in
+            !segment.isEmpty && segment.allSatisfy(\.isASCII) && segment.allSatisfy(\.isNumber)
+        }
+    }
+
     /// Updates the stored `allowInsecureHTTP` consent flag for an existing custom grid.
     @discardableResult
     public static func setAllowInsecureHTTP(
@@ -452,9 +573,94 @@ struct ResolvedGridDescriptor: Equatable {
     let origin: LocalSimulatorAutoStartPolicy.GridOrigin
 }
 
+/// Result of resolving a SLurl/hop grid host authority across built-in grids
+/// and persisted `CustomGridStore` records.
+public enum GridHostResolution: Equatable {
+    case builtIn(key: String)
+    case custom(CustomGridRecord)
+    case ambiguous([CustomGridRecord])
+    case unknown(host: String)
+}
+
 /// Pure-Swift grid resolution across built-in grids and `CustomGridStore`,
 /// with explicit `LocalSimulatorAutoStartPolicy.GridOrigin` tagging.
 enum GridRegistry {
+    /// Fail-closed decision for whether an in-session teleport destination's
+    /// `gridHost` targets the currently connected grid or requires a cross-grid
+    /// logout handoff.
+    enum SessionTeleportHostDecision: Equatable {
+        case sameGrid
+        case crossGrid(resolution: GridHostResolution)
+    }
+
+    /// Resolves a SLurl/hop grid authority across built-in domains (via pure
+    /// `SlurlParser.matchKnownGridKey`) and saved `CustomGridStore` records.
+    static func resolveHost(
+        _ gridHost: String?,
+        in defaults: UserDefaults = .standard
+    ) -> GridHostResolution {
+        let trimmed = gridHost?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !trimmed.isEmpty else {
+            return .unknown(host: "")
+        }
+        if let builtInKey = SlurlParser.matchKnownGridKey(trimmed) {
+            return .builtIn(key: builtInKey)
+        }
+        let matches = CustomGridStore.records(matchingHost: trimmed, in: defaults)
+        if matches.count == 1 {
+            return .custom(matches[0])
+        }
+        if matches.count > 1 {
+            return .ambiguous(matches)
+        }
+        return .unknown(host: trimmed)
+    }
+
+    /// Evaluates whether `gridHost` matches the currently connected session
+    /// grid. Returns `.sameGrid` only when `gridHost` is absent/empty or
+    /// unambiguously resolves to the active grid; fails closed otherwise.
+    static func evaluateSessionTeleportHost(
+        _ gridHost: String?,
+        activeGridKey: String,
+        activeGridLoginUrl: String,
+        in defaults: UserDefaults = .standard
+    ) -> SessionTeleportHostDecision {
+        let trimmedHost = gridHost?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !trimmedHost.isEmpty else {
+            return .sameGrid
+        }
+
+        let normalizedActiveKey = migratedGridKey(activeGridKey.trimmingCharacters(in: .whitespacesAndNewlines))
+        let trimmedActiveUrl = activeGridLoginUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolution = resolveHost(trimmedHost, in: defaults)
+
+        switch resolution {
+        case .builtIn(let targetKey):
+            return normalizedActiveKey == targetKey ? .sameGrid : .crossGrid(resolution: resolution)
+        case .custom(let record):
+            if normalizedActiveKey == record.key {
+                return .sameGrid
+            }
+            if !trimmedActiveUrl.isEmpty,
+               CustomGridStore.hostAuthorityMatches(trimmedHost, loginUrl: trimmedActiveUrl) {
+                return .sameGrid
+            }
+            return .crossGrid(resolution: resolution)
+        case .ambiguous:
+            return .crossGrid(resolution: resolution)
+        case .unknown(let host):
+            if !trimmedActiveUrl.isEmpty,
+               CustomGridStore.hostAuthorityMatches(host, loginUrl: trimmedActiveUrl) {
+                return .sameGrid
+            }
+            if let activeBuiltIn = builtInGrids.first(where: { $0.key == normalizedActiveKey }),
+               CustomGridStore.hostAuthorityMatches(host, loginUrl: activeBuiltIn.loginUrl) {
+                return .sameGrid
+            }
+            return .crossGrid(resolution: resolution)
+        }
+    }
+
     static var builtInGrids: [ResolvedGridDescriptor] {
         var all = [
             ResolvedGridDescriptor(

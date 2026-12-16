@@ -657,6 +657,9 @@ extension LocalizedStrings.Shell {
         public static let cache = L10nKey(rawValue: "shell.app_shell.cache")
         public static let chatLogs = L10nKey(rawValue: "shell.app_shell.chat_logs")
         public static let controls = L10nKey(rawValue: "shell.app_shell.controls")
+        public static let crossGridTeleportBlocked = L10nKey(rawValue: "shell.app_shell.cross_grid_teleport_blocked")
+        public static let crossGridTeleportMessage = L10nKey(rawValue: "shell.app_shell.cross_grid_teleport_message")
+        public static let crossGridTeleportTitle = L10nKey(rawValue: "shell.app_shell.cross_grid_teleport_title")
         public static let diagnostics = L10nKey(rawValue: "shell.app_shell.diagnostics")
         public static let director = L10nKey(rawValue: "shell.app_shell.director")
         public static let doNotDisturb = L10nKey(rawValue: "shell.app_shell.do_not_disturb")
@@ -701,11 +704,12 @@ extension LocalizedStrings.Shell {
         public static let sectionWorldAvatar = L10nKey(rawValue: "shell.app_shell.section_world_avatar")
         public static let settingsAndToolsTitle = L10nKey(rawValue: "shell.app_shell.settings_and_tools_title")
         public static let shadowDetail = L10nKey(rawValue: "shell.app_shell.shadow_detail")
+        public static let switchGridAndLogOutAction = L10nKey(rawValue: "shell.app_shell.switch_grid_and_log_out_action")
         public static let teleportAction = L10nKey(rawValue: "shell.app_shell.teleport_action")
         public static let teleportHome = L10nKey(rawValue: "shell.app_shell.teleport_home")
         public static let teleportToSlurlTitle = L10nKey(rawValue: "shell.app_shell.teleport_to_slurl_title")
         public static let updates = L10nKey(rawValue: "shell.app_shell.updates")
-        public static let allKeys: [L10nKey] = [accessibility, animationOverrider, appearance, assetStreaming, authenticatorCodePlaceholder, bugReports, cache, chatLogs, controls, diagnostics, director, doNotDisturb, dockedLayout, externalTeleportConfirmBody, externalTeleportGridHost, gestures, glowBloom, graphics, language, lindenBalanceUnknown, lindenBalanceValue, localRegion, lod, logOut, markAllRead, markRead, menuWorld, messageRules, motionSmoothing, notAvailableYetTitle, notificationsCountHeader, notificationsFilter, notificationsLiveProtocolsNotice, notificationsTitle, passwordPlaceholder, privacy, quickPrefs, savedAccounts, sectionAccountCommerce, sectionAccountSystem, sectionAppearanceInterface, sectionChatPrivacy, sectionCommunicationPrivacy, sectionConnectionBackground, sectionControlsVoicePrivacy, sectionControlsWorld, sectionGraphicsRendering, sectionLayoutSession, sectionSystemDiagnostics, sectionToolsAutomation, sectionWorldAvatar, settingsAndToolsTitle, shadowDetail, teleportAction, teleportHome, teleportToSlurlTitle, updates]
+        public static let allKeys: [L10nKey] = [accessibility, animationOverrider, appearance, assetStreaming, authenticatorCodePlaceholder, bugReports, cache, chatLogs, controls, crossGridTeleportBlocked, crossGridTeleportMessage, crossGridTeleportTitle, diagnostics, director, doNotDisturb, dockedLayout, externalTeleportConfirmBody, externalTeleportGridHost, gestures, glowBloom, graphics, language, lindenBalanceUnknown, lindenBalanceValue, localRegion, lod, logOut, markAllRead, markRead, menuWorld, messageRules, motionSmoothing, notAvailableYetTitle, notificationsCountHeader, notificationsFilter, notificationsLiveProtocolsNotice, notificationsTitle, passwordPlaceholder, privacy, quickPrefs, savedAccounts, sectionAccountCommerce, sectionAccountSystem, sectionAppearanceInterface, sectionChatPrivacy, sectionCommunicationPrivacy, sectionConnectionBackground, sectionControlsVoicePrivacy, sectionControlsWorld, sectionGraphicsRendering, sectionLayoutSession, sectionSystemDiagnostics, sectionToolsAutomation, sectionWorldAvatar, settingsAndToolsTitle, shadowDetail, switchGridAndLogOutAction, teleportAction, teleportHome, teleportToSlurlTitle, updates]
     }
 
     public enum Appearance {
@@ -1628,6 +1632,8 @@ extension LocalizedStrings.Shell {
     }
 
     public enum Login {
+        public static let addCustomGridAction = L10nKey(rawValue: "shell.login.add_custom_grid_action")
+        public static let ambiguousGridHostMessage = L10nKey(rawValue: "shell.login.ambiguous_grid_host_message")
         public static let authenticatorCode = L10nKey(rawValue: "shell.login.authenticator_code")
         public static let createAccount = L10nKey(rawValue: "shell.login.create_account")
         public static let customProfile = L10nKey(rawValue: "shell.login.custom_profile")
@@ -1651,9 +1657,10 @@ extension LocalizedStrings.Shell {
         public static let savedAccounts = L10nKey(rawValue: "shell.login.saved_accounts")
         public static let sendBugReportSaved = L10nKey(rawValue: "shell.login.send_bug_report_saved")
         public static let startAt = L10nKey(rawValue: "shell.login.start_at")
+        public static let unrecognizedGridHostMessage = L10nKey(rawValue: "shell.login.unrecognized_grid_host_message")
         public static let verifyAndLogIn = L10nKey(rawValue: "shell.login.verify_and_log_in")
         public static let viewerVersion = L10nKey(rawValue: "shell.login.viewer_version")
-        public static let allKeys: [L10nKey] = [authenticatorCode, createAccount, customProfile, customRegionOrSlurl, customStartLabel, deleteCustomGridHint, destinationValue, enterAValidRegionName, forgotPassword, grid, home, iAgreeToTheTerms, lastLocation, logIn, loggingIn, passwordsAreSentOnlyTo, readTosGrid, readTosWebsite, regionRegionXYZ, rememberMyNameOnThis, savedAccounts, sendBugReportSaved, startAt, verifyAndLogIn, viewerVersion]
+        public static let allKeys: [L10nKey] = [addCustomGridAction, ambiguousGridHostMessage, authenticatorCode, createAccount, customProfile, customRegionOrSlurl, customStartLabel, deleteCustomGridHint, destinationValue, enterAValidRegionName, forgotPassword, grid, home, iAgreeToTheTerms, lastLocation, logIn, loggingIn, passwordsAreSentOnlyTo, readTosGrid, readTosWebsite, regionRegionXYZ, rememberMyNameOnThis, savedAccounts, sendBugReportSaved, startAt, unrecognizedGridHostMessage, verifyAndLogIn, viewerVersion]
     }
 
     public enum Macro {

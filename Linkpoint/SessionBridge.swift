@@ -2910,9 +2910,28 @@ final class SessionBridge {
         gridHost: String?,
         onAsyncFailure: @escaping (String) -> Void
     ) -> Result<Void, NavigationTeleportError> {
-        _ = gridHost
         guard case .connected = lifecycleStore.state, let session else {
             return .failure(NavigationTeleportError(message: "Not connected to Second Life"))
+        }
+        if let trimmedHost = gridHost?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !trimmedHost.isEmpty {
+            let hostDecision = GridRegistry.evaluateSessionTeleportHost(
+                trimmedHost,
+                activeGridKey: lifecycleStore.lastGridKey,
+                activeGridLoginUrl: lifecycleStore.lastCustomGridUrl
+            )
+            if case .crossGrid = hostDecision {
+                let activeGridLabel = Self.grids.first { $0.key == lifecycleStore.lastGridKey }?.label
+                    ?? lifecycleStore.lastGridKey
+                let message = L10n.Shell.AppShell.crossGridTeleportBlocked.formatted(
+                    in: Locale.current,
+                    values: [
+                        "host": trimmedHost,
+                        "grid": activeGridLabel,
+                    ]
+                )
+                return .failure(NavigationTeleportError(message: message))
+            }
         }
         let currentRegion = teleportStore.minimapSnapshot?.regionName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let isSameRegion = !currentRegion.isEmpty && currentRegion.caseInsensitiveCompare(regionName) == .orderedSame

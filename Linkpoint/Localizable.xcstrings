@@ -60906,6 +60906,160 @@
           }
         }
       }
+    },
+    "shell.app_shell.cross_grid_teleport_blocked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot teleport to {host} while connected to {grid}. Log out and switch grids first."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de se téléporter vers {host} tant que vous êtes connecté à {grid}. Déconnectez-vous et changez de grille d'abord."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{grid}に接続中は{host}へテレポートできません。先にログアウトしてグリッドを切り替えてください。"
+          }
+        }
+      }
+    },
+    "shell.app_shell.cross_grid_teleport_message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This destination is on a different grid from your current session ({currentGrid}). Switch grids and log out to open the login screen with this destination?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette destination se trouve sur une autre grille que votre session actuelle ({currentGrid}). Changer de grille et vous déconnecter pour ouvrir l'écran de connexion avec cette destination ?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この目的地は現在のセッション（{currentGrid}）とは異なるグリッドにあります。グリッドを切り替えてログアウトし、この目的地を設定したログイン画面を開きますか？"
+          }
+        }
+      }
+    },
+    "shell.app_shell.cross_grid_teleport_title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destination on Another Grid"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destination sur une autre grille"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別のグリッドの目的地"
+          }
+        }
+      }
+    },
+    "shell.app_shell.switch_grid_and_log_out_action": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch Grid and Log Out"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changer de grille et se déconnecter"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グリッドを切り替えてログアウト"
+          }
+        }
+      }
+    },
+    "shell.login.add_custom_grid_action": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Custom Grid"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter une grille personnalisée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カスタムグリッドを追加"
+          }
+        }
+      }
+    },
+    "shell.login.ambiguous_grid_host_message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Multiple saved grids match \"{host}\". Choose a grid to use for {destination}."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plusieurs grilles enregistrées correspondent à « {host} ». Choisissez une grille pour {destination}."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複数の保存済みグリッドが「{host}」に一致します。{destination}に使用するグリッドを選択してください。"
+          }
+        }
+      }
+    },
+    "shell.login.unrecognized_grid_host_message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid host \"{host}\" is not in your saved grids. Add it before logging into {destination}."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'hôte de grille « {host} » ne figure pas dans vos grilles enregistrées. Ajoutez-le avant de vous connecter à {destination}."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グリッドホスト「{host}」は保存済みグリッドにありません。{destination}にログインする前に追加してください。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

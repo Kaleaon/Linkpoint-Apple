@@ -882,17 +882,56 @@ final class SessionLifecycleStore {
         )
         switch state {
         case .idle, .failed, .needsMfa:
-            if let key = SlurlParser.matchKnownGridKey(dest.gridHost) {
-                defaults.set(key, forKey: Prefs.gridKey)
-                lastGridKey = key
-            }
-            defaults.set(dest.toStartLocationUri(), forKey: Prefs.startLocation)
-            startLocation = dest.toStartLocationUri()
-            pendingLoginDestination = dest
+            stagePendingLoginDestination(dest)
             return true
         case .working, .connected, .disconnected:
             onQueueInSessionTeleport?(dest)
             return true
+        }
+    }
+
+    /// Stages a cross-grid SLurl destination before logging out of the active
+    /// session so `LoginView` opens with the target grid and region prefilled
+    /// (or with an inline recovery notice if the host is unknown or ambiguous).
+    func stageCrossGridLoginDestination(_ dest: SlurlDestination) {
+        stagePendingLoginDestination(dest)
+    }
+
+    private func stagePendingLoginDestination(_ dest: SlurlDestination) {
+        let trimmedHost = dest.gridHost?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if trimmedHost.isEmpty {
+            defaults.set(dest.toStartLocationUri(), forKey: Prefs.startLocation)
+            startLocation = dest.toStartLocationUri()
+            pendingLoginDestination = dest
+            return
+        }
+
+        switch GridRegistry.resolveHost(trimmedHost, in: defaults) {
+        case .builtIn(let key):
+            defaults.set(key, forKey: Prefs.gridKey)
+            defaults.set("", forKey: Prefs.customGridUrl)
+            defaults.set("", forKey: Prefs.customGridLabel)
+            lastGridKey = key
+            lastCustomGridUrl = ""
+            lastCustomGridLabel = ""
+            defaults.set(dest.toStartLocationUri(), forKey: Prefs.startLocation)
+            startLocation = dest.toStartLocationUri()
+            pendingLoginDestination = dest
+        case .custom(let record):
+            defaults.set(record.key, forKey: Prefs.gridKey)
+            defaults.set(record.loginUrl, forKey: Prefs.customGridUrl)
+            defaults.set(record.label, forKey: Prefs.customGridLabel)
+            lastGridKey = record.key
+            lastCustomGridUrl = record.loginUrl
+            lastCustomGridLabel = record.label
+            defaults.set(dest.toStartLocationUri(), forKey: Prefs.startLocation)
+            startLocation = dest.toStartLocationUri()
+            pendingLoginDestination = dest
+        case .ambiguous, .unknown:
+            // Do not overwrite the active grid or start location when the host
+            // cannot be resolved unambiguously; LoginView surfaces an inline
+            // recovery notice for the pending destination.
+            pendingLoginDestination = dest
         }
     }
 
