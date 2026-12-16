@@ -55991,6 +55991,28 @@
         }
       }
     },
+    "shell.sound.sfx_volume": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sound effects volume"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume des effets sonores"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "効果音の音量"
+          }
+        }
+      }
+    },
     "shell.sound.spatial_audio_section": {
       "localizations": {
         "en": {
@@ -63815,6 +63837,138 @@
           "stringUnit": {
             "state": "translated",
             "value": "{count} 人オンライン"
+          }
+        }
+      }
+    },
+    "world_sound_spatial_status_active": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active · Head-tracking headphones connected (HRTF). Object sounds only — voice is not rerouted"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actif · Écouteurs avec suivi de la tête connectés (HRTF). Sons d’objets uniquement — la voix n’est pas redirigée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有効 · ヘッドトラッキング対応ヘッドホン接続中 (HRTF)。オブジェクト音のみ — ボイスは再ルーティングされません"
+          }
+        }
+      }
+    },
+    "world_sound_spatial_status_disabled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off · Using constant-power stereo panning. Object sounds only — voice is not rerouted"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Désactivé · Panoramique stéréo à puissance constante. Sons d’objets uniquement — la voix n’est pas redirigée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オフ · 定電力ステレオパンを使用中。オブジェクト音のみ — ボイスは再ルーティングされません"
+          }
+        }
+      }
+    },
+    "world_sound_spatial_status_disabled_earbuds_ready": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off · Head-tracking headphones detected; enable for 3D HRTF. Object sounds only — voice is not rerouted"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Désactivé · Écouteurs avec suivi de la tête détectés ; activez pour le HRTF 3D. Sons d’objets uniquement — la voix n’est pas redirigée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オフ · ヘッドトラッキング対応ヘッドホンを検出しました。3D HRTF を有効にできます。オブジェクト音のみ — ボイスは再ルーティングされません"
+          }
+        }
+      }
+    },
+    "world_sound_spatial_status_no_head_tracker": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for head-tracking headphones (stereo fallback active). Object sounds only — voice is not rerouted"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En attente d’écouteurs avec suivi de la tête (repli stéréo actif). Sons d’objets uniquement — la voix n’est pas redirigée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヘッドトラッキング対応ヘッドホンを待機中 (ステレオフォールバック中)。オブジェクト音のみ — ボイスは再ルーティングされません"
+          }
+        }
+      }
+    },
+    "world_sound_spatial_status_system_off": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System spatial audio is off or motion access is not authorized (stereo fallback active). Object sounds only — voice is not rerouted"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’audio spatial système est désactivé ou l’accès aux mouvements n’est pas autorisé (repli stéréo actif). Sons d’objets uniquement — la voix n’est pas redirigée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "システムの空間オーディオがオフかモーションアクセスが未許可です (ステレオフォールバック中)。オブジェクト音のみ — ボイスは再ルーティングされません"
+          }
+        }
+      }
+    },
+    "world_sound_spatial_status_unsupported": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Head tracking needs iOS 14+ with supported headphones (stereo fallback active). Object sounds only — voice is not rerouted"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le suivi de la tête nécessite iOS 14+ avec des écouteurs compatibles (repli stéréo actif). Sons d’objets uniquement — la voix n’est pas redirigée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヘッドトラッキングには iOS 14 以降と対応ヘッドホンが必要です (ステレオフォールバック中)。オブジェクト音のみ — ボイスは再ルーティングされません"
           }
         }
       }

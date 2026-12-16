@@ -33,6 +33,7 @@ final class VoiceStore {
     private(set) var voicePeerGains: [String: Float] = [:]
     private(set) var soundAudioSettings: SoundAudioSettings = SoundAudioSettingsStore.load()
     private(set) var spatialAudioStatus = HeadTrackedSpatialAudioPolicy.Status()
+    private(set) var lastSpatialAudioAnnouncement: HeadTrackedSpatialAudioPolicy.Announcement?
     private(set) var parcelAudioEnabled: Bool = false
     private(set) var parcelAudioStreamState: ParcelAudioStreamPlaybackState = .stopped
     private(set) var parcelAudioState: ParcelAudioState = .idle
@@ -485,6 +486,44 @@ final class VoiceStore {
         updateSoundAudioSettings(next)
     }
 
+    func setSfxVolume(_ volume: Float) {
+        var next = soundAudioSettings
+        next.sfxVolume = volume
+        updateSoundAudioSettings(next)
+    }
+
+    func setAmbientVolume(_ volume: Float) {
+        var next = soundAudioSettings
+        next.ambientVolume = volume
+        updateSoundAudioSettings(next)
+    }
+
+    func setUiVolume(_ volume: Float) {
+        var next = soundAudioSettings
+        next.uiVolume = volume
+        updateSoundAudioSettings(next)
+    }
+
+    func setHeadTrackedSpatialAudioEnabled(_ enabled: Bool) {
+        setHeadTrackedSpatialAudio(enabled)
+    }
+
+    func applySpatialAudioStatus(
+        _ status: HeadTrackedSpatialAudioPolicy.Status,
+        announcement: HeadTrackedSpatialAudioPolicy.Announcement? = nil
+    ) {
+        let previous = spatialAudioStatus
+        spatialAudioStatus = status
+        if let announcement {
+            lastSpatialAudioAnnouncement = announcement
+        } else if let computed = HeadTrackedSpatialAudioPolicy.announcement(
+            for: status,
+            previous: previous
+        ) {
+            lastSpatialAudioAnnouncement = computed
+        }
+    }
+
     func setParcelAudioEnabled(_ enabled: Bool) {
         parcelAudioEnabled = enabled
         onSetParcelAudioEnabled?(enabled)
@@ -525,26 +564,10 @@ final class VoiceStore {
         updateSoundAudioSettings(next)
     }
 
-    func setAmbientVolume(_ volume: Float) {
-        var next = soundAudioSettings
-        next.ambientVolume = volume
-        updateSoundAudioSettings(next)
-    }
-
-    func setUiVolume(_ volume: Float) {
-        var next = soundAudioSettings
-        next.uiVolume = volume
-        updateSoundAudioSettings(next)
-    }
-
     func setEffectsVolume(_ volume: Float) {
         var next = soundAudioSettings
         next.effectsVolume = volume
         updateSoundAudioSettings(next)
-    }
-
-    func applySpatialAudioStatus(_ status: HeadTrackedSpatialAudioPolicy.Status) {
-        spatialAudioStatus = status
     }
 
     // MARK: - Parcel Audio Playback
