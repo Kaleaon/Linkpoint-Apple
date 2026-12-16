@@ -188,7 +188,7 @@ struct StatusSemantics: Equatable {
     let value: String
 }
 
-#if canImport(SwiftUI) && canImport(UIKit)
+#if canImport(SwiftUI)
     /// Contrast-verified foreground, icon, and border colours for a
     /// teleport milestone card — the trunk's MilestoneAccessibleColors,
     /// in LinkpointRGB.
@@ -568,7 +568,7 @@ enum AccessibleControlsDefaults {
         }
     }
 
-    #if canImport(SwiftUI) && canImport(UIKit)
+    #if canImport(SwiftUI)
         /// Computes contrast-safe colours (>= 4.5:1 text, >= 3.0:1
         /// border and icon) for a teleport milestone tile against
         /// the modal surface — the trunk's
