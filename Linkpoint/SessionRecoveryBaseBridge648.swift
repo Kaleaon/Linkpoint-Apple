@@ -7,8 +7,12 @@
 // banner controller already had the `apply(...)` seam for it;
 // this file is the pure mapping half of the bridge. It has no
 // linkpoint_base import: SessionBridge probes the session
-// dynamically (the vendored XCFramework may predate PR #33, the
-// same reason probeBaseCapabilities exists) and hands plain
+// dynamically (confirmed cycle 649: the pinned base in
+// linkpoint-base.rev, ecf69357, predates PR #33 — its
+// ViewerSession has no recoveryState/retryRecovery, so the
+// probe no-ops and the shell feed drives until the pin moves
+// past PR #33; base head 4fa5741c exposes the exact contract
+// mapped below) and hands plain
 // snapshots here, so nothing is fabricated when the base surface
 // is absent — no snapshot, no banner change, and the shell
 // auto-relogin feed keeps driving exactly as in c646.
