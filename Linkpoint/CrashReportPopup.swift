@@ -137,6 +137,9 @@ import Foundation
 #if canImport(UIKit)
     import UIKit
 #endif
+#if canImport(AppKit)
+    import AppKit
+#endif
 
 /// One pre-filled GitHub issue — the Swift mirror of the core
 /// `GitHubIssuePayload` (BugReportModels.kt, PR #20). `body` is
@@ -468,7 +471,7 @@ extension GitHubIssuePayload: Identifiable {
     var id: String { issueUrl }
 }
 
-#if canImport(SwiftUI) && canImport(UIKit) && canImport(linkpoint_base)
+#if canImport(SwiftUI) && canImport(linkpoint_base) && (canImport(UIKit) || canImport(AppKit))
     /// The post-crash "Send bug report" popup — the SwiftUI mirror of
     /// Android's `CrashDetectedDialog` (BugReportUi.kt, PR #20). A
     /// sheet over LoginView, shown when
@@ -626,7 +629,15 @@ extension GitHubIssuePayload: Identifiable {
                             }
                             HStack(spacing: 8) {
                                 Button(L10n.Shell.Crash.copyMarkdown.key) {
-                                    UIPasteboard.general.string = currentPayload().fullMarkdown
+                                    #if canImport(UIKit)
+                                        UIPasteboard.general.string = currentPayload().fullMarkdown
+                                    #elseif canImport(AppKit)
+                                        NSPasteboard.general.clearContents()
+                                        NSPasteboard.general.setString(
+                                            currentPayload().fullMarkdown,
+                                            forType: .string
+                                        )
+                                    #endif
                                     dismissPromptOnce()
                                     onClose()
                                 }
@@ -854,13 +865,35 @@ extension GitHubIssuePayload: Identifiable {
     /// the full sanitized Markdown (the Android `shareReport`
     /// FileProvider sheet, in iOS form). Presented when the GitHub
     /// URL cannot be opened, and from the dialog's Share button.
-    struct CrashReportShareSheet: UIViewControllerRepresentable {
-        let text: String
+    #if canImport(UIKit)
+        struct CrashReportShareSheet: UIViewControllerRepresentable {
+            let text: String
 
-        func makeUIViewController(context: Context) -> UIActivityViewController {
-            UIActivityViewController(activityItems: [text], applicationActivities: nil)
+            func makeUIViewController(context: Context) -> UIActivityViewController {
+                UIActivityViewController(activityItems: [text], applicationActivities: nil)
+            }
+
+            func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
         }
+    #else
+        /// macOS form: no UIActivityViewController — the full text
+        /// stays visible/copyable and ShareLink offers the native
+        /// macOS share services. Nothing is sent automatically.
+        struct CrashReportShareSheet: View {
+            let text: String
 
-        func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
-    }
+            var body: some View {
+                VStack(alignment: .leading, spacing: 12) {
+                    TextEditor(text: .constant(text))
+                        .linkpointFont(.caption)
+                        .frame(minWidth: 420, minHeight: 260)
+                    ShareLink(item: text) {
+                        Label(L10n.Shell.Common.share.key, systemImage: "square.and.arrow.up")
+                    }
+                    .frame(minHeight: 44)
+                }
+                .padding(16)
+            }
+        }
+    #endif
 #endif

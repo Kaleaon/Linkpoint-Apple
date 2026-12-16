@@ -120,10 +120,17 @@ final class SocialChatStore {
     #if canImport(UIKit)
         private(set) var imChatEntries: [ImChatEntry] = []
         private(set) var scriptDialogs: [ScriptDialog] = []
+        private(set) var macroPreferences: MacroPreferences = .default
+    #endif
+    // c660: omnifilter/cmdline/textmode/filter-log state is
+    // platform-neutral (Foundation + linkpoint_base types, excluded
+    // from SwiftPM LinkpointCore) and the macOS app target compiles
+    // OmnifilterViews/AssetStreamingView against it — gate on
+    // !SWIFT_PACKAGE, not UIKit (Appetize 49770465202 macOS job).
+    #if !SWIFT_PACKAGE
         private(set) var omnifilterPreferences: OmnifilterPreferences = .default
         private(set) var cmdLinePreferences: CmdLinePreferences = .default
         private(set) var filterLogEntries: [FilterLogEntryRow] = []
-        private(set) var macroPreferences: MacroPreferences = .default
         private(set) var textModePreferences: TextModePreferences = .default
     #endif
 
@@ -175,12 +182,14 @@ final class SocialChatStore {
     // s1338: ungated from canImport(UIKit) — no UIKit API; macOS
     // WorldChatBar calls sendChatLine (Appetize 49656100983).
     @ObservationIgnored var onSendChatLine: ((String, LocalChatSpeechRange, Int, @escaping (ChatComposerOutcome) -> Void) -> Void)?
-    #if canImport(UIKit)
+    #if !SWIFT_PACKAGE
         @ObservationIgnored var onApplyOmnifilterSettings: ((OmnifilterPreferences) -> Void)?
         @ObservationIgnored var onApplyCmdLineSettings: ((CmdLinePreferences) -> Void)?
         @ObservationIgnored var onImportOmnifilterRuleSet: ((String, String, @escaping (OmnifilterImportOutcome) -> Void) -> Void)?
-        @ObservationIgnored var onApplyMacroSettings: ((MacroPreferences) -> Void)?
         @ObservationIgnored var onApplyTextModeSettings: ((TextModePreferences) -> Void)?
+    #endif
+    #if canImport(UIKit)
+        @ObservationIgnored var onApplyMacroSettings: ((MacroPreferences) -> Void)?
         @ObservationIgnored var onAnswerScriptDialog: ((ScriptDialog, Int) -> ScriptDialogSendOutcome)?
         @ObservationIgnored var onAnswerScriptDialogText: ((ScriptDialog, String) -> ScriptDialogSendOutcome)?
         @ObservationIgnored var onDismissScriptDialog: ((ScriptDialog) -> Void)?
@@ -242,6 +251,8 @@ final class SocialChatStore {
         #if canImport(UIKit)
             macroPreferences = MacroPreferences.load(gridKey: gridKey, name: name)
             onApplyMacroSettings?(macroPreferences)
+        #endif
+        #if !SWIFT_PACKAGE
             textModePreferences = TextModePreferences.load(gridKey: gridKey, name: name)
             onApplyTextModeSettings?(textModePreferences)
             omnifilterPreferences = OmnifilterPreferences.load(gridKey: gridKey, name: name)
@@ -919,7 +930,9 @@ final class SocialChatStore {
             }
             applyMacroSettings()
         }
+    #endif
 
+    #if !SWIFT_PACKAGE
         func applyTextModeSettings() {
             onApplyTextModeSettings?(textModePreferences)
         }
@@ -979,7 +992,9 @@ final class SocialChatStore {
         func exportOmnifilterRuleSet(name: String) -> String? {
             onExportOmnifilterRuleSet?(name)
         }
+    #endif
 
+    #if canImport(UIKit)
         /// No-op compatibility hook: `scriptDialogs` updates reactively from `session.offers`.
         func refreshScriptDialogs() {}
 
