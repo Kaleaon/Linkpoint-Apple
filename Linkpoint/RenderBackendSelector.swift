@@ -540,11 +540,6 @@ final class AvatarPoseCoordinator {
         states[localId] != nil
     }
 
-    /// Local IDs of all currently tracked avatars and animesh roots.
-    var trackedAvatarIds: [Int64] {
-        Array(states.keys)
-    }
-
     /// Advance per-avatar kinematics, animation phase, and JellyDoll state.
     /// Increments `poseRevision` only when pose-affecting state changes
     /// (first frame, movement, flight transition, or dirty joint overrides).

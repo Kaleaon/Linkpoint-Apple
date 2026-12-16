@@ -194,7 +194,7 @@ final class SessionBridge {
     private lazy var inWorldAudioEngine = InWorldAudioEngine(
         audioSessionCoordinator: audioSessionCoordinator,
         diskCacheProvider: { [weak self] in
-            self?.renderingSettingsStore.cacheManager?.sounds
+            self?.renderingSettingsStore.soundsDiskCache
         },
         viewerAssetCapabilityProvider: { [weak self] in
             self?.lifecycleStore.sessionCapabilities["ViewerAsset"]
@@ -807,7 +807,7 @@ final class SessionBridge {
                 (
                     self.lifecycleStore.sessionCapabilities["ViewerAsset"],
                     self.lifecycleStore.endpointSecurityPolicy,
-                    self.renderingSettingsStore.textMode
+                    self.socialChatStore.textModePreferences.noAssetFetch
                 )
             }
             guard !fetchDisabled,
@@ -2367,7 +2367,10 @@ final class SessionBridge {
             guard let session = self?.session, localId > 0 else { return false }
             let encoded = textureEntry.encodeData()
             guard !encoded.isEmpty else { return false }
-            let payload = Self.kotlinByteArray(from: encoded)
+            let payload = KotlinByteArray(size: Int32(encoded.count))
+            for (index, byte) in encoded.enumerated() {
+                payload.set(index: Int32(index), value: Int8(bitPattern: byte))
+            }
             return session.sendObjectImage(localId: localId, textureEntry: payload)
         }
         commerceInventoryStore.onCommitPbrMaterialBatch = { [weak self] objectId, localId, sides, nextState in
@@ -4619,7 +4622,7 @@ final class SessionBridge {
 
     private func handleCoreSoundEvent(_ event: linkpoint_base.SoundEvent, session: ViewerSession) {
         guard self.session === session else { return }
-        if let trigger = event as? linkpoint_base.SoundEventTrigger {
+        if let trigger = event as? linkpoint_base.SoundEvent.Trigger {
             guard let soundId = UUID(uuidString: trigger.soundId.description) else { return }
             let objectId = UUID(uuidString: trigger.objectId.description) ?? UUID()
             let ownerId = UUID(uuidString: trigger.ownerId.description) ?? UUID()
@@ -4639,7 +4642,7 @@ final class SessionBridge {
                     channel: isOwnAvatarTrigger ? .gesture : .sfx
                 )
             )
-        } else if let attached = event as? linkpoint_base.SoundEventAttached {
+        } else if let attached = event as? linkpoint_base.SoundEvent.Attached {
             guard let soundId = UUID(uuidString: attached.soundId.description),
                   let objectId = UUID(uuidString: attached.objectId.description)
             else {
@@ -4650,16 +4653,16 @@ final class SessionBridge {
                     soundId: soundId,
                     objectId: objectId,
                     gain: attached.gain,
-                    flags: InWorldSoundFlags(rawValue: Int(attached.flags)),
+                    flags: InWorldAudioSoundFlags(rawValue: Int(attached.flags)),
                     position: nil
                 )
             )
-        } else if let gainChange = event as? linkpoint_base.SoundEventGainChange {
+        } else if let gainChange = event as? linkpoint_base.SoundEvent.GainChange {
             guard let objectId = UUID(uuidString: gainChange.objectId.description) else { return }
             inWorldAudioEngine.handleEvent(
                 .gainChange(objectId: objectId, gain: gainChange.gain)
             )
-        } else if let preload = event as? linkpoint_base.SoundEventPreload {
+        } else if let preload = event as? linkpoint_base.SoundEvent.Preload {
             let ids = preload.soundIds.compactMap { UUID(uuidString: $0.description) }
             if !ids.isEmpty {
                 inWorldAudioEngine.handleEvent(.preload(soundIds: ids))
@@ -7104,7 +7107,7 @@ final class SessionBridge {
                 as: NSObject.self,
                 in: flowSubscriptions
             ) { [weak self] payload in
-                guard let self, self.session === session, let payload,
+                guard let self, self.session === session,
                       let event = Self.mapBaseSoundEvent(from: payload)
                 else { return }
                 self.handleWorldSoundEvent(event)

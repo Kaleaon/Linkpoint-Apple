@@ -612,6 +612,18 @@ struct EepDraftState: Equatable, Sendable {
         ).clamped()
     }
 
+    /// Clamped sky parameters for grid writes (alias of `buildSky()`).
+    func clampedSky() -> EepSkyParameters { buildSky() }
+
+    /// Clamped water parameters for grid writes (alias of `buildWater()`).
+    func clampedWater() -> EepWaterParameters { buildWater() }
+
+    /// Asset name for inventory saves, falling back when blank.
+    var resolvedAssetName: String {
+        let trimmed = assetName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Linkpoint EEP" : trimmed
+    }
+
     func buildPreviewPayload() -> EepLocalPreviewPayload {
         EepLocalPreviewPayload(
             sky: buildSky(),

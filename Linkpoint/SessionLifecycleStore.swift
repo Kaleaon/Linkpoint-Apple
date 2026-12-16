@@ -1323,7 +1323,7 @@ final class SessionLifecycleStore {
         guard let decision = kickGate.handleKick(generation: generation) else { return nil }
         let sequence = DisconnectOrderingPolicy.kickEventSequence(reason: reason)
         for case .kickNotice(let resolvedReason, _) in sequence {
-            sessionDisconnectNotice = resolvedReason
+            recordUnexpectedDisconnectNotice(reason: resolvedReason)
         }
         if decision.cancelAutoReconnect {
             applyReloginState(

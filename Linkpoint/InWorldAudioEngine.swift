@@ -336,15 +336,16 @@ import os
 
         init(samples: [Float], sampleRateHz: Int) {
             self.count = samples.count
-            self.pointer = .allocate(capacity: max(1, samples.count))
+            let allocated: UnsafeMutablePointer<Float> = .allocate(capacity: max(1, samples.count))
+            self.pointer = allocated
             if !samples.isEmpty {
                 samples.withUnsafeBufferPointer { src in
                     if let base = src.baseAddress {
-                        self.pointer.initialize(from: base, count: samples.count)
+                        allocated.initialize(from: base, count: samples.count)
                     }
                 }
             } else {
-                self.pointer.initialize(to: 0)
+                allocated.initialize(to: 0)
             }
             if let format = AVAudioFormat(
                 standardFormatWithSampleRate: Double(sampleRateHz),
@@ -355,7 +356,7 @@ import os
             ) {
                 pcmBuf.frameLength = AVAudioFrameCount(samples.count)
                 if let ch = pcmBuf.floatChannelData?[0], !samples.isEmpty {
-                    ch.update(from: self.pointer, count: samples.count)
+                    ch.update(from: allocated, count: samples.count)
                 }
                 self.avBuffer = pcmBuf
             } else {

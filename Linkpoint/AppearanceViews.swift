@@ -69,7 +69,6 @@ struct AppearanceView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.linkpointTheme) private var theme
-    @Environment(\.locale) private var locale
     @State private var activeTab: AppearanceStudioTab = .customize
     @State private var family: PaletteFamily = .all
     @State private var tabHapticCount = 0

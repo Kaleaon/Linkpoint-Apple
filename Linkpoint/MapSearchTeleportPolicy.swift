@@ -115,6 +115,9 @@ public enum MapSearchTeleportPolicy {
         public var gridX: Int; public var gridY: Int
         public var localX: Float; public var localY: Float; public var localZ: Float
         public var regionHandle: UInt64; public var maturityLabel: String
+        /// True when directory data carried a real position (nonzero
+        /// region handle); zero coords mean "no position known".
+        public var hasPosition: Bool { regionHandle != 0 }
     }
 
     public static func directoryCoords(globalX: Double, globalY: Double,

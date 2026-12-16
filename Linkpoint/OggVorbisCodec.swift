@@ -569,7 +569,7 @@ struct NativeLibVorbisBackend: OggVorbisCodecBackend {
 
             var os = ogg_stream_state()
             let serial = Int32(bitPattern: UInt32.random(in: 1 ... UInt32.max))
-            guard ogg_stream_init(&os, Int(serial)) == 0 else {
+            guard ogg_stream_init(&os, serial) == 0 else {
                 throw OggVorbisCodecError.encodeFailed(-1)
             }
             defer { ogg_stream_clear(&os) }

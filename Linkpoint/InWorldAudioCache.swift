@@ -27,15 +27,15 @@ enum InWorldAudioChannel: String, CaseIterable, Equatable, Sendable {
 }
 
 /// Second Life `AttachedSound` bitmask flags (`app.linkpoint.core.scene.SoundFlags`).
-struct InWorldSoundFlags: OptionSet, Equatable, Sendable {
+struct InWorldAudioSoundFlags: OptionSet, Equatable, Sendable {
     let rawValue: Int
 
-    static let loop = InWorldSoundFlags(rawValue: 1 << 0)
-    static let syncMaster = InWorldSoundFlags(rawValue: 1 << 1)
-    static let syncSlave = InWorldSoundFlags(rawValue: 1 << 2)
-    static let syncPending = InWorldSoundFlags(rawValue: 1 << 3)
-    static let queue = InWorldSoundFlags(rawValue: 1 << 4)
-    static let stop = InWorldSoundFlags(rawValue: 1 << 5)
+    static let loop = InWorldAudioSoundFlags(rawValue: 1 << 0)
+    static let syncMaster = InWorldAudioSoundFlags(rawValue: 1 << 1)
+    static let syncSlave = InWorldAudioSoundFlags(rawValue: 1 << 2)
+    static let syncPending = InWorldAudioSoundFlags(rawValue: 1 << 3)
+    static let queue = InWorldAudioSoundFlags(rawValue: 1 << 4)
+    static let stop = InWorldAudioSoundFlags(rawValue: 1 << 5)
 }
 
 /// Pure-Swift representation of simulator sound events bridged from
@@ -53,7 +53,7 @@ enum InWorldAudioEvent: Equatable, Sendable {
         soundId: UUID,
         objectId: UUID,
         gain: Float,
-        flags: InWorldSoundFlags,
+        flags: InWorldAudioSoundFlags,
         position: BinauralHrtfMixerPolicy.Vec3? = nil
     )
     case gainChange(objectId: UUID, gain: Float)
@@ -178,21 +178,3 @@ final class DecodedPcmLruCache: @unchecked Sendable {
     }
 }
 
-/// Pure-Swift helper that builds `ViewerAsset` sound download URLs (`?sound_id=<uuid>`).
-enum ViewerAssetSoundURL {
-    static func build(
-        capabilityUrl: String,
-        soundId: UUID,
-        policy: EndpointSecurityPolicy = .publicOnly
-    ) -> URL? {
-        let trimmed = capabilityUrl.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty,
-              (try? policy.validateUrl(trimmed)) != nil
-        else {
-            return nil
-        }
-        let separator = trimmed.contains("?") ? "&" : "?"
-        let candidate = "\(trimmed)\(separator)sound_id=\(soundId.uuidString.lowercased())"
-        return try? policy.validateUrl(candidate)
-    }
-}

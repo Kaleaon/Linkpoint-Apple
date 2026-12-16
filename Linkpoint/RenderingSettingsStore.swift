@@ -545,9 +545,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             let parsed = LanguagePreferenceValue.parse(langText)
             languagePreference = migrateAndPersistLanguagePreference(parsed, account: account)
         #endif
-        #if canImport(UIKit)
-            remapTable = AccessibilityRemapStore.load(gridKey: account.gridKey, name: account.name)
-        #endif
+        // Legacy accessibility remap table is migrated into world-input
+        // settings by loadWorldInputSettings(); nothing to load here.
     }
 
     // MARK: - Session Binding

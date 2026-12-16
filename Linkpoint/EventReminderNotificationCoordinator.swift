@@ -50,8 +50,8 @@ public final class EventReminderNotificationCoordinator {
     public static let snoozeMinutes = 10
 
     public static let userInfoReminderId = "reminderId"
-    public static let userInfoSlurl = "slurl"
-    public static let userInfoHttpsSlurl = "httpsSlurl"
+    nonisolated public static let userInfoSlurl = "slurl"
+    nonisolated public static let userInfoHttpsSlurl = "httpsSlurl"
     public static let userInfoTitle = "eventTitle"
     public static let userInfoRegion = "regionName"
 
@@ -107,7 +107,7 @@ public final class EventReminderNotificationCoordinator {
     }
 
     /// Extracts the preferred teleport SLurl from notification `userInfo`.
-    public static func extractSlurl(from userInfo: [AnyHashable: Any]) -> String? {
+    nonisolated public static func extractSlurl(from userInfo: [AnyHashable: Any]) -> String? {
         if let scheme = userInfo[userInfoSlurl] as? String, !scheme.isEmpty {
             return scheme
         }

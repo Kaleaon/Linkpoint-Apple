@@ -122,7 +122,7 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
             selectors.contains(where: sessionRespondsTo)
         }
         return LinkpointBaseCapabilities(
-            objectProperties: LinkpointBaseCapabilityProbe.supportsObjectProperties(sessionRespondsTo),
+            objectProperties: LinkpointBaseCapabilityProbe.supportsObjectProperties(respondsToSelector: sessionRespondsTo),
             taskInventory: hasAny([
                 "requestTaskInventoryLocalId:",
                 "moveTaskInventoryToFolderLocalId:itemId:folderId:",

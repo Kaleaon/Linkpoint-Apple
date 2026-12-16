@@ -68,25 +68,6 @@ enum InWorldSoundEvent: Equatable {
     case uiCue(soundId: UUID, gain: Float = 1.0)
 }
 
-/// Builds the `ViewerAsset` sound request URL (`?sound_id=<uuid>` or
-/// `&sound_id=<uuid>` when the capability URL already carries query items).
-enum ViewerAssetSoundURL {
-    static func build(
-        capabilityUrl: String,
-        soundId: UUID,
-        policy: EndpointSecurityPolicy = .publicOnly
-    ) -> URL? {
-        let trimmed = capabilityUrl.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty,
-              (try? policy.validateUrl(trimmed)) != nil else {
-            return nil
-        }
-        let separator = trimmed.contains("?") ? "&" : "?"
-        let fullString = "\(trimmed)\(separator)sound_id=\(soundId.uuidString.lowercased())"
-        return try? policy.validateUrl(fullString)
-    }
-}
-
 /// Decoded 44.1 kHz mono Float32 PCM buffer ready to upload into an
 /// `AVAudioPCMBuffer` on Apple platforms.
 struct InWorldSoundDecodedPCM: Equatable {

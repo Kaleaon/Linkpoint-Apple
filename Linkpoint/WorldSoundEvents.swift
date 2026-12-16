@@ -71,7 +71,7 @@ enum ViewerAssetSoundURL {
     static func build(
         capabilityUrl: String,
         soundId: UUID,
-        policy: EndpointSecurityPolicy
+        policy: EndpointSecurityPolicy = .publicOnly
     ) -> URL? {
         let trimmed = capabilityUrl.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty,

@@ -428,7 +428,7 @@ public struct ScheduledEventReminder: Identifiable, Codable, Equatable, Sendable
 @Observable
 public final class EventReminderStore {
     public static let storageKey = "linkpoint.event_reminders.v1"
-    public static let minimumLeadDelayMs: Int64 = 5_000
+    nonisolated public static let minimumLeadDelayMs: Int64 = 5_000
 
     public private(set) var reminders: [ScheduledEventReminder] = []
 
@@ -454,7 +454,7 @@ public final class EventReminderStore {
     /// Computes the notification fire timestamp in UTC milliseconds.
     /// If `start - lead` is already in the past, schedules `minimumLeadDelayMs`
     /// after `nowUtcMs` so near-term events still trigger promptly.
-    public static func computeFireTimeUtcMs(
+    nonisolated public static func computeFireTimeUtcMs(
         startTimeUtcMs: Int64,
         leadTimeMinutes: Int,
         nowUtcMs: Int64

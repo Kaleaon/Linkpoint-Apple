@@ -35,17 +35,23 @@ pending run per branch), so check the run's head SHA against current
 
 ### 2. Build on Revyl's runners from source
 
-`.revyl/config.yaml` defines a `development` / `ios` recipe that runs
-the same packaging script on Revyl's cloud macOS runners. It needs the
-Revyl app's UUID first — remote builds require a configured `app_id`:
+`.revyl/config.yaml` defines `preview` and `development` iOS recipes
+that run the same packaging script on Revyl's cloud macOS runners,
+bound to the Revyl app **Linkpoint-Apple ios**
+(`23c91468-9949-4ed4-8d73-130cb4fde8b8`). Proof of Changes is enabled
+on the `preview` profile, so pull requests get a simulator build and
+a verdict comment once the config is published (`revyl config push`)
+with the Revyl GitHub App connected to this repository.
 
 ```sh
 revyl auth login
-revyl app create --name 'Linkpoint-Apple ios' --platform ios --json
-# put the returned UUID in .revyl/config.yaml as app_id, then:
 revyl config validate
-revyl build --build-profile development --platform ios --remote --json
+revyl build --build-profile preview --platform ios --remote --json
 ```
+
+Sign-in: Linkpoint opens on the Second Life / OpenSim grid login and
+has no test-account or auth-bypass handler, so proof runs start
+signed out until one is added.
 
 Never commit a Revyl API key; use `revyl auth login` or an
 `REVYL_API_KEY` environment variable / encrypted build secret.
@@ -58,7 +64,6 @@ Never commit a Revyl API key; use `revyl auth login` or an
   `-34018`. If a Revyl session hits that, switch the recipe to an
   ad-hoc signature (`CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES`)
   instead of reusing the Appetize script as-is.
-- The recipe is config-validated but **UNVERIFIED-ON-REVYL** until a
-  signed-in `revyl build --remote` run completes: the runner image's
-  JDK (17+ required for the linkpoint-base XCFramework build) and the
-  first remote build still need a real run to prove.
+- The first remote build (Dec 16, 2026) proved the recipe and runner
+  JDK, and surfaced pre-existing Swift compile errors on `main` that
+  queued/cancelled Appetize CI runs had not caught.

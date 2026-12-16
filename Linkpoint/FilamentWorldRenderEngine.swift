@@ -1031,7 +1031,8 @@
                         vertexBuffer: newVB,
                         indexBuffer: newIB,
                         boundsMin: bMin,
-                        boundsMax: bMax
+                        boundsMax: bMax,
+                        isFallbackCube: false
                     ))
                 }
                 if !uploaded.isEmpty {
