@@ -12624,6 +12624,50 @@
         }
       }
     },
+    "more_parcel_read_only_label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Land & parcel info"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Infos terrain et parcelle"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "土地と区画の情報"
+          }
+        }
+      }
+    },
+    "more_parcel_read_only_subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parcel details & media (read-only)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Détails parcelle et médias (lecture seule)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "区画の詳細とメディア（読み取り専用）"
+          }
+        }
+      }
+    },
     "more_parcel_subtitle": {
       "localizations": {
         "en": {

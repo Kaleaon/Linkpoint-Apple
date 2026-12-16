@@ -73,6 +73,15 @@ final class TeleportStore {
     /// Runtime capability flags probed on `linkpoint_base` (Slice 2).
     private(set) var parcelCapabilities: LinkpointBaseCapabilities = .none
 
+    /// True only when `parcelCapabilities.supportsSlice2AnyParcelMutation` is
+    /// true and at least one parcel mutation callback is wired.
+    var supportsParcelMutation: Bool {
+        parcelCapabilities.supportsSlice2AnyParcelMutation
+            && (onUpdateParcelProperties != nil
+                || onUpdateParcelAccessList != nil
+                || onReturnParcelObjects != nil)
+    }
+
     /// Sanitized grid-supplied `map-server-url` (never falls back to Second Life
     /// on OpenSim or local grids).
     private(set) var mapServerURL: String?
