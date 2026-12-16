@@ -494,6 +494,12 @@
         private let flyingAvatarVertexBuffer: MTLBuffer
         private let flyingAvatarIndexBuffer: MTLBuffer
         private let flyingAvatarIndexCount: Int
+        // Dynamic self-avatar buffers rebuilt within one frame when shape preview or self-poser overrides change
+        private var customSelfAvatarVertexBuffer: MTLBuffer?
+        private var customSelfAvatarIndexBuffer: MTLBuffer?
+        private var customSelfAvatarIndexCount: Int = 0
+        private var customSelfAvatarRigRevision: UInt64 = 0
+        private var customSelfAvatarIsFlying: Bool = false
 
         // Fallback unit cube buffers (used only if a custom mesh is degenerate)
         private let cubeVertexBuffer: MTLBuffer
@@ -1007,6 +1013,41 @@
             }
         }
 
+        private func refreshCustomSelfAvatarBuffersIfNeeded() {
+            guard hasCustomSelfAvatarRig else {
+                customSelfAvatarVertexBuffer = nil
+                customSelfAvatarIndexBuffer = nil
+                customSelfAvatarIndexCount = 0
+                customSelfAvatarRigRevision = 0
+                return
+            }
+            if customSelfAvatarVertexBuffer != nil,
+               customSelfAvatarRigRevision == selfAvatarRigRevision,
+               customSelfAvatarIsFlying == isFlying {
+                return
+            }
+            let rig = buildSelfAvatarRig(isFlying: isFlying)
+            guard !rig.vertices.isEmpty,
+                  !rig.indices.isEmpty,
+                  let vb = device.makeBuffer(
+                      bytes: rig.vertices,
+                      length: MemoryLayout<WorldLitVertex>.stride * rig.vertices.count,
+                      options: .storageModeShared
+                  ),
+                  let ib = device.makeBuffer(
+                      bytes: rig.indices,
+                      length: MemoryLayout<UInt32>.stride * rig.indices.count,
+                      options: .storageModeShared
+                  ) else {
+                return
+            }
+            customSelfAvatarVertexBuffer = vb
+            customSelfAvatarIndexBuffer = ib
+            customSelfAvatarIndexCount = rig.indices.count
+            customSelfAvatarRigRevision = selfAvatarRigRevision
+            customSelfAvatarIsFlying = isFlying
+        }
+
         private func acquireInstanceBuffer(forSlot slot: Int, instanceCount: Int) -> MTLBuffer? {
             let requiredCount = max(instanceCount, 64)
             if let existing = instanceRingBuffers[slot], instanceRingCapacities[slot] >= requiredCount {
@@ -1330,6 +1371,7 @@
 
             batchBuilder.reset()
             batchResources.removeAll(keepingCapacity: true)
+            refreshCustomSelfAvatarBuffersIfNeeded()
 
             var drewSelfAvatarFromScene = false
             for candidate in culling.candidates {
@@ -1353,13 +1395,28 @@
                         cameraPosition: pose.eye
                     )
                     let useFlyingRig = prim.isSelfAvatar && isFlying
-                    let rigVB = useFlyingRig ? flyingAvatarVertexBuffer : standingAvatarVertexBuffer
-                    let rigIB = useFlyingRig ? flyingAvatarIndexBuffer : standingAvatarIndexBuffer
-                    let rigCount = useFlyingRig ? flyingAvatarIndexCount : standingAvatarIndexCount
-                    let avatarScaleFactor = PoseRiggedUnifyPolicy.fallbackPoseScaleZ(
-                        isAnimesh: prim.isAnimesh,
-                        scaleZ: max(prim.scale.z, 0.5)
-                    ) / 1.8
+                    let useCustomSelfRig = prim.isSelfAvatar && hasCustomSelfAvatarRig
+                    let rigVB: MTLBuffer
+                    let rigIB: MTLBuffer
+                    let rigCount: Int
+                    if useCustomSelfRig,
+                       let customVB = customSelfAvatarVertexBuffer,
+                       let customIB = customSelfAvatarIndexBuffer,
+                       customSelfAvatarIndexCount > 0 {
+                        rigVB = customVB
+                        rigIB = customIB
+                        rigCount = customSelfAvatarIndexCount
+                    } else {
+                        rigVB = useFlyingRig ? flyingAvatarVertexBuffer : standingAvatarVertexBuffer
+                        rigIB = useFlyingRig ? flyingAvatarIndexBuffer : standingAvatarIndexBuffer
+                        rigCount = useFlyingRig ? flyingAvatarIndexCount : standingAvatarIndexCount
+                    }
+                    let avatarScaleFactor: Float = (prim.isSelfAvatar && selfShapePreviewVisualParams != nil)
+                        ? 1.0
+                        : PoseRiggedUnifyPolicy.fallbackPoseScaleZ(
+                            isAnimesh: prim.isAnimesh,
+                            scaleZ: max(prim.scale.z, 0.5)
+                        ) / 1.8
                     let rigBasePos = SIMD3<Float>(
                         prim.position.x,
                         prim.position.y,
@@ -1456,9 +1513,21 @@
                     avatarPosition.y,
                     avatarPosition.z + hoverHeight
                 )
-                let rigVB = isFlying ? flyingAvatarVertexBuffer : standingAvatarVertexBuffer
-                let rigIB = isFlying ? flyingAvatarIndexBuffer : standingAvatarIndexBuffer
-                let rigCount = isFlying ? flyingAvatarIndexCount : standingAvatarIndexCount
+                let rigVB: MTLBuffer
+                let rigIB: MTLBuffer
+                let rigCount: Int
+                if hasCustomSelfAvatarRig,
+                   let customVB = customSelfAvatarVertexBuffer,
+                   let customIB = customSelfAvatarIndexBuffer,
+                   customSelfAvatarIndexCount > 0 {
+                    rigVB = customVB
+                    rigIB = customIB
+                    rigCount = customSelfAvatarIndexCount
+                } else {
+                    rigVB = isFlying ? flyingAvatarVertexBuffer : standingAvatarVertexBuffer
+                    rigIB = isFlying ? flyingAvatarIndexBuffer : standingAvatarIndexBuffer
+                    rigCount = isFlying ? flyingAvatarIndexCount : standingAvatarIndexCount
+                }
                 let avatarUniforms = MetalModelUniforms(
                     modelMatrix: WorldCameraMath.modelMatrix(
                         position: avatarBase,
@@ -1953,8 +2022,8 @@
         /// underneath the accessible `WorldSurfaceView` for mouse drags, scroll/pinch zoom, and VoiceOver.
         final class MetalWorldViewportContainerView: NSView {
             let mtkView = MTKView()
-            #if os(macOS) && !SWIFT_PACKAGE
-                let filamentLayerView = FilamentMetalLayerView(frame: .zero)
+            #if os(macOS)
+                let filamentLayerView = FilamentMetalLayerView()
             #endif
             let surfaceView = WorldSurfaceView()
 
@@ -1963,7 +2032,7 @@
                 wantsLayer = true
                 layer?.backgroundColor = NSColor.black.cgColor
 
-                #if os(macOS) && !SWIFT_PACKAGE
+                #if os(macOS)
                     filamentLayerView.frame = bounds
                     filamentLayerView.autoresizingMask = [.width, .height]
                     filamentLayerView.isHidden = true
@@ -1986,7 +2055,7 @@
             }
 
             func attachEngine(_ engine: any WorldRenderEngine) {
-                #if os(macOS) && !SWIFT_PACKAGE
+                #if os(macOS)
                     if let filamentEngine = engine as? FilamentWorldRenderEngine {
                         mtkView.isHidden = true
                         filamentLayerView.isHidden = false

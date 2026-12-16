@@ -30,6 +30,7 @@ on:
       - main
     paths:
       - "Linkpoint/**"
+      - "LinkpointTestContracts/**"
       - "LinkpointTests/**"
       - "Package.swift"
       - "linkpoint-base.rev"
@@ -91,7 +92,7 @@ jobs:
           if [ -n "${CHANGED_FILES}" ]; then
             while IFS= read -r file; do
               case "${file}" in
-                Linkpoint/*|LinkpointTests/*|Package.swift|linkpoint-base.rev|scripts/*|materials/*|.github/workflows/appetize.yml)
+                Linkpoint/*|LinkpointTestContracts/*|LinkpointTests/*|Package.swift|linkpoint-base.rev|scripts/*|materials/*|.github/workflows/appetize.yml)
                   should_build="true"
                   break
                   ;;
@@ -691,6 +692,10 @@ jobs:
           set -o pipefail
           if [ ! -d "Linkpoint/Frameworks/linkpoint_base.xcframework/macos-arm64" ]; then
             echo "::error::Missing required linkpoint_base.xcframework/macos-arm64 slice."
+            exit 1
+          fi
+          if [ ! -f "Linkpoint/Frameworks/Filament.xcframework/macos-arm64/libFilament.a" ]; then
+            echo "::error::Missing required Filament.xcframework/macos-arm64/libFilament.a slice."
             exit 1
           fi
           if ! xcodebuild test \

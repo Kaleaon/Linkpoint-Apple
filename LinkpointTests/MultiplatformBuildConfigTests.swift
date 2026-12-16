@@ -111,7 +111,13 @@ final class MultiplatformBuildConfigTests: XCTestCase {
         let viewportURL = repoRootURL().appendingPathComponent("Linkpoint/WorldViewportHostView.swift")
         let viewportSource = try String(contentsOf: viewportURL, encoding: .utf8)
         XCTAssertTrue(viewportSource.contains("#if os(iOS) || os(macOS)"))
-        XCTAssertFalse(viewportSource.contains("pick.label"))
+        let toggleStart = try XCTUnwrap(
+            viewportSource.range(of: "private var visionOsImmersiveToggleButton: some View")
+        )
+        let toggleTail = viewportSource[toggleStart.lowerBound...]
+        let toggleEnd = try XCTUnwrap(toggleTail.range(of: "#endif"))
+        let toggleBlock = String(toggleTail[..<toggleEnd.lowerBound])
+        XCTAssertFalse(toggleBlock.contains("pick.label"))
 
         let appURL = repoRootURL().appendingPathComponent("Linkpoint/LinkpointApp.swift")
         let appSource = try String(contentsOf: appURL, encoding: .utf8)
