@@ -17,6 +17,7 @@ import SwiftUI
 /// for screen-specific actions (such as `VoiceMixerView`'s link to
 /// `SoundSettingsView`).
 struct VoiceProcessingSectionView<TrailingContent: View>: View {
+    @Environment(\.locale) private var locale
     @Environment(VoiceStore.self) private var voiceStore
     let footerText: String?
     private let trailingContent: TrailingContent
@@ -34,16 +35,16 @@ struct VoiceProcessingSectionView<TrailingContent: View>: View {
             // Mirror cycle 90 (PR #12): native-Toggle accessible switch rows
             // (44pt floor, combined label + value) and labeled slider with
             // named noise-suppression levels.
-            AccessibleSwitchRow(title: "Echo cancellation", isOn: Binding(
+            AccessibleSwitchRow(title: L10n.Shell.Ui.echoCancellation.localized(in: locale), isOn: Binding(
                 get: { voiceStore.voiceProcessingSettings.echoCancellation },
                 set: { voiceStore.setEchoCancellation($0) }
             ))
-            AccessibleSwitchRow(title: "Automatic gain control", isOn: Binding(
+            AccessibleSwitchRow(title: L10n.Shell.Ui.automaticGainControl.localized(in: locale), isOn: Binding(
                 get: { voiceStore.voiceProcessingSettings.automaticGainControl },
                 set: { voiceStore.setAutomaticGainControl($0) }
             ))
             AccessibleLabeledSlider(
-                label: "Noise suppression",
+                label: L10n.Shell.Ui.noiseSuppression.localized(in: locale),
                 value: Binding<Float>(
                     get: { Float(voiceStore.voiceProcessingSettings.noiseSuppressionLevel) },
                     set: { voiceStore.setNoiseSuppressionLevel(Int($0.rounded())) }
@@ -88,17 +89,17 @@ struct VoiceModerationMenuItems: View {
 
     var body: some View {
         Text("\(row.displayName) — \(rankLabel)")
-        Button("Mute voice") {
+        Button(L10n.Shell.Voice.muteVoice.key) {
             voiceStore.moderateMute(agentId: row.id, displayName: row.displayName)
         }
-        Button("Unmute voice") {
+        Button(L10n.Shell.Voice.unmuteVoice.key) {
             voiceStore.moderateUnmute(agentId: row.id, displayName: row.displayName)
         }
         Divider()
-        Button("Mute all voices") {
+        Button(L10n.Shell.Voice.muteAllVoices.key) {
             voiceStore.moderateMuteAll()
         }
-        Button("Unmute all voices") {
+        Button(L10n.Shell.Voice.unmuteAllVoices.key) {
             voiceStore.moderateUnmuteAll()
         }
     }
@@ -108,6 +109,7 @@ struct VoiceModerationMenuItems: View {
 /// (D-VMM-3: present ONLY when the local user is a moderator right now, never
 /// disabled or greyed out when absent).
 struct VoiceModerationMenuButton: View {
+    @Environment(\.locale) private var locale
     @Environment(VoiceStore.self) private var voiceStore
     let row: VoiceParticipantRow
 
@@ -122,8 +124,8 @@ struct VoiceModerationMenuButton: View {
                         minHeight: AccessibleControlsDefaults.minControlRowHeight
                     )
             }
-            .accessibilityLabel("Moderation options")
-            .accessibilityHint("Opens moderator voice controls for \(row.displayName) and the room.")
+            .accessibilityLabel(L10n.Shell.Voice.moderationOptions.key)
+            .accessibilityHint(L10n.Shell.Ui.opensModeratorVoiceControlsForAnd.formatted(in: locale, ["v1": "\(row.displayName)"]))
         }
     }
 }
@@ -175,13 +177,13 @@ struct VoiceParticipantRowView: View {
     private var personalMuteButtons: some View {
         // Personal mute (D-VMM-5): separate row buttons, never inside
         // "Moderation options". Plain buttons without toggle state (D-VMM-4).
-        Button("Mute for me only") {
+        Button(L10n.Shell.Voice.muteForMeOnly.key) {
             voiceStore.setPeerMuted(agentId: row.id, muted: true)
         }
         .buttonStyle(.bordered)
         .controlSize(.small)
         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-        Button("Unmute for me") {
+        Button(L10n.Shell.Voice.unmuteForMe.key) {
             voiceStore.setPeerMuted(agentId: row.id, muted: false)
         }
         .buttonStyle(.bordered)
@@ -201,7 +203,7 @@ struct VoiceParticipantRowView: View {
         // local user is currently a moderator (D-VMM-3).
         .contextMenu {
             if voiceStore.isVoiceModerator {
-                Menu("Moderation options") {
+                Menu(L10n.Shell.Voice.moderationOptions.key) {
                     VoiceModerationMenuItems(row: row)
                 }
             }
@@ -276,7 +278,7 @@ struct VoiceParticipantRowView: View {
 
             // Per-speaker volume slider (server-side gain map, 0%–200%)
             AccessibleLabeledSlider(
-                label: "Volume",
+                label: L10n.Shell.Ui.volume.localized(in: locale),
                 value: gainBinding,
                 range: VoiceSpeakerGain.minGain ... VoiceSpeakerGain.maxGain,
                 step: 0.05,

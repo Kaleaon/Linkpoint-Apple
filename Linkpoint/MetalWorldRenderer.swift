@@ -425,6 +425,22 @@
         let indexBuffer: MTLBuffer
     }
 
+    private struct MetalSkinnedSubmeshBuffers {
+        let faceIndex: Int
+        var vertexBuffer: MTLBuffer
+        var vertexCapacity: Int
+        var indexBuffer: MTLBuffer
+        var indexCapacity: Int
+        var indexCount: Int
+    }
+
+    private struct MetalSkinnedMeshCacheEntry {
+        var sculptAssetId: UUID
+        var sculptRevision: UInt64
+        var appliedPoseRevision: Int64
+        var submeshes: [MetalSkinnedSubmeshBuffers]
+    }
+
     private struct MetalBatchKey: Hashable {
         let vertexBufferId: ObjectIdentifier
         let indexBufferId: ObjectIdentifier
@@ -487,19 +503,16 @@
         private let regionWaterIndexBuffer: MTLBuffer
         private let regionWaterIndexCount: Int
 
-        // Articulated avatar rig buffers built via `WorldAvatarRigBuilder` (`MeshSkinner` + `PoseRiggedUnifyPolicy`)
-        private let standingAvatarVertexBuffer: MTLBuffer
-        private let standingAvatarIndexBuffer: MTLBuffer
-        private let standingAvatarIndexCount: Int
-        private let flyingAvatarVertexBuffer: MTLBuffer
-        private let flyingAvatarIndexBuffer: MTLBuffer
-        private let flyingAvatarIndexCount: Int
-        // Dynamic self-avatar buffers rebuilt within one frame when shape preview or self-poser overrides change
-        private var customSelfAvatarVertexBuffer: MTLBuffer?
-        private var customSelfAvatarIndexBuffer: MTLBuffer?
-        private var customSelfAvatarIndexCount: Int = 0
+        // Per-channel articulated avatar rig buffers (`WorldAvatarRigBuilder` + `BakedTextureChannel`)
+        private let standingAvatarSubmeshes: [MetalSubmeshBuffers]
+        private let flyingAvatarSubmeshes: [MetalSubmeshBuffers]
+        // Dynamic self-avatar per-channel buffers rebuilt within one frame when shape preview or self-poser overrides change
+        private var customSelfAvatarSubmeshes: [MetalSubmeshBuffers] = []
         private var customSelfAvatarRigRevision: UInt64 = 0
         private var customSelfAvatarIsFlying: Bool = false
+
+        // Reused per-object CPU-skinned vertex/index buffer pool (avoids per-frame heap allocations)
+        private var skinnedMeshCache: [Int64: MetalSkinnedMeshCacheEntry] = [:]
 
         // Fallback unit cube buffers (used only if a custom mesh is degenerate)
         private let cubeVertexBuffer: MTLBuffer
@@ -799,37 +812,55 @@
             self.regionWaterIndexBuffer = wib
             self.regionWaterIndexCount = waterIndices.count
 
-            // Articulated avatar rig buffers (`MeshSkinner` + `PoseRiggedUnifyPolicy`)
-            let standingRig = WorldAvatarRigBuilder.buildArticulatedAvatarRig(isFlying: false)
-            let flyingRig = WorldAvatarRigBuilder.buildArticulatedAvatarRig(isFlying: true)
-            guard let savb = device.makeBuffer(
-                      bytes: standingRig.vertices,
-                      length: MemoryLayout<WorldLitVertex>.stride * standingRig.vertices.count,
-                      options: .storageModeShared
-                  ),
-                  let saib = device.makeBuffer(
-                      bytes: standingRig.indices,
-                      length: MemoryLayout<UInt32>.stride * standingRig.indices.count,
-                      options: .storageModeShared
-                  ),
-                  let favb = device.makeBuffer(
-                      bytes: flyingRig.vertices,
-                      length: MemoryLayout<WorldLitVertex>.stride * flyingRig.vertices.count,
-                      options: .storageModeShared
-                  ),
-                  let faib = device.makeBuffer(
-                      bytes: flyingRig.indices,
-                      length: MemoryLayout<UInt32>.stride * flyingRig.indices.count,
-                      options: .storageModeShared
-                  ) else {
-                throw InitError.pipelineCreationFailed("avatarRigBuffers")
+            // Per-channel articulated avatar rig buffers (`WorldAvatarRigBuilder` + `BakedTextureChannel`)
+            let standingBuilt = WorldAvatarRigBuilder.buildArticulatedAvatarSubmeshes(isFlying: false, includeSkirt: true)
+            let flyingBuilt = WorldAvatarRigBuilder.buildArticulatedAvatarSubmeshes(isFlying: true, includeSkirt: true)
+            var standingSubs: [MetalSubmeshBuffers] = []
+            standingSubs.reserveCapacity(standingBuilt.count)
+            for sub in standingBuilt {
+                guard let vb = device.makeBuffer(
+                          bytes: sub.vertices,
+                          length: MemoryLayout<WorldLitVertex>.stride * sub.vertices.count,
+                          options: .storageModeShared
+                      ),
+                      let ib = device.makeBuffer(
+                          bytes: sub.indices,
+                          length: MemoryLayout<UInt32>.stride * sub.indices.count,
+                          options: .storageModeShared
+                      ) else {
+                    throw InitError.pipelineCreationFailed("avatarRigBuffers")
+                }
+                standingSubs.append(MetalSubmeshBuffers(
+                    faceIndex: sub.faceIndex,
+                    vertexBuffer: vb,
+                    indexBuffer: ib,
+                    indexCount: sub.indices.count
+                ))
             }
-            self.standingAvatarVertexBuffer = savb
-            self.standingAvatarIndexBuffer = saib
-            self.standingAvatarIndexCount = standingRig.indices.count
-            self.flyingAvatarVertexBuffer = favb
-            self.flyingAvatarIndexBuffer = faib
-            self.flyingAvatarIndexCount = flyingRig.indices.count
+            var flyingSubs: [MetalSubmeshBuffers] = []
+            flyingSubs.reserveCapacity(flyingBuilt.count)
+            for sub in flyingBuilt {
+                guard let vb = device.makeBuffer(
+                          bytes: sub.vertices,
+                          length: MemoryLayout<WorldLitVertex>.stride * sub.vertices.count,
+                          options: .storageModeShared
+                      ),
+                      let ib = device.makeBuffer(
+                          bytes: sub.indices,
+                          length: MemoryLayout<UInt32>.stride * sub.indices.count,
+                          options: .storageModeShared
+                      ) else {
+                    throw InitError.pipelineCreationFailed("avatarRigBuffers")
+                }
+                flyingSubs.append(MetalSubmeshBuffers(
+                    faceIndex: sub.faceIndex,
+                    vertexBuffer: vb,
+                    indexBuffer: ib,
+                    indexCount: sub.indices.count
+                ))
+            }
+            self.standingAvatarSubmeshes = standingSubs
+            self.flyingAvatarSubmeshes = flyingSubs
 
             let cube = WorldProceduralGeometry.buildUnitCube()
             guard let cvb = device.makeBuffer(
@@ -969,6 +1000,11 @@
                 )
             }
             syncWaterPrimBuffers(snapshot.waterPrims)
+            let activeIds = Set(scenePrims.map(\.localId))
+            let staleSkinIds = skinnedMeshCache.keys.filter { !activeIds.contains($0) }
+            for id in staleSkinIds {
+                skinnedMeshCache.removeValue(forKey: id)
+            }
         }
 
         override func tearDown() {
@@ -979,6 +1015,7 @@
             _ = swapChainPolicy.onSurfaceDestroyed()
             swapChainPolicy.destroyAll()
             primMeshCache.removeAll()
+            skinnedMeshCache.removeAll()
             waterPrimBufferCache.clear()
             instanceRingBuffers = Array(repeating: nil, count: Self.maxInFlightFrames)
             instanceRingCapacities = Array(repeating: 0, count: Self.maxInFlightFrames)
@@ -1015,35 +1052,42 @@
 
         private func refreshCustomSelfAvatarBuffersIfNeeded() {
             guard hasCustomSelfAvatarRig else {
-                customSelfAvatarVertexBuffer = nil
-                customSelfAvatarIndexBuffer = nil
-                customSelfAvatarIndexCount = 0
+                customSelfAvatarSubmeshes.removeAll()
                 customSelfAvatarRigRevision = 0
                 return
             }
-            if customSelfAvatarVertexBuffer != nil,
+            if !customSelfAvatarSubmeshes.isEmpty,
                customSelfAvatarRigRevision == selfAvatarRigRevision,
                customSelfAvatarIsFlying == isFlying {
                 return
             }
-            let rig = buildSelfAvatarRig(isFlying: isFlying)
-            guard !rig.vertices.isEmpty,
-                  !rig.indices.isEmpty,
-                  let vb = device.makeBuffer(
-                      bytes: rig.vertices,
-                      length: MemoryLayout<WorldLitVertex>.stride * rig.vertices.count,
-                      options: .storageModeShared
-                  ),
-                  let ib = device.makeBuffer(
-                      bytes: rig.indices,
-                      length: MemoryLayout<UInt32>.stride * rig.indices.count,
-                      options: .storageModeShared
-                  ) else {
-                return
+            let builtSubmeshes = buildSelfAvatarSubmeshes(isFlying: isFlying)
+            var uploaded: [MetalSubmeshBuffers] = []
+            uploaded.reserveCapacity(builtSubmeshes.count)
+            for sub in builtSubmeshes {
+                guard !sub.vertices.isEmpty,
+                      !sub.indices.isEmpty,
+                      let vb = device.makeBuffer(
+                          bytes: sub.vertices,
+                          length: MemoryLayout<WorldLitVertex>.stride * sub.vertices.count,
+                          options: .storageModeShared
+                      ),
+                      let ib = device.makeBuffer(
+                          bytes: sub.indices,
+                          length: MemoryLayout<UInt32>.stride * sub.indices.count,
+                          options: .storageModeShared
+                      ) else {
+                    continue
+                }
+                uploaded.append(MetalSubmeshBuffers(
+                    faceIndex: sub.faceIndex,
+                    vertexBuffer: vb,
+                    indexBuffer: ib,
+                    indexCount: sub.indices.count
+                ))
             }
-            customSelfAvatarVertexBuffer = vb
-            customSelfAvatarIndexBuffer = ib
-            customSelfAvatarIndexCount = rig.indices.count
+            guard !uploaded.isEmpty else { return }
+            customSelfAvatarSubmeshes = uploaded
             customSelfAvatarRigRevision = selfAvatarRigRevision
             customSelfAvatarIsFlying = isFlying
         }
@@ -1148,6 +1192,167 @@
             }
             primMeshCache[key] = gpuSubmeshes
             return gpuSubmeshes
+        }
+
+        /// CPU-skin a rigged mesh body, attachment, or animesh into a reused
+        /// `.storageModeShared` vertex buffer pool, governed by
+        /// `PoseRiggedUnifyPolicy.withinReskinDistance` and `PoseRiggedUnifyPolicy.reskin`.
+        private func skinnedSubmeshes(
+            for prim: WorldRenderPrim,
+            decision: PoseRiggedUnifyPolicy.RiggedBuild,
+            ownerAvatar: WorldRenderPrim?,
+            poseState: AvatarPoseState,
+            isFlying avatarIsFlying: Bool,
+            cameraPosition: SIMD3<Float>
+        ) -> [MetalSubmeshBuffers]? {
+            guard let assetId = prim.sculptAssetId,
+                  let mesh = meshSupply?.peek(assetId: assetId),
+                  let skin = meshSupply?.peekSkin(assetId: assetId) else {
+                return nil
+            }
+            let sculptRev = meshSupply?.revision(for: assetId) ?? 0
+            let existing = skinnedMeshCache[prim.localId]
+            let assetChanged = existing == nil
+                || existing?.sculptAssetId != assetId
+                || existing?.sculptRevision != sculptRev
+
+            let anchorPos = ownerAvatar?.position ?? prim.position
+            let dVec = anchorPos - cameraPosition
+            let isSelf = prim.isSelfAvatar || decision.isSelfAttachment
+            let withinDistance = isSelf || PoseRiggedUnifyPolicy.withinReskinDistance(
+                dx: dVec.x,
+                dy: dVec.y,
+                dz: dVec.z,
+                isGpuSkinned: false,
+                maxSkinDistance: PoseRiggedUnifyPolicy.avatarSkinDistance,
+                maxGpuSkinDistance: PoseRiggedUnifyPolicy.avatarSkinDistance
+            )
+
+            let appliedRev: Int64 = assetChanged ? -1 : (existing?.appliedPoseRevision ?? -1)
+            let reskinAction = PoseRiggedUnifyPolicy.reskin(
+                hasSkin: prim.hasSkin,
+                isAnimesh: decision.isAnimesh,
+                hasState: avatarPoseCoordinator.hasState(for: decision.poseOwnerId),
+                jellyDolled: poseState.jellyDolled,
+                appliedPoseRevision: appliedRev,
+                poseRevision: poseState.poseRevision,
+                isGpuSkinned: false,
+                decodedFaceCount: mesh.faces.count,
+                drawnFaceCount: assetChanged ? mesh.faces.count : (existing?.submeshes.count ?? mesh.faces.count)
+            )
+
+            switch reskinAction {
+            case .skipJellyDolled, .skipNoSkin, .skipNoState:
+                return nil
+            case .skipRevisionCurrent:
+                if let existing, !assetChanged {
+                    return existing.submeshes.map {
+                        MetalSubmeshBuffers(
+                            faceIndex: $0.faceIndex,
+                            vertexBuffer: $0.vertexBuffer,
+                            indexBuffer: $0.indexBuffer,
+                            indexCount: $0.indexCount
+                        )
+                    }
+                }
+            case .skipFaceCountMismatch, .uploadBonePalette, .reskinCpuFaces:
+                break
+            }
+
+            if !withinDistance, let existing, !assetChanged {
+                return existing.submeshes.map {
+                    MetalSubmeshBuffers(
+                        faceIndex: $0.faceIndex,
+                        vertexBuffer: $0.vertexBuffer,
+                        indexBuffer: $0.indexBuffer,
+                        indexCount: $0.indexCount
+                    )
+                }
+            }
+
+            let built = WorldAvatarRigBuilder.skinPrimFaces(
+                prim: prim,
+                mesh: mesh,
+                skin: skin,
+                poseState: poseState,
+                ownerHeightMeters: decision.fallbackScaleZ,
+                isFlying: avatarIsFlying
+            )
+            guard !built.isEmpty else { return nil }
+
+            var pooledByFace: [Int: MetalSkinnedSubmeshBuffers] = [:]
+            if let existing {
+                for buf in existing.submeshes {
+                    pooledByFace[buf.faceIndex] = buf
+                }
+            }
+
+            var updatedSubs: [MetalSkinnedSubmeshBuffers] = []
+            updatedSubs.reserveCapacity(built.count)
+            for sub in built {
+                guard !sub.vertices.isEmpty, !sub.indices.isEmpty else { continue }
+                let vBytes = MemoryLayout<WorldLitVertex>.stride * sub.vertices.count
+                let iBytes = MemoryLayout<UInt32>.stride * sub.indices.count
+
+                let vb: MTLBuffer
+                let vCap: Int
+                if let reused = pooledByFace[sub.faceIndex], reused.vertexCapacity >= sub.vertices.count {
+                    vb = reused.vertexBuffer
+                    vCap = reused.vertexCapacity
+                    sub.vertices.withUnsafeBytes { raw in
+                        if let src = raw.baseAddress {
+                            memcpy(vb.contents(), src, vBytes)
+                        }
+                    }
+                } else if let fresh = device.makeBuffer(bytes: sub.vertices, length: vBytes, options: .storageModeShared) {
+                    vb = fresh
+                    vCap = sub.vertices.count
+                } else {
+                    continue
+                }
+
+                let ib: MTLBuffer
+                let iCap: Int
+                if let reused = pooledByFace[sub.faceIndex], reused.indexCapacity >= sub.indices.count {
+                    ib = reused.indexBuffer
+                    iCap = reused.indexCapacity
+                    sub.indices.withUnsafeBytes { raw in
+                        if let src = raw.baseAddress {
+                            memcpy(ib.contents(), src, iBytes)
+                        }
+                    }
+                } else if let fresh = device.makeBuffer(bytes: sub.indices, length: iBytes, options: .storageModeShared) {
+                    ib = fresh
+                    iCap = sub.indices.count
+                } else {
+                    continue
+                }
+
+                updatedSubs.append(MetalSkinnedSubmeshBuffers(
+                    faceIndex: sub.faceIndex,
+                    vertexBuffer: vb,
+                    vertexCapacity: vCap,
+                    indexBuffer: ib,
+                    indexCapacity: iCap,
+                    indexCount: sub.indices.count
+                ))
+            }
+
+            guard !updatedSubs.isEmpty else { return nil }
+            skinnedMeshCache[prim.localId] = MetalSkinnedMeshCacheEntry(
+                sculptAssetId: assetId,
+                sculptRevision: sculptRev,
+                appliedPoseRevision: poseState.poseRevision,
+                submeshes: updatedSubs
+            )
+            return updatedSubs.map {
+                MetalSubmeshBuffers(
+                    faceIndex: $0.faceIndex,
+                    vertexBuffer: $0.vertexBuffer,
+                    indexBuffer: $0.indexBuffer,
+                    indexCount: $0.indexCount
+                )
+            }
         }
 
         private func resolveGpuTexture(
@@ -1290,6 +1495,7 @@
             if let locomotion = locomotionProvider?() {
                 updateMovementStep(locomotion: locomotion, dt: dt)
             }
+            stepAvatarPoses(dt: dt, cameraPosition: cameraPose.eye)
 
             view.draw()
 
@@ -1378,10 +1584,25 @@
                 guard let prim = primsByLocalId[candidate.object.localId] else { continue }
                 // Marked water prims hide their opaque faces while remaining pickable in `scenePrims`.
                 if prim.isWaterPrim { continue }
+                // HUD attachments remain excluded from the 3D world pass.
+                if !prim.isAvatar && isHudAttachmentPoint(prim.attachmentPoint) { continue }
 
                 let distSq = candidate.distSq
+                let ownerAvatar = prim.parentId > 0 ? primsByLocalId[prim.parentId] : nil
+                let isRiggedAttachment = !prim.isAvatar && prim.attachmentPoint > 0 && prim.hasSkin
+                let isRigidAttachment = !prim.isAvatar && prim.attachmentPoint > 0 && !prim.hasSkin
 
-                if prim.isAvatar || (prim.isAnimesh && PoseRiggedUnifyPolicy.tracksAnimesh(sculpt: prim.sculptKind)) {
+                if isRiggedAttachment || isRigidAttachment {
+                    let isSelfAttach = (ownerAvatar?.isSelfAvatar == true)
+                        || (selfAvatarLocalId != nil && prim.parentId == selfAvatarLocalId)
+                    if isSelfAttach && cameraState.mode == .mouselook {
+                        continue
+                    }
+                }
+
+                if prim.isAvatar
+                    || (prim.isAnimesh && PoseRiggedUnifyPolicy.tracksAnimesh(sculpt: prim.sculptKind))
+                    || isRiggedAttachment {
                     if prim.isSelfAvatar {
                         if cameraState.mode == .mouselook {
                             drewSelfAvatarFromScene = true
@@ -1389,80 +1610,205 @@
                         }
                         drewSelfAvatarFromScene = true
                     }
-                    _ = WorldAvatarRigBuilder.riggedDecision(
+                    guard let decision = WorldAvatarRigBuilder.riggedDecision(
                         for: prim,
+                        ownerAvatar: ownerAvatar,
                         selfLocalId: selfAvatarLocalId,
                         cameraPosition: pose.eye
-                    )
-                    let useFlyingRig = prim.isSelfAvatar && isFlying
-                    let useCustomSelfRig = prim.isSelfAvatar && hasCustomSelfAvatarRig
-                    let rigVB: MTLBuffer
-                    let rigIB: MTLBuffer
-                    let rigCount: Int
-                    if useCustomSelfRig,
-                       let customVB = customSelfAvatarVertexBuffer,
-                       let customIB = customSelfAvatarIndexBuffer,
-                       customSelfAvatarIndexCount > 0 {
-                        rigVB = customVB
-                        rigIB = customIB
-                        rigCount = customSelfAvatarIndexCount
-                    } else {
-                        rigVB = useFlyingRig ? flyingAvatarVertexBuffer : standingAvatarVertexBuffer
-                        rigIB = useFlyingRig ? flyingAvatarIndexBuffer : standingAvatarIndexBuffer
-                        rigCount = useFlyingRig ? flyingAvatarIndexCount : standingAvatarIndexCount
+                    ) else {
+                        continue
                     }
+
+                    let anchorPrim = ownerAvatar ?? prim
+                    let isSelfPose = anchorPrim.isSelfAvatar
+                        || (selfAvatarLocalId != nil && anchorPrim.localId == selfAvatarLocalId)
+                    let avatarIsFlying = isSelfPose ? (isFlying || anchorPrim.isFlying) : anchorPrim.isFlying
+                    let poseState = avatarPoseCoordinator.state(for: decision.poseOwnerId)
+                    let priorityTier = (decision.isSelfAttachment || prim.isSelfAvatar)
+                        ? TexturePriorityTier.selfAvatar
+                        : TexturePriorityTier.otherAvatarOrHud
+
+                    let useCustomSelfRig = prim.isSelfAvatar
+                        && hasCustomSelfAvatarRig
+                        && !customSelfAvatarSubmeshes.isEmpty
                     let avatarScaleFactor: Float = (prim.isSelfAvatar && selfShapePreviewVisualParams != nil)
                         ? 1.0
                         : PoseRiggedUnifyPolicy.fallbackPoseScaleZ(
-                            isAnimesh: prim.isAnimesh,
-                            scaleZ: max(prim.scale.z, 0.5)
+                            isAnimesh: decision.isAnimesh,
+                            scaleZ: max(decision.fallbackScaleZ, 0.5)
                         ) / 1.8
                     let rigBasePos = SIMD3<Float>(
-                        prim.position.x,
-                        prim.position.y,
-                        prim.position.z - (prim.scale.z * 0.5)
+                        anchorPrim.position.x,
+                        anchorPrim.position.y,
+                        anchorPrim.position.z - (anchorPrim.scale.z * 0.5)
                     )
-                    let tex = resolveGpuTexture(
-                        id: prim.defaultTextureId,
-                        priorityTier: prim.isSelfAvatar ? TexturePriorityTier.selfAvatar : TexturePriorityTier.otherAvatarOrHud,
-                        distanceSq: distSq
+                    let rigModelMatrix = WorldCameraMath.modelMatrix(
+                        position: rigBasePos,
+                        rotation: anchorPrim.rotation,
+                        scale: SIMD3<Float>(avatarScaleFactor, avatarScaleFactor, avatarScaleFactor)
                     )
-                    let boundTex = tex ?? whiteTexture
-                    let rigUniforms = MetalModelUniforms(
-                        modelMatrix: WorldCameraMath.modelMatrix(
-                            position: rigBasePos,
-                            rotation: prim.rotation,
-                            scale: SIMD3<Float>(avatarScaleFactor, avatarScaleFactor, avatarScaleFactor)
-                        ),
-                        tintColor: tex != nil ? SIMD4<Float>(1, 1, 1, 1) : prim.color,
-                        uvRepeatOffset: SIMD4<Float>(1, 1, 0, 0),
-                        uvFlags: SIMD4<Float>(0, tex != nil ? 1.0 : 0.0, 0, 0)
-                    )
-                    let key = MetalBatchKey(
-                        vertexBufferId: ObjectIdentifier(rigVB),
-                        indexBufferId: ObjectIdentifier(rigIB),
-                        indexCount: rigCount,
-                        textureId: ObjectIdentifier(boundTex)
-                    )
-                    if batchResources[key] == nil {
-                        batchResources[key] = MetalBatchResources(
-                            vertexBuffer: rigVB,
-                            indexBuffer: rigIB,
-                            indexCount: rigCount,
-                            texture: boundTex
-                        )
+
+                    if prim.hasSkin {
+                        if !decision.isAnimesh && poseState.jellyDolled {
+                            continue
+                        }
+                        if let cpuSkinnedSubs = skinnedSubmeshes(
+                            for: prim,
+                            decision: decision,
+                            ownerAvatar: ownerAvatar,
+                            poseState: poseState,
+                            isFlying: avatarIsFlying,
+                            cameraPosition: pose.eye
+                        ) {
+                            let skinModelMat = decision.isAnimesh
+                                ? WorldCameraMath.modelMatrix(
+                                    position: prim.position,
+                                    rotation: prim.rotation,
+                                    scale: prim.scale
+                                )
+                                : WorldCameraMath.modelMatrix(
+                                    position: rigBasePos,
+                                    rotation: anchorPrim.rotation,
+                                    scale: SIMD3<Float>(1, 1, 1)
+                                )
+                            for sub in cpuSkinnedSubs {
+                                let appearance = prim.appearance(forFace: sub.faceIndex)
+                                let tex = resolveGpuTexture(
+                                    id: appearance.textureId,
+                                    priorityTier: priorityTier,
+                                    distanceSq: distSq
+                                )
+                                let boundTex = tex ?? whiteTexture
+                                let modelUniforms = MetalModelUniforms(
+                                    modelMatrix: skinModelMat,
+                                    tintColor: tex != nil ? appearance.color : prim.color,
+                                    uvRepeatOffset: SIMD4<Float>(
+                                        appearance.repeatU,
+                                        appearance.repeatV,
+                                        appearance.offsetU,
+                                        appearance.offsetV
+                                    ),
+                                    uvFlags: SIMD4<Float>(
+                                        appearance.rotation,
+                                        tex != nil ? 1.0 : 0.0,
+                                        appearance.fullbright ? 1.0 : 0.0,
+                                        tex != nil ? GpuSkinningPolicy.defaultMaskCutoff : 0.0
+                                    )
+                                )
+                                let key = MetalBatchKey(
+                                    vertexBufferId: ObjectIdentifier(sub.vertexBuffer),
+                                    indexBufferId: ObjectIdentifier(sub.indexBuffer),
+                                    indexCount: sub.indexCount,
+                                    textureId: ObjectIdentifier(boundTex)
+                                )
+                                if batchResources[key] == nil {
+                                    batchResources[key] = MetalBatchResources(
+                                        vertexBuffer: sub.vertexBuffer,
+                                        indexBuffer: sub.indexBuffer,
+                                        indexCount: sub.indexCount,
+                                        texture: boundTex
+                                    )
+                                }
+                                batchBuilder.append(key: key, uniform: modelUniforms)
+                            }
+                            continue
+                        }
+                        if isRiggedAttachment {
+                            // Wait for decoded mesh/skin before falling back to rigid draw.
+                            continue
+                        }
                     }
-                    batchBuilder.append(key: key, uniform: rigUniforms)
+
+                    // Classic per-channel avatar rig (head 8, upper 9, lower 10, eyes 11, skirt 19, hair 20)
+                    let channelSubmeshes = useCustomSelfRig
+                        ? customSelfAvatarSubmeshes
+                        : (avatarIsFlying ? flyingAvatarSubmeshes : standingAvatarSubmeshes)
+                    let isJellyDoll = !decision.isAnimesh && poseState.jellyDolled
+                    for sub in channelSubmeshes {
+                        let appearance = prim.bakedAppearance(forChannelSlot: sub.faceIndex)
+                        if WorldAvatarRigBuilder.shouldHideAvatarChannel(slot: sub.faceIndex, appearance: appearance) {
+                            continue
+                        }
+                        let tex = isJellyDoll ? nil : resolveGpuTexture(
+                            id: appearance.textureId,
+                            priorityTier: priorityTier,
+                            distanceSq: distSq
+                        )
+                        let boundTex = tex ?? whiteTexture
+                        let tintColor: SIMD4<Float>
+                        if isJellyDoll {
+                            tintColor = SIMD4<Float>(0.62, 0.66, 0.72, 1.0)
+                        } else if tex != nil {
+                            tintColor = appearance.color
+                        } else {
+                            tintColor = WorldAvatarRigBuilder.fallbackColor(
+                                forBakedSlot: sub.faceIndex,
+                                accentColor: prim.color
+                            )
+                        }
+                        let rigUniforms = MetalModelUniforms(
+                            modelMatrix: rigModelMatrix,
+                            tintColor: tintColor,
+                            uvRepeatOffset: SIMD4<Float>(
+                                appearance.repeatU,
+                                appearance.repeatV,
+                                appearance.offsetU,
+                                appearance.offsetV
+                            ),
+                            uvFlags: SIMD4<Float>(
+                                appearance.rotation,
+                                tex != nil ? 1.0 : 0.0,
+                                appearance.fullbright ? 1.0 : 0.0,
+                                tex != nil ? GpuSkinningPolicy.defaultMaskCutoff : 0.0
+                            )
+                        )
+                        let key = MetalBatchKey(
+                            vertexBufferId: ObjectIdentifier(sub.vertexBuffer),
+                            indexBufferId: ObjectIdentifier(sub.indexBuffer),
+                            indexCount: sub.indexCount,
+                            textureId: ObjectIdentifier(boundTex)
+                        )
+                        if batchResources[key] == nil {
+                            batchResources[key] = MetalBatchResources(
+                                vertexBuffer: sub.vertexBuffer,
+                                indexBuffer: sub.indexBuffer,
+                                indexCount: sub.indexCount,
+                                texture: boundTex
+                            )
+                        }
+                        batchBuilder.append(key: key, uniform: rigUniforms)
+                    }
+                    continue
+                }
+
+                if isRigidAttachment,
+                   let ownerAvatar,
+                   avatarPoseCoordinator.hasState(for: ownerAvatar.localId),
+                   avatarPoseCoordinator.state(for: ownerAvatar.localId).jellyDolled {
                     continue
                 }
 
                 let submeshes = submeshesForPrim(prim)
-                let modelMat = cachedPrimModelMatrices[prim.localId] ?? WorldCameraMath.modelMatrix(
-                    position: prim.position,
-                    rotation: prim.rotation,
-                    scale: prim.scale
-                )
-                let priorityTier = distSq < 400.0 ? TexturePriorityTier.worldNear : TexturePriorityTier.worldDistant
+                let modelMat: simd_float4x4
+                if isRigidAttachment, let ownerAvatar {
+                    let ownerFlying = ownerAvatar.isSelfAvatar
+                        ? (isFlying || ownerAvatar.isFlying)
+                        : ownerAvatar.isFlying
+                    modelMat = WorldAvatarRigBuilder.rigidAttachmentModelMatrix(
+                        attachment: prim,
+                        parentAvatar: ownerAvatar,
+                        isFlying: ownerFlying
+                    )
+                } else {
+                    modelMat = cachedPrimModelMatrices[prim.localId] ?? WorldCameraMath.modelMatrix(
+                        position: prim.position,
+                        rotation: prim.rotation,
+                        scale: prim.scale
+                    )
+                }
+                let priorityTier = isRigidAttachment
+                    ? TexturePriorityTier.otherAvatarOrHud
+                    : (distSq < 400.0 ? TexturePriorityTier.worldNear : TexturePriorityTier.worldDistant)
                 for sub in submeshes {
                     let appearance = prim.appearance(forFace: sub.faceIndex)
                     let tex = resolveGpuTexture(
@@ -1513,46 +1859,37 @@
                     avatarPosition.y,
                     avatarPosition.z + hoverHeight
                 )
-                let rigVB: MTLBuffer
-                let rigIB: MTLBuffer
-                let rigCount: Int
-                if hasCustomSelfAvatarRig,
-                   let customVB = customSelfAvatarVertexBuffer,
-                   let customIB = customSelfAvatarIndexBuffer,
-                   customSelfAvatarIndexCount > 0 {
-                    rigVB = customVB
-                    rigIB = customIB
-                    rigCount = customSelfAvatarIndexCount
-                } else {
-                    rigVB = isFlying ? flyingAvatarVertexBuffer : standingAvatarVertexBuffer
-                    rigIB = isFlying ? flyingAvatarIndexBuffer : standingAvatarIndexBuffer
-                    rigCount = isFlying ? flyingAvatarIndexCount : standingAvatarIndexCount
-                }
-                let avatarUniforms = MetalModelUniforms(
-                    modelMatrix: WorldCameraMath.modelMatrix(
-                        position: avatarBase,
-                        rotation: avatarRot,
-                        scale: SIMD3<Float>(1, 1, 1)
-                    ),
-                    tintColor: SIMD4<Float>(1, 1, 1, 1),
-                    uvRepeatOffset: SIMD4<Float>(1, 1, 0, 0),
-                    uvFlags: SIMD4<Float>(0, 0, 0, 0)
+                let fallbackModelMat = WorldCameraMath.modelMatrix(
+                    position: avatarBase,
+                    rotation: avatarRot,
+                    scale: SIMD3<Float>(1, 1, 1)
                 )
-                let key = MetalBatchKey(
-                    vertexBufferId: ObjectIdentifier(rigVB),
-                    indexBufferId: ObjectIdentifier(rigIB),
-                    indexCount: rigCount,
-                    textureId: ObjectIdentifier(whiteTexture)
-                )
-                if batchResources[key] == nil {
-                    batchResources[key] = MetalBatchResources(
-                        vertexBuffer: rigVB,
-                        indexBuffer: rigIB,
-                        indexCount: rigCount,
-                        texture: whiteTexture
+                let channelSubmeshes = (hasCustomSelfAvatarRig && !customSelfAvatarSubmeshes.isEmpty)
+                    ? customSelfAvatarSubmeshes
+                    : (isFlying ? flyingAvatarSubmeshes : standingAvatarSubmeshes)
+                for sub in channelSubmeshes where sub.faceIndex != AvatarTextureSlots.skirtBaked {
+                    let avatarUniforms = MetalModelUniforms(
+                        modelMatrix: fallbackModelMat,
+                        tintColor: WorldAvatarRigBuilder.fallbackColor(forBakedSlot: sub.faceIndex),
+                        uvRepeatOffset: SIMD4<Float>(1, 1, 0, 0),
+                        uvFlags: SIMD4<Float>(0, 0, 0, 0)
                     )
+                    let key = MetalBatchKey(
+                        vertexBufferId: ObjectIdentifier(sub.vertexBuffer),
+                        indexBufferId: ObjectIdentifier(sub.indexBuffer),
+                        indexCount: sub.indexCount,
+                        textureId: ObjectIdentifier(whiteTexture)
+                    )
+                    if batchResources[key] == nil {
+                        batchResources[key] = MetalBatchResources(
+                            vertexBuffer: sub.vertexBuffer,
+                            indexBuffer: sub.indexBuffer,
+                            indexCount: sub.indexCount,
+                            texture: whiteTexture
+                        )
+                    }
+                    batchBuilder.append(key: key, uniform: avatarUniforms)
                 }
-                batchBuilder.append(key: key, uniform: avatarUniforms)
             }
 
             let batchPlan = batchBuilder.buildPlan()

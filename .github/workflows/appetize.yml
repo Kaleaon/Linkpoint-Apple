@@ -716,6 +716,11 @@ jobs:
             exit 1
           fi
 
+  # Blocking native visionOS Simulator (arm64) build.
+  # scripts/build-linkpoint-base-xcframework.sh synthesizes the
+  # xros-arm64-simulator slice via Apple's vtool when Kotlin/Native does not
+  # expose a native xrosSimulatorArm64 task, and WebRTC.xcframework ships
+  # xros-arm64 / xros-arm64-simulator slices.
   visionos:
     name: Build native visionOS Simulator (arm64)
     needs: detect-changes
@@ -804,6 +809,10 @@ jobs:
           fi
           if [ ! -d "Linkpoint/Frameworks/linkpoint_base.xcframework/xros-arm64-simulator" ]; then
             echo "::error::Missing required linkpoint_base.xcframework/xros-arm64-simulator slice."
+            exit 1
+          fi
+          if [ ! -d "Linkpoint/Frameworks/WebRTC.xcframework/xros-arm64-simulator" ]; then
+            echo "::error::Missing required WebRTC.xcframework/xros-arm64-simulator slice."
             exit 1
           fi
           if ! xcodebuild build \

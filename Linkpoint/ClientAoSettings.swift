@@ -45,12 +45,14 @@ struct ClientAoSettingsView: View {
     var store: ClientAoStore
     var adapter: ClientAoSessionAdapter
     var embeddedInNavigationStack: Bool = false
+    var onStopAllAnimations: (() -> Void)?
     @Environment(\.locale) private var locale
 
     @State private var selectedSlot: ClientAoSlot = .stand
     @State private var newSetName: String = ""
     @State private var newAnimName: String = ""
     @State private var newAnimAssetId: String = ""
+    @State private var stopAnimationsStatusMessage: String?
 
     var body: some View {
         if embeddedInNavigationStack {
@@ -76,11 +78,11 @@ struct ClientAoSettingsView: View {
                         }
                     )
                 )
-                .help("Replace the built-in locomotion animations with this set's animations. Off by default; a fresh account plays the standard animations until you turn this on.")
+                .help(L10n.Shell.Ui.replaceTheBuiltInLocomotionAnimations.key)
                 Text(liveSubtitle)
                     .linkpointFont(.callout)
                     .foregroundStyle(.secondary)
-                    .accessibilityLabel("AO status: \(liveSubtitle)")
+                    .accessibilityLabel(L10n.Shell.Ui.aoStatus.formatted(in: locale, ["v1": "\(liveSubtitle)"]))
                 if let error = store.lastError ?? adapter.lastError {
                     Text(error)
                         .foregroundStyle(.red)
@@ -101,7 +103,7 @@ struct ClientAoSettingsView: View {
                 }
                 .pickerStyle(.menu)
                 .frame(minHeight: 48)
-                .help("The AO set to play. Sets are named collections of slot assignments; the default set is \"Default AO\" with empty slots.")
+                .help(L10n.Shell.Ui.theAoSetToPlaySets.key)
                 HStack(alignment: .bottom) {
                     AccessibleLabeledTextField(
                         L10n.Shell.Ao.newSetName.key,
@@ -112,14 +114,14 @@ struct ClientAoSettingsView: View {
                     Button(L10n.Shell.Common.create.key) { createSet() }
                         .frame(minHeight: 48)
                         .disabled(newSetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        .help("Create a set with this name and make it active.")
+                        .help(L10n.Shell.Ui.createASetWithThisName.key)
                     if store.profile.sets.count > 1 {
                         Button(L10n.Shell.Ao.deleteSet.key) {
                             store.deleteSet(id: activeSet.id)
                             adapter.reevaluate(profile: store.profile)
                         }
                         .frame(minHeight: 48)
-                        .help("Delete the active set. The last set cannot be deleted.")
+                        .help(L10n.Shell.Ui.deleteTheActiveSetTheLast.key)
                     }
                 }
             }
@@ -131,7 +133,7 @@ struct ClientAoSettingsView: View {
                     }
                     .frame(minHeight: 48)
                     .disabled(!store.profile.enabled || activeSet.animationsFor(.stand).count <= 1)
-                    .help("Advance to the next stand animation now (only while standing with more than one stand animation).")
+                    .help(L10n.Shell.Ui.advanceToTheNextStandAnimation.key)
                     AccessibleInlineToggle(
                         title: L10n.Shell.Ao.shuffleStands.localized(in: locale),
                         isOn: Binding(
@@ -143,7 +145,7 @@ struct ClientAoSettingsView: View {
                         ),
                         accessibilityLabel: L10n.Shell.Ao.shuffleStands.localized(in: locale)
                     )
-                    .help("Pick the next stand animation at random instead of in order.")
+                    .help(L10n.Shell.Ui.pickTheNextStandAnimationAt.key)
                 }
                 Stepper(value: Binding(
                     get: { activeSet.standCycleSeconds },
@@ -155,7 +157,7 @@ struct ClientAoSettingsView: View {
                     Text(AppLocalization.string("ao.stand_cycle_seconds", locale: locale, placeholders: ["seconds": "\(activeSet.standCycleSeconds)"]))
                 }
                 .frame(minHeight: 48)
-                .help("How long each stand animation plays before cycling to the next (5–180 seconds).")
+                .help(L10n.Shell.Ui.howLongEachStandAnimationPlays.key)
                 AccessibleSwitchRow(
                     title: L10n.Shell.Ao.overrideFurnitureSits.localized(in: locale),
                     isOn: Binding(
@@ -166,7 +168,7 @@ struct ClientAoSettingsView: View {
                         }
                     )
                 )
-                .help("On, your SIT animation plays when seated. Off, the AO yields cleanly to chairs and poseballs when seated.")
+                .help(L10n.Shell.Ui.onYourSitAnimationPlaysWhen.key)
             }
 
             Section(L10n.Shell.Ao.animationSlots.key) {
@@ -178,7 +180,7 @@ struct ClientAoSettingsView: View {
                 }
                 .pickerStyle(.menu)
                 .frame(minHeight: 48)
-                .help("The locomotion slot these animations override. Falling and typing slots are not supported.")
+                .help(L10n.Shell.Ui.theLocomotionSlotTheseAnimationsOverride.key)
                 let assigned = activeSet.animationsFor(selectedSlot)
                 Text("\(selectedSlot.label) (\(assigned.count))")
                     .linkpointFont(.headline)
@@ -210,7 +212,7 @@ struct ClientAoSettingsView: View {
                                 entity: entry.name,
                                 fallbackEntity: "animation"
                             )
-                            .help("Remove \(entry.name) from \(selectedSlot.label).")
+                            .help(L10n.Shell.Ui.removeFrom.formatted(in: locale, ["v1": "\(entry.name)", "v2": "\(selectedSlot.label)"]))
                         }
                         .frame(minHeight: 48)
                     }
@@ -232,7 +234,7 @@ struct ClientAoSettingsView: View {
                     Button(L10n.Shell.Common.add.key) { addAnimation() }
                         .frame(minHeight: 48)
                         .disabled(!canAddAnimation)
-                        .help("Add this animation to the selected slot. The asset UUID is the animation asset; without an inventory item in hand the item id falls back to the asset id.")
+                        .help(L10n.Shell.Ui.addThisAnimationToTheSelected.key)
                 }
             }
 
@@ -246,13 +248,35 @@ struct ClientAoSettingsView: View {
                 }
             }
 
+            if let onStopAllAnimations {
+                Section {
+                    Button(L10n.Shell.Docked.stopAllAnimations.key) {
+                        onStopAllAnimations()
+                        stopAnimationsStatusMessage = L10n.Shell.Docked.stoppedAllAnimations.localized(in: locale)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .accessibilityIdentifier("ao_stop_all_animations_button")
+
+                    if let stopAnimationsStatusMessage {
+                        Text(stopAnimationsStatusMessage)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                            .linkpointPoliteStatus(stopAnimationsStatusMessage)
+                    }
+                } header: {
+                    Text(L10n.Shell.Docked.liveControls.key)
+                        .accessibilityAddTraits(.isHeader)
+                }
+            }
+
             Section {
                 Button(L10n.Shell.Ao.resetToViewerDefaults.key) {
                     store.resetToViewerDefaults()
                     adapter.reevaluate(profile: store.profile)
                 }
                 .frame(minHeight: 48)
-                .help("Turn the AO off and restore the single empty \"Default AO\" set.")
+                .help(L10n.Shell.Ui.turnTheAoOffAndRestore.key)
             } footer: {
                 Text(L10n.Shell.Ao.thisIsTheD261Client.key)
                     .linkpointFont(.caption)
@@ -261,7 +285,7 @@ struct ClientAoSettingsView: View {
         }
         .linkpointFormSurface()
         .linkpointFont(.body)
-        .navigationTitle("Animation Overrider")
+        .navigationTitle(L10n.Shell.Ui.animationOverrider.key)
         .navigationBarTitleDisplayMode(.inline)
     }
 

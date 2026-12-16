@@ -485,6 +485,65 @@ final class AvatarPoseCoordinator {
         states[localId] = state
     }
 
+    /// Whether a pose state has been initialized for `localId`.
+    func hasState(for localId: Int64) -> Bool {
+        states[localId] != nil
+    }
+
+    /// Local IDs of all currently tracked avatars and animesh roots.
+    var trackedAvatarIds: [Int64] {
+        Array(states.keys)
+    }
+
+    /// Advance per-avatar kinematics, animation phase, and JellyDoll state.
+    /// Increments `poseRevision` only when pose-affecting state changes
+    /// (first frame, movement, flight transition, or dirty joint overrides).
+    @discardableResult
+    func updateAvatarPose(
+        localId: Int64,
+        position: SIMD3<Float>,
+        velocity: SIMD3<Float> = SIMD3<Float>(0, 0, 0),
+        dt: Float,
+        isFlying: Bool = false,
+        jellyDolled: Bool = false
+    ) -> AvatarPoseState {
+        let isNew = states[localId] == nil
+        var current = states[localId] ?? AvatarPoseState(localId: localId, lastPos: position)
+        let clampedDt = max(dt, 0)
+        let delta = position - current.lastPos
+        let deltaLen = (delta.x * delta.x + delta.y * delta.y + delta.z * delta.z).squareRoot()
+        let displacementSpeed: Float = clampedDt > 1e-4 ? (deltaLen / clampedDt) : 0
+        let velocitySpeed = (velocity.x * velocity.x + velocity.y * velocity.y + velocity.z * velocity.z).squareRoot()
+        let speed = max(displacementSpeed, velocitySpeed)
+        let moving = speed > 0.05 || isFlying
+        let phaseAdvance = moving ? clampedDt * (isFlying ? 1.5 : min(max(speed, 0.5), 4.0)) : 0
+        let nextPhase = current.phaseSeconds + phaseAdvance
+        let shouldStep = isNew
+            || current.overridesDirty
+            || current.jellyDolled != jellyDolled
+            || phaseAdvance > 1e-4
+            || abs(speed - current.speedMps) > 0.1
+
+        current.lastPos = position
+        current.speedMps = speed
+        current.jellyDolled = jellyDolled
+        if shouldStep {
+            current.overridesDirty = false
+            current.phaseSeconds = nextPhase
+            current.poseRevision += 1
+        }
+        states[localId] = current
+        return current
+    }
+
+    /// Forget any tracked avatar or animesh whose local ID is no longer in `activeIds`.
+    func pruneAvatars(keeping activeIds: Set<Int64>) {
+        let staleIds = states.keys.filter { !activeIds.contains($0) }
+        for id in staleIds {
+            states.removeValue(forKey: id)
+        }
+    }
+
     /// Forget an avatar that left the region (the trunk drops
     /// states on ObjectUpdate kill; the renderer leg calls this
     /// from the same event).

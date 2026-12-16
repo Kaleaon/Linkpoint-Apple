@@ -82,7 +82,7 @@ struct VoicePushToTalkControl: View {
                 }
             }
             .accessibilityAddTraits(.isButton)
-            .accessibilityLabel("Push to talk")
+            .accessibilityLabel(L10n.Shell.Ui.pushToTalk.key)
             .accessibilityValue(voiceStore.isPushToTalkActive ? "Active" : "Inactive")
             .accessibilityIdentifier("voice_ptt_button")
     }
@@ -108,7 +108,7 @@ struct VoiceCallControlsView: View {
                         .linkpointFont(12)
                         .foregroundStyle(.secondary)
                     HStack(spacing: 12) {
-                        Button("Accept") {
+                        Button(L10n.Common.accept.key) {
                             voiceStore.requestAcceptIncomingVoiceCall(callId: incoming.callId)
                         }
                         .buttonStyle(.borderedProminent)
@@ -116,7 +116,7 @@ struct VoiceCallControlsView: View {
                         .frame(minHeight: 44)
                         .accessibilityIdentifier("voice_incoming_accept_button")
 
-                        Button("Decline", role: .destructive) {
+                        Button(L10n.Common.decline.key, role: .destructive) {
                             voiceStore.requestRejectIncomingVoiceCall(callId: incoming.callId)
                         }
                         .buttonStyle(.bordered)

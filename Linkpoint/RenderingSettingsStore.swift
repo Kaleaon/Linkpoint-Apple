@@ -386,10 +386,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         /// `String(localized:)` reads the process locale and does NOT
         /// follow `.environment(\.locale)`, so views must not call it.
         var appLocale: Locale {
-            let bundleId = LocalePackCatalogPolicy.bundleLocalization(
-                forCanonicalTag: resolvedLanguageDisplay
-            )
-            return Locale(identifier: bundleId)
+            Self.resolvedAppLocale(forCanonicalTag: resolvedLanguageDisplay)
         }
 
         /// Active picker tag for `AppLanguagePillPolicy` (`""` for system default,
@@ -409,11 +406,59 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         /// `LocalePackCatalogPolicy.entry(forCanonicalTag:)?.isRightToLeft`,
         /// injected at the root via `.environment(\.layoutDirection, appLayoutDirection)`.
         var appLayoutDirection: LayoutDirection {
-            LocalePackCatalogPolicy.entry(forCanonicalTag: resolvedLanguageDisplay)?.isRightToLeft == true
-                ? .rightToLeft
-                : .leftToRight
+            Self.resolvedLayoutDirection(forCanonicalTag: resolvedLanguageDisplay)
         }
     #endif
+
+    /// Pure-Swift helper resolving an Apple bundle `Locale` from a canonical
+    /// or legacy tag (`zh-CN` -> `zh-Hans`) via `LocalePackCatalogPolicy`.
+    nonisolated static func resolvedAppLocale(forCanonicalTag tag: String) -> Locale {
+        let canonical: String
+        if case .canonical(let normalized) = LocalePackCatalogPolicy.normalize(tag) {
+            canonical = normalized
+        } else {
+            canonical = tag
+        }
+        let bundleId = LocalePackCatalogPolicy.entry(forCanonicalTag: canonical)?.bundleLocalization
+            ?? canonical
+        return Locale(identifier: bundleId)
+    }
+
+    /// Pure-Swift helper resolving SwiftUI `LayoutDirection` for a canonical
+    /// or legacy tag (`ar` -> `.rightToLeft`, all others -> `.leftToRight`).
+    nonisolated static func resolvedLayoutDirection(forCanonicalTag tag: String) -> LayoutDirection {
+        let canonical: String
+        if case .canonical(let normalized) = LocalePackCatalogPolicy.normalize(tag) {
+            canonical = normalized
+        } else {
+            canonical = tag
+        }
+        let isRTL = LocalePackCatalogPolicy.entry(forCanonicalTag: canonical)?.isRightToLeft ?? false
+        return isRTL ? .rightToLeft : .leftToRight
+    }
+
+    /// Pure-Swift helper computing launch-time legacy tag migration using
+    /// `LocalePackCatalogPolicy.migrationPlan(storedTag:)`:
+    /// - `"default"` stays `"default"` with no rewrite.
+    /// - Legacy tags (`pt` -> `pt-BR`, `zh-Hans` -> `zh-CN`) return the
+    ///   rewritten canonical tag with `shouldPersistRewrite == true`.
+    /// - Unsupported tags (`zh-Hant`, `pt-PT`, unknown) are preserved untouched.
+    nonisolated static func migratedLanguageTag(
+        storedTag: String,
+        defaultCode: String = "default"
+    ) -> (tag: String, shouldPersistRewrite: Bool) {
+        if storedTag == defaultCode {
+            return (storedTag, false)
+        }
+        switch LocalePackCatalogPolicy.migrationPlan(storedTag: storedTag) {
+        case .rewrite(let canonical):
+            return (canonical, true)
+        case .none:
+            return (storedTag, false)
+        case .preserveUnsupported(let raw):
+            return (raw, false)
+        }
+    }
 
     // Account bindings & session flags
     @ObservationIgnored private var hasActiveSession: Bool = false
@@ -487,6 +532,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             let langText = LanguagePreferenceStore.load(gridKey: account.gridKey, name: account.name)
             let parsed = LanguagePreferenceValue.parse(langText)
             languagePreference = migrateAndPersistLanguagePreference(parsed, account: account)
+        #endif
+        #if canImport(UIKit)
+            remapTable = AccessibilityRemapStore.load(gridKey: account.gridKey, name: account.name)
         #endif
     }
 

@@ -176,12 +176,12 @@ struct AccessibilitySettingsView: View {
                         }
                     )
                 } label: {
-                    Text("Controls & Keybindings")
+                    Text(L10n.Shell.Ui.controlsAndKeybindingsTitle.key)
                         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                 }
-                .accessibilityLabel("Controls and keybindings")
-                .accessibilityHint("Opens live keyboard and game controller remapping with Hold or Toggle movement controls.")
-                Text("Customize keyboard chords, game controller bindings, and Hold or Toggle movement latching.")
+                .accessibilityLabel(L10n.Shell.Ui.controlsAndKeybindings.key)
+                .accessibilityHint(L10n.Shell.Ui.opensLiveKeyboardAndGameController.key)
+                Text(L10n.Shell.Ui.customizeKeyboardChordsGameController.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             } header: {
@@ -206,17 +206,17 @@ struct AccessibilitySettingsView: View {
             }
 
             Section {
-                Text("Linkpoint spatial voice works with Apple system Live Captions. Enable Live Captions in system Accessibility settings to caption voice chat automatically.")
+                Text(L10n.Shell.Ui.liveCaptionsVoiceDescription.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                 Button {
                     openSystemLiveCaptionsSettings()
                 } label: {
-                    Label("Open Apple Live Captions Settings", systemImage: "captions.bubble")
+                    Label(L10n.Shell.Ui.openAppleLiveCaptionsSettings.key, systemImage: "captions.bubble")
                         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                 }
-                .accessibilityLabel("Open Apple Live Captions Settings")
-                .accessibilityHint("Opens system Accessibility settings where Apple Live Captions can be enabled.")
+                .accessibilityLabel(L10n.Shell.Ui.openAppleLiveCaptionsSettings.key)
+                .accessibilityHint(L10n.Shell.Ui.opensSystemAccessibilityLiveCaptions.key)
                 .accessibilityIdentifier("accessibility_open_live_captions_button")
             } header: {
                 Text(L10n.Shell.Accessibility.liveCaptions.key)
@@ -242,7 +242,7 @@ struct AccessibilitySettingsView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(!hasStagedChange)
-                .accessibilityLabel("Apply accessibility settings")
+                .accessibilityLabel(L10n.Shell.Ui.applyAccessibilitySettings.key)
                 Text(L10n.Shell.Accessibility.savedForThisAccountThe.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)

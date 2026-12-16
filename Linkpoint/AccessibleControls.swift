@@ -2811,7 +2811,7 @@ struct AccessibleHoldOrToggleAction: Equatable {
                 content.toolbar {
                     ToolbarItemGroup(placement: .keyboard) {
                         Spacer()
-                        Button("Done") {
+                        Button(L10n.Shell.Common.done.key) {
                             onDismiss()
                         }
                         .accessibilityIdentifier("keyboard_done_button")

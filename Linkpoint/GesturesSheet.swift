@@ -46,6 +46,7 @@ import SwiftUI
 /// the inventory may have changed since the last open, and the
 /// sheet never caches a stale list.
 struct GesturesView: View {
+    @Environment(\.locale) private var locale
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @State private var gestures: [TextModeGesture] = []
@@ -78,7 +79,7 @@ struct GesturesView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .linkpointTouchTarget()
-                    .accessibilityLabel("Play gesture \(gesture.name)")
+                    .accessibilityLabel(L10n.Shell.Ui.playGesture.formatted(in: locale, ["v1": "\(gesture.name)"]))
                 }
             }
             if let status {
@@ -90,7 +91,7 @@ struct GesturesView: View {
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button(L10n.Shell.Common.refresh.key) { gestures = commerceInventoryStore.gestures() }
-                    .accessibilityLabel("Refresh gestures")
+                    .accessibilityLabel(L10n.Shell.Ui.refreshGestures.key)
             }
         }
         .onAppear { gestures = commerceInventoryStore.gestures() }

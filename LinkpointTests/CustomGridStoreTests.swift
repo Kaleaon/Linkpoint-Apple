@@ -291,6 +291,248 @@ final class CustomGridStoreTests: XCTestCase {
         XCTAssertEqual(allowed, .allow)
     }
 
+    // MARK: - Unified Grid Host Resolution & Cross-Grid Handoff
+
+    func testResolveHostMatchesBuiltInDomains() {
+        let defaults = makeTestDefaults()
+        XCTAssertEqual(GridRegistry.resolveHost("maps.secondlife.com", in: defaults), .builtIn(key: "agni"))
+        XCTAssertEqual(GridRegistry.resolveHost("login.aditi.lindenlab.com", in: defaults), .builtIn(key: "aditi"))
+        XCTAssertEqual(GridRegistry.resolveHost("hg.osgrid.org:80", in: defaults), .builtIn(key: "osgrid"))
+        XCTAssertEqual(GridRegistry.resolveHost("grid.kitely.com:8002", in: defaults), .builtIn(key: "kitely"))
+    }
+
+    func testResolveHostExactCustomMatchIsCaseInsensitiveAndStripsTrailingDot() {
+        let defaults = makeTestDefaults()
+        let saved = CustomGridStore.upsert(
+            label: "Wolf Territories",
+            loginUrl: "https://grid.wolfterritories.org:8002/",
+            in: defaults
+        )!
+
+        XCTAssertEqual(
+            GridRegistry.resolveHost("GRID.WOLFTERRITORIES.ORG:8002", in: defaults),
+            .custom(saved)
+        )
+        XCTAssertEqual(
+            GridRegistry.resolveHost("grid.wolfterritories.org.", in: defaults),
+            .custom(saved)
+        )
+    }
+
+    func testResolveHostSupportsSubdomainMatchesAndPrefersExactMatch() {
+        let defaults = makeTestDefaults()
+        let rootGrid = CustomGridStore.upsert(
+            label: "MyGrid Main",
+            loginUrl: "https://login.mygrid.example:8002/",
+            in: defaults
+        )!
+
+        // Parent domain query matches saved subdomain login URL.
+        XCTAssertEqual(
+            GridRegistry.resolveHost("mygrid.example:8002", in: defaults),
+            .custom(rootGrid)
+        )
+
+        // Subdomain query matches saved parent domain login URL.
+        let parentSaved = CustomGridStore.upsert(
+            label: "Parent Grid",
+            loginUrl: "https://opensim.example:8002/",
+            in: defaults
+        )!
+        XCTAssertEqual(
+            GridRegistry.resolveHost("hg.opensim.example:8002", in: defaults),
+            .custom(parentSaved)
+        )
+
+        // Exact host match takes precedence over subdomain match.
+        let betaSaved = CustomGridStore.upsert(
+            label: "Beta Subdomain Grid",
+            loginUrl: "https://beta.opensim.example:8002/",
+            in: defaults
+        )!
+        XCTAssertEqual(
+            GridRegistry.resolveHost("beta.opensim.example:8002", in: defaults),
+            .custom(betaSaved)
+        )
+    }
+
+    func testResolveHostRespectsPortQualifiedAuthorities() {
+        let defaults = makeTestDefaults()
+        let port8002 = CustomGridStore.upsert(
+            label: "Alpha 8002",
+            loginUrl: "https://alpha.example.org:8002/",
+            in: defaults
+        )!
+        let port9000 = CustomGridStore.upsert(
+            label: "Alpha 9000",
+            loginUrl: "https://alpha.example.org:9000/",
+            in: defaults
+        )!
+
+        XCTAssertEqual(
+            GridRegistry.resolveHost("alpha.example.org:8002", in: defaults),
+            .custom(port8002)
+        )
+        XCTAssertEqual(
+            GridRegistry.resolveHost("alpha.example.org:9000", in: defaults),
+            .custom(port9000)
+        )
+        XCTAssertEqual(
+            GridRegistry.resolveHost("alpha.example.org:8003", in: defaults),
+            .unknown(host: "alpha.example.org:8003")
+        )
+        // Unqualified host matches both ports -> ambiguous.
+        XCTAssertEqual(
+            GridRegistry.resolveHost("alpha.example.org", in: defaults),
+            .ambiguous([port8002, port9000])
+        )
+    }
+
+    func testResolveHostReturnsAmbiguousAndUnknown() {
+        let defaults = makeTestDefaults()
+        let gridOne = CustomGridStore.upsert(
+            label: "Login One",
+            loginUrl: "https://login1.sharedgrid.example:8002/",
+            in: defaults
+        )!
+        let gridTwo = CustomGridStore.upsert(
+            label: "Login Two",
+            loginUrl: "https://login2.sharedgrid.example:8002/",
+            in: defaults
+        )!
+
+        XCTAssertEqual(
+            GridRegistry.resolveHost("sharedgrid.example:8002", in: defaults),
+            .ambiguous([gridOne, gridTwo])
+        )
+        XCTAssertEqual(
+            GridRegistry.resolveHost("unregistered.opensim.example:8002", in: defaults),
+            .unknown(host: "unregistered.opensim.example:8002")
+        )
+        XCTAssertEqual(
+            GridRegistry.resolveHost("   ", in: defaults),
+            .unknown(host: "")
+        )
+    }
+
+    func testEvaluateSessionTeleportHostFailsClosedOnCrossGridMismatch() {
+        let defaults = makeTestDefaults()
+        let customA = CustomGridStore.upsert(
+            label: "Grid A",
+            loginUrl: "https://a.opensim.example:8002/",
+            in: defaults
+        )!
+        let customB = CustomGridStore.upsert(
+            label: "Grid B",
+            loginUrl: "https://b.opensim.example:8002/",
+            in: defaults
+        )!
+
+        // Absent gridHost targets the active grid.
+        XCTAssertEqual(
+            GridRegistry.evaluateSessionTeleportHost(
+                nil,
+                activeGridKey: "agni",
+                activeGridLoginUrl: "",
+                in: defaults
+            ),
+            .sameGrid
+        )
+
+        // Same built-in grid passes; different built-in grid fails closed.
+        XCTAssertEqual(
+            GridRegistry.evaluateSessionTeleportHost(
+                "maps.secondlife.com",
+                activeGridKey: "agni",
+                activeGridLoginUrl: "",
+                in: defaults
+            ),
+            .sameGrid
+        )
+        XCTAssertEqual(
+            GridRegistry.evaluateSessionTeleportHost(
+                "hg.osgrid.org:80",
+                activeGridKey: "agni",
+                activeGridLoginUrl: "",
+                in: defaults
+            ),
+            .crossGrid(resolution: .builtIn(key: "osgrid"))
+        )
+
+        // Same custom grid passes; different custom grid fails closed.
+        XCTAssertEqual(
+            GridRegistry.evaluateSessionTeleportHost(
+                "a.opensim.example:8002",
+                activeGridKey: customA.key,
+                activeGridLoginUrl: customA.loginUrl,
+                in: defaults
+            ),
+            .sameGrid
+        )
+        XCTAssertEqual(
+            GridRegistry.evaluateSessionTeleportHost(
+                "b.opensim.example:8002",
+                activeGridKey: customA.key,
+                activeGridLoginUrl: customA.loginUrl,
+                in: defaults
+            ),
+            .crossGrid(resolution: .custom(customB))
+        )
+
+        // Unknown host fails closed when it does not match active loginUrl.
+        XCTAssertEqual(
+            GridRegistry.evaluateSessionTeleportHost(
+                "unknown.opensim.example:8002",
+                activeGridKey: customA.key,
+                activeGridLoginUrl: customA.loginUrl,
+                in: defaults
+            ),
+            .crossGrid(resolution: .unknown(host: "unknown.opensim.example:8002"))
+        )
+    }
+
+    @MainActor
+    func testSessionLifecycleStoreExternalSlurlSelectsCustomGridAndProtectsUnknownHost() {
+        let defaults = makeTestDefaults()
+        let saved = CustomGridStore.upsert(
+            label: "Discovery Grid",
+            loginUrl: "https://grid.discovery.example:8002/",
+            in: defaults
+        )!
+
+        let store = SessionLifecycleStore(defaults: defaults)
+        XCTAssertEqual(store.lastGridKey, "agni")
+        XCTAssertEqual(store.startLocation, "last")
+
+        // Saved custom-grid hop:// selects the custom grid and writes startLocation.
+        XCTAssertTrue(store.handleExternalSlurl("hop://grid.discovery.example:8002/Welcome%20Plaza/128/128/25"))
+        XCTAssertEqual(store.lastGridKey, saved.key)
+        XCTAssertEqual(store.lastCustomGridUrl, saved.loginUrl)
+        XCTAssertEqual(store.lastCustomGridLabel, saved.label)
+        XCTAssertEqual(store.startLocation, "uri:Welcome Plaza&128&128&25")
+        XCTAssertEqual(defaults.string(forKey: SessionLifecycleStore.Prefs.gridKey), saved.key)
+        XCTAssertEqual(defaults.string(forKey: SessionLifecycleStore.Prefs.customGridUrl), saved.loginUrl)
+        XCTAssertEqual(defaults.string(forKey: SessionLifecycleStore.Prefs.startLocation), "uri:Welcome Plaza&128&128&25")
+        XCTAssertEqual(store.pendingLoginDestination?.region, "Welcome Plaza")
+
+        // Unregistered custom-grid hop:// must NOT overwrite gridKey or startLocation.
+        XCTAssertTrue(store.handleExternalSlurl("hop://unregistered.example:8002/Foreign%20Sim/64/64/30"))
+        XCTAssertEqual(store.lastGridKey, saved.key)
+        XCTAssertEqual(store.startLocation, "uri:Welcome Plaza&128&128&25")
+        XCTAssertEqual(defaults.string(forKey: SessionLifecycleStore.Prefs.startLocation), "uri:Welcome Plaza&128&128&25")
+        XCTAssertEqual(store.pendingLoginDestination?.gridHost, "unregistered.example:8002")
+        XCTAssertEqual(store.pendingLoginDestination?.region, "Foreign Sim")
+
+        // Cross-grid handoff destination survives resetForLogout().
+        let handoffDest = SlurlDestination(region: "Sandbox", x: 100, y: 100, z: 25, gridHost: "hg.osgrid.org:80")
+        store.stageCrossGridLoginDestination(handoffDest)
+        store.resetForLogout()
+        XCTAssertEqual(store.lastGridKey, "osgrid")
+        XCTAssertEqual(store.lastCustomGridUrl, "")
+        XCTAssertEqual(store.startLocation, "uri:Sandbox&100&100&25")
+        XCTAssertEqual(store.pendingLoginDestination, handoffDest)
+    }
+
     // MARK: - Grid-Scoped buyCurrencyUrl Metadata
 
     func testCustomGridBuyCurrencyUrlPersistenceAndResolution() throws {
