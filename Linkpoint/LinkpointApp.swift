@@ -492,12 +492,12 @@ struct LinkpointApp: App {
                         accentColor: prim.color
                     )
                     guard let descriptor = makeMeshDescriptor(
-                        name: "avatar_\(prim.localId)",
-                        vertices: rig.vertices,
-                        indices: rig.indices,
-                        materialIndex: 0
-                    ),
-                        let mesh = try? MeshResource.generate(from: [descriptor]) else {
+                              name: "avatar_\(prim.localId)",
+                              vertices: rig.vertices,
+                              indices: rig.indices,
+                              materialIndex: 0
+                          ),
+                          let mesh = try? MeshResource.generate(from: [descriptor]) else {
                         return nil
                     }
                     let appearance = prim.appearance(forFace: 0)
@@ -739,12 +739,12 @@ struct LinkpointApp: App {
                         maxCellsPerSide: 64
                     ) ?? WorldProceduralGeometry.buildTerrainMesh()
                     if let descriptor = makeMeshDescriptor(
-                        name: "region_terrain",
-                        vertices: terrainMeshData.vertices,
-                        indices: terrainMeshData.indices,
-                        materialIndex: 0
-                    ),
-                        let mesh = try? MeshResource.generate(from: [descriptor]) {
+                           name: "region_terrain",
+                           vertices: terrainMeshData.vertices,
+                           indices: terrainMeshData.indices,
+                           materialIndex: 0
+                       ),
+                       let mesh = try? MeshResource.generate(from: [descriptor]) {
                         var terrainMaterial = PhysicallyBasedMaterial()
                         terrainMaterial.baseColor = .init(tint: UIColor(red: 0.34, green: 0.50, blue: 0.30, alpha: 1.0))
                         terrainMaterial.roughness = .init(floatLiteral: 0.92)
@@ -777,12 +777,12 @@ struct LinkpointApp: App {
                     ]
                     let waterIndices: [UInt32] = [0, 1, 2, 0, 2, 3]
                     if let descriptor = makeMeshDescriptor(
-                        name: "region_water",
-                        vertices: waterVerts,
-                        indices: waterIndices,
-                        materialIndex: 0
-                    ),
-                        let mesh = try? MeshResource.generate(from: [descriptor]) {
+                           name: "region_water",
+                           vertices: waterVerts,
+                           indices: waterIndices,
+                           materialIndex: 0
+                       ),
+                       let mesh = try? MeshResource.generate(from: [descriptor]) {
                         var waterMaterial = PhysicallyBasedMaterial()
                         let tint = UIColor(
                             red: CGFloat(max(min(waterState.fogColor.x, 1.0), 0.08)),
@@ -810,12 +810,12 @@ struct LinkpointApp: App {
                         let vertices = WorldWaterPrimGeometryBuilder.buildVertices(for: waterPrim)
                         let indices = (0 ..< vertices.count).map { UInt32($0) }
                         if let descriptor = makeMeshDescriptor(
-                            name: "water_prim_\(waterPrim.localId)",
-                            vertices: vertices,
-                            indices: indices,
-                            materialIndex: 0
-                        ),
-                            let mesh = try? MeshResource.generate(from: [descriptor]) {
+                               name: "water_prim_\(waterPrim.localId)",
+                               vertices: vertices,
+                               indices: indices,
+                               materialIndex: 0
+                           ),
+                           let mesh = try? MeshResource.generate(from: [descriptor]) {
                             var mat = PhysicallyBasedMaterial()
                             let c = waterPrim.tintColor
                             mat.baseColor = .init(tint: UIColor(
