@@ -2213,6 +2213,14 @@ extension LocalizedStrings.Shell {
 
     public enum Sound {
         public static let ambientVolume = L10nKey(rawValue: "shell.sound.ambient_volume")
+        public static let dataSaverOverrideDetail = L10nKey(rawValue: "shell.sound.data_saver_override_detail")
+        public static let dataSaverOverrideTitle = L10nKey(rawValue: "shell.sound.data_saver_override_title")
+        public static let dataSaverPausedDetail = L10nKey(rawValue: "shell.sound.data_saver_paused_detail")
+        public static let dataSaverPausedTitle = L10nKey(rawValue: "shell.sound.data_saver_paused_title")
+        public static let dataSaverPlayAnyway = L10nKey(rawValue: "shell.sound.data_saver_play_anyway")
+        public static let dataSaverPlayAnywayAccessibility = L10nKey(rawValue: "shell.sound.data_saver_play_anyway_accessibility")
+        public static let dataSaverRepause = L10nKey(rawValue: "shell.sound.data_saver_repause")
+        public static let dataSaverRepauseAccessibility = L10nKey(rawValue: "shell.sound.data_saver_repause_accessibility")
         public static let disconnected = L10nKey(rawValue: "shell.sound.disconnected")
         public static let effectsVolume = L10nKey(rawValue: "shell.sound.effects_volume")
         public static let headTrackedSpatialAudio = L10nKey(rawValue: "shell.sound.head_tracked_spatial_audio")
@@ -2244,7 +2252,7 @@ extension LocalizedStrings.Shell {
         public static let voiceProcessingFooter = L10nKey(rawValue: "shell.sound.voice_processing_footer")
         public static let voiceSection = L10nKey(rawValue: "shell.sound.voice_section")
         public static let voiceVolume = L10nKey(rawValue: "shell.sound.voice_volume")
-        public static let allKeys: [L10nKey] = [ambientVolume, disconnected, effectsVolume, headTrackedSpatialAudio, live, masterAudio, masterVolume, microphone, muteAllAudio, muted, openVoiceMixer, parcelMediaStream, parcelMediaUnavailable, parcelMusicStream, sfxVolume, spatialAudioSection, spatialEarsAtCamera, spatialRoute, spatialStatusActive, spatialStatusDisabled, spatialStatusDisabledHeadphonesReady, spatialStatusNoHeadTracker, spatialStatusSystemOff, spatialStatusUnsupported, streamStatus, uiInteractionSounds, uiSounds, uiVolume, unavailable, voiceProcessingFooter, voiceSection, voiceVolume]
+        public static let allKeys: [L10nKey] = [ambientVolume, dataSaverOverrideDetail, dataSaverOverrideTitle, dataSaverPausedDetail, dataSaverPausedTitle, dataSaverPlayAnyway, dataSaverPlayAnywayAccessibility, dataSaverRepause, dataSaverRepauseAccessibility, disconnected, effectsVolume, headTrackedSpatialAudio, live, masterAudio, masterVolume, microphone, muteAllAudio, muted, openVoiceMixer, parcelMediaStream, parcelMediaUnavailable, parcelMusicStream, sfxVolume, spatialAudioSection, spatialEarsAtCamera, spatialRoute, spatialStatusActive, spatialStatusDisabled, spatialStatusDisabledHeadphonesReady, spatialStatusNoHeadTracker, spatialStatusSystemOff, spatialStatusUnsupported, streamStatus, uiInteractionSounds, uiSounds, uiVolume, unavailable, voiceProcessingFooter, voiceSection, voiceVolume]
     }
 
     public enum SpotShadow {

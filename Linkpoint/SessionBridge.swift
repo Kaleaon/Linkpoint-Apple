@@ -189,6 +189,8 @@ final class SessionBridge {
     private let inWorldSoundCoordinator = InWorldSoundCoordinator()
     /// Native `AVPlayer` parcel audio controller observing `TeleportStore.currentParcel`.
     let parcelAudioPlayer: ParcelAudioPlayerController
+    /// Adaptive Cellular & iOS Low Data Mode Saver + Apple Thermal/Power observer.
+    let networkDataSaverMonitor = NetworkDataSaverMonitor()
     /// Native `AVAudioEnvironmentNode` (`HRTFHQ`) + `CMHeadphoneMotionManager` engine
     /// for 3D in-world object and ambient sounds (voice is never rerouted here).
     let spatialAudioEngine = InWorldSpatialAudioEngine()
@@ -825,6 +827,11 @@ final class SessionBridge {
         self.audioSessionCoordinator.onMediaAudioStateChanged = { [weak self] state, suspension in
             self?.parcelAudioPlayer.applyMediaAudioState(state, suspension: suspension)
         }
+        self.networkDataSaverMonitor.onStateChanged = { [weak self] in
+            self?.syncDataSaverPolicyToRuntime()
+        }
+        self.networkDataSaverMonitor.startMonitoring()
+        self.syncDataSaverPolicyToRuntime()
         self.spatialAudioEngine.applySoundAudioSettings(self.voiceStore.soundAudioSettings)
         self.voiceStore.applySpatialAudioStatus(self.spatialAudioEngine.status)
         self.spatialAudioEngine.onStatusChanged = { [weak self] status in
@@ -1479,6 +1486,12 @@ final class SessionBridge {
         // Commerce & Inventory wiring
         commerceInventoryStore.isAssetFetchAllowedProvider = { [weak self] in
             !(self?.socialChatStore.textModePreferences.noAssetFetch ?? false)
+        }
+        commerceInventoryStore.onNetworkBytesTransferred = { [weak self] bytes in
+            self?.networkDataSaverMonitor.recordTraffic(bytes: bytes)
+        }
+        renderingSettingsStore.onEffectiveMaxTextureDimensionChanged = { [weak self] maxDimension in
+            self?.commerceInventoryStore.textureFetchSource.setMaxDimension(maxDimension)
         }
         commerceInventoryStore.onRequestBalanceRefresh = { [weak self] in
             self?.session?.refreshBalance()
@@ -3259,6 +3272,7 @@ final class SessionBridge {
                         endpointSecurityPolicy: gridPolicy,
                         buyCurrencyUrl: Self.buyCurrencyUrl(forGridKey: grid.key)
                     )
+                    self.syncDataSaverPolicyToRuntime()
 
                     self.lifecycleStore.restoreNotificationsForAgent(agentId: result.agentId)
                     self.lifecycleStore.updateState(.connected(ConnectedSession(
@@ -3397,10 +3411,26 @@ final class SessionBridge {
         bridgeLifecycleCoordinator.reset()
         DiagnosticsReporter.shared.clearContext()
         resetAllStoresForLogout()
+        networkDataSaverMonitor.resetSessionOverridesForDisconnect()
         parcelAudioPlayer.stopAndResetForLogout()
+        syncDataSaverPolicyToRuntime()
         spatialAudioEngine.stopAndReset()
         audioSessionCoordinator.releaseAllAudioFocus()
         lifecycleStore.updateState(nextState)
+    }
+
+    private func syncDataSaverPolicyToRuntime() {
+        let caps = networkDataSaverMonitor.runtimeCaps(
+            savedMaxTextureDimension: CellularDataSaverPolicy.defaultSavedMaxTextureDimension,
+            savedPredictivePreloadingEnabled: renderingSettingsStore.graphicsRenderPreferences.predictiveTexturePreloading,
+            savedParcelAudioEnabled: voiceStore.soundAudioSettings.parcelStreamEnabled
+        )
+        renderingSettingsStore.applyDataSaverCaps(caps)
+        parcelAudioPlayer.applyDataSaverAudioPolicy(
+            pausedByDataSaver: caps.pauseMeteredParcelAudio,
+            reason: caps.pauseMeteredParcelAudio ? caps.triggerReason.shortTriggerLabel : nil
+        )
+        parcelAudioCoordinator.setPausedByDataSaver(caps.pauseMeteredParcelAudio)
     }
 
     private func resetAllStoresForLogout() {

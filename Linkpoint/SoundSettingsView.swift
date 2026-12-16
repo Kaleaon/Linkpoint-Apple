@@ -11,6 +11,8 @@ struct SoundSettingsView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(TeleportStore.self) private var teleportStore
+    @Environment(NetworkDataSaverMonitor.self) private var dataSaverMonitor
+    @Environment(ParcelAudioPlayerController.self) private var parcelAudioPlayer
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @State private var showingVoiceMixer = false
@@ -140,6 +142,53 @@ struct SoundSettingsView: View {
                         .foregroundStyle(parcelStreamStatusColor)
                 }
                 .accessibilityIdentifier("sound_settings_parcel_stream_status")
+
+                if isParcelAudioPausedForDataSaver {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L10n.Shell.Sound.dataSaverPausedTitle.key)
+                                .linkpointFont(.subheadline)
+                            Text(
+                                L10n.Shell.Sound.dataSaverPausedDetail.formatted(
+                                    in: locale,
+                                    ["reason": dataSaverMonitor.triggerReason.shortTriggerLabel]
+                                )
+                            )
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button(L10n.Shell.Sound.dataSaverPlayAnyway.key) {
+                            dataSaverMonitor.setParcelAudioPlayAnywayOverride(true)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .frame(minHeight: CellularDataSaverPolicy.minTouchTargetPt)
+                        .accessibilityLabel(L10n.Shell.Sound.dataSaverPlayAnywayAccessibility.key)
+                        .accessibilityIdentifier("sound_settings_parcel_stream_play_anyway")
+                    }
+                    .frame(minHeight: CellularDataSaverPolicy.minTouchTargetPt)
+                } else if dataSaverMonitor.isDataSaverActive,
+                          voiceStore.soundAudioSettings.parcelStreamEnabled,
+                          dataSaverMonitor.parcelAudioPlayAnywayOverride {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L10n.Shell.Sound.dataSaverOverrideTitle.key)
+                                .linkpointFont(.subheadline)
+                            Text(L10n.Shell.Sound.dataSaverOverrideDetail.key)
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button(L10n.Shell.Sound.dataSaverRepause.key) {
+                            dataSaverMonitor.setParcelAudioPlayAnywayOverride(false)
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: CellularDataSaverPolicy.minTouchTargetPt)
+                        .accessibilityLabel(L10n.Shell.Sound.dataSaverRepauseAccessibility.key)
+                        .accessibilityIdentifier("sound_settings_parcel_stream_repause")
+                    }
+                    .frame(minHeight: CellularDataSaverPolicy.minTouchTargetPt)
+                }
                 AccessibleLabeledSlider(
                     label: L10n.Shell.Sound.parcelMediaStream.localized(in: locale),
                     value: Binding(
@@ -298,7 +347,19 @@ struct SoundSettingsView: View {
         }
     }
 
+    private var isParcelAudioPausedForDataSaver: Bool {
+        guard voiceStore.soundAudioSettings.parcelStreamEnabled else {
+            return false
+        }
+        return parcelAudioPlayer.isPausedByDataSaver
+            || (dataSaverMonitor.isDataSaverActive
+                && !dataSaverMonitor.parcelAudioPlayAnywayOverride)
+    }
+
     private var parcelStreamStatusText: String {
+        if isParcelAudioPausedForDataSaver {
+            return "Paused by Data Saver (\(dataSaverMonitor.triggerReason.shortTriggerLabel))"
+        }
         if voiceStore.parcelAudioStreamState == .stopped,
            ParcelAudioStreamURLValidator.validatedStreamURL(from: teleportStore.currentParcel?.musicUrl) == nil {
             return "No parcel stream"
@@ -307,6 +368,9 @@ struct SoundSettingsView: View {
     }
 
     private var parcelStreamStatusColor: Color {
+        if isParcelAudioPausedForDataSaver {
+            return .orange
+        }
         switch voiceStore.parcelAudioStreamState {
         case .playing:
             return .green

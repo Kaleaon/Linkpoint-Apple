@@ -168,6 +168,30 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored var onCacheOperationExecuted: (@Sendable (String, Bool) -> Void)?
     private(set) var backgroundCacheEngine: BackgroundAssetCacheEngine?
     @ObservationIgnored let predictivePreloader = PredictiveTexturePreloader()
+    @ObservationIgnored var onEffectiveMaxTextureDimensionChanged: ((Int) -> Void)?
+    private(set) var dataSaverCaps: CellularDataSaverRuntimeCaps = .inactive()
+
+    /// Non-destructive effective max texture dimension (capped when Data Saver
+    /// is active; returns the saved Wi-Fi ceiling when inactive).
+    var effectiveMaxTextureDimension: Int {
+        dataSaverCaps.effectiveMaxTextureDimension
+    }
+
+    /// Non-destructive effective predictive texture preloading state (suspended
+    /// while Data Saver is active; restores `graphicsRenderPreferences` on Wi-Fi).
+    var effectivePredictivePreloadingEnabled: Bool {
+        graphicsRenderPreferences.predictiveTexturePreloading
+            && !dataSaverCaps.suspendPredictivePreloading
+    }
+
+    /// Applies non-destructive Data Saver runtime caps without mutating
+    /// `graphicsRenderPreferences`.
+    func applyDataSaverCaps(_ caps: CellularDataSaverRuntimeCaps) {
+        dataSaverCaps = caps
+        predictivePreloader.enabled = graphicsRenderPreferences.predictiveTexturePreloading
+        predictivePreloader.suspendedByDataSaver = caps.suspendPredictivePreloading
+        onEffectiveMaxTextureDimensionChanged?(effectiveMaxTextureDimension)
+    }
 
     var cacheReady: Bool { isCacheReady }
 
@@ -473,6 +497,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         movementWireState = (onDispatchCoreMovement != nil || onSetCoreMovement != nil || onDispatchMovement != nil) ? .ready : .pendingBaseGapB346_1
         graphicsRenderAccount = (gridKey: gridKey, name: name)
         graphicsRenderPreferences = GraphicsRenderPreferences.load(gridKey: gridKey, name: name)
+        predictivePreloader.enabled = graphicsRenderPreferences.predictiveTexturePreloading
+        predictivePreloader.suspendedByDataSaver = dataSaverCaps.suspendPredictivePreloading
         renderBackend = RenderBackend.byKey(graphicsRenderPreferences.renderBackendKey)
         let capability = RenderBackendProbe.detectMetalCapability()
         if !renderAttemptRecoveryChecked {
@@ -549,6 +575,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     func updateGraphicsRenderPreferences(_ preferences: GraphicsRenderPreferences) {
         let clamped = preferences.clamped()
         graphicsRenderPreferences = clamped
+        predictivePreloader.enabled = clamped.predictiveTexturePreloading
+        predictivePreloader.suspendedByDataSaver = dataSaverCaps.suspendPredictivePreloading
         renderBackend = RenderBackend.byKey(clamped.renderBackendKey)
         if let account = graphicsRenderAccount {
             clamped.save(gridKey: account.gridKey, name: account.name)
@@ -2298,6 +2326,12 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         cacheOverview = nil
         backgroundCacheEngine?.stop()
         backgroundCacheEngine = nil
+        dataSaverCaps = .inactive(
+            savedMaxTextureDimension: CellularDataSaverPolicy.defaultSavedMaxTextureDimension,
+            savedPredictivePreloadingEnabled: graphicsRenderPreferences.predictiveTexturePreloading,
+            savedParcelAudioEnabled: true
+        )
+        predictivePreloader.suspendedByDataSaver = false
         streamingSnapshot = nil
         worldInputAccount = nil
         worldInputController.clearHeld()
