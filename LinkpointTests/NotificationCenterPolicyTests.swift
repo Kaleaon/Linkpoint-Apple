@@ -170,4 +170,39 @@ final class NotificationCenterPolicyTests: XCTestCase {
         XCTAssertTrue(P.offerBlockable(isGroupInvitation: false,
                                        fromAgentId: "x", selfId: "me"))
     }
+
+    func testResolveTargetDialogAndDismissNonHeadDialog() {
+        struct StubDialog: Equatable {
+            let id: String
+        }
+
+        let dialogs = [StubDialog(id: "d1"), StubDialog(id: "d2"), StubDialog(id: "d3")]
+
+        // Targeted non-head dialog resolves directly instead of returning queue head.
+        XCTAssertEqual(
+            P.resolveTargetDialog(in: dialogs, targetId: "d2", id: \.id),
+            StubDialog(id: "d2")
+        )
+        // Nil or missing targetId falls back to queue head.
+        XCTAssertEqual(
+            P.resolveTargetDialog(in: dialogs, targetId: nil, id: \.id),
+            StubDialog(id: "d1")
+        )
+        XCTAssertEqual(
+            P.resolveTargetDialog(in: dialogs, targetId: "missing", id: \.id),
+            StubDialog(id: "d1")
+        )
+        XCTAssertNil(
+            P.resolveTargetDialog(in: [StubDialog](), targetId: "d2", id: \.id)
+        )
+
+        // Dismissing a non-head dialog matches only that ID and never falls back to head.
+        XCTAssertEqual(
+            P.dialogToDismiss(in: dialogs, dismissedId: "d2", id: \.id),
+            StubDialog(id: "d2")
+        )
+        XCTAssertNil(
+            P.dialogToDismiss(in: dialogs, dismissedId: "already-answered", id: \.id)
+        )
+    }
 }

@@ -39,6 +39,9 @@ final class WorldViewportHostController {
 
     @ObservationIgnored private(set) var engine: (any WorldRenderEngine)?
     @ObservationIgnored private(set) var focusController: WorldInputFocusController?
+    #if os(iOS) || os(macOS)
+        @ObservationIgnored private var fallbackTextureFetchSource: IosTextureFetchSource?
+    #endif
     @ObservationIgnored private weak var boundRenderingStore: RenderingSettingsStore?
     @ObservationIgnored private weak var boundTeleportStore: TeleportStore?
     @ObservationIgnored private weak var boundLifecycleStore: SessionLifecycleStore?
@@ -53,11 +56,20 @@ final class WorldViewportHostController {
     /// masked it). Low-frequency (sheet present/
     /// dismiss only); writes are equality-suppressed.
     private(set) var isSnapshotPreviewPresented: Bool = false
+    private(set) var isAvatarHealthPresented: Bool = false
 
     var isBlockingOverlayOpen: Bool {
-        (cockpit.activeTool != .none && cockpit.activeTool != .eepEditor && cockpit.activeTool != .places)
-            || selectedPick != nil
-            || isSnapshotPreviewPresented
+        let activeModalTool: DockedWorldTool? = isAvatarHealthPresented ? .avatarHealth : nil
+        let modalOverlayOpen = DockedViewportPolicy.overlayOpen(
+            activeTool: activeModalTool,
+            cameraControlsExpanded: false,
+            surfaces: ModalOverlaySurfaces(
+                selectedPick: selectedPick != nil,
+                snapshotPreviewShown: isSnapshotPreviewPresented
+            )
+        )
+        return (cockpit.activeTool != .none && cockpit.activeTool != .eepEditor && cockpit.activeTool != .places)
+            || modalOverlayOpen
     }
 
     func retryAttachment(
@@ -124,7 +136,7 @@ final class WorldViewportHostController {
         let resolvedStatus: RenderBackendStatus
 
         #if os(iOS) || os(macOS)
-            if selection.backend == .metal && renderingStore.experimentalFilamentEngineEnabled {
+            if selection.backend == .metal {
                 // Arm the interrupted-start marker before native engine
                 // creation (mirror cycle 641, Android #856): a process
                 // death inside Filament start leaves it set, and the next
@@ -135,14 +147,14 @@ final class WorldViewportHostController {
                 renderingStore.markRenderAttemptStarted()
                 do {
                     createdEngine = try FilamentWorldRenderEngine(requireMetal3: true)
-                    resolvedStatus = selection.status
+                    resolvedStatus = selection.status.withActiveEngine(.filamentMetal)
                 } catch let filamentError {
                     // Automatic fallback to Reduced Metal (MetalWorldRenderEngine) with honest banner.
                     let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
                         requested: renderingStore.renderBackend,
                         capability: capability,
                         error: filamentError
-                    )
+                    ).withActiveEngine(.metalReduced)
                     do {
                         createdEngine = try MetalWorldRenderEngine(requestedBackend: .metalReduced)
                         resolvedStatus = fallbackStatus
@@ -158,13 +170,13 @@ final class WorldViewportHostController {
             } else {
                 do {
                     createdEngine = try MetalWorldRenderEngine(requestedBackend: selection.backend)
-                    resolvedStatus = selection.status
+                    resolvedStatus = selection.status.withActiveEngine(.metalReduced)
                 } catch {
                     let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
                         requested: renderingStore.renderBackend,
                         capability: capability,
                         error: error
-                    )
+                    ).withActiveEngine(.metalReduced)
                     let reason = fallbackStatus.fallbackReason ?? error.localizedDescription
                     renderingStore.updateRenderBackendStatus(fallbackStatus)
                     self.engine = nil
@@ -176,13 +188,13 @@ final class WorldViewportHostController {
         #else
             do {
                 createdEngine = try MetalWorldRenderEngine(requestedBackend: .metalReduced)
-                resolvedStatus = selection.status
+                resolvedStatus = selection.status.withActiveEngine(.metalReduced)
             } catch {
                 let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
                     requested: renderingStore.renderBackend,
                     capability: capability,
                     error: error
-                )
+                ).withActiveEngine(.metalReduced)
                 let reason = fallbackStatus.fallbackReason ?? error.localizedDescription
                 renderingStore.updateRenderBackendStatus(fallbackStatus)
                 self.engine = nil
@@ -195,7 +207,16 @@ final class WorldViewportHostController {
         createdEngine.avatarYaw = renderingStore.movementBodyYaw
         createdEngine.hoverHeight = renderingStore.quickPrefsHoverHeight
         createdEngine.isFlying = renderingStore.quickPrefsIsFlying
-        createdEngine.textureFetchSource = commerceStore.textureFetchSource
+        #if os(iOS) || os(macOS)
+            let localTextureSource = IosTextureFetchSource(
+                maxDimension: renderingStore.effectiveMaxTextureDimension
+            )
+            localTextureSource.setPaused(false)
+            fallbackTextureFetchSource = localTextureSource
+            createdEngine.textureFetchSource = commerceStore.textureFetchSource
+        #else
+            createdEngine.textureFetchSource = commerceStore.textureFetchSource
+        #endif
         createdEngine.meshSupply = renderingStore.waterPrimMeshSupply
         createdEngine.applyGraphicsSettings(renderingStore.graphicsRenderPreferences.snapshot())
         if let baseEngine = createdEngine as? BaseWorldRenderEngine {
@@ -266,6 +287,12 @@ final class WorldViewportHostController {
         boundLifecycleStore = nil
         boundCommerceStore = nil
 
+        #if os(iOS) || os(macOS)
+            fallbackTextureFetchSource?.setPaused(true)
+            fallbackTextureFetchSource?.clearAll()
+            fallbackTextureFetchSource = nil
+        #endif
+
         engine?.tearDown()
         engine = nil
         initErrorMessage = nil
@@ -275,13 +302,22 @@ final class WorldViewportHostController {
     func handleScenePhase(_ phase: ScenePhase) {
         switch phase {
         case .active:
+            #if os(iOS) || os(macOS)
+                fallbackTextureFetchSource?.setPaused(false)
+            #endif
             engine?.resumeFromBackground()
             startSceneSyncTimer()
         case .inactive, .background:
             stopSceneSyncTimer()
+            #if os(iOS) || os(macOS)
+                fallbackTextureFetchSource?.setPaused(true)
+            #endif
             engine?.pauseForBackground()
         @unknown default:
             stopSceneSyncTimer()
+            #if os(iOS) || os(macOS)
+                fallbackTextureFetchSource?.setPaused(true)
+            #endif
             engine?.pauseForBackground()
         }
     }
@@ -307,6 +343,7 @@ final class WorldViewportHostController {
             )
             bottomEnd.wornHuds = engine.hudLayout.wornHuds
             bottomEnd.displayedHudId = engine.hudLayout.displayedHudId
+            bottomEnd.showAllHuds = engine.hudLayout.showAllHuds
             cockpit.cameraModeLabel = engine.cameraState.mode.label
         }
         cockpit.isSeated = renderingStore.movementLocomotion.isSeated
@@ -315,6 +352,7 @@ final class WorldViewportHostController {
         cockpit.buildStudioAvailable = (selectedPick?.localId ?? 0) > 0
         cockpit.poserAvailable = false
         cockpit.outfitsAvailable = true
+        cockpit.avatarHealthAvailable = true
         cockpit.rlvaEnabled = commerceStore.rlvaRestrictions.enabled
         cockpit.rlvaRestrictionCount = WorldViewportActionCoordinator
             .rlvaAuditSnapshot(from: commerceStore.rlvaRestrictions)
@@ -334,6 +372,17 @@ final class WorldViewportHostController {
             if !blocking {
                 focusController?.noteOverlayClosed()
             }
+        }
+    }
+
+    func setAvatarHealthPresented(_ presented: Bool) {
+        if isAvatarHealthPresented != presented {
+            isAvatarHealthPresented = presented
+        }
+        let blocking = isBlockingOverlayOpen
+        focusController?.overlayOpen = blocking
+        if !presented && !blocking {
+            focusController?.noteOverlayClosed()
         }
     }
 
@@ -367,6 +416,7 @@ final class WorldViewportHostController {
         }
         bottomEnd.wornHuds = engine.hudLayout.wornHuds
         bottomEnd.displayedHudId = engine.hudLayout.displayedHudId
+        bottomEnd.showAllHuds = engine.hudLayout.showAllHuds
         renderingStore.noteViewportTelemetry(
             cameraEye: engine.cameraPose.eye,
             diagnostics: engine.diagnosticsSnapshot,
@@ -479,6 +529,7 @@ struct WorldViewportHostView: View {
     @State private var showingAreaSearchSheet = false
     @State private var showingPoserSheet = false
     @State private var showingOutfitLookbookSheet = false
+    @State private var showingAvatarHealthSheet = false
     @State private var buildStudioTarget: BuildStudioTarget?
     @State private var suppressHudForSnapshotCapture = false
     @State private var worldControlsOverlayDismissed = false
@@ -715,6 +766,9 @@ struct WorldViewportHostView: View {
         .onChange(of: cameraDirectorStore.selfPoserOverrides) { _, nextOverrides in
             controller.engine?.updateSelfPoserOverrides(nextOverrides.overrides(isSelf: true))
         }
+        .onChange(of: renderingSettingsStore.selfSkeletonResetToken) { _, _ in
+            controller.engine?.forceSelfSkeletonReskin()
+        }
         .onChange(of: commerceInventoryStore.liveShapePreviewVisualParams) { _, nextParams in
             controller.engine?.updateSelfShapePreview(visualParams: nextParams)
         }
@@ -722,9 +776,7 @@ struct WorldViewportHostView: View {
             if nextTool != .none {
                 controller.selectedPick = nil
             }
-            let blocking = (nextTool != .none && nextTool != .eepEditor && nextTool != .places)
-                || controller.selectedPick != nil
-                || controller.isSnapshotPreviewPresented
+            let blocking = controller.isBlockingOverlayOpen
             controller.focusController?.overlayOpen = blocking
             if !blocking {
                 controller.focusController?.noteOverlayClosed()
@@ -773,6 +825,12 @@ struct WorldViewportHostView: View {
                 #else
                     OutfitLookbookSheetView()
                 #endif
+            }
+            .onChange(of: showingAvatarHealthSheet) { _, isPresented in
+                controller.setAvatarHealthPresented(isPresented)
+            }
+            .sheet(isPresented: $showingAvatarHealthSheet) {
+                AvatarHealthSheetView()
             }
         #if canImport(UIKit)
             .onAppear {
@@ -914,12 +972,12 @@ struct WorldViewportHostView: View {
                                 controller.handlePick(pick)
                             }
                         },
-                        onActivateHudPrim: { localId in
+                        onActivateHudPrim: { pick in
                             commerceInventoryStore.touchObject(
-                                localId: localId,
-                                face: 0,
-                                uv: (0.5, 0.5),
-                                st: (0.5, 0.5)
+                                localId: pick.localId,
+                                face: pick.face,
+                                uv: (pick.uv.x, pick.uv.y),
+                                st: (pick.st.x, pick.st.y)
                             )
                         },
                         onSecondaryPick: { pick, point, sourceView in
@@ -950,12 +1008,12 @@ struct WorldViewportHostView: View {
                                 controller.handlePick(pick)
                             }
                         },
-                        onActivateHudPrim: { localId in
+                        onActivateHudPrim: { pick in
                             commerceInventoryStore.touchObject(
-                                localId: localId,
-                                face: 0,
-                                uv: (0.5, 0.5),
-                                st: (0.5, 0.5)
+                                localId: pick.localId,
+                                face: pick.face,
+                                uv: (pick.uv.x, pick.uv.y),
+                                st: (pick.st.x, pick.st.y)
                             )
                         }
                     )
@@ -1542,6 +1600,12 @@ struct WorldViewportHostView: View {
             onSelectHud: { localId in
                 controller.engine?.selectHud(localId: localId)
                 controller.bottomEnd.displayedHudId = controller.engine?.hudLayout.displayedHudId
+                controller.bottomEnd.showAllHuds = controller.engine?.hudLayout.showAllHuds ?? false
+            },
+            onSetShowAllHuds: { show in
+                controller.engine?.setShowAllHuds(show)
+                controller.bottomEnd.displayedHudId = controller.engine?.hudLayout.displayedHudId
+                controller.bottomEnd.showAllHuds = controller.engine?.hudLayout.showAllHuds ?? false
             }
         )
     }
@@ -1614,6 +1678,8 @@ struct WorldViewportHostView: View {
             showingPoserSheet = true
         case .presentOutfitLookbookSheet:
             showingOutfitLookbookSheet = true
+        case .presentAvatarHealthSheet:
+            showingAvatarHealthSheet = true
         case .suspended, .unavailable:
             break
         }
@@ -1624,10 +1690,12 @@ struct WorldViewportHostView: View {
         private func captureFrozenViewportFrame(hideHud: Bool) async -> UIImage? {
             if hideHud {
                 suppressHudForSnapshotCapture = true
+                controller.engine?.setHudSuppressedForSnapshot(true)
                 try? await Task.sleep(for: .milliseconds(50))
             }
             defer {
                 if hideHud {
+                    controller.engine?.setHudSuppressedForSnapshot(false)
                     suppressHudForSnapshotCapture = false
                 }
             }
@@ -1638,10 +1706,12 @@ struct WorldViewportHostView: View {
         private func captureFrozenViewportFrame(hideHud: Bool) async -> NSImage? {
             if hideHud {
                 suppressHudForSnapshotCapture = true
+                controller.engine?.setHudSuppressedForSnapshot(true)
                 try? await Task.sleep(for: .milliseconds(50))
             }
             defer {
                 if hideHud {
+                    controller.engine?.setHudSuppressedForSnapshot(false)
                     suppressHudForSnapshotCapture = false
                 }
             }
