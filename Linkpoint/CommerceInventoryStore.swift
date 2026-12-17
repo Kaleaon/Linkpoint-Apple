@@ -214,6 +214,10 @@ final class CommerceInventoryStore {
     private(set) var objectPropertiesByLocalId: [Int64: WorldObjectMetadata] = [:]
     /// Cached task inventory items keyed by region local ID (Slice 1).
     private(set) var taskInventoryByLocalId: [Int64: [ShoppingTaskItem]] = [:]
+    /// Cached `ObjectMedia` snapshots keyed by object UUID.
+    private(set) var objectMediaById: [UUID: ObjectMediaSnapshot] = [:]
+    /// In-flight `ObjectMedia` fetch UUIDs for deduplication.
+    private(set) var objectMediaLoadingIds: Set<UUID> = []
 
     static var giveInventoryCapabilityNotice: String {
         L10n.Shell.InventoryExt.giveItemUnavailable.localized(in: .current)
@@ -583,6 +587,7 @@ final class CommerceInventoryStore {
     // Slice 1: Objects, Area Search, Task Inventory, Quick Unpacker & Notecard Write callbacks
     @ObservationIgnored var onInspectObjectProperties: ((Int64) async -> WorldObjectMetadata?)?
     @ObservationIgnored var onRequestObjectPropertiesBatch: (([UUID]) async -> [WorldObjectMetadata])?
+    @ObservationIgnored var onFetchObjectMedia: ((UUID, Int64, String) async -> ObjectMediaSnapshot?)?
     @ObservationIgnored var onRemoveTaskInventoryItem: ((Int64, UUID) async -> Bool)?
     @ObservationIgnored var onInsertTaskInventoryItem: ((Int64, UUID) async -> Bool)?
     @ObservationIgnored var onCreateTaskScript: ((Int64, String, String, Bool, Bool) async -> Bool)?
@@ -1664,6 +1669,96 @@ final class CommerceInventoryStore {
     /// Caches live task-inventory items for an inspected in-world object.
     func applyTaskInventory(localId: Int64, items: [ShoppingTaskItem]) {
         taskInventoryByLocalId[localId] = items
+    }
+
+    /// The `ObjectMedia` capability URL from the active region's capability map.
+    var objectMediaCapabilityUrl: String? {
+        capabilities[ObjectMediaLlsdCodec.capabilityName]
+    }
+
+    /// Returns a cached `ObjectMedia` snapshot for `objectId`, if available.
+    func objectMedia(for objectId: UUID) -> ObjectMediaSnapshot? {
+        objectMediaById[objectId]
+    }
+
+    /// Stores a parsed `ObjectMedia` snapshot in the per-session cache.
+    func applyObjectMedia(_ snapshot: ObjectMediaSnapshot) {
+        objectMediaById[snapshot.objectId] = snapshot
+    }
+
+    /// Fetches `ObjectMedia` for `objectId` via the `SessionBridge` hook or directly
+    /// through the `ObjectMedia` HTTP/LLSD capability, caching the parsed snapshot.
+    @discardableResult
+    func fetchObjectMedia(
+        objectId: UUID,
+        localId: Int64 = 0,
+        objectName: String = "",
+        forceRefresh: Bool = false
+    ) async -> ObjectMediaSnapshot? {
+        if !forceRefresh, let cached = objectMediaById[objectId] {
+            return cached
+        }
+        guard !objectMediaLoadingIds.contains(objectId) else {
+            return objectMediaById[objectId]
+        }
+        objectMediaLoadingIds.insert(objectId)
+        defer { objectMediaLoadingIds.remove(objectId) }
+
+        if let handler = onFetchObjectMedia,
+           let fetched = await handler(objectId, localId, objectName) {
+            objectMediaById[objectId] = fetched
+            return fetched
+        }
+        guard let capUrl = objectMediaCapabilityUrl else {
+            return objectMediaById[objectId]
+        }
+        return await fetchObjectMediaViaCapability(
+            capabilityUrl: capUrl,
+            objectId: objectId,
+            localId: localId,
+            objectName: objectName
+        )
+    }
+
+    /// Posts an `ObjectMedia` `GET` LLSD XML request to `capabilityUrl` using
+    /// `capabilityHttpSessionHolder` and caches any valid response.
+    @discardableResult
+    func fetchObjectMediaViaCapability(
+        capabilityUrl rawCapUrl: String,
+        objectId: UUID,
+        localId: Int64 = 0,
+        objectName: String = ""
+    ) async -> ObjectMediaSnapshot? {
+        guard let url = try? endpointSecurityPolicy.validateUrl(rawCapUrl) else {
+            return nil
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.httpBody = ObjectMediaLlsdCodec.encodeGetRequest(objectId: objectId)
+        request.setValue(ObjectMediaLlsdCodec.contentType, forHTTPHeaderField: "Content-Type")
+        request.setValue(ObjectMediaLlsdCodec.contentType, forHTTPHeaderField: "Accept")
+        do {
+            let (data, response) = try await capabilityHttpSessionHolder.boundedData(
+                for: request,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
+            if let http = response as? HTTPURLResponse,
+               !(200 ..< 300).contains(http.statusCode) {
+                return nil
+            }
+            guard let snapshot = ObjectMediaLlsdCodec.parseResponse(
+                data: data,
+                objectId: objectId,
+                localId: localId,
+                objectName: objectName
+            ) else {
+                return nil
+            }
+            objectMediaById[objectId] = snapshot
+            return snapshot
+        } catch {
+            return nil
+        }
     }
 
     /// Requests live object properties when `baseCapabilities.objectProperties` is available.
@@ -3869,6 +3964,8 @@ final class CommerceInventoryStore {
         baseCapabilities = .none
         resetObjectPropertiesForRegionChange()
         taskInventoryByLocalId = [:]
+        objectMediaById = [:]
+        objectMediaLoadingIds = []
         textureFetchSource.clearAll()
         endpointSecurityPolicy = .publicOnly
         notecardSessionHolder.resetAndInvalidate(policy: .publicOnly)

@@ -161,6 +161,7 @@ let package = Package(
                 "ScriptDialogView.swift",
                 "SessionBridge.swift",
                 "SessionRecoveryBannerView646.swift",
+                "SharedMediaSheetView.swift",
                 "SnapshotPreviewSheetView.swift",
                 "SoundSettingsView.swift",
                 "SpotShadowView.swift",
