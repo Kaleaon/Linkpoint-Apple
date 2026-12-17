@@ -280,6 +280,7 @@ struct DockedTeleportPanelHost: View {
 /// `MoreScreen.objects` / `MoreScreen.areaSearch`, and `TextModeView`.
 struct ObjectInteractionSheetView: View {
     let object: TextModeObject
+    var onOpenSharedMedia: ((ObjectMediaSnapshot) -> Void)?
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SocialChatStore.self) private var socialChatStore
@@ -300,6 +301,9 @@ struct ObjectInteractionSheetView: View {
     @State private var actionFeedback: String?
     @State private var pendingRemoveItem: ShoppingTaskItem?
     @State private var showingDeleteConfirm = false
+    @State private var abuseReportPrefill: AbuseReportPrefill?
+    @State private var objectMediaSnapshot: ObjectMediaSnapshot?
+    @State private var presentedSharedMedia: ObjectMediaSnapshot?
     @State private var editingScriptTarget: LSLEditorTarget?
     @State private var showingAddInventoryPicker = false
     @State private var readingContainedNotecard: ShoppingTaskItem?
@@ -321,6 +325,14 @@ struct ObjectInteractionSheetView: View {
     private var objectUUID: UUID? {
         guard let fullId = object.fullId else { return nil }
         return UUID(uuidString: fullId)
+    }
+
+    private var resolvedObjectMedia: ObjectMediaSnapshot? {
+        if let objectMediaSnapshot {
+            return objectMediaSnapshot
+        }
+        guard let objectUUID else { return nil }
+        return commerceInventoryStore.objectMedia(for: objectUUID)
     }
 
     private var objectTitle: String {
@@ -616,6 +628,25 @@ struct ObjectInteractionSheetView: View {
                             .disabled(!canPreviewPurchase)
                             .frame(maxWidth: .infinity, minHeight: 48)
                             .accessibilityIdentifier("object_interaction_buy_preview")
+
+                        if let media = resolvedObjectMedia, media.hasMedia {
+                            Button {
+                                if let onOpenSharedMedia {
+                                    dismiss()
+                                    onOpenSharedMedia(media)
+                                } else {
+                                    presentedSharedMedia = media
+                                }
+                            } label: {
+                                Label(
+                                    L10n.Settings.sharedMedia.localized(in: locale),
+                                    systemImage: "globe"
+                                )
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("object_interaction_open_shared_media")
+                        }
                     }
 
                     if let uuid = objectUUID {
@@ -773,6 +804,42 @@ struct ObjectInteractionSheetView: View {
                         .buttonStyle(.bordered)
                         .accessibilityIdentifier("object_interaction_delete_button")
                     }
+
+                    Button(role: .destructive) {
+                        let snapshot = teleportStore.minimapSnapshot
+                        let objectCoordinates: AbuseReportCoordinates?
+                        if let x = object.x, let y = object.y, let z = object.z {
+                            objectCoordinates = AbuseReportCoordinates(x: x, y: y, z: z)
+                        } else if let pos = snapshot?.selfPosition {
+                            objectCoordinates = AbuseReportCoordinates(x: pos.x, y: pos.y, z: pos.z)
+                        } else {
+                            objectCoordinates = nil
+                        }
+                        if object.isAvatar {
+                            abuseReportPrefill = AbuseReportPrefill(
+                                source: .objectInspector,
+                                abuserName: objectTitle,
+                                abuserId: objectUUID,
+                                regionName: snapshot?.regionName ?? "",
+                                coordinates: objectCoordinates
+                            )
+                        } else {
+                            abuseReportPrefill = AbuseReportPrefill(
+                                source: .objectInspector,
+                                abuserName: resolvedOwnerLabel ?? "",
+                                abuserId: saleMetadata?.ownerId ?? effectiveMetadata.ownerId,
+                                objectName: objectTitle,
+                                objectId: objectUUID,
+                                regionName: snapshot?.regionName ?? "",
+                                coordinates: objectCoordinates
+                            )
+                        }
+                    } label: {
+                        Label("Report Abuse", systemImage: "exclamationmark.shield")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("object_interaction_report_abuse_button")
                 } header: {
                     Text(L10n.Shell.Docked.actions.key)
                         .accessibilityAddTraits(.isHeader)
@@ -875,6 +942,13 @@ struct ObjectInteractionSheetView: View {
                 if capabilities.objectProperties {
                     metadata = await commerceInventoryStore.inspectObject(localId: object.localId)
                 }
+                if let uuid = objectUUID, !object.isAvatar {
+                    objectMediaSnapshot = await commerceInventoryStore.fetchObjectMedia(
+                        objectId: uuid,
+                        localId: object.localId,
+                        objectName: objectTitle
+                    )
+                }
                 if capabilities.taskInventory {
                     taskItems = await commerceInventoryStore.loadTaskInventory(localId: object.localId) ?? []
                     contentsStatusMessage = nil
@@ -929,6 +1003,11 @@ struct ObjectInteractionSheetView: View {
                         values: ["object": objectTitle]
                     )
                 )
+            }
+            .sheet(item: $presentedSharedMedia) { media in
+                SharedMediaSheetView(snapshot: media) {
+                    presentedSharedMedia = nil
+                }
             }
             .sheet(isPresented: $showingBuySheet) {
                 ObjectBuySheetView(
@@ -995,6 +1074,11 @@ struct ObjectInteractionSheetView: View {
                         LindenSpendGuardrailsSettingsView()
                     }
                 )
+            }
+            .sheet(item: $abuseReportPrefill) { prefill in
+                AbuseReportSheetView(prefill: prefill) { confirmation in
+                    actionFeedback = confirmation
+                }
             }
             .sheet(item: $paymentTarget) { target in
                 LindenPaymentView(target: target, onDismiss: { paymentTarget = nil })

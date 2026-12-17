@@ -1224,6 +1224,59 @@ struct LinkpointTheme: Equatable {
             minRatio: highContrast ? ColorContrast.wcagAAAText : ColorContrast.wcagAAText
         )
     }
+
+    /// Shared cartographic palette for map canvases (`MinimapView` and
+    /// `WorldMapView`), keeping water fallbacks, overlay ink, scrim badges,
+    /// and marker chrome contrast-checked from one source of truth.
+    var mapCartographicPalette: MapCartographicPalette {
+        let waterRGB = ColorContrast.blend(
+            extra.sky2,
+            scheme.scrim,
+            fraction: extra.isLight ? 0.55 : 0.35
+        )
+        let overlayInk = ColorContrast.bestOnColor(
+            container: waterRGB,
+            preferred: scheme.onSurface,
+            alternate: scheme.inverseOnSurface
+        )
+        let badgeForeground = ColorContrast.bestOnColor(
+            container: scheme.scrim,
+            preferred: scheme.onSurface,
+            alternate: scheme.inverseOnSurface
+        )
+        return MapCartographicPalette(
+            waterRGB: waterRGB,
+            overlayInk: overlayInk,
+            badgeForeground: badgeForeground,
+            badgeBackground: scheme.scrim.color.opacity(0.6)
+        )
+    }
+}
+
+/// Cartographic palette tokens shared by `MinimapView` and `WorldMapView`.
+struct MapCartographicPalette: Equatable {
+    /// Cartographic water fallback derived from the active theme's sky/scrim
+    /// tokens so tile-unavailable grids stay readable across light and dark palettes.
+    let waterRGB: LinkpointRGB
+
+    /// High-contrast ink over `waterRGB` (WCAG AA >= 4.5:1).
+    let overlayInk: LinkpointRGB
+
+    /// WCAG AA foreground for scrim-backed canvas callout labels.
+    let badgeForeground: LinkpointRGB
+
+    /// Scrim-backed badge fill for canvas callout labels.
+    let badgeBackground: Color
+
+    /// Contrast-checks a marker or pin accent against `waterRGB` using the
+    /// WCAG AA non-text UI threshold (3.0:1).
+    func waterChromeAccent(_ accent: LinkpointRGB) -> LinkpointRGB {
+        ColorContrast.ensureMinContrast(
+            fg: accent,
+            bg: waterRGB,
+            minRatio: ColorContrast.wcagAAChrome
+        )
+    }
 }
 
 /// Caches the most recently resolved `LinkpointTheme` for a

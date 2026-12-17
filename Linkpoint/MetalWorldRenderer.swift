@@ -377,54 +377,6 @@
         }
     }
 
-    /// Cache key for per-prim GPU geometry (`PrimVolume` parameters or cached mesh/sculpt asset).
-    private struct PrimGeometryCacheKey: Hashable {
-        var sculptAssetId: UUID?
-        var sculptRevision: UInt64
-        var pathCurve: Int
-        var profileCurve: Int
-        var pathBegin: Float
-        var pathEnd: Float
-        var pathScaleX: Float
-        var pathScaleY: Float
-        var shearX: Float
-        var shearY: Float
-        var twist: Float
-        var twistBegin: Float
-        var radiusOffset: Float
-        var taperX: Float
-        var taperY: Float
-        var revolutions: Float
-        var skew: Float
-        var profileBegin: Float
-        var profileEnd: Float
-        var profileHollow: Float
-
-        init(prim: WorldRenderPrim, sculptRevision: UInt64 = 0) {
-            self.sculptAssetId = prim.sculptAssetId
-            self.sculptRevision = sculptRevision
-            let p = prim.primParams
-            self.pathCurve = p.pathCurve
-            self.profileCurve = p.profileCurve
-            self.pathBegin = p.pathBegin
-            self.pathEnd = p.pathEnd
-            self.pathScaleX = p.pathScaleX
-            self.pathScaleY = p.pathScaleY
-            self.shearX = p.shearX
-            self.shearY = p.shearY
-            self.twist = p.twist
-            self.twistBegin = p.twistBegin
-            self.radiusOffset = p.radiusOffset
-            self.taperX = p.taperX
-            self.taperY = p.taperY
-            self.revolutions = p.revolutions
-            self.skew = p.skew
-            self.profileBegin = p.profileBegin
-            self.profileEnd = p.profileEnd
-            self.profileHollow = p.profileHollow
-        }
-    }
-
     private struct MetalSubmeshBuffers {
         let faceIndex: Int
         let vertexBuffer: MTLBuffer
@@ -506,7 +458,7 @@
         private var terrainVertexBuffer: MTLBuffer
         private var terrainIndexBuffer: MTLBuffer
         private var terrainIndexCount: Int
-        private var lastTerrainFingerprint: Int = 0
+        private var terrainFingerprint = WorldTerrainFingerprint()
 
         // Region water plane buffers (lifted to `waterState.waterHeight` via model matrix)
         private let regionWaterVertexBuffer: MTLBuffer
@@ -530,8 +482,10 @@
         private let cubeIndexCount: Int
 
         // Per-prim GPU geometry cache (`PrimVolume` + cached mesh/sculpt geometry)
-        private var primMeshCache: [PrimGeometryCacheKey: [MetalSubmeshBuffers]] = [:]
-        private static let maxCachedPrimMeshes = 256
+        private var primMeshCache = WorldPrimSubmeshCache<MetalSubmeshBuffers>(
+            maxEntries: WorldRenderSceneDefaults.maxCachedPrimMeshes,
+            evictionPolicy: .clearOnCap
+        )
 
         // Cached per-water-prim GPU vertex/index buffer pairs (synced in `syncLiveScene`, zero per-frame allocs)
         private var waterPrimBufferCache = WaterPrimBufferCache<MetalWaterPrimBuffers>()
@@ -546,14 +500,8 @@
         private var batchResources: [MetalBatchKey: MetalBatchResources] = [:]
         private var frameInstanceStaging: [MetalModelUniforms] = []
 
-        // Texture streaming & GPU upload cache (`SharedRenderResourcePool` + `SharedTextureStreamer`)
-        private let resourcePool = SharedRenderResourcePool(maxTexturePoolBytes: 48 * 1024 * 1024)
-        // Cycle-525 budget + single monotonic nanoClock (G-525-1):
-        // gates pumpAndUploadTextures by count/bytes/time/scene.
-        private let textureUploadCoordinator = TextureUploadFrameCoordinator()
-        private var gpuTextures: [UUID: MTLTexture] = [:]
-        private static let maxResidentGpuTextures = 192
-        private static let maxGpuTextureUploadsPerFrame = 4
+        // Texture streaming & GPU upload cache (`SharedRenderResourcePool` + `TextureUploadFrameCoordinator`)
+        private let textureUploadDriver = WorldTextureUploadDriver<MTLTexture>()
 
         private weak var mtkView: MTKView?
         #if canImport(UIKit)
@@ -562,7 +510,7 @@
             private var displayTimer: Timer?
         #endif
         private lazy var viewportProxy = MetalViewportProxy(engine: self)
-        private var deferredDrainWorkItem: DispatchWorkItem?
+        private let lifecycleHelper = WorldRenderLifecycleHelper()
         private let inFlightGroup = DispatchGroup()
         private let startUptimeNs: UInt64 = DispatchTime.now().uptimeNanoseconds
 
@@ -581,11 +529,12 @@
                     token.layer = nil
                 },
                 scheduleDeferredDrain: { [weak self] delayMs in
-                    self?.scheduleDeferredSwapChainDrain(delayMs: delayMs)
+                    self?.lifecycleHelper.scheduleDeferredSwapChainDrain(delayMs: delayMs) { [weak self] in
+                        _ = self?.swapChainPolicy.drainPending()
+                    }
                 },
                 cancelDeferredDrain: { [weak self] in
-                    self?.deferredDrainWorkItem?.cancel()
-                    self?.deferredDrainWorkItem = nil
+                    self?.lifecycleHelper.cancelDeferredSwapChainDrain()
                 }
             )
         }()
@@ -595,7 +544,6 @@
         private var lastFrameNs: Int64 = 0
         private var fpsWindowStartNs: Int64 = 0
         private var fpsFrameCount: Int = 0
-        private var lifecycleObservers: [NSObjectProtocol] = []
 
         init(requestedBackend: RenderBackend = .metalReduced) throws {
             guard let device = MTLCreateSystemDefaultDevice() else {
@@ -861,11 +809,19 @@
             self.cubeIndexCount = cube.indices.count
 
             super.init(backend: requestedBackend)
-            installLifecycleObservers()
+            lifecycleHelper.installObservers(
+                appKitPreset: .resignHideAndActive,
+                onPause: { [weak self] in
+                    self?.pauseForBackground()
+                },
+                onResume: { [weak self] in
+                    self?.resumeFromBackground()
+                }
+            )
         }
 
         deinit {
-            removeLifecycleObservers()
+            lifecycleHelper.removeObservers()
             tearDown()
         }
 
@@ -955,7 +911,7 @@
             // suspends so no Metal command buffers are ever submitted in background.
             stopDisplayLink()
             _ = swapChainPolicy.onSurfaceDestroyed()
-            textureUploadCoordinator.budget.isSceneActive = false
+            textureUploadDriver.isSceneActive = false
             super.pauseForBackground()
         }
 
@@ -966,7 +922,7 @@
                 _ = swapChainPolicy.onSurfaceCreated { MetalSwapChainToken(layer: layer) }
             }
             started = true
-            textureUploadCoordinator.budget.isSceneActive = true
+            textureUploadDriver.isSceneActive = true
             super.resumeFromBackground()
             startDisplayLink()
         }
@@ -995,7 +951,7 @@
             stopDisplayLink()
             _ = swapChainPolicy.onSurfaceDestroyed()
             swapChainPolicy.destroyAll()
-            primMeshCache.removeAll()
+            primMeshCache.clear()
             skinnedMeshCache.removeAll()
             waterPrimBufferCache.clear()
             instanceRingBuffers = Array(repeating: nil, count: Self.maxInFlightFrames)
@@ -1005,11 +961,10 @@
             batchResources.removeAll()
             frameInstanceStaging.removeAll()
             sceneCullIndex.clear()
-            gpuTextures.removeAll()
-            resourcePool.clear()
+            textureUploadDriver.tearDown()
             mtkView?.delegate = nil
             mtkView = nil
-            removeLifecycleObservers()
+            lifecycleHelper.removeObservers()
             super.tearDown()
         }
 
@@ -1092,87 +1047,63 @@
         }
 
         private func rebuildTerrainBuffersIfNeeded(heights: [Float], waterHeight: Float) {
-            var hasher = Hasher()
-            hasher.combine(heights.count)
-            hasher.combine(waterHeight.bitPattern)
-            let strideStep = max(heights.count / 32, 1)
-            var i = 0
-            while i < heights.count {
-                hasher.combine(heights[i].bitPattern)
-                i += strideStep
+            terrainFingerprint.rebuildIfNeeded(
+                heights: heights,
+                waterHeight: waterHeight,
+                maxCellsPerSide: backend == .metalReduced ? 48 : 96
+            ) { mesh in
+                guard let tvb = device.makeBuffer(
+                          bytes: mesh.vertices,
+                          length: MemoryLayout<WorldLitVertex>.stride * mesh.vertices.count,
+                          options: .storageModeShared
+                      ),
+                      let tib = device.makeBuffer(
+                          bytes: mesh.indices,
+                          length: MemoryLayout<UInt32>.stride * mesh.indices.count,
+                          options: .storageModeShared
+                      ) else {
+                    return false
+                }
+                terrainVertexBuffer = tvb
+                terrainIndexBuffer = tib
+                terrainIndexCount = mesh.indices.count
+                return true
             }
-            let fingerprint = hasher.finalize()
-            guard fingerprint != lastTerrainFingerprint else { return }
-
-            guard let mesh = WorldProceduralGeometry.buildHeightfieldTerrainMesh(
-                      heights: heights,
-                      waterHeight: waterHeight,
-                      maxCellsPerSide: backend == .metalReduced ? 48 : 96
-                  ),
-                  let tvb = device.makeBuffer(
-                      bytes: mesh.vertices,
-                      length: MemoryLayout<WorldLitVertex>.stride * mesh.vertices.count,
-                      options: .storageModeShared
-                  ),
-                  let tib = device.makeBuffer(
-                      bytes: mesh.indices,
-                      length: MemoryLayout<UInt32>.stride * mesh.indices.count,
-                      options: .storageModeShared
-                  ) else {
-                return
-            }
-            terrainVertexBuffer = tvb
-            terrainIndexBuffer = tib
-            terrainIndexCount = mesh.indices.count
-            lastTerrainFingerprint = fingerprint
         }
 
         private func submeshesForPrim(_ prim: WorldRenderPrim) -> [MetalSubmeshBuffers] {
-            let rev = prim.sculptAssetId.flatMap { meshSupply?.revision(for: $0) } ?? 0
-            let key = PrimGeometryCacheKey(prim: prim, sculptRevision: rev)
-            if let cached = primMeshCache[key] {
-                return cached
-            }
-
-            let built = WorldPrimGeometryBuilder.buildSubmeshes(for: prim, meshSupply: meshSupply)
-            var gpuSubmeshes: [MetalSubmeshBuffers] = []
-            gpuSubmeshes.reserveCapacity(built.count)
-            for sub in built {
-                guard !sub.vertices.isEmpty, !sub.indices.isEmpty,
-                      let vb = device.makeBuffer(
-                          bytes: sub.vertices,
-                          length: MemoryLayout<WorldLitVertex>.stride * sub.vertices.count,
-                          options: .storageModeShared
-                      ),
-                      let ib = device.makeBuffer(
-                          bytes: sub.indices,
-                          length: MemoryLayout<UInt32>.stride * sub.indices.count,
-                          options: .storageModeShared
-                      ) else {
-                    continue
+            primMeshCache.retainOrBuild(
+                for: prim,
+                meshSupply: meshSupply,
+                makeSubmesh: { sub in
+                    guard let vb = device.makeBuffer(
+                              bytes: sub.vertices,
+                              length: MemoryLayout<WorldLitVertex>.stride * sub.vertices.count,
+                              options: .storageModeShared
+                          ),
+                          let ib = device.makeBuffer(
+                              bytes: sub.indices,
+                              length: MemoryLayout<UInt32>.stride * sub.indices.count,
+                              options: .storageModeShared
+                          ) else {
+                        return nil
+                    }
+                    return MetalSubmeshBuffers(
+                        faceIndex: sub.faceIndex,
+                        vertexBuffer: vb,
+                        indexBuffer: ib,
+                        indexCount: sub.indices.count
+                    )
+                },
+                makeFallback: {
+                    MetalSubmeshBuffers(
+                        faceIndex: 0,
+                        vertexBuffer: cubeVertexBuffer,
+                        indexBuffer: cubeIndexBuffer,
+                        indexCount: cubeIndexCount
+                    )
                 }
-                gpuSubmeshes.append(MetalSubmeshBuffers(
-                    faceIndex: sub.faceIndex,
-                    vertexBuffer: vb,
-                    indexBuffer: ib,
-                    indexCount: sub.indices.count
-                ))
-            }
-
-            if gpuSubmeshes.isEmpty {
-                gpuSubmeshes.append(MetalSubmeshBuffers(
-                    faceIndex: 0,
-                    vertexBuffer: cubeVertexBuffer,
-                    indexBuffer: cubeIndexBuffer,
-                    indexCount: cubeIndexCount
-                ))
-            }
-
-            if primMeshCache.count >= Self.maxCachedPrimMeshes {
-                primMeshCache.removeAll(keepingCapacity: true)
-            }
-            primMeshCache[key] = gpuSubmeshes
-            return gpuSubmeshes
+            ).submeshes
         }
 
         /// CPU-skin a rigged mesh body, attachment, or animesh into a reused
@@ -1341,56 +1272,24 @@
             priorityTier: Int,
             distanceSq: Float
         ) -> MTLTexture? {
-            guard let id else { return nil }
-            if let existing = gpuTextures[id] {
-                return existing
-            }
-            if let fetcher = textureFetchSource {
-                _ = resourcePool.textureStreamer.requestStreamAsync(
-                    fetcher: fetcher,
-                    id: id,
-                    priorityTier: priorityTier,
-                    distanceSq: distanceSq,
-                    targetMaxDimension: backend == .metalReduced ? 512 : 1024,
-                    prepareTopDownSlab: true,
-                    enqueueGpuUploadIfPooled: true
-                )
-            }
-            return nil
+            textureUploadDriver.resolveTexture(
+                id: id,
+                fetcher: textureFetchSource,
+                priorityTier: priorityTier,
+                distanceSq: distanceSq,
+                targetMaxDimension: backend == .metalReduced ? 512 : 1024
+            )
         }
 
         private func pumpAndUploadTextures() {
-            guard started, !destroyed, let fetcher = textureFetchSource else { return }
-            textureUploadCoordinator.beginFrameBudget()
-            _ = resourcePool.textureStreamer.pumpAsyncStreams(fetcher: fetcher)
-            _ = resourcePool.textureStreamer.drainReadyForGpu(
-                maxItems: Self.maxGpuTextureUploadsPerFrame,
-                shouldContinue: { [weak self] in
+            textureUploadDriver.pumpAndUpload(
+                fetcher: textureFetchSource,
+                canContinue: { [weak self] in
                     guard let self else { return false }
                     return self.started && !self.destroyed
                 },
-                consumer: { [weak self] req, entry in
-                    guard let self, self.started, !self.destroyed else { return false }
-                    let width = entry.data.width
-                    let height = entry.data.height
-                    guard width > 0, height > 0 else { return true }
-                    guard let rgba = entry.metalTopDownLevel0 ?? entry.data.levels.first,
-                          rgba.count >= width * height * 4 else {
-                        return true
-                    }
-                    // G-525-1: budget admission (count/bytes/time/scene).
-                    // Deferred items requeue intact for the next frame,
-                    // whose first upload is always admitted.
-                    let pixels = Int64(width).multipliedReportingOverflow(by: Int64(height))
-                    let byteProduct = pixels.partialValue.multipliedReportingOverflow(by: 4)
-                    let estimatedBytes: Int64 =
-                        (pixels.overflow || byteProduct.overflow) ? .max : byteProduct.partialValue
-                    guard self.textureUploadCoordinator
-                        .canAcceptForegroundUpload(estimatedBytes: estimatedBytes) else {
-                        self.textureUploadCoordinator.budget.markDeferred()
-                        self.resourcePool.textureStreamer.requeueReadyForGpu(req)
-                        return false
-                    }
+                createTexture: { [weak self] width, height, rgba in
+                    guard let self else { return nil }
                     let desc = MTLTextureDescriptor.texture2DDescriptor(
                         pixelFormat: .rgba8Unorm,
                         width: width,
@@ -1399,7 +1298,7 @@
                     )
                     desc.usage = [.shaderRead]
                     guard let tex = self.device.makeTexture(descriptor: desc) else {
-                        return true
+                        return nil
                     }
                     rgba.withUnsafeBytes { rawBuf in
                         guard let base = rawBuf.baseAddress else { return }
@@ -1410,12 +1309,7 @@
                             bytesPerRow: width * 4
                         )
                     }
-                    if self.gpuTextures.count >= Self.maxResidentGpuTextures {
-                        self.gpuTextures.removeAll(keepingCapacity: true)
-                    }
-                    self.gpuTextures[req.id] = tex
-                    self.textureUploadCoordinator.budget.recordUpload(estimatedBytes: estimatedBytes)
-                    return true
+                    return tex
                 }
             )
         }
@@ -1639,21 +1533,12 @@
                     let useCustomSelfRig = prim.isSelfAvatar
                         && hasCustomSelfAvatarRig
                         && !customSelfAvatarSubmeshes.isEmpty
-                    let avatarScaleFactor: Float = (prim.isSelfAvatar && selfShapePreviewVisualParams != nil)
-                        ? 1.0
-                        : PoseRiggedUnifyPolicy.fallbackPoseScaleZ(
-                            isAnimesh: decision.isAnimesh,
-                            scaleZ: max(decision.fallbackScaleZ, 0.5)
-                        ) / 1.8
-                    let rigBasePos = SIMD3<Float>(
-                        anchorPrim.position.x,
-                        anchorPrim.position.y,
-                        anchorPrim.position.z - (anchorPrim.scale.z * 0.5)
-                    )
-                    let rigModelMatrix = WorldCameraMath.modelMatrix(
-                        position: rigBasePos,
-                        rotation: anchorPrim.rotation,
-                        scale: SIMD3<Float>(avatarScaleFactor, avatarScaleFactor, avatarScaleFactor)
+                    let rigBasePos = WorldCameraMath.avatarRigBasePosition(for: anchorPrim)
+                    let rigModelMatrix = WorldCameraMath.avatarRigModelMatrix(
+                        for: anchorPrim,
+                        fallbackScaleZ: decision.fallbackScaleZ,
+                        isAnimesh: decision.isAnimesh,
+                        useUnscaledSelfPreview: prim.isSelfAvatar && selfShapePreviewVisualParams != nil
                     )
 
                     if prim.hasSkin {
@@ -2083,81 +1968,6 @@
                 self?.inFlightGroup.leave()
             }
             commandBuffer.commit()
-        }
-
-        // MARK: - Deferred Drain & App Lifecycle Observers
-
-        private func scheduleDeferredSwapChainDrain(delayMs: Int64) {
-            deferredDrainWorkItem?.cancel()
-            let item = DispatchWorkItem { [weak self] in
-                _ = self?.swapChainPolicy.drainPending()
-            }
-            deferredDrainWorkItem = item
-            DispatchQueue.main.asyncAfter(
-                deadline: .now() + .milliseconds(Int(delayMs)),
-                execute: item
-            )
-        }
-
-        private func installLifecycleObservers() {
-            let nc = NotificationCenter.default
-            #if canImport(UIKit)
-                lifecycleObservers = [
-                    nc.addObserver(
-                        forName: UIApplication.willResignActiveNotification,
-                        object: nil,
-                        queue: .main
-                    ) { [weak self] _ in
-                        self?.pauseForBackground()
-                    },
-                    nc.addObserver(
-                        forName: UIApplication.didEnterBackgroundNotification,
-                        object: nil,
-                        queue: .main
-                    ) { [weak self] _ in
-                        self?.pauseForBackground()
-                    },
-                    nc.addObserver(
-                        forName: UIApplication.didBecomeActiveNotification,
-                        object: nil,
-                        queue: .main
-                    ) { [weak self] _ in
-                        self?.resumeFromBackground()
-                    },
-                ]
-            #elseif canImport(AppKit)
-                lifecycleObservers = [
-                    nc.addObserver(
-                        forName: NSApplication.willResignActiveNotification,
-                        object: nil,
-                        queue: .main
-                    ) { [weak self] _ in
-                        self?.pauseForBackground()
-                    },
-                    nc.addObserver(
-                        forName: NSApplication.didHideNotification,
-                        object: nil,
-                        queue: .main
-                    ) { [weak self] _ in
-                        self?.pauseForBackground()
-                    },
-                    nc.addObserver(
-                        forName: NSApplication.didBecomeActiveNotification,
-                        object: nil,
-                        queue: .main
-                    ) { [weak self] _ in
-                        self?.resumeFromBackground()
-                    },
-                ]
-            #endif
-        }
-
-        private func removeLifecycleObservers() {
-            let nc = NotificationCenter.default
-            for obs in lifecycleObservers {
-                nc.removeObserver(obs)
-            }
-            lifecycleObservers = []
         }
     }
 
