@@ -26,12 +26,8 @@ import SwiftUI
 ///   address then).
 struct LocalRegionView: View {
     @Environment(\.locale) private var locale
-    @State private var runtime = LocalRegionRuntime()
-    @State private var shareable: Bool
-
-    init() {
-        _shareable = State(initialValue: LocalRegionSettings().shareable)
-    }
+    @Environment(LocalRegionRuntime.self) private var runtime
+    @State private var shareable = false
 
     var body: some View {
         Form {
@@ -43,39 +39,60 @@ struct LocalRegionView: View {
                 Text(L10n.Shell.LocalRegion.yourLocalRegion.key)
                     .accessibilityAddTraits(.isHeader)
             } footer: {
-                if runtime.status == .stopped {
+                if !runtime.isHostingAvailable {
                     Text(L10n.Shell.LocalRegion.onDeviceHostingArrivesIn.key)
                         .linkpointFont(.footnote)
+                } else {
+                    #if !os(macOS)
+                        Text(L10n.Shell.LocalRegion.hostingRunsOnlyWhileThe.key)
+                            .linkpointFont(.footnote)
+                    #endif
                 }
             }
 
             Section {
-                switch runtime.status {
-                case .stopped:
-                    // Read-only status notice until BF-180-2
-                    // (the embedded server engine) lands.
+                if !runtime.isHostingAvailable {
                     UnavailableCapabilityRow(
                         title: L10n.Shell.LocalRegion.runLocalRegion.localized(in: locale),
-                        detail: "On-device hosting is not available in this build yet. When available, hosting runs only while the app is open in the foreground because iOS pauses background network listeners.",
+                        detail: "On-device hosting is not available on this platform.",
                         systemImage: "server.rack"
                     )
                     .accessibilityIdentifier("settings_local_region_toggle")
-                case .starting:
-                    AccessibleLoadingRow(AppLocalization.string("local_region.starting", locale: locale))
+                } else {
+                    switch runtime.status {
+                    case .starting:
+                        AccessibleLoadingRow(AppLocalization.string("local_region.starting", locale: locale))
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .accessibilityIdentifier("settings_local_region_toggle")
+                    case .stopped, .hosting, .failed:
+                        Toggle(
+                            L10n.Shell.LocalRegion.runLocalRegion.key,
+                            isOn: Binding(
+                                get: { runtime.status.isHosting },
+                                set: { shouldHost in
+                                    if shouldHost {
+                                        Task { @MainActor in
+                                            await runtime.start(shareable: shareable)
+                                        }
+                                    } else {
+                                        runtime.stop()
+                                    }
+                                }
+                            )
+                        )
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .accessibilityIdentifier("settings_local_region_toggle")
-                case .hosting:
-                    LabeledContent(L10n.Shell.Ui.localRegion.key, value: "Hosting")
-                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .accessibilityIdentifier("settings_local_region_toggle")
-                case .failed(let message):
-                    UnavailableCapabilityRow(
-                        title: L10n.Shell.Ui.localRegionFailed.localized(in: locale),
-                        detail: message,
-                        systemImage: "exclamationmark.triangle",
-                        statusLabel: "Failed"
-                    )
-                    .accessibilityIdentifier("settings_local_region_toggle")
+
+                        if case .failed(let message) = runtime.status {
+                            UnavailableCapabilityRow(
+                                title: L10n.Shell.Ui.localRegionFailed.localized(in: locale),
+                                detail: message,
+                                systemImage: "exclamationmark.triangle",
+                                statusLabel: "Failed"
+                            )
+                            .accessibilityIdentifier("settings_local_region_error")
+                        }
+                    }
                 }
             } header: {
                 Text(L10n.Shell.LocalRegion.hosting.key)
@@ -92,7 +109,13 @@ struct LocalRegionView: View {
                 .accessibilityLabel(L10n.Shell.Ui.localRegionAccessMode.key)
                 .accessibilityIdentifier("settings_local_region_access")
                 .onChange(of: shareable) { _, newValue in
+                    let previous = runtime.settings.shareable
                     runtime.settings.shareable = newValue
+                    if previous != newValue, runtime.status.isHosting {
+                        Task { @MainActor in
+                            await runtime.restart(shareable: newValue)
+                        }
+                    }
                 }
                 Text(shareable
                     ? "Other Linkpoint viewers on the same local network can visit."
@@ -146,6 +169,9 @@ struct LocalRegionView: View {
                 Text(LocalizedStringKey("shell.groups.join"))
                     .accessibilityAddTraits(.isHeader)
             }
+        }
+        .onAppear {
+            shareable = runtime.settings.shareable
         }
         .linkpointFormSurface()
         .linkpointFont(.body)

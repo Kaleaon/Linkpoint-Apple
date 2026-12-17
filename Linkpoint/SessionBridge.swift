@@ -258,6 +258,11 @@ final class SessionBridge {
     private var iceDisconnectGraceTask: Task<Void, Never>?
     private var isIceDisconnected = false
     private var currentScenePhase: IceRestartReconnectPolicy.ScenePhase = .active
+    /// Shared app-owned on-device local region runtime (injected into `LinkpointApp`
+    /// and `LocalRegionView`, and auto-started by `login` for built-in `"local"`).
+    let localRegionRuntime = LocalRegionRuntime()
+    private var localAutoStartTask: Task<Void, Never>?
+    private var pendingDeferredLocalLogin: (() -> Void)?
     private var preservedVoiceIntent: (
         gridKey: String,
         preservedAtMs: Int,
@@ -2757,6 +2762,9 @@ final class SessionBridge {
         // failure/MFA outcome is replaced by this attempt
         // before async work starts.
         let attempt653 = connectRetention653.begin()
+        pendingDeferredLocalLogin = nil
+        localAutoStartTask?.cancel()
+        localAutoStartTask = nil
         lifecycleStore.dismissSessionDisconnectNotice()
         let origin = Self.gridOrigin(for: grid)
         // TPV compliance + local simulator auto-start policy + transport
@@ -2791,14 +2799,143 @@ final class SessionBridge {
             deleteMfaHash(gridKey: grid.key, name: name)
             resolvedMfaHash = ""
         }
+
+        let autoStartPlan = LocalSimulatorAutoStartPolicy.autoStartPlan(
+            gridKey: grid.key,
+            origin: origin,
+            status: localRegionRuntime.status,
+            scene: currentLocalSceneActivity
+        )
+        switch autoStartPlan {
+        case .notLocal:
+            dispatchLoginRequest(
+                grid: grid,
+                name: name,
+                wirePassword: password,
+                enteredPassword: password,
+                start: start,
+                mfaToken: resolvedMfaToken,
+                mfaHash: resolvedMfaHash,
+                rememberName: resolvedRememberName,
+                savePassword: savePassword,
+                allowInsecureHTTP: allowInsecureHTTP,
+                attempt653: attempt653
+            )
+        case .deferUntilForeground:
+            connectRetention653.clearForLogout()
+            pendingDeferredLocalLogin = { [weak self] in
+                self?.login(
+                    grid: grid,
+                    name: name,
+                    password: password,
+                    start: start,
+                    mfaToken: mfaToken,
+                    rememberName: rememberName,
+                    savePassword: savePassword,
+                    allowInsecureHTTP: allowInsecureHTTP
+                )
+            }
+        case .startThenResolve, .awaitExistingStart, .resolveImmediately:
+            lifecycleStore.updateState(.working)
+            localAutoStartTask = Task { @MainActor [weak self] in
+                guard let self else { return }
+                let readyStatus: LocalRegionStatus
+                switch autoStartPlan {
+                case .startThenResolve:
+                    readyStatus = await self.localRegionRuntime.start()
+                case .awaitExistingStart:
+                    readyStatus = await self.localRegionRuntime.ensureReady()
+                case .resolveImmediately:
+                    readyStatus = self.localRegionRuntime.status
+                case .notLocal, .deferUntilForeground:
+                    return
+                }
+                guard !Task.isCancelled else { return }
+                let resolution = LocalSimulatorAutoStartPolicy.resolveTarget(
+                    gridKey: grid.key,
+                    origin: origin,
+                    presetLoginURL: grid.loginUrl,
+                    enteredPassword: password,
+                    readyStatus: readyStatus,
+                    activeSecret: self.localRegionRuntime.activeSecret
+                )
+                switch resolution {
+                case .resolved(let target):
+                    let resolvedGrid = linkpoint_base.Grid(
+                        key: grid.key,
+                        label: grid.label,
+                        loginUrl: target.loginURL
+                    )
+                    self.dispatchLoginRequest(
+                        grid: resolvedGrid,
+                        name: name,
+                        wirePassword: target.password,
+                        enteredPassword: password,
+                        start: start,
+                        mfaToken: resolvedMfaToken,
+                        mfaHash: resolvedMfaHash,
+                        rememberName: resolvedRememberName,
+                        savePassword: savePassword,
+                        allowInsecureHTTP: allowInsecureHTTP,
+                        attempt653: attempt653
+                    )
+                case .notHosting(let status):
+                    guard self.connectRetention653.complete(
+                        token: attempt653,
+                        outcome: .failed(code: "local_region_unavailable")
+                    ) == .applied else { return }
+                    let message: String
+                    if case .failed(let detail) = status {
+                        message = detail
+                    } else {
+                        message = "Could not start the on-device local region."
+                    }
+                    self.lifecycleStore.updateState(.failed(message: message))
+                case .untrustedLoginURL:
+                    guard self.connectRetention653.complete(
+                        token: attempt653,
+                        outcome: .failed(code: "untrusted_local_url")
+                    ) == .applied else { return }
+                    self.lifecycleStore.updateState(.failed(
+                        message: "Refused to connect to an untrusted local region URL."
+                    ))
+                }
+            }
+        }
+    }
+
+    private var currentLocalSceneActivity: LocalSimulatorAutoStartPolicy.SceneActivity {
+        switch currentScenePhase {
+        case .active:
+            return .active
+        case .inactive:
+            return .inactive
+        case .background:
+            return .background
+        }
+    }
+
+    private func dispatchLoginRequest(
+        grid: linkpoint_base.Grid,
+        name: String,
+        wirePassword: String,
+        enteredPassword: String,
+        start: String,
+        mfaToken: String,
+        mfaHash: String,
+        rememberName: Bool,
+        savePassword: Bool,
+        allowInsecureHTTP: Bool,
+        attempt653: UInt64
+    ) {
         lifecycleStore.updateState(.working)
         let request = LoginRequest(
             grid: grid,
             username: name,
-            password: password,
+            password: wirePassword,
             start: start,
-            mfaToken: resolvedMfaToken,
-            mfaHash: resolvedMfaHash,
+            mfaToken: mfaToken,
+            mfaHash: mfaHash,
             deviceId: deviceId,
             platformVersion: PlatformBridge.platformVersionString,
             platform: PlatformBridge.platformName,
@@ -2844,9 +2981,9 @@ final class SessionBridge {
                         grid: grid,
                         name: name,
                         start: start,
-                        rememberName: resolvedRememberName,
+                        rememberName: rememberName,
                         savePassword: savePassword,
-                        password: password,
+                        password: enteredPassword,
                         allowInsecureHTTP: allowInsecureHTTP,
                         result: result
                     )
@@ -3121,15 +3258,25 @@ final class SessionBridge {
     ) {
         lifecycleStore.setRememberName(rememberName)
         let origin = Self.gridOrigin(for: grid)
-        if !LocalSimulatorAutoStartPolicy.isPasswordOptional(gridKey: grid.key, origin: origin) {
-            if savePassword, !password.isEmpty {
+        let persistencePlan = LocalSimulatorAutoStartPolicy.credentialPlan(
+            gridKey: grid.key,
+            origin: origin,
+            enteredPassword: password,
+            savePassword: savePassword,
+            remember: rememberName
+        )
+        switch persistencePlan.persistence {
+        case .saveEnteredPassword:
+            if !password.isEmpty {
                 _ = lifecycleStore.savePassword(password, gridKey: grid.key, avatarName: name)
-            } else {
-                lifecycleStore.setSavePasswordPreference(false, gridKey: grid.key, avatarName: name)
-                if lifecycleStore.hasSavedPassword(gridKey: grid.key, avatarName: name) {
-                    _ = lifecycleStore.clearSavedPassword(gridKey: grid.key, avatarName: name)
-                }
             }
+        case .clearSavedPassword:
+            lifecycleStore.setSavePasswordPreference(false, gridKey: grid.key, avatarName: name)
+            if lifecycleStore.hasSavedPassword(gridKey: grid.key, avatarName: name) {
+                _ = lifecycleStore.clearSavedPassword(gridKey: grid.key, avatarName: name)
+            }
+        case .leaveSavedPasswordUntouched:
+            break
         }
         let existingMfaHash: String?
         if rememberName {
@@ -3414,6 +3561,9 @@ final class SessionBridge {
 
     /// Mirrors ViewerHost.logout: session.logout() then back to idle.
     func logout(completion: (() -> Void)? = nil) {
+        pendingDeferredLocalLogin = nil
+        localAutoStartTask?.cancel()
+        localAutoStartTask = nil
         loginAttemptCoordinator.cancelActiveAttempt()
         connectRetention653.clearForLogout()
         reconnectToken655.invalidate()
@@ -3446,6 +3596,9 @@ final class SessionBridge {
     /// preferences or queued device-scoped diagnostic reports. Shared by explicit
     /// `logout()` and foreground dead-session recovery in `AppLifecycleCoordinator`.
     func clearLiveSessionState(nextState: LoginState = .idle) {
+        pendingDeferredLocalLogin = nil
+        localAutoStartTask?.cancel()
+        localAutoStartTask = nil
         loginAttemptCoordinator.cancelActiveAttempt()
         connectRetention653.clearForLogout()
         reconnectToken655.invalidate()
@@ -4697,6 +4850,7 @@ final class SessionBridge {
         case .background:
             isSceneInBackground = true
             currentScenePhase = .background
+            localRegionRuntime.handleScenePhaseChanged(.background)
             worldSoundEngine.setForeground(false)
             voiceStore.applyVoiceScenePhase(.background)
             inWorldAudioEngine.handleScenePhaseChanged(isForeground: false)
@@ -4750,6 +4904,11 @@ final class SessionBridge {
         case .active:
             isSceneInBackground = false
             currentScenePhase = .active
+            localRegionRuntime.handleScenePhaseChanged(.active)
+            if let deferredLocalLogin = pendingDeferredLocalLogin {
+                pendingDeferredLocalLogin = nil
+                deferredLocalLogin()
+            }
             worldSoundEngine.setForeground(true)
             voiceStore.applyVoiceScenePhase(.active)
             inWorldAudioEngine.handleScenePhaseChanged(isForeground: true)
@@ -4786,6 +4945,7 @@ final class SessionBridge {
             resumeDeferredIceRestartIfNeeded(trigger: .sceneBecameActive)
         case .inactive:
             currentScenePhase = .inactive
+            localRegionRuntime.handleScenePhaseChanged(.inactive)
             voiceStore.applyVoiceScenePhase(.inactive)
             stopVoiceSpatialTick()
             backgroundController.handleSceneActivityChanged(.inactive)
