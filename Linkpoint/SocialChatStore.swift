@@ -28,6 +28,12 @@ enum ChatComposerOutcome {
     case empty
 }
 
+/// Result of sending an outbound `ScriptAnswerYes` (`Low 132`) reply to the simulator.
+public enum ScriptPermissionSendOutcome: Equatable, Sendable {
+    case sent(wireId: UInt32, answerBits: Int)
+    case failed(String)
+}
+
 @MainActor
 @Observable
 final class SocialChatStore {
@@ -71,10 +77,12 @@ final class SocialChatStore {
 
     // MARK: - Wave 2: Capability Gates & Chat Link/Unread State
 
-    /// `linkpoint-base` does not yet export live `LoadURL` / `ScriptQuestion`
-    /// notification wire codecs (U-67). Local persistence and drawer state
-    /// remain live while wire replies stay explicitly capability-gated.
-    let supportsLiveNotificationProtocols = false
+    /// Derived from runtime `linkpoint_base` capability probing for live
+    /// `LoadURL` (`Low 194`) / `IM_GOTO_URL` (`28`) and `ScriptQuestion`
+    /// (`Low 188`) / `ScriptAnswerYes` (`Low 132`) codecs.
+    var supportsLiveNotificationProtocols: Bool {
+        muteCapabilities.supportsLiveNotificationProtocols
+    }
     /// Derived from runtime `linkpoint_base` capability probing (`ParcelInfoRequest` /
     /// `EventInfoRequest` directory inspector verbs).
     var supportsDirectoryParcelTeleport: Bool {
@@ -105,6 +113,8 @@ final class SocialChatStore {
     private(set) var openSettingsRequestCount: Int = 0
     var pendingWebLinkModal: NotificationRecord?
     private(set) var pendingScriptPermissions: [ScriptPermissionPrompt] = []
+    private(set) var scriptPermissionErrorMessage: String?
+    private(set) var scriptPermissionAuditLog: [String] = []
     private(set) var groupUnreadCounts: [UUID: Int] = [:]
     private(set) var mutedResidents: [MutedResidentRecord] = []
     private(set) var lastSocialActionMessage: String?
@@ -205,6 +215,8 @@ final class SocialChatStore {
     @ObservationIgnored var onAddMuteEntry: ((MuteEntry) async -> Bool)?
     @ObservationIgnored var onRemoveMuteEntry: ((MuteEntry) async -> Bool)?
     @ObservationIgnored var onLocalDerenderChanged: ((AssetBlacklistSnapshot) -> Void)?
+    // Live ScriptQuestion -> ScriptAnswerYes (Low 132) outbound hook (wired by SessionBridge)
+    @ObservationIgnored var onAnswerScriptPermission: ((ScriptPermissionPrompt, Int, UInt32) -> ScriptPermissionSendOutcome)?
     // s1338: ungated from canImport(UIKit) — no UIKit API; macOS
     // WorldChatBar calls sendChatLine (Appetize 49656100983).
     @ObservationIgnored var onSendChatLine: ((String, LocalChatSpeechRange, Int, @escaping (ChatComposerOutcome) -> Void) -> Void)?
@@ -537,6 +549,8 @@ final class SocialChatStore {
         recordedOfferNotificationIds = []
         recordedDialogNotificationIds = []
         pendingScriptPermissions = []
+        scriptPermissionErrorMessage = nil
+        scriptPermissionAuditLog = []
         presenceAutoReplyPolicy.clearHistory()
         mentionCandidateNames = []
         #if canImport(UIKit)
@@ -1452,6 +1466,41 @@ final class SocialChatStore {
         pendingScriptPermissions.first(where: { $0.requiresCaution })
     }
 
+    var firstStandardPermissionPrompt: ScriptPermissionPrompt? {
+        pendingScriptPermissions.first(where: { !$0.requiresCaution })
+    }
+
+    /// Returns the next debit or elevated caution prompt when the scene is active,
+    /// honoring `ScriptWireIdPolicy.promptRoute(sceneActive:)`. Never suppressed by DND.
+    func activeCautionPermissionPrompt(sceneActive: Bool) -> ScriptPermissionPrompt? {
+        guard ScriptWireIdPolicy.promptRoute(sceneActive: sceneActive) == .presentSheet else {
+            return nil
+        }
+        guard GroupSnoozeNotificationFilter.shouldShowScriptCautionModal(
+            hasCautionPrompt: firstCautionPermissionPrompt != nil
+        ) else {
+            return nil
+        }
+        return firstCautionPermissionPrompt
+    }
+
+    /// Returns the next standard (non-caution) script permission prompt when the
+    /// scene is active and Do Not Disturb is off, honoring `ScriptWireIdPolicy.promptRoute(sceneActive:)`.
+    func activeStandardPermissionPrompt(sceneActive: Bool) -> ScriptPermissionPrompt? {
+        guard ScriptWireIdPolicy.promptRoute(sceneActive: sceneActive) == .presentSheet else {
+            return nil
+        }
+        guard NotificationCenterPolicy.showScriptPermissionBanner(
+            hasPrompt: firstStandardPermissionPrompt != nil,
+            hasCautionPrompt: firstCautionPermissionPrompt != nil,
+            doNotDisturb: notificationDoNotDisturb,
+            zen: false
+        ) else {
+            return nil
+        }
+        return firstStandardPermissionPrompt
+    }
+
     func restoreNotificationsForAccount(agentKey: String) {
         notificationAccountId = agentKey
         let restored = NotificationCenterStore.restoreForLogin(agentId: agentKey)
@@ -1475,6 +1524,8 @@ final class SocialChatStore {
         pendingWebLinkModal = nil
         pendingPaidOfferConfirmation = nil
         pendingScriptPermissions = []
+        scriptPermissionErrorMessage = nil
+        scriptPermissionAuditLog = []
         typingPeers = []
     }
 
@@ -1626,27 +1677,61 @@ final class SocialChatStore {
         persistNotifications()
     }
 
+    @discardableResult
     func recordWebLink(
         objectName: String,
         objectId: String,
         message: String,
         url: String,
         presentModal: Bool = true
-    ) {
+    ) -> NotificationRecord {
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        let validation = NotificationCenterPolicy.validateLoadURL(url)
+        let normalizedUrl: String
+        switch validation {
+        case .valid(let validUrl, _, _):
+            normalizedUrl = validUrl
+        case .rejected:
+            normalizedUrl = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
         let record = NotificationCenterPolicy.webLinkRecord(
             nextId: nextNotificationId(),
             nowMs: nowMs,
             objectName: objectName,
             objectId: objectId,
             message: message,
-            url: url
+            url: normalizedUrl
         )
         notifications = NotificationCenterPolicy.add(record, to: notifications)
         persistNotifications()
         if presentModal && !notificationDoNotDisturb {
             pendingWebLinkModal = record
         }
+        return record
+    }
+
+    /// Routes an inbound `IM_GOTO_URL` (`28`) payload through
+    /// `NotificationCenterPolicy.parseGotoURLPayload` and `validateLoadURL`
+    /// into `recordWebLink`.
+    @discardableResult
+    func recordGotoUrlInstantMessage(
+        objectName: String,
+        objectId: String,
+        message: String,
+        binaryBucket: [UInt8],
+        presentModal: Bool = true
+    ) -> NotificationRecord {
+        let parsed = NotificationCenterPolicy.parseGotoURLPayload(
+            message: message,
+            binaryBucket: binaryBucket
+        )
+        return recordWebLink(
+            objectName: objectName,
+            objectId: objectId,
+            message: parsed.prompt,
+            url: parsed.url,
+            presentModal: presentModal
+        )
     }
 
     func recordScriptPermission(
@@ -1683,10 +1768,59 @@ final class SocialChatStore {
         persistNotifications()
     }
 
-    func answerScriptPermission(_ prompt: ScriptPermissionPrompt, grant: Bool) {
-        pendingScriptPermissions.removeAll { $0.id == prompt.id }
-        let summary = grant ? "Granted" : "Denied"
-        resolveNotificationByReference(prompt.referenceId, status: .resolved, summary: summary)
+    @discardableResult
+    func answerScriptPermission(
+        _ prompt: ScriptPermissionPrompt,
+        grant: Bool,
+        sceneActive: Bool = true
+    ) -> ScriptPermissionSendOutcome {
+        guard case .send(let wireId) = ScriptWireIdPolicy.answerRoute(sceneActive: sceneActive) else {
+            let reason = "Scene is inactive; script permission reply held until active."
+            scriptPermissionErrorMessage = reason
+            return .failed(reason)
+        }
+        guard ScriptWireIdPolicy.isValidAnswerWireId(wireId) else {
+            let reason = "Invalid ScriptAnswerYes wire ID (expected Low 132)."
+            scriptPermissionErrorMessage = reason
+            return .failed(reason)
+        }
+        guard let handler = onAnswerScriptPermission else {
+            let reason = "Live script permission replies are not available in this build yet."
+            scriptPermissionErrorMessage = reason
+            return .failed(reason)
+        }
+        let answerBits = NotificationCenterPolicy.scriptAnswerBits(
+            questions: prompt.questions,
+            grant: grant
+        )
+        let outcome = handler(prompt, answerBits, wireId)
+        switch outcome {
+        case .sent(let sentWireId, let sentBits):
+            guard ScriptWireIdPolicy.isValidAnswerWireId(sentWireId) else {
+                let reason = "Simulator bridge reported an invalid ScriptAnswerYes wire ID."
+                scriptPermissionErrorMessage = reason
+                return .failed(reason)
+            }
+            scriptPermissionErrorMessage = nil
+            pendingScriptPermissions.removeAll { $0.id == prompt.id }
+            let summary = grant ? "Granted" : "Denied"
+            resolveNotificationByReference(prompt.referenceId, status: .resolved, summary: summary)
+            let auditEntry = NotificationCenterPolicy.scriptAuditMessage(
+                objectName: prompt.objectName,
+                objectOwner: prompt.objectOwner,
+                questions: prompt.questions,
+                grant: grant
+            )
+            scriptPermissionAuditLog.append(auditEntry)
+            return .sent(wireId: sentWireId, answerBits: sentBits)
+        case .failed(let reason):
+            scriptPermissionErrorMessage = reason
+            return .failed(reason)
+        }
+    }
+
+    func clearScriptPermissionError() {
+        scriptPermissionErrorMessage = nil
     }
 
     func markNotificationRead(id: String) {
