@@ -3085,8 +3085,9 @@ extension LocalizedStrings.Shell {
             public static let reportSubmittedPrefix = L10nKey(rawValue: "typed.radar_copy.report_submitted_prefix")
             public static let focusPrefix = L10nKey(rawValue: "typed.radar_copy.focus_prefix")
             public static let derenderedPrefix = L10nKey(rawValue: "typed.radar_copy.derendered_prefix")
+            public static let mutedPrefix = L10nKey(rawValue: "typed.radar_copy.muted_prefix")
             public static let touchedPrefix = L10nKey(rawValue: "typed.radar_copy.touched_prefix")
-            public static let allKeys: [L10nKey] = [ringLegendAccessibility, moderationBarShow, moderationBarHide, nearbyObjectsHeading, noNearbyObjectsHint, trackWaypointSetPrefix, reportSubmittedPrefix, focusPrefix, derenderedPrefix, touchedPrefix]
+            public static let allKeys: [L10nKey] = [ringLegendAccessibility, moderationBarShow, moderationBarHide, nearbyObjectsHeading, noNearbyObjectsHint, trackWaypointSetPrefix, reportSubmittedPrefix, focusPrefix, derenderedPrefix, mutedPrefix, touchedPrefix]
         }
 
         public enum WearableSlot {

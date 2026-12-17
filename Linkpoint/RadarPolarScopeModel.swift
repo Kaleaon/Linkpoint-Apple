@@ -239,6 +239,7 @@ public enum RadarAvatarInlineAction: String, CaseIterable, Identifiable, Equatab
 public enum RadarObjectInlineAction: String, CaseIterable, Identifiable, Equatable, Sendable {
     case inspect
     case touch
+    case mute
     case derender
     case track
     case focus
@@ -249,6 +250,7 @@ public enum RadarObjectInlineAction: String, CaseIterable, Identifiable, Equatab
         switch self {
         case .inspect: return "Inspect"
         case .touch: return "Touch"
+        case .mute: return "Mute"
         case .derender: return "Derender"
         case .track: return "Track"
         case .focus: return "Focus"
@@ -259,6 +261,7 @@ public enum RadarObjectInlineAction: String, CaseIterable, Identifiable, Equatab
         switch self {
         case .inspect: return "info.circle"
         case .touch: return "hand.tap"
+        case .mute: return "speaker.slash"
         case .derender: return "eye.slash"
         case .track: return "location.north.line"
         case .focus: return "viewfinder"
@@ -869,5 +872,6 @@ enum RadarPolarScopeCopy {
     static let reportSubmittedPrefix = L10n.Shell.Typed.RadarCopy.reportSubmittedPrefix
     static let focusPrefix = L10n.Shell.Typed.RadarCopy.focusPrefix
     static let derenderedPrefix = L10n.Shell.Typed.RadarCopy.derenderedPrefix
+    static let mutedPrefix = L10n.Shell.Typed.RadarCopy.mutedPrefix
     static let touchedPrefix = L10n.Shell.Typed.RadarCopy.touchedPrefix
 }

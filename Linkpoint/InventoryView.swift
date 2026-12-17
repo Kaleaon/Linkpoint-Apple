@@ -107,6 +107,7 @@ struct InventoryView: View {
     @State private var confirmLandmarkTeleport: InventoryItemInfo?
     @State private var readingNotecard: InventoryItemInfo?
     @State private var notecardBody: String?
+    @State private var notecardEditContext: NotecardEmbeddedItemsPolicy.EditContext?
     @State private var notecardLoading = false
     @State private var notecardError: String?
     @State private var notecardReloadNonce = 0
@@ -599,9 +600,14 @@ struct InventoryView: View {
                         supportsNotecardEditing: commerceInventoryStore.supportsNotecardEditing
                     ), let card = readingNotecard else { return }
                     let currentBody = notecardBody ?? ""
+                    let currentContext = notecardEditContext
                     readingNotecard = nil
                     deferModalPresentation {
-                        notecardEditorMode = .edit(item: card, initialText: currentBody)
+                        notecardEditorMode = .edit(
+                            item: card,
+                            initialText: currentBody,
+                            editContext: currentContext
+                        )
                     }
                 },
                 onOpenSlurl: { dest in
@@ -610,7 +616,10 @@ struct InventoryView: View {
                         commerceInventoryStore.queueTeleportPrompt(dest)
                     }
                 },
-                onClose: { readingNotecard = nil }
+                onClose: {
+                    readingNotecard = nil
+                    notecardEditContext = nil
+                }
             )
         }
         .sheet(item: $previewingTexture) { item in
@@ -625,8 +634,12 @@ struct InventoryView: View {
                     switch mode {
                     case .create(let folderId):
                         try await commerceInventoryStore.createNotecard(folderId: folderId, name: title, body: body)
-                    case .edit(let item, _):
-                        try await commerceInventoryStore.saveNotecardText(item: item, body: body)
+                    case .edit(let item, _, let editContext):
+                        try await commerceInventoryStore.saveNotecardText(
+                            item: item,
+                            body: body,
+                            editContext: editContext
+                        )
                     }
                 },
                 onSaved: { _ in notecardEditorMode = nil },
@@ -1839,20 +1852,36 @@ struct InventoryView: View {
         actionErrorFeedback.dismiss()
         Task { @MainActor in
             await Task.yield()
-            let result: Result<String, Error> = await withCheckedContinuation { continuation in
-                commerceInventoryStore.fetchNotecardText(assetId: assetId) { body, err in
+            let result: Result<NotecardParser.ParsedNotecard, Error> = await withCheckedContinuation { continuation in
+                commerceInventoryStore.fetchNotecard(assetId: assetId) { parsed, err in
                     if let err {
                         continuation.resume(returning: .failure(err))
+                    } else if let parsed {
+                        continuation.resume(returning: .success(parsed))
                     } else {
-                        continuation.resume(returning: .success(body ?? ""))
+                        continuation.resume(
+                            returning: .failure(
+                                InventoryBridgeError.notecardUploadFailed(
+                                    NotecardEmbeddedItemsPolicy.loadFailureMessage
+                                )
+                            )
+                        )
                     }
                 }
             }
             mutationBusy = false
             switch result {
-            case .success(let existing):
+            case .success(let parsed):
                 actionErrorFeedback.dismiss()
-                notecardEditorMode = .edit(item: item, initialText: existing)
+                let context = NotecardEmbeddedItemsPolicy.EditContext(
+                    itemId: item.id.uuidString,
+                    parsed: parsed
+                )
+                notecardEditorMode = .edit(
+                    item: item,
+                    initialText: parsed.bodyText,
+                    editContext: context
+                )
             case .failure(let err):
                 let detail = err.localizedDescription.trimmingCharacters(in: .whitespacesAndNewlines)
                 let message = detail.isEmpty
@@ -1869,20 +1898,30 @@ struct InventoryView: View {
     private func loadNotecardIfNeeded() async {
         guard let card = readingNotecard, let assetId = card.assetId else {
             notecardBody = nil
+            notecardEditContext = nil
             notecardError = readingNotecard == nil ? nil : "This notecard has no readable asset ID."
             return
         }
         notecardLoading = true
         notecardError = nil
         notecardBody = nil
+        notecardEditContext = nil
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            commerceInventoryStore.fetchNotecardText(assetId: assetId) { body, err in
+            commerceInventoryStore.fetchNotecard(assetId: assetId) { parsed, err in
                 Task { @MainActor in
                     notecardLoading = false
                     if let err {
                         notecardError = err.localizedDescription
+                        notecardEditContext = nil
+                    } else if let parsed {
+                        notecardBody = parsed.bodyText
+                        notecardEditContext = NotecardEmbeddedItemsPolicy.EditContext(
+                            itemId: card.id.uuidString,
+                            parsed: parsed
+                        )
                     } else {
-                        notecardBody = body
+                        notecardBody = nil
+                        notecardEditContext = nil
                     }
                     continuation.resume()
                 }

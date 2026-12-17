@@ -297,6 +297,7 @@ struct ObjectInteractionSheetView: View {
     @State private var actionFeedback: String?
     @State private var pendingRemoveItem: ShoppingTaskItem?
     @State private var showingDeleteConfirm = false
+    @State private var muteBusy = false
 
     private var effectiveMetadata: WorldObjectMetadata {
         metadata
@@ -590,6 +591,43 @@ struct ObjectInteractionSheetView: View {
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
+
+                    let muteType: MuteEntryType = object.isAvatar ? .resident : .object
+                    let existingMuteEntry = objectUUID.flatMap {
+                        socialChatStore.muteEntry(id: $0, type: muteType)
+                    }
+                    Button {
+                        guard let uuid = objectUUID else { return }
+                        muteBusy = true
+                        Task {
+                            if let existingMuteEntry {
+                                let removed = await socialChatStore.removeMuteEntry(existingMuteEntry)
+                                actionFeedback = removed
+                                    ? "Unmuted \(objectTitle)."
+                                    : (socialChatStore.muteListStatusMessage ?? "Could not unmute \(objectTitle).")
+                            } else {
+                                let added = await socialChatStore.addMuteEntry(
+                                    id: uuid,
+                                    name: objectTitle,
+                                    type: muteType,
+                                    flags: MuteFlags.all.rawValue
+                                )
+                                actionFeedback = added
+                                    ? "Muted \(objectTitle)."
+                                    : (socialChatStore.muteListStatusMessage ?? "Could not mute \(objectTitle).")
+                            }
+                            muteBusy = false
+                        }
+                    } label: {
+                        Label(
+                            existingMuteEntry == nil ? L10n.Shell.Radar.mute.key : L10n.Shell.Ui.unmute.key,
+                            systemImage: existingMuteEntry == nil ? "speaker.slash" : "speaker.wave.2"
+                        )
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(muteBusy || objectUUID == nil || !socialChatStore.muteCapabilities.muteListSync)
+                    .accessibilityIdentifier("object_interaction_mute_button")
 
                     if !object.isAvatar && capabilities.deleteObject {
                         Button(role: .destructive) {
