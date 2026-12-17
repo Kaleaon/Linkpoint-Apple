@@ -942,6 +942,17 @@ final class ChatAnnouncementCoalescer {
         lastEmitMs = nowMs
         return AccessibleControlsDefaults.formatCoalescedChatAnnouncement(entries: snapshot)
     }
+
+    /// Stop semantics (G-695-1): the pending burst dies with
+    /// the visible conversation, and the next ingest
+    /// re-baselines scrollback silently instead of announcing
+    /// stale lines across a segment switch.
+    func reset() {
+        initialized = false
+        lastSeenId = .min
+        lastEmitMs = .min
+        pending.removeAll()
+    }
 }
 
 // MARK: - Shared copy-reset & web-sheet state models (pure Swift)

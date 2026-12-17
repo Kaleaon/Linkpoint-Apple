@@ -388,6 +388,7 @@ private struct LocalChatTranscriptView: View {
 
     @State private var coalescer = ChatAnnouncementCoalescer()
     @State private var announceTask: Task<Void, Never>?
+    @State private var announcerLifecycle = ConversationAnnouncerLifecycle()
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -414,8 +415,19 @@ private struct LocalChatTranscriptView: View {
             .accessibilityIdentifier("local_chat_transcript")
             .onAppear {
                 socialChatStore.markLocalChatRead()
-                // Establish high-water mark so existing scrollback is never
-                // re-announced on mount or segment switch.
+                // G-695-1: bind the announcer lifecycle to the
+                // visible local transcript. Start/replace drops
+                // any stale burst and re-baselines scrollback
+                // silently; keep preserves the pending burst.
+                let identity = ConversationAnnouncerIdentity(
+                    kind: .local, conversationId: nil
+                )
+                switch announcerLifecycle.select(identity) {
+                case .start, .replace:
+                    coalescer.reset()
+                case .keep, .stop:
+                    break
+                }
                 _ = coalescer.ingest(lines.map(\.accessibleEntry))
                 if let last = lines.last {
                     proxy.scrollTo(last.id, anchor: .bottom)
@@ -424,6 +436,12 @@ private struct LocalChatTranscriptView: View {
             .onDisappear {
                 announceTask?.cancel()
                 announceTask = nil
+                // No announcer outlives the visible transcript:
+                // the pending burst is dropped, never announced
+                // into the next segment.
+                if case .stop = announcerLifecycle.sessionEnded() {
+                    coalescer.reset()
+                }
             }
             .onChange(of: lines.last?.id) { _, _ in
                 socialChatStore.markLocalChatRead()
