@@ -278,6 +278,7 @@ private struct ImThreadDetailView: View {
     @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     let partnerId: UUID
     let partnerName: String
     let isDetached: Bool
@@ -288,6 +289,14 @@ private struct ImThreadDetailView: View {
     /// (G-698-1); the strip hides itself for a lone thread.
     var switcherThreads: [ImConversationSummary] = []
     var onSwitchThread: (ImConversationSummary) -> Void = { _ in }
+    /// G-702-1 chat drop host state: targeted highlight,
+    /// the pending share awaiting confirmation, and the
+    /// last give failure. Pending never outlives this
+    /// thread (cleared on switch/disappear).
+    @State private var dropTargeted = false
+    @State private var pendingShare: CockpitDragDropPolicy.Payload?
+    @State private var shareError: String?
+    @State private var isSharing = false
 
     private var lines: [ImChatEntry] {
         socialChatStore.imChatEntries.filter { $0.partnerId == partnerId }
@@ -427,7 +436,124 @@ private struct ImThreadDetailView: View {
                 onSend: { socialChatStore.sendInstantMessage(partnerId: partnerId, text: $0) }
             )
         }
+        .cockpitInventoryDropDestination(
+            isTargeted: $dropTargeted
+        ) { payloads in
+            handleChatDrop(payloads)
+        }
+        .cockpitDropZoneOverlay(isTargeted: dropTargeted)
+        .onChange(of: partnerId) { _, _ in
+            pendingShare = nil
+            shareError = nil
+        }
+        .onDisappear {
+            pendingShare = nil
+            dropTargeted = false
+        }
+        .alert(
+            L10n.Shell.InventoryExt.giveToResidentTitle.key,
+            isPresented: Binding(
+                get: { pendingShare != nil || shareError != nil },
+                set: { presented in
+                    if !presented {
+                        pendingShare = nil
+                        shareError = nil
+                    }
+                }
+            )
+        ) {
+            if pendingShare != nil {
+                Button {
+                    confirmPendingShare()
+                } label: {
+                    Text(
+                        L10n.Shell.InventoryExt.giveToRecipientAction
+                            .formatted(
+                                in: locale,
+                                ["name": partnerName]
+                            )
+                    )
+                }
+                .disabled(isSharing)
+                Button(L10n.Common.cancel.key, role: .cancel) {
+                    pendingShare = nil
+                }
+            } else {
+                Button(L10n.Common.close.key, role: .cancel) {
+                    shareError = nil
+                }
+            }
+        } message: {
+            if let pendingShare {
+                Text(
+                    L10n.Shell.InventoryExt.giveReadyToOffer
+                        .formatted(
+                            in: locale,
+                            ["item": pendingShare.name]
+                        )
+                )
+            } else if let shareError {
+                Text(verbatim: shareError)
+            }
+        }
         .accessibilityIdentifier("im_thread_detail_view")
+    }
+
+    /// Route a chat drop through the cycle-702 policy.
+    /// Only confirm-share lands here: landmark insertion
+    /// stays queued until the payload carries a landmark
+    /// target (never invent an SLURL), and no-copy or
+    /// non-transferable items are rejected by policy.
+    private func handleChatDrop(
+        _ payloads: [CockpitDragDropPolicy.Payload]
+    ) -> Bool {
+        guard let payload = payloads.first,
+              commerceInventoryStore.supportsGiveInventoryItem,
+              droppedItem(for: payload) != nil
+        else { return false }
+        let action = CockpitDragDropPolicy.chatDropAction(
+            payload: payload,
+            restrictions: CockpitDragDropPolicy.Restrictions(),
+            hasActiveThread: true
+        )
+        guard action == .confirmShare else { return false }
+        pendingShare = payload
+        return true
+    }
+
+    private func droppedItem(
+        for payload: CockpitDragDropPolicy.Payload
+    ) -> InventoryItemInfo? {
+        commerceInventoryStore.inventorySnapshot.items.values
+            .flatMap { $0 }
+            .first { $0.id.uuidString == payload.itemId }
+    }
+
+    /// Confirm runs the existing give verb, which
+    /// re-checks every permission guard at send time;
+    /// the drop-time payload never bypasses it.
+    private func confirmPendingShare() {
+        guard let payload = pendingShare,
+              let item = droppedItem(for: payload),
+              !isSharing
+        else {
+            pendingShare = nil
+            return
+        }
+        pendingShare = nil
+        isSharing = true
+        Task {
+            do {
+                try await commerceInventoryStore.giveInventoryItem(
+                    item: item,
+                    recipientId: partnerId
+                )
+                isSharing = false
+            } catch {
+                isSharing = false
+                shareError = error.localizedDescription
+            }
+        }
     }
 
     private func openSenderProfile(for line: ImChatEntry) {

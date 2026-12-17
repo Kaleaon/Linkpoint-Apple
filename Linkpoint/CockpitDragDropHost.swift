@@ -63,6 +63,30 @@
             /// World/chat drop destination over the same
             /// typed payload. Invalid payloads are dropped
             /// before the caller's routing policy runs.
+            /// Targeted drop-zone highlight (cycle 704):
+            /// accent stroke inside the safe area, never
+            /// intercepting touch or VoiceOver. Shared by
+            /// the chat host now and the world host next.
+            func cockpitDropZoneOverlay(
+                isTargeted: Bool
+            ) -> some View {
+                overlay {
+                    if isTargeted {
+                        RoundedRectangle(
+                            cornerRadius: 12,
+                            style: .continuous
+                        )
+                        .strokeBorder(
+                            Color.accentColor,
+                            lineWidth: 3
+                        )
+                        .padding(4)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                    }
+                }
+            }
+
             func cockpitInventoryDropDestination(
                 isTargeted: Binding<Bool>,
                 onDrop: @escaping (

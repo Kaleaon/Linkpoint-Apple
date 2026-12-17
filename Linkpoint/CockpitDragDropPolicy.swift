@@ -59,6 +59,13 @@ enum CockpitDragDropPolicy {
         let itemId: String
         let assetKind: AssetKind
         let name: String
+        /// Owner permissions captured at drag start
+        /// (cycle 704): the chat host routes share drops
+        /// from the payload alone, never re-guessing
+        /// transfer/copy from the asset kind. Default
+        /// false, so an older payload can never share.
+        var canTransfer = false
+        var isCopyable = false
 
         var isValid: Bool {
             !itemId.isEmpty
@@ -168,6 +175,22 @@ enum CockpitDragDropPolicy {
             return .rejected
         }
         return .confirmShare
+    }
+
+    /// Chat routing from the payload's own captured
+    /// permissions (cycle 704 host form).
+    static func chatDropAction(
+        payload: Payload,
+        restrictions: Restrictions,
+        hasActiveThread: Bool
+    ) -> ChatDropAction {
+        chatDropAction(
+            payload: payload,
+            restrictions: restrictions,
+            hasActiveThread: hasActiveThread,
+            canTransfer: payload.canTransfer,
+            isCopyable: payload.isCopyable
+        )
     }
 
     /// A pending chat drop survives only within its

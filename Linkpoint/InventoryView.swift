@@ -1327,7 +1327,9 @@ struct InventoryView: View {
                             itemId: item.id.uuidString,
                             assetKind: CockpitDragDropPolicy
                                 .assetKind(forAssetType: item.assetType),
-                            name: item.name
+                            name: item.name,
+                            canTransfer: item.canOwnerTransfer,
+                            isCopyable: item.canOwnerCopy
                         ),
                         enabled: AdaptiveSplitCockpitGeometry
                             .inventoryDragEnabled(

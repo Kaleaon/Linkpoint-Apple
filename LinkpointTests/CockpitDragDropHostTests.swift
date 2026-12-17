@@ -82,4 +82,53 @@ final class CockpitDragDropHostTests: XCTestCase {
             )
         )
     }
+
+    func testPayloadPermissionsRoundTripAndRouteChatDrop() throws {
+        let payload = CockpitDragDropPolicy.Payload(
+            itemId: "item-2",
+            assetKind: .object,
+            name: "Chair",
+            canTransfer: true,
+            isCopyable: true
+        )
+        let decoded = try JSONDecoder().decode(
+            CockpitDragDropPolicy.Payload.self,
+            from: JSONEncoder().encode(payload)
+        )
+        XCTAssertEqual(decoded, payload)
+        let open = CockpitDragDropPolicy.Restrictions()
+        XCTAssertEqual(
+            CockpitDragDropPolicy.chatDropAction(
+                payload: decoded,
+                restrictions: open,
+                hasActiveThread: true
+            ),
+            .confirmShare
+        )
+        var noCopy = decoded
+        noCopy.isCopyable = false
+        XCTAssertEqual(
+            CockpitDragDropPolicy.chatDropAction(
+                payload: noCopy,
+                restrictions: open,
+                hasActiveThread: true
+            ),
+            .rejected
+        )
+        let legacy = CockpitDragDropPolicy.Payload(
+            itemId: "item-3",
+            assetKind: .object,
+            name: "Chair"
+        )
+        XCTAssertFalse(legacy.canTransfer)
+        XCTAssertFalse(legacy.isCopyable)
+        XCTAssertEqual(
+            CockpitDragDropPolicy.chatDropAction(
+                payload: legacy,
+                restrictions: open,
+                hasActiveThread: true
+            ),
+            .rejected
+        )
+    }
 }
