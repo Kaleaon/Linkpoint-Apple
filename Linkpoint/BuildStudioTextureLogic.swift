@@ -786,6 +786,143 @@ struct BuildStudioPbrTransactionResult: Equatable {
     let targetFaces: [Int]
 }
 
+/// Pure-Swift multi-face working state for a Build Studio editing session.
+///
+/// Accumulates confirmed Legacy `TextureEntry` edits and committed per-face glTF PBR
+/// material states/IDs so switching faces or applying sequential edits never reverts
+/// to the opening snapshot.
+struct BuildStudioWorkingState: Equatable {
+    let faceCount: Int
+    private(set) var textureEntry: TextureEntry
+    private(set) var materialIds: [UUID]
+    private(set) var pbrStatesByFace: [Int: BuildStudioPbrEditorState]
+
+    init(
+        initialTextureEntry: TextureEntry? = nil,
+        initialMaterialIds: [UUID] = [],
+        faceCount: Int = BuildStudioTextureLogic.defaultMaxFaces
+    ) {
+        self.faceCount = max(faceCount, 1)
+        self.textureEntry = initialTextureEntry ?? Self.defaultTextureEntry()
+        self.materialIds = initialMaterialIds
+        self.pbrStatesByFace = [:]
+    }
+
+    static func defaultTextureEntry() -> TextureEntry {
+        TextureEntry(
+            defaultFace: FaceAppearance(
+                textureId: TextureEntry.blankId,
+                color: [1, 1, 1, 1],
+                repeatU: 1,
+                repeatV: 1,
+                glow: 0,
+                offsetU: 0,
+                offsetV: 0,
+                rotation: 0,
+                fullbright: false,
+                bump: 0,
+                shiny: 0,
+                hasMedia: false,
+                texGen: 0
+            )
+        )
+    }
+
+    /// Returns the working Legacy `FaceAppearance` for `faceIndex` (`< 0` selects `defaultFace`).
+    func legacyFace(for faceIndex: Int) -> FaceAppearance {
+        faceIndex < 0 ? textureEntry.defaultFace : textureEntry.face(faceIndex)
+    }
+
+    /// Builds the next `TextureEntry` by applying `face` to `faceIndex` on top of the current
+    /// working `textureEntry`. Selecting All Faces (`faceIndex < 0`) updates `defaultFace` and
+    /// clears prior per-face Legacy overrides; selecting a single face preserves other explicit faces.
+    func updatedTextureEntry(for faceIndex: Int, face: FaceAppearance) -> TextureEntry {
+        if faceIndex < 0 {
+            return TextureEntry(defaultFace: face, faces: [:])
+        }
+        var faces: [Int: FaceAppearance] = [:]
+        for existing in textureEntry.explicitFaces {
+            faces[existing] = textureEntry.face(existing)
+        }
+        faces[faceIndex] = face
+        return TextureEntry(defaultFace: textureEntry.defaultFace, faces: faces)
+    }
+
+    /// Persists a Legacy `TextureEntry` into working state only when simulator dispatch succeeded.
+    mutating func recordLegacyCommit(_ updatedEntry: TextureEntry, dispatched: Bool) {
+        guard dispatched else { return }
+        textureEntry = updatedEntry
+    }
+
+    /// Resolves the face index to inspect for PBR state using the current working `materialIds`.
+    func inspectionFaceIndex(for faceIndex: Int) -> Int {
+        BuildStudioTextureLogic.resolveInspectionFaceIndex(
+            faceIndex: faceIndex,
+            materialIds: materialIds,
+            faceCount: faceCount
+        )
+    }
+
+    /// Returns the working PBR editor state for `faceIndex`, preferring committed per-face state
+    /// over the raw `materialIds` list.
+    func pbrState(for faceIndex: Int) -> BuildStudioPbrEditorState {
+        let inspectionFace = inspectionFaceIndex(for: faceIndex)
+        if let committed = pbrStatesByFace[inspectionFace] {
+            return committed
+        }
+        let baseId = BuildStudioTextureLogic.resolveFaceMaterialId(
+            materialIds: materialIds,
+            faceIndex: inspectionFace
+        )
+        return BuildStudioPbrEditorState(baseMaterialId: baseId)
+    }
+
+    /// Persists a committed PBR transaction result for every face in `result.targetFaces`
+    /// and updates the working `materialIds` array. No-op when `result.committed` is false.
+    mutating func recordPbrCommit(_ result: BuildStudioPbrTransactionResult) {
+        guard result.committed else { return }
+        let materialId = result.state.baseMaterialId ?? BuildStudioTextureLogic.nilUuid
+        for face in result.targetFaces where face >= 0 && face < faceCount {
+            pbrStatesByFace[face] = result.state
+            if face >= materialIds.count {
+                materialIds.append(
+                    contentsOf: repeatElement(
+                        BuildStudioTextureLogic.nilUuid,
+                        count: face - materialIds.count + 1
+                    )
+                )
+            }
+            materialIds[face] = materialId
+        }
+    }
+
+    /// Returns true when the currently selected face inspects one of the commit's `targetFaces`,
+    /// guarding async PBR commit completion and rollback against mid-flight face switches.
+    func shouldApplyPbrResultToActiveEditor(
+        selectedFaceIndex: Int,
+        targetFaces: [Int]
+    ) -> Bool {
+        guard !targetFaces.isEmpty else { return false }
+        let activeInspectionFace = inspectionFaceIndex(for: selectedFaceIndex)
+        return targetFaces.contains(activeInspectionFace)
+    }
+
+    static func == (lhs: BuildStudioWorkingState, rhs: BuildStudioWorkingState) -> Bool {
+        guard lhs.faceCount == rhs.faceCount,
+              lhs.materialIds == rhs.materialIds,
+              lhs.pbrStatesByFace == rhs.pbrStatesByFace,
+              lhs.textureEntry.defaultFace == rhs.textureEntry.defaultFace,
+              lhs.textureEntry.explicitFaces == rhs.textureEntry.explicitFaces else {
+            return false
+        }
+        for faceIndex in lhs.textureEntry.explicitFaces
+            where lhs.textureEntry.face(faceIndex) != rhs.textureEntry.face(faceIndex) {
+            return false
+        }
+        return true
+    }
+}
+
 // MARK: - BuildStudioTextureLogic
 
 /// Pure-Swift, unit-testable Build Studio texture & transactional PBR commit logic.

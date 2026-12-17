@@ -16,6 +16,7 @@ struct ParcelInfoView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(ParcelAudioPlayerController.self) private var parcelAudioPlayer
     @Environment(\.openURL) private var openURL
 
@@ -29,6 +30,10 @@ struct ParcelInfoView: View {
     @State private var saving = false
     @State private var statusMessage: String?
     @State private var showingAccessSheet = false
+    @State private var buyLandPresentation: BuyLandPresentation?
+    @State private var showingDeedSheet = false
+    @State private var showingAbandonConfirm = false
+    @State private var refreshingCovenant = false
     @State private var pendingReturnKind: ParcelReturnKind?
     @State private var activeSafariMediaUrl: IdentifiableMediaUrl?
     @State private var mediaErrorMessage: String?
@@ -107,8 +112,41 @@ struct ParcelInfoView: View {
         capabilities.returnParcelObjects && canPerform(.returnGroupOwned)
     }
 
+    private var eligibleDeedGroups: [GroupMembership] {
+        socialChatStore.groupMemberships.filter { group in
+            ParcelAdminGatingPolicy.canBuyForGroup(groupId: group.id, groups: [group.parcelAdminGroup])
+        }
+    }
+
+    private var canBuyLand: Bool {
+        guard let parcel, parcel.isForSale else { return false }
+        return capabilities.buyParcel
+            && parcel.isAuthorizedBuyer(lifecycleStore.selfId)
+            && canPerform(.buyLand)
+    }
+
+    private var canBuyForGroup: Bool {
+        guard let parcel, parcel.isForSale else { return false }
+        return capabilities.buyParcel
+            && parcel.isAuthorizedBuyer(lifecycleStore.selfId)
+            && !eligibleDeedGroups.isEmpty
+            && canPerform(.buyForGroup)
+    }
+
+    private var canDeedToGroup: Bool {
+        guard let parcel, !parcel.isGroupOwned else { return false }
+        return capabilities.deedParcel
+            && !eligibleDeedGroups.isEmpty
+            && canPerform(.deedToGroup)
+    }
+
+    private var canAbandonLand: Bool {
+        capabilities.abandonParcel && canPerform(.abandonLand)
+    }
+
     private var canManageAnyLive: Bool {
-        canEditIdentity || canEditMedia || canEditFlags || canManageAccessLists || canReturnOthers || canReturnGroup
+        canEditIdentity || canEditMedia || canEditFlags || canManageAccessLists
+            || canReturnOthers || canReturnGroup || canDeedToGroup || canAbandonLand
     }
 
     private var controlState: ParcelAdminControlState {
@@ -244,12 +282,122 @@ struct ParcelInfoView: View {
                         if let groupId = parcel.groupId {
                             infoRow("Group ID", value: groupId.uuidString)
                         }
-                        if let salePrice = parcel.salePrice, salePrice > 0 {
-                            infoRow("For Sale", value: "L$ \(salePrice)")
+                        if let estateName = effectiveEstateName(for: parcel) {
+                            infoRow("Estate", value: estateName)
+                        }
+                        if parcel.isForSale {
+                            let saleAmount = max(0, parcel.salePrice ?? 0)
+                            infoRow("For Sale", value: "L$ \(saleAmount)")
+                            infoRow(
+                                "Sale Includes Objects",
+                                value: parcel.includesObjectsInSale ? "Yes" : "Land Only"
+                            )
+                            if let authorizedBuyerId = parcel.authorizedBuyerId,
+                               authorizedBuyerId.uuidString != "00000000-0000-0000-0000-000000000000" {
+                                infoRow("Authorized Buyer", value: authorizedBuyerId.uuidString)
+                            }
+                            Button {
+                                buyLandPresentation = BuyLandPresentation(forGroup: false)
+                            } label: {
+                                Label(
+                                    canBuyLand ? "Buy Land" : "Buy Land (Unavailable)",
+                                    systemImage: "cart.fill"
+                                )
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(!canBuyLand)
+                            .accessibilityIdentifier("parcel_buy_land_button")
+
+                            Button {
+                                buyLandPresentation = BuyLandPresentation(forGroup: true)
+                            } label: {
+                                Label(
+                                    canBuyForGroup ? "Buy for Group" : "Buy for Group (Unavailable)",
+                                    systemImage: "person.3.fill"
+                                )
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(!canBuyForGroup)
+                            .accessibilityIdentifier("parcel_buy_for_group_button")
+                        }
+
+                        if !parcel.isGroupOwned && canPerform(.deedToGroup) {
+                            Button {
+                                showingDeedSheet = true
+                            } label: {
+                                Label(
+                                    canDeedToGroup ? "Deed to Group" : "Deed to Group (Unavailable)",
+                                    systemImage: "doc.text.fill"
+                                )
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            }
+                            .disabled(!canDeedToGroup)
+                            .accessibilityIdentifier("parcel_deed_to_group_button")
+                        }
+
+                        if canPerform(.abandonLand) {
+                            Button(role: .destructive) {
+                                showingAbandonConfirm = true
+                            } label: {
+                                Label(
+                                    canAbandonLand ? "Abandon Land" : "Abandon Land (Unavailable)",
+                                    systemImage: "flag.slash.fill"
+                                )
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            }
+                            .disabled(!canAbandonLand)
+                            .accessibilityIdentifier("parcel_abandon_land_button")
                         }
                     } header: {
                         Text(LocalizedStringKey("parcel.section.ownership"))
                             .accessibilityAddTraits(.isHeader)
+                    } footer: {
+                        if !capabilities.supportsAnyLandTransfer {
+                            Text(LandCommerceCopy.readOnlyNotice)
+                                .linkpointFont(.footnote)
+                                .accessibilityIdentifier("parcel_land_transfer_readonly_notice")
+                        }
+                    }
+
+                    if parcel.hasCovenantMetadata || teleportStore.currentCovenant != nil {
+                        Section {
+                            if let estateName = effectiveEstateName(for: parcel) {
+                                infoRow("Estate", value: estateName)
+                            }
+                            if let covenantId = teleportStore.currentCovenant?.covenantId ?? parcel.covenantId {
+                                infoRow("Covenant ID", value: covenantId.uuidString)
+                            }
+                            let covenantBody = effectiveCovenantText(for: parcel)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(LandCommerceCopy.covenantTermsTitle)
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                                Text(covenantBody.isEmpty ? LandCommerceCopy.covenantTermsEmpty : covenantBody)
+                                    .linkpointFont(.body)
+                                    .textSelection(.enabled)
+                            }
+                            .padding(.vertical, 4)
+                            .accessibilityIdentifier("parcel_covenant_text")
+
+                            if capabilities.fetchEstateCovenant {
+                                Button {
+                                    refreshCovenant(for: parcel.localId)
+                                } label: {
+                                    Label(
+                                        refreshingCovenant ? LandCommerceCopy.refreshingCovenant : LandCommerceCopy.refreshCovenant,
+                                        systemImage: "arrow.clockwise"
+                                    )
+                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                }
+                                .disabled(refreshingCovenant)
+                                .accessibilityIdentifier("parcel_covenant_refresh_button")
+                            }
+                        } header: {
+                            Text(LandCommerceCopy.estateCovenantTitle)
+                                .accessibilityAddTraits(.isHeader)
+                        }
                     }
 
                     if canEditMedia || parcel.musicUrl != nil || parcel.mediaUrl != nil {
@@ -272,7 +420,6 @@ struct ParcelInfoView: View {
                             }
                             if let musicUrl = parcel.musicUrl {
                                 parcelAudioStreamSection(musicUrl: musicUrl)
-                                parcelStreamCoordinatorControlsSection()
                             }
                             if let mediaUrl = parcel.mediaUrl {
                                 parcelMediaHandoffSection(mediaUrl: mediaUrl)
@@ -445,6 +592,45 @@ struct ParcelInfoView: View {
                     adminGroups: adminGroups
                 )
             }
+            .sheet(item: $buyLandPresentation) { presentation in
+                if let parcel {
+                    BuyLandSheetView(
+                        parcel: parcel,
+                        initialForGroup: presentation.forGroup,
+                        eligibleGroups: eligibleDeedGroups,
+                        adminGroups: adminGroups,
+                        onStatus: { message in
+                            statusMessage = message
+                        }
+                    )
+                }
+            }
+            .sheet(isPresented: $showingDeedSheet) {
+                if let parcel {
+                    DeedParcelSheetView(
+                        parcel: parcel,
+                        eligibleGroups: eligibleDeedGroups,
+                        adminGroups: adminGroups,
+                        onCompleted: { message in
+                            statusMessage = message
+                        }
+                    )
+                }
+            }
+            .confirmationDialog(
+                abandonConfirmSpec.title,
+                isPresented: $showingAbandonConfirm,
+                titleVisibility: .visible
+            ) {
+                Button(abandonConfirmSpec.confirmLabel, role: .destructive) {
+                    executeAbandonLand()
+                }
+                .accessibilityIdentifier(abandonConfirmSpec.confirmAccessibilityId)
+                Button(L10n.Common.cancel.key, role: .cancel) {}
+                    .accessibilityIdentifier(abandonConfirmSpec.dismissAccessibilityId)
+            } message: {
+                Text(abandonConfirmSpec.message)
+            }
             .confirmationDialog(
                 returnConfirmSpec(for: pendingReturnKind)?.title ?? "Return Parcel Objects?",
                 isPresented: Binding(
@@ -495,7 +681,7 @@ struct ParcelInfoView: View {
                 Text(LocalizedStringKey("parcel.audio_stream"))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text(state.statusLabel)
+                Text(audioStatusLabel(for: state))
                     .linkpointFont(.caption, weight: .semibold)
                     .foregroundStyle(audioStatusColor(for: state))
                     .accessibilityIdentifier("parcel_audio_status_label")
@@ -556,59 +742,21 @@ struct ParcelInfoView: View {
                 .buttonStyle(.bordered)
                 .accessibilityIdentifier("parcel_audio_recover_button")
             }
+
+            AccessibleLabeledSlider(
+                label: L10n.Shell.Ui.streamVolume.localized(in: locale),
+                value: Binding(
+                    get: { voiceStore.soundAudioSettings.parcelStreamVolume },
+                    set: { voiceStore.setParcelStreamVolume($0) }
+                ),
+                range: 0.0 ... 1.0,
+                step: 0.05,
+                unit: .percent,
+                enabled: !voiceStore.soundAudioSettings.mainMuted
+            )
+            .accessibilityIdentifier("parcel_audio_stream_volume")
         }
         .padding(.vertical, 4)
-    }
-
-    @ViewBuilder
-    private func parcelStreamCoordinatorControlsSection() -> some View {
-        HStack {
-            Text(LocalizedStringKey("parcel.playback_status"))
-                .foregroundStyle(.secondary)
-            Spacer()
-            Text(voiceStore.parcelAudioStreamState.statusLabel)
-                .linkpointFont(.footnote)
-                .foregroundStyle(parcelAudioStatusColor)
-        }
-        .frame(minHeight: 44)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("parcel_audio_stream_status")
-
-        HStack(spacing: 12) {
-            Button {
-                voiceStore.setParcelAudioEnabled(true)
-            } label: {
-                Label(L10n.Shell.Common.play.key, systemImage: "play.fill")
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(voiceStore.parcelAudioEnabled && !voiceStore.parcelAudioStreamState.isError)
-            .accessibilityIdentifier("parcel_audio_play_button")
-
-            Button {
-                voiceStore.setParcelAudioEnabled(false)
-            } label: {
-                Label(L10n.Shell.Common.stop.key, systemImage: "stop.fill")
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            }
-            .buttonStyle(.bordered)
-            .disabled(!voiceStore.parcelAudioEnabled && voiceStore.parcelAudioStreamState == .stopped)
-            .accessibilityIdentifier("parcel_audio_stop_button")
-        }
-        .padding(.vertical, 4)
-
-        AccessibleLabeledSlider(
-            label: L10n.Shell.Ui.streamVolume.localized(in: locale),
-            value: Binding(
-                get: { voiceStore.soundAudioSettings.parcelStreamVolume },
-                set: { voiceStore.setParcelStreamVolume($0) }
-            ),
-            range: 0.0 ... 1.0,
-            step: 0.05,
-            unit: .percent,
-            enabled: !voiceStore.soundAudioSettings.mainMuted
-        )
-        .accessibilityIdentifier("parcel_audio_stream_volume")
     }
 
     @ViewBuilder
@@ -680,7 +828,20 @@ struct ParcelInfoView: View {
         return false
     }
 
+    private func audioStatusLabel(for state: ParcelAudioPlaybackState) -> String {
+        if parcelAudioPlayer.isPausedByDataSaver {
+            if let reason = parcelAudioPlayer.dataSaverPauseReason, !reason.isEmpty {
+                return "Paused by Data Saver (\(reason))"
+            }
+            return "Paused by Data Saver"
+        }
+        return state.statusLabel
+    }
+
     private func audioStatusColor(for state: ParcelAudioPlaybackState) -> Color {
+        if parcelAudioPlayer.isPausedByDataSaver {
+            return .orange
+        }
         switch state {
         case .playing:
             return .green
@@ -689,17 +850,6 @@ struct ParcelInfoView: View {
         case .blocked, .failed:
             return .red
         case .idle, .stopped, .loading, .pausedByFocus:
-            return .secondary
-        }
-    }
-
-    private var parcelAudioStatusColor: Color {
-        switch voiceStore.parcelAudioStreamState {
-        case .playing:
-            return .green
-        case .error:
-            return .red
-        case .stopped, .buffering, .pausedForVoice, .pausedForInterruption:
             return .secondary
         }
     }
@@ -810,6 +960,59 @@ struct ParcelInfoView: View {
         guard let kind else { return nil }
         let action: ConfirmDestructiveAction = kind == .group ? .returnParcelGroup : .returnParcelOthers
         return ConfirmDestructiveUndoPolicy.spec(for: action, name: parcel?.displayName ?? "this parcel")
+    }
+
+    private var abandonConfirmSpec: ConfirmDestructiveSpec {
+        ConfirmDestructiveUndoPolicy.spec(
+            for: .abandonParcel,
+            name: parcel?.displayName ?? "this parcel"
+        )
+    }
+
+    private func effectiveEstateName(for parcel: ParcelSnapshot) -> String? {
+        if let liveEstate = teleportStore.currentCovenant?.estateName, !liveEstate.isEmpty {
+            return liveEstate
+        }
+        if let estate = parcel.estateName, !estate.isEmpty {
+            return estate
+        }
+        return nil
+    }
+
+    private func effectiveCovenantText(for parcel: ParcelSnapshot) -> String {
+        if let liveText = teleportStore.currentCovenant?.covenantText, !liveText.isEmpty {
+            return liveText
+        }
+        return parcel.covenantText ?? ""
+    }
+
+    private func refreshCovenant(for parcelLocalId: Int) {
+        refreshingCovenant = true
+        Task {
+            let outcome = await teleportStore.requestEstateCovenant(parcelLocalId: parcelLocalId)
+            refreshingCovenant = false
+            switch outcome {
+            case .loaded:
+                statusMessage = "Updated estate covenant."
+            case .unsupported(let message), .failed(let message):
+                statusMessage = message
+            }
+        }
+    }
+
+    private func executeAbandonLand() {
+        let outcome = teleportStore.abandonParcel(
+            selfId: lifecycleStore.selfId,
+            groups: adminGroups
+        )
+        switch outcome {
+        case .sent:
+            statusMessage = teleportStore.parcelAdminStatusMessage ?? "Requested land abandonment."
+        case .notAuthorized:
+            statusMessage = ParcelAdminGatingPolicy.notAuthorizedMessage
+        case .unsupported(let message), .failed(let message):
+            statusMessage = message
+        }
     }
 
     private func infoRow(_ label: String, value: String) -> some View {
@@ -990,6 +1193,791 @@ private struct ParcelAccessListSheetView: View {
 private struct IdentifiableMediaUrl: Identifiable {
     let id = UUID()
     let url: URL
+}
+
+private enum LandCommerceCopy {
+    static let readOnlyNotice =
+        "Land purchase, group deeding, and land abandonment are read-only on this linkpoint-base build."
+    static let estateCovenantTitle = "Estate Covenant"
+    static let covenantTermsTitle = "Covenant Terms"
+    static let covenantTermsEmpty = "No estate covenant terms were provided."
+    static let refreshCovenant = "Refresh Covenant"
+    static let refreshingCovenant = "Refreshing Covenant\u{2026}"
+    static let parcelLabel = "Parcel"
+    static let priceLabel = "Price"
+    static let areaLabel = "Area"
+    static let objectsIncludedLabel = "Objects Included"
+    static let balanceLabel = "Your L$ Balance"
+    static let purchaseSummaryHeader = "Purchase Summary"
+    static let ownershipHeader = "Ownership"
+    static let ownershipModeLabel = "Ownership Mode"
+    static let buyForYourself = "Buy for Yourself"
+    static let buyForGroup = "Buy for Group"
+    static let noDeedGroupNotice = "No active group has Land Deed permission."
+    static let targetGroupLabel = "Target Group"
+    static let removeOwnerContribution = "Remove Owner Contribution"
+    static let loadingCovenant = "Loading estate covenant\u{2026}"
+    static let covenantNotRequired = "No estate covenant acceptance is required for this parcel."
+    static let covenantAgreeToggle = "I agree to the estate covenant"
+    static let retryLabel = "Retry"
+    static let deedSummaryHeader = "Deed Summary"
+    static let deedOptionsHeader = "Group Deed Options"
+    static let deedContributeToggle = "Owner Makes Contribution With Deed"
+    static let deedToGroupTitle = "Deed to Group"
+
+    static func shortfallMessage(_ amount: Int) -> String {
+        "You need L$ \(amount) more to buy this parcel."
+    }
+}
+
+private struct BuyLandPresentation: Identifiable {
+    let id = UUID()
+    let forGroup: Bool
+}
+
+/// Sheet for buying a parcel personally or for an active group.
+/// Wired to `BuyLandCovenantPurchaseErrorPolicy` for generation-guarded 8s
+/// covenant timeouts, 48pt full-width Retry, polite VoiceOver inline error
+/// banners above the bottom action bar, and `BuyLindenShortfallPolicy` for
+/// in-place L$ balance top-up recovery.
+private struct BuyLandSheetView: View {
+    let parcel: ParcelSnapshot
+    let initialForGroup: Bool
+    let eligibleGroups: [GroupMembership]
+    let adminGroups: [ParcelAdminGroup]
+    let onStatus: (String) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+
+    @State private var buyForGroup: Bool
+    @State private var selectedGroupId: UUID?
+    @State private var removeContribution = false
+    @State private var covenantAccepted = false
+    @State private var covenantGeneration = 0
+    @State private var covenantLoadState: BuyLandCovenantPurchaseErrorPolicy.CovenantLoadState
+    @State private var covenantReply: ParcelCovenantReply?
+    @State private var covenantLoadTask: Task<Void, Never>?
+    @State private var covenantTimeoutTask: Task<Void, Never>?
+    @State private var submissionErrorBanner: String?
+    @State private var submitting = false
+    @State private var browserTripOutstanding = false
+
+    init(
+        parcel: ParcelSnapshot,
+        initialForGroup: Bool,
+        eligibleGroups: [GroupMembership],
+        adminGroups: [ParcelAdminGroup],
+        onStatus: @escaping (String) -> Void
+    ) {
+        self.parcel = parcel
+        self.initialForGroup = initialForGroup
+        self.eligibleGroups = eligibleGroups
+        self.adminGroups = adminGroups
+        self.onStatus = onStatus
+        _buyForGroup = State(initialValue: initialForGroup && !eligibleGroups.isEmpty)
+        _selectedGroupId = State(initialValue: eligibleGroups.first?.id)
+        _covenantLoadState = State(initialValue: BuyLandCovenantPurchaseErrorPolicy.beginRequest(generation: 1))
+    }
+
+    private var salePrice: Int {
+        max(0, parcel.salePrice ?? 0)
+    }
+
+    private var lindenBalance: Int? {
+        commerceInventoryStore.lindenBalance
+    }
+
+    private var shortfallAmount: Int? {
+        BuyLindenShortfallPolicy.shortfall(price: salePrice, balance: lindenBalance)
+    }
+
+    private var isUnaffordable: Bool {
+        shortfallAmount != nil
+    }
+
+    private var buyLindenOffer: BuyLindenOffer? {
+        BuyLindenShortfallPolicy.buyLandOffer(
+            price: salePrice,
+            balance: lindenBalance,
+            rawBuyCurrencyURL: commerceInventoryStore.buyCurrencyUrl?.absoluteString
+        )
+    }
+
+    private var covenantSatisfied: Bool {
+        switch covenantLoadState {
+        case .notRequired:
+            return true
+        case .loaded:
+            return covenantAccepted
+        case .loading, .failed:
+            return false
+        }
+    }
+
+    private var groupSelectionValid: Bool {
+        if !buyForGroup { return true }
+        guard let selectedGroupId else { return false }
+        return ParcelAdminGatingPolicy.canBuyForGroup(groupId: selectedGroupId, groups: adminGroups)
+    }
+
+    private var canSubmitPurchase: Bool {
+        !submitting
+            && covenantSatisfied
+            && !isUnaffordable
+            && groupSelectionValid
+            && teleportStore.parcelCapabilities.buyParcel
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    HStack {
+                        Text(LandCommerceCopy.parcelLabel)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text(parcel.displayName)
+                            .multilineTextAlignment(.trailing)
+                    }
+                    .frame(minHeight: 44)
+
+                    HStack {
+                        Text(LandCommerceCopy.priceLabel)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text("L$ \(salePrice)")
+                            .linkpointFont(.headline)
+                            .foregroundStyle(isUnaffordable ? Color.red : Color.accentColor)
+                    }
+                    .frame(minHeight: 44)
+
+                    if let area = parcel.area {
+                        HStack {
+                            Text(LandCommerceCopy.areaLabel)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Text("\(area) m\u{00B2}")
+                        }
+                        .frame(minHeight: 44)
+                    }
+
+                    HStack {
+                        Text(LandCommerceCopy.objectsIncludedLabel)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text(parcel.includesObjectsInSale ? "Yes" : "Land Only")
+                    }
+                    .frame(minHeight: 44)
+
+                    HStack {
+                        Text(LandCommerceCopy.balanceLabel)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text(lindenBalance.map { "L$ \($0)" } ?? "\u{2014}")
+                            .foregroundStyle(isUnaffordable ? Color.red : Color.primary)
+                    }
+                    .frame(minHeight: 44)
+                } header: {
+                    Text(LandCommerceCopy.purchaseSummaryHeader)
+                        .accessibilityAddTraits(.isHeader)
+                }
+
+                if let shortfallAmount {
+                    Section {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(alignment: .top, spacing: 8) {
+                                Image(systemName: "exclamationmark.circle.fill")
+                                    .foregroundStyle(.red)
+                                    .accessibilityHidden(true)
+                                Text(LandCommerceCopy.shortfallMessage(shortfallAmount))
+                                    .linkpointFont(.subheadline)
+                                    .foregroundStyle(.red)
+                            }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("buy_land_shortfall_notice")
+
+                            if let offer = buyLindenOffer {
+                                BuyLindenShortfallButton(
+                                    offer: offer,
+                                    isDisabled: browserTripOutstanding
+                                ) {
+                                    launchBuyLinden(offer)
+                                }
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+
+                Section {
+                    Picker(LandCommerceCopy.ownershipModeLabel, selection: $buyForGroup) {
+                        Text(LandCommerceCopy.buyForYourself).tag(false)
+                        if !eligibleGroups.isEmpty {
+                            Text(LandCommerceCopy.buyForGroup).tag(true)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("buy_land_ownership_mode_picker")
+
+                    if buyForGroup {
+                        if eligibleGroups.isEmpty {
+                            Text(LandCommerceCopy.noDeedGroupNotice)
+                                .linkpointFont(.footnote)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Picker(LandCommerceCopy.targetGroupLabel, selection: $selectedGroupId) {
+                                ForEach(eligibleGroups) { group in
+                                    Text(group.name).tag(Optional(group.id))
+                                }
+                            }
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("buy_land_group_picker")
+
+                            AccessibleSwitchRow(
+                                title: LandCommerceCopy.removeOwnerContribution,
+                                isOn: $removeContribution,
+                                accessibilityIdentifier: "buy_land_remove_contribution_toggle"
+                            )
+                        }
+                    }
+                } header: {
+                    Text(LandCommerceCopy.ownershipHeader)
+                        .accessibilityAddTraits(.isHeader)
+                }
+
+                Section {
+                    covenantSectionBody
+                } header: {
+                    Text(LandCommerceCopy.estateCovenantTitle)
+                        .accessibilityAddTraits(.isHeader)
+                }
+            }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
+            .safeAreaInset(edge: .bottom) {
+                bottomActionArea
+            }
+            .navigationTitle(buyForGroup ? "Buy Land for Group" : "Buy Land")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.Common.cancel.key) {
+                        cancelCovenantTasks()
+                        dismiss()
+                    }
+                    .disabled(submitting)
+                    .frame(minHeight: 44)
+                }
+            }
+            .onAppear {
+                commerceInventoryStore.refreshLindenBalance()
+                startCovenantRequest(isRetry: false)
+            }
+            .onDisappear {
+                cancelCovenantTasks()
+            }
+            .onChange(of: buyForGroup) { _, _ in
+                applyClearingEdit(.ownershipMode)
+            }
+            .onChange(of: selectedGroupId) { _, _ in
+                applyClearingEdit(.groupSelection)
+            }
+            .onChange(of: covenantAccepted) { _, _ in
+                applyClearingEdit(.covenantAcceptance)
+            }
+            .onChange(of: parcel.localId) { _, _ in
+                applyClearingEdit(.targetChanged)
+                startCovenantRequest(isRetry: false)
+            }
+            .onChange(of: parcel.salePrice) { _, _ in
+                applyClearingEdit(.targetChanged)
+            }
+            .onChange(of: scenePhase) { _, newPhase in
+                if newPhase != .active {
+                    cancelCovenantTasks()
+                } else if browserTripOutstanding {
+                    browserTripOutstanding = false
+                    if BuyLindenShortfallPolicy.returnPlan.refreshBalance {
+                        commerceInventoryStore.refreshLindenBalance()
+                    }
+                }
+            }
+        }
+        .linkpointCommerceConfirmation(
+            canDismiss: !submitting,
+            submitting: submitting,
+            onDismissBlocked: {
+                // G-701-1: BuyLand is one of the four
+                // irreversible L$ flows (mirror cycle 700);
+                // it was the only hosted one without the
+                // commerce-confirmation contract, so swipe
+                // could abandon the sheet and Escape had no
+                // blocked feedback. The submitting confirm
+                // title is the existing line; no new string.
+                submissionErrorBanner = "Submitting Purchase\u{2026}"
+            }
+        )
+        .accessibilityIdentifier("buy_land_sheet")
+    }
+
+    @ViewBuilder
+    private var covenantSectionBody: some View {
+        switch covenantLoadState {
+        case .loading:
+            HStack(spacing: 10) {
+                ProgressView()
+                Text(LandCommerceCopy.loadingCovenant)
+                    .linkpointFont(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(minHeight: 44)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("buy_land_covenant_loading")
+
+        case .notRequired:
+            VStack(alignment: .leading, spacing: 6) {
+                if let estate = covenantReply?.estateName, !estate.isEmpty {
+                    Text(estate)
+                        .linkpointFont(.subheadline, weight: .semibold)
+                }
+                Text(LandCommerceCopy.covenantNotRequired)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 4)
+            .accessibilityIdentifier("buy_land_covenant_not_required")
+
+        case .loaded:
+            VStack(alignment: .leading, spacing: 10) {
+                if let estate = covenantReply?.estateName ?? parcel.estateName, !estate.isEmpty {
+                    Text(estate)
+                        .linkpointFont(.subheadline, weight: .semibold)
+                }
+                let text = covenantReply?.covenantText ?? parcel.covenantText ?? ""
+                Text(text.isEmpty ? "Estate covenant applies to this parcel." : text)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.primary)
+                    .textSelection(.enabled)
+                    .accessibilityIdentifier("buy_land_covenant_body")
+
+                AccessibleSwitchRow(
+                    title: LandCommerceCopy.covenantAgreeToggle,
+                    isOn: $covenantAccepted,
+                    accessibilityIdentifier: "buy_land_covenant_accept_toggle"
+                )
+            }
+            .padding(.vertical, 4)
+
+        case .failed(let messageKey, let detail):
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                        .accessibilityHidden(true)
+                    Text(localizedPolicyMessage(key: messageKey, detail: detail))
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.primary)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("buy_land_covenant_error")
+
+                Button {
+                    applyClearingEdit(.covenantRetry)
+                    startCovenantRequest(isRetry: true)
+                } label: {
+                    Label(LandCommerceCopy.retryLabel, systemImage: "arrow.clockwise")
+                        .linkpointFont(.subheadline, weight: .semibold)
+                        .frame(
+                            maxWidth: BuyLandCovenantPurchaseErrorPolicy.retryIsFullWidth ? .infinity : nil,
+                            minHeight: CGFloat(BuyLandCovenantPurchaseErrorPolicy.retryMinHeightPt)
+                        )
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier(BuyLandCovenantPurchaseErrorPolicy.retryAccessibilityIdentifier)
+            }
+            .padding(.vertical, 4)
+        }
+    }
+
+    private var bottomActionArea: some View {
+        VStack(spacing: 0) {
+            if let submissionErrorBanner {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.red)
+                        .accessibilityHidden(true)
+                    Text(submissionErrorBanner)
+                        .linkpointFont(.footnote, weight: .semibold)
+                        .foregroundStyle(.red)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(Color.red.opacity(0.12))
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier(BuyLandCovenantPurchaseErrorPolicy.submissionErrorAccessibilityIdentifier)
+                .linkpointPoliteStatus(submissionErrorBanner)
+            }
+
+            Divider()
+
+            Button {
+                submitPurchase()
+            } label: {
+                let buttonLabel = submitting
+                    ? "Submitting Purchase\u{2026}"
+                    : (buyForGroup ? "Buy for Group (L$ \(salePrice))" : "Buy Land (L$ \(salePrice))")
+                Text(buttonLabel)
+                    .linkpointFont(.headline)
+                    .frame(
+                        maxWidth: .infinity,
+                        minHeight: CGFloat(BuyLandCovenantPurchaseErrorPolicy.retryMinHeightPt)
+                    )
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(!canSubmitPurchase)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .accessibilityIdentifier("buy_land_confirm_button")
+        }
+        .background(.regularMaterial)
+    }
+
+    private func startCovenantRequest(isRetry: Bool) {
+        cancelCovenantTasks()
+        if isRetry {
+            covenantAccepted = false
+        }
+        covenantGeneration += 1
+        let generation = covenantGeneration
+        covenantLoadState = BuyLandCovenantPurchaseErrorPolicy.beginRequest(generation: generation)
+
+        let timeoutNs = UInt64(BuyLandCovenantPurchaseErrorPolicy.covenantReplyTimeoutMs) * 1_000_000
+        covenantTimeoutTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: timeoutNs)
+            guard !Task.isCancelled else { return }
+            covenantLoadState = BuyLandCovenantPurchaseErrorPolicy.timeoutElapsed(
+                current: covenantLoadState,
+                generation: generation,
+                covenantReplyArrived: false
+            )
+        }
+
+        covenantLoadTask = Task { @MainActor in
+            let outcome = await teleportStore.requestEstateCovenant(parcelLocalId: parcel.localId)
+            guard !Task.isCancelled, generation == covenantGeneration else { return }
+            covenantTimeoutTask?.cancel()
+            covenantTimeoutTask = nil
+
+            switch outcome {
+            case .loaded(let reply):
+                covenantReply = reply
+                let requiresAcceptance = reply.requiresAcceptance || parcel.requiresCovenantAcceptance
+                covenantLoadState = BuyLandCovenantPurchaseErrorPolicy.replyArrived(
+                    requiresAcceptance: requiresAcceptance
+                )
+            case .unsupported(let message):
+                if parcel.hasCovenantMetadata {
+                    covenantReply = ParcelCovenantReply(
+                        covenantId: parcel.covenantId,
+                        covenantText: parcel.covenantText ?? "",
+                        estateName: parcel.estateName ?? ""
+                    )
+                    covenantLoadState = BuyLandCovenantPurchaseErrorPolicy.replyArrived(
+                        requiresAcceptance: parcel.requiresCovenantAcceptance
+                    )
+                } else {
+                    covenantLoadState = BuyLandCovenantPurchaseErrorPolicy.requestThrew(detail: message)
+                }
+            case .failed(let message):
+                covenantLoadState = BuyLandCovenantPurchaseErrorPolicy.requestThrew(detail: message)
+            }
+        }
+    }
+
+    private func cancelCovenantTasks() {
+        covenantTimeoutTask?.cancel()
+        covenantTimeoutTask = nil
+        covenantLoadTask?.cancel()
+        covenantLoadTask = nil
+    }
+
+    private func applyClearingEdit(_ edit: BuyLandCovenantPurchaseErrorPolicy.ClearingEdit) {
+        if BuyLandCovenantPurchaseErrorPolicy.clearsBanner(edit) {
+            submissionErrorBanner = nil
+        }
+    }
+
+    private func submitPurchase() {
+        guard canSubmitPurchase else { return }
+        applyClearingEdit(.submissionSent)
+        submitting = true
+
+        let submissionResult: BuyLandCovenantPurchaseErrorPolicy.SubmissionResult
+        if !teleportStore.isSessionConnected {
+            submissionResult = .disconnected
+        } else {
+            let request = ParcelBuyRequest(
+                parcelLocalId: parcel.localId,
+                forGroup: buyForGroup,
+                groupId: buyForGroup ? selectedGroupId : nil,
+                removeContribution: removeContribution,
+                parcelArea: parcel.area ?? 0,
+                parcelPrice: salePrice
+            )
+            let outcome = teleportStore.buyParcel(request, groups: adminGroups)
+            switch outcome {
+            case .sent:
+                submissionResult = .sent
+            case .notAuthorized:
+                submissionResult = .rejected(reasonSummary: ParcelAdminGatingPolicy.notAuthorizedMessage)
+            case .unsupported(let message), .failed(let message):
+                submissionResult = .rejected(reasonSummary: message)
+            }
+        }
+
+        submitting = false
+        let decision = BuyLandCovenantPurchaseErrorPolicy.decide(result: submissionResult)
+        if let bannerKey = decision.bannerMessageKey {
+            let rendered = localizedPolicyMessage(key: bannerKey, detail: decision.detail)
+            submissionErrorBanner = rendered
+            if decision.forwardsToStatus {
+                onStatus(rendered)
+            }
+        } else {
+            submissionErrorBanner = nil
+            if decision.forwardsToStatus {
+                onStatus(localizedPolicyMessage(
+                    key: BuyLandCovenantPurchaseErrorPolicy.sentMessageKey,
+                    detail: nil
+                ))
+            }
+            cancelCovenantTasks()
+            dismiss()
+        }
+    }
+
+    private func launchBuyLinden(_ offer: BuyLindenOffer) {
+        switch BuyLindenShortfallPolicy.launchDecision(
+            offer: offer,
+            browserTripOutstanding: browserTripOutstanding
+        ) {
+        case .open(let url):
+            browserTripOutstanding = true
+            openURL(url)
+        case .ignoreDuplicateTap, .noOffer:
+            break
+        }
+    }
+
+    private func localizedPolicyMessage(key: String, detail: String?) -> String {
+        let resolvedDetail: String?
+        if let detail {
+            if detail == BuyLandCovenantPurchaseErrorPolicy.disconnectedMessageKey {
+                resolvedDetail = fallbackString(for: detail)
+            } else {
+                resolvedDetail = detail
+            }
+        } else {
+            resolvedDetail = nil
+        }
+
+        let base = fallbackString(for: key)
+        if let resolvedDetail, !resolvedDetail.isEmpty {
+            return "\(base) \(resolvedDetail)"
+        }
+        return base
+    }
+
+    private func fallbackString(for key: String) -> String {
+        let localized = AppLocalization.string(key, locale: locale)
+        if localized != key {
+            return localized
+        }
+        switch key {
+        case BuyLandCovenantPurchaseErrorPolicy.timeoutMessageKey:
+            return "Estate covenant request timed out. Tap Retry to try again."
+        case BuyLandCovenantPurchaseErrorPolicy.requestFailedMessageKey:
+            return "Unable to load estate covenant."
+        case BuyLandCovenantPurchaseErrorPolicy.disconnectedMessageKey:
+            return "Not connected to the grid."
+        case BuyLandCovenantPurchaseErrorPolicy.rejectedMessageKey:
+            return "Land purchase could not be completed."
+        case BuyLandCovenantPurchaseErrorPolicy.sentMessageKey:
+            return "Land purchase request sent to the simulator."
+        default:
+            return key
+        }
+    }
+}
+
+/// Sheet for deeding an owned parcel to an eligible group with optional tier
+/// contribution and irreversible confirmation via `ConfirmDestructiveUndoPolicy`.
+private struct DeedParcelSheetView: View {
+    let parcel: ParcelSnapshot
+    let eligibleGroups: [GroupMembership]
+    let adminGroups: [ParcelAdminGroup]
+    let onCompleted: (String) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+
+    @State private var selectedGroupId: UUID?
+    @State private var contributeWithDeed: Bool
+    @State private var showingConfirmDialog = false
+    @State private var errorMessage: String?
+
+    init(
+        parcel: ParcelSnapshot,
+        eligibleGroups: [GroupMembership],
+        adminGroups: [ParcelAdminGroup],
+        onCompleted: @escaping (String) -> Void
+    ) {
+        self.parcel = parcel
+        self.eligibleGroups = eligibleGroups
+        self.adminGroups = adminGroups
+        self.onCompleted = onCompleted
+        let initialGroup = eligibleGroups.first(where: { $0.id == parcel.groupId })?.id ?? eligibleGroups.first?.id
+        _selectedGroupId = State(initialValue: initialGroup)
+        _contributeWithDeed = State(initialValue: parcel.defaultContributeWithDeed)
+    }
+
+    private var selectedGroupName: String {
+        eligibleGroups.first(where: { $0.id == selectedGroupId })?.name ?? ""
+    }
+
+    private var confirmSpec: ConfirmDestructiveSpec {
+        ConfirmDestructiveUndoPolicy.spec(
+            for: .deedParcelToGroup,
+            name: parcel.displayName,
+            secondary: selectedGroupName
+        )
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    HStack {
+                        Text(LandCommerceCopy.parcelLabel)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text(parcel.displayName)
+                    }
+                    .frame(minHeight: 44)
+
+                    if let area = parcel.area {
+                        HStack {
+                            Text(LandCommerceCopy.areaLabel)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Text("\(area) m\u{00B2}")
+                        }
+                        .frame(minHeight: 44)
+                    }
+                } header: {
+                    Text(LandCommerceCopy.deedSummaryHeader)
+                        .accessibilityAddTraits(.isHeader)
+                }
+
+                Section {
+                    Picker(LandCommerceCopy.targetGroupLabel, selection: $selectedGroupId) {
+                        ForEach(eligibleGroups) { group in
+                            Text(group.name).tag(Optional(group.id))
+                        }
+                    }
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("deed_parcel_group_picker")
+
+                    AccessibleSwitchRow(
+                        title: LandCommerceCopy.deedContributeToggle,
+                        isOn: $contributeWithDeed,
+                        accessibilityIdentifier: "deed_parcel_contribute_toggle"
+                    )
+                } header: {
+                    Text(LandCommerceCopy.deedOptionsHeader)
+                        .accessibilityAddTraits(.isHeader)
+                }
+
+                if let errorMessage {
+                    Section {
+                        Text(errorMessage)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.red)
+                            .linkpointPoliteStatus(errorMessage)
+                    }
+                }
+
+                Section {
+                    Button(role: .destructive) {
+                        showingConfirmDialog = true
+                    } label: {
+                        Text(LandCommerceCopy.deedToGroupTitle)
+                            .linkpointFont(.headline)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(selectedGroupId == nil || !teleportStore.parcelCapabilities.deedParcel)
+                    .accessibilityIdentifier("deed_parcel_submit_button")
+                }
+            }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
+            .navigationTitle(LandCommerceCopy.deedToGroupTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.Common.cancel.key) { dismiss() }
+                        .frame(minHeight: 44)
+                }
+            }
+            .confirmationDialog(
+                confirmSpec.title,
+                isPresented: $showingConfirmDialog,
+                titleVisibility: .visible
+            ) {
+                Button(confirmSpec.confirmLabel, role: .destructive) {
+                    submitDeed()
+                }
+                .accessibilityIdentifier(confirmSpec.confirmAccessibilityId)
+                Button(L10n.Common.cancel.key, role: .cancel) {}
+                    .accessibilityIdentifier(confirmSpec.dismissAccessibilityId)
+            } message: {
+                Text(confirmSpec.message)
+            }
+        }
+        .accessibilityIdentifier("deed_parcel_sheet")
+    }
+
+    private func submitDeed() {
+        guard let selectedGroupId else { return }
+        let request = ParcelDeedRequest(
+            parcelLocalId: parcel.localId,
+            groupId: selectedGroupId,
+            contributeWithDeed: contributeWithDeed
+        )
+        let outcome = teleportStore.deedParcel(
+            request,
+            selfId: lifecycleStore.selfId,
+            groups: adminGroups
+        )
+        switch outcome {
+        case .sent:
+            onCompleted(teleportStore.parcelAdminStatusMessage ?? "Requested deed to group.")
+            dismiss()
+        case .notAuthorized:
+            errorMessage = ParcelAdminGatingPolicy.notAuthorizedMessage
+        case .unsupported(let message), .failed(let message):
+            errorMessage = message
+        }
+    }
 }
 
 #if canImport(SafariServices) && canImport(UIKit)

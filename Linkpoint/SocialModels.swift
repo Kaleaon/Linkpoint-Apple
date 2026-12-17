@@ -454,6 +454,24 @@ public enum ResidentProfileLoadState: Equatable, Sendable {
     case unavailable(String)
 }
 
+/// Global (grid-wide) 3D coordinates matching `linkpoint-base` `Vec3d` / `LLVector3d`.
+public struct ResidentGlobalPosition: Equatable, Sendable {
+    public let x: Double
+    public let y: Double
+    public let z: Double
+
+    public init(x: Double, y: Double, z: Double) {
+        self.x = x
+        self.y = y
+        self.z = z
+    }
+
+    /// True when the global position points to a valid grid region (nonzero X or Y).
+    public var hasPosition: Bool {
+        x > 0 || y > 0
+    }
+}
+
 /// One profile pick returned by `AgentProfile` / `AvatarPicksReply` / `PickInfoReply`.
 public struct ResidentProfilePick: Identifiable, Equatable, Sendable {
     public let id: UUID
@@ -461,19 +479,134 @@ public struct ResidentProfilePick: Identifiable, Equatable, Sendable {
     public let description: String
     public let simName: String
     public let snapshotId: UUID?
+    public let parcelId: UUID?
+    public let posGlobal: ResidentGlobalPosition?
 
     public init(
         id: UUID,
         name: String,
         description: String = "",
         simName: String = "",
-        snapshotId: UUID? = nil
+        snapshotId: UUID? = nil,
+        parcelId: UUID? = nil,
+        posGlobal: ResidentGlobalPosition? = nil
     ) {
         self.id = id
         self.name = name
         self.description = description
         self.simName = simName
-        self.snapshotId = snapshotId
+        self.snapshotId = snapshotId == ResidentProfile.nilUUID ? nil : snapshotId
+        self.parcelId = parcelId == ResidentProfile.nilUUID ? nil : parcelId
+        self.posGlobal = posGlobal
+    }
+
+    /// Region handle and local coordinates derived from `posGlobal`.
+    public var directoryCoords: MapSearchTeleportPolicy.DirectoryCoords {
+        let pos = posGlobal ?? ResidentGlobalPosition(x: 0, y: 0, z: 0)
+        return MapSearchTeleportPolicy.directoryCoords(
+            globalX: pos.x,
+            globalY: pos.y,
+            globalZ: pos.z,
+            flags: 0
+        )
+    }
+
+    /// Resolved teleport target (region handle first, sim-name fallback, else unavailable).
+    public var inspectorTeleport: MapSearchTeleportPolicy.InspectorTeleport {
+        MapSearchTeleportPolicy.inspectorTeleport(
+            name: name,
+            simName: simName,
+            coords: directoryCoords
+        )
+    }
+}
+
+/// One classified ad returned by `AvatarClassifiedReply` / `ClassifiedInfoReply`.
+public struct ResidentProfileClassified: Identifiable, Equatable, Sendable {
+    public let id: UUID
+    public let name: String
+    public let description: String
+    public let simName: String
+    public let parcelName: String
+    public let parcelId: UUID?
+    public let snapshotId: UUID?
+    public let posGlobal: ResidentGlobalPosition?
+    public let category: Int
+    public let classifiedFlags: Int
+    public let priceForListing: Int
+    public let creationDate: Int64?
+    public let expirationDate: Int64?
+
+    public init(
+        id: UUID,
+        name: String,
+        description: String = "",
+        simName: String = "",
+        parcelName: String = "",
+        parcelId: UUID? = nil,
+        snapshotId: UUID? = nil,
+        posGlobal: ResidentGlobalPosition? = nil,
+        category: Int = 0,
+        classifiedFlags: Int = 0,
+        priceForListing: Int = 0,
+        creationDate: Int64? = nil,
+        expirationDate: Int64? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.description = description
+        self.simName = simName
+        self.parcelName = parcelName
+        self.parcelId = parcelId == ResidentProfile.nilUUID ? nil : parcelId
+        self.snapshotId = snapshotId == ResidentProfile.nilUUID ? nil : snapshotId
+        self.posGlobal = posGlobal
+        self.category = category
+        self.classifiedFlags = classifiedFlags
+        self.priceForListing = priceForListing
+        self.creationDate = creationDate
+        self.expirationDate = expirationDate
+    }
+
+    /// Region handle, local coordinates, and maturity rating derived from `posGlobal` and `classifiedFlags`.
+    public var directoryCoords: MapSearchTeleportPolicy.DirectoryCoords {
+        let pos = posGlobal ?? ResidentGlobalPosition(x: 0, y: 0, z: 0)
+        return MapSearchTeleportPolicy.directoryCoords(
+            globalX: pos.x,
+            globalY: pos.y,
+            globalZ: pos.z,
+            flags: Int64(classifiedFlags)
+        )
+    }
+
+    /// Resolved teleport target (region handle first, sim-name fallback, else unavailable).
+    public var inspectorTeleport: MapSearchTeleportPolicy.InspectorTeleport {
+        MapSearchTeleportPolicy.inspectorTeleport(
+            name: name,
+            simName: simName,
+            coords: directoryCoords
+        )
+    }
+
+    /// Maturity label derived from `classifiedFlags` via `MapSearchTeleportPolicy`.
+    public var maturityLabel: String {
+        directoryCoords.maturityLabel
+    }
+
+    /// Human-readable Second Life classified category label.
+    public var categoryLabel: String {
+        switch category {
+        case 0: return "Any"
+        case 1: return "Shopping"
+        case 2: return "Land Rental"
+        case 3: return "Property Rental"
+        case 4: return "Special Attraction"
+        case 5: return "New Products"
+        case 6: return "Employment"
+        case 7: return "Wanted"
+        case 8: return "Service"
+        case 9: return "Personal"
+        default: return "Category \(category)"
+        }
     }
 }
 
@@ -507,6 +640,7 @@ public struct ResidentProfileDetails: Equatable, Sendable {
     public let imageId: UUID?
     public let firstLifeImageId: UUID?
     public let picks: [ResidentProfilePick]
+    public let classifieds: [ResidentProfileClassified]
     public let groups: [ResidentProfileGroup]
     public let allowPublish: Bool
     public let isOnline: Bool?
@@ -520,6 +654,7 @@ public struct ResidentProfileDetails: Equatable, Sendable {
         imageId: UUID? = nil,
         firstLifeImageId: UUID? = nil,
         picks: [ResidentProfilePick] = [],
+        classifieds: [ResidentProfileClassified] = [],
         groups: [ResidentProfileGroup] = [],
         allowPublish: Bool = true,
         isOnline: Bool? = nil
@@ -532,6 +667,7 @@ public struct ResidentProfileDetails: Equatable, Sendable {
         self.imageId = imageId
         self.firstLifeImageId = firstLifeImageId
         self.picks = picks
+        self.classifieds = classifieds
         self.groups = groups
         self.allowPublish = allowPublish
         self.isOnline = isOnline
@@ -543,26 +679,77 @@ public struct ResidentProfileEditDraft: Equatable, Sendable {
     public var about: String
     public var firstLifeAbout: String
     public var allowPublish: Bool
+    public var imageId: UUID?
+    public var firstLifeImageId: UUID?
+    public var profileUrl: String
 
-    public init(about: String, firstLifeAbout: String = "", allowPublish: Bool = true) {
+    public init(
+        about: String,
+        firstLifeAbout: String = "",
+        allowPublish: Bool = true,
+        imageId: UUID? = nil,
+        firstLifeImageId: UUID? = nil,
+        profileUrl: String = ""
+    ) {
         self.about = about
         self.firstLifeAbout = firstLifeAbout
         self.allowPublish = allowPublish
+        self.imageId = imageId == ResidentProfile.nilUUID ? nil : imageId
+        self.firstLifeImageId = firstLifeImageId == ResidentProfile.nilUUID ? nil : firstLifeImageId
+        self.profileUrl = profileUrl
     }
 }
 
 /// Pure-Swift LLSD XML serializer for `AgentProfile` capability self-profile updates.
 public enum AgentProfileUpdateCodec {
+    public static let maxProfileUrlLength = 255
+
+    /// Validates a profile web URL string. Returns `nil` when valid (including empty
+    /// to clear the field) or a user-facing error description when invalid.
+    public static func validateProfileUrl(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            return nil
+        }
+        if trimmed.count > maxProfileUrlLength {
+            return "Profile URL must be \(maxProfileUrlLength) characters or fewer."
+        }
+        if trimmed.unicodeScalars.contains(where: { CharacterSet.whitespacesAndNewlines.contains($0) || CharacterSet.controlCharacters.contains($0) }) {
+            return "Profile URL cannot contain spaces or control characters."
+        }
+        guard let components = URLComponents(string: trimmed),
+              let scheme = components.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              let host = components.host,
+              !host.isEmpty else {
+            return "Profile URL must start with http:// or https:// and include a valid host."
+        }
+        return nil
+    }
+
+    /// Returns the trimmed valid URL (or `""` when empty), or `nil` when invalid.
+    public static func normalizedProfileUrl(_ raw: String) -> String? {
+        guard validateProfileUrl(raw) == nil else { return nil }
+        return raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     public static func encodeLlsdXml(_ draft: ResidentProfileEditDraft) -> String {
         let escapedAbout = xmlEscape(draft.about)
         let escapedFirstLife = xmlEscape(draft.firstLifeAbout)
         let publishTag = draft.allowPublish ? "<boolean>1</boolean>" : "<boolean>0</boolean>"
+        let slImageId = (draft.imageId ?? ResidentProfile.nilUUID).uuidString.lowercased()
+        let flImageId = (draft.firstLifeImageId ?? ResidentProfile.nilUUID).uuidString.lowercased()
+        let safeUrl = normalizedProfileUrl(draft.profileUrl) ?? ""
+        let escapedUrl = xmlEscape(safeUrl)
         return """
         <?xml version="1.0" encoding="UTF-8"?>
         <llsd><map>\
         <key>sl_about_text</key><string>\(escapedAbout)</string>\
         <key>fl_about_text</key><string>\(escapedFirstLife)</string>\
         <key>allow_publish</key>\(publishTag)\
+        <key>sl_image_id</key><uuid>\(slImageId)</uuid>\
+        <key>fl_image_id</key><uuid>\(flImageId)</uuid>\
+        <key>profile_url</key><string>\(escapedUrl)</string>\
         </map></llsd>
         """
     }
@@ -616,6 +803,7 @@ public struct ResidentProfile: Identifiable, Equatable, Sendable {
     public let imageId: UUID?
     public let firstLifeImageId: UUID?
     public let picks: [ResidentProfilePick]
+    public let classifieds: [ResidentProfileClassified]
     public let groups: [ResidentProfileGroup]
     public let allowPublish: Bool
     public let isMuted: Bool
@@ -646,6 +834,7 @@ public struct ResidentProfile: Identifiable, Equatable, Sendable {
         imageId: UUID? = nil,
         firstLifeImageId: UUID? = nil,
         picks: [ResidentProfilePick] = [],
+        classifieds: [ResidentProfileClassified] = [],
         groups: [ResidentProfileGroup] = [],
         allowPublish: Bool = true,
         isMuted: Bool = false,
@@ -668,6 +857,7 @@ public struct ResidentProfile: Identifiable, Equatable, Sendable {
         self.imageId = imageId == Self.nilUUID ? nil : imageId
         self.firstLifeImageId = firstLifeImageId == Self.nilUUID ? nil : firstLifeImageId
         self.picks = picks
+        self.classifieds = classifieds
         self.groups = groups
         self.allowPublish = allowPublish
         self.isMuted = isMuted
@@ -718,6 +908,7 @@ public enum ResidentProfileBuilder {
             imageId: details?.imageId,
             firstLifeImageId: details?.firstLifeImageId,
             picks: details?.picks ?? [],
+            classifieds: details?.classifieds ?? [],
             groups: resolvedGroups,
             allowPublish: details?.allowPublish ?? true,
             isMuted: isMuted,

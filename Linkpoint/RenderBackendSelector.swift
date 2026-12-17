@@ -171,6 +171,29 @@ struct MetalCapability: Equatable {
 
 // MARK: - Backend status (trunk `RenderBackendStatus`)
 
+/// Concrete 3D render engine instance active in `WorldViewportHostController`.
+/// Separates the requested backend preference from the engine actually running
+/// so `GraphicsSettingsView` and diagnostics never label `MetalWorldRenderEngine`
+/// as "Metal (Filament)".
+enum ActiveRenderEngine: String, Equatable, Codable {
+    case filamentMetal = "filament_metal"
+    case metalReduced = "metal_reduced"
+
+    var label: String {
+        switch self {
+        case .filamentMetal: return RenderBackend.metal.label
+        case .metalReduced: return RenderBackend.metalReduced.label
+        }
+    }
+
+    static func defaultFor(backend: RenderBackend) -> ActiveRenderEngine {
+        switch backend {
+        case .metal: return .filamentMetal
+        case .metalReduced: return .metalReduced
+        }
+    }
+}
+
 /// Live status snapshot of Linkpoint's 3D render engine
 /// selection, detected Metal capability, and whether an
 /// automatic fallback from full Metal to Reduced Metal occurred.
@@ -179,19 +202,52 @@ struct MetalCapability: Equatable {
 struct RenderBackendStatus: Equatable {
     var requestedBackend: RenderBackend
     var activeBackend: RenderBackend
+    var activeEngine: ActiveRenderEngine
     var capability: MetalCapability
     var fallbackOccurred: Bool
     var fallbackReason: String?
     var noticeDismissed: Bool
+
+    init(
+        requestedBackend: RenderBackend,
+        activeBackend: RenderBackend,
+        activeEngine: ActiveRenderEngine? = nil,
+        capability: MetalCapability,
+        fallbackOccurred: Bool,
+        fallbackReason: String?,
+        noticeDismissed: Bool
+    ) {
+        self.requestedBackend = requestedBackend
+        self.activeBackend = activeBackend
+        self.activeEngine = activeEngine ?? ActiveRenderEngine.defaultFor(backend: activeBackend)
+        self.capability = capability
+        self.fallbackOccurred = fallbackOccurred
+        self.fallbackReason = fallbackReason
+        self.noticeDismissed = noticeDismissed
+    }
+
+    /// Returns a copy stamped with the concrete engine instance that actually
+    /// started, keeping `activeBackend` consistent when running Reduced Metal.
+    func withActiveEngine(_ engine: ActiveRenderEngine) -> RenderBackendStatus {
+        var copy = self
+        copy.activeEngine = engine
+        switch engine {
+        case .filamentMetal:
+            copy.activeBackend = .metal
+        case .metalReduced:
+            copy.activeBackend = .metalReduced
+        }
+        return copy
+    }
 
     /// True when the in-viewport auto-fallback banner should be
     /// visible to the user (the trunk's `showFallbackBanner`).
     var showFallbackBanner: Bool { fallbackOccurred && !noticeDismissed }
 
     /// One line for Settings and Diagnostics: the detected GPU,
-    /// the active backend, and the fallback reason when one fired.
+    /// the active engine, and the fallback reason when one fired.
     var statusLine: String {
-        var line = "\(capability.label) · active: \(activeBackend.label)"
+        var line = "\(capability.label) · active: \(activeEngine.label)"
         if fallbackOccurred, let reason = fallbackReason, !reason.isEmpty {
             line += " · \(reason)"
         }
@@ -533,6 +589,29 @@ final class AvatarPoseCoordinator {
         state.phaseSeconds = phaseSeconds
         state.poseRevision += 1
         states[localId] = state
+    }
+
+    /// Resets self poser overrides and joint position overrides, marking the
+    /// target avatar (or all tracked avatars when `localId` is nil) dirty so
+    /// the next pose step forces a local skeleton re-skin.
+    @discardableResult
+    func resetSkeleton(for localId: Int64? = nil) -> [Int64] {
+        _ = poserOverrides.set([:], trackedAvatarIds: [])
+        let targetIds: [Int64]
+        if let localId {
+            _ = state(for: localId)
+            targetIds = [localId]
+        } else {
+            targetIds = Array(states.keys)
+        }
+        for avatarId in targetIds {
+            guard var existing = states[avatarId] else { continue }
+            existing.jointPosOverrides = [:]
+            existing.phaseSeconds = 0
+            existing.overridesDirty = true
+            states[avatarId] = existing
+        }
+        return targetIds
     }
 
     /// Whether a pose state has been initialized for `localId`.

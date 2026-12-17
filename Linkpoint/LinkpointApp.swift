@@ -190,9 +190,9 @@ struct LinkpointApp: App {
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                         }
                     }
-                    #if os(macOS)
+                #if os(macOS)
                     .modifier(DesktopOpenWindowRouterModifier(shellCommandRouter: shellCommandRouter))
-                    #endif
+                #endif
                     .onAppear {
                         navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge, coordinator: navigationCoordinator))
                         bridge.renderingSettingsStore.autoPilotStateProvider = { [weak navigationCoordinator] in
@@ -210,6 +210,9 @@ struct LinkpointApp: App {
                             guard let navigationCoordinator else { return false }
                             navigationCoordinator.teleportHome()
                             return true
+                        }
+                        bridge.socialChatStore.onHandleNavigationChatLine = { [weak navigationCoordinator] line, range in
+                            navigationCoordinator?.handleChatLine(line, range: range)
                         }
                         configureAutomationWiring()
                         automationCoordinator.updateAppForeground(scenePhase != .background)
@@ -302,63 +305,63 @@ struct LinkpointApp: App {
         }
 
         #if os(macOS)
-        Settings {
-            sharedSceneContent {
-                DesktopSettingsSceneView()
-            }
-        }
-
-        Window("Local Chat", id: LinkpointDesktopWindow.localChat.id) {
-            sharedSceneContent {
-                DesktopSessionWindowGate(
-                    title: "Local Chat",
-                    systemImage: "bubble.left.and.bubble.right.fill"
-                ) { _ in
-                    ChatScreenView()
-                        .linkpointScreenSurface()
+            Settings {
+                sharedSceneContent {
+                    DesktopSettingsSceneView()
                 }
             }
-        }
-        .defaultSize(width: 520, height: 640)
 
-        Window("Inventory", id: LinkpointDesktopWindow.inventory.id) {
-            sharedSceneContent {
-                DesktopSessionWindowGate(
-                    title: "Inventory",
-                    systemImage: "shippingbox.fill"
-                ) { _ in
-                    InventoryView()
-                        .linkpointScreenSurface()
+            Window("Local Chat", id: LinkpointDesktopWindow.localChat.id) {
+                sharedSceneContent {
+                    DesktopSessionWindowGate(
+                        title: "Local Chat",
+                        systemImage: "bubble.left.and.bubble.right.fill"
+                    ) { _ in
+                        ChatScreenView()
+                            .linkpointScreenSurface()
+                    }
                 }
             }
-        }
-        .defaultSize(width: 560, height: 680)
+            .defaultSize(width: 520, height: 640)
 
-        Window("World Map", id: LinkpointDesktopWindow.worldMap.id) {
-            sharedSceneContent {
-                DesktopSessionWindowGate(
-                    title: "World Map",
-                    systemImage: "map.fill"
-                ) { _ in
-                    MapTabView()
-                        .linkpointScreenSurface()
+            Window("Inventory", id: LinkpointDesktopWindow.inventory.id) {
+                sharedSceneContent {
+                    DesktopSessionWindowGate(
+                        title: "Inventory",
+                        systemImage: "shippingbox.fill"
+                    ) { _ in
+                        InventoryView()
+                            .linkpointScreenSurface()
+                    }
                 }
             }
-        }
-        .defaultSize(width: 820, height: 640)
+            .defaultSize(width: 560, height: 680)
 
-        Window("Build Studio", id: LinkpointDesktopWindow.buildStudio.id) {
-            sharedSceneContent {
-                DesktopSessionWindowGate(
-                    title: "Build Studio",
-                    systemImage: "hammer.fill"
-                ) { _ in
-                    DesktopBuildStudioWindowView()
-                        .linkpointScreenSurface()
+            Window("World Map", id: LinkpointDesktopWindow.worldMap.id) {
+                sharedSceneContent {
+                    DesktopSessionWindowGate(
+                        title: "World Map",
+                        systemImage: "map.fill"
+                    ) { _ in
+                        MapTabView()
+                            .linkpointScreenSurface()
+                    }
                 }
             }
-        }
-        .defaultSize(width: 560, height: 700)
+            .defaultSize(width: 820, height: 640)
+
+            Window("Build Studio", id: LinkpointDesktopWindow.buildStudio.id) {
+                sharedSceneContent {
+                    DesktopSessionWindowGate(
+                        title: "Build Studio",
+                        systemImage: "hammer.fill"
+                    ) { _ in
+                        DesktopBuildStudioWindowView()
+                            .linkpointScreenSurface()
+                    }
+                }
+            }
+            .defaultSize(width: 560, height: 700)
         #endif
 
         #if os(visionOS)
@@ -1266,6 +1269,10 @@ struct ContentView: View {
         // automatic post-crash prompts present across both login and
         // connected sessions without colliding with update alerts or sheets.
         .crashPromptGate(coordinator: lifecycleStore.launchModals)
+        // Root first-run welcome gate: lowest-priority launch modal shown on
+        // clean installs with zero saved profiles without blocking SLurls or
+        // auto-reconnect.
+        .firstRunWelcomeGate(coordinator: lifecycleStore.launchModals)
         // Non-conflicting root teleport overlay: surfaces teleport
         // progress across connected screens without fighting sheets.
         .teleportProgressOverlay()
@@ -1355,6 +1362,7 @@ private struct ReconnectRecoveryBannerView: View {
     @State private var mfaCode = ""
     @State private var hasSavedPassword = false
     @State private var isUnlockingSavedPassword = false
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     private var reconnectGridKey: String {
         lifecycleStore.lastGridKey
@@ -1538,9 +1546,14 @@ private struct ReconnectRecoveryBannerView: View {
                     ))
 
                     Button(role: .destructive) {
-                        password = ""
-                        mfaCode = ""
-                        lifecycleStore.logout()
+                        pendingDestructiveAction = PendingDestructiveAction.fromPolicy(
+                            .logout,
+                            cancelLabel: L10n.Common.cancel.localized(in: locale)
+                        ) {
+                            password = ""
+                            mfaCode = ""
+                            lifecycleStore.logout()
+                        }
                     } label: {
                         Text(LocalizedStringKey("shell.connected.log_out"))
                             .frame(minHeight: minTouchTarget)
@@ -1555,6 +1568,7 @@ private struct ReconnectRecoveryBannerView: View {
                 }
             }
         }
+        .destructiveConfirmation($pendingDestructiveAction)
         .padding()
         .background(theme.scheme.surface.color)
         .overlay(alignment: .bottom) {
@@ -1681,6 +1695,7 @@ private struct ReconnectingView: View {
 struct SessionShellContainer<Content: View>: View {
     let session: ConnectedSession
     @Environment(\.locale) private var locale
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(VoiceStore.self) private var voiceStore
@@ -1692,6 +1707,7 @@ struct SessionShellContainer<Content: View>: View {
     @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
     @Environment(\.linkpointTheme) private var theme
     @State private var modalCoordinator = SessionModalCoordinator()
+    @State private var pendingAccountHubLogout: PendingDestructiveAction?
     let onOpenGroupTarget: () -> Void
     @ViewBuilder let content: () -> Content
 
@@ -1724,10 +1740,16 @@ struct SessionShellContainer<Content: View>: View {
         return socialChatStore.scriptDialogs.first?.id
     }
 
+    private var isSceneActive: Bool {
+        scenePhase == .active
+    }
+
     private var activeCautionPermissionPrompt: ScriptPermissionPrompt? {
-        GroupSnoozeNotificationFilter.shouldShowScriptCautionModal(
-            hasCautionPrompt: socialChatStore.firstCautionPermissionPrompt != nil
-        ) ? socialChatStore.firstCautionPermissionPrompt : nil
+        socialChatStore.activeCautionPermissionPrompt(sceneActive: isSceneActive)
+    }
+
+    private var activeStandardPermissionPrompt: ScriptPermissionPrompt? {
+        socialChatStore.activeStandardPermissionPrompt(sceneActive: isSceneActive)
     }
 
     var body: some View {
@@ -1781,6 +1803,32 @@ struct SessionShellContainer<Content: View>: View {
                     }
                 }
             }
+            .onChange(of: activeStandardPermissionPrompt, initial: true) { _, prompt in
+                if let prompt {
+                    modalCoordinator.dismissIfActive { modal in
+                        if case .scriptPermission(let active) = modal {
+                            return active.id != prompt.id
+                        }
+                        return false
+                    }
+                    modalCoordinator.removeQueuedPrompts { modal in
+                        if case .scriptPermission(let queued) = modal {
+                            return queued.id != prompt.id
+                        }
+                        return false
+                    }
+                    modalCoordinator.enqueuePrompt(.scriptPermission(prompt))
+                } else {
+                    modalCoordinator.removeQueuedPrompts {
+                        if case .scriptPermission = $0 { return true }
+                        return false
+                    }
+                    modalCoordinator.dismissIfActive {
+                        if case .scriptPermission = $0 { return true }
+                        return false
+                    }
+                }
+            }
             .onChange(of: commerceInventoryStore.paymentTarget, initial: true) { _, target in
                 if let target {
                     modalCoordinator.dismissIfActive { modal in
@@ -1803,32 +1851,6 @@ struct SessionShellContainer<Content: View>: View {
                     }
                     modalCoordinator.dismissIfActive {
                         if case .lindenPayment = $0 { return true }
-                        return false
-                    }
-                }
-            }
-            .onChange(of: socialChatStore.pendingWebLinkModal, initial: true) { _, record in
-                if let record {
-                    modalCoordinator.dismissIfActive { modal in
-                        if case .webLink(let active) = modal {
-                            return active.id != record.id
-                        }
-                        return false
-                    }
-                    modalCoordinator.removeQueuedPrompts { modal in
-                        if case .webLink(let queued) = modal {
-                            return queued.id != record.id
-                        }
-                        return false
-                    }
-                    modalCoordinator.enqueuePrompt(.webLink(record))
-                } else {
-                    modalCoordinator.removeQueuedPrompts {
-                        if case .webLink = $0 { return true }
-                        return false
-                    }
-                    modalCoordinator.dismissIfActive {
-                        if case .webLink = $0 { return true }
                         return false
                     }
                 }
@@ -1857,6 +1879,21 @@ struct SessionShellContainer<Content: View>: View {
                         if case .scriptDialog = $0 { return true }
                         return false
                     }
+                }
+            }
+            .onChange(of: socialChatStore.scriptDialogs.map(\.id)) { _, liveIds in
+                let liveSet = Set(liveIds)
+                modalCoordinator.removeQueuedPrompts { modal in
+                    if case .scriptDialog(let queuedId) = modal {
+                        return !liveSet.contains(queuedId)
+                    }
+                    return false
+                }
+                modalCoordinator.dismissIfActive { modal in
+                    if case .scriptDialog(let activeId) = modal {
+                        return !liveSet.contains(activeId)
+                    }
+                    return false
                 }
             }
             .onChange(of: socialChatStore.showingNotificationDrawer, initial: true) { _, showing in
@@ -1942,26 +1979,34 @@ struct SessionShellContainer<Content: View>: View {
                 socialChatStore.dismissProfile()
             }
         case .scriptDebitCaution(let prompt):
-            if socialChatStore.firstCautionPermissionPrompt?.id == prompt.id {
-                socialChatStore.answerScriptPermission(prompt, grant: false)
+            if isSceneActive,
+               socialChatStore.pendingScriptPermissions.contains(where: { $0.id == prompt.id }) {
+                socialChatStore.answerScriptPermission(prompt, grant: false, sceneActive: isSceneActive)
+            }
+        case .scriptPermission(let prompt):
+            if isSceneActive,
+               socialChatStore.pendingScriptPermissions.contains(where: { $0.id == prompt.id }) {
+                socialChatStore.answerScriptPermission(prompt, grant: false, sceneActive: isSceneActive)
             }
         case .lindenPayment(let target):
             if commerceInventoryStore.paymentTarget == target {
                 commerceInventoryStore.dismissPaymentModal()
             }
-        case .webLink(let record):
-            if socialChatStore.pendingWebLinkModal?.id == record.id {
-                socialChatStore.pendingWebLinkModal = nil
-            }
         case .scriptDialog(let dialogId):
-            if let dialog = socialChatStore.scriptDialogs.first, dialog.id == dialogId {
+            if let dialog = NotificationCenterPolicy.dialogToDismiss(
+                in: socialChatStore.scriptDialogs,
+                dismissedId: dialogId,
+                id: \.id
+            ) {
                 socialChatStore.dismissScriptDialog(dialog)
             }
         case .notificationDrawer:
             if socialChatStore.showingNotificationDrawer {
                 socialChatStore.showingNotificationDrawer = false
             }
-        case .accountHub, .messages, .gridSearch, .areaSearch, .outfits, .voiceControls, .tool, .hub, .unavailable:
+        case .accountHub:
+            pendingAccountHubLogout = nil
+        case .messages, .gridSearch, .areaSearch, .outfits, .voiceControls, .tool, .hub, .unavailable:
             break
         }
     }
@@ -1986,8 +2031,13 @@ struct SessionShellContainer<Content: View>: View {
                     )
                 },
                 onLogout: {
-                    modalCoordinator.dismiss()
-                    lifecycleStore.logout()
+                    pendingAccountHubLogout = PendingDestructiveAction.fromPolicy(
+                        .logout,
+                        cancelLabel: L10n.Common.cancel.localized(in: locale)
+                    ) {
+                        modalCoordinator.dismiss()
+                        lifecycleStore.logout()
+                    }
                 },
                 onSelectPresence: { status in
                     socialChatStore.setPresenceStatus(bridgePresenceStatus(from: status))
@@ -2007,6 +2057,7 @@ struct SessionShellContainer<Content: View>: View {
                     modalCoordinator.transition(to: .tool(.presenceSettings))
                 }
             )
+            .destructiveConfirmation($pendingAccountHubLogout)
         case .residentProfile(let target):
             ResidentProfileSheet(target: target)
                 .linkpointScreenSurface()
@@ -2044,6 +2095,8 @@ struct SessionShellContainer<Content: View>: View {
             UnavailableFeatureSheetView(notice: notice)
         case .scriptDebitCaution(let prompt):
             ScriptDebitCautionModalView(prompt: prompt)
+        case .scriptPermission(let prompt):
+            ScriptPermissionModalView(prompt: prompt)
         case .lindenPayment(let target):
             LindenPaymentView(
                 target: target,
@@ -2052,11 +2105,13 @@ struct SessionShellContainer<Content: View>: View {
                     modalCoordinator.dismiss()
                 }
             )
-        case .webLink(let record):
-            LoadUrlModalView(record: record)
-        case .scriptDialog:
-            if socialChatStore.scriptDialogs.first != nil {
-                ScriptDialogView()
+        case .scriptDialog(let dialogId):
+            if NotificationCenterPolicy.resolveTargetDialog(
+                in: socialChatStore.scriptDialogs,
+                targetId: dialogId,
+                id: \.id
+            ) != nil {
+                ScriptDialogView(targetDialogId: dialogId)
             }
         case .notificationDrawer:
             NotificationCenterDrawerView(
@@ -2155,6 +2210,7 @@ enum SettingsDestination: String, Hashable, Identifiable, CaseIterable {
     case voiceModeration
     case privacy
     case paymentSecurity
+    case spendGuardrails
     case messageRules
     case savedAccounts
     case presence
@@ -2366,6 +2422,14 @@ struct UnifiedSettingsHubView: View {
                         systemImage: "faceid",
                         role: .controls,
                         destination: .paymentSecurity
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Spend guardrails",
+                        subtitle: "Daily L$ cap, single-payment limit & alerts",
+                        systemImage: "shield.lefthalf.filled",
+                        role: .controls,
+                        destination: .spendGuardrails,
+                        accessibilityId: "settings_destination_spendGuardrails"
                     ),
                     SettingsRowDescriptor(
                         title: "Message rules",
@@ -2633,6 +2697,8 @@ struct UnifiedSettingsHubView: View {
             RecordingConsentView(embeddedInNavigationStack: true)
         case .paymentSecurity:
             BiometricPaymentSettingsView(embeddedInNavigationStack: true)
+        case .spendGuardrails:
+            LindenSpendGuardrailsSettingsView(embeddedInNavigationStack: true)
         case .messageRules:
             OmnifilterSettingsView(embeddedInNavigationStack: true)
         case .savedAccounts:
@@ -3063,6 +3129,8 @@ private struct SessionToolSheetDestinationView: View {
             UpdateSettingsView(controller: lifecycleStore.updates)
         case .balance:
             BalanceAndPaymentsView()
+        case .spendGuardrails:
+            LindenSpendGuardrailsSettingsView(embeddedInNavigationStack: embeddedInNavigationStack)
         case .groups:
             GroupChatView()
         case .savedAccounts:
@@ -3075,6 +3143,8 @@ private struct SessionToolSheetDestinationView: View {
             InventoryView()
         case .outfits:
             OutfitsView()
+        case .avatarHealth:
+            AvatarHealthSheetView()
         case .assetUpload:
             AssetUploadView()
         case .presenceSettings:
@@ -3145,9 +3215,11 @@ struct SessionShellHost: View {
     @Environment(SessionModalCoordinator.self) private var modalCoordinator
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @Environment(ShellCommandRouter.self) private var shellCommandRouter
+    @Environment(\.locale) private var locale
 
     @State private var selectedTab: DesignPackTab = .chat
     @State private var isKeyboardVisible = false
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     private var gridLabel: String {
         SessionBridge.grids.first { $0.key == lifecycleStore.lastGridKey }?.label ?? lifecycleStore.lastGridKey
@@ -3195,7 +3267,12 @@ struct SessionShellHost: View {
                 modalCoordinator.present(.tool(.appearance))
             },
             onLogout: {
-                lifecycleStore.logout()
+                pendingDestructiveAction = PendingDestructiveAction.fromPolicy(
+                    .logout,
+                    cancelLabel: L10n.Common.cancel.localized(in: locale)
+                ) {
+                    lifecycleStore.logout()
+                }
             },
             onSelectPresence: { status in
                 socialChatStore.setPresenceStatus(bridgePresenceStatus(from: status))
@@ -3323,6 +3400,7 @@ struct SessionShellHost: View {
             )
         }
         .modifier(KeyboardVisibilityObserverModifier(isKeyboardVisible: $isKeyboardVisible))
+        .destructiveConfirmation($pendingDestructiveAction)
     }
 
     /// World tab content: full-bleed 3D MetalKit viewport keyed by

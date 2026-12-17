@@ -398,6 +398,49 @@ final class LaunchModalAndLoginValidationTests: XCTestCase {
         XCTAssertFalse(coordinator.isExternalOverlayOpen)
     }
 
+    @MainActor
+    func testLaunchModalCoordinatorPlacesFirstRunWelcomeBelowUpdateAndCrashPriority() {
+        let coordinator = LaunchModalCoordinator()
+        let release = AppStoreRelease(
+            version: "2.2.0",
+            name: "Linkpoint Viewer",
+            appStoreURL: URL(string: "https://apps.apple.com/app/id123456789")!
+        )
+        let crash = BugReport(
+            id: "crash-welcome-priority",
+            epochMs: 1_700_000_000_000,
+            platform: "ios",
+            appVersion: "2.1.0",
+            kind: .crash,
+            title: "Crash before welcome"
+        )
+
+        XCTAssertGreaterThan(LaunchModal.firstRunWelcome.priority, LaunchModal.crashReport(crash).priority)
+        XCTAssertGreaterThan(LaunchModal.crashReport(crash).priority, LaunchModal.updateFailed(message: "err").priority)
+        XCTAssertGreaterThan(LaunchModal.updateFailed(message: "err").priority, LaunchModal.updateAvailable(release: release, currentVersion: "2.1.0").priority)
+
+        // Update alert opens first; crash and welcome queue behind it in priority order.
+        coordinator.enqueue(.updateAvailable(release: release, currentVersion: "2.1.0"))
+        coordinator.enqueue(.firstRunWelcome)
+        coordinator.enqueue(.crashReport(crash))
+        coordinator.enqueue(.firstRunWelcome) // duplicate ignored
+
+        XCTAssertFalse(coordinator.isFirstRunWelcomeActive)
+        XCTAssertEqual(coordinator.queuedModals, [.crashReport(crash), .firstRunWelcome])
+
+        coordinator.dismissActive()
+        XCTAssertEqual(coordinator.activeCrashReport, crash)
+        XCTAssertFalse(coordinator.isFirstRunWelcomeActive)
+
+        coordinator.dismissActive()
+        XCTAssertTrue(coordinator.isFirstRunWelcomeActive)
+        XCTAssertTrue(coordinator.queuedModals.isEmpty)
+
+        coordinator.dismissActive()
+        XCTAssertFalse(coordinator.isFirstRunWelcomeActive)
+        XCTAssertNil(coordinator.activeModal)
+    }
+
     func testCollectorConfigurationRequiresValidEndpointAndNonEmptyKey() {
         XCTAssertFalse(DiagnosticsSettings.isCollectorConfigured(endpoint: "", authKey: ""))
         XCTAssertFalse(DiagnosticsSettings.isCollectorConfigured(endpoint: "https://collector.example/ingest", authKey: ""))

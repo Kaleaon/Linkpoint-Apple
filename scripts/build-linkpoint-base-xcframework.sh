@@ -386,6 +386,19 @@ if [ -f "$CREATOR_WRITE_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged conference IM and active gesture trigger metadata patch
+# (startConferenceIm, activeGestureIds, activeGestureTriggers,
+# refreshActiveGestureTriggers) if upstream linkpoint-base has not landed
+# them yet (idempotent).
+CONFERENCE_GESTURE_PATCH="$REPO_ROOT/docs/linkpoint-base-conference-and-gesture-triggers.patch"
+if [ -f "$CONFERENCE_GESTURE_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun startConferenceIm(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged conference IM and gesture triggers patch to $BASE"
+    git -C "$BASE" apply --check "$CONFERENCE_GESTURE_PATCH"
+    git -C "$BASE" apply "$CONFERENCE_GESTURE_PATCH"
+  fi
+fi
+
 # Apply staged Build Studio prim creation & mutation verbs patch (createPrim,
 # updateObjectTransform, updateObjectShape, updateObjectFlags, linkObjects,
 # delinkObjects, duplicateObjects, deRezObjects, resetObjectScript) if upstream

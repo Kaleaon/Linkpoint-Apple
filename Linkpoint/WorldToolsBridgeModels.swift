@@ -11,16 +11,26 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     // Slice 1: Objects, Area Search, and Inventory Commerce
     public var objectProperties: Bool
     public var taskInventory: Bool
+    public var taskInventoryRead: Bool
+    public var taskInventoryCopy: Bool
+    public var taskInventoryRemove: Bool
+    public var taskInventoryInsert: Bool
+    public var scriptControl: Bool
+    public var scriptCompile: Bool
     public var buyObject: Bool
     public var deleteObject: Bool
     public var notecardWrite: Bool
 
-    // Slice 2: Parcel Administration
+    // Slice 2: Parcel Administration & Land Commerce
     public var groupPowers: Bool
     public var parcelAdminMeta: Bool
     public var updateParcelProperties: Bool
     public var updateParcelAccessList: Bool
     public var returnParcelObjects: Bool
+    public var fetchEstateCovenant: Bool
+    public var buyParcel: Bool
+    public var deedParcel: Bool
+    public var abandonParcel: Bool
 
     // Slice 3: Moderation and Mute Lists
     public var muteListSync: Bool
@@ -44,9 +54,21 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     // Directory & Inspector Teleports
     public var directoryParcelTeleport: Bool
 
+    // Live Notification & Script Permission Protocols
+    public var liveLoadUrl: Bool
+    public var liveScriptQuestion: Bool
+    public var revokeScriptPermissions: Bool
+    public var forceScriptControlRelease: Bool
+
     public init(
         objectProperties: Bool = false,
         taskInventory: Bool = false,
+        taskInventoryRead: Bool = false,
+        taskInventoryCopy: Bool = false,
+        taskInventoryRemove: Bool = false,
+        taskInventoryInsert: Bool = false,
+        scriptControl: Bool = false,
+        scriptCompile: Bool = false,
         buyObject: Bool = false,
         deleteObject: Bool = false,
         notecardWrite: Bool = false,
@@ -55,6 +77,10 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         updateParcelProperties: Bool = false,
         updateParcelAccessList: Bool = false,
         returnParcelObjects: Bool = false,
+        fetchEstateCovenant: Bool = false,
+        buyParcel: Bool = false,
+        deedParcel: Bool = false,
+        abandonParcel: Bool = false,
         muteListSync: Bool = false,
         // Fail-closed like every other capability: derender is
         // only live when the bridge probe explicitly reports it,
@@ -71,10 +97,20 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         primLink: Bool = false,
         primDuplicate: Bool = false,
         primDeRez: Bool = false,
-        directoryParcelTeleport: Bool = false
+        directoryParcelTeleport: Bool = false,
+        liveLoadUrl: Bool = false,
+        liveScriptQuestion: Bool = false,
+        revokeScriptPermissions: Bool = false,
+        forceScriptControlRelease: Bool = false
     ) {
         self.objectProperties = objectProperties
         self.taskInventory = taskInventory
+        self.taskInventoryRead = taskInventoryRead
+        self.taskInventoryCopy = taskInventoryCopy
+        self.taskInventoryRemove = taskInventoryRemove
+        self.taskInventoryInsert = taskInventoryInsert
+        self.scriptControl = scriptControl
+        self.scriptCompile = scriptCompile
         self.buyObject = buyObject
         self.deleteObject = deleteObject
         self.notecardWrite = notecardWrite
@@ -83,6 +119,10 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         self.updateParcelProperties = updateParcelProperties
         self.updateParcelAccessList = updateParcelAccessList
         self.returnParcelObjects = returnParcelObjects
+        self.fetchEstateCovenant = fetchEstateCovenant
+        self.buyParcel = buyParcel
+        self.deedParcel = deedParcel
+        self.abandonParcel = abandonParcel
         self.muteListSync = muteListSync
         self.localAssetDerender = localAssetDerender
         self.eepGridApply = eepGridApply
@@ -97,6 +137,10 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         self.primDuplicate = primDuplicate
         self.primDeRez = primDeRez
         self.directoryParcelTeleport = directoryParcelTeleport
+        self.liveLoadUrl = liveLoadUrl
+        self.liveScriptQuestion = liveScriptQuestion
+        self.revokeScriptPermissions = revokeScriptPermissions
+        self.forceScriptControlRelease = forceScriptControlRelease
     }
 
     public static let none = LinkpointBaseCapabilities()
@@ -104,6 +148,12 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     public static let allLive = LinkpointBaseCapabilities(
         objectProperties: true,
         taskInventory: true,
+        taskInventoryRead: true,
+        taskInventoryCopy: true,
+        taskInventoryRemove: true,
+        taskInventoryInsert: true,
+        scriptControl: true,
+        scriptCompile: true,
         buyObject: true,
         deleteObject: true,
         notecardWrite: true,
@@ -112,6 +162,10 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         updateParcelProperties: true,
         updateParcelAccessList: true,
         returnParcelObjects: true,
+        fetchEstateCovenant: true,
+        buyParcel: true,
+        deedParcel: true,
+        abandonParcel: true,
         muteListSync: true,
         localAssetDerender: true,
         eepGridApply: true,
@@ -125,15 +179,56 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         primLink: true,
         primDuplicate: true,
         primDeRez: true,
-        directoryParcelTeleport: true
+        directoryParcelTeleport: true,
+        liveLoadUrl: true,
+        liveScriptQuestion: true,
+        revokeScriptPermissions: true,
+        forceScriptControlRelease: true
     )
+
+    public static let loadUrlEventSelectors: [String] = [
+        "loadUrlEvents",
+        "loadURLs",
+        "webLinkRequests",
+        "gotoUrlEvents",
+    ]
+
+    public static let scriptQuestionEventSelectors: [String] = [
+        "scriptQuestions",
+        "scriptPermissionRequests",
+        "scriptQuestionEvents",
+    ]
+
+    public static let scriptAnswerYesSelectors: [String] = [
+        "answerScriptQuestionTaskId:itemId:questions:",
+        "sendScriptAnswerYesTaskId:itemId:questions:",
+        "respondToScriptQuestionTaskId:itemId:questions:",
+        "answerScriptPermissionTaskId:itemId:questions:",
+    ]
+
+    public static let revokeScriptPermissionsSelectors: [String] = [
+        "revokeScriptPermissionsTaskId:permissions:",
+        "revokePermissionsTaskId:permissions:",
+        "sendRevokePermissionsTaskId:permissions:",
+    ]
+
+    public static let forceScriptControlReleaseSelectors: [String] = [
+        "forceScriptControlRelease",
+        "sendForceScriptControlRelease",
+        "releaseScriptControls",
+    ]
 
     public var supportsSlice1Unpack: Bool {
         taskInventory && deleteObject
     }
 
+    public var supportsAnyLandTransfer: Bool {
+        buyParcel || deedParcel || abandonParcel
+    }
+
     public var supportsSlice2AnyParcelMutation: Bool {
         updateParcelProperties || updateParcelAccessList || returnParcelObjects
+            || buyParcel || deedParcel || abandonParcel
     }
 
     public var supportsCreatorMaterialCommits: Bool {
@@ -142,6 +237,10 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
 
     public var supportsPrimBuildVerbs: Bool {
         primCreate || primTransform || primShape || primFlags || primLink || primDuplicate || primDeRez
+    }
+
+    public var supportsLiveNotificationProtocols: Bool {
+        liveLoadUrl && liveScriptQuestion
     }
 
     /// Probes runtime selectors against a `ViewerSession` / `GroupInfo` pair.
@@ -155,14 +254,49 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         func hasAny(_ selectors: [String]) -> Bool {
             selectors.contains(where: sessionRespondsTo)
         }
+        let taskInventoryRead = hasAny([
+            "requestTaskInventoryLocalId:",
+            "taskInventoryForTaskId:",
+            "taskInventories",
+        ])
+        let taskInventoryCopy = hasAny([
+            "moveTaskInventoryToFolderLocalId:itemId:folderId:",
+            "copyTaskInventoryLocalId:itemId:folderId:",
+        ])
+        let taskInventoryRemove = hasAny([
+            "removeTaskInventoryItemLocalId:itemId:",
+            "removeTaskInventoryLocalId:itemId:",
+            "removeTaskInventoryItemAsyncLocalId:itemId:completionHandler:",
+        ])
+        let taskInventoryInsert = hasAny([
+            "updateTaskInventoryLocalId:itemId:",
+            "insertTaskInventoryItemLocalId:itemId:",
+            "copyInventoryToTaskLocalId:itemId:",
+            "rezScriptLocalId:name:source:running:mono:",
+            "rezScriptAsyncLocalId:name:source:running:mono:completionHandler:",
+        ])
+        let scriptControl = hasAny([
+            "setScriptRunningLocalId:itemId:running:",
+            "setScriptRunningTaskId:itemId:running:",
+            "resetScriptLocalId:itemId:",
+            "resetScriptTaskId:itemId:",
+            "requestScriptRunningLocalId:itemId:",
+        ])
+        let scriptCompile = hasAny([
+            "updateScriptTaskLocalId:itemId:source:running:mono:completionHandler:",
+            "updateScriptAgentItemId:source:mono:completionHandler:",
+            "saveScriptTaskLocalId:itemId:source:running:mono:completionHandler:",
+            "saveScriptAgentItemId:source:mono:completionHandler:",
+        ])
         return LinkpointBaseCapabilities(
             objectProperties: LinkpointBaseCapabilityProbe.supportsObjectProperties(respondsToSelector: sessionRespondsTo),
-            taskInventory: hasAny([
-                "requestTaskInventoryLocalId:",
-                "moveTaskInventoryToFolderLocalId:itemId:folderId:",
-                "taskInventoryForTaskId:",
-                "taskInventories",
-            ]),
+            taskInventory: taskInventoryRead || taskInventoryCopy || taskInventoryRemove || taskInventoryInsert,
+            taskInventoryRead: taskInventoryRead,
+            taskInventoryCopy: taskInventoryCopy,
+            taskInventoryRemove: taskInventoryRemove,
+            taskInventoryInsert: taskInventoryInsert,
+            scriptControl: scriptControl,
+            scriptCompile: scriptCompile,
             buyObject: hasAny([
                 "buyObjectAsyncLocalId:saleType:salePrice:categoryId:completionHandler:",
                 "buyObjectLocalId:saleType:salePrice:",
@@ -190,6 +324,26 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
             returnParcelObjects: hasAny([
                 "returnParcelObjectsLocalId:returnType:",
                 "returnParcelObjectsParcelId:returnType:",
+            ]),
+            fetchEstateCovenant: hasAny([
+                "requestEstateCovenant",
+                "requestEstateCovenantWithCompletionHandler:",
+                "requestEstateCovenantTimeoutMs:completionHandler:",
+            ]),
+            buyParcel: hasAny([
+                "buyParcelLocalId:forGroup:groupId:removeContribution:parcelArea:parcelPrice:",
+                "buyParcelLocalId:groupId:forGroup:parcelArea:parcelPrice:",
+                "buyParcelLocalId:forGroup:groupId:parcelArea:parcelPrice:completionHandler:",
+            ]),
+            deedParcel: hasAny([
+                "deedParcelToGroupLocalId:groupId:contributeWithDeed:",
+                "deedParcelLocalId:groupId:contributeWithDeed:",
+                "deedParcelToGroupLocalId:groupId:",
+            ]),
+            abandonParcel: hasAny([
+                "abandonParcelLocalId:",
+                "releaseParcelLocalId:",
+                "abandonLandLocalId:",
             ]),
             muteListSync: hasAny([
                 "requestMuteList",
@@ -237,7 +391,11 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
             directoryParcelTeleport: hasAny([
                 "requestParcelInfoParcelId:completionHandler:",
                 "requestEventInfoEventId:completionHandler:",
-            ])
+            ]),
+            liveLoadUrl: hasAny(loadUrlEventSelectors),
+            liveScriptQuestion: hasAny(scriptQuestionEventSelectors) && hasAny(scriptAnswerYesSelectors),
+            revokeScriptPermissions: hasAny(revokeScriptPermissionsSelectors),
+            forceScriptControlRelease: hasAny(forceScriptControlReleaseSelectors)
         )
     }
 }
