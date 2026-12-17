@@ -2021,15 +2021,13 @@ struct SessionShellContainer<Content: View>: View {
             OutfitsView()
                 .linkpointScreenSurface()
         case .voiceControls(let plan):
+            VoiceMixerView()
+                .padding(.horizontal, CGFloat(plan.sheetHorizontalPadding))
+                .padding(.bottom, CGFloat(plan.sheetBottomPadding))
+                .linkpointScreenSurface()
+                .accessibilityIdentifier(plan.sheetIdentifier)
             #if canImport(UIKit)
-                VoiceMixerView()
-                    .padding(.horizontal, CGFloat(plan.sheetHorizontalPadding))
-                    .padding(.bottom, CGFloat(plan.sheetBottomPadding))
-                    .linkpointScreenSurface()
-                    .accessibilityIdentifier(plan.sheetIdentifier)
-                    .presentationDetents(plan.sheetLargeDetentOnly ? [.large] : [.medium, .large])
-            #else
-                EmptyView()
+                .presentationDetents(plan.sheetLargeDetentOnly ? [.large] : [.medium, .large])
             #endif
         case .tool(let tool):
             SessionToolSheetDestinationView(tool: tool, session: session)
@@ -2177,6 +2175,7 @@ struct UnifiedSettingsHubView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.linkpointSheetPresentationContext) private var sheetPresentationContext
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scenePhase
@@ -2528,9 +2527,14 @@ struct UnifiedSettingsHubView: View {
             .navigationTitle(L10n.Screen.settings.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Shell.Common.done.key) { dismiss() }
-                        .accessibilityIdentifier("settings_hub_done_button")
+                if SheetChromeModifier.shouldShowDismissButton(
+                    override: nil,
+                    environment: sheetPresentationContext
+                ) {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(L10n.Shell.Common.done.key) { dismiss() }
+                            .accessibilityIdentifier("settings_hub_done_button")
+                    }
                 }
             }
             .navigationDestination(for: SettingsDestination.self) { destination in

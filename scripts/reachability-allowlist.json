@@ -1,6 +1,6 @@
 {
   "entry": "Linkpoint/LinkpointApp.swift",
-  "max_deferred_files": 74,
+  "max_deferred_files": 73,
   "deferred_files": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -181,11 +181,6 @@
       "owner_wave": "wave-3-shell-chrome",
       "reason_category": "ui_wiring_pending",
       "dependency": "Compact-width row migration audit contract"
-    },
-    "Linkpoint/NotecardEmbeddedItemsPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ffi_blocked",
-      "dependency": "session bridge/commerce store fetch parsed notecard block, editor carries item-bound EditContext + preserved notice, save resolves supplied/load-existing fail-closed before UpdateNotecardAgentInventory upload (cycle 593)"
     },
     "Linkpoint/OfflinePresenceOrderingPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
