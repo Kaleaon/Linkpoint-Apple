@@ -1,8 +1,9 @@
 #!/bin/sh
 # Pre-push hook: run full local CI parity checks (shebang-aware `bash -n` / `sh -n`,
 # conflict-marker checks, `python3 scripts/check-theme-typography.py`,
-# `python3 scripts/check-pbxproj-manifest.py`, `swift build`, and `swift test`)
-# matching .github/workflows/appetize.yml.
+# `python3 scripts/check-pbxproj-manifest.py`, reachability and focus-ring checks,
+# `swiftformat --lint .`, `swiftlint lint --strict`, `swift build`, and `swift test`)
+# matching .github/workflows/appetize.yml and .github/workflows/swift-lint.yml.
 set -eu
 # shellcheck disable=SC3040
 if (set -o pipefail) 2>/dev/null; then

@@ -399,6 +399,19 @@ if [ -f "$CONFERENCE_GESTURE_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged Build Studio prim creation & mutation verbs patch (createPrim,
+# updateObjectTransform, updateObjectShape, updateObjectFlags, linkObjects,
+# delinkObjects, duplicateObjects, deRezObjects, resetObjectScript) if upstream
+# linkpoint-base has not landed them yet (idempotent).
+BUILD_PRIM_VERBS_PATCH="$REPO_ROOT/docs/linkpoint-base-build-prim-verbs.patch"
+if [ -f "$BUILD_PRIM_VERBS_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun createPrim(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged build prim verbs patch to $BASE"
+    git -C "$BASE" apply --check "$BUILD_PRIM_VERBS_PATCH"
+    git -C "$BASE" apply "$BUILD_PRIM_VERBS_PATCH"
+  fi
+fi
+
 # Stock Kotlin/Native 2.4.21 does not ship xrosArm64()/xrosSimulatorArm64()
 # Gradle DSL targets (see docs/MIRROR-CYCLE-634.md). Because linkpoint-base's
 # appleMain uses only Foundation/CoreFoundation/CFNetwork/POSIX, we can

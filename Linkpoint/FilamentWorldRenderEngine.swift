@@ -338,7 +338,6 @@
 
         // Texture streaming & GPU upload cache (`SharedRenderResourcePool` + `TextureUploadFrameCoordinator`)
         private let textureUploadDriver = WorldTextureUploadDriver<LPFilamentTexture>()
-        private let iosTextureFetchSource = IosTextureFetchSource(maxDimension: 1024)
 
         // Active dynamic entities
         private var primEntities: [Int64: FilamentPrimEntityRecord] = [:]
@@ -774,7 +773,6 @@
             guard !isDestroyed else { return }
             super.start()
             textureUploadDriver.isSceneActive = isForegroundActive
-            iosTextureFetchSource.setPaused(!isForegroundActive)
             if isForegroundActive {
                 worldPipeline.resumeFromBackground()
                 if let layerView = metalLayerView, swapChainPolicy.windowSwapChain == nil {
@@ -791,7 +789,6 @@
             isForegroundActive = false
             textureUploadDriver.isSceneActive = false
             worldPipeline.pauseForBackground()
-            iosTextureFetchSource.setPaused(true)
             super.pauseForBackground()
             stopDisplayLink()
             // Retire window swapchain within 1.2 s budget before iOS suspends.
@@ -803,7 +800,6 @@
             isForegroundActive = true
             textureUploadDriver.isSceneActive = true
             worldPipeline.resumeFromBackground()
-            iosTextureFetchSource.setPaused(false)
             super.resumeFromBackground()
             if let layerView = metalLayerView {
                 _ = swapChainPolicy.onSurfaceCreated { [bridge, metalLayer = layerView.metalLayer] in
@@ -820,8 +816,6 @@
             isForegroundActive = false
             optionalStagingQueue.cancel()
             textureUploadDriver.isSceneActive = false
-            iosTextureFetchSource.setPaused(true)
-            iosTextureFetchSource.clearAll()
             worldPipeline.shutdown()
             super.tearDown()
 
@@ -2499,10 +2493,6 @@
 
         // MARK: - Streamed 2D Texture Uploads (`WorldTextureUploadDriver`)
 
-        private var effectiveTextureFetchSource: TextureFetchSource {
-            textureFetchSource ?? iosTextureFetchSource
-        }
-
         private func resolveGpuTexture(
             id: UUID?,
             priorityTier: Int,
@@ -2510,7 +2500,7 @@
         ) -> LPFilamentTexture? {
             textureUploadDriver.resolveTexture(
                 id: id,
-                fetcher: effectiveTextureFetchSource,
+                fetcher: textureFetchSource,
                 priorityTier: priorityTier,
                 distanceSq: distanceSq,
                 targetMaxDimension: 1024
@@ -2519,7 +2509,7 @@
 
         private func pumpAndUploadTextures() {
             textureUploadDriver.pumpAndUpload(
-                fetcher: effectiveTextureFetchSource,
+                fetcher: textureFetchSource,
                 canContinue: { [weak self] in
                     guard let self else { return false }
                     return self.isRunning && self.isForegroundActive && !self.isDestroyed
