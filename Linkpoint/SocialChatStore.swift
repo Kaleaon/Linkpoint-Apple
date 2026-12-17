@@ -2164,12 +2164,31 @@ final class SocialChatStore {
         let entry = MuteEntry(id: id, name: name, type: type, flags: flags)
         let ok = await handler(entry)
         if ok {
-            muteList = MuteListPolicy.deduplicated(muteList + [entry])
+            let entryKey = MuteListPolicy.deduplicationKey(for: entry)
+            let remaining = muteList.filter { existing in
+                if MuteListPolicy.deduplicationKey(for: existing) == entryKey {
+                    return false
+                }
+                if entry.type != .byName,
+                   entry.id != MuteListPolicy.zeroUUID,
+                   existing.id == entry.id,
+                   existing.type == entry.type {
+                    return false
+                }
+                return true
+            }
+            muteList = MuteListPolicy.deduplicated(remaining + [entry])
             muteListStatusMessage = "Muted \(entry.displayName)."
         } else {
             muteListStatusMessage = "Could not mute \(entry.displayName)."
         }
         return ok
+    }
+
+    /// Returns the matching server mute entry for a UUID and entry type, if present.
+    func muteEntry(id: UUID, type: MuteEntryType) -> MuteEntry? {
+        guard id != MuteListPolicy.zeroUUID else { return nil }
+        return muteList.first { $0.id == id && $0.type == type }
     }
 
     /// Removes an entry from the server mute list.
