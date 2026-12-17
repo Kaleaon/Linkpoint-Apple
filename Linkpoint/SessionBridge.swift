@@ -105,51 +105,6 @@ final class SessionBridge {
         }
     }
 
-    private struct LiveAssetStreamingGateway: AssetStreamingGateway {
-        let sessionBox: SessionBox
-
-        var capabilityStatus: CapabilityAvailability {
-            sessionBox.session != nil ? .available : .unavailable
-        }
-
-        var capabilities: StreamingCapabilities {
-            guard sessionBox.session != nil else { return .noneLive }
-            return StreamingCapabilities(
-                priorityQueue: true,
-                liveReprioritization: true,
-                onDemand: true,
-                discardRefinement: false,
-                frameBudgetPump: true,
-                persistentCache: false,
-                bandwidthAdaptation: false,
-                meshLodFetch: false
-            )
-        }
-
-        func requestStreamingTick(hasSession: Bool) -> StreamingTickResult {
-            guard hasSession, let session = sessionBox.session else { return .noSession }
-            return session.streamingTick() ? .ticked : .noSession
-        }
-
-        func fetchTextureNow(id: String, noAssetFetch: Bool, hasSession: Bool) -> OnDemandFetchResult {
-            guard !id.isEmpty, let uuid = Uuid.companion.parse(text: id) else {
-                return .invalidArgument
-            }
-            guard !noAssetFetch else { return .gateOn }
-            guard hasSession, let session = sessionBox.session else { return .unsupported }
-            switch session.streamingFetchTextureNow(textureId: uuid, noAssetFetch: noAssetFetch) {
-            case 0:
-                return .queued
-            case 1:
-                return .gateOn
-            case 3:
-                return .busy
-            default:
-                return .unsupported
-            }
-        }
-    }
-
     private let sessionBox: SessionBox
     private var session: ViewerSession? {
         didSet {
