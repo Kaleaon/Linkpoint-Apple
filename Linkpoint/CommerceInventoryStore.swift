@@ -439,6 +439,7 @@ final class CommerceInventoryStore {
     }
 
     let outfitLookbookStore = OutfitLookbookStore()
+    let landmarkFavoritesStore = LandmarkFavoritesStore()
     var pendingInventoryReveal: InventoryRevealRequest?
     #if canImport(UIKit)
         @ObservationIgnored var onCaptureViewportThumbnail: (() async -> UIImage?)?
@@ -560,6 +561,7 @@ final class CommerceInventoryStore {
         inventoryFavouritesAccount = (gridKey: gridKey, name: name)
         inventoryFavouriteIds = InventoryFavouritesStore.load(gridKey: gridKey, name: name)
         outfitLookbookStore.bindAccount(gridKey: gridKey, name: name)
+        landmarkFavoritesStore.bindGrid(gridKey)
         pendingInventoryReveal = nil
         rlvaRestrictions.clearAll()
         rlvaOutfitGateBox.update(rlvaRestrictions)
@@ -3344,6 +3346,7 @@ final class CommerceInventoryStore {
         inventoryFavouritesAccount = nil
         inventoryFavouriteIds = []
         outfitLookbookStore.unbindAccount()
+        landmarkFavoritesStore.unbindGrid()
         pendingInventoryReveal = nil
         unpackProgress = .idle
         baseCapabilities = .none
