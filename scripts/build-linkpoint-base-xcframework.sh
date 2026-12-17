@@ -494,17 +494,64 @@ cd "$BASE"
 if [ -n "${LINKPOINT_BASE_SLICES:-}" ]; then
   REQUESTED_SLICES="$LINKPOINT_BASE_SLICES"
   REQUIRE_ALL="${LINKPOINT_BASE_REQUIRE_ALL_SLICES:-0}"
+  REQUIRE_NATIVE_XROS="${LINKPOINT_BASE_REQUIRE_NATIVE_XROS:-0}"
+
+  REQUESTS_XROS="0"
+  for target in $REQUESTED_SLICES; do
+    case "$target" in
+      xrosArm64|xrosSimulatorArm64|visionosArm64|visionosSimulatorArm64)
+        REQUESTS_XROS="1"
+        ;;
+    esac
+  done
+
   AVAILABLE_TASKS="$(./gradlew --no-daemon tasks --all 2>/dev/null || true)"
+
+  # Only probe docs/linkpoint-base-visionos-targets.patch when an xros slice is
+  # explicitly requested and native :linkReleaseFrameworkXros* tasks are not yet
+  # exposed (keeping iOS/macOS builds completely untouched under Kotlin 2.4.21).
+  # If the pinned Kotlin/Native compiler supports xrosArm64()/xrosSimulatorArm64(),
+  # the patch stays active and native tasks are used; otherwise it is reverted
+  # immediately and we fall back to xcrun vtool synthesis.
+  VISIONOS_TARGETS_PATCH="$REPO_ROOT/docs/linkpoint-base-visionos-targets.patch"
+  if [ "$REQUESTS_XROS" = "1" ] \
+    && ! printf '%s\n' "$AVAILABLE_TASKS" | grep -Eq "(^|[[:space:]]):?linkReleaseFrameworkXros(Simulator)?Arm64([[:space:]]|$)" \
+    && [ -f "$VISIONOS_TARGETS_PATCH" ] \
+    && [ -f "$BASE/build.gradle.kts" ] \
+    && ! grep -q "xrosArm64()" "$BASE/build.gradle.kts"; then
+    if git -C "$BASE" apply --check "$VISIONOS_TARGETS_PATCH" 2>/dev/null; then
+      echo "Probing native Kotlin/Native visionOS targets via docs/linkpoint-base-visionos-targets.patch..."
+      git -C "$BASE" apply "$VISIONOS_TARGETS_PATCH"
+      PROBED_TASKS="$(./gradlew --no-daemon tasks --all 2>/dev/null || true)"
+      if printf '%s\n' "$PROBED_TASKS" | grep -Eq "(^|[[:space:]]):?linkReleaseFrameworkXros(Simulator)?Arm64([[:space:]]|$)"; then
+        echo "Native Kotlin/Native visionOS targets resolved! Keeping docs/linkpoint-base-visionos-targets.patch applied."
+        AVAILABLE_TASKS="$PROBED_TASKS"
+      else
+        echo "Kotlin/Native toolchain does not yet support xrosArm64()/xrosSimulatorArm64(); reverting visionOS targets patch and using vtool fallback."
+        git -C "$BASE" apply -R "$VISIONOS_TARGETS_PATCH"
+      fi
+    fi
+  fi
 
   GRADLE_TASKS=""
   BUILT_TARGETS=""
+  NATIVE_XROS_TARGETS=""
   SYNTH_XROS_TARGETS=""
+  XROS_PROVENANCE_LINES=""
   add_gradle_task_once() {
     t="$1"
     case " $GRADLE_TASKS " in
       *" :$t "*) ;;
       *) GRADLE_TASKS="$GRADLE_TASKS :$t" ;;
     esac
+  }
+  append_xros_provenance() {
+    line="$1"
+    if [ -z "$XROS_PROVENANCE_LINES" ]; then
+      XROS_PROVENANCE_LINES="$line"
+    else
+      XROS_PROVENANCE_LINES="$(printf '%s\n%s' "$XROS_PROVENANCE_LINES" "$line")"
+    fi
   }
   for target in $REQUESTED_SLICES; do
     # Uppercase first character in POSIX sh: iosSimulatorArm64 -> IosSimulatorArm64
@@ -515,19 +562,35 @@ if [ -n "${LINKPOINT_BASE_SLICES:-}" ]; then
     if printf '%s\n' "$AVAILABLE_TASKS" | grep -Eq "(^|[[:space:]]):?${task_name}([[:space:]]|$)"; then
       add_gradle_task_once "$task_name"
       BUILT_TARGETS="$BUILT_TARGETS $target"
+      case "$target" in
+        xrosArm64|xrosSimulatorArm64|visionosArm64|visionosSimulatorArm64)
+          NATIVE_XROS_TARGETS="$NATIVE_XROS_TARGETS $target"
+          append_xros_provenance "$target=native (:$task_name)"
+          ;;
+      esac
     elif [ "$target" = "iosSimulatorArm64" ]; then
       # Always attempt iosSimulatorArm64 (required for Appetize & iOS simulator CI)
       # even if `tasks --all` output was unavailable.
       add_gradle_task_once "$task_name"
       BUILT_TARGETS="$BUILT_TARGETS $target"
     elif [ "$target" = "xrosSimulatorArm64" ] || [ "$target" = "visionosSimulatorArm64" ]; then
-      echo "Kotlin/Native :$task_name not present; will synthesize xros-arm64-simulator from iosSimulatorArm64 via xcrun vtool."
+      if [ "$REQUIRE_NATIVE_XROS" = "1" ]; then
+        echo "FAIL: LINKPOINT_BASE_REQUIRE_NATIVE_XROS=1 but native :$task_name is unavailable." >&2
+        exit 1
+      fi
+      echo "visionOS slice provenance: xrosSimulatorArm64=vtool-synthesized (:$task_name unavailable; retagging iosSimulatorArm64 via xcrun vtool)."
       add_gradle_task_once "linkReleaseFrameworkIosSimulatorArm64"
       SYNTH_XROS_TARGETS="$SYNTH_XROS_TARGETS xrosSimulatorArm64"
+      append_xros_provenance "xrosSimulatorArm64=vtool-synthesized (from iosSimulatorArm64)"
     elif [ "$target" = "xrosArm64" ] || [ "$target" = "visionosArm64" ]; then
-      echo "Kotlin/Native :$task_name not present; will synthesize xros-arm64 from iosArm64 via xcrun vtool."
+      if [ "$REQUIRE_NATIVE_XROS" = "1" ]; then
+        echo "FAIL: LINKPOINT_BASE_REQUIRE_NATIVE_XROS=1 but native :$task_name is unavailable." >&2
+        exit 1
+      fi
+      echo "visionOS slice provenance: xrosArm64=vtool-synthesized (:$task_name unavailable; retagging iosArm64 via xcrun vtool)."
       add_gradle_task_once "linkReleaseFrameworkIosArm64"
       SYNTH_XROS_TARGETS="$SYNTH_XROS_TARGETS xrosArm64"
+      append_xros_provenance "xrosArm64=vtool-synthesized (from iosArm64)"
     elif [ "$REQUIRE_ALL" = "1" ]; then
       echo "FAIL: Gradle task :$task_name not found in $BASE" >&2
       exit 1
@@ -582,18 +645,35 @@ if [ -n "${LINKPOINT_BASE_SLICES:-}" ]; then
   if [ -n "$XROS_STAGE_DIR" ]; then
     rm -rf "$XROS_STAGE_DIR"
   fi
-  for xtarget in $SYNTH_XROS_TARGETS; do
-    if [ "$xtarget" = "xrosSimulatorArm64" ] && [ ! -d "$OUT/xros-arm64-simulator" ]; then
-      echo "FAIL: XCFramework is missing xros-arm64-simulator slice" >&2
-      ls -la "$OUT" >&2
-      exit 1
+  for xtarget in $NATIVE_XROS_TARGETS $SYNTH_XROS_TARGETS; do
+    if [ "$xtarget" = "xrosSimulatorArm64" ] || [ "$xtarget" = "visionosSimulatorArm64" ]; then
+      if [ ! -d "$OUT/xros-arm64-simulator" ]; then
+        echo "FAIL: XCFramework is missing xros-arm64-simulator slice" >&2
+        ls -la "$OUT" >&2
+        exit 1
+      fi
     fi
-    if [ "$xtarget" = "xrosArm64" ] && [ ! -d "$OUT/xros-arm64" ]; then
-      echo "FAIL: XCFramework is missing xros-arm64 slice" >&2
-      ls -la "$OUT" >&2
-      exit 1
+    if [ "$xtarget" = "xrosArm64" ] || [ "$xtarget" = "visionosArm64" ]; then
+      if [ ! -d "$OUT/xros-arm64" ]; then
+        echo "FAIL: XCFramework is missing xros-arm64 slice" >&2
+        ls -la "$OUT" >&2
+        exit 1
+      fi
     fi
   done
+  if [ -n "$XROS_PROVENANCE_LINES" ]; then
+    printf '%s\n' "$XROS_PROVENANCE_LINES" > "$OUT/xros-slice-provenance.txt"
+    echo "=== visionOS XCFramework Slice Provenance ==="
+    cat "$OUT/xros-slice-provenance.txt"
+    if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+      {
+        echo "### visionOS \`linkpoint_base.xcframework\` Slice Provenance"
+        echo '```'
+        cat "$OUT/xros-slice-provenance.txt"
+        echo '```'
+      } >> "$GITHUB_STEP_SUMMARY"
+    fi
+  fi
 elif [ "$WITH_DEVICE" = "1" ]; then
   echo "Building dual-slice linkpoint_base (iosSimulatorArm64 + iosArm64)"
   ./gradlew --no-daemon :linkReleaseFrameworkIosSimulatorArm64 :linkReleaseFrameworkIosArm64

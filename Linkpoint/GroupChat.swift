@@ -552,36 +552,160 @@ struct GroupChatInviteRow: Identifiable, Equatable {
     let voice: Bool
 }
 
+/// Second Life group power bits (`roles_constants.h`) governing group notice
+/// sending and receiving.
+enum GroupNoticePowers {
+    /// `GP_NOTICES_SEND` (`0x1ULL << 42`): Send group notices.
+    static let sendNotices: UInt64 = 1 << 42
+    /// `GP_NOTICES_RECEIVE` (`0x1ULL << 43`): Receive notices and view notice history.
+    static let receiveNotices: UInt64 = 1 << 43
+}
+
+/// Outcome of attempting to send a group notice from `SocialChatStore`.
+enum GroupNoticeSendOutcome: Equatable, Sendable {
+    case sent
+    case invalidInput(String)
+    case unauthorized
+    case unsupported
+    case failed(String)
+}
+
+/// Pure-Swift validation rules for composing Second Life group notices
+/// (dialog 32 `subject|body` wire limits from `panel_group_notices.xml`).
+enum GroupNoticeComposerValidation {
+    /// Maximum UTF-8 byte length for a group notice subject (`max_length_bytes="63"`).
+    static let maxSubjectUtf8Bytes = 63
+    /// Maximum UTF-8 byte length for a group notice message body (`max_length="511"`).
+    static let maxBodyUtf8Bytes = 511
+
+    struct ValidatedDraft: Equatable, Sendable {
+        let subject: String
+        let body: String
+    }
+
+    enum ValidationResult: Equatable, Sendable {
+        case valid(ValidatedDraft)
+        case invalid(String)
+    }
+
+    static func subjectUtf8ByteCount(_ subject: String) -> Int {
+        subject.trimmingCharacters(in: .whitespacesAndNewlines).utf8.count
+    }
+
+    static func bodyUtf8ByteCount(_ body: String) -> Int {
+        body.trimmingCharacters(in: .whitespacesAndNewlines).utf8.count
+    }
+
+    static func validate(subject: String, body: String) -> ValidationResult {
+        let trimmedSubject = subject.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedSubject.isEmpty else {
+            return .invalid("Enter a subject before sending the notice.")
+        }
+        if trimmedSubject.utf8.count > maxSubjectUtf8Bytes {
+            return .invalid("Notice subject must be \(maxSubjectUtf8Bytes) bytes or fewer.")
+        }
+        let trimmedBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmedBody.utf8.count > maxBodyUtf8Bytes {
+            return .invalid("Notice message must be \(maxBodyUtf8Bytes) bytes or fewer.")
+        }
+        return .valid(ValidatedDraft(subject: trimmedSubject, body: trimmedBody))
+    }
+}
+
+/// Eligibility rules for attaching an inventory item to a Second Life group
+/// notice, matching `LLGiveInventory::isInventoryGroupGiveAcceptable` and
+/// `LLGroupDropTarget::handleDragAndDrop` (`llpanelgroupnotices.cpp`).
+enum GroupNoticeAttachmentEligibility {
+    /// Asset types accepted as group notice attachments in Second Life.
+    static let allowedAssetTypes: Set<Int> = [
+        0, // Texture
+        1, // Sound
+        2, // Calling Card
+        3, // Landmark
+        5, // Clothing
+        6, // Object
+        7, // Notecard
+        10, // LSL Script
+        13, // Body Part
+        20, // Animation
+        21, // Gesture
+        49, // Mesh
+        56, // Settings
+        57, // Material
+    ]
+
+    /// Required permission bits on the owner's effective mask (`ownerMask & baseMask`).
+    static let requiredPermissionsMask: UInt32 =
+        InventoryPermissions.permCopy | InventoryPermissions.permTransfer
+
+    /// Returns true when `item` is a directly attachable inventory item whose
+    /// owner and base permission masks both allow copy and transfer.
+    static func isEligible(_ item: InventoryItemInfo) -> Bool {
+        guard !item.isLink, allowedAssetTypes.contains(item.assetType) else {
+            return false
+        }
+        let effectiveMask = item.effectiveAllowedMask()
+        return (effectiveMask & requiredPermissionsMask) == requiredPermissionsMask
+    }
+
+    /// Display word for an attachable item's Second Life asset type.
+    static func typeLabel(for assetType: Int) -> String {
+        assetTypeLabel(for: assetType)
+    }
+
+    /// Resolves `item` (unwrapping loaded `AT_LINK` items) and verifies it is
+    /// not in Trash and meets copy+transfer notice attachment rules.
+    static func resolveEligibleItem(
+        in snapshot: InventorySnapshot,
+        item: InventoryItemInfo
+    ) -> InventoryItemInfo? {
+        guard !snapshot.isItemInTrash(item) else { return nil }
+        let resolved = snapshot.resolveLinkedItem(item)
+        guard !snapshot.isItemInTrash(resolved) else { return nil }
+        guard isEligible(resolved) else { return nil }
+        return resolved
+    }
+}
+
 /// One group from the membership list (`session.groups`).
 struct GroupMembership: Identifiable, Equatable {
     let id: UUID
     let name: String
     let acceptNotices: Bool
-    /// `AgentGroupDataUpdate` / `GroupInfo` group power bitmask (`ParcelGroupPowers`).
+    /// `AgentGroupDataUpdate` / `GroupInfo` group power bitmask (`ParcelGroupPowers` / `GroupNoticePowers`).
     let powers: UInt64
+    /// Whether this group is listed in the resident's profile (`GroupInfo.listInProfile`).
+    let listInProfile: Bool
 
     init(
         id: UUID,
         name: String,
         acceptNotices: Bool,
-        powers: UInt64 = 0
+        powers: UInt64 = 0,
+        listInProfile: Bool = true
     ) {
         self.id = id
         self.name = name
         self.acceptNotices = acceptNotices
         self.powers = powers
+        self.listInProfile = listInProfile
     }
 
     /// Second Life `GP_NOTICES_SEND` group ability bit (`1 << 42`).
-    static let sendNoticesPowerBit: UInt64 = 1 << 42
+    static let sendNoticesPowerBit: UInt64 = GroupNoticePowers.sendNotices
 
     /// Alias for `sendNoticesPowerBit` (`GP_NOTICES_SEND`, `1 << 42`).
     static let sendNoticesPowerMask: UInt64 = sendNoticesPowerBit
 
     /// True when the resident's group role includes the Second Life
-    /// `SendNotices` ability (`1 << 42`).
+    /// `GP_NOTICES_SEND` ability (`1 << 42`).
     var canSendNotices: Bool {
-        (powers & Self.sendNoticesPowerBit) != 0
+        (powers & GroupNoticePowers.sendNotices) != 0
+    }
+
+    /// True when `powers` includes `GP_NOTICES_RECEIVE` (`1 << 43`).
+    var canReceiveNotices: Bool {
+        (powers & GroupNoticePowers.receiveNotices) != 0
     }
 
     /// Projection consumed by `ParcelAdminGatingPolicy`.

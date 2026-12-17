@@ -61,6 +61,11 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     public var revokeScriptPermissions: Bool
     public var forceScriptControlRelease: Bool
 
+    // Group Notices
+    public var sendGroupNotice: Bool
+    public var requestGroupNotices: Bool
+    public var setGroupAcceptNotices: Bool
+
     public init(
         objectProperties: Bool = false,
         taskInventory: Bool = false,
@@ -103,7 +108,10 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         liveLoadUrl: Bool = false,
         liveScriptQuestion: Bool = false,
         revokeScriptPermissions: Bool = false,
-        forceScriptControlRelease: Bool = false
+        forceScriptControlRelease: Bool = false,
+        sendGroupNotice: Bool = false,
+        requestGroupNotices: Bool = false,
+        setGroupAcceptNotices: Bool = false
     ) {
         self.objectProperties = objectProperties
         self.taskInventory = taskInventory
@@ -144,6 +152,9 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         self.liveScriptQuestion = liveScriptQuestion
         self.revokeScriptPermissions = revokeScriptPermissions
         self.forceScriptControlRelease = forceScriptControlRelease
+        self.sendGroupNotice = sendGroupNotice
+        self.requestGroupNotices = requestGroupNotices
+        self.setGroupAcceptNotices = setGroupAcceptNotices
     }
 
     public static let none = LinkpointBaseCapabilities()
@@ -187,7 +198,10 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         liveLoadUrl: true,
         liveScriptQuestion: true,
         revokeScriptPermissions: true,
-        forceScriptControlRelease: true
+        forceScriptControlRelease: true,
+        sendGroupNotice: true,
+        requestGroupNotices: true,
+        setGroupAcceptNotices: true
     )
 
     public static let loadUrlEventSelectors: [String] = [
@@ -409,7 +423,16 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
             liveLoadUrl: hasAny(loadUrlEventSelectors),
             liveScriptQuestion: hasAny(scriptQuestionEventSelectors) && hasAny(scriptAnswerYesSelectors),
             revokeScriptPermissions: hasAny(revokeScriptPermissionsSelectors),
-            forceScriptControlRelease: hasAny(forceScriptControlReleaseSelectors)
+            forceScriptControlRelease: hasAny(forceScriptControlReleaseSelectors),
+            sendGroupNotice: hasAny([
+                "sendGroupNoticeGroupId:subject:body:attachmentItemId:",
+            ]),
+            requestGroupNotices: hasAny([
+                "requestGroupNoticesGroupId:",
+            ]),
+            setGroupAcceptNotices: hasAny([
+                "setGroupAcceptNoticesGroupId:acceptNotices:listInProfile:",
+            ])
         )
     }
 }

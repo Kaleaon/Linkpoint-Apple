@@ -1,6 +1,6 @@
 {
   "entry": "Linkpoint/LinkpointApp.swift",
-  "max_deferred_files": 37,
+  "max_deferred_files": 35,
   "deferred_files": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -132,11 +132,6 @@
       "reason_category": "ffi_blocked",
       "dependency": "Sculpt texture decode to SculptImage to renderer wiring (cycle 551)"
     },
-    "Linkpoint/SharedStateSimStatsPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ffi_blocked",
-      "dependency": "base/session SimStats dispatch, SwiftUI state-block/diagnostics/transactions/offline-grid/parity screens consume shared state + SimStats policy (cycle 567)"
-    },
     "Linkpoint/StaticInstancingBatchPolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "reason_category": "ui_wiring_pending",
@@ -156,11 +151,6 @@
       "owner_wave": "wave-3-rendering",
       "reason_category": "ffi_blocked",
       "dependency": "Filament Metal ASTC/ETC2 hardware texture compression pipeline"
-    },
-    "Linkpoint/UnifiedHudPresentationPolicy.swift": {
-      "owner_wave": "wave-3-rendering",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "Metal/Filament HUD pass native SL projection, SwiftUI hovertext overlay, snapshot capture suppression and stereo touch guard consume unified HUD presentation policy (cycle 595)"
     },
     "Linkpoint/UnifiedShapeEditorPolicy.swift": {
       "owner_wave": "wave-3-inventory-appearance",

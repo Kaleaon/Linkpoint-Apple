@@ -167,6 +167,28 @@ enum BuildStudioAssetPickerPolicy {
 
     // MARK: - Inventory asset picker
 
+    /// Filter mode for the reusable `InventoryAssetPickerSheetView`.
+    enum PickerFilterMode: Equatable, Hashable, Sendable {
+        /// Build Studio mode: matches a single Second Life asset type (e.g. Texture `0`, Material `57`).
+        case assetType(Int)
+        /// Group notice attachment mode: matches any copyable, transferable attachable inventory item.
+        case noticeAttachment
+    }
+
+    /// Initial folder for a picker filter mode: system folder matching `assetType`,
+    /// or inventory root for multi-type notice attachments.
+    static func defaultFolderId(
+        in snapshot: InventorySnapshot,
+        filterMode: PickerFilterMode
+    ) -> UUID? {
+        switch filterMode {
+        case .assetType(let assetType):
+            return defaultFolderId(in: snapshot, assetType: assetType)
+        case .noticeAttachment:
+            return snapshot.rootId
+        }
+    }
+
     /// Initial folder for an asset type: the system folder with
     /// matching typeDefault (0 Textures, 57 Materials), else
     /// root. Deterministic when duplicates exist.
@@ -204,6 +226,22 @@ enum BuildStudioAssetPickerPolicy {
         return resolvePickerAssetId(in: snapshot, item: item) != nil
     }
 
+    private static func matchesFilterMode(
+        in snapshot: InventorySnapshot,
+        item: InventoryItemInfo,
+        filterMode: PickerFilterMode
+    ) -> Bool {
+        switch filterMode {
+        case .assetType(let assetType):
+            return matchesAsset(in: snapshot, item: item, assetType: assetType)
+        case .noticeAttachment:
+            return GroupNoticeAttachmentEligibility.resolveEligibleItem(
+                in: snapshot,
+                item: item
+            ) != nil
+        }
+    }
+
     /// Picker entries: blank query = child folders + matching
     /// items in the current folder; non-blank = search across
     /// all loaded items by name/description. Sorted by name.
@@ -213,10 +251,26 @@ enum BuildStudioAssetPickerPolicy {
         assetType: Int,
         query: String
     ) -> InventoryVisibleEntries {
+        filterPickerEntries(
+            in: snapshot,
+            currentFolderId: currentFolderId,
+            filterMode: .assetType(assetType),
+            query: query
+        )
+    }
+
+    /// Generalized picker entries filter supporting both single-type Build Studio
+    /// assets and copy+transfer group notice attachments.
+    static func filterPickerEntries(
+        in snapshot: InventorySnapshot,
+        currentFolderId: UUID,
+        filterMode: PickerFilterMode,
+        query: String
+    ) -> InventoryVisibleEntries {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
             let items = (snapshot.items[currentFolderId] ?? [])
-                .filter { matchesAsset(in: snapshot, item: $0, assetType: assetType) }
+                .filter { matchesFilterMode(in: snapshot, item: $0, filterMode: filterMode) }
                 .sorted { $0.name.lowercased() < $1.name.lowercased() }
             return InventoryVisibleEntries(
                 isGlobalSearch: false,
@@ -226,7 +280,7 @@ enum BuildStudioAssetPickerPolicy {
         }
         let needle = trimmed.lowercased()
         let items = snapshot.items.values.flatMap { $0 }
-            .filter { matchesAsset(in: snapshot, item: $0, assetType: assetType) }
+            .filter { matchesFilterMode(in: snapshot, item: $0, filterMode: filterMode) }
             .filter {
                 $0.name.lowercased().contains(needle)
                     || $0.description.lowercased().contains(needle)
