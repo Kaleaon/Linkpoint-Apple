@@ -63,6 +63,29 @@ enum TeleportRegionHealth: Equatable {
     var showsDestinationBadge: Bool {
         self != .unknown
     }
+
+    /// VoiceOver label for a teleport-history row, exactly
+    /// once (mirror cycle 713; Android 36038b74 made the
+    /// badge TalkBack exactly-once via
+    /// clearAndSetSemantics). The visual badge stays
+    /// accessibility-hidden inside the row button, so a
+    /// proven verdict is folded into the row's single
+    /// accessibility label here — before, the hidden badge
+    /// plus a health-free row label announced the verdict
+    /// zero times. Unknown or a blank health label adds
+    /// nothing; the verdict is never announced twice.
+    func historyRowAccessibilityLabel(
+        base: String,
+        healthLabel: String
+    ) -> String {
+        let trimmed = healthLabel.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard showsDestinationBadge, !trimmed.isEmpty else {
+            return base
+        }
+        return "\(base), \(trimmed)"
+    }
 }
 
 /// Grid data the client already holds about a destination.

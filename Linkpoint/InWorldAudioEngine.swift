@@ -486,6 +486,10 @@ import os
 
             configureAudioGraphIfNeeded()
             reevaluateSpatialRouting(reason: "init")
+            // Reap staged decode files orphaned by a previous
+            // run's crash/kill (G-694-1); age-gated, so a file
+            // staged moments ago is never touched.
+            sweepStaleStagedFiles()
         }
 
         deinit {
@@ -645,11 +649,44 @@ import os
                 return
             }
             pcmCache.removeAll()
+            sweepStaleStagedFiles()
             stagedClearTracker.resolve(
                 outcome: .completed,
                 generation: generation,
                 preserveInUse: true
             )
+        }
+
+        /// Staged-file deletion host (G-694-1): delete this
+        /// app's stale staged decode files from the temporary
+        /// directory under `StagedSoundClearPolicy` selection
+        /// (shape + stale age + never in-use). Best-effort: a
+        /// file that cannot be listed, dated, or removed is
+        /// left for the system temp reaper.
+        private func sweepStaleStagedFiles(now: Date = Date()) {
+            let fileManager = FileManager.default
+            let urls = try? fileManager.contentsOfDirectory(
+                at: fileManager.temporaryDirectory,
+                includingPropertiesForKeys: [.contentModificationDateKey]
+            )
+            guard let urls else {
+                return
+            }
+            for url in urls {
+                let modifiedAt = (try? url.resourceValues(
+                    forKeys: [.contentModificationDateKey]
+                ))?.contentModificationDate
+                let deletable = StagedSoundClearPolicy
+                    .shouldDeleteStagedFile(
+                        name: url.lastPathComponent,
+                        modifiedAt: modifiedAt,
+                        now: now,
+                        inUseNames: []
+                    )
+                if deletable {
+                    try? fileManager.removeItem(at: url)
+                }
+            }
         }
 
         // MARK: - Listener Pose (honoring earsAtCamera)
