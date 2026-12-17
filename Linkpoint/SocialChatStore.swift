@@ -120,7 +120,6 @@ final class SocialChatStore {
     var showingNotificationDrawer: Bool = false
     private(set) var pendingSettingsScrollTarget = NotificationsConnectionSettingsPolicy.ScrollTargetRequest(key: nil)
     private(set) var openSettingsRequestCount: Int = 0
-    var pendingWebLinkModal: NotificationRecord?
     private(set) var pendingScriptPermissions: [ScriptPermissionPrompt] = []
     private(set) var scriptPermissionErrorMessage: String?
     private(set) var scriptPermissionAuditLog: [String] = []
@@ -134,6 +133,7 @@ final class SocialChatStore {
     @ObservationIgnored private var pendingTeleportRequests: [PendingOfferRow] = []
     @ObservationIgnored var socialActionsGateway: any SocialActionsGateway = PendingBaseSocialActionsGateway()
     @ObservationIgnored var onSetVoicePeerMuted: ((UUID, Bool) -> Void)?
+    @ObservationIgnored var onLiveWebLinkNotification: ((NotificationRecord) -> Void)?
 
     @ObservationIgnored private let presenceAutoReplyPolicy = PresenceAutoReplyPolicy()
     @ObservationIgnored private var lastAutoReplyChatId: Int64 = Int64.min
@@ -1197,14 +1197,27 @@ final class SocialChatStore {
             scriptDialogs = []
         }
 
+        private func scriptDialogReferenceId(for dialog: ScriptDialog) -> String {
+            NotificationCenterPolicy.scriptDialogRefId(
+                objectId: dialog.objectId.uuidString,
+                channel: dialog.channel,
+                receivedAt: Int64(dialog.receivedAt.timeIntervalSince1970 * 1000)
+            )
+        }
+
         @discardableResult
         func answerScriptDialog(_ dialog: ScriptDialog, buttonIndex: Int) -> ScriptDialogSendOutcome {
             guard let handler = onAnswerScriptDialog else {
                 return .refused("Not connected")
             }
             let outcome = handler(dialog, buttonIndex)
-            if case .sent = outcome {
+            if case .sent(let reply) = outcome {
                 scriptDialogs.removeAll { $0.id == dialog.id }
+                resolveNotificationByReference(
+                    scriptDialogReferenceId(for: dialog),
+                    status: .resolved,
+                    summary: "Replied: \(reply.buttonLabel)"
+                )
             }
             return outcome
         }
@@ -1217,6 +1230,11 @@ final class SocialChatStore {
             let outcome = handler(dialog, text)
             if case .sent = outcome {
                 scriptDialogs.removeAll { $0.id == dialog.id }
+                resolveNotificationByReference(
+                    scriptDialogReferenceId(for: dialog),
+                    status: .resolved,
+                    summary: "Replied"
+                )
             }
             return outcome
         }
@@ -1224,6 +1242,11 @@ final class SocialChatStore {
         func dismissScriptDialog(_ dialog: ScriptDialog) {
             onDismissScriptDialog?(dialog)
             scriptDialogs.removeAll { $0.id == dialog.id }
+            resolveNotificationByReference(
+                scriptDialogReferenceId(for: dialog),
+                status: .dismissed,
+                summary: "Dismissed"
+            )
         }
     #endif
 
@@ -1678,7 +1701,6 @@ final class SocialChatStore {
         notifications = restored.items
         notificationDoNotDisturb = restored.doNotDisturb
         showingNotificationDrawer = false
-        pendingWebLinkModal = nil
     }
 
     func expireAndResetNotificationsOnLogout() {
@@ -1692,7 +1714,6 @@ final class SocialChatStore {
         notifications = []
         notificationDoNotDisturb = false
         showingNotificationDrawer = false
-        pendingWebLinkModal = nil
         pendingPaidOfferConfirmation = nil
         pendingScriptPermissions = []
         scriptPermissionErrorMessage = nil
@@ -1876,7 +1897,7 @@ final class SocialChatStore {
         notifications = NotificationCenterPolicy.add(record, to: notifications)
         persistNotifications()
         if presentModal && !notificationDoNotDisturb {
-            pendingWebLinkModal = record
+            onLiveWebLinkNotification?(record)
         }
         return record
     }

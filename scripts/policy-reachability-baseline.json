@@ -1,6 +1,6 @@
 {
   "description": "Strict ratchet allowlist of unwired Linkpoint/**/*Policy.swift files. Remove entries as they gain live callers; never add new unwired policies.",
-  "max_unwired_policies": 58,
+  "max_unwired_policies": 57,
   "unwired_policies": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
