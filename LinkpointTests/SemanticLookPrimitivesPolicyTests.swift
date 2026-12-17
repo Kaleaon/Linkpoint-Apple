@@ -73,6 +73,48 @@ final class SemanticLookPrimitivesPolicyTests: XCTestCase {
         XCTAssertNil(P.resolveCanonicalKey("polished"))
     }
 
+    func testLayoutKeyAliasesResolveToShippedPacks() {
+        // Session 1452: the full Android ALIASES table
+        // (16 entries) resolves through LayoutPacks.byKey;
+        // before, a stored alias fell back to polished.
+        XCTAssertEqual(P.canonicalAliases.count, 16)
+        let hyphenated: [String: String] = [
+            "retro-os": "win95",
+            "frutiger-aero": "frutiger_aero",
+            "art-deco": "rule_rail",
+            "modern-glass": "liquid_glass",
+            "windows-phone-metro": "metro",
+            "ink-terminal-modern": "terminal",
+            "psp-xmb": "psp_xmb",
+            "mac-aqua": "mac_aqua",
+        ]
+        for (alias, target) in hyphenated {
+            XCTAssertEqual(P.canonicalAliases[alias], target)
+            XCTAssertEqual(LayoutPacks.byKey(alias).key, target)
+        }
+        for (alias, target) in P.canonicalAliases {
+            XCTAssertEqual(LayoutPacks.byKey(alias).key, target)
+            XCTAssertTrue(
+                LayoutPacks.all.contains { $0.key == target }
+            )
+        }
+        // Direct keys, unknown, blank and nil keep the
+        // existing contract.
+        XCTAssertEqual(LayoutPacks.byKey("metro").key, "metro")
+        XCTAssertEqual(
+            LayoutPacks.byKey("unknown").key,
+            LayoutPacks.default.key
+        )
+        XCTAssertEqual(
+            LayoutPacks.byKey("").key,
+            LayoutPacks.default.key
+        )
+        XCTAssertEqual(
+            LayoutPacks.byKey(nil).key,
+            LayoutPacks.default.key
+        )
+    }
+
     func testListSpacingVerbatim() {
         func spacing(_ card: CardStyle, _ gap: Double)
             -> Double {

@@ -182,12 +182,6 @@
       "kind": "zero-caller",
       "reason": "Compact-width row migration audit contract"
     },
-    "Linkpoint/NotecardEmbeddedItemsPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "session bridge/commerce store fetch parsed notecard block, editor carries item-bound EditContext + preserved notice, save resolves supplied/load-existing fail-closed before UpdateNotecardAgentInventory upload (cycle 593)"
-    },
     "Linkpoint/OfflinePresenceOrderingPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "disposition": "deferred-ui-wiring",

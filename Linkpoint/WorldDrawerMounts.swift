@@ -95,6 +95,9 @@ enum WorldDrawerGeometry {
         /// (wired from `LinkpointApp`'s `@StateObject` instances).
         var aoStore: ClientAoStore
         var aoAdapter: ClientAoSessionAdapter
+        /// Optional world input controller so text fields inside drawers
+        /// (such as `PlacesDrawerView`) suppress WASD movement while focused.
+        var worldInput: WorldInputController?
 
         /// An object pick is open (Android `pick != null`): drawers
         /// stay hidden while picking.
@@ -165,6 +168,24 @@ enum WorldDrawerGeometry {
                             }
                         )
                         .frame(maxWidth: WorldDrawerGeometry.toolsMaxWidth)
+                    case .places:
+                        PlacesDrawerView(
+                            worldInput: worldInput,
+                            onClose: {
+                                // Exactly one drawer-close cue, zero
+                                // button-tap (cycle 667 / PR #1083 invariant).
+                                for cue in UiInteractionCuePolicy
+                                    .drawerCloseCues(owner: .drawer) {
+                                    UiInteractionCuePlayer.shared.play(
+                                        cue,
+                                        settings: voiceStore
+                                            .soundAudioSettings
+                                    )
+                                }
+                                cockpit.closeTool()
+                            }
+                        )
+                        .frame(maxWidth: WorldDrawerGeometry.drawerMaxWidth)
                     case .eepEditor, .none:
                         EmptyView()
                     }

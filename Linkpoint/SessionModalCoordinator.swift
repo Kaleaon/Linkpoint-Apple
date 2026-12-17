@@ -43,6 +43,7 @@ enum SessionToolSheet: String, Identifiable, Equatable, Hashable {
     case appearance
     case updates
     case balance
+    case spendGuardrails
     case groups
     case savedAccounts
     case chatLogs

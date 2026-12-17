@@ -135,6 +135,49 @@ final class TeleportRecoveryPolicyTests: XCTestCase {
         )
     }
 
+    func testHistoryRowHealthAnnouncedExactlyOnce() {
+        // Mirror cycle 713: the history-row badge is
+        // accessibility-hidden, so a proven verdict rides
+        // the row's single VoiceOver label exactly once;
+        // unknown/blank adds nothing.
+        let base = "Teleport to Kenophobe"
+        XCTAssertEqual(
+            TeleportRegionHealth.online
+                .historyRowAccessibilityLabel(
+                    base: base, healthLabel: "Online"
+                ),
+            "Teleport to Kenophobe, Online"
+        )
+        XCTAssertEqual(
+            TeleportRegionHealth.offline
+                .historyRowAccessibilityLabel(
+                    base: base, healthLabel: "Offline"
+                ),
+            "Teleport to Kenophobe, Offline"
+        )
+        XCTAssertEqual(
+            TeleportRegionHealth.full
+                .historyRowAccessibilityLabel(
+                    base: base, healthLabel: " Full "
+                ),
+            "Teleport to Kenophobe, Full"
+        )
+        XCTAssertEqual(
+            TeleportRegionHealth.unknown
+                .historyRowAccessibilityLabel(
+                    base: base, healthLabel: "Unknown"
+                ),
+            base
+        )
+        XCTAssertEqual(
+            TeleportRegionHealth.online
+                .historyRowAccessibilityLabel(
+                    base: base, healthLabel: "  "
+                ),
+            base
+        )
+    }
+
     func testRetryAttemptCountingAndNoStacking() {
         var controller = TeleportRecoveryController()
         controller.raise(TeleportRecoverySheet(
