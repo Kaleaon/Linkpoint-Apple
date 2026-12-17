@@ -344,7 +344,7 @@ public final class DockedSessionWindow {
         "offers", "settings", "camera", "voice",
         "profile", "groups", "transactions", "search", "inventory",
         "mute_list", "area_search", "blacklist", "animation_override",
-        "photo_tools", "material_editor", "automation",
+        "poser", "photo_tools", "material_editor", "automation",
         "text_mode",
     ]
 
