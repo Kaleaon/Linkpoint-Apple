@@ -2005,7 +2005,12 @@ final class SessionBridge {
                 Task { @MainActor in completion(createdUUID, error) }
             }
         }
-        commerceInventoryStore.onFetchNotecardText = { [weak self] assetId, capUrl, notecardSession, completion in
+        let fetchParsedNotecard: (
+            UUID,
+            String,
+            URLSession,
+            @escaping (NotecardParser.ParsedNotecard?, Error?) -> Void
+        ) -> Void = { [weak self] assetId, capUrl, notecardSession, completion in
             let policy = self?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly
             guard (try? policy.validateUrl(capUrl)) != nil,
                   var components = URLComponents(string: capUrl) else {
@@ -2032,11 +2037,17 @@ final class SessionBridge {
                         await MainActor.run { completion(nil, InventoryBridgeError.notecardFetchFailed(status)) }
                         return
                     }
-                    let text = String(data: data, encoding: .utf8) ?? ""
-                    await MainActor.run { completion(text, nil) }
+                    let parsed = NotecardParser.parse(Array(data))
+                    await MainActor.run { completion(parsed, nil) }
                 } catch {
                     await MainActor.run { completion(nil, error) }
                 }
+            }
+        }
+        commerceInventoryStore.onFetchNotecard = fetchParsedNotecard
+        commerceInventoryStore.onFetchNotecardText = { assetId, capUrl, notecardSession, completion in
+            fetchParsedNotecard(assetId, capUrl, notecardSession) { parsed, error in
+                completion(parsed?.bodyText, error)
             }
         }
         commerceInventoryStore.onPlayGesture = { [weak self] itemId in
@@ -2306,8 +2317,18 @@ final class SessionBridge {
                 creationDate: created.creationDate
             )
         }
-        commerceInventoryStore.onSaveNotecardText = { [weak self] itemId, body in
-            guard let session = self?.session,
+        commerceInventoryStore.onSaveNotecardText = { [weak self] itemId, body, embeddedItemsBlock in
+            guard let self else {
+                throw InventoryBridgeError.noSession
+            }
+            if let embeddedItemsBlock, !embeddedItemsBlock.isEmpty {
+                return try await self.commerceInventoryStore.uploadNotecardUpdateViaCapability(
+                    itemId: itemId,
+                    body: body,
+                    embeddedItemsBlock: embeddedItemsBlock
+                )
+            }
+            guard let session = self.session,
                   let itemUuid = Uuid.companion.parse(text: itemId.uuidString)
             else {
                 throw InventoryBridgeError.noSession

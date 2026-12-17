@@ -163,12 +163,16 @@ func firstRezzedCandidate(
 /// `.sheet(item:)` can present it.
 enum NotecardEditMode: Identifiable {
     case create(folderId: UUID)
-    case edit(item: InventoryItemInfo, initialText: String)
+    case edit(
+        item: InventoryItemInfo,
+        initialText: String,
+        editContext: NotecardEmbeddedItemsPolicy.EditContext? = nil
+    )
 
     var id: String {
         switch self {
         case .create(let folderId): return "create-\(folderId.uuidString)"
-        case .edit(let item, _): return "edit-\(item.id.uuidString)"
+        case .edit(let item, _, _): return "edit-\(item.id.uuidString)"
         }
     }
 
@@ -180,14 +184,21 @@ enum NotecardEditMode: Identifiable {
     var initialBody: String {
         switch self {
         case .create: return ""
-        case .edit(_, let text): return text
+        case .edit(_, let text, _): return text
         }
     }
 
     var defaultTitle: String {
         switch self {
         case .create: return "New Notecard"
-        case .edit(let item, _): return item.name
+        case .edit(let item, _, _): return item.name
+        }
+    }
+
+    var editContext: NotecardEmbeddedItemsPolicy.EditContext? {
+        switch self {
+        case .create: return nil
+        case .edit(_, _, let context): return context
         }
     }
 }
