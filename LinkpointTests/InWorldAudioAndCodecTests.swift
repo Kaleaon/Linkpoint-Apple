@@ -1,6 +1,6 @@
 import Foundation
-import XCTest
 @testable import LinkpointCore
+import XCTest
 
 final class InWorldAudioAndCodecTests: XCTestCase {
     // MARK: - Helpers
@@ -328,7 +328,7 @@ final class InWorldAudioAndCodecTests: XCTestCase {
         XCTAssertNotNil(cache.get(bigIds[7]))
     }
 
-    func testSoundsDiskBucketRoundTripAndViewerAssetSoundURL() throws {
+    func testSoundsDiskBucketRoundTripAndViewerAssetSoundURL() {
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("linkpoint-sounds-cache-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }

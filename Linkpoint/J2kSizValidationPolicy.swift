@@ -67,7 +67,7 @@ enum J2kSizValidationPolicy {
             0x0D, 0x0A, 0x87, 0x0A,
         ]
         return bytes.count >= signature.count
-            && Array(bytes[0..<signature.count]) == signature
+            && Array(bytes[0 ..< signature.count]) == signature
     }
 
     /// Walk top-level boxes (bounded) to the contiguous codestream box.
@@ -75,7 +75,7 @@ enum J2kSizValidationPolicy {
         var pos = 0
         while pos + 8 <= bytes.count {
             let length = UInt64(readBe32(bytes, pos))
-            let type = Array(bytes[(pos + 4)..<(pos + 8)])
+            let type = Array(bytes[(pos + 4) ..< (pos + 8)])
             let boxLength: UInt64
             let headerLength: Int
             if length == 1 {
@@ -97,7 +97,7 @@ enum J2kSizValidationPolicy {
                 let start = pos + headerLength
                 let end = pos + Int(boxLength)
                 guard start < end else { return nil }
-                return Array(bytes[start..<end])
+                return Array(bytes[start ..< end])
             }
             pos += Int(boxLength)
         }
@@ -121,7 +121,7 @@ enum J2kSizValidationPolicy {
             if marker == 0xFF90 || marker == 0xFFD9 {
                 break // SOT or EOC reached before SIZ.
             }
-            if marker == 0xFF01 || (0xFF30...0xFF3F).contains(marker) {
+            if marker == 0xFF01 || (0xFF30 ... 0xFF3F).contains(marker) {
                 continue // Standalone markers carry no segment.
             }
             guard pos + 2 <= bytes.count else { return .invalidInput }
@@ -158,7 +158,7 @@ enum J2kSizValidationPolicy {
         guard segmentLength >= 38 + componentCount * 3 else {
             return .invalidInput
         }
-        for index in 0..<componentCount {
+        for index in 0 ..< componentCount {
             let q = pos + 38 + index * 3
             let precision = Int(bytes[q] & 0x7F) + 1
             let dx = bytes[q + 1]

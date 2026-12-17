@@ -108,10 +108,7 @@ enum InventorySharePickerPolicy {
         var seen = Set<UUID>()
         var items: [InventoryItemInfo] = []
         for folderItems in state.items.values {
-            for item in folderItems
-            where (item.name.lowercased().contains(needle)
-                || item.description.lowercased().contains(needle))
-                && seen.insert(item.id).inserted {
+            for item in folderItems where (item.name.lowercased().contains(needle) || item.description.lowercased().contains(needle)) && seen.insert(item.id).inserted {
                 items.append(item)
             }
         }

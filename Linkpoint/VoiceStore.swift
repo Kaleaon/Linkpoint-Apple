@@ -44,9 +44,11 @@ final class VoiceStore {
     var latestSpatialAudioAnnouncement: HeadTrackedSpatialAudioPolicy.Announcement? {
         lastSpatialAudioAnnouncement
     }
+
     var spatialAudioAnnouncement: HeadTrackedSpatialAudioPolicy.Announcement? {
         lastSpatialAudioAnnouncement
     }
+
     private(set) var parcelAudioEnabled: Bool = false
     private(set) var parcelAudioStreamState: ParcelAudioStreamPlaybackState = .stopped
     private(set) var parcelAudioState: ParcelAudioState = .idle
@@ -596,6 +598,7 @@ final class VoiceStore {
         nextStatus.userPreferenceEnabled = enabled
         applySpatialAudioStatus(nextStatus)
     }
+
     // MARK: - Parcel Audio Playback
 
     func applyParcelAudioState(_ next: ParcelAudioState) {

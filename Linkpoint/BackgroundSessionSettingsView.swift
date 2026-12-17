@@ -336,7 +336,7 @@ struct ConnectionBackgroundSettingsView: View {
                     in: locale,
                     [
                         "v1": dataSaverMonitor.triggerReason.badgeLabel,
-                        "v2": dataSaverMonitor.preferences.mode.summary
+                        "v2": dataSaverMonitor.preferences.mode.summary,
                     ]
                 )
             )

@@ -1,6 +1,7 @@
 import Foundation
 
 // MARK: - Bounded edit undo/redo history (mirror cycle 674, iOS)
+
 //
 // Android b02a3d89 (PR #1037, in d70978d5..1038eb43) added
 // EditHistoryStack: a pure bounded undo/redo stack of immutable

@@ -137,6 +137,7 @@ final class LindenSpendGuardrailPolicyTests: XCTestCase {
         XCTAssertTrue(evaluation.requiresExplicitConfirmation)
         XCTAssertTrue(evaluation.hasAnyAlert)
     }
+
     // Mirror cycle 682: sheet gate + per-account persistence.
 
     func testSheetGateHardBlockSoftAckAndDuplicateAlone() {
@@ -247,5 +248,4 @@ final class LindenSpendGuardrailPolicyTests: XCTestCase {
             "Resident One"
         )
     }
-
 }

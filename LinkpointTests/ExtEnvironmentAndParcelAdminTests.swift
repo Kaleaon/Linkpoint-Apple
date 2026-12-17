@@ -7,12 +7,12 @@ import Foundation
 #if canImport(FoundationNetworking)
     import FoundationNetworking
 #endif
-import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
     @testable import Linkpoint
 #endif
+import XCTest
 
 @MainActor
 final class ExtEnvironmentAndParcelAdminTests: XCTestCase {

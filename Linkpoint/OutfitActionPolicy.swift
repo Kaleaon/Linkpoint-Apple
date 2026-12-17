@@ -315,7 +315,6 @@ enum OutfitActionPolicy {
         attachmentPoints.filter(\.isHud)
     }
 
-
     // MARK: - Saved-outfit per-item actions (cycle 678)
 
     /// Inline primary action for one item inside an expanded
