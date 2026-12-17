@@ -171,4 +171,42 @@ final class ParcelAdminGatingPolicyTests: XCTestCase {
         P.notAuthorizedMessage)
         XCTAssertEqual(ParcelSaveSyncWait.timeoutSeconds, 5.0)
     }
+
+    func testLandTransferActionsAndGroupPowerGating() {
+        let groupParcel = parcel(20, owner: groupId, group: groupId, groupOwned: true)
+        let deedOfficer = [ParcelAdminGroup(
+            id: groupId, powers: ParcelGroupPowers.landDeed.rawValue
+        )]
+        let releaseOfficer = [ParcelAdminGroup(
+            id: groupId, powers: ParcelGroupPowers.landRelease.rawValue
+        )]
+        let adminOfficer = [ParcelAdminGroup(
+            id: groupId, powers: ParcelGroupPowers.landAdmin.rawValue
+        )]
+
+        XCTAssertEqual(ParcelGroupPowers.landDeed.rawValue, 1 << 12)
+        XCTAssertEqual(ParcelGroupPowers.landRelease.rawValue, 1 << 13)
+        XCTAssertFalse(ParcelAdminAction.buyLand.isLandSetting)
+        XCTAssertFalse(ParcelAdminAction.buyForGroup.isLandSetting)
+        XCTAssertFalse(ParcelAdminAction.deedToGroup.isLandSetting)
+        XCTAssertFalse(ParcelAdminAction.abandonLand.isLandSetting)
+
+        // Visitors with a valid selfId may buy land for themselves, or for a group with landDeed.
+        let otherParcel = parcel(21, owner: otherId)
+        XCTAssertTrue(P.canPerform(.buyLand, parcel: otherParcel, selfId: selfId, groups: []))
+        XCTAssertFalse(P.canPerform(.buyLand, parcel: otherParcel, selfId: nil, groups: []))
+        XCTAssertFalse(P.canPerform(.buyForGroup, parcel: otherParcel, selfId: selfId, groups: []))
+        XCTAssertTrue(P.canPerform(.buyForGroup, parcel: otherParcel, selfId: selfId, groups: deedOfficer))
+        XCTAssertTrue(P.canBuyForGroup(groupId: groupId, groups: deedOfficer))
+        XCTAssertFalse(P.canBuyForGroup(groupId: otherId, groups: deedOfficer))
+        XCTAssertFalse(P.canBuyForGroup(groupId: groupId, groups: releaseOfficer))
+
+        // Group officer with landDeed can deed; landRelease can abandon; landAdmin alone grants neither.
+        XCTAssertTrue(P.canPerform(.deedToGroup, parcel: groupParcel, selfId: selfId, groups: deedOfficer))
+        XCTAssertFalse(P.canPerform(.abandonLand, parcel: groupParcel, selfId: selfId, groups: deedOfficer))
+        XCTAssertTrue(P.canPerform(.abandonLand, parcel: groupParcel, selfId: selfId, groups: releaseOfficer))
+        XCTAssertFalse(P.canPerform(.deedToGroup, parcel: groupParcel, selfId: selfId, groups: releaseOfficer))
+        XCTAssertFalse(P.canPerform(.deedToGroup, parcel: groupParcel, selfId: selfId, groups: adminOfficer))
+        XCTAssertFalse(P.canPerform(.abandonLand, parcel: groupParcel, selfId: selfId, groups: adminOfficer))
+    }
 }

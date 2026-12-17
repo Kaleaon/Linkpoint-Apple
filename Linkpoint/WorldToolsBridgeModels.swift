@@ -15,12 +15,16 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     public var deleteObject: Bool
     public var notecardWrite: Bool
 
-    // Slice 2: Parcel Administration
+    // Slice 2: Parcel Administration & Land Commerce
     public var groupPowers: Bool
     public var parcelAdminMeta: Bool
     public var updateParcelProperties: Bool
     public var updateParcelAccessList: Bool
     public var returnParcelObjects: Bool
+    public var fetchEstateCovenant: Bool
+    public var buyParcel: Bool
+    public var deedParcel: Bool
+    public var abandonParcel: Bool
 
     // Slice 3: Moderation and Mute Lists
     public var muteListSync: Bool
@@ -52,6 +56,10 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         updateParcelProperties: Bool = false,
         updateParcelAccessList: Bool = false,
         returnParcelObjects: Bool = false,
+        fetchEstateCovenant: Bool = false,
+        buyParcel: Bool = false,
+        deedParcel: Bool = false,
+        abandonParcel: Bool = false,
         muteListSync: Bool = false,
         // Fail-closed like every other capability: derender is
         // only live when the bridge probe explicitly reports it,
@@ -77,6 +85,10 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         self.updateParcelProperties = updateParcelProperties
         self.updateParcelAccessList = updateParcelAccessList
         self.returnParcelObjects = returnParcelObjects
+        self.fetchEstateCovenant = fetchEstateCovenant
+        self.buyParcel = buyParcel
+        self.deedParcel = deedParcel
+        self.abandonParcel = abandonParcel
         self.muteListSync = muteListSync
         self.localAssetDerender = localAssetDerender
         self.eepGridApply = eepGridApply
@@ -103,6 +115,10 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         updateParcelProperties: true,
         updateParcelAccessList: true,
         returnParcelObjects: true,
+        fetchEstateCovenant: true,
+        buyParcel: true,
+        deedParcel: true,
+        abandonParcel: true,
         muteListSync: true,
         localAssetDerender: true,
         eepGridApply: true,
@@ -152,8 +168,13 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         taskInventory && deleteObject
     }
 
+    public var supportsAnyLandTransfer: Bool {
+        buyParcel || deedParcel || abandonParcel
+    }
+
     public var supportsSlice2AnyParcelMutation: Bool {
         updateParcelProperties || updateParcelAccessList || returnParcelObjects
+            || buyParcel || deedParcel || abandonParcel
     }
 
     public var supportsCreatorMaterialCommits: Bool {
@@ -210,6 +231,26 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
             returnParcelObjects: hasAny([
                 "returnParcelObjectsLocalId:returnType:",
                 "returnParcelObjectsParcelId:returnType:",
+            ]),
+            fetchEstateCovenant: hasAny([
+                "requestEstateCovenant",
+                "requestEstateCovenantWithCompletionHandler:",
+                "requestEstateCovenantTimeoutMs:completionHandler:",
+            ]),
+            buyParcel: hasAny([
+                "buyParcelLocalId:forGroup:groupId:removeContribution:parcelArea:parcelPrice:",
+                "buyParcelLocalId:groupId:forGroup:parcelArea:parcelPrice:",
+                "buyParcelLocalId:forGroup:groupId:parcelArea:parcelPrice:completionHandler:",
+            ]),
+            deedParcel: hasAny([
+                "deedParcelToGroupLocalId:groupId:contributeWithDeed:",
+                "deedParcelLocalId:groupId:contributeWithDeed:",
+                "deedParcelToGroupLocalId:groupId:",
+            ]),
+            abandonParcel: hasAny([
+                "abandonParcelLocalId:",
+                "releaseParcelLocalId:",
+                "abandonLandLocalId:",
             ]),
             muteListSync: hasAny([
                 "requestMuteList",
