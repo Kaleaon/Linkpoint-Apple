@@ -828,6 +828,13 @@ private extension Array {
         // amount after acknowledging re-arms the warning.
         @State private var spendGuardrailConfig = LindenSpendGuardrailConfig()
         @State private var spendGuardrailAcknowledgedAmount: Int?
+        // Mirror cycle 709 (G-708-1): Face ID payment gate.
+        // While the system prompt is up the sheet locks
+        // dismissal, and the attempt guard drops any callback
+        // arriving after dismissal or from a superseded prompt.
+        @State private var authenticatingBiometric = false
+        @State private var biometricAttemptGuard =
+            BiometricPaymentAttemptGuard()
         @FocusState private var focusedField: PaymentField?
 
         private enum PaymentField {
@@ -1071,6 +1078,7 @@ private extension Array {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(L10n.Common.close.key, action: onDismiss)
+                            .disabled(authenticatingBiometric)
                     }
                 }
             }
@@ -1079,13 +1087,24 @@ private extension Array {
             // (the iOS backdrop analogue) never dismisses it
             // and the warning border shows; amount entry
             // keeps the ordinary sheet swipe. Leaving the
-            // confirm step is the explicit Close/Back tap
-            // (submit is synchronous, no in-flight state).
+            // confirm step is the explicit Close/Back tap.
+            // Mirror cycle 709 (G-708-1): while the Face ID
+            // prompt is up, dismissal locks entirely and a
+            // blocked Escape surfaces feedback (cycle 708)
+            // instead of dismissing behind the prompt.
             .linkpointCommerceConfirmation(
-                isConfirmation: step == .confirm
+                canDismiss: !authenticatingBiometric,
+                submitting: authenticatingBiometric,
+                isConfirmation: step == .confirm,
+                onDismissBlocked: {
+                    submitError = biometricRequiredMessage(
+                        amount: evaluation.effectiveAmount ?? 0
+                    )
+                }
             )
             .onAppear { load() }
             .onDisappear {
+                biometricAttemptGuard.invalidate()
                 loadTask?.cancel()
                 loadTask = nil
             }
@@ -1323,6 +1342,14 @@ private extension Array {
                     AccessibleStatusBanner(blocked, role: .error)
                         .accessibilityIdentifier("payment_spend_guardrail_blocked")
                 }
+                if biometricGateDecision(amount: confirmedAmount)
+                    == .requirePrompt {
+                    AccessibleStatusBanner(
+                        biometricRequiredMessage(amount: confirmedAmount),
+                        role: .warning
+                    )
+                    .accessibilityIdentifier("payment_biometric_required_notice")
+                }
                 if let issue = submitError ?? validationText {
                     AccessibleStatusBanner(issue, role: .error)
                         .accessibilityIdentifier("payment_confirm_error")
@@ -1346,6 +1373,7 @@ private extension Array {
                     .buttonStyle(.bordered)
                     .controlSize(.large)
                     .frame(minHeight: 44)
+                    .disabled(authenticatingBiometric)
                     .accessibilityIdentifier("payment_back_button")
                     Button(L10n.Shell.Ui.confirmPayL.formatted(in: locale, ["v1": "\(confirmedAmount)"])) {
                         confirmSend(amount: confirmedAmount, note: cleanNote)
@@ -1354,11 +1382,13 @@ private extension Array {
                     .controlSize(.large)
                     .frame(minHeight: 44)
                     .disabled(
-                        !LindenPaymentModalDefaults.canTransmitMoneyTransfer(
-                            step: step,
-                            validation: evaluation.validation,
-                            guardrail: spendGuardrailGate
-                        )
+                        authenticatingBiometric
+                            || !LindenPaymentModalDefaults
+                                .canTransmitMoneyTransfer(
+                                    step: step,
+                                    validation: evaluation.validation,
+                                    guardrail: spendGuardrailGate
+                                )
                     )
                     .accessibilityIdentifier("payment_confirm_send_button")
                 }
@@ -1427,6 +1457,26 @@ private extension Array {
             }
         }
 
+        /// Mirror cycle 709 (G-708-1): live Face ID gate
+        /// decision for an amount, from the persisted opt-in
+        /// preference and the device capability probe.
+        private func biometricGateDecision(
+            amount: Int
+        ) -> BiometricPaymentGateDecision {
+            let preference = BiometricPaymentGatePreference.load()
+            return BiometricPaymentGatePolicy.evaluate(
+                enabled: preference.enabled,
+                amountLinden: amount,
+                thresholdLinden: preference.thresholdLinden,
+                capability: BiometricPaymentGate.capability()
+            )
+        }
+
+        private func biometricRequiredMessage(amount: Int) -> String {
+            "Confirm this L$ \(amount) payment with Face ID, "
+                + "Touch ID, or your device passcode."
+        }
+
         private func confirmSend(amount: Int, note: String) {
             // Defence in depth behind the disabled Confirm
             // button: never transmit past a hard block or an
@@ -1436,6 +1486,39 @@ private extension Array {
                     ?? "Please acknowledge the spend-guardrail warning before sending."
                 return
             }
+            guard !authenticatingBiometric else { return }
+            switch biometricGateDecision(amount: amount) {
+            case .allowDirectly, .fallbackUnavailable:
+                transmitConfirmedPayment(amount: amount, note: note)
+            case .requirePrompt:
+                let attempt = biometricAttemptGuard.begin()
+                authenticatingBiometric = true
+                submitError = nil
+                Task { @MainActor in
+                    let authResult = await BiometricPaymentGate.authenticate(
+                        reason: biometricRequiredMessage(amount: amount)
+                    )
+                    // A success arriving after dismissal or from
+                    // a superseded prompt never transmits.
+                    guard biometricAttemptGuard.isCurrent(attempt) else {
+                        return
+                    }
+                    authenticatingBiometric = false
+                    switch authResult {
+                    case .succeeded, .notAvailable:
+                        transmitConfirmedPayment(amount: amount, note: note)
+                    case .cancelled:
+                        submitError = "Biometric confirmation was "
+                            + "cancelled. Payment was not sent."
+                    case .failed(let message):
+                        submitError = "Biometric confirmation failed: "
+                            + message
+                    }
+                }
+            }
+        }
+
+        private func transmitConfirmedPayment(amount: Int, note: String) {
             let result = commerceInventoryStore.submitConfirmedPayment(
                 target: target,
                 amount: amount,

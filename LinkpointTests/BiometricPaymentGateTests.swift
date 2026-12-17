@@ -1,0 +1,105 @@
+import XCTest
+@testable import Linkpoint
+
+/// Mirror cycle 709 (G-708-1): Android BiometricGatePolicy +
+/// BiometricPaymentAttemptGuard vectors in iOS parameters.
+final class BiometricPaymentGateTests: XCTestCase {
+    func testDisabledGateAllowsDirectly() {
+        XCTAssertEqual(
+            BiometricPaymentGatePolicy.evaluate(
+                enabled: false,
+                amountLinden: 10_000,
+                thresholdLinden: 0,
+                capability: .available
+            ),
+            .allowDirectly
+        )
+    }
+
+    func testBelowThresholdAllowsDirectly() {
+        XCTAssertEqual(
+            BiometricPaymentGatePolicy.evaluate(
+                enabled: true,
+                amountLinden: 99,
+                thresholdLinden: 100,
+                capability: .available
+            ),
+            .allowDirectly
+        )
+    }
+
+    func testAtThresholdRequiresPrompt() {
+        XCTAssertEqual(
+            BiometricPaymentGatePolicy.evaluate(
+                enabled: true,
+                amountLinden: 100,
+                thresholdLinden: 100,
+                capability: .available
+            ),
+            .requirePrompt
+        )
+    }
+
+    func testZeroThresholdGatesEveryPayment() {
+        XCTAssertEqual(
+            BiometricPaymentGatePolicy.evaluate(
+                enabled: true,
+                amountLinden: 1,
+                thresholdLinden: 0,
+                capability: .available
+            ),
+            .requirePrompt
+        )
+    }
+
+    func testUnenrolledFallsBackInsteadOfDeadEnding() {
+        XCTAssertEqual(
+            BiometricPaymentGatePolicy.evaluate(
+                enabled: true,
+                amountLinden: 500,
+                thresholdLinden: 100,
+                capability: .noneEnrolled
+            ),
+            .fallbackUnavailable(.noneEnrolled)
+        )
+        XCTAssertEqual(
+            BiometricPaymentGatePolicy.evaluate(
+                enabled: true,
+                amountLinden: 500,
+                thresholdLinden: 100,
+                capability: .noHardware
+            ),
+            .fallbackUnavailable(.noHardware)
+        )
+    }
+
+    func testThresholdClampsToAndroidBounds() {
+        XCTAssertEqual(BiometricPaymentGatePolicy.clampThreshold(-5), 0)
+        XCTAssertEqual(
+            BiometricPaymentGatePolicy.clampThreshold(999_999),
+            100_000
+        )
+        XCTAssertEqual(BiometricPaymentGatePolicy.clampThreshold(250), 250)
+        XCTAssertEqual(
+            BiometricPaymentGatePolicy.thresholdPresetsLinden,
+            [0, 50, 100, 250, 500, 1000]
+        )
+    }
+
+    func testAttemptGuardDropsSupersededAndPostDismissalCallbacks() {
+        var guardState = BiometricPaymentAttemptGuard()
+        let first = guardState.begin()
+        XCTAssertTrue(guardState.isCurrent(first))
+
+        // A newer prompt supersedes the earlier attempt.
+        let second = guardState.begin()
+        XCTAssertFalse(guardState.isCurrent(first))
+        XCTAssertTrue(guardState.isCurrent(second))
+
+        // Dismissal/disposal invalidates the in-flight attempt
+        // for good: a late success must never transmit.
+        guardState.invalidate()
+        XCTAssertFalse(guardState.isCurrent(second))
+        XCTAssertFalse(guardState.isCurrent(guardState.begin()))
+    }
+}
