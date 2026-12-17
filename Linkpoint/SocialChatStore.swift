@@ -1180,6 +1180,7 @@ final class SocialChatStore {
             imageId: details?.imageId,
             firstLifeImageId: details?.firstLifeImageId,
             picks: details?.picks ?? [],
+            classifieds: details?.classifieds ?? [],
             groups: details?.groups ?? [],
             fetchedGroups: fetchedGroupNames,
             allowPublish: details?.allowPublish ?? false,

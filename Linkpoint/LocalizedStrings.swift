@@ -371,14 +371,38 @@ public enum LocalizedStrings {
     }
 
     public enum Profile {
+        public static let addClassified = L10nKey(rawValue: "profile.add_classified")
+        public static let addPick = L10nKey(rawValue: "profile.add_pick")
+        public static let category = L10nKey(rawValue: "profile.category")
+        public static let chooseTexture = L10nKey(rawValue: "profile.choose_texture")
+        public static let chooseTextureFor = L10nKey(rawValue: "profile.choose_texture_for")
+        public static let classified = L10nKey(rawValue: "profile.classified")
+        public static let classifiedRowHint = L10nKey(rawValue: "profile.classified_row_hint")
+        public static let classifiedsCount = L10nKey(rawValue: "profile.classifieds_count")
+        public static let clearPhoto = L10nKey(rawValue: "profile.clear_photo")
+        public static let coordinates = L10nKey(rawValue: "profile.coordinates")
         public static let firstLife = L10nKey(rawValue: "profile.first_life")
         public static let gridProfileUnavailable = L10nKey(rawValue: "profile.grid_profile_unavailable")
+        public static let locationActions = L10nKey(rawValue: "profile.location_actions")
+        public static let maturity = L10nKey(rawValue: "profile.maturity")
         public static let mutedSuffix = L10nKey(rawValue: "profile.muted_suffix")
+        public static let noClassifieds = L10nKey(rawValue: "profile.no_classifieds")
+        public static let noPicks = L10nKey(rawValue: "profile.no_picks")
         public static let offerTeleport = L10nKey(rawValue: "profile.offer_teleport")
+        public static let openWebProfile = L10nKey(rawValue: "profile.open_web_profile")
+        public static let photos = L10nKey(rawValue: "profile.photos")
+        public static let pick = L10nKey(rawValue: "profile.pick")
+        public static let pickRowHint = L10nKey(rawValue: "profile.pick_row_hint")
+        public static let price = L10nKey(rawValue: "profile.price")
+        public static let region = L10nKey(rawValue: "profile.region")
         public static let resident = L10nKey(rawValue: "profile.resident")
         public static let sendIm = L10nKey(rawValue: "profile.send_im")
+        public static let showOnMap = L10nKey(rawValue: "profile.show_on_map")
+        public static let showOnWorldMapA11y = L10nKey(rawValue: "profile.show_on_world_map_a11y")
+        public static let teleportToA11y = L10nKey(rawValue: "profile.teleport_to_a11y")
+        public static let webProfile = L10nKey(rawValue: "profile.web_profile")
         public static let yourAccount = L10nKey(rawValue: "profile.your_account")
-        public static let allKeys: [L10nKey] = [firstLife, gridProfileUnavailable, mutedSuffix, offerTeleport, resident, sendIm, yourAccount]
+        public static let allKeys: [L10nKey] = [addClassified, addPick, category, chooseTexture, chooseTextureFor, classified, classifiedRowHint, classifiedsCount, clearPhoto, coordinates, firstLife, gridProfileUnavailable, locationActions, maturity, mutedSuffix, noClassifieds, noPicks, offerTeleport, openWebProfile, photos, pick, pickRowHint, price, region, resident, sendIm, showOnMap, showOnWorldMapA11y, teleportToA11y, webProfile, yourAccount]
     }
 
     public enum Screen {

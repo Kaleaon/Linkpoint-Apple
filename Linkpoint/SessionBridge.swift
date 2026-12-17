@@ -8559,12 +8559,57 @@ extension SessionBridge {
                     guard let pickUuid = UUID(uuidString: "\(pick.id)") else { continue }
                     let detail = try? await session.requestPickDetail(creatorId: coreId, pickId: pick.id)
                     let snapshotUuid = detail.flatMap { UUID(uuidString: "\($0.snapshotId)") }
+                    let parcelUuid = detail.flatMap { UUID(uuidString: "\($0.parcelId)") }
+                    let posGlobal = detail.map {
+                        ResidentGlobalPosition(
+                            x: $0.posGlobal.x,
+                            y: $0.posGlobal.y,
+                            z: $0.posGlobal.z
+                        )
+                    }
                     picks.append(ResidentProfilePick(
                         id: pickUuid,
                         name: detail?.name.isEmpty == false ? (detail?.name ?? pick.name) : pick.name,
                         description: detail?.desc ?? "",
                         simName: detail?.simName ?? "",
-                        snapshotId: snapshotUuid == ResidentProfile.nilUUID ? nil : snapshotUuid
+                        snapshotId: snapshotUuid == ResidentProfile.nilUUID ? nil : snapshotUuid,
+                        parcelId: parcelUuid == ResidentProfile.nilUUID ? nil : parcelUuid,
+                        posGlobal: posGlobal
+                    ))
+                }
+
+                var coreClassifieds: [linkpoint_base.ClassifiedSummary] = stored?.classifieds ?? []
+                if coreClassifieds.isEmpty {
+                    coreClassifieds = await (try? session.requestClassifieds(avatarId: coreId)) ?? []
+                }
+
+                var classifieds: [ResidentProfileClassified] = []
+                for summary in coreClassifieds.prefix(12) {
+                    guard let classifiedUuid = UUID(uuidString: "\(summary.id)") else { continue }
+                    let detail = try? await session.requestClassifiedDetail(classifiedId: summary.id)
+                    let snapshotUuid = detail.flatMap { UUID(uuidString: "\($0.snapshotId)") }
+                    let parcelUuid = detail.flatMap { UUID(uuidString: "\($0.parcelId)") }
+                    let posGlobal = detail.map {
+                        ResidentGlobalPosition(
+                            x: $0.posGlobal.x,
+                            y: $0.posGlobal.y,
+                            z: $0.posGlobal.z
+                        )
+                    }
+                    classifieds.append(ResidentProfileClassified(
+                        id: classifiedUuid,
+                        name: detail?.name.isEmpty == false ? (detail?.name ?? summary.name) : summary.name,
+                        description: detail?.desc ?? "",
+                        simName: detail?.simName ?? "",
+                        parcelName: detail?.parcelName ?? "",
+                        parcelId: parcelUuid == ResidentProfile.nilUUID ? nil : parcelUuid,
+                        snapshotId: snapshotUuid == ResidentProfile.nilUUID ? nil : snapshotUuid,
+                        posGlobal: posGlobal,
+                        category: Int(detail?.category ?? 0),
+                        classifiedFlags: Int(detail?.classifiedFlags ?? 0),
+                        priceForListing: Int(detail?.priceForListing ?? 0),
+                        creationDate: detail?.creationDate,
+                        expirationDate: detail?.expirationDate
                     ))
                 }
 
@@ -8596,6 +8641,7 @@ extension SessionBridge {
                     imageId: imageUuid == ResidentProfile.nilUUID ? nil : imageUuid,
                     firstLifeImageId: flImageUuid == ResidentProfile.nilUUID ? nil : flImageUuid,
                     picks: picks,
+                    classifieds: classifieds,
                     groups: groups,
                     allowPublish: (props.flags & 0x01) != 0
                 )
@@ -8624,6 +8670,10 @@ extension SessionBridge {
         let trimmedBase = capBase.hasSuffix("/") ? String(capBase.dropLast()) : capBase
         guard let url = URL(string: "\(trimmedBase)/\(agentId.uuidString.lowercased())") else {
             completion(.failed("The AgentProfile capability URL is invalid."))
+            return
+        }
+        if let urlError = AgentProfileUpdateCodec.validateProfileUrl(draft.profileUrl) {
+            completion(.failed(urlError))
             return
         }
         let bodyString = AgentProfileUpdateCodec.encodeLlsdXml(draft)

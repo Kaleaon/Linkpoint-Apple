@@ -418,22 +418,158 @@ final class SocialSuiteTests: XCTestCase {
     }
 
     func testAgentProfileUpdateCodecEscapesXmlAndEncodesFields() {
+        let slImageId = UUID(uuidString: "11111111-2222-3333-4444-555555555555")!
+        let flImageId = UUID(uuidString: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")!
         let draft = ResidentProfileEditDraft(
             about: "Hi <world> & \"friends\" 'ok'",
             firstLifeAbout: "RL > SL",
-            allowPublish: true
+            allowPublish: true,
+            imageId: slImageId,
+            firstLifeImageId: flImageId,
+            profileUrl: "https://example.com/profile?tab=about&ref=sl"
         )
         let xml = AgentProfileUpdateCodec.encodeLlsdXml(draft)
         XCTAssertTrue(xml.contains("<key>sl_about_text</key><string>Hi &lt;world&gt; &amp; &quot;friends&quot; &apos;ok&apos;</string>"))
         XCTAssertTrue(xml.contains("<key>fl_about_text</key><string>RL &gt; SL</string>"))
         XCTAssertTrue(xml.contains("<key>allow_publish</key><boolean>1</boolean>"))
+        XCTAssertTrue(xml.contains("<key>sl_image_id</key><uuid>11111111-2222-3333-4444-555555555555</uuid>"))
+        XCTAssertTrue(xml.contains("<key>fl_image_id</key><uuid>aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee</uuid>"))
+        XCTAssertTrue(xml.contains("<key>profile_url</key><string>https://example.com/profile?tab=about&amp;ref=sl</string>"))
 
         let unpublished = ResidentProfileEditDraft(
             about: "",
             firstLifeAbout: "",
             allowPublish: false
         )
-        XCTAssertTrue(AgentProfileUpdateCodec.encodeLlsdXml(unpublished).contains("<key>allow_publish</key><boolean>0</boolean>"))
+        let unpublishedXml = AgentProfileUpdateCodec.encodeLlsdXml(unpublished)
+        XCTAssertTrue(unpublishedXml.contains("<key>allow_publish</key><boolean>0</boolean>"))
+        XCTAssertTrue(unpublishedXml.contains("<key>sl_image_id</key><uuid>00000000-0000-0000-0000-000000000000</uuid>"))
+        XCTAssertTrue(unpublishedXml.contains("<key>fl_image_id</key><uuid>00000000-0000-0000-0000-000000000000</uuid>"))
+        XCTAssertTrue(unpublishedXml.contains("<key>profile_url</key><string></string>"))
+    }
+
+    func testAgentProfileUpdateCodecValidatesProfileUrlsBeforeEncoding() {
+        XCTAssertNil(AgentProfileUpdateCodec.validateProfileUrl(""))
+        XCTAssertNil(AgentProfileUpdateCodec.validateProfileUrl("   "))
+        XCTAssertNil(AgentProfileUpdateCodec.validateProfileUrl("https://secondlife.com/resident/alice?a=1&b=2"))
+        XCTAssertNil(AgentProfileUpdateCodec.validateProfileUrl("http://example.org"))
+
+        XCTAssertNotNil(AgentProfileUpdateCodec.validateProfileUrl("javascript:alert(1)"))
+        XCTAssertNotNil(AgentProfileUpdateCodec.validateProfileUrl("ftp://example.com/file"))
+        XCTAssertNotNil(AgentProfileUpdateCodec.validateProfileUrl("example.com/no-scheme"))
+        XCTAssertNotNil(AgentProfileUpdateCodec.validateProfileUrl("https://example.com/has space"))
+
+        let unsafeDraft = ResidentProfileEditDraft(
+            about: "Bio",
+            profileUrl: "javascript:alert(1)"
+        )
+        let xml = AgentProfileUpdateCodec.encodeLlsdXml(unsafeDraft)
+        XCTAssertTrue(xml.contains("<key>profile_url</key><string></string>"))
+        XCTAssertFalse(xml.contains("javascript:"))
+    }
+
+    func testResidentProfilePickAndClassifiedDeriveDirectoryCoordsAndTeleport() {
+        let parcelId = UUID()
+        let snapshotId = UUID()
+        let pickGlobal = ResidentGlobalPosition(
+            x: 1000.0 * 256.0 + 128.0,
+            y: 1002.0 * 256.0 + 64.0,
+            z: 35.0
+        )
+        let pick = ResidentProfilePick(
+            id: UUID(),
+            name: "Home Sandbox",
+            description: "Favorite build platform",
+            simName: "Sandbox Island",
+            snapshotId: snapshotId,
+            parcelId: parcelId,
+            posGlobal: pickGlobal
+        )
+
+        XCTAssertEqual(pick.parcelId, parcelId)
+        XCTAssertEqual(pick.posGlobal, pickGlobal)
+        XCTAssertTrue(pick.directoryCoords.hasPosition)
+        XCTAssertEqual(pick.directoryCoords.gridX, 1000)
+        XCTAssertEqual(pick.directoryCoords.gridY, 1002)
+        XCTAssertEqual(pick.directoryCoords.localX, 128, accuracy: 0.5)
+        XCTAssertEqual(pick.directoryCoords.localY, 64, accuracy: 0.5)
+        XCTAssertEqual(pick.directoryCoords.localZ, 35, accuracy: 0.5)
+        XCTAssertEqual(
+            pick.directoryCoords.regionHandle,
+            MapSearchTeleportPolicy.regionHandle(gridX: 1000, gridY: 1002)
+        )
+        if case .byHandle(let handle, let x, let y, let z, let label) = pick.inspectorTeleport {
+            XCTAssertEqual(handle, MapSearchTeleportPolicy.regionHandle(gridX: 1000, gridY: 1002))
+            XCTAssertEqual(x, 128, accuracy: 0.5)
+            XCTAssertEqual(y, 64, accuracy: 0.5)
+            XCTAssertEqual(z, 35, accuracy: 0.5)
+            XCTAssertEqual(label, "Home Sandbox (128, 64, 35)")
+        } else {
+            XCTFail("Expected .byHandle teleport for pick with valid posGlobal")
+        }
+
+        // Nil UUIDs are normalized to nil.
+        let nilPick = ResidentProfilePick(
+            id: UUID(),
+            name: "Empty Pick",
+            snapshotId: ResidentProfile.nilUUID,
+            parcelId: ResidentProfile.nilUUID
+        )
+        XCTAssertNil(nilPick.snapshotId)
+        XCTAssertNil(nilPick.parcelId)
+        XCTAssertFalse(nilPick.directoryCoords.hasPosition)
+        XCTAssertEqual(nilPick.inspectorTeleport, .unavailable)
+
+        let classifiedGlobal = ResidentGlobalPosition(
+            x: 1010.0 * 256.0 + 42.0,
+            y: 1020.0 * 256.0 + 210.0,
+            z: 22.0
+        )
+        let classified = ResidentProfileClassified(
+            id: UUID(),
+            name: "Skyline Mall",
+            description: "Mesh clothing and gadgets",
+            simName: "Skyline",
+            parcelName: "Main Plaza",
+            parcelId: parcelId,
+            snapshotId: snapshotId,
+            posGlobal: classifiedGlobal,
+            category: 1,
+            classifiedFlags: 0x01,
+            priceForListing: 500
+        )
+
+        XCTAssertEqual(classified.categoryLabel, "Shopping")
+        XCTAssertEqual(classified.maturityLabel, "Moderate")
+        XCTAssertEqual(classified.priceForListing, 500)
+        XCTAssertTrue(classified.directoryCoords.hasPosition)
+        XCTAssertEqual(classified.directoryCoords.gridX, 1010)
+        XCTAssertEqual(classified.directoryCoords.gridY, 1020)
+        XCTAssertEqual(
+            classified.directoryCoords.regionHandle,
+            MapSearchTeleportPolicy.regionHandle(gridX: 1010, gridY: 1020)
+        )
+        if case .byHandle(let handle, let x, let y, let z, let label) = classified.inspectorTeleport {
+            XCTAssertEqual(handle, MapSearchTeleportPolicy.regionHandle(gridX: 1010, gridY: 1020))
+            XCTAssertEqual(x, 42, accuracy: 0.5)
+            XCTAssertEqual(y, 210, accuracy: 0.5)
+            XCTAssertEqual(z, 22, accuracy: 0.5)
+            XCTAssertEqual(label, "Skyline Mall (42, 210, 22)")
+        } else {
+            XCTFail("Expected .byHandle teleport for classified with valid posGlobal")
+        }
+
+        // Propagates classifieds through ResidentProfileBuilder.
+        let details = ResidentProfileDetails(classifieds: [classified])
+        let profile = ResidentProfileBuilder.build(
+            id: UUID(),
+            fallbackName: "Merchant Resident",
+            friends: [],
+            nearby: [],
+            details: details,
+            loadState: .loaded
+        )
+        XCTAssertEqual(profile.classifieds, [classified])
     }
 
     // MARK: - ContactsDirectoryMerger
@@ -609,10 +745,15 @@ final class SocialSuiteTests: XCTestCase {
 
         // Self-profile edits update the observable cache and load state without opening a modal.
         let editExp = expectation(description: "updateOwnProfile docked")
+        let updatedImageId = UUID()
+        let updatedFlImageId = UUID()
         let draft = ResidentProfileEditDraft(
             about: "Edited SL bio",
             firstLifeAbout: "Edited FL bio",
-            allowPublish: true
+            allowPublish: true,
+            imageId: updatedImageId,
+            firstLifeImageId: updatedFlImageId,
+            profileUrl: "https://example.com/self"
         )
         store.updateOwnProfile(draft) { outcome in
             if case .live = outcome {
@@ -625,6 +766,9 @@ final class SocialSuiteTests: XCTestCase {
         XCTAssertEqual(updated.loadState, .loaded)
         XCTAssertEqual(updated.bio, "Edited SL bio")
         XCTAssertEqual(updated.firstLifeBio, "Edited FL bio")
+        XCTAssertEqual(updated.imageId, updatedImageId)
+        XCTAssertEqual(updated.firstLifeImageId, updatedFlImageId)
+        XCTAssertEqual(updated.profileUrl, "https://example.com/self")
         XCTAssertTrue(updated.allowPublish)
 
         // Unsupported (.pendingBase) records .pendingBaseVerb without mutating profileTarget.
@@ -730,6 +874,9 @@ private final class MockResidentProfileGateway: ResidentProfileGateway {
         completion(.live(ResidentProfileDetails(
             bio: draft.about,
             firstLifeBio: draft.firstLifeAbout,
+            profileUrl: draft.profileUrl.isEmpty ? nil : draft.profileUrl,
+            imageId: draft.imageId,
+            firstLifeImageId: draft.firstLifeImageId,
             allowPublish: draft.allowPublish
         )))
     }
