@@ -1,0 +1,586 @@
+// WorldRenderSceneSupport.swift — Composable pure-Swift scene helpers shared
+// across `FilamentWorldRenderEngine` and `MetalWorldRenderEngine`:
+//   1. `PrimGeometryCacheKey` (per-prim geometry cache key)
+//   2. `WorldRenderSceneDefaults` (shared cache/upload limits)
+//   3. `WorldTerrainFingerprint` (strided heightfield hash & rebuild guard)
+//   4. `WorldPrimSubmeshCache<Submesh>` (ref-counted or clear-on-cap submesh cache)
+//   5. `WorldTextureUploadDriver<GpuTexture>` (streamed texture upload coordinator)
+//   6. `WorldCameraMath.avatarRigModelMatrix(for:)` (avatar rig transform math)
+//   7. `WorldRenderLifecycleHelper` (deferred swapchain drain & lifecycle observers)
+
+import Foundation
+import simd
+#if canImport(UIKit)
+    import UIKit
+#elseif canImport(AppKit)
+    import AppKit
+#endif
+
+// MARK: - Shared Scene Defaults
+
+/// Shared default cache and texture-streaming limits used by both 3D world
+/// render engines (`FilamentWorldRenderEngine` and `MetalWorldRenderEngine`).
+enum WorldRenderSceneDefaults {
+    static let maxCachedPrimMeshes: Int = 256
+    static let maxResidentGpuTextures: Int = 192
+    static let maxGpuTextureUploadsPerFrame: Int = 4
+    static let maxTexturePoolBytes: Int64 = 48 * 1024 * 1024
+}
+
+// MARK: - Per-Prim Geometry Cache Key
+
+/// Cache key for per-prim GPU geometry (`PrimVolume` parameters or cached mesh/sculpt asset).
+struct PrimGeometryCacheKey: Hashable {
+    var sculptAssetId: UUID?
+    var sculptRevision: UInt64
+    var pathCurve: Int
+    var profileCurve: Int
+    var pathBegin: Float
+    var pathEnd: Float
+    var pathScaleX: Float
+    var pathScaleY: Float
+    var shearX: Float
+    var shearY: Float
+    var twist: Float
+    var twistBegin: Float
+    var radiusOffset: Float
+    var taperX: Float
+    var taperY: Float
+    var revolutions: Float
+    var skew: Float
+    var profileBegin: Float
+    var profileEnd: Float
+    var profileHollow: Float
+
+    init(prim: WorldRenderPrim, sculptRevision: UInt64 = 0) {
+        self.sculptAssetId = prim.sculptAssetId
+        self.sculptRevision = sculptRevision
+        let p = prim.primParams
+        self.pathCurve = p.pathCurve
+        self.profileCurve = p.profileCurve
+        self.pathBegin = p.pathBegin
+        self.pathEnd = p.pathEnd
+        self.pathScaleX = p.pathScaleX
+        self.pathScaleY = p.pathScaleY
+        self.shearX = p.shearX
+        self.shearY = p.shearY
+        self.twist = p.twist
+        self.twistBegin = p.twistBegin
+        self.radiusOffset = p.radiusOffset
+        self.taperX = p.taperX
+        self.taperY = p.taperY
+        self.revolutions = p.revolutions
+        self.skew = p.skew
+        self.profileBegin = p.profileBegin
+        self.profileEnd = p.profileEnd
+        self.profileHollow = p.profileHollow
+    }
+}
+
+// MARK: - Terrain Heightfield Fingerprinting
+
+/// Tracks a strided heightfield + water-height fingerprint to avoid redundant
+/// terrain mesh rebuilds and GPU uploads across frames.
+struct WorldTerrainFingerprint {
+    private(set) var lastFingerprint: Int = 0
+
+    static func compute(heights: [Float], waterHeight: Float) -> Int {
+        var hasher = Hasher()
+        hasher.combine(heights.count)
+        hasher.combine(waterHeight.bitPattern)
+        let strideStep = max(heights.count / 32, 1)
+        var i = 0
+        while i < heights.count {
+            hasher.combine(heights[i].bitPattern)
+            i += strideStep
+        }
+        return hasher.finalize()
+    }
+
+    /// Rebuilds the terrain mesh when the strided fingerprint changes and
+    /// commits `lastFingerprint` only if `apply` succeeds (returns `true`).
+    @discardableResult
+    mutating func rebuildIfNeeded(
+        heights: [Float],
+        waterHeight: Float,
+        maxCellsPerSide: Int,
+        apply: (WorldBuiltMesh) -> Bool
+    ) -> Bool {
+        let fingerprint = Self.compute(heights: heights, waterHeight: waterHeight)
+        guard fingerprint != lastFingerprint else { return false }
+
+        guard let mesh = WorldProceduralGeometry.buildHeightfieldTerrainMesh(
+            heights: heights,
+            waterHeight: waterHeight,
+            maxCellsPerSide: maxCellsPerSide
+        ) else {
+            return false
+        }
+
+        guard apply(mesh) else { return false }
+        lastFingerprint = fingerprint
+        return true
+    }
+
+    mutating func reset() {
+        lastFingerprint = 0
+    }
+}
+
+// MARK: - Generic Per-Prim GPU Submesh Cache
+
+/// Eviction strategy for `WorldPrimSubmeshCache`.
+enum WorldPrimSubmeshEvictionPolicy {
+    /// Reference-counted eviction: `retainOrBuild` increments `refCount`,
+    /// `release(key:)` decrements it, and only entries with `refCount == 0`
+    /// are evicted when `count >= maxEntries` (Filament).
+    case refCounted
+    /// Full-clear eviction: clears all cached entries when `count >= maxEntries` (Metal).
+    case clearOnCap
+}
+
+/// Cached entry stored inside `WorldPrimSubmeshCache`.
+struct WorldPrimSubmeshCacheEntry<Submesh> {
+    let submeshes: [Submesh]
+    var refCount: Int
+}
+
+/// Pure-Swift generic cache for per-prim GPU submeshes, modeled after
+/// `WaterPrimBufferCache<BufferPair>` so both Filament (ref-counted buffer
+/// destruction) and Metal (clear-on-cap) share lookup, build, fallback, and
+/// eviction orchestration.
+struct WorldPrimSubmeshCache<Submesh> {
+    let maxEntries: Int
+    let evictionPolicy: WorldPrimSubmeshEvictionPolicy
+    private(set) var entries: [PrimGeometryCacheKey: WorldPrimSubmeshCacheEntry<Submesh>] = [:]
+
+    init(
+        maxEntries: Int = WorldRenderSceneDefaults.maxCachedPrimMeshes,
+        evictionPolicy: WorldPrimSubmeshEvictionPolicy
+    ) {
+        self.maxEntries = max(maxEntries, 1)
+        self.evictionPolicy = evictionPolicy
+    }
+
+    var count: Int { entries.count }
+
+    /// Looks up or builds GPU submeshes for `prim`.
+    /// - Parameters:
+    ///   - prim: Scene prim whose geometry is requested.
+    ///   - meshSupply: Optional mesh/sculpt supply for revision lookup and tessellation.
+    ///   - makeSubmesh: Uploads a single non-empty `WorldBuiltSubmesh` into backend GPU buffers.
+    ///   - makeFallback: Produces a fallback submesh (e.g. unit cube) when no built submesh uploads.
+    ///   - onEvict: Optional per-submesh destroy callback invoked when entries are evicted at cap.
+    mutating func retainOrBuild(
+        for prim: WorldRenderPrim,
+        meshSupply: PrimMeshSupply?,
+        makeSubmesh: (WorldBuiltSubmesh) -> Submesh?,
+        makeFallback: () -> Submesh?,
+        onEvict: ((Submesh) -> Void)? = nil
+    ) -> (key: PrimGeometryCacheKey, submeshes: [Submesh]) {
+        let rev = prim.sculptAssetId.flatMap { meshSupply?.revision(for: $0) } ?? 0
+        let key = PrimGeometryCacheKey(prim: prim, sculptRevision: rev)
+        if var cached = entries[key] {
+            if evictionPolicy == .refCounted {
+                cached.refCount += 1
+                entries[key] = cached
+            }
+            return (key, cached.submeshes)
+        }
+
+        let built = WorldPrimGeometryBuilder.buildSubmeshes(for: prim, meshSupply: meshSupply)
+        var gpuSubmeshes: [Submesh] = []
+        gpuSubmeshes.reserveCapacity(built.count)
+        for sub in built {
+            guard !sub.vertices.isEmpty, !sub.indices.isEmpty,
+                  let uploaded = makeSubmesh(sub) else {
+                continue
+            }
+            gpuSubmeshes.append(uploaded)
+        }
+
+        if gpuSubmeshes.isEmpty, let fallback = makeFallback() {
+            gpuSubmeshes.append(fallback)
+        }
+
+        evictIfNeeded(onEvict: onEvict)
+        entries[key] = WorldPrimSubmeshCacheEntry(
+            submeshes: gpuSubmeshes,
+            refCount: evictionPolicy == .refCounted ? 1 : 0
+        )
+        return (key, gpuSubmeshes)
+    }
+
+    /// Decrements the reference count for `key` (no-op for `.clearOnCap` or unknown keys).
+    mutating func release(key: PrimGeometryCacheKey?) {
+        guard evictionPolicy == .refCounted,
+              let key,
+              var entry = entries[key] else {
+            return
+        }
+        entry.refCount = max(entry.refCount - 1, 0)
+        entries[key] = entry
+    }
+
+    /// Applies the configured eviction policy if `entries.count >= maxEntries`.
+    mutating func evictIfNeeded(onEvict: ((Submesh) -> Void)? = nil) {
+        guard entries.count >= maxEntries else { return }
+        switch evictionPolicy {
+        case .refCounted:
+            let unreferencedKeys = entries.compactMap { $0.value.refCount == 0 ? $0.key : nil }
+            for key in unreferencedKeys {
+                if let entry = entries.removeValue(forKey: key), let onEvict {
+                    for sub in entry.submeshes {
+                        onEvict(sub)
+                    }
+                }
+            }
+        case .clearOnCap:
+            if let onEvict {
+                for entry in entries.values {
+                    for sub in entry.submeshes {
+                        onEvict(sub)
+                    }
+                }
+            }
+            entries.removeAll(keepingCapacity: true)
+        }
+    }
+
+    /// Clears all cached entries, invoking `onEvict` for every cached submesh first.
+    mutating func clear(
+        keepingCapacity: Bool = false,
+        onEvict: ((Submesh) -> Void)? = nil
+    ) {
+        if let onEvict {
+            for entry in entries.values {
+                for sub in entry.submeshes {
+                    onEvict(sub)
+                }
+            }
+        }
+        entries.removeAll(keepingCapacity: keepingCapacity)
+    }
+}
+
+// MARK: - Generic Streamed Texture Upload Driver
+
+/// Owns `SharedRenderResourcePool`, `TextureUploadFrameCoordinator`, and the
+/// resident GPU texture dictionary for a world render engine. Parameterizes
+/// texture creation, cap eviction, previous-texture replacement, and installation
+/// so Filament and Metal preserve exact runtime behavior without duplicating
+/// streaming, overflow-safe byte estimation, or frame-budget admission.
+final class WorldTextureUploadDriver<GpuTexture> {
+    let resourcePool: SharedRenderResourcePool
+    let uploadCoordinator: TextureUploadFrameCoordinator
+    let maxResidentGpuTextures: Int
+    let maxGpuTextureUploadsPerFrame: Int
+    private(set) var gpuTextures: [UUID: GpuTexture] = [:]
+
+    init(
+        maxTexturePoolBytes: Int64 = WorldRenderSceneDefaults.maxTexturePoolBytes,
+        maxResidentGpuTextures: Int = WorldRenderSceneDefaults.maxResidentGpuTextures,
+        maxGpuTextureUploadsPerFrame: Int = WorldRenderSceneDefaults.maxGpuTextureUploadsPerFrame,
+        uploadCoordinator: TextureUploadFrameCoordinator = TextureUploadFrameCoordinator()
+    ) {
+        self.resourcePool = SharedRenderResourcePool(maxTexturePoolBytes: maxTexturePoolBytes)
+        self.uploadCoordinator = uploadCoordinator
+        self.maxResidentGpuTextures = max(maxResidentGpuTextures, 1)
+        self.maxGpuTextureUploadsPerFrame = max(maxGpuTextureUploadsPerFrame, 1)
+    }
+
+    var isSceneActive: Bool {
+        get { uploadCoordinator.budget.isSceneActive }
+        set { uploadCoordinator.budget.isSceneActive = newValue }
+    }
+
+    /// Overflow-safe RGBA8 byte estimate (`width * height * 4`), clamping to `Int64.max`.
+    static func estimateRgbaBytes(width: Int, height: Int) -> Int64 {
+        guard width > 0, height > 0 else { return 0 }
+        let pixels = Int64(width).multipliedReportingOverflow(by: Int64(height))
+        let byteProduct = pixels.partialValue.multipliedReportingOverflow(by: 4)
+        return (pixels.overflow || byteProduct.overflow) ? .max : byteProduct.partialValue
+    }
+
+    /// Returns a resident GPU texture immediately if present, otherwise enqueues
+    /// an async stream request via `resourcePool.textureStreamer`.
+    func resolveTexture(
+        id: UUID?,
+        fetcher: TextureFetchSource?,
+        priorityTier: Int,
+        distanceSq: Float,
+        targetMaxDimension: Int
+    ) -> GpuTexture? {
+        guard let id else { return nil }
+        if let existing = gpuTextures[id] {
+            return existing
+        }
+        if let fetcher {
+            _ = resourcePool.textureStreamer.requestStreamAsync(
+                fetcher: fetcher,
+                id: id,
+                priorityTier: priorityTier,
+                distanceSq: distanceSq,
+                targetMaxDimension: targetMaxDimension,
+                prepareTopDownSlab: true,
+                enqueueGpuUploadIfPooled: true
+            )
+        }
+        return nil
+    }
+
+    /// Pumps async texture streams and drains ready textures within the current
+    /// frame's upload budget (`TextureUploadFrameCoordinator`).
+    func pumpAndUpload(
+        fetcher: TextureFetchSource?,
+        canContinue: @escaping () -> Bool,
+        createTexture: @escaping (_ width: Int, _ height: Int, _ rgba: Data) -> GpuTexture?,
+        onEvictAll: ((_ evicted: [UUID: GpuTexture]) -> Void)? = nil,
+        onReplacePrevious: ((_ id: UUID, _ previous: GpuTexture) -> Void)? = nil,
+        onInstalled: ((_ id: UUID, _ texture: GpuTexture) -> Void)? = nil
+    ) {
+        guard canContinue(), let fetcher else { return }
+        uploadCoordinator.beginFrameBudget()
+        _ = resourcePool.textureStreamer.pumpAsyncStreams(fetcher: fetcher)
+        _ = resourcePool.textureStreamer.drainReadyForGpu(
+            maxItems: maxGpuTextureUploadsPerFrame,
+            shouldContinue: canContinue,
+            consumer: { [weak self] req, entry in
+                guard let self, canContinue() else { return false }
+                let width = entry.data.width
+                let height = entry.data.height
+                guard width > 0, height > 0 else { return true }
+                guard let rgba = entry.metalTopDownLevel0 ?? entry.data.levels.first,
+                      rgba.count >= width * height * 4 else {
+                    return true
+                }
+
+                let estimatedBytes = Self.estimateRgbaBytes(width: width, height: height)
+                guard self.uploadCoordinator
+                    .canAcceptForegroundUpload(estimatedBytes: estimatedBytes) else {
+                    self.uploadCoordinator.budget.markDeferred()
+                    self.resourcePool.textureStreamer.requeueReadyForGpu(req)
+                    return false
+                }
+
+                guard let tex = createTexture(width, height, rgba) else {
+                    return true
+                }
+
+                if self.gpuTextures.count >= self.maxResidentGpuTextures {
+                    onEvictAll?(self.gpuTextures)
+                    self.gpuTextures.removeAll(keepingCapacity: true)
+                }
+                if let previous = self.gpuTextures.removeValue(forKey: req.id) {
+                    onReplacePrevious?(req.id, previous)
+                }
+                self.gpuTextures[req.id] = tex
+                onInstalled?(req.id, tex)
+                self.uploadCoordinator.budget.recordUpload(estimatedBytes: estimatedBytes)
+                return true
+            }
+        )
+    }
+
+    /// Destroys resident GPU textures and clears the texture resource pool.
+    func tearDown(destroy: ((GpuTexture) -> Void)? = nil) {
+        if let destroy {
+            for tex in gpuTextures.values {
+                destroy(tex)
+            }
+        }
+        gpuTextures.removeAll()
+        resourcePool.clear()
+    }
+}
+
+// MARK: - Avatar Rig Model Matrix Math
+
+extension WorldCameraMath {
+    /// Ground-anchored base position for an articulated avatar rig
+    /// (`position.z - scale.z * 0.5`).
+    static func avatarRigBasePosition(for prim: WorldRenderPrim) -> SIMD3<Float> {
+        SIMD3<Float>(
+            prim.position.x,
+            prim.position.y,
+            prim.position.z - (prim.scale.z * 0.5)
+        )
+    }
+
+    /// Builds the model matrix for a classic articulated avatar rig, applying
+    /// `PoseRiggedUnifyPolicy.fallbackPoseScaleZ` unless `useUnscaledSelfPreview`
+    /// is active (in which case the self-avatar shape preview geometry is
+    /// already built at target proportions).
+    static func avatarRigModelMatrix(
+        for prim: WorldRenderPrim,
+        fallbackScaleZ: Float? = nil,
+        isAnimesh: Bool? = nil,
+        useUnscaledSelfPreview: Bool = false
+    ) -> simd_float4x4 {
+        let scaleFactor: Float = useUnscaledSelfPreview
+            ? 1.0
+            : PoseRiggedUnifyPolicy.fallbackPoseScaleZ(
+                isAnimesh: isAnimesh ?? prim.isAnimesh,
+                scaleZ: max(fallbackScaleZ ?? prim.scale.z, 0.5)
+            ) / 1.8
+        let rigBasePos = avatarRigBasePosition(for: prim)
+        return modelMatrix(
+            position: rigBasePos,
+            rotation: prim.rotation,
+            scale: SIMD3<Float>(scaleFactor, scaleFactor, scaleFactor)
+        )
+    }
+}
+
+// MARK: - Deferred Drain & App Lifecycle Observer Helper
+
+/// Presets preserving each render backend's macOS AppKit lifecycle observer set.
+enum WorldRenderAppKitObserverPreset {
+    /// Pause on `didHide`; resume on `didUnhide` and `didBecomeActive` (Filament).
+    case hideUnhideAndActive
+    /// Pause on `willResignActive` and `didHide`; resume on `didBecomeActive` (Metal).
+    case resignHideAndActive
+}
+
+/// Manages deferred swapchain drain scheduling/cancellation and foreground/background
+/// `NotificationCenter` observers for a world render engine.
+final class WorldRenderLifecycleHelper {
+    private let notificationCenter: NotificationCenter
+    private let drainQueue: DispatchQueue
+    private var deferredDrainWorkItem: DispatchWorkItem?
+    private var lifecycleObservers: [NSObjectProtocol] = []
+
+    init(
+        notificationCenter: NotificationCenter = .default,
+        drainQueue: DispatchQueue = .main
+    ) {
+        self.notificationCenter = notificationCenter
+        self.drainQueue = drainQueue
+    }
+
+    deinit {
+        cancelDeferredSwapChainDrain()
+        removeObservers()
+    }
+
+    var activeObserverCount: Int { lifecycleObservers.count }
+    var hasPendingDeferredDrain: Bool { deferredDrainWorkItem != nil }
+
+    func scheduleDeferredSwapChainDrain(
+        delayMs: Int64,
+        action: @escaping () -> Void
+    ) {
+        deferredDrainWorkItem?.cancel()
+        let item = DispatchWorkItem(block: action)
+        deferredDrainWorkItem = item
+        drainQueue.asyncAfter(
+            deadline: .now() + .milliseconds(Int(delayMs)),
+            execute: item
+        )
+    }
+
+    func cancelDeferredSwapChainDrain() {
+        deferredDrainWorkItem?.cancel()
+        deferredDrainWorkItem = nil
+    }
+
+    /// Installs platform-appropriate UIKit or AppKit lifecycle observers.
+    func installObservers(
+        appKitPreset: WorldRenderAppKitObserverPreset,
+        notificationQueue: OperationQueue? = .main,
+        onPause: @escaping () -> Void,
+        onResume: @escaping () -> Void
+    ) {
+        #if canImport(UIKit)
+            installObservers(
+                pauseNotifications: [
+                    UIApplication.willResignActiveNotification,
+                    UIApplication.didEnterBackgroundNotification,
+                ],
+                resumeNotifications: [
+                    UIApplication.didBecomeActiveNotification,
+                ],
+                notificationQueue: notificationQueue,
+                onPause: onPause,
+                onResume: onResume
+            )
+        #elseif canImport(AppKit)
+            switch appKitPreset {
+            case .hideUnhideAndActive:
+                installObservers(
+                    pauseNotifications: [
+                        NSApplication.didHideNotification,
+                    ],
+                    resumeNotifications: [
+                        NSApplication.didUnhideNotification,
+                        NSApplication.didBecomeActiveNotification,
+                    ],
+                    notificationQueue: notificationQueue,
+                    onPause: onPause,
+                    onResume: onResume
+                )
+            case .resignHideAndActive:
+                installObservers(
+                    pauseNotifications: [
+                        NSApplication.willResignActiveNotification,
+                        NSApplication.didHideNotification,
+                    ],
+                    resumeNotifications: [
+                        NSApplication.didBecomeActiveNotification,
+                    ],
+                    notificationQueue: notificationQueue,
+                    onPause: onPause,
+                    onResume: onResume
+                )
+            }
+        #else
+            _ = appKitPreset
+            _ = notificationQueue
+            _ = onPause
+            _ = onResume
+        #endif
+    }
+
+    /// Installs observers for explicit pause and resume notification names.
+    func installObservers(
+        pauseNotifications: [Notification.Name],
+        resumeNotifications: [Notification.Name],
+        notificationQueue: OperationQueue? = .main,
+        onPause: @escaping () -> Void,
+        onResume: @escaping () -> Void
+    ) {
+        removeObservers()
+        var observers: [NSObjectProtocol] = []
+        observers.reserveCapacity(pauseNotifications.count + resumeNotifications.count)
+        for name in pauseNotifications {
+            observers.append(
+                notificationCenter.addObserver(
+                    forName: name,
+                    object: nil,
+                    queue: notificationQueue
+                ) { _ in
+                    onPause()
+                }
+            )
+        }
+        for name in resumeNotifications {
+            observers.append(
+                notificationCenter.addObserver(
+                    forName: name,
+                    object: nil,
+                    queue: notificationQueue
+                ) { _ in
+                    onResume()
+                }
+            )
+        }
+        lifecycleObservers = observers
+    }
+
+    func removeObservers() {
+        for obs in lifecycleObservers {
+            notificationCenter.removeObserver(obs)
+        }
+        lifecycleObservers = []
+    }
+}

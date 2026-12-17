@@ -1491,4 +1491,489 @@ final class WorldRenderEngineTests: XCTestCase {
         XCTAssertLessThan(lastVisibleCount, prims.count)
         XCTAssertGreaterThan(lastCulledCount, 0)
     }
+
+    // MARK: - WorldRenderSceneSupport Helpers
+
+    func testPrimGeometryCacheKeyEqualityAndDefaults() {
+        XCTAssertEqual(WorldRenderSceneDefaults.maxCachedPrimMeshes, 256)
+        XCTAssertEqual(WorldRenderSceneDefaults.maxResidentGpuTextures, 192)
+        XCTAssertEqual(WorldRenderSceneDefaults.maxGpuTextureUploadsPerFrame, 4)
+        XCTAssertEqual(WorldRenderSceneDefaults.maxTexturePoolBytes, 48 * 1024 * 1024)
+
+        let assetId = UUID()
+        var paramsA = PrimParams()
+        paramsA.pathCurve = 0x10
+        paramsA.profileHollow = 0.25
+        var paramsB = paramsA
+        paramsB.twist = 0.5
+
+        let primA = WorldRenderPrim(
+            localId: 1,
+            name: "BoxA",
+            position: SIMD3<Float>(1, 2, 3),
+            rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
+            scale: SIMD3<Float>(1, 1, 1),
+            primParams: paramsA,
+            sculptAssetId: assetId
+        )
+        let primAClone = WorldRenderPrim(
+            localId: 2,
+            name: "BoxAClone",
+            position: SIMD3<Float>(10, 20, 30),
+            rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
+            scale: SIMD3<Float>(2, 2, 2),
+            primParams: paramsA,
+            sculptAssetId: assetId
+        )
+        let primB = WorldRenderPrim(
+            localId: 3,
+            name: "BoxB",
+            position: SIMD3<Float>(1, 2, 3),
+            rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
+            scale: SIMD3<Float>(1, 1, 1),
+            primParams: paramsB,
+            sculptAssetId: assetId
+        )
+
+        let keyA1 = PrimGeometryCacheKey(prim: primA, sculptRevision: 1)
+        let keyA1Clone = PrimGeometryCacheKey(prim: primAClone, sculptRevision: 1)
+        let keyA2 = PrimGeometryCacheKey(prim: primA, sculptRevision: 2)
+        let keyB1 = PrimGeometryCacheKey(prim: primB, sculptRevision: 1)
+
+        XCTAssertEqual(keyA1, keyA1Clone)
+        XCTAssertEqual(keyA1.hashValue, keyA1Clone.hashValue)
+        XCTAssertNotEqual(keyA1, keyA2)
+        XCTAssertNotEqual(keyA1, keyB1)
+    }
+
+    func testWorldTerrainFingerprintSkipsUnchangedAndCommitsOnlyOnSuccess() {
+        var tracker = WorldTerrainFingerprint()
+        let heights = [Float](repeating: 22.0, count: 64 * 64)
+        var applyCount = 0
+
+        // Failing apply must not commit lastFingerprint.
+        let failed = tracker.rebuildIfNeeded(
+            heights: heights,
+            waterHeight: 20.0,
+            maxCellsPerSide: 16
+        ) { _ in
+            applyCount += 1
+            return false
+        }
+        XCTAssertFalse(failed)
+        XCTAssertEqual(tracker.lastFingerprint, 0)
+        XCTAssertEqual(applyCount, 1)
+
+        // Succeeding apply commits fingerprint.
+        let built = tracker.rebuildIfNeeded(
+            heights: heights,
+            waterHeight: 20.0,
+            maxCellsPerSide: 16
+        ) { mesh in
+            applyCount += 1
+            return !mesh.vertices.isEmpty && !mesh.indices.isEmpty
+        }
+        XCTAssertTrue(built)
+        XCTAssertNotEqual(tracker.lastFingerprint, 0)
+        XCTAssertEqual(applyCount, 2)
+
+        // Identical heights + waterHeight skips rebuild.
+        let skipped = tracker.rebuildIfNeeded(
+            heights: heights,
+            waterHeight: 20.0,
+            maxCellsPerSide: 16
+        ) { _ in
+            applyCount += 1
+            return true
+        }
+        XCTAssertFalse(skipped)
+        XCTAssertEqual(applyCount, 2)
+
+        // Changing waterHeight triggers rebuild.
+        let rebuiltWater = tracker.rebuildIfNeeded(
+            heights: heights,
+            waterHeight: 25.0,
+            maxCellsPerSide: 16
+        ) { _ in
+            applyCount += 1
+            return true
+        }
+        XCTAssertTrue(rebuiltWater)
+        XCTAssertEqual(applyCount, 3)
+
+        // Reset forces rebuild even for unchanged inputs.
+        tracker.reset()
+        XCTAssertEqual(tracker.lastFingerprint, 0)
+        let rebuiltAfterReset = tracker.rebuildIfNeeded(
+            heights: heights,
+            waterHeight: 25.0,
+            maxCellsPerSide: 16
+        ) { _ in
+            applyCount += 1
+            return true
+        }
+        XCTAssertTrue(rebuiltAfterReset)
+        XCTAssertEqual(applyCount, 4)
+    }
+
+    func testWorldPrimSubmeshCacheRefCountedAndClearOnCap() {
+        func makePrim(id: Int64, hollow: Float) -> WorldRenderPrim {
+            var params = PrimParams()
+            params.profileHollow = hollow
+            return WorldRenderPrim(
+                localId: id,
+                name: "Prim\(id)",
+                position: SIMD3<Float>(0, 0, 0),
+                rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
+                scale: SIMD3<Float>(1, 1, 1),
+                primParams: params
+            )
+        }
+
+        // 1. Ref-counted policy (Filament)
+        var refCache = WorldPrimSubmeshCache<String>(maxEntries: 2, evictionPolicy: .refCounted)
+        var buildCalls = 0
+        var destroyed: [String] = []
+        let primA = makePrim(id: 1, hollow: 0.0)
+        let primB = makePrim(id: 2, hollow: 0.2)
+        let primC = makePrim(id: 3, hollow: 0.4)
+
+        let firstA = refCache.retainOrBuild(
+            for: primA,
+            meshSupply: nil,
+            makeSubmesh: { sub in
+                buildCalls += 1
+                return "A-\(sub.faceIndex)"
+            },
+            makeFallback: { "fallback" },
+            onEvict: { destroyed.append($0) }
+        )
+        let secondA = refCache.retainOrBuild(
+            for: primA,
+            meshSupply: nil,
+            makeSubmesh: { sub in
+                buildCalls += 1
+                return "A-\(sub.faceIndex)"
+            },
+            makeFallback: { "fallback" },
+            onEvict: { destroyed.append($0) }
+        )
+        XCTAssertEqual(firstA.key, secondA.key)
+        XCTAssertEqual(refCache.entries[firstA.key]?.refCount, 2)
+        let buildsAfterA = buildCalls
+
+        let firstB = refCache.retainOrBuild(
+            for: primB,
+            meshSupply: nil,
+            makeSubmesh: { sub in
+                buildCalls += 1
+                return "B-\(sub.faceIndex)"
+            },
+            makeFallback: { "fallback" },
+            onEvict: { destroyed.append($0) }
+        )
+        XCTAssertGreaterThan(buildCalls, buildsAfterA)
+        XCTAssertEqual(refCache.count, 2)
+
+        // Release B down to 0, keep A at refCount 1.
+        refCache.release(key: firstA.key)
+        refCache.release(key: firstB.key)
+        XCTAssertEqual(refCache.entries[firstA.key]?.refCount, 1)
+        XCTAssertEqual(refCache.entries[firstB.key]?.refCount, 0)
+
+        // Inserting C at cap evicts unreferenced B and destroys its submeshes, keeping A.
+        let firstC = refCache.retainOrBuild(
+            for: primC,
+            meshSupply: nil,
+            makeSubmesh: { sub in "C-\(sub.faceIndex)" },
+            makeFallback: { "fallback" },
+            onEvict: { destroyed.append($0) }
+        )
+        XCTAssertNil(refCache.entries[firstB.key])
+        XCTAssertNotNil(refCache.entries[firstA.key])
+        XCTAssertNotNil(refCache.entries[firstC.key])
+        XCTAssertFalse(destroyed.isEmpty)
+        XCTAssertTrue(destroyed.allSatisfy { $0.hasPrefix("B-") })
+
+        let destroyedBeforeClear = destroyed.count
+        refCache.clear { destroyed.append($0) }
+        XCTAssertEqual(refCache.count, 0)
+        XCTAssertGreaterThan(destroyed.count, destroyedBeforeClear)
+
+        // 2. Clear-on-cap policy (Metal) + fallback when makeSubmesh returns nil
+        var capCache = WorldPrimSubmeshCache<String>(maxEntries: 2, evictionPolicy: .clearOnCap)
+        let capA = capCache.retainOrBuild(
+            for: primA,
+            meshSupply: nil,
+            makeSubmesh: { _ in nil },
+            makeFallback: { "cube-fallback" }
+        )
+        XCTAssertEqual(capA.submeshes, ["cube-fallback"])
+        _ = capCache.retainOrBuild(
+            for: primB,
+            meshSupply: nil,
+            makeSubmesh: { _ in nil },
+            makeFallback: { "cube-fallback" }
+        )
+        XCTAssertEqual(capCache.count, 2)
+        // Third distinct key clears existing entries before inserting.
+        let capC = capCache.retainOrBuild(
+            for: primC,
+            meshSupply: nil,
+            makeSubmesh: { _ in nil },
+            makeFallback: { "cube-fallback-c" }
+        )
+        XCTAssertEqual(capCache.count, 1)
+        XCTAssertEqual(capCache.entries[capC.key]?.submeshes, ["cube-fallback-c"])
+    }
+
+    func testWorldTextureUploadDriverBudgetGatingEvictionAndTearDown() {
+        final class MockTextureFetchSource: TextureFetchSource {
+            var maxDimension: Int = 1024
+            var textures: [UUID: PooledTextureData] = [:]
+            var observedIds: [UUID] = []
+
+            func peek(id: UUID) -> PooledTextureData? { textures[id] }
+            func peekMip(id: UUID) -> PooledTextureData? { nil }
+            func hasAny(id: UUID) -> Bool { textures[id] != nil }
+            func release(id: UUID) {}
+            func releaseMip(id: UUID) {}
+
+            @discardableResult
+            func observeFullAsync(
+                id: UUID,
+                targetMaxDimension: Int,
+                highPriority: Bool,
+                onReady: @escaping (PooledTextureData) -> Void,
+                onFailed: @escaping () -> Void
+            ) -> Bool {
+                observedIds.append(id)
+                if let tex = textures[id] {
+                    onReady(tex)
+                    return true
+                }
+                onFailed()
+                return false
+            }
+
+            @discardableResult
+            func observeMipAsync(
+                id: UUID,
+                targetMaxDimension: Int,
+                onReady: @escaping (PooledTextureData) -> Void,
+                onFailed: @escaping () -> Void
+            ) -> Bool {
+                false
+            }
+        }
+
+        // Overflow-safe byte estimation
+        XCTAssertEqual(WorldTextureUploadDriver<String>.estimateRgbaBytes(width: 4, height: 4), 64)
+        XCTAssertEqual(WorldTextureUploadDriver<String>.estimateRgbaBytes(width: 0, height: 4), 0)
+        XCTAssertEqual(
+            WorldTextureUploadDriver<String>.estimateRgbaBytes(width: Int.max, height: Int.max),
+            .max
+        )
+
+        var fakeClockNs: Int64 = 1_000_000
+        let coordinator = TextureUploadFrameCoordinator(nanoClock: { fakeClockNs })
+        let driver = WorldTextureUploadDriver<String>(
+            maxTexturePoolBytes: 1024 * 1024,
+            maxResidentGpuTextures: 2,
+            maxGpuTextureUploadsPerFrame: 4,
+            uploadCoordinator: coordinator
+        )
+        let fetcher = MockTextureFetchSource()
+        let tex1 = UUID()
+        let tex2 = UUID()
+        let tex3 = UUID()
+        let rgba2x2 = Data(repeating: 0xFF, count: 2 * 2 * 4)
+        let pooled = PooledTextureData(
+            width: 2,
+            height: 2,
+            hasAlpha: true,
+            levels: [rgba2x2],
+            isPreviewMip: false,
+            targetMaxDimension: 512
+        )
+        fetcher.textures[tex1] = pooled
+        fetcher.textures[tex2] = pooled
+        fetcher.textures[tex3] = pooled
+
+        // Request tex1; resolve returns nil until pumped and uploaded.
+        XCTAssertNil(
+            driver.resolveTexture(
+                id: tex1,
+                fetcher: fetcher,
+                priorityTier: 0,
+                distanceSq: 4,
+                targetMaxDimension: 512
+            )
+        )
+
+        // When canContinue is false, pumpAndUpload is a no-op.
+        var installed: [UUID] = []
+        driver.pumpAndUpload(
+            fetcher: fetcher,
+            canContinue: { false },
+            createTexture: { w, h, _ in "gpu-\(w)x\(h)" },
+            onInstalled: { id, _ in installed.append(id) }
+        )
+        XCTAssertNil(driver.gpuTextures[tex1])
+        XCTAssertTrue(installed.isEmpty)
+
+        // When canContinue is true, tex1 uploads and becomes resident.
+        driver.isSceneActive = true
+        driver.pumpAndUpload(
+            fetcher: fetcher,
+            canContinue: { true },
+            createTexture: { w, h, _ in "gpu-\(w)x\(h)" },
+            onInstalled: { id, _ in installed.append(id) }
+        )
+        XCTAssertEqual(
+            driver.resolveTexture(
+                id: tex1,
+                fetcher: fetcher,
+                priorityTier: 0,
+                distanceSq: 4,
+                targetMaxDimension: 512
+            ),
+            "gpu-2x2"
+        )
+        XCTAssertEqual(installed, [tex1])
+
+        // Queue tex2 and tex3 to trigger cap eviction (maxResidentGpuTextures = 2).
+        _ = driver.resolveTexture(id: tex2, fetcher: fetcher, priorityTier: 0, distanceSq: 5, targetMaxDimension: 512)
+        _ = driver.resolveTexture(id: tex3, fetcher: fetcher, priorityTier: 0, distanceSq: 6, targetMaxDimension: 512)
+        var evictedBatchCount = 0
+        fakeClockNs += 16_000_000
+        driver.pumpAndUpload(
+            fetcher: fetcher,
+            canContinue: { true },
+            createTexture: { w, h, _ in "gpu-\(w)x\(h)" },
+            onEvictAll: { evicted in
+                evictedBatchCount += evicted.count
+            }
+        )
+        XCTAssertEqual(evictedBatchCount, 2)
+        XCTAssertEqual(driver.gpuTextures.count, 1)
+
+        // tearDown destroys remaining resident textures and clears the pool.
+        var destroyedTextures: [String] = []
+        driver.tearDown { destroyedTextures.append($0) }
+        XCTAssertEqual(destroyedTextures.count, 1)
+        XCTAssertTrue(driver.gpuTextures.isEmpty)
+        XCTAssertEqual(driver.resourcePool.textureCount, 0)
+    }
+
+    func testWorldCameraMathAvatarRigModelMatrix() {
+        let avatar = WorldRenderPrim(
+            localId: 42,
+            name: "Avatar",
+            position: SIMD3<Float>(10, 20, 30),
+            rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
+            scale: SIMD3<Float>(0.5, 0.5, 2.0),
+            isAvatar: true,
+            isSelfAvatar: true
+        )
+
+        let basePos = WorldCameraMath.avatarRigBasePosition(for: avatar)
+        XCTAssertEqual(basePos.x, 10, accuracy: 1e-5)
+        XCTAssertEqual(basePos.y, 20, accuracy: 1e-5)
+        XCTAssertEqual(basePos.z, 29.0, accuracy: 1e-5)
+
+        // Unscaled self-preview keeps scale = 1.0.
+        let unscaled = WorldCameraMath.avatarRigModelMatrix(
+            for: avatar,
+            fallbackScaleZ: 2.0,
+            isAnimesh: false,
+            useUnscaledSelfPreview: true
+        )
+        XCTAssertEqual(unscaled.columns.0.x, 1.0, accuracy: 1e-5)
+        XCTAssertEqual(unscaled.columns.1.y, 1.0, accuracy: 1e-5)
+        XCTAssertEqual(unscaled.columns.2.z, 1.0, accuracy: 1e-5)
+        XCTAssertEqual(unscaled.columns.3.z, 29.0, accuracy: 1e-5)
+
+        // Standard avatar applies PoseRiggedUnifyPolicy.fallbackPoseScaleZ / 1.8.
+        let expectedScale = PoseRiggedUnifyPolicy.fallbackPoseScaleZ(
+            isAnimesh: false,
+            scaleZ: 2.0
+        ) / 1.8
+        let scaled = WorldCameraMath.avatarRigModelMatrix(
+            for: avatar,
+            fallbackScaleZ: 2.0,
+            isAnimesh: false,
+            useUnscaledSelfPreview: false
+        )
+        XCTAssertEqual(scaled.columns.0.x, expectedScale, accuracy: 1e-5)
+        XCTAssertEqual(scaled.columns.1.y, expectedScale, accuracy: 1e-5)
+        XCTAssertEqual(scaled.columns.2.z, expectedScale, accuracy: 1e-5)
+
+        // Tiny scaleZ clamps to 0.5 minimum.
+        let expectedMinScale = PoseRiggedUnifyPolicy.fallbackPoseScaleZ(
+            isAnimesh: true,
+            scaleZ: 0.5
+        ) / 1.8
+        let clamped = WorldCameraMath.avatarRigModelMatrix(
+            for: avatar,
+            fallbackScaleZ: 0.1,
+            isAnimesh: true,
+            useUnscaledSelfPreview: false
+        )
+        XCTAssertEqual(clamped.columns.0.x, expectedMinScale, accuracy: 1e-5)
+    }
+
+    func testWorldRenderLifecycleHelperObserversAndDeferredDrain() {
+        let center = NotificationCenter()
+        let drainQueue = DispatchQueue(label: "test.world.render.lifecycle.drain")
+        let helper = WorldRenderLifecycleHelper(notificationCenter: center, drainQueue: drainQueue)
+
+        let pauseName = Notification.Name("TestWorldRenderPause")
+        let resumeName = Notification.Name("TestWorldRenderResume")
+        var pauseCount = 0
+        var resumeCount = 0
+
+        helper.installObservers(
+            pauseNotifications: [pauseName],
+            resumeNotifications: [resumeName],
+            notificationQueue: nil,
+            onPause: { pauseCount += 1 },
+            onResume: { resumeCount += 1 }
+        )
+        XCTAssertEqual(helper.activeObserverCount, 2)
+
+        center.post(name: pauseName, object: nil)
+        center.post(name: resumeName, object: nil)
+        XCTAssertEqual(pauseCount, 1)
+        XCTAssertEqual(resumeCount, 1)
+
+        helper.removeObservers()
+        XCTAssertEqual(helper.activeObserverCount, 0)
+        center.post(name: pauseName, object: nil)
+        center.post(name: resumeName, object: nil)
+        XCTAssertEqual(pauseCount, 1)
+        XCTAssertEqual(resumeCount, 1)
+
+        // Deferred drain: cancelling prevents execution; rescheduling supersedes prior work item.
+        let cancelledExpectation = expectation(description: "cancelled drain never runs")
+        cancelledExpectation.isInverted = true
+        helper.scheduleDeferredSwapChainDrain(delayMs: 20) {
+            cancelledExpectation.fulfill()
+        }
+        XCTAssertTrue(helper.hasPendingDeferredDrain)
+        helper.cancelDeferredSwapChainDrain()
+        XCTAssertFalse(helper.hasPendingDeferredDrain)
+        wait(for: [cancelledExpectation], timeout: 0.08)
+
+        let firedExpectation = expectation(description: "rescheduled drain fires once")
+        var firstFired = false
+        helper.scheduleDeferredSwapChainDrain(delayMs: 50) {
+            firstFired = true
+        }
+        helper.scheduleDeferredSwapChainDrain(delayMs: 15) {
+            firedExpectation.fulfill()
+        }
+        wait(for: [firedExpectation], timeout: 1.0)
+        XCTAssertFalse(firstFired)
+    }
 }
