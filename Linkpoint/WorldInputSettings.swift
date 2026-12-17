@@ -196,6 +196,7 @@ final class WorldRebindCapture {
 /// the new value up on the next apply.
 struct WorldInputSettingsView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.scenePhase) private var scenePhase
     var controller: WorldInputController
     var onChange: (WorldInputConfig) -> Void = { _ in }
     /// Routes movement control style changes through
@@ -206,6 +207,8 @@ struct WorldInputSettingsView: View {
     @State private var capture = WorldRebindCapture()
     @State private var showingCapture = false
     @State private var conflict: WorldInputConflict?
+    @State private var captureOwnerToken: Int?
+    @State private var nextCaptureOwnerToken: Int = 1
     @FocusState private var captureButtonFocus: WorldCaptureButton?
 
     /// Touch-joystick preference state (mirror cycle 338):
@@ -429,9 +432,11 @@ struct WorldInputSettingsView: View {
             .linkpointFont(.body)
             .background {
                 #if canImport(UIKit)
-                    WorldHardwareKeyCaptureView(controller: controller, captureOnly: true)
-                        .frame(width: 0, height: 0)
-                        .accessibilityHidden(true)
+                    if RebindDialogInputForwardingPolicy.needsKeyboardCaptureHost(presentation: .captureSheet) {
+                        WorldHardwareKeyCaptureView(controller: controller, captureOnly: true)
+                            .frame(width: 0, height: 0)
+                            .accessibilityHidden(true)
+                    }
                 #else
                     // Native macOS has no UIKit key-capture responder;
                     // the sheet's buttons still bind/cancel, and an
@@ -444,6 +449,15 @@ struct WorldInputSettingsView: View {
             .navigationTitle(L10n.Shell.Ui.rebindKey.key)
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
+                guard RebindDialogInputForwardingPolicy.shouldInstall(
+                    presentation: .captureSheet,
+                    appActive: scenePhase == .active
+                ) else {
+                    return
+                }
+                let owner = nextCaptureOwnerToken
+                nextCaptureOwnerToken += 1
+                captureOwnerToken = owner
                 // The listener is cleared on disappear (and
                 // on Cancel), so the strong capture below is
                 // bounded by the sheet's lifetime.
@@ -456,8 +470,15 @@ struct WorldInputSettingsView: View {
                 }
             }
             .onDisappear {
-                controller.captureListener = nil
-                controller.captureCancelListener = nil
+                if let owner = captureOwnerToken,
+                   RebindDialogInputForwardingPolicy.shouldClearListenerOnRestore(
+                       currentOwner: captureOwnerToken,
+                       restoringOwner: owner
+                   ) {
+                    controller.captureListener = nil
+                    controller.captureCancelListener = nil
+                    captureOwnerToken = nil
+                }
                 controller.captureDialogButtonFocused = false
                 capture.stop()
                 showingCapture = false
@@ -680,8 +701,15 @@ struct WorldInputSettingsView: View {
     }
 
     private func cancelCapture() {
-        controller.captureListener = nil
-        controller.captureCancelListener = nil
+        if let owner = captureOwnerToken,
+           RebindDialogInputForwardingPolicy.shouldClearListenerOnRestore(
+               currentOwner: captureOwnerToken,
+               restoringOwner: owner
+           ) {
+            controller.captureListener = nil
+            controller.captureCancelListener = nil
+            captureOwnerToken = nil
+        }
         capture.stop()
         showingCapture = false
     }

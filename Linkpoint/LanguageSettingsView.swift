@@ -307,10 +307,28 @@ struct LanguageSettingsView: View {
     /// values already match the saved preference after a
     /// successful Apply, so the button disables itself.
     private func applyStaged() {
-        lastApplyOutcome = renderingSettingsStore.applyLanguageSettings(
+        let outcome = renderingSettingsStore.applyLanguageSettings(
             code: stagedCode,
             isPublic: stagedIsPublic
         )
+        lastApplyOutcome = outcome
+        if outcome == .saved {
+            let rawTags = stagedCode == LanguagePreferenceValue.defaultCode ? nil : stagedCode
+            let normalized = LocalizedContextPolicy.normalizeStoredTags(rawTags)
+            switch normalized.selection {
+            case .followSystem:
+                UserDefaults.standard.removeObject(forKey: LocalizedContextPolicy.storedTagsDefaultsKey)
+            case .explicit(let tags):
+                UserDefaults.standard.set(
+                    tags.joined(separator: ","),
+                    forKey: LocalizedContextPolicy.storedTagsDefaultsKey
+                )
+            }
+            _ = LocalizedContextPolicy.resolve(
+                selection: normalized.selection,
+                systemPreferred: Locale.preferredLanguages
+            )
+        }
     }
 
     /// Localized Apply status line computed against `@Environment(\.locale)`

@@ -313,43 +313,58 @@ struct VirtualTouchJoystick: View {
     @State private var isRunDetent = false
     @State private var pressHapticCount = 0
     @State private var detentHapticCount = 0
+    @State private var holdState = HoldActionState()
+
+    private static let actionLabels = VirtualJoystickActionLabels(
+        moveForward: "Step Forward",
+        moveBackward: "Step Back",
+        turnLeft: "Turn Left",
+        turnRight: "Turn Right",
+        strafeLeft: "Strafe Left",
+        strafeRight: "Strafe Right",
+        switchToDpad: "Switch to D-Pad"
+    )
+
+    private var effectiveDiameter: CGFloat {
+        CGFloat(HoldActionAccessibility.sanitizedTargetDimension(Double(diameter)))
+    }
 
     /// Displacement at full deflection, in points (Android: `diameter * 0.34f`).
-    private var maxRadius: CGFloat { diameter * 0.34 }
+    private var maxRadius: CGFloat { effectiveDiameter * 0.34 }
 
     var body: some View {
         ZStack {
             Canvas { context, size in
                 drawJoystick(context: context, size: size)
             }
-            .frame(width: diameter, height: diameter)
+            .frame(width: effectiveDiameter, height: effectiveDiameter)
         }
-        .frame(width: diameter, height: diameter)
+        .frame(width: effectiveDiameter, height: effectiveDiameter)
         .accessibilityLabel(
             horizontalMode == .turn
                 ? "Virtual movement joystick: drag to walk, run, and turn"
                 : "Virtual movement joystick: drag to walk, run, and strafe"
         )
         .accessibilityHint(L10n.Shell.Ui.dragToMoveOrUseVoiceover.key)
-        .accessibilityAction(named: "Step Forward") {
+        .accessibilityAction(named: Self.actionLabels.moveForward) {
             onStep?(.forward, 1)
         }
-        .accessibilityAction(named: "Step Back") {
+        .accessibilityAction(named: Self.actionLabels.moveBackward) {
             onStep?(.forward, -1)
         }
-        .accessibilityAction(named: "Turn Left") {
+        .accessibilityAction(named: Self.actionLabels.turnLeft) {
             onStep?(.turn, 1)
         }
-        .accessibilityAction(named: "Turn Right") {
+        .accessibilityAction(named: Self.actionLabels.turnRight) {
             onStep?(.turn, -1)
         }
-        .accessibilityAction(named: "Strafe Left") {
+        .accessibilityAction(named: Self.actionLabels.strafeLeft) {
             onStep?(.strafe, 1)
         }
-        .accessibilityAction(named: "Strafe Right") {
+        .accessibilityAction(named: Self.actionLabels.strafeRight) {
             onStep?(.strafe, -1)
         }
-        .accessibilityAction(named: "Switch to D-Pad") {
+        .accessibilityAction(named: Self.actionLabels.switchToDpad) {
             onSwitchToDPad?()
         }
         .accessibilityIdentifier("world_touch_joystick")
@@ -358,20 +373,23 @@ struct VirtualTouchJoystick: View {
         .gesture(
             DragGesture(minimumDistance: 0, coordinateSpace: .local)
                 .onChanged { value in
-                    if !isPressed {
+                    if holdState.press(.touch) == .startHold || !isPressed {
                         isPressed = true
                         pressHapticCount += 1
                     }
                     emit(for: value.location)
                 }
                 .onEnded { _ in
+                    _ = holdState.release(.touch)
                     reset()
                 }
         )
         .onChange(of: horizontalMode) { _, _ in
+            _ = holdState.forceReleaseAll()
             reset()
         }
         .onDisappear {
+            _ = holdState.forceReleaseAll()
             onStateChanged(.neutral)
         }
     }
@@ -380,8 +398,8 @@ struct VirtualTouchJoystick: View {
     /// Android does) and emit the state + knob position.
     private func emit(for location: CGPoint) {
         let (state, norm) = VirtualJoystickMath.resolve(
-            dx: Float(location.x - diameter / 2),
-            dy: Float(location.y - diameter / 2),
+            dx: Float(location.x - effectiveDiameter / 2),
+            dy: Float(location.y - effectiveDiameter / 2),
             maxRadius: Float(maxRadius),
             horizontalMode: horizontalMode
         )
