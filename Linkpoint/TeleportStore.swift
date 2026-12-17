@@ -270,6 +270,7 @@ final class TeleportStore {
             policy: endpointSecurityPolicy
         )
         worldMapBlocks = [:]
+        worldMapBlocksUpdatedAt = nil
         lastTeleportTarget = nil
         gridSearchResults = .empty
         gridSearchStatusMessage = nil
@@ -422,13 +423,61 @@ final class TeleportStore {
         let wanted = region
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
-        guard let block = worldMapBlocks.values.first(where: {
-            $0.name.trimmingCharacters(in: .whitespaces).lowercased() == wanted
-        }) else {
+        guard !wanted.isEmpty,
+              let block = worldMapBlocks.values.first(where: {
+                  $0.name.trimmingCharacters(in: .whitespaces)
+                      .lowercased() == wanted
+              }) else {
             return nil
         }
+        return Self.heldRegionHealthData(
+            block: block,
+            updatedAt: updatedAt,
+            now: now
+        )
+    }
+
+    /// Held grid data about a destination identified by its
+    /// region handle (mirror cycle 712, Android 0b99ce42):
+    /// grid coordinates come from the handle, so a same-named
+    /// region elsewhere on the grid can never supply this
+    /// destination's verdict.
+    func heldRegionHealthData(
+        forRegionHandle regionHandle: Int64,
+        now: Date = Date()
+    ) -> HeldRegionHealthData? {
+        guard regionHandle != 0,
+              let updatedAt = worldMapBlocksUpdatedAt else {
+            return nil
+        }
+        let grid = MinimapGeometry.regionGridXY(handle: regionHandle)
+        guard let block = worldMapBlocks["\(grid.x),\(grid.y)"] else {
+            return nil
+        }
+        return Self.heldRegionHealthData(
+            block: block,
+            updatedAt: updatedAt,
+            now: now
+        )
+    }
+
+    /// Tri-state simulator verdict from one held map block:
+    /// access 254 is proven offline, a named online block is
+    /// proven online, and water/nonexistent (access 255 or a
+    /// blank name) proves neither — never an offline badge.
+    private static func heldRegionHealthData(
+        block: MapSearchTeleportPolicy.MapBlock,
+        updatedAt: Date,
+        now: Date
+    ) -> HeldRegionHealthData {
+        var simulatorOnline: Bool?
+        if block.access == 254 {
+            simulatorOnline = false
+        } else if MapSearchTeleportPolicy.isBlockOnline(block) {
+            simulatorOnline = true
+        }
         return HeldRegionHealthData(
-            simulatorOnline: MapSearchTeleportPolicy.isBlockOnline(block),
+            simulatorOnline: simulatorOnline,
             agentCount: block.agents,
             capacity: nil,
             ageSeconds: now.timeIntervalSince(updatedAt)
@@ -445,6 +494,26 @@ final class TeleportStore {
     ) -> TeleportRegionHealth {
         TeleportRecoveryPolicy.health(
             held: heldRegionHealthData(forRegion: region, now: now),
+            maxAgeSeconds: Self.regionHealthMaxAgeSeconds
+        )
+    }
+
+    /// Proven region health for a history-row badge, keyed
+    /// by the entry's region handle when it has one; the
+    /// name lookup is only the no-handle fallback.
+    func regionHealth(
+        forRegionHandle regionHandle: Int64,
+        regionName: String,
+        now: Date = Date()
+    ) -> TeleportRegionHealth {
+        guard regionHandle != 0 else {
+            return regionHealth(forRegion: regionName, now: now)
+        }
+        return TeleportRecoveryPolicy.health(
+            held: heldRegionHealthData(
+                forRegionHandle: regionHandle,
+                now: now
+            ),
             maxAgeSeconds: Self.regionHealthMaxAgeSeconds
         )
     }
@@ -950,10 +1019,15 @@ final class TeleportStore {
     /// Merges map blocks returned from `MapBlockReply` according to
     /// `MapSearchTeleportPolicy.shouldStoreMapBlock`.
     func mergeMapBlocks(_ blocks: [MapSearchTeleportPolicy.MapBlock]) {
+        var storedAny = false
         for block in blocks where MapSearchTeleportPolicy.shouldStoreMapBlock(x: block.x, y: block.y) {
             worldMapBlocks["\(block.x),\(block.y)"] = block
+            storedAny = true
         }
-        if !blocks.isEmpty {
+        // Freshness is only refreshed by data actually held:
+        // a reply whose blocks were all rejected must not
+        // make older held blocks look newly fetched.
+        if storedAny {
             worldMapBlocksUpdatedAt = Date()
         }
     }
@@ -2696,6 +2770,7 @@ final class TeleportStore {
         worldMapTileStore.clear()
         mapTileSessionHolder.resetAndInvalidate(policy: .publicOnly)
         worldMapBlocks = [:]
+        worldMapBlocksUpdatedAt = nil
         lastTeleportTarget = nil
         gridSearchTimeoutTask?.cancel()
         gridSearchTimeoutTask = nil

@@ -544,6 +544,11 @@ struct LoginView: View {
             .onChange(of: lifecycleStore.pendingLoginDestination, initial: true) { _, dest in
                 if let dest { applyPendingLoginDestination(dest) }
             }
+            .onChange(of: lifecycleStore.pendingAccountCreationRequest, initial: true) { _, requested in
+                if requested, lifecycleStore.consumeAccountCreationRequest() {
+                    joinSheetOpen = true
+                }
+            }
             // TPV compliance (mirror cycle 110): switching grids
             // reloads THAT grid's stored ToS acceptance — accepting
             // on one grid never accepts on another. Keyed on
@@ -1083,7 +1088,6 @@ struct LoginView: View {
                     }
                 }
                 .textContentType(.password)
-                .focusEffectDisabled()
                 .focused($focusedField, equals: .password)
                 .disabled(working)
                 .accessibilityHint(passwordHintKey.map { Text(LocalizedStringKey($0)) } ?? Text(verbatim: ""))
@@ -1093,29 +1097,9 @@ struct LoginView: View {
                         attemptLogin()
                     }
                 }
+                .focusEffectDisabled()
 
-                Button {
-                    let wasFocused = (focusedField == .password)
-                    passwordVisible.toggle()
-                    if wasFocused {
-                        focusedField = .password
-                    }
-                } label: {
-                    Image(systemName: passwordVisible ? "eye.slash" : "eye")
-                        .foregroundStyle(.secondary)
-                        .frame(
-                            minWidth: AccessibleControlsDefaults.minControlRowHeight,
-                            minHeight: AccessibleControlsDefaults.minControlRowHeight
-                        )
-                }
-                .buttonStyle(.plain)
-                .disabled(working)
-                .accessibilityLabel(
-                    passwordVisible
-                        ? L10n.Shell.Login.hidePassword.localized(in: locale)
-                        : L10n.Shell.Login.showPassword.localized(in: locale)
-                )
-                .accessibilityIdentifier("login_password_visibility_toggle")
+                passwordVisibilityToggleButton
             }
             .padding(.leading, 12)
             .padding(.trailing, 4)
@@ -1126,6 +1110,31 @@ struct LoginView: View {
                 shape: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
             )
         }
+    }
+
+    private var passwordVisibilityToggleButton: some View {
+        Button {
+            let wasFocused = (focusedField == .password)
+            passwordVisible.toggle()
+            if wasFocused {
+                focusedField = .password
+            }
+        } label: {
+            Image(systemName: passwordVisible ? "eye.slash" : "eye")
+                .foregroundStyle(.secondary)
+                .frame(
+                    minWidth: AccessibleControlsDefaults.minControlRowHeight,
+                    minHeight: AccessibleControlsDefaults.minControlRowHeight
+                )
+        }
+        .buttonStyle(.plain)
+        .disabled(working)
+        .accessibilityLabel(
+            passwordVisible
+                ? L10n.Shell.Login.hidePassword.localized(in: locale)
+                : L10n.Shell.Login.showPassword.localized(in: locale)
+        )
+        .accessibilityIdentifier("login_password_visibility_toggle")
     }
 
     @ViewBuilder

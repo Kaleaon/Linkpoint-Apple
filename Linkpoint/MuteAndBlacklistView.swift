@@ -214,26 +214,45 @@ struct MuteAndBlacklistView: View {
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(filteredMutes) { entry in
-                    HStack(spacing: 12) {
-                        Image(systemName: entry.type.sfSymbol)
-                            .foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(entry.displayName)
-                                .linkpointFont(.body)
-                            Text(entry.type.label)
-                                .linkpointFont(.caption)
+                    let activeFlags = entry.effectiveFlags
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 12) {
+                            Image(systemName: entry.type.sfSymbol)
                                 .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(entry.displayName)
+                                    .linkpointFont(.body)
+                                Text(entry.type.label)
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button(L10n.Shell.Ui.unmute.key, role: .destructive) {
+                                pendingUnmuteEntry = entry
+                            }
+                            .buttonStyle(.bordered)
+                            .frame(minHeight: 44)
+                            .disabled(!socialChatStore.muteCapabilities.muteListSync)
                         }
-                        Spacer()
-                        Button(L10n.Shell.Ui.unmute.key, role: .destructive) {
-                            pendingUnmuteEntry = entry
+
+                        LazyVGrid(
+                            columns: [
+                                GridItem(.flexible(), spacing: 6),
+                                GridItem(.flexible(), spacing: 6),
+                            ],
+                            spacing: 6
+                        ) {
+                            ForEach(MuteFlags.Channel.allCases) { channel in
+                                muteChannelToggleButton(
+                                    channel: channel,
+                                    entry: entry,
+                                    isActive: activeFlags.contains(channel.flag)
+                                )
+                            }
                         }
-                        .buttonStyle(.bordered)
-                        .frame(minHeight: 44)
-                        .disabled(!socialChatStore.muteCapabilities.muteListSync)
                     }
-                    .padding(.vertical, 2)
+                    .padding(.vertical, 4)
                 }
             }
         }
@@ -245,6 +264,53 @@ struct MuteAndBlacklistView: View {
                     .foregroundStyle(.secondary)
                     .linkpointPoliteStatus(status)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func muteChannelToggleButton(
+        channel: MuteFlags.Channel,
+        entry: MuteEntry,
+        isActive: Bool
+    ) -> some View {
+        let button = Button {
+            toggleMuteChannel(channel, for: entry)
+        } label: {
+            Label(channel.label, systemImage: channel.sfSymbol)
+                .linkpointFont(.caption)
+                .frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .disabled(!socialChatStore.muteCapabilities.muteListSync)
+        .accessibilityLabel("\(channel.label) mute for \(entry.displayName)")
+        .accessibilityValue(isActive ? "Muted" : "Allowed")
+        .accessibilityAddTraits(isActive ? [.isSelected] : [])
+        .accessibilityIdentifier("mute_flag_\(channel.id)_\(entry.id.uuidString)")
+
+        if isActive {
+            button.buttonStyle(.borderedProminent)
+        } else {
+            button.buttonStyle(.bordered)
+        }
+    }
+
+    private func toggleMuteChannel(_ channel: MuteFlags.Channel, for entry: MuteEntry) {
+        var nextFlags = entry.effectiveFlags
+        if nextFlags.contains(channel.flag) {
+            nextFlags.remove(channel.flag)
+            if nextFlags.isEmpty {
+                pendingUnmuteEntry = entry
+                return
+            }
+        } else {
+            nextFlags.insert(channel.flag)
+        }
+        Task {
+            _ = await socialChatStore.addMuteEntry(
+                id: entry.id,
+                name: entry.name,
+                type: entry.type,
+                flags: nextFlags.rawValue
+            )
         }
     }
 
@@ -316,6 +382,7 @@ private struct AddMuteEntrySheetView: View {
     @State private var name = ""
     @State private var uuidText = ""
     @State private var type: MuteEntryType = .resident
+    @State private var selectedFlags: MuteFlags = .all
     @State private var submitting = false
 
     private var resolvedUUID: UUID {
@@ -323,7 +390,9 @@ private struct AddMuteEntrySheetView: View {
     }
 
     private var canSubmit: Bool {
-        !submitting && MuteListPolicy.isValidEntry(id: resolvedUUID, name: name, type: type)
+        !submitting
+            && !selectedFlags.isEmpty
+            && MuteListPolicy.isValidEntry(id: resolvedUUID, name: name, type: type)
     }
 
     var body: some View {
@@ -352,6 +421,28 @@ private struct AddMuteEntrySheetView: View {
                     Text(L10n.Shell.AssetBlacklist.muteEntry.key)
                         .accessibilityAddTraits(.isHeader)
                 }
+
+                Section {
+                    ForEach(MuteFlags.Channel.allCases) { channel in
+                        AccessibleSwitchRow(
+                            title: channel.label,
+                            isOn: Binding(
+                                get: { selectedFlags.contains(channel.flag) },
+                                set: { enabled in
+                                    if enabled {
+                                        selectedFlags.insert(channel.flag)
+                                    } else {
+                                        selectedFlags.remove(channel.flag)
+                                    }
+                                }
+                            ),
+                            accessibilityIdentifier: "mute_add_flag_\(channel.id)"
+                        )
+                    }
+                } header: {
+                    Text("Muted Channels")
+                        .accessibilityAddTraits(.isHeader)
+                }
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
@@ -369,7 +460,8 @@ private struct AddMuteEntrySheetView: View {
                             let ok = await socialChatStore.addMuteEntry(
                                 id: resolvedUUID,
                                 name: name,
-                                type: type
+                                type: type,
+                                flags: selectedFlags.rawValue
                             )
                             submitting = false
                             if ok { dismiss() }
