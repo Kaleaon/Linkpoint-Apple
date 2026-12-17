@@ -1987,7 +1987,6 @@ struct LoginView: View {
     }
 }
 
-
 /// Read-only post-disconnect retained-chat sheet (G-698-1;
 /// Android `PostDisconnectChatSheet`): the live lines from
 /// before the drop, chronological across local / IM /
