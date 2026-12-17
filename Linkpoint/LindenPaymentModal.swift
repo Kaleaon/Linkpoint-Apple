@@ -1273,7 +1273,7 @@ private extension Array {
                 spendGuardrailBanners
                 if spendGuardrailGate.evaluation.requiresExplicitConfirmation {
                     Toggle(
-                        "I understand the warning above — send anyway",
+                        L10n.Shell.Payment.spendGuardrailAcknowledge.key,
                         isOn: Binding(
                             get: {
                                 spendGuardrailAcknowledgedAmount == confirmedAmount

@@ -1,6 +1,7 @@
 import Foundation
 
 // MARK: - Parcel edit draft, iOS (mirror cycle 697)
+
 //
 // Origin check: newest Apple landing ef16368e..b8e5a632 is
 // session s1426 (G-696-1 wearable guard host in
@@ -290,9 +291,7 @@ struct ParcelEditDraftPolicy: Equatable {
             if !hasDirtyFields {
                 self = ParcelEditDraftPolicy(parcel: incoming)
             } else {
-                pendingParcelSwitch =
-                    incoming.localId == dismissedSwitchLocalId
-                    ? nil : incoming
+                pendingParcelSwitch = incoming.localId == dismissedSwitchLocalId ? nil : incoming
             }
             return
         }
@@ -448,12 +447,10 @@ struct ParcelEditDraftPolicy: Equatable {
               position.y.isFinite else {
             return (124, 124, 128, 128)
         }
-        let west = min(maxOrigin, max(0,
-            (min(maxOrigin, max(0, position.x)) / step)
-                .rounded(.down) * step))
-        let south = min(maxOrigin, max(0,
-            (min(maxOrigin, max(0, position.y)) / step)
-                .rounded(.down) * step))
+        let snappedX = (min(maxOrigin, max(0, position.x)) / step).rounded(.down) * step
+        let snappedY = (min(maxOrigin, max(0, position.y)) / step).rounded(.down) * step
+        let west = min(maxOrigin, max(0, snappedX))
+        let south = min(maxOrigin, max(0, snappedY))
         return (west, south, west + step, south + step)
     }
 }

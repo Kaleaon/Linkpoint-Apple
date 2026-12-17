@@ -152,15 +152,15 @@ struct ParcelInfoView: View {
 
                 if let editDraft, editDraft.serverChangedWhileDirty {
                     Section {
-                        Text("Parcel changed on the server while you were editing.")
+                        Text(L10n.Parcel.editServerChanged.key)
                             .linkpointFont(.footnote)
-                        Button("Keep My Edits") {
+                        Button(L10n.Parcel.editKeepMyEdits.key) {
                             var draft = editDraft
                             draft.keepLocalEdits()
                             self.editDraft = draft
                         }
                         .frame(minHeight: 44)
-                        Button("Reload Server Values") {
+                        Button(L10n.Parcel.editReloadServerValues.key) {
                             var draft = editDraft
                             draft.reloadServerValues()
                             self.editDraft = draft
@@ -172,9 +172,9 @@ struct ParcelInfoView: View {
 
                 if let editDraft, editDraft.pendingParcelSwitch != nil {
                     Section {
-                        Text("You have unsaved parcel edits.")
+                        Text(L10n.Parcel.editUnsavedEdits.key)
                             .linkpointFont(.footnote)
-                        Button("Discard and Load New Parcel", role: .destructive) {
+                        Button(L10n.Parcel.editDiscardAndLoadNewParcel.key, role: .destructive) {
                             var draft = editDraft
                             draft.discardAndLoadPendingParcel()
                             self.editDraft = draft
@@ -182,7 +182,7 @@ struct ParcelInfoView: View {
                             applyEditDraftToFields()
                         }
                         .frame(minHeight: 44)
-                        Button("Keep Editing") {
+                        Button(L10n.Parcel.editKeepEditing.key) {
                             var draft = editDraft
                             draft.keepEditingAfterParcelSwitch()
                             self.editDraft = draft

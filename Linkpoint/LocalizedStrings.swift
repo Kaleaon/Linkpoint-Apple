@@ -351,6 +351,12 @@ public enum LocalizedStrings {
         public static let addEntry = L10nKey(rawValue: "parcel.add_entry")
         public static let createLandmark = L10nKey(rawValue: "parcel.create_landmark")
         public static let description = L10nKey(rawValue: "parcel.description")
+        public static let editDiscardAndLoadNewParcel = L10nKey(rawValue: "parcel.edit.discard_and_load_new_parcel")
+        public static let editKeepEditing = L10nKey(rawValue: "parcel.edit.keep_editing")
+        public static let editKeepMyEdits = L10nKey(rawValue: "parcel.edit.keep_my_edits")
+        public static let editReloadServerValues = L10nKey(rawValue: "parcel.edit.reload_server_values")
+        public static let editServerChanged = L10nKey(rawValue: "parcel.edit.server_changed")
+        public static let editUnsavedEdits = L10nKey(rawValue: "parcel.edit.unsaved_edits")
         public static let parcelCapacity = L10nKey(rawValue: "parcel.parcel_capacity")
         public static let parcelFlags = L10nKey(rawValue: "parcel.parcel_flags")
         public static let parcelOwner = L10nKey(rawValue: "parcel.parcel_owner")
@@ -361,7 +367,7 @@ public enum LocalizedStrings {
         public static let returnPrims = L10nKey(rawValue: "parcel.return_prims")
         public static let sectionFlags = L10nKey(rawValue: "parcel.section.flags")
         public static let teleportHere = L10nKey(rawValue: "parcel.teleport_here")
-        public static let allKeys: [L10nKey] = [addEntry, createLandmark, description, parcelCapacity, parcelFlags, parcelOwner, permissions, primCapacity, regionInfo, reloadMedia, returnPrims, sectionFlags, teleportHere]
+        public static let allKeys: [L10nKey] = [addEntry, createLandmark, description, editDiscardAndLoadNewParcel, editKeepEditing, editKeepMyEdits, editReloadServerValues, editServerChanged, editUnsavedEdits, parcelCapacity, parcelFlags, parcelOwner, permissions, primCapacity, regionInfo, reloadMedia, returnPrims, sectionFlags, teleportHere]
     }
 
     public enum Profile {
@@ -589,7 +595,7 @@ public enum LocalizedStrings {
 
     public enum Shell {}
 
-    /// All 383 core keys from `Localizable.xcstrings`.
+    /// All 389 core keys from `Localizable.xcstrings`.
     public static var coreKeys: [L10nKey] { [Camera.allKeys, Chat.allKeys, Chrome.allKeys, Common.allKeys, Diagnostics.allKeys, Friends.allKeys, Gesture.allKeys, GridConsole.allKeys, Group.allKeys, Groups.allKeys, Inventory.allKeys, Login.allKeys, Map.allKeys, MuteList.allKeys, Notices.allKeys, Objects.allKeys, OfflineGrid.allKeys, Outfits.allKeys, Parcel.allKeys, Profile.allKeys, Screen.allKeys, Search.allKeys, Session.allKeys, Settings.allKeys, Teleport.allKeys, Transactions.allKeys, World.allKeys].flatMap { $0 } }
 
     /// All shell-owned `shell.*` keys from `Localizable.xcstrings`.
@@ -2226,10 +2232,11 @@ extension LocalizedStrings.Shell {
         public static let owner = L10nKey(rawValue: "shell.payment.owner")
         public static let paymentNoteOptional = L10nKey(rawValue: "shell.payment.payment_note_optional")
         public static let pleaseConfirmExactPaymentDetails = L10nKey(rawValue: "shell.payment.please_confirm_exact_payment_details")
+        public static let spendGuardrailAcknowledge = L10nKey(rawValue: "shell.payment.spend_guardrail_acknowledge")
         public static let thisObjectHasHiddenAll = L10nKey(rawValue: "shell.payment.this_object_has_hidden_all")
         public static let transferDisabled = L10nKey(rawValue: "payment.transfer.disabled")
         public static let yourBalance = L10nKey(rawValue: "shell.payment.your_balance")
-        public static let allKeys: [L10nKey] = [currentBalance, customLAmount, loadingPayPrices, noPaymentsYetThisSession, objectLoadFailed, owner, paymentNoteOptional, pleaseConfirmExactPaymentDetails, thisObjectHasHiddenAll, transferDisabled, yourBalance]
+        public static let allKeys: [L10nKey] = [currentBalance, customLAmount, loadingPayPrices, noPaymentsYetThisSession, objectLoadFailed, owner, paymentNoteOptional, pleaseConfirmExactPaymentDetails, spendGuardrailAcknowledge, thisObjectHasHiddenAll, transferDisabled, yourBalance]
     }
 
     public enum Presence {
