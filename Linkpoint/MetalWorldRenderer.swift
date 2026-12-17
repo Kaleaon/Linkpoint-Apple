@@ -51,6 +51,10 @@
         var waterFogColor: SIMD4<Float>
         /// (waveDir1.x, waveDir1.y, waveDir2.x, waveDir2.y)
         var waterWaveDirs: SIMD4<Float>
+        /// Client-only studio light world position and radius (x, y, z, radiusMeters)
+        var studioLightPosAndRadius: SIMD4<Float>
+        /// Client-only studio light linear RGB and intensity (r, g, b, intensity; 0 disables)
+        var studioLightColorAndIntensity: SIMD4<Float>
     }
 
     private struct MetalModelUniforms {
@@ -80,6 +84,8 @@
         float4 timeAndWater;
         float4 waterFogColor;
         float4 waterWaveDirs;
+        float4 studioLightPosAndRadius;
+        float4 studioLightColorAndIntensity;
     };
 
     struct ModelUniforms {
@@ -218,6 +224,20 @@
             float hemi = n.z * 0.5 + 0.5;
             float3 ambient = mix(frame.groundColor.rgb * 0.65, frame.horizonColor.rgb * 0.58, hemi);
             float3 diffuse = frame.sunColor.rgb * ndotl * 0.85;
+            if (frame.studioLightColorAndIntensity.w > 0.001) {
+                float3 toLight = frame.studioLightPosAndRadius.xyz - in.worldPos;
+                float lightDist = length(toLight);
+                float radius = max(frame.studioLightPosAndRadius.w, 0.5);
+                if (lightDist < radius) {
+                    float3 lightDir = toLight / max(lightDist, 1e-4);
+                    float ndotlStudio = max(dot(n, lightDir), 0.0);
+                    float normDist = clamp(lightDist / radius, 0.0, 1.0);
+                    float atten = (1.0 - normDist * normDist);
+                    atten = atten * atten;
+                    diffuse += frame.studioLightColorAndIntensity.rgb
+                        * (frame.studioLightColorAndIntensity.w * ndotlStudio * atten);
+                }
+            }
             lit = baseCol.rgb * (ambient + diffuse);
         }
 
@@ -1406,6 +1426,31 @@
             let invViewProj = simd_inverse(viewProj)
             let elapsedSeconds = Float(Double(DispatchTime.now().uptimeNanoseconds &- startUptimeNs) / 1_000_000_000.0)
 
+            let studioLightSpec = studioLightState.resolveLightSpec(
+                avatarPosition: avatarPosition,
+                avatarYaw: avatarYaw,
+                cameraPose: pose
+            )
+            let studioLightPosAndRadius: SIMD4<Float>
+            let studioLightColorAndIntensity: SIMD4<Float>
+            if let studioLightSpec {
+                studioLightPosAndRadius = SIMD4<Float>(
+                    Float(studioLightSpec.position[0]),
+                    Float(studioLightSpec.position[1]),
+                    Float(studioLightSpec.position[2]),
+                    Float(max(studioLightSpec.radius, 0.5))
+                )
+                studioLightColorAndIntensity = SIMD4<Float>(
+                    Float(studioLightSpec.colorR),
+                    Float(studioLightSpec.colorG),
+                    Float(studioLightSpec.colorB),
+                    Float(studioLightState.clampedIntensity)
+                )
+            } else {
+                studioLightPosAndRadius = SIMD4<Float>(0, 0, 0, 1)
+                studioLightColorAndIntensity = SIMD4<Float>(0, 0, 0, 0)
+            }
+
             var frameUniforms = MetalFrameUniforms(
                 viewProjection: viewProj,
                 invViewProjection: invViewProj,
@@ -1417,7 +1462,9 @@
                 groundColor: skyConfig.groundColor,
                 timeAndWater: SIMD4<Float>(elapsedSeconds, waterState.waterHeight, waterState.fogDensity, 0.5),
                 waterFogColor: SIMD4<Float>(waterState.fogColor.x, waterState.fogColor.y, waterState.fogColor.z, 0.4),
-                waterWaveDirs: SIMD4<Float>(waterState.waveDir1.x, waterState.waveDir1.y, waterState.waveDir2.x, waterState.waveDir2.y)
+                waterWaveDirs: SIMD4<Float>(waterState.waveDir1.x, waterState.waveDir1.y, waterState.waveDir2.x, waterState.waveDir2.y),
+                studioLightPosAndRadius: studioLightPosAndRadius,
+                studioLightColorAndIntensity: studioLightColorAndIntensity
             )
 
             // 1. Sky dome pass (drawn first, depth write off)
