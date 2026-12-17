@@ -43,6 +43,7 @@ enum SessionToolSheet: String, Identifiable, Equatable, Hashable {
     case appearance
     case updates
     case balance
+    case spendGuardrails
     case groups
     case savedAccounts
     case chatLogs
@@ -96,6 +97,7 @@ enum SessionModalDestination: Identifiable, Equatable {
     case scriptDebitCaution(ScriptPermissionPrompt)
     case lindenPayment(PaymentTarget)
     case webLink(NotificationRecord)
+    case scriptPermission(ScriptPermissionPrompt)
     case scriptDialog(id: String)
     case notificationDrawer
 
@@ -131,6 +133,8 @@ enum SessionModalDestination: Identifiable, Equatable {
             return "prompt_linden_payment_\(target.id)"
         case .webLink(let record):
             return "prompt_web_link_\(record.id)"
+        case .scriptPermission(let prompt):
+            return "prompt_script_permission_\(prompt.id)"
         case .scriptDialog(let dialogId):
             return "prompt_script_dialog_\(dialogId)"
         case .notificationDrawer:
@@ -147,10 +151,12 @@ enum SessionModalDestination: Identifiable, Equatable {
             return 1
         case .webLink:
             return 2
-        case .scriptDialog:
+        case .scriptPermission:
             return 3
-        case .notificationDrawer:
+        case .scriptDialog:
             return 4
+        case .notificationDrawer:
+            return 5
         case .accountHub, .residentProfile, .viewerUriGroupProfile, .viewerUriDetail, .messages, .gridSearch,
              .areaSearch, .outfits, .voiceControls, .tool, .hub, .unavailable:
             return nil

@@ -571,6 +571,7 @@ private struct GroupSessionNoticeListView: View {
 /// fresh on every tap, never cached as a calendar event.
 struct GroupNoticeCardView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(EventReminderStore.self) private var eventReminderStore
     @Environment(EventReminderNotificationCoordinator.self) private var reminderNotifications
     @Environment(SocialChatStore.self) private var socialChatStore
@@ -583,7 +584,7 @@ struct GroupNoticeCardView: View {
 
     @State private var calendarSavePayload: EventCalendarPayload?
     @State private var showReminderLeadTimeDialog = false
-    @State private var statusMessage: String?
+    @State private var statusFeedback: EventReminderScheduleFeedback?
 
     private var isEventLike: Bool {
         GroupIcs.looksLikeEventNotice(subject: notice.subject, body: notice.body)
@@ -688,19 +689,19 @@ struct GroupNoticeCardView: View {
                     )
                 }
 
-                if let statusMessage {
-                    Text(statusMessage)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
+                if let statusFeedback {
+                    AccessibleStatusBanner(
+                        statusFeedback.message,
+                        role: statusFeedback.tone.bannerRole,
+                        font: .footnote
+                    )
                 }
 
                 if reminderNotifications.authorizationState == .denied {
-                    Label(
-                        L10n.Shell.Calendar.notificationsDeniedNotice.localized(in: locale),
-                        systemImage: "bell.slash"
+                    EventReminderNotificationsDeniedBanner(
+                        accessibilityIdentifier: "notice_notifications_denied_\(notice.id.uuidString)",
+                        settingsButtonIdentifier: "notice_notifications_settings_\(notice.id.uuidString)"
                     )
-                    .linkpointFont(.footnote)
-                    .foregroundStyle(.secondary)
                 }
             }
             HStack {
@@ -731,8 +732,22 @@ struct GroupNoticeCardView: View {
         .sheet(item: $calendarSavePayload) { payload in
             NativeCalendarSaveSheet(payload: payload) { result in
                 if result == .saved {
-                    statusMessage = L10n.Shell.Calendar.calendarSaved.localized(in: locale)
+                    statusFeedback = EventReminderScheduleFeedback(
+                        message: L10n.Shell.Calendar.calendarSaved.localized(in: locale),
+                        tone: .status
+                    )
                 }
+            }
+        }
+        .task {
+            if isEventLike {
+                _ = await reminderNotifications.refreshAuthorizationStatus()
+            }
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            guard isEventLike, newPhase == .active else { return }
+            Task {
+                _ = await reminderNotifications.refreshAuthorizationStatus()
             }
         }
         .confirmationDialog(
@@ -746,11 +761,14 @@ struct GroupNoticeCardView: View {
                         notice,
                         leadTime: leadTime
                     )
-                    eventReminderStore.schedule(reminder)
-                    statusMessage = L10n.Shell.Calendar.reminderScheduled.formatted(
-                        in: locale,
-                        values: ["minutes": "\(leadTime.minutes)"]
-                    )
+                    Task {
+                        let result = await reminderNotifications.scheduleReminder(
+                            reminder,
+                            in: eventReminderStore,
+                            locale: locale
+                        )
+                        statusFeedback = result.feedback(locale: locale)
+                    }
                 }
             }
             if eventReminderStore.hasReminder(forId: reminderId) {
