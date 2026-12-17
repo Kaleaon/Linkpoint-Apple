@@ -6,7 +6,8 @@
 #   1. Shebang-aware shell syntax validation (`bash -n` / `sh -n`) for scripts/*.sh and .githooks/*
 #   2. Whitespace and merge-conflict marker verification
 #   3. Static guardrails (`sh scripts/run-static-guardrails.sh`: localization, accessible controls,
-#      material freshness, Swift/policy reachability, Xcode manifest parity, theme/typography, focus rings)
+#      material freshness, Swift/policy reachability, source-scraping ratchet, Xcode manifest parity,
+#      theme/typography, focus rings)
 #   4. Swift formatting check (`swiftformat --lint .` — mirrors .github/workflows/swift-lint.yml)
 #   5. Strict SwiftLint check (`swiftlint lint --strict` — mirrors .github/workflows/swift-lint.yml)
 #   6. `swift build` (LinkpointCore)

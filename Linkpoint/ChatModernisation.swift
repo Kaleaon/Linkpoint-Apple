@@ -381,92 +381,92 @@ enum TornOffConversations {
         }
 
         var body: some View {
-            NavigationStack {
-                VStack(spacing: 0) {
-                    ChatTranscriptView(
-                        lines: lines,
-                        emptyMessage: "No messages with \(partnerName) in this session yet.",
-                        onOpenProfile: { line in openSenderProfile(for: line) },
-                        linkLabelProvider: { span in
-                            viewerUriRouter.cachedEntityLabel(
-                                for: span,
-                                socialChatStore: socialChatStore,
-                                teleportStore: teleportStore
-                            )
-                        },
-                        isLinkLoadingProvider: { span in
-                            socialChatStore.isViewerUriLookupInFlight(for: span)
-                        },
-                        onPrepareLinks: { spans in
-                            socialChatStore.prepareViewerUriLookups(for: spans)
-                        },
-                        onTapLink: { span, line in
-                            viewerUriRouter.openInlineLink(
-                                span,
-                                senderName: line.fromName.isEmpty ? partnerName : line.fromName,
-                                body: line.text,
-                                socialChatStore: socialChatStore,
-                                teleportStore: teleportStore,
-                                lifecycleStore: lifecycleStore
-                            )
-                        },
-                        announcerIdentity: ConversationAnnouncerIdentity(
-                            kind: .im, conversationId: partnerId
+            VStack(spacing: 0) {
+                ChatTranscriptView(
+                    lines: lines,
+                    emptyMessage: "No messages with \(partnerName) in this session yet.",
+                    onOpenProfile: { line in openSenderProfile(for: line) },
+                    linkLabelProvider: { span in
+                        viewerUriRouter.cachedEntityLabel(
+                            for: span,
+                            socialChatStore: socialChatStore,
+                            teleportStore: teleportStore
                         )
+                    },
+                    isLinkLoadingProvider: { span in
+                        socialChatStore.isViewerUriLookupInFlight(for: span)
+                    },
+                    onPrepareLinks: { spans in
+                        socialChatStore.prepareViewerUriLookups(for: spans)
+                    },
+                    onTapLink: { span, line in
+                        viewerUriRouter.openInlineLink(
+                            span,
+                            senderName: line.fromName.isEmpty ? partnerName : line.fromName,
+                            body: line.text,
+                            socialChatStore: socialChatStore,
+                            teleportStore: teleportStore,
+                            lifecycleStore: lifecycleStore
+                        )
+                    },
+                    announcerIdentity: ConversationAnnouncerIdentity(
+                        kind: .im, conversationId: partnerId
                     )
-                    if let typing = socialChatStore.typingIndicatorText(for: partnerId, partnerName: partnerName) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "ellipsis.bubble")
-                                .linkpointFont(.caption)
-                                .foregroundStyle(Color.accentColor)
-                                .accessibilityHidden(true)
-                            Text(typing)
-                                .linkpointFont(.caption)
-                                .italic()
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 4)
-                        .accessibilityIdentifier("detached_im_typing_indicator")
+                )
+                if let typing = socialChatStore.typingIndicatorText(for: partnerId, partnerName: partnerName) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "ellipsis.bubble")
+                            .linkpointFont(.caption)
+                            .foregroundStyle(Color.accentColor)
+                            .accessibilityHidden(true)
+                        Text(typing)
+                            .linkpointFont(.caption)
+                            .italic()
+                            .foregroundStyle(.secondary)
+                        Spacer()
                     }
-                    ChatMessageComposerView(
-                        hint: "Message \(partnerName)",
-                        failureMessage: "Could not send instant message. Check your connection and try again.",
-                        onSend: { draft in
-                            socialChatStore.sendInstantMessage(partnerId: partnerId, text: draft)
-                        }
-                    )
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 4)
+                    .accessibilityIdentifier("detached_im_typing_indicator")
                 }
-                .linkpointScreenSurface()
-                .linkpointFont(.body)
-                .navigationTitle(partnerName.isEmpty ? "—" : partnerName)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(L10n.Shell.Chat.reattach.key) {
-                            socialChatStore.reattachImConversation(partnerId: partnerId)
-                            dismiss()
-                        }
-                        .frame(minHeight: 44)
-                        .accessibilityIdentifier("detached_conversation_reattach_button")
+                ChatMessageComposerView(
+                    hint: "Message \(partnerName)",
+                    failureMessage: "Could not send instant message. Check your connection and try again.",
+                    onSend: { draft in
+                        socialChatStore.sendInstantMessage(partnerId: partnerId, text: draft)
                     }
-                    ToolbarItem(placement: .primaryAction) {
-                        Button {
-                            if let onOpenProfile {
-                                onOpenProfile(partnerId, partnerName)
-                            } else {
-                                socialChatStore.openProfile(id: partnerId, name: partnerName)
-                            }
-                        } label: {
-                            Image(systemName: "person.crop.circle")
-                                .frame(minWidth: 44, minHeight: 44)
-                        }
-                        .accessibilityIdentifier("detached_conversation_profile_button")
-                        .accessibilityLabel(L10n.Shell.Ui.openProfileFor.formatted(in: locale, ["v1": "\(partnerName)"]))
+                )
+            }
+            .linkpointScreenSurface()
+            .linkpointFont(.body)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.Shell.Chat.reattach.key) {
+                        socialChatStore.reattachImConversation(partnerId: partnerId)
+                        dismiss()
                     }
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("detached_conversation_reattach_button")
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        if let onOpenProfile {
+                            onOpenProfile(partnerId, partnerName)
+                        } else {
+                            socialChatStore.openProfile(id: partnerId, name: partnerName)
+                        }
+                    } label: {
+                        Image(systemName: "person.crop.circle")
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .accessibilityIdentifier("detached_conversation_profile_button")
+                    .accessibilityLabel(L10n.Shell.Ui.openProfileFor.formatted(in: locale, ["v1": "\(partnerName)"]))
                 }
             }
+            .linkpointSheetChrome(
+                title: partnerName.isEmpty ? "—" : partnerName,
+                showsDismissButton: false
+            )
             .accessibilityIdentifier("detached_conversation_sheet")
         }
     }

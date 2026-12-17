@@ -189,17 +189,9 @@ struct MinimapView: View {
         }
 
         if isStandaloneSheet {
-            NavigationStack {
-                content
-                    .navigationTitle(L10n.Shell.Connected.minimap.key)
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button(L10n.Shell.Common.done.key) { dismiss() }
-                        }
-                    }
-            }
-            .teleportProgressOverlay()
+            content
+                .linkpointSheetChrome(title: L10n.Shell.Connected.minimap)
+                .teleportProgressOverlay()
         } else {
             content
         }

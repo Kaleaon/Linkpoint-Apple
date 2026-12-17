@@ -743,12 +743,12 @@ struct LinkpointApp: App {
                 normals.reserveCapacity((latCount + 1) * (lonCount + 1))
                 uvs.reserveCapacity((latCount + 1) * (lonCount + 1))
 
-                for lat in 0...latCount {
+                for lat in 0 ... latCount {
                     let v = Float(lat) / Float(latCount)
                     let theta = v * Float.pi
                     let sinTheta = sin(theta)
                     let cosTheta = cos(theta)
-                    for lon in 0...lonCount {
+                    for lon in 0 ... lonCount {
                         let u = Float(lon) / Float(lonCount)
                         let phi = (u * 2.0 - 1.0) * Float.pi
                         let dir = SIMD3<Float>(
@@ -763,8 +763,8 @@ struct LinkpointApp: App {
                 }
 
                 let stride = lonCount + 1
-                for lat in 0..<latCount {
-                    for lon in 0..<lonCount {
+                for lat in 0 ..< latCount {
+                    for lon in 0 ..< lonCount {
                         let i0 = UInt32(lat * stride + lon)
                         let i1 = UInt32(lat * stride + lon + 1)
                         let i2 = UInt32((lat + 1) * stride + lon)
@@ -1400,7 +1400,7 @@ struct LinkpointApp: App {
                         await MainActor.run {
                             var terrainMaterial = PhysicallyBasedMaterial()
                             terrainMaterial.baseColor = PhysicallyBasedMaterial.BaseColor(
-                                tint: UIColor(red: 0.36, green: 0.50, blue: 0.33, alpha: 1.0)
+                                tint: UIColor(red: 0.36, green: 0.50, blue: 0.33, alpha: 1.0) // linkpoint-theme-opt-out: RealityKit 3D terrain PBR base color
                             )
                             terrainMaterial.roughness = PhysicallyBasedMaterial.Roughness(floatLiteral: 0.90)
                             terrainMaterial.metallic = PhysicallyBasedMaterial.Metallic(floatLiteral: 0.0)
@@ -1576,6 +1576,7 @@ struct LinkpointApp: App {
                 faceIndices.map { faceIndex in
                     let appearance = prim.appearance(forFace: faceIndex)
                     let alpha = max(min(appearance.color.w, 1.0), 0.05)
+                    // linkpoint-theme-opt-out: RealityKit 3D prim PBR material base color tint
                     let tint = UIColor(
                         red: CGFloat(max(min(appearance.color.x, 1.0), 0.0)),
                         green: CGFloat(max(min(appearance.color.y, 1.0), 0.0)),
@@ -3130,6 +3131,7 @@ struct UnifiedSettingsHubView: View {
     }
 
     var body: some View {
+        // linkpoint-theme-opt-out: root navigation host with NavigationPath
         NavigationStack(path: $navigationPath) {
             ScrollViewReader { proxy in
                 List {
@@ -3170,6 +3172,7 @@ struct UnifiedSettingsHubView: View {
                         }
                     }
                 }
+                .linkpointFormSurface()
                 .searchable(text: $searchQuery, prompt: L10n.Common.search.key)
                 .onAppear {
                     powerStatus = currentIOSBackgroundPowerStatus()
@@ -3188,6 +3191,7 @@ struct UnifiedSettingsHubView: View {
             }
             .navigationTitle(L10n.Screen.settings.key)
             .navigationBarTitleDisplayMode(.inline)
+            .linkpointScreenSurface()
             .toolbar {
                 if SheetChromeModifier.shouldShowDismissButton(
                     override: nil,
@@ -3680,17 +3684,20 @@ private struct SessionToolSheetDestinationView: View {
         case .accessibility:
             AccessibilitySettingsView()
         case .controls:
-            NavigationStack {
-                WorldInputSettingsView(
-                    controller: renderingSettingsStore.worldInputController,
-                    onChange: { next in
-                        _ = renderingSettingsStore.applyWorldInputConfig(next)
-                    },
-                    onControlStyleChange: { next in
-                        renderingSettingsStore.setMovementControlStyle(next)
-                    }
-                )
-            }
+            WorldInputSettingsView(
+                controller: renderingSettingsStore.worldInputController,
+                onChange: { next in
+                    _ = renderingSettingsStore.applyWorldInputConfig(next)
+                },
+                onControlStyleChange: { next in
+                    renderingSettingsStore.setMovementControlStyle(next)
+                }
+            )
+            .linkpointSheetChrome(
+                title: L10n.Shell.Connected.controls,
+                embeddedInNavigationStack: embeddedInNavigationStack,
+                showsDismissButton: false
+            )
         case .clientAo:
             ClientAoSettingsView(
                 store: clientAoStore,
@@ -3718,7 +3725,12 @@ private struct SessionToolSheetDestinationView: View {
         case .localRegion:
             LocalRegionView()
         case .dockedLayout:
-            NavigationStack { DockedLayoutSettingsView() }
+            DockedLayoutSettingsView()
+                .linkpointSheetChrome(
+                    title: L10n.Shell.Connected.dockedLayout,
+                    embeddedInNavigationStack: embeddedInNavigationStack,
+                    showsDismissButton: false
+                )
         case .appearance:
             AppearanceView()
         case .updates:
@@ -4130,66 +4142,59 @@ private struct SessionToolHubSheetView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                ForEach(sections) { section in
-                    Section(section.title) {
-                        ForEach(section.rows) { row in
-                            NavigationLink(value: row.tool) {
-                                HStack(spacing: 12) {
-                                    Image(systemName: row.systemImage)
-                                        .frame(width: 24)
-                                        .foregroundStyle(.tint)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(row.title)
-                                            .foregroundStyle(.primary)
-                                        Text(row.subtitle)
-                                            .linkpointFont(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
+        List {
+            ForEach(sections) { section in
+                Section(section.title) {
+                    ForEach(section.rows) { row in
+                        NavigationLink(value: row.tool) {
+                            HStack(spacing: 12) {
+                                Image(systemName: row.systemImage)
+                                    .frame(width: 24)
+                                    .foregroundStyle(.tint)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(row.title)
+                                        .foregroundStyle(.primary)
+                                    Text(row.subtitle)
+                                        .linkpointFont(.caption)
+                                        .foregroundStyle(.secondary)
                                 }
-                                .frame(minHeight: 44)
                             }
-                            .accessibilityIdentifier(row.accessibilityId ?? "settings_tool_\(row.tool.rawValue)")
+                            .frame(minHeight: 44)
                         }
+                        .accessibilityIdentifier(row.accessibilityId ?? "settings_tool_\(row.tool.rawValue)")
                     }
                 }
+            }
 
-                Section(L10n.Screen.settings.key) {
-                    Button {
-                        modalCoordinator.transition(to: .hub(.settings))
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "gear")
-                                .frame(width: 24)
-                                .foregroundStyle(.tint)
-                            Text(L10n.Login.openSettings.key)
-                                .foregroundStyle(.primary)
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .linkpointFont(.caption)
-                                .foregroundStyle(.tertiary)
-                        }
-                        .frame(minHeight: 44)
+            Section(L10n.Screen.settings.key) {
+                Button {
+                    modalCoordinator.transition(to: .hub(.settings))
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "gear")
+                            .frame(width: 24)
+                            .foregroundStyle(.tint)
+                        Text(L10n.Login.openSettings.key)
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.tertiary)
                     }
-                    .accessibilityIdentifier("tool_hub_open_settings_button")
+                    .frame(minHeight: 44)
                 }
-            }
-            .navigationTitle(navigationTitle)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Shell.Common.done.key) { dismiss() }
-                }
-            }
-            .navigationDestination(for: SessionToolSheet.self) { tool in
-                SessionToolSheetDestinationView(
-                    tool: tool,
-                    session: session,
-                    embeddedInNavigationStack: true
-                )
+                .accessibilityIdentifier("tool_hub_open_settings_button")
             }
         }
+        .linkpointFormSurface()
+        .navigationDestination(for: SessionToolSheet.self) { tool in
+            SessionToolSheetDestinationView(
+                tool: tool,
+                session: session,
+                embeddedInNavigationStack: true
+            )
+        }
+        .linkpointSheetChrome(title: navigationTitle)
     }
 }
 
@@ -4217,108 +4222,109 @@ private struct NotificationCenterSheetView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                if !socialChatStore.supportsLiveNotificationProtocols {
-                    Section {
-                        Label(
-                            L10n.Shell.AppShell.notificationsLiveProtocolsNotice.key,
-                            systemImage: "info.circle"
-                        )
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                    }
-                }
-
+        List {
+            if !socialChatStore.supportsLiveNotificationProtocols {
                 Section {
-                    Picker(L10n.Shell.AppShell.notificationsFilter.key, selection: $selectedTab) {
-                        Text(NotificationCenterPolicy.FilterTab.all.rawValue)
-                            .tag(NotificationCenterPolicy.FilterTab.all)
-                        Text(NotificationCenterPolicy.FilterTab.actionable.rawValue)
-                            .tag(NotificationCenterPolicy.FilterTab.actionable)
-                        Text(NotificationCenterPolicy.FilterTab.links.rawValue)
-                            .tag(NotificationCenterPolicy.FilterTab.links)
-                        Text(NotificationCenterPolicy.FilterTab.alerts.rawValue)
-                            .tag(NotificationCenterPolicy.FilterTab.alerts)
-                    }
-                    .pickerStyle(.segmented)
-
-                    AccessibleSwitchRow(
-                        title: L10n.Shell.AppShell.doNotDisturb.localized(in: locale),
-                        isOn: Binding(
-                            get: { socialChatStore.notificationsDoNotDisturb },
-                            set: { socialChatStore.setNotificationsDoNotDisturb($0) }
-                        )
+                    Label(
+                        L10n.Shell.AppShell.notificationsLiveProtocolsNotice.key,
+                        systemImage: "info.circle"
                     )
-                }
-
-                Section(L10n.Shell.AppShell.notificationsCountHeader.formatted(in: locale, ["count": "\(filteredItems.count)"])) {
-                    if filteredItems.isEmpty {
-                        Text(emptyCategoryMessage)
-                            .linkpointFont(.subheadline)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(filteredItems, id: \.id) { item in
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack {
-                                    Text(item.title)
-                                        .linkpointFont(.headline)
-                                    Spacer()
-                                    Text(item.status.rawValue.capitalized)
-                                        .linkpointFont(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                if !item.subtitle.isEmpty {
-                                    Text(item.subtitle)
-                                        .linkpointFont(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                }
-                                if !item.body.isEmpty {
-                                    Text(item.body)
-                                        .linkpointFont(.footnote)
-                                }
-                                if let rawUrl = item.url,
-                                   case .valid(let validUrl, _, let host) = socialChatStore.validateNotificationUrl(rawUrl) {
-                                    Text("\(host) — \(validUrl)")
-                                        .linkpointFont(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                HStack(spacing: 12) {
-                                    if item.status == .unread {
-                                        Button(L10n.Shell.AppShell.markRead.key) {
-                                            socialChatStore.markNotificationRead(id: item.id)
-                                        }
-                                        .buttonStyle(.bordered)
-                                        .frame(minHeight: 44)
-                                    }
-                                    if item.isActive {
-                                        Button(L10n.Common.dismiss.key) {
-                                            socialChatStore.dismissNotification(id: item.id)
-                                        }
-                                        .buttonStyle(.bordered)
-                                        .frame(minHeight: 44)
-                                    }
-                                }
-                            }
-                            .padding(.vertical, 4)
-                        }
-                    }
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle(L10n.Shell.AppShell.notificationsTitle.key)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Shell.AppShell.markAllRead.key) {
-                        socialChatStore.markAllNotificationsRead()
-                    }
-                    .disabled(socialChatStore.unreadNotificationCount == 0)
+
+            Section {
+                Picker(L10n.Shell.AppShell.notificationsFilter.key, selection: $selectedTab) {
+                    Text(NotificationCenterPolicy.FilterTab.all.rawValue)
+                        .tag(NotificationCenterPolicy.FilterTab.all)
+                    Text(NotificationCenterPolicy.FilterTab.actionable.rawValue)
+                        .tag(NotificationCenterPolicy.FilterTab.actionable)
+                    Text(NotificationCenterPolicy.FilterTab.links.rawValue)
+                        .tag(NotificationCenterPolicy.FilterTab.links)
+                    Text(NotificationCenterPolicy.FilterTab.alerts.rawValue)
+                        .tag(NotificationCenterPolicy.FilterTab.alerts)
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.Shell.Common.done.key) { dismiss() }
+                .pickerStyle(.segmented)
+
+                AccessibleSwitchRow(
+                    title: L10n.Shell.AppShell.doNotDisturb.localized(in: locale),
+                    isOn: Binding(
+                        get: { socialChatStore.notificationsDoNotDisturb },
+                        set: { socialChatStore.setNotificationsDoNotDisturb($0) }
+                    )
+                )
+            }
+
+            Section(L10n.Shell.AppShell.notificationsCountHeader.formatted(in: locale, ["count": "\(filteredItems.count)"])) {
+                if filteredItems.isEmpty {
+                    Text(emptyCategoryMessage)
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(filteredItems, id: \.id) { item in
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text(item.title)
+                                    .linkpointFont(.headline)
+                                Spacer()
+                                Text(item.status.rawValue.capitalized)
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            if !item.subtitle.isEmpty {
+                                Text(item.subtitle)
+                                    .linkpointFont(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+                            if !item.body.isEmpty {
+                                Text(item.body)
+                                    .linkpointFont(.footnote)
+                            }
+                            if let rawUrl = item.url,
+                               case .valid(let validUrl, _, let host) = socialChatStore.validateNotificationUrl(rawUrl) {
+                                Text("\(host) — \(validUrl)")
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            HStack(spacing: 12) {
+                                if item.status == .unread {
+                                    Button(L10n.Shell.AppShell.markRead.key) {
+                                        socialChatStore.markNotificationRead(id: item.id)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .frame(minHeight: 44)
+                                }
+                                if item.isActive {
+                                    Button(L10n.Common.dismiss.key) {
+                                        socialChatStore.dismissNotification(id: item.id)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .frame(minHeight: 44)
+                                }
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
                 }
             }
         }
+        .linkpointFormSurface()
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Shell.AppShell.markAllRead.key) {
+                    socialChatStore.markAllNotificationsRead()
+                }
+                .disabled(socialChatStore.unreadNotificationCount == 0)
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(L10n.Shell.Common.done.key) { dismiss() }
+            }
+        }
+        .linkpointSheetChrome(
+            title: L10n.Shell.AppShell.notificationsTitle,
+            showsDismissButton: false
+        )
         .accessibilityIdentifier("notification_center_sheet")
     }
 }
@@ -4334,45 +4340,37 @@ struct UnavailableFeatureSheetView: View {
     @Environment(\.linkpointTheme) private var theme
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 16) {
-                Spacer()
-                Image(systemName: notice.sfSymbol)
-                    .linkpointFont(44)
-                    .foregroundStyle(theme.scheme.primary.color)
-                    .accessibilityHidden(true)
-                Text(notice.title)
-                    .linkpointFont(.title2)
-                    .fontWeight(.semibold)
-                    .multilineTextAlignment(.center)
-                if !notice.subtitle.isEmpty {
-                    Text(notice.subtitle)
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                }
-                Text(notice.message)
-                    .linkpointFont(.body)
+        VStack(spacing: 16) {
+            Spacer()
+            Image(systemName: notice.sfSymbol)
+                .linkpointFont(44)
+                .foregroundStyle(theme.scheme.primary.color)
+                .accessibilityHidden(true)
+            Text(notice.title)
+                .linkpointFont(.title2)
+                .fontWeight(.semibold)
+                .multilineTextAlignment(.center)
+            if !notice.subtitle.isEmpty {
+                Text(notice.subtitle)
+                    .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
-                Spacer()
-                Button(L10n.Shell.Common.done.key) { dismiss() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .padding(.horizontal, 24)
-                    .accessibilityIdentifier("unavailable_destination_dismiss_button")
             }
-            .padding(.vertical, 24)
-            .linkpointScreenSurface()
-            .navigationTitle(L10n.Shell.AppShell.notAvailableYetTitle.key)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.Shell.Common.done.key) { dismiss() }
-                }
-            }
+            Text(notice.message)
+                .linkpointFont(.body)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 24)
+            Spacer()
+            Button(L10n.Shell.Common.done.key) { dismiss() }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .padding(.horizontal, 24)
+                .accessibilityIdentifier("unavailable_destination_dismiss_button")
         }
+        .padding(.vertical, 24)
+        .linkpointSheetChrome(title: L10n.Shell.AppShell.notAvailableYetTitle)
         .accessibilityIdentifier("unavailable_destination_sheet")
     }
 }
@@ -4404,16 +4402,18 @@ struct AssetBlacklistManagerView: View {
     // LinkpointApp.swift:2537). Keys, ids and the EmptyView
     // footer pin are preserved verbatim.
     var body: some View {
-        NavigationStack {
-            List {
-                filterSection
-                rowsSection
-                omnifilterSection
-            }
-            .searchable(text: $searchQuery, prompt: L10n.Shell.AssetBlacklist.searchPrompt.key)
-            .navigationTitle(L10n.Shell.AssetBlacklist.title.key)
-            .toolbar { clearTemporaryToolbarItem }
+        List {
+            filterSection
+            rowsSection
+            omnifilterSection
         }
+        .linkpointFormSurface()
+        .searchable(text: $searchQuery, prompt: L10n.Shell.AssetBlacklist.searchPrompt.key)
+        .toolbar { clearTemporaryToolbarItem }
+        .linkpointSheetChrome(
+            title: L10n.Shell.AssetBlacklist.title,
+            showsDismissButton: false
+        )
         .accessibilityIdentifier("asset_blacklist_manager_view")
     }
 
@@ -4767,6 +4767,7 @@ struct AssetBlacklistManagerView: View {
     private struct DesktopPreSessionSettingsView: View {
         var body: some View {
             TabView {
+                // linkpoint-theme-opt-out: macOS Settings TabView navigation host
                 NavigationStack {
                     GraphicsSettingsView(embeddedInNavigationStack: true)
                 }
@@ -4774,6 +4775,7 @@ struct AssetBlacklistManagerView: View {
                     Label("Graphics", systemImage: "sparkles.tv")
                 }
 
+                // linkpoint-theme-opt-out: macOS Settings TabView navigation host
                 NavigationStack {
                     AccessibilitySettingsView(embeddedInNavigationStack: true)
                 }
@@ -4781,6 +4783,7 @@ struct AssetBlacklistManagerView: View {
                     Label("Accessibility", systemImage: "accessibility")
                 }
 
+                // linkpoint-theme-opt-out: macOS Settings TabView navigation host
                 NavigationStack {
                     AppearanceView(embeddedInNavigationStack: true)
                 }
@@ -4788,6 +4791,7 @@ struct AssetBlacklistManagerView: View {
                     Label("Appearance", systemImage: "paintpalette")
                 }
 
+                // linkpoint-theme-opt-out: macOS Settings TabView navigation host
                 NavigationStack {
                     LanguageSettingsView(embeddedInNavigationStack: true)
                 }

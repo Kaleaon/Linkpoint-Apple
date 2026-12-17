@@ -543,60 +543,58 @@ struct SharedMediaSheetView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                if navigableFaces.count > 1 {
-                    faceSelectorBar
-                }
+        VStack(spacing: 0) {
+            if navigableFaces.count > 1 {
+                faceSelectorBar
+            }
 
-                if !sharedMediaStore.preferences.enabled {
-                    disabledMediaView
-                } else if let face = activeFace {
-                    statusBannerSection
-                    navigationToolbar(for: face)
-                    Divider()
-                    SharedMediaWebViewRepresentable(
-                        controller: webController,
-                        sharedMediaStore: sharedMediaStore,
-                        gridKey: activeGridKey,
-                        activeFace: face,
-                        endpointPolicy: lifecycleStore.endpointSecurityPolicy,
-                        preferences: sharedMediaStore.preferences
-                    )
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .accessibilityIdentifier("shared_media_webview")
-                } else {
-                    emptyMediaView
+            if !sharedMediaStore.preferences.enabled {
+                disabledMediaView
+            } else if let face = activeFace {
+                statusBannerSection
+                navigationToolbar(for: face)
+                Divider()
+                SharedMediaWebViewRepresentable(
+                    controller: webController,
+                    sharedMediaStore: sharedMediaStore,
+                    gridKey: activeGridKey,
+                    activeFace: face,
+                    endpointPolicy: lifecycleStore.endpointSecurityPolicy,
+                    preferences: sharedMediaStore.preferences
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityIdentifier("shared_media_webview")
+            } else {
+                emptyMediaView
+            }
+        }
+        .padding(.bottom, insetSurface.requiresBottomSafeArea ? 0 : 0)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Common.close.key) {
+                    webController.detachIfNeeded(from: sharedMediaStore)
+                    onDismiss()
+                }
+                .accessibilityIdentifier("shared_media_close_button")
+            }
+            ToolbarItem(placement: .principal) {
+                VStack(spacing: 2) {
+                    Text(displayTitle)
+                        .linkpointFont(.subheadline, weight: .semibold)
+                        .lineLimit(1)
+                    if !webController.currentHost.isEmpty {
+                        Text(webController.currentHost)
+                            .linkpointFont(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                 }
             }
-            .padding(.bottom, insetSurface.requiresBottomSafeArea ? 0 : 0)
-            .navigationTitle(displayTitle)
-            #if os(iOS)
-                .navigationBarTitleDisplayMode(.inline)
-            #endif
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(L10n.Common.close.key) {
-                            webController.detachIfNeeded(from: sharedMediaStore)
-                            onDismiss()
-                        }
-                        .accessibilityIdentifier("shared_media_close_button")
-                    }
-                    ToolbarItem(placement: .principal) {
-                        VStack(spacing: 2) {
-                            Text(displayTitle)
-                                .linkpointFont(.subheadline, weight: .semibold)
-                                .lineLimit(1)
-                            if !webController.currentHost.isEmpty {
-                                Text(webController.currentHost)
-                                    .linkpointFont(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                        }
-                    }
-                }
         }
+        .linkpointSheetChrome(
+            title: displayTitle,
+            showsDismissButton: false
+        )
         .onChange(of: selectedFaceIndex) { _, _ in
             guard let face = activeFace else { return }
             webController.load(

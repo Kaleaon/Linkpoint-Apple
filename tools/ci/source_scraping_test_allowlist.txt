@@ -19,6 +19,9 @@
 # Baseline at cycle 603 (parent 14d840cc, 729 .swift files,
 # 62 disk-read candidates analysed at that parent): 19
 # scrapers, all in LinkpointTests, 421 scraping checks, zero
+# in the Linkpoint app target.
+# Reconciled baseline on main when wiring CI enforcement: 32
+# scrapers, all in LinkpointTests, 899 scraping checks, zero
 # in the Linkpoint app target. In-memory seam policies that
 # receive source strings as parameters are not scrapers and
 # never belong here.
@@ -27,19 +30,32 @@
 LinkpointTests/AccessibilityMotionTests.swift 17
 LinkpointTests/AccessibleHeadingAuditTests.swift 41
 LinkpointTests/AccessibleLoadingAuditTests.swift 29
-LinkpointTests/AccessibleTextFieldAuditTests.swift 28
+LinkpointTests/AccessibleTextFieldAuditTests.swift 29
 LinkpointTests/AppContentDispatcherTests.swift 8
-LinkpointTests/AppLocalizationTests.swift 9
+LinkpointTests/AppLocalizationTests.swift 20
+LinkpointTests/BiometricUnlockFeedbackPolicyTests.swift 11
 LinkpointTests/BuildManifestIntegrityPolicyTests.swift 6
+LinkpointTests/BuyLindenShortfallPolicyTests.swift 18
 LinkpointTests/DesignPackShellsTests.swift 7
 LinkpointTests/DisplayScaleAuditTests.swift 6
-LinkpointTests/DockedPanelWiringAuditTests.swift 45
-LinkpointTests/LocalizationCatalogPolicyTests.swift 32
+LinkpointTests/DockedPanelWiringAuditTests.swift 149
+LinkpointTests/InWorldSoundEngineTests.swift 27
+LinkpointTests/LocalizationCatalogPolicyTests.swift 38
 LinkpointTests/LoginLocalizationTests.swift 20
 LinkpointTests/MotionAndShadowSharedControlsPolicyTests.swift 40
+LinkpointTests/MultiplatformBuildConfigTests.swift 42
+LinkpointTests/NotificationPresentationCoordinatorTests.swift 14
+LinkpointTests/ParcelAudioAndLiveGatewaysTests.swift 35
+LinkpointTests/ParcelAudioAndPhotoToolsTests.swift 57
 LinkpointTests/ParcelAudioPolicyTests.swift 15
+LinkpointTests/ParcelVideoPolicyTests.swift 16
+LinkpointTests/SessionModalCoordinatorTests.swift 8
+LinkpointTests/SpatialAudioAndBackgroundSuspendTests.swift 35
 LinkpointTests/ThemedSurfaceTypographyTests.swift 4
 LinkpointTests/TouchTargetPolicyTests.swift 50
 LinkpointTests/UiCopyHygieneTests.swift 11
 LinkpointTests/UiFontScaleTests.swift 8
+LinkpointTests/VisionOsSpatialSceneTests.swift 14
 LinkpointTests/VoiceMixerAndAudioSettingsTests.swift 45
+LinkpointTests/WorldMapGridSearchTeleportTests.swift 50
+LinkpointTests/WorldToolsAndMuteListTests.swift 29

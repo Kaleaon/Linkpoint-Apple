@@ -109,7 +109,7 @@ enum ObjectBuySheetLogic {
     /// US grouping, Android NumberFormat(Locale.US): 1420 -> "1,420".
     static func formatLinden(_ amount: Int) -> String {
         let negative = amount < 0
-        var digits = String(abs(amount))
+        var digits = String(amount.magnitude)
         var grouped = ""
         while digits.count > 3 {
             grouped = "," + digits.suffix(3) + grouped
@@ -150,21 +150,34 @@ enum ObjectBuySheetLogic {
 
     static func clampedPrice(_ salePrice: Int) -> Int { max(salePrice, 0) }
 
-    static func priceFormatted(price: Int) -> String {
-        "L$\(formatLinden(price))"
+    static func priceFormatted(
+        price: Int, locale: Locale = .current
+    ) -> String {
+        BidiIsolationPolicy.isolateLtr(
+            "L$\(formatLinden(price))", locale: locale)
     }
 
-    static func balanceFormatted(balance: Int?) -> String {
-        balance.map { "L$\(formatLinden($0))" } ?? "—"
+    static func balanceFormatted(
+        balance: Int?, locale: Locale = .current
+    ) -> String {
+        balance.map {
+            BidiIsolationPolicy.isolateLtr(
+                "L$\(formatLinden($0))", locale: locale)
+        } ?? "—"
     }
 
-    static func remainingFormatted(balance: Int?, price: Int) -> String {
-        guard let remaining = remainingBalance(balance: balance, price: price) else {
+    static func remainingFormatted(
+        balance: Int?, price: Int, locale: Locale = .current
+    ) -> String {
+        guard let remaining = remainingBalance(
+            balance: balance, price: price) else {
             return "—"
         }
-        return remaining < 0
-            ? "-L$\(formatLinden(-remaining))"
+        // Negating Int.min traps; strip formatLinden's sign.
+        let label = remaining < 0
+            ? "-L$" + String(formatLinden(remaining).dropFirst())
             : "L$\(formatLinden(remaining))"
+        return BidiIsolationPolicy.isolateLtr(label, locale: locale)
     }
 
     static func contentsCountLabel(count: Int?) -> String {
@@ -484,5 +497,101 @@ enum ContentsActionsPolicy {
     /// only if still empty, then wears (Android order).
     static func shouldFetchBeforeWear(arrivedCount: Int) -> Bool {
         arrivedCount == 0
+    }
+}
+
+// Linkpoint for iOS — BiDi isolation policy
+// (mirror cycles 717/718).
+//
+// Translation of Android 7f485249 "Centralize BiDi isolation
+// helpers in LocaleFormatters" (PR #1582, in ae55a3d1..838c6f79)
+// into iOS parameters: Swift value types, touch single-window
+// shell, safe-area SwiftUI text. Pure Foundation policy — no
+// SwiftUI/UIKit. iOS had no isolate handling at all (no
+// U+2066..U+2069, no layoutDirection use in the shell), so
+// L$ amounts and dynamic names embedded in RTL prose could
+// scramble. Host wiring: commerce price/balance labels below;
+// destination-row wiring remains catch-up.
+
+
+enum BidiIsolationPolicy {
+    static let lri: Character = "\u{2066}"
+    static let rli: Character = "\u{2067}"
+    static let fsi: Character = "\u{2068}"
+    static let pdi: Character = "\u{2069}"
+
+    /// True when the locale's language is right-to-left
+    /// (Arabic, Hebrew, Persian, Urdu, ...). Resolved from
+    /// the locale at call time so per-app language switches
+    /// take effect without relaunch, as on Android.
+    static func isRtlLocale(_ locale: Locale = .current) -> Bool {
+        locale.language.characterDirection == .rightToLeft
+    }
+
+    /// Wrap an inherently LTR token (L$ amount, signed
+    /// number, timestamp, URL) in LRI/PDI when the locale
+    /// is RTL. Unchanged for LTR locales, empty strings,
+    /// or text already wrapped in an outer LRI/PDI isolate.
+    static func isolateLtr(
+        _ text: String,
+        locale: Locale = .current
+    ) -> String {
+        if text.isEmpty || !isRtlLocale(locale)
+            || hasOuterIsolate(text, opening: lri) {
+            return text
+        }
+        return "\(lri)\(text)\(pdi)"
+    }
+
+    /// Wrap a dynamic identifier (avatar, group, object,
+    /// parcel, region name) in FSI/PDI when the locale is
+    /// RTL so its own script direction is inferred without
+    /// scrambling surrounding prose. Unchanged for LTR
+    /// locales, empty strings, or text already wrapped in
+    /// any outer directional isolate (LRI/RLI/FSI + PDI).
+    static func isolateBidi(
+        _ text: String,
+        locale: Locale = .current
+    ) -> String {
+        if text.isEmpty || !isRtlLocale(locale)
+            || hasOuterIsolate(text, opening: nil) {
+            return text
+        }
+        return "\(fsi)\(text)\(pdi)"
+    }
+
+    /// True when the whole string is one balanced isolate:
+    /// opens with the required mark (or any isolate opener
+    /// when `opening` is nil), closes with PDI, and the
+    /// outer isolate never closes early. Nested balanced
+    /// isolates inside still count as outer-wrapped.
+    static func hasOuterIsolate(
+        _ text: String,
+        opening: Character?
+    ) -> Bool {
+        let chars = Array(text)
+        guard chars.count >= 2, chars.last == pdi else {
+            return false
+        }
+        let first = chars[0]
+        if let opening {
+            guard first == opening else { return false }
+        } else {
+            guard first == lri || first == rli || first == fsi
+            else { return false }
+        }
+        var depth = 0
+        for ch in chars.dropLast() {
+            switch ch {
+            case lri, rli, fsi:
+                depth += 1
+            case pdi:
+                depth -= 1
+                if depth <= 0 { return false }
+            default:
+                break
+            }
+        }
+        return depth == 1
     }
 }

@@ -537,159 +537,161 @@ extension GitHubIssuePayload: Identifiable {
         }
 
         var body: some View {
-            NavigationStack {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(L10n.Shell.Crash.linkpointCrashedDuringYourPrevious.key)
-                            .linkpointFont(.subheadline)
-                        Text(report.title)
-                            .linkpointFont(.headline)
-                            .linkpointHeading(.h2)
-                        Text("\(report.kind.rawValue) · \(Self.dateString(epochMs: report.epochMs))")
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                        AccessibleLabeledField(
-                            L10n.Shell.Crash.whatWereYouDoingWhen.key,
-                            accessibilityIdentifier: "crash_dialog_notes"
-                        ) {
-                            TextField(L10n.Shell.Crash.whatWereYouDoingWhen.key, text: $notes, axis: .vertical)
-                                .lineLimit(1 ... 4)
-                                .disabled(sendNotice != nil)
-                                .padding(.horizontal, 12)
-                                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                                .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(L10n.Shell.Crash.linkpointCrashedDuringYourPrevious.key)
+                        .linkpointFont(.subheadline)
+                    Text(report.title)
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h2)
+                    Text("\(report.kind.rawValue) · \(Self.dateString(epochMs: report.epochMs))")
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                    AccessibleLabeledField(
+                        L10n.Shell.Crash.whatWereYouDoingWhen.key,
+                        accessibilityIdentifier: "crash_dialog_notes"
+                    ) {
+                        TextField(L10n.Shell.Crash.whatWereYouDoingWhen.key, text: $notes, axis: .vertical)
+                            .lineLimit(1 ... 4)
+                            .disabled(sendNotice != nil)
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                    }
+                    Button(showTrace ? "Hide Sanitized Stack Trace" : "Inspect Sanitized Stack Trace") {
+                        showTrace.toggle()
+                    }
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("crash_dialog_toggle_trace")
+                    if showTrace {
+                        Text(report.detail.isEmpty ? "No stack trace captured." : report.detail)
+                            .linkpointFont(.caption, design: .monospaced)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(8)
+                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                    }
+                    if previewPayload?.isTruncated == true {
+                        AccessibleStatusBanner(
+                            L10n.Shell.Crash.longStackTraceWillBe.localized(in: locale),
+                            role: .status
+                        )
+                        .accessibilityIdentifier("crash_dialog_truncation_notice")
+                    }
+                    if let sendNotice {
+                        AccessibleStatusBanner(sendNotice, role: .status)
+                            .accessibilityIdentifier("crash_dialog_send_notice")
+                        Button {
+                            onClose()
+                        } label: {
+                            Text(L10n.Shell.Common.done.key)
+                                .frame(maxWidth: .infinity, minHeight: 44)
                         }
-                        Button(showTrace ? "Hide Sanitized Stack Trace" : "Inspect Sanitized Stack Trace") {
-                            showTrace.toggle()
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("crash_dialog_done")
+                    } else {
+                        Button {
+                            sendToGitHub()
+                        } label: {
+                            Label(L10n.Shell.Crash.sendBugReport.key, systemImage: "ladybug")
+                                .frame(maxWidth: .infinity, minHeight: 44)
                         }
-                        .frame(minHeight: 44)
-                        .accessibilityIdentifier("crash_dialog_toggle_trace")
-                        if showTrace {
-                            Text(report.detail.isEmpty ? "No stack trace captured." : report.detail)
-                                .linkpointFont(.caption, design: .monospaced)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(8)
-                                .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
-                        }
-                        if previewPayload?.isTruncated == true {
-                            AccessibleStatusBanner(
-                                L10n.Shell.Crash.longStackTraceWillBe.localized(in: locale),
-                                role: .status
-                            )
-                            .accessibilityIdentifier("crash_dialog_truncation_notice")
-                        }
-                        if let sendNotice {
-                            AccessibleStatusBanner(sendNotice, role: .status)
-                                .accessibilityIdentifier("crash_dialog_send_notice")
+                        .buttonStyle(.borderedProminent)
+                        .tint(.red)
+                        .accessibilityLabel(L10n.Shell.Ui.sendBugReportToGithub.key)
+                        .accessibilityIdentifier("crash_dialog_send_github")
+                        HStack(spacing: 8) {
                             Button {
+                                sharePayload = currentPayload()
+                            } label: {
+                                Label(L10n.Shell.Common.share.key, systemImage: "square.and.arrow.up")
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityIdentifier("crash_dialog_share")
+                            Button {
+                                AutoBugReporter.shared.uploadReportNow(reportId: report.id)
+                                dismissPromptOnce()
                                 onClose()
                             } label: {
-                                Text(L10n.Shell.Common.done.key)
+                                Label(L10n.Shell.Crash.upload.key, systemImage: "icloud.and.arrow.up")
                                     .frame(maxWidth: .infinity, minHeight: 44)
                             }
-                            .buttonStyle(.borderedProminent)
-                            .accessibilityIdentifier("crash_dialog_done")
-                        } else {
-                            Button {
-                                sendToGitHub()
-                            } label: {
-                                Label(L10n.Shell.Crash.sendBugReport.key, systemImage: "ladybug")
-                                    .frame(maxWidth: .infinity, minHeight: 44)
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .tint(.red)
-                            .accessibilityLabel(L10n.Shell.Ui.sendBugReportToGithub.key)
-                            .accessibilityIdentifier("crash_dialog_send_github")
-                            HStack(spacing: 8) {
-                                Button {
-                                    sharePayload = currentPayload()
-                                } label: {
-                                    Label(L10n.Shell.Common.share.key, systemImage: "square.and.arrow.up")
-                                        .frame(maxWidth: .infinity, minHeight: 44)
-                                }
-                                .buttonStyle(.bordered)
-                                .accessibilityIdentifier("crash_dialog_share")
-                                Button {
-                                    AutoBugReporter.shared.uploadReportNow(reportId: report.id)
-                                    dismissPromptOnce()
-                                    onClose()
-                                } label: {
-                                    Label(L10n.Shell.Crash.upload.key, systemImage: "icloud.and.arrow.up")
-                                        .frame(maxWidth: .infinity, minHeight: 44)
-                                }
-                                .buttonStyle(.bordered)
-                                .disabled(!isCollectorConfigured)
-                                .accessibilityIdentifier("crash_dialog_upload")
-                            }
-                            if !isCollectorConfigured {
-                                Text(L10n.Shell.Crash.collectorNotConfiguredGuidance.key)
-                                    .linkpointFont(.footnote)
-                                    .foregroundStyle(.secondary)
-                                    .accessibilityIdentifier("crash_dialog_collector_guidance")
-                            }
-                            HStack(spacing: 8) {
-                                Button(L10n.Shell.Crash.copyMarkdown.key) {
-                                    #if canImport(UIKit)
-                                        UIPasteboard.general.string = currentPayload().fullMarkdown
-                                    #elseif canImport(AppKit)
-                                        NSPasteboard.general.clearContents()
-                                        NSPasteboard.general.setString(
-                                            currentPayload().fullMarkdown,
-                                            forType: .string
-                                        )
-                                    #endif
-                                    dismissPromptOnce()
-                                    onClose()
-                                }
-                                .frame(minHeight: 44)
-                                .accessibilityIdentifier("crash_dialog_copy")
-                                Spacer()
-                                Button(L10n.Shell.Common.notNow.key) {
-                                    dismissPromptOnce()
-                                    onClose()
-                                }
-                                .frame(minHeight: 44)
-                                .accessibilityLabel(L10n.Shell.Ui.dismissCrashReportPrompt.key)
-                                .accessibilityIdentifier("crash_dialog_dismiss")
-                            }
+                            .buttonStyle(.bordered)
+                            .disabled(!isCollectorConfigured)
+                            .accessibilityIdentifier("crash_dialog_upload")
                         }
-                        if launchFailed {
-                            AccessibleStatusBanner(
-                                L10n.Shell.Crash.couldnTOpenGithubThe.localized(in: locale),
-                                role: .error
-                            )
+                        if !isCollectorConfigured {
+                            Text(L10n.Shell.Crash.collectorNotConfiguredGuidance.key)
+                                .linkpointFont(.footnote)
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("crash_dialog_collector_guidance")
+                        }
+                        HStack(spacing: 8) {
+                            Button(L10n.Shell.Crash.copyMarkdown.key) {
+                                #if canImport(UIKit)
+                                    UIPasteboard.general.string = currentPayload().fullMarkdown
+                                #elseif canImport(AppKit)
+                                    NSPasteboard.general.clearContents()
+                                    NSPasteboard.general.setString(
+                                        currentPayload().fullMarkdown,
+                                        forType: .string
+                                    )
+                                #endif
+                                dismissPromptOnce()
+                                onClose()
+                            }
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("crash_dialog_copy")
+                            Spacer()
+                            Button(L10n.Shell.Common.notNow.key) {
+                                dismissPromptOnce()
+                                onClose()
+                            }
+                            .frame(minHeight: 44)
+                            .accessibilityLabel(L10n.Shell.Ui.dismissCrashReportPrompt.key)
+                            .accessibilityIdentifier("crash_dialog_dismiss")
                         }
                     }
-                    .padding(16)
-                }
-                .linkpointScreenSurface()
-                .linkpointFont(.body)
-                .navigationTitle(L10n.Shell.Ui.previousCrashDetected.key)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(L10n.Common.close.key) {
-                            dismissPromptOnce()
-                            onClose()
-                        }
-                        .frame(minWidth: 44, minHeight: 44)
-                        .accessibilityIdentifier("tool_panel_close")
+                    if launchFailed {
+                        AccessibleStatusBanner(
+                            L10n.Shell.Crash.couldnTOpenGithubThe.localized(in: locale),
+                            role: .error
+                        )
                     }
                 }
-                // The share sheet dismisses the prompt when it closes
-                // (the Android share button dismisses too); the dialog
-                // closes with it, so the prompt can never resurface.
-                .sheet(
-                    item: $sharePayload,
-                    onDismiss: {
+                .padding(16)
+            }
+            .linkpointScreenSurface()
+            .linkpointFont(.body)
+            .navigationTitle(L10n.Shell.Ui.previousCrashDetected.key)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.Common.close.key) {
                         dismissPromptOnce()
                         onClose()
-                    },
-                    content: { payload in
-                        CrashReportShareSheet(text: payload.fullMarkdown)
                     }
-                )
+                    .frame(minWidth: 44, minHeight: 44)
+                    .accessibilityIdentifier("tool_panel_close")
+                }
             }
+            // The share sheet dismisses the prompt when it closes
+            // (the Android share button dismisses too); the dialog
+            // closes with it, so the prompt can never resurface.
+            .sheet(
+                item: $sharePayload,
+                onDismiss: {
+                    dismissPromptOnce()
+                    onClose()
+                },
+                content: { payload in
+                    CrashReportShareSheet(text: payload.fullMarkdown)
+                }
+            )
+            .linkpointSheetChrome(
+                title: L10n.Shell.Ui.previousCrashDetected,
+                showsDismissButton: false
+            )
             .task(id: notes) {
                 let currentNotes = notes
                 let currentReport = report

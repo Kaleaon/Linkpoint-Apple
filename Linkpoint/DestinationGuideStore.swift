@@ -196,9 +196,9 @@ public enum DestinationGuideFeedParser {
             let coords = place.directoryCoords
             let slurl: String
             if !trimmedSim.isEmpty {
-                let x = Int(coords.localX.rounded())
-                let y = Int(coords.localY.rounded())
-                let z = Int(coords.localZ.rounded())
+                let x = clampedRoundedCoordinate(Double(coords.localX), upper: 255)
+                let y = clampedRoundedCoordinate(Double(coords.localY), upper: 255)
+                let z = clampedRoundedCoordinate(Double(coords.localZ), upper: 4095)
                 slurl = "\(trimmedSim)/\(x)/\(y)/\(z)"
             } else {
                 slurl = ""
@@ -208,7 +208,9 @@ public enum DestinationGuideFeedParser {
             let itemID = "dir-\(normalizedGrid)-\(rawID.isEmpty ? displayName.lowercased() : rawID)"
             guard seenIDs.insert(itemID).inserted else { continue }
 
-            let visitors = place.dwell > 0 ? Int(place.dwell.rounded()) : nil
+            // Wire dwell is a Float32: infinity must saturate, not trap.
+            let visitors = place.dwell > 0
+                ? saturatingRoundedCount(Double(place.dwell)) : nil
             let summary = place.description.trimmingCharacters(in: .whitespacesAndNewlines)
 
             mapped.append(
@@ -323,9 +325,12 @@ public enum DestinationGuideFeedParser {
         guard let regionName, !regionName.isEmpty else {
             return ""
         }
-        let x = extractCoordinate(in: dict, keys: ["x", "local_x", "pos_x"], defaultValue: 128)
-        let y = extractCoordinate(in: dict, keys: ["y", "local_y", "pos_y"], defaultValue: 128)
-        let z = extractCoordinate(in: dict, keys: ["z", "local_z", "pos_z"], defaultValue: 25)
+        let x = extractCoordinate(
+            in: dict, keys: ["x", "local_x", "pos_x"], defaultValue: 128, upper: 255)
+        let y = extractCoordinate(
+            in: dict, keys: ["y", "local_y", "pos_y"], defaultValue: 128, upper: 255)
+        let z = extractCoordinate(
+            in: dict, keys: ["z", "local_z", "pos_z"], defaultValue: 25, upper: 4095)
         if DestinationGuideCatalog.isSecondLifeGrid(gridKey) {
             let encoded = regionName.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? regionName
             return "secondlife://\(encoded)/\(x)/\(y)/\(z)"
@@ -333,20 +338,46 @@ public enum DestinationGuideFeedParser {
         return "\(regionName)/\(x)/\(y)/\(z)"
     }
 
+    /// Rounds a feed/directory-supplied coordinate into
+    /// `0...upper` before the `Int` conversion, which traps on
+    /// NaN/infinity/out-of-range server values (JSON numbers
+    /// like 1e30, strings like "inf"). NaN keeps the caller's
+    /// fallback: it carries no position information.
+    private static func clampedRoundedCoordinate(
+        _ value: Double,
+        upper: Double,
+        fallback: Int = 0
+    ) -> Int {
+        guard !value.isNaN else { return fallback }
+        return Int(min(max(value.rounded(), 0), upper))
+    }
+
+    /// Saturating visitor/dwell count: negative and NaN are
+    /// absent, infinity and out-of-range magnitudes saturate
+    /// at `Int.max` instead of trapping in `Int(...)`.
+    private static func saturatingRoundedCount(_ value: Double) -> Int? {
+        guard value >= 0 else { return nil }
+        guard value.isFinite else { return Int.max }
+        return Int(exactly: value.rounded()) ?? Int.max
+    }
+
     private static func extractCoordinate(
         in dict: [String: Any],
         keys: [String],
-        defaultValue: Int
+        defaultValue: Int,
+        upper: Double
     ) -> Int {
         for key in keys {
             if let value = dict[key] as? Int {
-                return value
+                return min(max(value, 0), Int(upper))
             }
             if let value = dict[key] as? Double {
-                return Int(value.rounded())
+                return clampedRoundedCoordinate(
+                    value, upper: upper, fallback: defaultValue)
             }
             if let value = dict[key] as? String, let parsed = Double(value.trimmingCharacters(in: .whitespacesAndNewlines)) {
-                return Int(parsed.rounded())
+                return clampedRoundedCoordinate(
+                    parsed, upper: upper, fallback: defaultValue)
             }
         }
         return defaultValue
@@ -358,7 +389,7 @@ public enum DestinationGuideFeedParser {
                 return value >= 0 ? value : nil
             }
             if let value = dict[key] as? Double {
-                return value >= 0 ? Int(value.rounded()) : nil
+                return saturatingRoundedCount(value)
             }
             if let value = dict[key] as? String,
                let parsed = Int(value.trimmingCharacters(in: .whitespacesAndNewlines)) {
@@ -852,7 +883,20 @@ final class DestinationGuideStore {
                 maxResponseBytes: HttpResponseCapPolicy.maxGridMetadataBytes
             )
             guard !Task.isCancelled, loadGeneration == generation else { return }
-            let parsed = try DestinationGuideFeedParser.parseFeedJSON(data, gridKey: normalizedGrid)
+            let parsed: (items: [DestinationGuideItem], categories: [String])
+            do {
+                parsed = try DestinationGuideFeedParser.parseFeedJSON(data, gridKey: normalizedGrid)
+            } catch DestinationGuideFeedError.invalidJSON {
+                let htmlItems = DestinationGuideService.parseFeed(data: data).map { item in
+                    var tagged = item
+                    tagged.gridKey = normalizedGrid
+                    return tagged
+                }
+                guard !htmlItems.isEmpty else {
+                    throw DestinationGuideFeedError.invalidJSON
+                }
+                parsed = (items: htmlItems, categories: DestinationGuideCatalog.categories(for: htmlItems))
+            }
             let now = clock()
             cacheByGridKey[normalizedGrid] = CachedFeed(
                 items: parsed.items,

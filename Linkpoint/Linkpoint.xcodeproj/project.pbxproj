@@ -123,6 +123,7 @@
 		A1B2C3D4E5F60372 /* MapSearchTeleportPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60373 /* MapSearchTeleportPolicy.swift */; };
 		A1B2C3D4E5F6F200 /* TeleportHistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F201 /* TeleportHistoryStore.swift */; };
 		A1B2C3D4E5F6F202 /* WorldMapTileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F203 /* WorldMapTileStore.swift */; };
+		A1B2C3D4E5F6F911 /* DestinationGuideService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F912 /* DestinationGuideService.swift */; };
 		A1B2C3D4E5F6F204 /* GridSearchModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F205 /* GridSearchModels.swift */; };
 		A1B2C3D4E5F6F208 /* GridSearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F209 /* GridSearchView.swift */; };
 		A1B2C3D4E5F60376 /* NotificationCenterPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60377 /* NotificationCenterPolicy.swift */; };
@@ -825,6 +826,7 @@
 		5E55104B0000000000000001 /* ViewerUriRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E55104B0000000000000002 /* ViewerUriRouter.swift */; };
 		5E55104B0000000000000003 /* ViewerUriSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E55104B0000000000000004 /* ViewerUriSheets.swift */; };
 		5E55104B0000000000000005 /* ViewerUriRouterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E55104B0000000000000006 /* ViewerUriRouterTests.swift */; };
+		5E55104C0000000000000001 /* TeleportRecoveryHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E55104C0000000000000002 /* TeleportRecoveryHostTests.swift */; };
 		D11310000000002B /* AccountFileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11310000000002D /* AccountFileStore.swift */; };
 		D11310000000002E /* AccountFileStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11310000000002F /* AccountFileStoreTests.swift */; };
 		D113100000000038 /* LoginValidation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000039 /* LoginValidation.swift */; };
@@ -1061,6 +1063,7 @@
 		A1B2C3D4E5F60373 /* MapSearchTeleportPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapSearchTeleportPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F201 /* TeleportHistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleportHistoryStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F203 /* WorldMapTileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldMapTileStore.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F912 /* DestinationGuideService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DestinationGuideService.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F205 /* GridSearchModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridSearchModels.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F209 /* GridSearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridSearchView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60377 /* NotificationCenterPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationCenterPolicy.swift; sourceTree = "<group>"; };
@@ -1765,6 +1768,7 @@
 		5E55104B0000000000000002 /* ViewerUriRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerUriRouter.swift; sourceTree = "<group>"; };
 		5E55104B0000000000000004 /* ViewerUriSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerUriSheets.swift; sourceTree = "<group>"; };
 		5E55104B0000000000000006 /* ViewerUriRouterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerUriRouterTests.swift; sourceTree = "<group>"; };
+		5E55104C0000000000000002 /* TeleportRecoveryHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleportRecoveryHostTests.swift; sourceTree = "<group>"; };
 		D11310000000002D /* AccountFileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountFileStore.swift; sourceTree = "<group>"; };
 		D11310000000002F /* AccountFileStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountFileStoreTests.swift; sourceTree = "<group>"; };
 		D113100000000039 /* LoginValidation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginValidation.swift; sourceTree = "<group>"; };
@@ -2005,6 +2009,7 @@
 				A1B2C3D4E5F60373 /* MapSearchTeleportPolicy.swift */,
 				A1B2C3D4E5F6F201 /* TeleportHistoryStore.swift */,
 				A1B2C3D4E5F6F203 /* WorldMapTileStore.swift */,
+				A1B2C3D4E5F6F912 /* DestinationGuideService.swift */,
 				A1B2C3D4E5F6F205 /* GridSearchModels.swift */,
 				A1B2C3D4E5F6F209 /* GridSearchView.swift */,
 				A1B2C3D4E5F60377 /* NotificationCenterPolicy.swift */,
@@ -2777,6 +2782,7 @@
 				A1B2C3D4E5F60401 /* SessionPromptAndGraphicsReconciliationTests.swift */,
 				5E55104A0000000000000004 /* SessionModalCoordinatorTests.swift */,
 				5E55104B0000000000000006 /* ViewerUriRouterTests.swift */,
+				5E55104C0000000000000002 /* TeleportRecoveryHostTests.swift */,
 				A1B2C3D4E5F602E9 /* MovementDispatchTests.swift */,
 				A1B2C3D4E5F602E3 /* QuickPrefsTests.swift */,
 				A1B2C3D4E5F602DF /* PresenceTests.swift */,
@@ -3043,6 +3049,7 @@
 				A1B2C3D4E5F60372 /* MapSearchTeleportPolicy.swift in Sources */,
 				A1B2C3D4E5F6F200 /* TeleportHistoryStore.swift in Sources */,
 				A1B2C3D4E5F6F202 /* WorldMapTileStore.swift in Sources */,
+				A1B2C3D4E5F6F911 /* DestinationGuideService.swift in Sources */,
 				A1B2C3D4E5F6F204 /* GridSearchModels.swift in Sources */,
 				A1B2C3D4E5F6F208 /* GridSearchView.swift in Sources */,
 				A1B2C3D4E5F60376 /* NotificationCenterPolicy.swift in Sources */,
@@ -3789,6 +3796,7 @@
 				A1B2C3D4E5F60400 /* SessionPromptAndGraphicsReconciliationTests.swift in Sources */,
 				5E55104A0000000000000003 /* SessionModalCoordinatorTests.swift in Sources */,
 				5E55104B0000000000000005 /* ViewerUriRouterTests.swift in Sources */,
+				5E55104C0000000000000001 /* TeleportRecoveryHostTests.swift in Sources */,
 				A1B2C3D4E5F602E8 /* MovementDispatchTests.swift in Sources */,
 				A1B2C3D4E5F602E2 /* QuickPrefsTests.swift in Sources */,
 				A1B2C3D4E5F602DE /* PresenceTests.swift in Sources */,
