@@ -88,6 +88,7 @@ final class SocialChatStore {
     private(set) var pendingOffers: [PendingOfferRow] = []
     private(set) var groupChatEntries: [GroupChatEntry] = []
     private(set) var groupTarget: GroupTarget?
+    private(set) var conferenceTarget: GroupTarget?
     private(set) var groupSnoozes: [UUID: Int64] = [:]
     private(set) var resolvedGroupNames: [UUID: String] = [:]
     private(set) var cachedViewerUriAgentNames: [UUID: String] = [:]
@@ -95,6 +96,12 @@ final class SocialChatStore {
     @ObservationIgnored private var completedViewerUriAgentLookups: Set<UUID> = []
     var pendingPaidOfferConfirmation: PendingOfferRow?
     var pendingScriptChatConfirmation: PendingScriptChatCommand?
+
+    // MARK: - Chat Translation & Active Gesture Triggers
+
+    static let translateIncomingChatDefaultsKey = "linkpoint.chat.translate_incoming_chat"
+    private(set) var translateIncomingChat: Bool = false
+    private(set) var gestureTriggers: [LocalChatGestureTrigger] = []
 
     // MARK: - Chat Modernisation (mirror cycle 139)
 
@@ -154,7 +161,6 @@ final class SocialChatStore {
     var showingNotificationDrawer: Bool = false
     private(set) var pendingSettingsScrollTarget = NotificationsConnectionSettingsPolicy.ScrollTargetRequest(key: nil)
     private(set) var openSettingsRequestCount: Int = 0
-    var pendingWebLinkModal: NotificationRecord?
     private(set) var pendingScriptPermissions: [ScriptPermissionPrompt] = []
     private(set) var scriptPermissionErrorMessage: String?
     private(set) var scriptPermissionAuditLog: [String] = []
@@ -165,9 +171,11 @@ final class SocialChatStore {
     var notificationsDoNotDisturb: Bool { notificationDoNotDisturb }
 
     @ObservationIgnored private let muteStore: ResidentMuteStore
+    @ObservationIgnored private let preferencesDefaults: UserDefaults
     @ObservationIgnored private var pendingTeleportRequests: [PendingOfferRow] = []
     @ObservationIgnored var socialActionsGateway: any SocialActionsGateway = PendingBaseSocialActionsGateway()
     @ObservationIgnored var onSetVoicePeerMuted: ((UUID, Bool) -> Void)?
+    @ObservationIgnored var onLiveWebLinkNotification: ((NotificationRecord) -> Void)?
 
     @ObservationIgnored private let presenceAutoReplyPolicy = PresenceAutoReplyPolicy()
     @ObservationIgnored private var lastAutoReplyChatId: Int64 = Int64.min
@@ -237,6 +245,7 @@ final class SocialChatStore {
 
     // Session action callbacks (wired by SessionBridge)
     @ObservationIgnored var onOpenGroupChat: ((UUID) -> Void)?
+    @ObservationIgnored var onStartConferenceIm: (([UUID], String?) -> UUID?)?
     @ObservationIgnored var onSendGroupChat: ((UUID, String) -> Bool)?
     @ObservationIgnored var onLeaveGroupChat: ((UUID) -> Void)?
     @ObservationIgnored var onActivateGroupTag: ((UUID, @escaping @MainActor (Result<Bool, Error>) -> Void) -> Void)?
@@ -290,6 +299,8 @@ final class SocialChatStore {
     ) {
         self.chatLogStore = chatLogStore
         self.muteStore = ResidentMuteStore(defaults: muteDefaults)
+        self.preferencesDefaults = muteDefaults
+        self.translateIncomingChat = muteDefaults.bool(forKey: Self.translateIncomingChatDefaultsKey)
         let storedPresence = PresenceStore.load()
         self.presenceConfig = PresenceConfig(
             status: .online,
@@ -629,6 +640,8 @@ final class SocialChatStore {
         scriptPermissionAuditLog = []
         presenceAutoReplyPolicy.clearHistory()
         mentionCandidateNames = []
+        gestureTriggers = []
+        conferenceTarget = nil
         #if canImport(UIKit)
             imChatEntries = []
         #endif
@@ -640,6 +653,65 @@ final class SocialChatStore {
         let groupName = resolveViewerUriGroupName(for: groupId) ?? "Group"
         groupTarget = GroupTarget(id: groupId, name: groupName)
         onOpenGroupChat?(groupId)
+    }
+
+    /// Active ad-hoc conference sessions (ChatterBox sessions whose ID is not one of the resident's groups).
+    var conferenceSessions: [GroupChatSessionRow] {
+        let memberIds = Set(groupMemberships.map(\.id))
+        return groupChatSessions
+            .filter { !memberIds.contains($0.id) }
+            .sorted { ($0.name ?? "").localizedCaseInsensitiveCompare($1.name ?? "") == .orderedAscending }
+    }
+
+    /// Pending ad-hoc conference invitations (non-member ChatterBox invitations).
+    var conferenceInvites: [GroupChatInviteRow] {
+        let memberIds = Set(groupMemberships.map(\.id))
+        return groupChatInvites.filter { !memberIds.contains($0.sessionId) }
+    }
+
+    /// Starts an ad-hoc ChatterBox conference IM with 2 to 20 selected friends.
+    @discardableResult
+    func startConferenceIm(participantIds: [UUID], title: String? = nil) -> UUID? {
+        let normalized = ConferenceImSelectionPolicy.normalizedParticipants(
+            participantIds,
+            excluding: signedInAgentId
+        )
+        guard normalized.count >= ConferenceImBounds.minParticipants else { return nil }
+        let resolvedTitle: String
+        if let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty {
+            resolvedTitle = trimmed
+        } else {
+            let namesById = Dictionary(uniqueKeysWithValues: friendsList.map { ($0.id, $0.name) })
+            let names = normalized.compactMap { namesById[$0] }
+            resolvedTitle = ConferenceImSelectionPolicy.defaultTitle(forNames: names)
+        }
+        guard let sessionId = onStartConferenceIm?(normalized, resolvedTitle) else { return nil }
+        if !groupChatSessions.contains(where: { $0.id == sessionId }) {
+            groupChatSessions.append(GroupChatSessionRow(id: sessionId, name: resolvedTitle, joined: true))
+        }
+        conferenceTarget = GroupTarget(id: sessionId, name: resolvedTitle)
+        return sessionId
+    }
+
+    func openConferenceSession(id: UUID, name: String) {
+        conferenceTarget = GroupTarget(id: id, name: name.isEmpty ? "Conference" : name)
+    }
+
+    func consumeConferenceTarget() {
+        conferenceTarget = nil
+    }
+
+    func setTranslateIncomingChat(_ enabled: Bool) {
+        translateIncomingChat = enabled
+        preferencesDefaults.set(enabled, forKey: Self.translateIncomingChatDefaultsKey)
+    }
+
+    func toggleTranslateIncomingChat() {
+        setTranslateIncomingChat(!translateIncomingChat)
+    }
+
+    func applyGestureTriggers(_ triggers: [LocalChatGestureTrigger]) {
+        gestureTriggers = triggers
     }
 
     @discardableResult
@@ -1257,14 +1329,27 @@ final class SocialChatStore {
             scriptDialogs = []
         }
 
+        private func scriptDialogReferenceId(for dialog: ScriptDialog) -> String {
+            NotificationCenterPolicy.scriptDialogRefId(
+                objectId: dialog.objectId.uuidString,
+                channel: dialog.channel,
+                receivedAt: Int64(dialog.receivedAt.timeIntervalSince1970 * 1000)
+            )
+        }
+
         @discardableResult
         func answerScriptDialog(_ dialog: ScriptDialog, buttonIndex: Int) -> ScriptDialogSendOutcome {
             guard let handler = onAnswerScriptDialog else {
                 return .refused("Not connected")
             }
             let outcome = handler(dialog, buttonIndex)
-            if case .sent = outcome {
+            if case .sent(let reply) = outcome {
                 scriptDialogs.removeAll { $0.id == dialog.id }
+                resolveNotificationByReference(
+                    scriptDialogReferenceId(for: dialog),
+                    status: .resolved,
+                    summary: "Replied: \(reply.buttonLabel)"
+                )
             }
             return outcome
         }
@@ -1277,6 +1362,11 @@ final class SocialChatStore {
             let outcome = handler(dialog, text)
             if case .sent = outcome {
                 scriptDialogs.removeAll { $0.id == dialog.id }
+                resolveNotificationByReference(
+                    scriptDialogReferenceId(for: dialog),
+                    status: .resolved,
+                    summary: "Replied"
+                )
             }
             return outcome
         }
@@ -1284,6 +1374,11 @@ final class SocialChatStore {
         func dismissScriptDialog(_ dialog: ScriptDialog) {
             onDismissScriptDialog?(dialog)
             scriptDialogs.removeAll { $0.id == dialog.id }
+            resolveNotificationByReference(
+                scriptDialogReferenceId(for: dialog),
+                status: .dismissed,
+                summary: "Dismissed"
+            )
         }
     #endif
 
@@ -1740,7 +1835,6 @@ final class SocialChatStore {
         notifications = restored.items
         notificationDoNotDisturb = restored.doNotDisturb
         showingNotificationDrawer = false
-        pendingWebLinkModal = nil
     }
 
     func expireAndResetNotificationsOnLogout() {
@@ -1754,7 +1848,6 @@ final class SocialChatStore {
         notifications = []
         notificationDoNotDisturb = false
         showingNotificationDrawer = false
-        pendingWebLinkModal = nil
         pendingPaidOfferConfirmation = nil
         pendingScriptPermissions = []
         scriptPermissionErrorMessage = nil
@@ -1938,7 +2031,7 @@ final class SocialChatStore {
         notifications = NotificationCenterPolicy.add(record, to: notifications)
         persistNotifications()
         if presentModal && !notificationDoNotDisturb {
-            pendingWebLinkModal = record
+            onLiveWebLinkNotification?(record)
         }
         return record
     }

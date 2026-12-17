@@ -108,6 +108,9 @@ enum ConfirmDestructiveAction: String, CaseIterable, Equatable {
     case clearMcpAuditLog
     case removeSavedAccount
     case deletePosePreset
+    case deleteCustomGrid
+    case resetAoDefaults
+    case resetCustomTheme
 }
 
 /// Local resets that snapshot first and offer 5s Undo.
@@ -232,6 +235,15 @@ enum ConfirmDestructiveUndoPolicy {
                 confirmAccessibilityId: "sound_clear_cache_confirm"
             )
         case .clearSavedPasswords:
+            if !name.isEmpty {
+                let target = secondary.isEmpty ? "\"\(name)\"" : "\"\(name)\" (\(secondary))"
+                return ConfirmDestructiveSpec(
+                    title: "Clear Saved Password?",
+                    message: "Removes the saved password for \(target) from Keychain on this device.",
+                    confirmLabel: "Clear Password",
+                    confirmAccessibilityId: "login_clear_saved_password_confirm"
+                )
+            }
             return ConfirmDestructiveSpec(
                 title: "Remove Saved Passwords?",
                 message: "Removes every saved account password stored on this device.",
@@ -281,6 +293,29 @@ enum ConfirmDestructiveUndoPolicy {
                 message: "Permanently removes the saved custom pose preset \"\(name)\".",
                 confirmLabel: "Delete",
                 confirmAccessibilityId: "poser_delete_preset_confirm"
+            )
+        case .deleteCustomGrid:
+            return ConfirmDestructiveSpec(
+                title: "Delete Custom Grid?",
+                message: name.isEmpty
+                    ? "Permanently removes the selected custom grid from this device."
+                    : "Permanently removes the custom grid \"\(name)\" from this device.",
+                confirmLabel: "Delete Grid",
+                confirmAccessibilityId: "login_delete_custom_grid_confirm"
+            )
+        case .resetAoDefaults:
+            return ConfirmDestructiveSpec(
+                title: "Reset Animation Overrider?",
+                message: "Turns off the Animation Overrider and restores viewer default sets and slot assignments.",
+                confirmLabel: "Reset",
+                confirmAccessibilityId: "ao_reset_defaults_confirm"
+            )
+        case .resetCustomTheme:
+            return ConfirmDestructiveSpec(
+                title: "Reset Custom Theme?",
+                message: "Clears your saved custom theme colors and restores the selected base palette.",
+                confirmLabel: "Reset Theme",
+                confirmAccessibilityId: "custom_theme_reset_confirm"
             )
         }
     }
