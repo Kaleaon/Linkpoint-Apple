@@ -1006,11 +1006,10 @@ import os
             defer { os_unfair_lock_unlock(renderContext.lockPtr) }
 
             var targetIdx: Int?
-            for idx in 0 ..< renderContext.maxSlots {
-                if !renderContext.slots[idx].active {
-                    targetIdx = idx
-                    break
-                }
+            for idx in 0 ..< renderContext.maxSlots
+            where !renderContext.slots[idx].active {
+                targetIdx = idx
+                break
             }
             guard let slotIdx = targetIdx else { return nil }
 
