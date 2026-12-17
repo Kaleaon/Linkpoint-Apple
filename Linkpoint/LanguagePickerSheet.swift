@@ -160,7 +160,9 @@ struct LanguagePickerSheet: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier(row.accessibilityIdentifier)
-                .accessibilityAddTraits(row.isSelected ? .isSelected : [])
+                .themedButtonStateSemantics(
+                    .menuItem(selected: row.isSelected)
+                )
             }
         }
         #if os(iOS)

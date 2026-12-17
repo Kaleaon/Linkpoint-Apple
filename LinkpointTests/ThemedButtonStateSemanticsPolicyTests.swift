@@ -88,6 +88,19 @@ final class ThemedButtonStateSemanticsPolicyTests: XCTestCase {
         XCTAssertNil(unchosen?.accessibilityValue)
     }
 
+    func testMenuItemAdoptionSemantics() {
+        // G-690-1: LanguagePickerSheet rows adopt
+        // .menuItem(selected:) — selection/state only, no toggle.
+        let chosen = ThemedButtonStateSemantics.menuItem(selected: true)
+        XCTAssertEqual(chosen?.addsSelectedTrait, true)
+        XCTAssertEqual(chosen?.isToggle, false)
+        XCTAssertNil(chosen?.accessibilityValue)
+        let unchosen = ThemedButtonStateSemantics.menuItem(selected: false)
+        XCTAssertEqual(unchosen?.addsSelectedTrait, false)
+        XCTAssertEqual(unchosen?.isToggle, false)
+        XCTAssertNil(unchosen?.accessibilityValue)
+    }
+
     func testIconActiveContainerBorderAndTarget() {
         XCTAssertEqual(ThemedIconButtonActiveContainer.make(checked: true).borderOpacity, 1.0)
         XCTAssertEqual(
