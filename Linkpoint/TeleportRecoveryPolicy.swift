@@ -56,6 +56,13 @@ enum TeleportRegionHealth: Equatable {
             return "questionmark.circle"
         }
     }
+
+    /// Destination rows badge only a proven verdict;
+    /// unknown renders no badge rather than a guessed
+    /// label on every row.
+    var showsDestinationBadge: Bool {
+        self != .unknown
+    }
 }
 
 /// Grid data the client already holds about a destination.

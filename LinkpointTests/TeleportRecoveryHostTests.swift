@@ -46,6 +46,23 @@ final class TeleportRecoveryHostTests: XCTestCase {
         XCTAssertNil(store.heldRegionHealthData(forRegion: "Ahern"))
     }
 
+    @MainActor
+    func testRegionHealthUnknownWithoutMapBlocks() {
+        // Session 1446: no held map data, no badge verdict.
+        let store = TeleportStore()
+        XCTAssertEqual(store.regionHealth(forRegion: "Ahern"), .unknown)
+        XCTAssertFalse(
+            store.regionHealth(forRegion: "Ahern").showsDestinationBadge
+        )
+    }
+
+    func testDestinationBadgeOnlyForProvenHealth() {
+        XCTAssertTrue(TeleportRegionHealth.online.showsDestinationBadge)
+        XCTAssertTrue(TeleportRegionHealth.full.showsDestinationBadge)
+        XCTAssertTrue(TeleportRegionHealth.offline.showsDestinationBadge)
+        XCTAssertFalse(TeleportRegionHealth.unknown.showsDestinationBadge)
+    }
+
     func testFailureReasonsCoverEveryCode() {
         XCTAssertEqual(
             TeleportStore.teleportRecoveryFailureReason(.clientOffline),

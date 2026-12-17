@@ -432,6 +432,20 @@ final class TeleportStore {
         )
     }
 
+    /// Proven region health for a destination-row badge,
+    /// from the same held map data as the dispatch
+    /// pre-check. Unknown (no or stale held data) shows
+    /// no badge; nothing is fabricated for display.
+    func regionHealth(
+        forRegion region: String,
+        now: Date = Date()
+    ) -> TeleportRegionHealth {
+        TeleportRecoveryPolicy.health(
+            held: heldRegionHealthData(forRegion: region, now: now),
+            maxAgeSeconds: Self.regionHealthMaxAgeSeconds
+        )
+    }
+
     /// Progress-sheet failure text for a pre-check block, so a
     /// blocked dispatch is never silent while the recovery
     /// sheet presentation/catalog copy is still owed (G-692-2).

@@ -828,12 +828,52 @@ struct MapLandmarksSectionView: View {
     }
 }
 
+/// Region-health badge for destination rows (G-692
+/// catch-up): icon + catalog label, never colour alone.
+/// Unknown health renders nothing — absence of held
+/// data proves nothing and must not clutter every row
+/// with a guessed verdict.
+struct TeleportRegionHealthBadge: View {
+    let health: TeleportRegionHealth
+
+    private var labelKey: L10nKey {
+        switch health {
+        case .online: return L10n.Teleport.regionHealthOnline
+        case .full: return L10n.Teleport.regionHealthFull
+        case .offline: return L10n.Teleport.regionHealthOffline
+        case .unknown: return L10n.Teleport.regionHealthUnknown
+        }
+    }
+
+    private var tint: Color {
+        switch health {
+        case .online: return .green
+        case .full: return .orange
+        case .offline: return .red
+        case .unknown: return .secondary
+        }
+    }
+
+    var body: some View {
+        if health.showsDestinationBadge {
+            Label(labelKey.key, systemImage: health.badgeIconName)
+                .linkpointFont(.caption2)
+                .foregroundStyle(tint)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(.quaternary, in: Capsule())
+                .accessibilityIdentifier("teleport-region-health-badge")
+        }
+    }
+}
+
 /// Grid-aware Destination Guide inside `MapTabView`.
 /// Second Life destinations are shown only on Second Life grids (`agni`/`aditi`);
 /// OpenSim, Local Region, and custom grids show an honest empty state and never
 /// emit hardcoded Second Life URLs.
 struct MapDestinationGuideSectionView: View {
     @Environment(NavigationCoordinator.self) private var navigation
+    @Environment(TeleportStore.self) private var teleportStore
     @Environment(\.locale) private var locale
 
     let gridKey: String
@@ -916,6 +956,13 @@ struct MapDestinationGuideSectionView: View {
                         }
 
                         HStack {
+                            if let parsed = destination.parsedDestination {
+                                TeleportRegionHealthBadge(
+                                    health: teleportStore.regionHealth(
+                                        forRegion: parsed.region
+                                    )
+                                )
+                            }
                             Spacer()
                             Button(L10n.Shell.Docked.teleport.key) {
                                 if let parsed = destination.parsedDestination {
@@ -974,6 +1021,7 @@ struct MapDestinationGuideSectionView: View {
 /// residents can revisit any recently visited location in one tap.
 struct MapTeleportHistorySectionView: View {
     @Environment(NavigationCoordinator.self) private var navigation
+    @Environment(TeleportStore.self) private var teleportStore
     @Environment(\.locale) private var locale
 
     private var historyEntries: [TeleportHistoryEntry] {
@@ -1042,6 +1090,12 @@ struct MapTeleportHistorySectionView: View {
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()
+                                TeleportRegionHealthBadge(
+                                    health: teleportStore.regionHealth(
+                                        forRegion: entry.regionName
+                                    )
+                                )
+                                .accessibilityHidden(true)
                             }
                             .frame(minHeight: 44)
                         }
