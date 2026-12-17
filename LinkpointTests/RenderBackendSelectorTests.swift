@@ -386,4 +386,46 @@ final class RenderBackendSelectorTests: XCTestCase {
             )
         )
     }
+
+    // MARK: - Active engine labeling (default Filament Metal promotion)
+
+    func testActiveRenderEngineDefaultAndFallbackStatusLine() {
+        let capableStatus = RenderBackendProbe.evaluatePreFlight(requested: .metal, capability: capable)
+        XCTAssertEqual(capableStatus.activeBackend, .metal)
+        XCTAssertEqual(capableStatus.activeEngine, .filamentMetal)
+        XCTAssertEqual(capableStatus.activeEngine.label, "Metal (Filament)")
+        XCTAssertEqual(capableStatus.statusLine, "Metal (Filament) · Apple Test GPU · Metal 3")
+
+        let incapableStatus = RenderBackendProbe.evaluatePreFlight(requested: .metal, capability: incapable)
+        XCTAssertEqual(incapableStatus.activeBackend, .metalReduced)
+        XCTAssertEqual(incapableStatus.activeEngine, .metalReduced)
+        XCTAssertTrue(incapableStatus.statusLine.hasPrefix("Reduced Metal (fallback)"))
+        XCTAssertFalse(incapableStatus.statusLine.contains("Metal (Filament)"))
+
+        let initFailureStatus = RenderBackendProbe.buildInitFailureFallback(
+            requested: .metal,
+            capability: capable,
+            error: Boom()
+        )
+        XCTAssertEqual(initFailureStatus.activeBackend, .metalReduced)
+        XCTAssertEqual(initFailureStatus.activeEngine, .metalReduced)
+        XCTAssertTrue(initFailureStatus.statusLine.hasPrefix("Reduced Metal (fallback)"))
+        XCTAssertFalse(initFailureStatus.statusLine.contains("Metal (Filament)"))
+
+        // Explicit engine override ensures MetalWorldRenderEngine is never
+        // mislabeled as "Metal (Filament)" even when requested == .metal.
+        let stampedReduced = capableStatus.withActiveEngine(.metalReduced)
+        XCTAssertEqual(stampedReduced.activeEngine, .metalReduced)
+        XCTAssertEqual(stampedReduced.statusLine, "Reduced Metal · Apple Test GPU · Metal 3")
+        XCTAssertFalse(stampedReduced.statusLine.contains("Metal (Filament)"))
+
+        let marker = RenderBackendProbe.encodeRenderAttemptMarker(backend: .metal)
+        let recovered = RenderBackendProbe.buildInterruptedAttemptFallback(
+            requested: .metal,
+            capability: capable,
+            marker: marker
+        )
+        XCTAssertEqual(recovered?.activeEngine, .metalReduced)
+        XCTAssertTrue(recovered?.statusLine.hasPrefix("Reduced Metal (fallback)") ?? false)
+    }
 }
