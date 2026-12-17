@@ -222,4 +222,253 @@ final class NotecardEmbeddedItemsPolicyTests: XCTestCase {
         XCTAssertFalse(P.blockPersistedToDisk)
         XCTAssertEqual(P.minimumTouchTarget, 44)
     }
+
+    func testEmbeddedItemNamesExtraction() {
+        XCTAssertEqual(P.embeddedItemNames(from: block), ["Embedded Landmark"])
+        let multi = Array((
+            "LLEmbeddedItems version 1\n{\ncount 2\n{\n"
+                + "ext char index 0\ninv_item\t0\n\t{\n"
+                + "\tname\tFirst Landmark|\n\t}\n}\n"
+                + "{\next char index 5\ninv_item\t0\n\t{\n"
+                + "\tname\tSecond Note|\n\t}\n}\n}"
+        ).utf8)
+        XCTAssertEqual(
+            P.embeddedItemNames(from: multi),
+            ["First Landmark", "Second Note"]
+        )
+        let crlf = Array((
+            "LLEmbeddedItems version 1\r\n{\r\ncount 1\r\n{\r\n"
+                + "ext char index 0\r\ninv_item\t0\r\n\t{\r\n"
+                + "\tname\tCRLF Landmark|\r\n\t}\r\n}\r\n}"
+        ).utf8)
+        XCTAssertEqual(P.embeddedItemNames(from: crlf), ["CRLF Landmark"])
+        XCTAssertEqual(P.embeddedItemNames(from: nil), [])
+        XCTAssertEqual(P.embeddedItemNames(from: []), [])
+    }
+
+    func testNotecardEditModeCarriesContextForNoticeVisibility() {
+        let item = InventoryItemInfo(
+            id: UUID(),
+            parentId: UUID(),
+            name: "Landmarks",
+            assetType: InventoryActionLogic.assetNotecard,
+            description: "",
+            assetId: UUID()
+        )
+        let parsed = NotecardParser.parse(wire(body: "Body", block: block))
+        let context = P.EditContext(itemId: item.id.uuidString, parsed: parsed)
+        let editMode = NotecardEditMode.edit(
+            item: item,
+            initialText: parsed.bodyText,
+            editContext: context
+        )
+        XCTAssertEqual(editMode.editContext, context)
+        XCTAssertEqual(
+            P.notice(
+                embeddedItemCount: editMode.editContext?.embeddedItemCount ?? 0,
+                hasEmbeddedBlock: editMode.editContext?.embeddedItemsBlock != nil
+            ),
+            "Contains 1 embedded item \u{2014} preserved on save."
+        )
+        XCTAssertNil(NotecardEditMode.create(folderId: UUID()).editContext)
+    }
+
+    @MainActor
+    func testSaveNotecardTextPreservesEmbeddedBlockVerbatimViaHandler() async throws {
+        let itemId = UUID()
+        let parentId = UUID()
+        let updatedAssetId = UUID()
+        let item = InventoryItemInfo(
+            id: itemId,
+            parentId: parentId,
+            name: "Guide",
+            assetType: InventoryActionLogic.assetNotecard,
+            description: "",
+            assetId: UUID()
+        )
+        let store = CommerceInventoryStore()
+        store.bindSession(gridKey: "agni", name: "Tester Resident", agentId: UUID())
+        var capturedBlock: [UInt8]?
+        store.onSaveNotecardText = { savedId, body, resolvedBlock in
+            XCTAssertEqual(savedId, itemId)
+            XCTAssertEqual(body, "Edited text")
+            capturedBlock = resolvedBlock
+            return updatedAssetId
+        }
+
+        let parsed = NotecardParser.parse(wire(body: "Original", block: block))
+        let context = P.EditContext(itemId: itemId.uuidString, parsed: parsed)
+        try await store.saveNotecardText(item: item, body: "Edited text", editContext: context)
+        XCTAssertEqual(capturedBlock, block)
+    }
+
+    @MainActor
+    func testSaveNotecardTextLoadsExistingAssetWhenContextNilOrEmpty() async throws {
+        let itemId = UUID()
+        let assetId = UUID()
+        let item = InventoryItemInfo(
+            id: itemId,
+            parentId: UUID(),
+            name: "Guide",
+            assetType: InventoryActionLogic.assetNotecard,
+            description: "",
+            assetId: assetId
+        )
+        let store = CommerceInventoryStore()
+        store.bindSession(gridKey: "agni", name: "Tester Resident", agentId: UUID())
+        store.applyCapabilities([
+            "ViewerAsset": "https://sim.secondlife.com/cap/viewer-asset",
+        ])
+
+        var fetchCount = 0
+        let existingParsed = NotecardParser.parse(wire(body: "Original", block: block))
+        store.onFetchNotecard = { requestedAssetId, _, _, completion in
+            XCTAssertEqual(requestedAssetId, assetId)
+            fetchCount += 1
+            completion(existingParsed, nil)
+        }
+
+        var capturedBlocks: [[UInt8]?] = []
+        store.onSaveNotecardText = { _, _, resolvedBlock in
+            capturedBlocks.append(resolvedBlock)
+            return UUID()
+        }
+
+        try await store.saveNotecardText(item: item, body: "Edit 1")
+        var emptyBlockContext = P.EditContext(
+            itemId: itemId.uuidString,
+            parsed: NotecardParser.ParsedNotecard(bodyText: "Original")
+        )
+        emptyBlockContext.embeddedItemsBlock = []
+        try await store.saveNotecardText(
+            item: item,
+            body: "Edit 2",
+            editContext: emptyBlockContext
+        )
+
+        XCTAssertEqual(fetchCount, 2)
+        XCTAssertEqual(capturedBlocks, [block, block])
+    }
+
+    @MainActor
+    func testSaveNotecardTextRejectsItemIdMismatch() async {
+        let item = InventoryItemInfo(
+            id: UUID(),
+            parentId: UUID(),
+            name: "Card A",
+            assetType: InventoryActionLogic.assetNotecard,
+            description: "",
+            assetId: UUID()
+        )
+        let store = CommerceInventoryStore()
+        store.bindSession(gridKey: "agni", name: "Tester Resident", agentId: UUID())
+        var saveCalled = false
+        store.onSaveNotecardText = { _, _, _ in
+            saveCalled = true
+            return UUID()
+        }
+
+        let parsed = NotecardParser.parse(wire(body: "Other", block: block))
+        let mismatchedContext = P.EditContext(
+            itemId: UUID().uuidString,
+            parsed: parsed
+        )
+        do {
+            try await store.saveNotecardText(
+                item: item,
+                body: "Updated",
+                editContext: mismatchedContext
+            )
+            XCTFail("Expected mismatched EditContext to fail closed")
+        } catch let error as InventoryBridgeError {
+            if case .notecardUploadFailed = error {
+                // Expected.
+            } else {
+                XCTFail("Unexpected error: \(error)")
+            }
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+        XCTAssertFalse(saveCalled)
+    }
+
+    @MainActor
+    func testSaveNotecardTextFailsClosedOnUnreadableInvalidOrUnfetchableBlocks() async {
+        let itemId = UUID()
+        let item = InventoryItemInfo(
+            id: itemId,
+            parentId: UUID(),
+            name: "Card",
+            assetType: InventoryActionLogic.assetNotecard,
+            description: "",
+            assetId: UUID()
+        )
+        let store = CommerceInventoryStore()
+        store.bindSession(gridKey: "agni", name: "Tester Resident", agentId: UUID())
+        store.applyCapabilities([
+            "ViewerAsset": "https://sim.secondlife.com/cap/viewer-asset",
+        ])
+        var saveCalled = false
+        store.onSaveNotecardText = { _, _, _ in
+            saveCalled = true
+            return UUID()
+        }
+
+        // 1. Embedded section present but unreadable in EditContext.
+        let unreadableContext = P.EditContext(
+            itemId: itemId.uuidString,
+            parsed: NotecardParser.ParsedNotecard(
+                bodyText: "Body",
+                embeddedItemsBlock: nil,
+                embeddedItemCount: 0,
+                embeddedSectionPresent: true
+            )
+        )
+        do {
+            try await store.saveNotecardText(
+                item: item,
+                body: "Body",
+                editContext: unreadableContext
+            )
+            XCTFail("Expected unreadable embedded section to fail closed")
+        } catch is InventoryBridgeError {
+            // Expected.
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        // 2. Invalid supplied block bytes.
+        var invalidContext = P.EditContext(
+            itemId: itemId.uuidString,
+            parsed: NotecardParser.ParsedNotecard(bodyText: "Body")
+        )
+        invalidContext.embeddedItemsBlock = Array("junk".utf8)
+        do {
+            try await store.saveNotecardText(
+                item: item,
+                body: "Body",
+                editContext: invalidContext
+            )
+            XCTFail("Expected invalid block to fail closed")
+        } catch is InventoryBridgeError {
+            // Expected.
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        // 3. Nil context when existing asset fails to load.
+        store.onFetchNotecard = { _, _, _, completion in
+            completion(nil, InventoryBridgeError.notecardFetchFailed(503))
+        }
+        do {
+            try await store.saveNotecardText(item: item, body: "Body")
+            XCTFail("Expected load failure to fail closed")
+        } catch let error as InventoryBridgeError {
+            XCTAssertEqual(error, .notecardUploadFailed(P.loadFailureMessage))
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        XCTAssertFalse(saveCalled)
+    }
 }

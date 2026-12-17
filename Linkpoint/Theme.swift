@@ -633,7 +633,14 @@ enum LayoutPacks {
 
     static func byKey(_ key: String?) -> LayoutPack {
         guard let key else { return `default` }
-        return all.first { $0.key == key } ?? `default`
+        // Alias step (session 1452, Android ALIASES): a
+        // stored alias key ("psp-xmb", "retro_os", ...)
+        // resolves to its registered pack; only a truly
+        // unknown key falls back to the default.
+        let trimmed = key.trimmingCharacters(in: .whitespaces)
+        let resolved = SemanticLookPrimitivesPolicy
+            .canonicalAliases[trimmed] ?? trimmed
+        return all.first { $0.key == resolved } ?? `default`
     }
 }
 
