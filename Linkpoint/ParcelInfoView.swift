@@ -14,7 +14,6 @@ struct ParcelInfoView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
-    @Environment(VoiceStore.self) private var voiceStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(ParcelAudioPlayerController.self) private var parcelAudioPlayer
