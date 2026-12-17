@@ -91,6 +91,7 @@ enum WorldCockpitTool: Equatable {
     case quickPrefs
     case ao
     case eepEditor
+    case places
 }
 
 // MARK: - State (pure, testable)
@@ -336,6 +337,13 @@ struct WorldEssentialsCockpit: View {
                     active: state.aoEnabled || state.activeTool == .ao,
                     accessibilityId: "world_ao_chip",
                     onTap: { state.toggleTool(.ao) }
+                )
+                WorldCockpitChip(
+                    label: "Places",
+                    systemImage: "mappin.and.ellipse",
+                    active: state.activeTool == .places,
+                    accessibilityId: "world_places_chip",
+                    onTap: { state.toggleTool(.places) }
                 )
                 WorldCockpitChip(
                     label: "Tools",
