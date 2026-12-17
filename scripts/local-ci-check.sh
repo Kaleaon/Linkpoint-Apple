@@ -1,16 +1,19 @@
 #!/bin/sh
-# Run strict local CI parity checks mirroring .github/workflows/appetize.yml.
+# Run strict local CI parity checks mirroring .github/workflows/appetize.yml
+# and .github/workflows/swift-lint.yml.
 #
 # Default checks (Linux and macOS):
 #   1. Shebang-aware shell syntax validation (`bash -n` / `sh -n`) for scripts/*.sh and .githooks/*
 #   2. Whitespace and merge-conflict marker verification
 #   3. Static guardrails (`sh scripts/run-static-guardrails.sh`: localization, accessible controls,
 #      material freshness, Swift/policy reachability, Xcode manifest parity, theme/typography, focus rings)
-#   4. `swift build` (LinkpointCore)
-#   5. `swift test` (LinkpointTests — mirrors .github/workflows/appetize.yml)
+#   4. Swift formatting check (`swiftformat --lint .` — mirrors .github/workflows/swift-lint.yml)
+#   5. Strict SwiftLint check (`swiftlint lint --strict` — mirrors .github/workflows/swift-lint.yml)
+#   6. `swift build` (LinkpointCore)
+#   7. `swift test` (LinkpointTests — mirrors .github/workflows/appetize.yml)
 #
 # Optional macOS simulator mode (--simulator [path-to-linkpoint-base]):
-#   6. Builds linkpoint_base.xcframework (when missing) and runs `xcodebuild test`
+#   8. Builds linkpoint_base.xcframework (when missing) and runs `xcodebuild test`
 #      on an available iOS Simulator (mirrors .github/workflows/appetize.yml).
 #
 # Usage:
@@ -66,7 +69,7 @@ done
 
 cd "$REPO_ROOT"
 
-echo "== [1/5] Validating shell syntax (shebang-aware: bash -n / sh -n)"
+echo "== [1/7] Validating shell syntax (shebang-aware: bash -n / sh -n)"
 SCRIPT_COUNT=0
 BASH_COUNT=0
 SH_COUNT=0
@@ -97,7 +100,7 @@ if [ "$SCRIPT_COUNT" -eq 0 ]; then
 fi
 echo "OK: $SCRIPT_COUNT shell script(s) and hook(s) passed syntax checks ($SH_COUNT sh -n, $BASH_COUNT bash -n)."
 
-echo "== [2/5] Checking whitespace and merge-conflict markers"
+echo "== [2/7] Checking whitespace and merge-conflict markers"
 git diff --check
 git diff --cached --check
 if git grep -nI -E '^(<<<<<<< |=======$|>>>>>>> )' >/dev/null 2>&1; then
@@ -107,10 +110,38 @@ if git grep -nI -E '^(<<<<<<< |=======$|>>>>>>> )' >/dev/null 2>&1; then
 fi
 echo "OK: no whitespace errors or merge-conflict markers found."
 
-echo "== [3/5] Running static guardrails (scripts/run-static-guardrails.sh)"
+echo "== [3/7] Running static guardrails (scripts/run-static-guardrails.sh)"
 sh scripts/run-static-guardrails.sh
 
-echo "== [4/5] Checking Swift toolchain and running swift build"
+echo "== [4/7] Checking Swift formatting (swiftformat --lint .)"
+if ! command -v swiftformat >/dev/null 2>&1; then
+  echo "FAIL: 'swiftformat' command not found in PATH (CI pins SwiftFormat 0.64.8)." >&2
+  echo "Install SwiftFormat 0.64.8 before running local CI checks:" >&2
+  echo "  - macOS: download https://github.com/nicklockwood/SwiftFormat/releases/download/0.64.8/swiftformat.zip (or 'brew install swiftformat')" >&2
+  echo "  - Linux: download https://github.com/nicklockwood/SwiftFormat/releases/download/0.64.8/swiftformat_linux.zip" >&2
+  if ! command -v swiftlint >/dev/null 2>&1; then
+    echo "FAIL: 'swiftlint' command not found in PATH (CI pins SwiftLint 0.65.1)." >&2
+    echo "Install SwiftLint 0.65.1 before running local CI checks:" >&2
+    echo "  - macOS: download https://github.com/realm/SwiftLint/releases/download/0.65.1/portable_swiftlint.zip (or 'brew install swiftlint')" >&2
+    echo "  - Linux: download https://github.com/realm/SwiftLint/releases/download/0.65.1/swiftlint_linux_amd64.zip" >&2
+  fi
+  exit 1
+fi
+swiftformat --version
+swiftformat --lint .
+
+echo "== [5/7] Linting Swift sources (swiftlint lint --strict)"
+if ! command -v swiftlint >/dev/null 2>&1; then
+  echo "FAIL: 'swiftlint' command not found in PATH (CI pins SwiftLint 0.65.1)." >&2
+  echo "Install SwiftLint 0.65.1 before running local CI checks:" >&2
+  echo "  - macOS: download https://github.com/realm/SwiftLint/releases/download/0.65.1/portable_swiftlint.zip (or 'brew install swiftlint')" >&2
+  echo "  - Linux: download https://github.com/realm/SwiftLint/releases/download/0.65.1/swiftlint_linux_amd64.zip" >&2
+  exit 1
+fi
+swiftlint version
+swiftlint lint --strict
+
+echo "== [6/7] Checking Swift toolchain and running swift build"
 if ! command -v swift >/dev/null 2>&1; then
   echo "FAIL: 'swift' command not found in PATH." >&2
   echo "Install Swift before committing or pushing:" >&2
@@ -121,11 +152,11 @@ fi
 swift --version
 swift build
 
-echo "== [5/5] Running SwiftPM unit tests (swift test)"
+echo "== [7/7] Running SwiftPM unit tests (swift test)"
 swift test
 
 if [ "$RUN_SIMULATOR" -eq 1 ]; then
-  echo "== [6/6] Running Xcode iOS Simulator tests (LinkpointTests)"
+  echo "== [8/8] Running Xcode iOS Simulator tests (LinkpointTests)"
   if [ "$(uname -s)" != "Darwin" ]; then
     echo "FAIL: --simulator requires macOS with Xcode; this host is $(uname -s)." >&2
     exit 1

@@ -365,4 +365,199 @@ final class FilamentBridgeAndPipelineTests: XCTestCase {
         XCTAssertTrue(didDestroy)
         XCTAssertLessThanOrEqual(SwapChainLifecycle.surfaceDestroyFlushTimeoutNs, 1_200_000_000)
     }
+
+    // MARK: - Refraction Resize & Stereo Per-Eye Wiring
+
+    func testRefractionPassResizeUnbindsBeforeAndRebindsAfterResize() {
+        var events: [String] = []
+        let engine = RefractionPassEngine(
+            createView: { _, _ in
+                events.append("createView")
+                return NSObject()
+            },
+            setLayerEnabled: { _, _, _ in },
+            setPostProcessingEnabled: { _, _ in },
+            createTarget: { _, w, h in
+                events.append("createTarget:\(w)x\(h)")
+                return (NSObject(), NSObject())
+            },
+            renderView: { _ in
+                events.append("renderView")
+            },
+            detachRenderTarget: { _, _ in
+                events.append("detachTarget")
+            },
+            destroyTarget: { _ in
+                events.append("destroyTarget")
+            },
+            destroyView: { _ in
+                events.append("destroyView")
+            }
+        )
+
+        let coordinator = FilamentFramePipelineCoordinator(sceneStore: SceneStore())
+        let sceneToken = NSObject()
+        let cameraToken = NSObject()
+        coordinator.installRefractionPass(engine: engine, scene: sceneToken, camera: cameraToken)
+
+        var boundTextures: [Bool] = []
+        coordinator.resizeRefractionPass(viewportWidth: 800, viewportHeight: 600) { tex in
+            events.append(tex == nil ? "bind:nil" : "bind:tex")
+            boundTextures.append(tex != nil)
+        }
+
+        XCTAssertEqual(boundTextures, [false, true])
+        XCTAssertEqual(
+            events,
+            ["createView", "bind:nil", "createTarget:400x300", "bind:tex"]
+        )
+
+        // Stereo per-eye refraction pass renders both eyes and tears down cleanly.
+        events.removeAll()
+        coordinator.renderStereoRefractionEye(
+            .left,
+            viewportWidth: 400,
+            viewportHeight: 600,
+            engine: engine,
+            scene: sceneToken,
+            camera: cameraToken
+        ) { tex in
+            events.append(tex == nil ? "stereoBind:nil" : "stereoBind:tex")
+        }
+        XCTAssertTrue(events.contains("renderView"))
+        XCTAssertTrue(events.contains("stereoBind:tex"))
+
+        coordinator.leaveStereoRefraction()
+        coordinator.destroy()
+        XCTAssertTrue(events.contains("destroyView"))
+    }
+
+    // MARK: - Flexible Prim Deformation Wiring
+
+    func testFlexiblePrimGeometryDeformationRecomputesNormals() {
+        let basePrim = WorldRenderPrim(
+            localId: 42,
+            name: "FlexFlag",
+            position: SIMD3<Float>(128, 128, 25),
+            rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
+            scale: SIMD3<Float>(1, 1, 2),
+            color: SIMD4<Float>(1, 1, 1, 1),
+            fullId: UUID(),
+            flexibleParams: nil
+        )
+        var flexPrim = basePrim
+        flexPrim.flexibleParams = FlexibleParams(
+            softness: 3,
+            gravity: 0.5,
+            drag: 1.0,
+            wind: 2.0,
+            tension: 1.0,
+            force: CameraVec3(x: 0.6, y: 0.2, z: 0.0)
+        )
+
+        let rigidSubmeshes = WorldPrimGeometryBuilder.buildSubmeshes(
+            for: basePrim,
+            meshSupply: nil,
+            timeSeconds: 1.25
+        )
+        let flexSubmeshes = WorldPrimGeometryBuilder.buildSubmeshes(
+            for: flexPrim,
+            meshSupply: nil,
+            timeSeconds: 1.25
+        )
+        XCTAssertEqual(rigidSubmeshes.count, flexSubmeshes.count)
+        XCTAssertFalse(flexSubmeshes.isEmpty)
+
+        // Verify at least one tip vertex deformed relative to rigid geometry.
+        var anyMoved = false
+        for (rigid, flex) in zip(rigidSubmeshes, flexSubmeshes) {
+            for (rv, fv) in zip(rigid.vertices, flex.vertices) {
+                if simd_length(fv.position - rv.position) > 0.001 {
+                    anyMoved = true
+                }
+                let nLen = simd_length(fv.normal)
+                XCTAssertEqual(nLen, 1.0, accuracy: 0.01)
+            }
+        }
+        XCTAssertTrue(anyMoved, "FlexibleParams should deform non-anchor prim vertices")
+    }
+
+    // MARK: - PBR Unify & Terrain Projector Shadow Policies
+
+    func testPbrMaterialUnifyPolicyRoutingAndConserveTier() throws {
+        XCTAssertEqual(
+            PbrMaterialUnifyPolicy.canonicalMaterial(named: "prim_lit"),
+            .success(.primLit)
+        )
+        XCTAssertEqual(
+            PbrMaterialUnifyPolicy.canonicalMaterial(named: "prim_lit_skinned"),
+            .failure(.retiredSkinnedMaterial("prim_lit_skinned"))
+        )
+
+        XCTAssertTrue(PbrMaterialUnifyPolicy.allowLitBlend(lowPowerMode: false, thermalState: .nominal))
+        XCTAssertFalse(PbrMaterialUnifyPolicy.allowLitBlend(lowPowerMode: true, thermalState: .nominal))
+        XCTAssertFalse(PbrMaterialUnifyPolicy.allowLitBlend(lowPowerMode: false, thermalState: .serious))
+
+        let blendInput = PbrMaterialUnifyPolicy.FaceRoutingInput(
+            fullbright: false,
+            alphaMode: .blend,
+            blendedPool: true,
+            faceAlpha: 0.5,
+            glow: 0.0
+        )
+        XCTAssertEqual(
+            try PbrMaterialUnifyPolicy.litVariant(blendInput, allowLitBlend: true).get(),
+            .blend
+        )
+        XCTAssertEqual(
+            try PbrMaterialUnifyPolicy.litVariant(blendInput, allowLitBlend: false).get(),
+            .unlit
+        )
+
+        let inactivePlan = PbrMaterialUnifyPolicy.lifecyclePlan(phase: .background, memoryWarning: false)
+        XCTAssertFalse(inactivePlan.mayWarmUp)
+        let activePlan = PbrMaterialUnifyPolicy.lifecyclePlan(phase: .active, memoryWarning: false)
+        XCTAssertTrue(activePlan.mayWarmUp)
+    }
+
+    func testTerrainProjectorShadowPolicyGuardedBindingAndGating() {
+        let allParams = Set(TerrainProjectorShadowPolicy.allParameters)
+
+        let inactive = TerrainProjectorShadowPolicy.plan(
+            TerrainProjectorShadowPolicy.Inputs(
+                declaredParameters: allParams,
+                shadowTextureAvailable: true,
+                lightSpaceMatrix: TerrainProjectorShadowPolicy.identityMatrix,
+                sceneActive: false
+            )
+        )
+        XCTAssertTrue(inactive.bindings.isEmpty)
+        XCTAssertEqual(inactive.disableReason, .sceneInactive)
+
+        let lowPower = TerrainProjectorShadowPolicy.plan(
+            TerrainProjectorShadowPolicy.Inputs(
+                declaredParameters: allParams,
+                shadowTextureAvailable: true,
+                lightSpaceMatrix: TerrainProjectorShadowPolicy.identityMatrix,
+                sceneActive: true,
+                lowPowerMode: true
+            )
+        )
+        XCTAssertFalse(lowPower.shadowMapEnabled)
+        XCTAssertEqual(lowPower.disableReason, .lowPowerOrThermal)
+
+        // Stale terrain.filamat declaring none of the shadow uniforms must emit
+        // zero writes rather than crashing Filament's setParameter precondition.
+        let staleMaterial = TerrainProjectorShadowPolicy.plan(
+            TerrainProjectorShadowPolicy.Inputs(
+                declaredParameters: [],
+                shadowTextureAvailable: true,
+                lightSpaceMatrix: TerrainProjectorShadowPolicy.identityMatrix,
+                sceneActive: true
+            )
+        )
+        XCTAssertTrue(staleMaterial.bindings.isEmpty)
+        XCTAssertFalse(staleMaterial.shadowMapEnabled)
+        XCTAssertEqual(staleMaterial.skippedUndeclared.count, TerrainProjectorShadowPolicy.allParameters.count)
+    }
 }

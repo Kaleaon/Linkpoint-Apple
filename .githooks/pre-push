@@ -1,9 +1,12 @@
 #!/bin/sh
 # Pre-push hook: run full local CI parity checks (shebang-aware `bash -n` / `sh -n`,
 # whitespace and conflict-marker checks, all static guardrails via
-# `sh scripts/run-static-guardrails.sh`, `swift build`, and `swift test`) via
-# `scripts/local-ci-check.sh`, matching .github/workflows/appetize.yml.
+# `sh scripts/run-static-guardrails.sh`, `swiftformat --lint .`,
+# `swiftlint lint --strict`, `swift build`, and `swift test`) via
+# `scripts/local-ci-check.sh`, matching .github/workflows/appetize.yml and
+# .github/workflows/swift-lint.yml.
 set -eu
+# shellcheck disable=SC3040
 if (set -o pipefail) 2>/dev/null; then
   set -o pipefail
 fi

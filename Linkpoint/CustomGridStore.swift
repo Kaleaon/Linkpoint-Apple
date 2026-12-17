@@ -20,11 +20,18 @@ public struct CustomGridRecord: Codable, Equatable, Hashable, Identifiable {
     public let loginUrl: String
     public let allowInsecureHTTP: Bool
     public let buyCurrencyUrl: String?
+    public let gridNick: String?
+    public let welcomeUrl: String?
+    public let registerUrl: String?
+    public let passwordUrl: String?
+    public let helpUrl: String?
+    public let economyUrl: String?
 
     public var id: String { key }
 
     private enum CodingKeys: String, CodingKey {
         case key, label, loginUrl, allowInsecureHTTP, buyCurrencyUrl
+        case gridNick, welcomeUrl, registerUrl, passwordUrl, helpUrl, economyUrl
     }
 
     public init(
@@ -32,13 +39,25 @@ public struct CustomGridRecord: Codable, Equatable, Hashable, Identifiable {
         label: String,
         loginUrl: String,
         allowInsecureHTTP: Bool = false,
-        buyCurrencyUrl: String? = nil
+        buyCurrencyUrl: String? = nil,
+        gridNick: String? = nil,
+        welcomeUrl: String? = nil,
+        registerUrl: String? = nil,
+        passwordUrl: String? = nil,
+        helpUrl: String? = nil,
+        economyUrl: String? = nil
     ) {
         self.key = key
         self.label = label
         self.loginUrl = loginUrl
         self.allowInsecureHTTP = allowInsecureHTTP
         self.buyCurrencyUrl = Self.normalizeBuyCurrencyURL(buyCurrencyUrl)
+        self.gridNick = Self.normalizeOptionalField(gridNick)
+        self.welcomeUrl = Self.normalizeOptionalField(welcomeUrl)
+        self.registerUrl = Self.normalizeOptionalField(registerUrl)
+        self.passwordUrl = Self.normalizeOptionalField(passwordUrl)
+        self.helpUrl = Self.normalizeOptionalField(helpUrl)
+        self.economyUrl = Self.normalizeOptionalField(economyUrl)
     }
 
     public init(from decoder: Decoder) throws {
@@ -50,16 +69,39 @@ public struct CustomGridRecord: Codable, Equatable, Hashable, Identifiable {
         buyCurrencyUrl = Self.normalizeBuyCurrencyURL(
             try container.decodeIfPresent(String.self, forKey: .buyCurrencyUrl)
         )
+        gridNick = Self.normalizeOptionalField(
+            try container.decodeIfPresent(String.self, forKey: .gridNick)
+        )
+        welcomeUrl = Self.normalizeOptionalField(
+            try container.decodeIfPresent(String.self, forKey: .welcomeUrl)
+        )
+        registerUrl = Self.normalizeOptionalField(
+            try container.decodeIfPresent(String.self, forKey: .registerUrl)
+        )
+        passwordUrl = Self.normalizeOptionalField(
+            try container.decodeIfPresent(String.self, forKey: .passwordUrl)
+        )
+        helpUrl = Self.normalizeOptionalField(
+            try container.decodeIfPresent(String.self, forKey: .helpUrl)
+        )
+        economyUrl = Self.normalizeOptionalField(
+            try container.decodeIfPresent(String.self, forKey: .economyUrl)
+        )
     }
 
-    /// Trims optional buy-currency URL storage; returns `nil` when blank.
-    public static func normalizeBuyCurrencyURL(_ raw: String?) -> String? {
+    /// Trims optional string fields; returns `nil` when blank.
+    public static func normalizeOptionalField(_ raw: String?) -> String? {
         guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
               !trimmed.isEmpty
         else {
             return nil
         }
         return trimmed
+    }
+
+    /// Trims optional buy-currency URL storage; returns `nil` when blank.
+    public static func normalizeBuyCurrencyURL(_ raw: String?) -> String? {
+        normalizeOptionalField(raw)
     }
 
     /// True when `key` is a unique custom grid key (`custom:<non-empty-id>`).
@@ -177,7 +219,13 @@ public enum CustomGridStore {
                 label: label,
                 loginUrl: normalizedUrl,
                 allowInsecureHTTP: item.allowInsecureHTTP,
-                buyCurrencyUrl: item.buyCurrencyUrl
+                buyCurrencyUrl: item.buyCurrencyUrl,
+                gridNick: item.gridNick,
+                welcomeUrl: item.welcomeUrl,
+                registerUrl: item.registerUrl,
+                passwordUrl: item.passwordUrl,
+                helpUrl: item.helpUrl,
+                economyUrl: item.economyUrl
             ))
         }
         return result
@@ -189,7 +237,7 @@ public enum CustomGridStore {
         defaults.set(data, forKey: defaultsKey)
     }
 
-    /// Convenience alias for `upsert(label:loginUrl:allowInsecureHTTP:buyCurrencyUrl:key:in:)`.
+    /// Convenience alias for `upsert(label:loginUrl:allowInsecureHTTP:buyCurrencyUrl:gridNick:welcomeUrl:registerUrl:passwordUrl:helpUrl:economyUrl:preserveExistingMetadata:key:in:)`.
     @discardableResult
     public static func add(
         label: String,
@@ -197,6 +245,13 @@ public enum CustomGridStore {
         key: String? = nil,
         allowInsecureHTTP: Bool = false,
         buyCurrencyUrl: String? = nil,
+        gridNick: String? = nil,
+        welcomeUrl: String? = nil,
+        registerUrl: String? = nil,
+        passwordUrl: String? = nil,
+        helpUrl: String? = nil,
+        economyUrl: String? = nil,
+        preserveExistingMetadata: Bool = true,
         to defaults: UserDefaults = .standard
     ) -> CustomGridRecord? {
         upsert(
@@ -204,6 +259,13 @@ public enum CustomGridStore {
             loginUrl: loginUrl,
             allowInsecureHTTP: allowInsecureHTTP,
             buyCurrencyUrl: buyCurrencyUrl,
+            gridNick: gridNick,
+            welcomeUrl: welcomeUrl,
+            registerUrl: registerUrl,
+            passwordUrl: passwordUrl,
+            helpUrl: helpUrl,
+            economyUrl: economyUrl,
+            preserveExistingMetadata: preserveExistingMetadata,
             key: key,
             in: defaults
         )
@@ -216,30 +278,57 @@ public enum CustomGridStore {
     ///   updates it while preserving its unique `key` (keeping ToS acceptance
     ///   and MFA hashes intact).
     /// - Otherwise creates a new record with a fresh `custom:<uuid>` key.
+    /// - When `preserveExistingMetadata` is `true`, `nil` metadata arguments preserve
+    ///   previously stored metadata on an existing record; when `false`, passed values
+    ///   replace stored metadata in full (used when refreshing `/get_grid_info`).
     @discardableResult
     public static func upsert(
         label: String,
         loginUrl: String,
         allowInsecureHTTP: Bool = false,
         buyCurrencyUrl: String? = nil,
+        gridNick: String? = nil,
+        welcomeUrl: String? = nil,
+        registerUrl: String? = nil,
+        passwordUrl: String? = nil,
+        helpUrl: String? = nil,
+        economyUrl: String? = nil,
+        preserveExistingMetadata: Bool = true,
         key: String? = nil,
         in defaults: UserDefaults = .standard
     ) -> CustomGridRecord? {
         let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
         let normalizedUrl = CustomGridRecord.normalizeLoginURL(loginUrl)
         let normalizedBuyCurrencyUrl = CustomGridRecord.normalizeBuyCurrencyURL(buyCurrencyUrl)
+        let normalizedGridNick = CustomGridRecord.normalizeOptionalField(gridNick)
+        let normalizedWelcomeUrl = CustomGridRecord.normalizeOptionalField(welcomeUrl)
+        let normalizedRegisterUrl = CustomGridRecord.normalizeOptionalField(registerUrl)
+        let normalizedPasswordUrl = CustomGridRecord.normalizeOptionalField(passwordUrl)
+        let normalizedHelpUrl = CustomGridRecord.normalizeOptionalField(helpUrl)
+        let normalizedEconomyUrl = CustomGridRecord.normalizeOptionalField(economyUrl)
         guard !trimmedLabel.isEmpty, !normalizedUrl.isEmpty else { return nil }
+
+        func merged(_ incoming: String?, existing: String?) -> String? {
+            if let incoming { return incoming }
+            return preserveExistingMetadata ? existing : nil
+        }
 
         var records = load(from: defaults)
         if let explicitKey = key?.trimmingCharacters(in: .whitespacesAndNewlines),
            CustomGridRecord.isCustomGridKey(explicitKey) {
-            let existingBuyCurrencyUrl = records.first(where: { $0.key == explicitKey })?.buyCurrencyUrl
+            let existing = records.first(where: { $0.key == explicitKey })
             let record = CustomGridRecord(
                 key: explicitKey,
                 label: trimmedLabel,
                 loginUrl: normalizedUrl,
                 allowInsecureHTTP: allowInsecureHTTP,
-                buyCurrencyUrl: normalizedBuyCurrencyUrl ?? existingBuyCurrencyUrl
+                buyCurrencyUrl: normalizedBuyCurrencyUrl ?? existing?.buyCurrencyUrl,
+                gridNick: merged(normalizedGridNick, existing: existing?.gridNick),
+                welcomeUrl: merged(normalizedWelcomeUrl, existing: existing?.welcomeUrl),
+                registerUrl: merged(normalizedRegisterUrl, existing: existing?.registerUrl),
+                passwordUrl: merged(normalizedPasswordUrl, existing: existing?.passwordUrl),
+                helpUrl: merged(normalizedHelpUrl, existing: existing?.helpUrl),
+                economyUrl: merged(normalizedEconomyUrl, existing: existing?.economyUrl)
             )
             if let index = records.firstIndex(where: { $0.key == explicitKey }) {
                 records[index] = record
@@ -259,7 +348,13 @@ public enum CustomGridStore {
                 label: trimmedLabel,
                 loginUrl: normalizedUrl,
                 allowInsecureHTTP: allowInsecureHTTP,
-                buyCurrencyUrl: normalizedBuyCurrencyUrl ?? existing.buyCurrencyUrl
+                buyCurrencyUrl: normalizedBuyCurrencyUrl ?? existing.buyCurrencyUrl,
+                gridNick: merged(normalizedGridNick, existing: existing.gridNick),
+                welcomeUrl: merged(normalizedWelcomeUrl, existing: existing.welcomeUrl),
+                registerUrl: merged(normalizedRegisterUrl, existing: existing.registerUrl),
+                passwordUrl: merged(normalizedPasswordUrl, existing: existing.passwordUrl),
+                helpUrl: merged(normalizedHelpUrl, existing: existing.helpUrl),
+                economyUrl: merged(normalizedEconomyUrl, existing: existing.economyUrl)
             )
             records[index] = updated
             save(records, to: defaults)
@@ -271,7 +366,13 @@ public enum CustomGridStore {
             label: trimmedLabel,
             loginUrl: normalizedUrl,
             allowInsecureHTTP: allowInsecureHTTP,
-            buyCurrencyUrl: normalizedBuyCurrencyUrl
+            buyCurrencyUrl: normalizedBuyCurrencyUrl,
+            gridNick: normalizedGridNick,
+            welcomeUrl: normalizedWelcomeUrl,
+            registerUrl: normalizedRegisterUrl,
+            passwordUrl: normalizedPasswordUrl,
+            helpUrl: normalizedHelpUrl,
+            economyUrl: normalizedEconomyUrl
         )
         records.append(created)
         save(records, to: defaults)
@@ -440,7 +541,13 @@ public enum CustomGridStore {
             label: existing.label,
             loginUrl: existing.loginUrl,
             allowInsecureHTTP: allow,
-            buyCurrencyUrl: existing.buyCurrencyUrl
+            buyCurrencyUrl: existing.buyCurrencyUrl,
+            gridNick: existing.gridNick,
+            welcomeUrl: existing.welcomeUrl,
+            registerUrl: existing.registerUrl,
+            passwordUrl: existing.passwordUrl,
+            helpUrl: existing.helpUrl,
+            economyUrl: existing.economyUrl
         )
         records[index] = updated
         save(records, to: defaults)

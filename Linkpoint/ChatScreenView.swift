@@ -12,6 +12,9 @@
 // - Group chat sessions are NEVER auto-joined at login.
 
 import SwiftUI
+#if canImport(Translation)
+    import Translation
+#endif
 
 enum ChatScreenSegment: String, CaseIterable, Identifiable {
     case local = "Local"
@@ -217,6 +220,29 @@ private struct LocalChatPaneView: View {
                     .frame(minWidth: 48, minHeight: 48)
                     .accessibilityIdentifier("local_chat_emote_button")
                     .accessibilityLabel(L10n.Shell.Chat.emotePrefixA11y.key)
+
+                    #if canImport(Translation)
+                        if #available(iOS 17.4, macOS 14.4, visionOS 2.0, *) {
+                            Button {
+                                socialChatStore.toggleTranslateIncomingChat()
+                            } label: {
+                                Label(
+                                    L10n.Settings.translateChat.key,
+                                    systemImage: socialChatStore.translateIncomingChat
+                                        ? "character.bubble.fill"
+                                        : "character.bubble"
+                                )
+                                .linkpointFont(.subheadline)
+                                .fontWeight(socialChatStore.translateIncomingChat ? .semibold : .regular)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(socialChatStore.translateIncomingChat ? Color.accentColor : nil)
+                            .frame(minHeight: 48)
+                            .accessibilityIdentifier("local_chat_translate_toggle")
+                            .accessibilityLabel(L10n.Settings.translateChat.key)
+                            .accessibilityAddTraits(socialChatStore.translateIncomingChat ? .isSelected : [])
+                        }
+                    #endif
                 }
                 .padding(.horizontal, 12)
             }
@@ -281,6 +307,14 @@ private struct LocalChatPaneView: View {
                 draft = ""
                 composerFocused = false
                 lastOutcome = L10n.Shell.Chat.outcomeMacroRan.localized(in: locale)
+            case .navigationHandled(let notice):
+                draft = ""
+                composerFocused = false
+                lastOutcome = notice ?? L10n.Shell.Chat.outcomeCommandRan.localized(in: locale)
+            case .navigationNotice(let message):
+                draft = ""
+                composerFocused = false
+                lastOutcome = message
             case .notConnected:
                 lastOutcome = L10n.Shell.Chat.outcomeNotConnected.localized(in: locale)
             case .empty:
@@ -382,6 +416,8 @@ private struct ChannelSelectorSheet: View {
 private struct LocalChatTranscriptView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(ViewerUriRouter.self) private var viewerUriRouter
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
     let lines: [LocalChatEntry]
@@ -411,6 +447,13 @@ private struct LocalChatTranscriptView: View {
                         LocalChatRowView(
                             line: line,
                             links: socialChatStore.parseInlineChatLinks(in: line.text),
+                            linkLabelProvider: { span in
+                                viewerUriRouter.cachedEntityLabel(
+                                    for: span,
+                                    socialChatStore: socialChatStore,
+                                    teleportStore: teleportStore
+                                )
+                            },
                             onTapLink: { span in handleInlineLink(span, for: line) }
                         )
                         .id(line.id)
@@ -480,17 +523,14 @@ private struct LocalChatTranscriptView: View {
     }
 
     private func handleInlineLink(_ span: InlineChatLinkSpan, for line: LocalChatEntry) {
-        guard let route = socialChatStore.tapRouteForInlineLink(span) else { return }
-        switch route {
-        case .slurlConfirmation(let url):
-            _ = lifecycleStore.handleExternalSlurl(url)
-        case .webCaution:
-            _ = socialChatStore.openWebLinkCaution(
-                span: span,
-                senderName: line.fromName.isEmpty ? nil : line.fromName,
-                body: line.text
-            )
-        }
+        viewerUriRouter.openInlineLink(
+            span,
+            senderName: line.fromName.isEmpty ? nil : line.fromName,
+            body: line.text,
+            socialChatStore: socialChatStore,
+            teleportStore: teleportStore,
+            lifecycleStore: lifecycleStore
+        )
     }
 
     private func ingestAndScheduleAnnouncement() {
@@ -560,6 +600,7 @@ private struct LocalChatRowView: View {
     @Environment(\.linkpointHighContrast) private var highContrast
     let line: LocalChatEntry
     let links: [InlineChatLinkSpan]
+    var linkLabelProvider: ((InlineChatLinkSpan) -> String?)?
     let onTapLink: (InlineChatLinkSpan) -> Void
 
     private var senderDisplayName: String {
@@ -644,6 +685,19 @@ private struct LocalChatRowView: View {
                     .background(line.isMention ? Color.accentColor.opacity(0.15) : Color.clear)
                     .clipShape(RoundedRectangle(cornerRadius: 6))
 
+                #if canImport(Translation)
+                    if !line.outgoing, socialChatStore.translateIncomingChat, !line.displayText.isEmpty {
+                        if #available(iOS 18.0, macOS 15.0, visionOS 2.0, *) {
+                            InlineChatTranslationView(
+                                sourceText: line.displayText,
+                                targetLanguage: locale.language
+                            )
+                        } else if #available(iOS 17.4, macOS 14.4, visionOS 2.0, *) {
+                            SheetChatTranslationButton(sourceText: line.displayText)
+                        }
+                    }
+                #endif
+
                 if line.isMention {
                     Button {
                         openProfile(for: line)
@@ -658,23 +712,11 @@ private struct LocalChatRowView: View {
                 }
 
                 if !links.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(links, id: \.utf16Start) { span in
-                            Button {
-                                onTapLink(span)
-                            } label: {
-                                Label(
-                                    span.rawText,
-                                    systemImage: span.kind == .slurl ? "location.fill" : "safari"
-                                )
-                                .linkpointFont(.footnote)
-                                .underline()
-                                .frame(minHeight: CGFloat(InlineChatLinkParser.minimumTapTargetPoints), alignment: .leading)
-                            }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(Color.accentColor)
-                        }
-                    }
+                    SharedLinkListView(
+                        links: links,
+                        labelProvider: linkLabelProvider,
+                        onTapLink: onTapLink
+                    )
                 }
             }
         }
@@ -711,3 +753,89 @@ private struct LocalChatRowView: View {
             .foregroundStyle(.secondary)
     }
 }
+
+#if canImport(Translation)
+    @available(iOS 18.0, macOS 15.0, visionOS 2.0, *)
+    private struct InlineChatTranslationView: View {
+        let sourceText: String
+        let targetLanguage: Locale.Language
+
+        @State private var translatedText: String?
+        @State private var configuration: TranslationSession.Configuration?
+
+        var body: some View {
+            Group {
+                if let translatedText,
+                   !translatedText.isEmpty,
+                   translatedText.caseInsensitiveCompare(sourceText) != .orderedSame {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Image(systemName: "character.bubble")
+                            .linkpointFont(.caption2)
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                        Text(translatedText)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.top, 2)
+                    .accessibilityIdentifier("local_chat_inline_translation")
+                }
+            }
+            .onAppear {
+                triggerTranslation()
+            }
+            .onChange(of: sourceText) { _, _ in
+                translatedText = nil
+                triggerTranslation()
+            }
+            .onChange(of: targetLanguage) { _, _ in
+                translatedText = nil
+                triggerTranslation()
+            }
+            .translationTask(configuration) { session in
+                do {
+                    let response = try await session.translate(sourceText)
+                    let trimmed = response.targetText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmed.isEmpty {
+                        await MainActor.run {
+                            translatedText = trimmed
+                        }
+                    }
+                } catch {
+                    // Non-blocking: missing language packs or same-language text leave the original line untouched.
+                }
+            }
+        }
+
+        private func triggerTranslation() {
+            if configuration == nil {
+                configuration = TranslationSession.Configuration(
+                    source: nil,
+                    target: targetLanguage
+                )
+            } else {
+                configuration?.invalidate()
+            }
+        }
+    }
+
+    @available(iOS 17.4, macOS 14.4, visionOS 2.0, *)
+    private struct SheetChatTranslationButton: View {
+        let sourceText: String
+        @State private var showingSheet = false
+
+        var body: some View {
+            Button {
+                showingSheet = true
+            } label: {
+                Label(L10n.Settings.translateChat.key, systemImage: "character.bubble")
+                    .linkpointFont(.caption)
+            }
+            .buttonStyle(.borderless)
+            .frame(minHeight: 48, alignment: .leading)
+            .accessibilityIdentifier("local_chat_translate_sheet_button")
+            .translationPresentation(isPresented: $showingSheet, text: sourceText)
+        }
+    }
+#endif

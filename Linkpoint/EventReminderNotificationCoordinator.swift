@@ -26,6 +26,75 @@ public enum EventReminderNotificationAuthState: String, Equatable, Sendable {
     }
 }
 
+/// Semantic tone for user-facing reminder scheduling feedback.
+public enum EventReminderFeedbackTone: Equatable, Sendable {
+    case status
+    case warning
+    case error
+}
+
+/// Localized feedback message and semantic tone for a reminder scheduling outcome.
+public struct EventReminderScheduleFeedback: Equatable, Sendable {
+    public let message: String
+    public let tone: EventReminderFeedbackTone
+
+    public init(message: String, tone: EventReminderFeedbackTone) {
+        self.message = message
+        self.tone = tone
+    }
+}
+
+/// Typed outcome of persisting an event reminder and attempting to schedule its
+/// local notification.
+public enum EventReminderScheduleResult: Equatable, Sendable {
+    /// Reminder persisted and local notification scheduled successfully.
+    case scheduled(ScheduledEventReminder)
+    /// Reminder persisted, but local notifications are denied or unavailable.
+    case savedWithoutPermission(ScheduledEventReminder, EventReminderNotificationAuthState)
+    /// Reminder persisted and notifications are authorized, but scheduling failed.
+    case notificationFailed(ScheduledEventReminder)
+
+    public var reminder: ScheduledEventReminder {
+        switch self {
+        case .scheduled(let reminder),
+             .savedWithoutPermission(let reminder, _),
+             .notificationFailed(let reminder):
+            return reminder
+        }
+    }
+
+    public var isNotificationScheduled: Bool {
+        if case .scheduled = self {
+            return true
+        }
+        return false
+    }
+
+    /// Returns truthful localized feedback and tone for this scheduling outcome.
+    public func feedback(locale: Locale = .current) -> EventReminderScheduleFeedback {
+        switch self {
+        case .scheduled(let reminder):
+            return EventReminderScheduleFeedback(
+                message: L10n.Shell.Calendar.reminderScheduled.formatted(
+                    in: locale,
+                    values: ["minutes": "\(reminder.leadTimeMinutes)"]
+                ),
+                tone: .status
+            )
+        case .savedWithoutPermission:
+            return EventReminderScheduleFeedback(
+                message: L10n.Shell.Calendar.reminderSavedNotificationsOff.localized(in: locale),
+                tone: .warning
+            )
+        case .notificationFailed:
+            return EventReminderScheduleFeedback(
+                message: L10n.Shell.Calendar.reminderNotificationFailed.localized(in: locale),
+                tone: .error
+            )
+        }
+    }
+}
+
 /// Pure-Swift notification payload representation for deterministic unit testing
 /// and `UNMutableNotificationContent` construction.
 public struct EventReminderNotificationPayload: Equatable, Sendable {
@@ -64,7 +133,19 @@ public final class EventReminderNotificationCoordinator {
     /// rescheduling its local notification with the active app locale.
     @ObservationIgnored public var onSnoozeReminder: ((String, Int) async -> Void)?
 
-    public init() {}
+    @ObservationIgnored private let authorizationStatusProvider: (@Sendable () async -> EventReminderNotificationAuthState)?
+    @ObservationIgnored private let authorizationRequester: (@Sendable () async -> EventReminderNotificationAuthState)?
+    @ObservationIgnored private let notificationScheduler: (@Sendable (EventReminderNotificationPayload, Date) async -> Bool)?
+
+    public init(
+        authorizationStatusProvider: (@Sendable () async -> EventReminderNotificationAuthState)? = nil,
+        authorizationRequester: (@Sendable () async -> EventReminderNotificationAuthState)? = nil,
+        notificationScheduler: (@Sendable (EventReminderNotificationPayload, Date) async -> Bool)? = nil
+    ) {
+        self.authorizationStatusProvider = authorizationStatusProvider
+        self.authorizationRequester = authorizationRequester
+        self.notificationScheduler = notificationScheduler
+    }
 
     public static func notificationIdentifier(for reminderId: String) -> String {
         "\(notificationIdPrefix)\(reminderId)"
@@ -162,6 +243,11 @@ public final class EventReminderNotificationCoordinator {
     /// Refreshes and returns the current `UNUserNotificationCenter` authorization state.
     @discardableResult
     public func refreshAuthorizationStatus() async -> EventReminderNotificationAuthState {
+        if let authorizationStatusProvider {
+            let state = await authorizationStatusProvider()
+            authorizationState = state
+            return state
+        }
         #if canImport(UserNotifications)
             let status = await withCheckedContinuation { continuation in
                 UNUserNotificationCenter.current().getNotificationSettings { settings in
@@ -183,6 +269,11 @@ public final class EventReminderNotificationCoordinator {
     public func requestAuthorizationIfNeeded() async -> EventReminderNotificationAuthState {
         let current = await refreshAuthorizationStatus()
         guard current == .notDetermined else { return current }
+        if let authorizationRequester {
+            let updated = await authorizationRequester()
+            authorizationState = updated
+            return updated
+        }
         #if canImport(UserNotifications)
             let granted = await withCheckedContinuation { continuation in
                 UNUserNotificationCenter.current().requestAuthorization(
@@ -200,6 +291,29 @@ public final class EventReminderNotificationCoordinator {
         #endif
     }
 
+    /// Persists `reminder` in `store` and awaits local notification scheduling,
+    /// returning a typed outcome distinguishing scheduled alerts, missing
+    /// permission, and scheduling failures.
+    @discardableResult
+    public func scheduleReminder(
+        _ reminder: ScheduledEventReminder,
+        in store: EventReminderStore,
+        now: Date = Date(),
+        locale: Locale = .current
+    ) async -> EventReminderScheduleResult {
+        let persisted = store.schedule(reminder, notify: false)
+        let auth = await requestAuthorizationIfNeeded()
+        guard auth.isAuthorized else {
+            return .savedWithoutPermission(persisted, auth)
+        }
+        let scheduled = await scheduleNotificationPayload(
+            for: persisted,
+            now: now,
+            locale: locale
+        )
+        return scheduled ? .scheduled(persisted) : .notificationFailed(persisted)
+    }
+
     /// Schedules (or replaces) the local notification for `reminder`.
     /// Returns `true` when scheduled, or `false` if notification permission is
     /// denied or unavailable.
@@ -211,9 +325,19 @@ public final class EventReminderNotificationCoordinator {
     ) async -> Bool {
         let auth = await requestAuthorizationIfNeeded()
         guard auth.isAuthorized else { return false }
+        return await scheduleNotificationPayload(for: reminder, now: now, locale: locale)
+    }
 
+    private func scheduleNotificationPayload(
+        for reminder: ScheduledEventReminder,
+        now: Date,
+        locale: Locale
+    ) async -> Bool {
+        let payload = Self.makePayload(for: reminder, locale: locale)
+        if let notificationScheduler {
+            return await notificationScheduler(payload, now)
+        }
         #if canImport(UserNotifications)
-            let payload = Self.makePayload(for: reminder, locale: locale)
             let content = UNMutableNotificationContent()
             content.title = payload.title
             content.body = payload.body
