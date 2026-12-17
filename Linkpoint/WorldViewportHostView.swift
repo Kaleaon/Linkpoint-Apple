@@ -71,9 +71,6 @@ final class WorldViewportHostController {
 
     @ObservationIgnored private(set) var engine: (any WorldRenderEngine)?
     @ObservationIgnored private(set) var focusController: WorldInputFocusController?
-    #if os(iOS) || os(macOS)
-        @ObservationIgnored private var fallbackTextureFetchSource: IosTextureFetchSource?
-    #endif
     @ObservationIgnored private weak var boundRenderingStore: RenderingSettingsStore?
     @ObservationIgnored private weak var boundTeleportStore: TeleportStore?
     @ObservationIgnored private weak var boundLifecycleStore: SessionLifecycleStore?
@@ -292,16 +289,7 @@ final class WorldViewportHostController {
         createdEngine.avatarYaw = renderingStore.movementBodyYaw
         createdEngine.hoverHeight = renderingStore.quickPrefsHoverHeight
         createdEngine.isFlying = renderingStore.quickPrefsIsFlying
-        #if os(iOS) || os(macOS)
-            let localTextureSource = IosTextureFetchSource(
-                maxDimension: renderingStore.effectiveMaxTextureDimension
-            )
-            localTextureSource.setPaused(false)
-            fallbackTextureFetchSource = localTextureSource
-            createdEngine.textureFetchSource = commerceStore.textureFetchSource
-        #else
-            createdEngine.textureFetchSource = commerceStore.textureFetchSource
-        #endif
+        createdEngine.textureFetchSource = commerceStore.textureFetchSource
         createdEngine.meshSupply = renderingStore.waterPrimMeshSupply
         createdEngine.applyGraphicsSettings(renderingStore.graphicsRenderPreferences.snapshot())
         if let baseEngine = createdEngine as? BaseWorldRenderEngine {
@@ -372,12 +360,6 @@ final class WorldViewportHostController {
         boundLifecycleStore = nil
         boundCommerceStore = nil
 
-        #if os(iOS) || os(macOS)
-            fallbackTextureFetchSource?.setPaused(true)
-            fallbackTextureFetchSource?.clearAll()
-            fallbackTextureFetchSource = nil
-        #endif
-
         engine?.tearDown()
         engine = nil
         initErrorMessage = nil
@@ -387,22 +369,13 @@ final class WorldViewportHostController {
     func handleScenePhase(_ phase: ScenePhase) {
         switch phase {
         case .active:
-            #if os(iOS) || os(macOS)
-                fallbackTextureFetchSource?.setPaused(false)
-            #endif
             engine?.resumeFromBackground()
             startSceneSyncTimer()
         case .inactive, .background:
             stopSceneSyncTimer()
-            #if os(iOS) || os(macOS)
-                fallbackTextureFetchSource?.setPaused(true)
-            #endif
             engine?.pauseForBackground()
         @unknown default:
             stopSceneSyncTimer()
-            #if os(iOS) || os(macOS)
-                fallbackTextureFetchSource?.setPaused(true)
-            #endif
             engine?.pauseForBackground()
         }
     }
@@ -438,6 +411,7 @@ final class WorldViewportHostController {
         cockpit.poserAvailable = true
         cockpit.outfitsAvailable = true
         cockpit.avatarHealthAvailable = true
+        cockpit.mcpAgentAvailable = true
         cockpit.rlvaEnabled = commerceStore.rlvaRestrictions.enabled
         cockpit.rlvaRestrictionCount = WorldViewportActionCoordinator
             .rlvaAuditSnapshot(from: commerceStore.rlvaRestrictions)
@@ -689,6 +663,7 @@ struct WorldViewportHostView: View {
     @Environment(CameraDirectorStore.self) private var cameraDirectorStore
     @Environment(ClientAoStore.self) private var clientAoStore
     @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
+    @Environment(McpBridgeCoordinator.self) private var mcpCoordinator: McpBridgeCoordinator?
     @Environment(ShellCommandRouter.self) private var shellCommandRouter
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
@@ -715,6 +690,7 @@ struct WorldViewportHostView: View {
     @State private var showingPoserSheet = false
     @State private var showingOutfitLookbookSheet = false
     @State private var showingAvatarHealthSheet = false
+    @State private var showingMcpControlCenterSheet = false
     @State private var buildStudioTarget: BuildStudioTarget?
     @State private var suppressHudForSnapshotCapture = false
     @State private var worldControlsOverlayDismissed = false
@@ -1023,6 +999,15 @@ struct WorldViewportHostView: View {
             .sheet(isPresented: $showingPoserSheet) {
                 DockedPoserPanelHost(onClose: { showingPoserSheet = false })
                     .linkpointScreenSurface()
+            }
+            .sheet(isPresented: $showingMcpControlCenterSheet) {
+                McpControlCenterView()
+            }
+            .onChange(of: mcpCoordinator?.isRunningOrStarting ?? false) { _, running in
+                controller.cockpit.mcpRunning = running
+            }
+            .onChange(of: mcpCoordinator?.killSwitchEngaged ?? false) { _, engaged in
+                controller.cockpit.mcpKillSwitchEngaged = engaged
             }
             .sheet(isPresented: $showingOutfitLookbookSheet) {
                 #if canImport(UIKit)
@@ -1977,6 +1962,14 @@ struct WorldViewportHostView: View {
             showingOutfitLookbookSheet = true
         case .presentAvatarHealthSheet:
             showingAvatarHealthSheet = true
+        case .presentMcpControlCenter:
+            showingMcpControlCenterSheet = true
+        case .triggerMcpKillSwitch:
+            if mcpCoordinator?.killSwitchEngaged == true {
+                showingMcpControlCenterSheet = true
+            } else {
+                mcpCoordinator?.engageKillSwitch()
+            }
         case .suspended, .unavailable:
             break
         }

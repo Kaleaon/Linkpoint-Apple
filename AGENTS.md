@@ -14,18 +14,15 @@ sh scripts/install-hooks.sh
 
 This sets `git config core.hooksPath .githooks` and marks `.githooks/*` and `scripts/*.sh` executable. Because files landed via the GitHub API can lose their `+x` bit (see `.github/workflows/appetize.yml`), always invoke helper scripts with `sh scripts/...` or re-run `sh scripts/install-hooks.sh`.
 
-- **`.githooks/pre-commit`**: validates staged whitespace and merge-conflict markers (`git diff --cached --check`), runs shebang-aware shell syntax checks (`bash -n` for bash scripts, `sh -n` for POSIX scripts) on staged `*.sh` and `.githooks/*` files, runs `python3 scripts/check-theme-typography.py` whenever `Linkpoint/*.swift` or `scripts/check-theme-typography.py` is staged, and runs `swift build` whenever `*.swift` or `Package.swift` files are staged.
-- **`.githooks/pre-push`**: runs `sh scripts/local-ci-check.sh` in strict mode (shebang-aware `bash -n` / `sh -n` syntax checks, whitespace/conflict-marker checks, `python3 scripts/check-theme-typography.py`, `python3 scripts/check-pbxproj-manifest.py`, `sh scripts/check-focus-rings.sh`, `swift build`, and `swift test`).
+- **`.githooks/pre-commit`**: validates staged whitespace and merge-conflict markers (`git diff --cached --check`), runs shebang-aware shell syntax checks (`bash -n` for bash scripts, `sh -n` for POSIX scripts) on staged `*.sh` and `.githooks/*` files, runs `python3 scripts/check-theme-typography.py` whenever `Linkpoint/*.swift` or `scripts/check-theme-typography.py` is staged, runs `swiftformat --lint` and `swiftlint lint --strict --` on staged Swift files (excluding generated/vendored directories), and runs `swift build` whenever `*.swift` or `Package.swift` files are staged.
+- **`.githooks/pre-push`**: runs `sh scripts/local-ci-check.sh` in strict mode (shebang-aware `bash -n` / `sh -n` syntax checks, whitespace/conflict-marker checks, `python3 scripts/check-theme-typography.py`, `python3 scripts/check-pbxproj-manifest.py`, reachability guardrails, `sh scripts/check-focus-rings.sh`, `swiftformat --lint .`, `swiftlint lint --strict`, `swift build`, and `swift test`).
 
-### Pre-commit Framework Hooks (SwiftFormat & SwiftLint)
+### Optional Manual `pre-commit` Runs (SwiftFormat & SwiftLint)
 
-This repository also configures `.pre-commit-config.yaml` to run `swiftformat --lint` and `swiftlint lint --strict` on staged Swift files:
+`.githooks/pre-commit` enforces `swiftformat --lint` and `swiftlint lint --strict` automatically once `sh scripts/install-hooks.sh` has been run — do **not** run `pre-commit install` (it conflicts with `core.hooksPath=.githooks`). `.pre-commit-config.yaml` remains synchronized with `.github/workflows/swift-lint.yml` for optional manual runs:
 
 ```sh
-# Install the pre-commit framework hook (optional if using pre-commit)
-pre-commit install
-
-# Run all pre-commit hooks across the entire repository
+# Optional: run all pre-commit hooks manually across the entire repository
 pre-commit run --all-files
 ```
 
@@ -77,18 +74,20 @@ sh scripts/check-focus-rings.sh
 
 ### Cross-platform SwiftPM & guardrail checks (Linux & macOS)
 
-Mirrors `.github/workflows/appetize.yml` (`Verify SwiftUI theme and typography guardrail`, `Verify Xcode project manifest parity`, and `Run SwiftPM unit tests (LinkpointCore)`):
+Mirrors `.github/workflows/appetize.yml` (`Verify SwiftUI theme and typography guardrail`, `Verify Xcode project manifest parity`, and `Run SwiftPM unit tests (LinkpointCore)`) and `.github/workflows/swift-lint.yml` (`swiftformat --lint .` and `swiftlint lint --strict`):
 
 ```sh
 sh scripts/local-ci-check.sh
 ```
 
-Or run the underlying guardrail and SwiftPM commands directly:
+Or run the underlying guardrail, lint/format, and SwiftPM commands directly:
 
 ```sh
 python3 scripts/check-theme-typography.py
 python3 scripts/check-pbxproj-manifest.py
 sh scripts/check-focus-rings.sh
+swiftformat --lint .
+swiftlint lint --strict
 swift build
 swift test
 ```
@@ -212,7 +211,7 @@ gh attestation verify Linkpoint.appetize.zip --repo Kaleaon/Linkpoint-Apple
 
 - **Never bypass Git hooks** or unset `core.hooksPath` to force a commit or push through.
 - **Never suppress errors or disable/skip tests** to make a check pass. Do **not** mask lint or format failures with `|| true`, `continue-on-error: true`, or ad-hoc `swiftlint:disable` suppressions. Fix the underlying compile error, failing test, lint violation, or shell syntax issue.
-- **Never allow missing toolchains to pass silently**: if `swift` or `python3` is missing on a host, local hooks and `scripts/local-ci-check.sh` must fail non-zero with installation instructions.
+- **Never allow missing toolchains to pass silently**: if `swift`, `swiftformat`, `swiftlint`, or `python3` is missing on a host, local hooks and `scripts/local-ci-check.sh` must fail non-zero with installation instructions.
 - **Shared `DerivedData` & packaging order**: always package and zip `Linkpoint.app` **before** running `xcodebuild test` against a shared `DerivedData` directory, keep `Linkpoint.app` inside `Linkpoint.appetize.zip` free of `LinkpointTests.xctest` plugins, and keep `xcodebuild` flags identical between `scripts/package-appetize.sh` and `xcodebuild test` so `Linkpoint.app` is not recompiled.
 - **Keep build outputs ignored**: `build-appetize/` and `build-test/` must remain ignored in `.gitignore` so cached or generated outputs never appear in `git status`.
 - **GitHub Actions secrets guard**: in `.github/workflows/appetize.yml`, never reference `${{ secrets.* }}` inside an `if:` condition; guard secret-dependent steps in shell instead.

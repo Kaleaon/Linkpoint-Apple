@@ -140,6 +140,10 @@
 		A1B2C3D4E5F603A0 /* NarrowRowMigrationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603A1 /* NarrowRowMigrationPolicy.swift */; };
 		A1B2C3D4E5F603A4 /* McpRelayCorePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603A5 /* McpRelayCorePolicy.swift */; };
 		A1B2C3D4E5F603A8 /* McpAppShellPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603A9 /* McpAppShellPolicy.swift */; };
+		A1B2C3D4E5F68001 /* McpLocalHttpServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F68002 /* McpLocalHttpServer.swift */; };
+		A1B2C3D4E5F68003 /* McpRelayWebSocketTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F68004 /* McpRelayWebSocketTransport.swift */; };
+		A1B2C3D4E5F68005 /* McpBridgeCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F68006 /* McpBridgeCoordinator.swift */; };
+		A1B2C3D4E5F68007 /* McpControlCenterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F68008 /* McpControlCenterView.swift */; };
 		A1B2C3D4E5F603AC /* McpControlTeleportUiPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603AD /* McpControlTeleportUiPolicy.swift */; };
 		A1B2C3D4E5F603B0 /* RendererSceneResidualPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603B1 /* RendererSceneResidualPolicy.swift */; };
 		A1B2C3D4E5F603B4 /* SubChunkETestPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603B5 /* SubChunkETestPolicy.swift */; };
@@ -385,6 +389,7 @@
 		A1B2C3D4E5F603A2 /* NarrowRowMigrationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603A3 /* NarrowRowMigrationPolicyTests.swift */; };
 		A1B2C3D4E5F603A6 /* McpRelayCorePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603A7 /* McpRelayCorePolicyTests.swift */; };
 		A1B2C3D4E5F603AA /* McpAppShellPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603AB /* McpAppShellPolicyTests.swift */; };
+		A1B2C3D4E5F68009 /* McpBridgeRuntimeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6800A /* McpBridgeRuntimeTests.swift */; };
 		A1B2C3D4E5F603AE /* McpControlTeleportUiPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603AF /* McpControlTeleportUiPolicyTests.swift */; };
 		A1B2C3D4E5F603B2 /* RendererSceneResidualPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603B3 /* RendererSceneResidualPolicyTests.swift */; };
 		A1B2C3D4E5F603B6 /* SubChunkETestPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603B7 /* SubChunkETestPolicyTests.swift */; };
@@ -877,7 +882,6 @@
 		A1B2C3D4E5F60503 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60502 /* QuartzCore.framework */; };
 		A1B2C3D4E5F60521 /* SceneStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60520 /* SceneStore.swift */; };
 		A1B2C3D4E5F60523 /* FilamentWorldPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60522 /* FilamentWorldPipeline.swift */; };
-		A1B2C3D4E5F60525 /* IosTextureFetchSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60524 /* IosTextureFetchSource.swift */; };
 		A1B2C3D4E5F60547 /* FilamentMetalHostIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60546 /* FilamentMetalHostIntegrationTests.swift */; };
 		F18100000000000000000002 /* Filament.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = F18100000000000000000001 /* Filament.xcframework */; platformFilters = (ios, macos, ); };
 		F18100000000000000000005 /* FilamentMetalBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000004 /* FilamentMetalBridge.mm */; platformFilters = (ios, macos, ); };
@@ -902,6 +906,8 @@
 		A1B2C3D4E5F6F926 /* BiometricUnlockFeedbackPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F927 /* BiometricUnlockFeedbackPolicyTests.swift */; };
 		D35000000000000000000001 /* DesktopShellControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = D35000000000000000000002 /* DesktopShellControls.swift */; };
 		D35000000000000000000003 /* DesktopShellControlsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D35000000000000000000004 /* DesktopShellControlsTests.swift */; };
+		A1B2C3D4E5F6FA10 /* LoginDestinationStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6FA11 /* LoginDestinationStore.swift */; };
+		A1B2C3D4E5F6FA12 /* LoginDestinationStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6FA13 /* LoginDestinationStoreTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -1064,6 +1070,10 @@
 		A1B2C3D4E5F603A1 /* NarrowRowMigrationPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NarrowRowMigrationPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603A5 /* McpRelayCorePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpRelayCorePolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603A9 /* McpAppShellPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpAppShellPolicy.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F68002 /* McpLocalHttpServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpLocalHttpServer.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F68004 /* McpRelayWebSocketTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpRelayWebSocketTransport.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F68006 /* McpBridgeCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpBridgeCoordinator.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F68008 /* McpControlCenterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpControlCenterView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603AD /* McpControlTeleportUiPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpControlTeleportUiPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603B1 /* RendererSceneResidualPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RendererSceneResidualPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603B5 /* SubChunkETestPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../LinkpointTestContracts/SubChunkETestPolicy.swift"; sourceTree = "<group>"; };
@@ -1309,6 +1319,7 @@
 		A1B2C3D4E5F603A3 /* NarrowRowMigrationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NarrowRowMigrationPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603A7 /* McpRelayCorePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpRelayCorePolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603AB /* McpAppShellPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpAppShellPolicyTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6800A /* McpBridgeRuntimeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpBridgeRuntimeTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603AF /* McpControlTeleportUiPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpControlTeleportUiPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603B3 /* RendererSceneResidualPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RendererSceneResidualPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603B7 /* SubChunkETestPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubChunkETestPolicyTests.swift; sourceTree = "<group>"; };
@@ -1803,7 +1814,6 @@
 		A1B2C3D4E5F60502 /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
 		A1B2C3D4E5F60520 /* SceneStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60522 /* FilamentWorldPipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentWorldPipeline.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F60524 /* IosTextureFetchSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosTextureFetchSource.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60546 /* FilamentMetalHostIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentMetalHostIntegrationTests.swift; sourceTree = "<group>"; };
 		F18100000000000000000001 /* Filament.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/Filament.xcframework; sourceTree = "<group>"; };
 		F18100000000000000000003 /* FilamentMetalBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = FilamentMetalBridge.h; sourceTree = "<group>"; };
@@ -1831,6 +1841,8 @@
 		A1B2C3D4E5F6F927 /* BiometricUnlockFeedbackPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BiometricUnlockFeedbackPolicyTests.swift; sourceTree = "<group>"; };
 		D35000000000000000000002 /* DesktopShellControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopShellControls.swift; sourceTree = "<group>"; };
 		D35000000000000000000004 /* DesktopShellControlsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopShellControlsTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6FA11 /* LoginDestinationStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginDestinationStore.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6FA13 /* LoginDestinationStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginDestinationStoreTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1994,6 +2006,10 @@
 				A1B2C3D4E5F603A1 /* NarrowRowMigrationPolicy.swift */,
 				A1B2C3D4E5F603A5 /* McpRelayCorePolicy.swift */,
 				A1B2C3D4E5F603A9 /* McpAppShellPolicy.swift */,
+				A1B2C3D4E5F68002 /* McpLocalHttpServer.swift */,
+				A1B2C3D4E5F68004 /* McpRelayWebSocketTransport.swift */,
+				A1B2C3D4E5F68006 /* McpBridgeCoordinator.swift */,
+				A1B2C3D4E5F68008 /* McpControlCenterView.swift */,
 				A1B2C3D4E5F603AD /* McpControlTeleportUiPolicy.swift */,
 				A1B2C3D4E5F603B1 /* RendererSceneResidualPolicy.swift */,
 				A1B2C3D4E5F603B9 /* BuildManifestIntegrityPolicy.swift */,
@@ -2403,7 +2419,6 @@
 				A1B2C3D4E5F60447 /* CoreVideo.framework */,
 				A1B2C3D4E5F60520 /* SceneStore.swift */,
 				A1B2C3D4E5F60522 /* FilamentWorldPipeline.swift */,
-				A1B2C3D4E5F60524 /* IosTextureFetchSource.swift */,
 				F18100000000000000000003 /* FilamentMetalBridge.h */,
 				F18100000000000000000004 /* FilamentMetalBridge.mm */,
 				B7D400000000000000000001 /* LinkpointVorbisDecoder.h */,
@@ -2422,6 +2437,7 @@
 				A1B2C3D4E5F6F915 /* RoutinesAndRulesView.swift */,
 				A1B2C3D4E5F6F925 /* BiometricUnlockFeedbackPolicy.swift */,
 				D35000000000000000000002 /* DesktopShellControls.swift */,
+				A1B2C3D4E5F6FA11 /* LoginDestinationStore.swift */,
 			);
 			name = Linkpoint;
 			sourceTree = "<group>";
@@ -2513,6 +2529,7 @@
 				A1B2C3D4E5F603A3 /* NarrowRowMigrationPolicyTests.swift */,
 				A1B2C3D4E5F603A7 /* McpRelayCorePolicyTests.swift */,
 				A1B2C3D4E5F603AB /* McpAppShellPolicyTests.swift */,
+				A1B2C3D4E5F6800A /* McpBridgeRuntimeTests.swift */,
 				A1B2C3D4E5F603AF /* McpControlTeleportUiPolicyTests.swift */,
 				A1B2C3D4E5F603B3 /* RendererSceneResidualPolicyTests.swift */,
 				A1B2C3D4E5F603B7 /* SubChunkETestPolicyTests.swift */,
@@ -2776,6 +2793,7 @@
 				C603603603603461 /* SourceScrapingRatchetPolicy.swift */,
 				A1B2C3D4E5F6F927 /* BiometricUnlockFeedbackPolicyTests.swift */,
 				D35000000000000000000004 /* DesktopShellControlsTests.swift */,
+				A1B2C3D4E5F6FA13 /* LoginDestinationStoreTests.swift */,
 			);
 			name = LinkpointTests;
 			path = ../LinkpointTests;
@@ -3018,6 +3036,10 @@
 				A1B2C3D4E5F603A0 /* NarrowRowMigrationPolicy.swift in Sources */,
 				A1B2C3D4E5F603A4 /* McpRelayCorePolicy.swift in Sources */,
 				A1B2C3D4E5F603A8 /* McpAppShellPolicy.swift in Sources */,
+				A1B2C3D4E5F68001 /* McpLocalHttpServer.swift in Sources */,
+				A1B2C3D4E5F68003 /* McpRelayWebSocketTransport.swift in Sources */,
+				A1B2C3D4E5F68005 /* McpBridgeCoordinator.swift in Sources */,
+				A1B2C3D4E5F68007 /* McpControlCenterView.swift in Sources */,
 				A1B2C3D4E5F603AC /* McpControlTeleportUiPolicy.swift in Sources */,
 				A1B2C3D4E5F603B0 /* RendererSceneResidualPolicy.swift in Sources */,
 				A1B2C3D4E5F603B8 /* BuildManifestIntegrityPolicy.swift in Sources */,
@@ -3414,7 +3436,6 @@
 				A1B2C3D4E5F6F920 /* LoginAttemptCoordinator.swift in Sources */,
 				A1B2C3D4E5F60521 /* SceneStore.swift in Sources */,
 				A1B2C3D4E5F60523 /* FilamentWorldPipeline.swift in Sources */,
-				A1B2C3D4E5F60525 /* IosTextureFetchSource.swift in Sources */,
 				F18100000000000000000005 /* FilamentMetalBridge.mm in Sources */,
 				B7D400000000000000000003 /* LinkpointVorbisDecoder.c in Sources */,
 				B7D400000000000000000005 /* OggVorbisDecoder.swift in Sources */,
@@ -3430,6 +3451,7 @@
 				A1B2C3D4E5F6F914 /* RoutinesAndRulesView.swift in Sources */,
 				A1B2C3D4E5F6F924 /* BiometricUnlockFeedbackPolicy.swift in Sources */,
 				D35000000000000000000001 /* DesktopShellControls.swift in Sources */,
+				A1B2C3D4E5F6FA10 /* LoginDestinationStore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -3511,6 +3533,7 @@
 				A1B2C3D4E5F603A2 /* NarrowRowMigrationPolicyTests.swift in Sources */,
 				A1B2C3D4E5F603A6 /* McpRelayCorePolicyTests.swift in Sources */,
 				A1B2C3D4E5F603AA /* McpAppShellPolicyTests.swift in Sources */,
+				A1B2C3D4E5F68009 /* McpBridgeRuntimeTests.swift in Sources */,
 				A1B2C3D4E5F603AE /* McpControlTeleportUiPolicyTests.swift in Sources */,
 				A1B2C3D4E5F603B2 /* RendererSceneResidualPolicyTests.swift in Sources */,
 				A1B2C3D4E5F603B6 /* SubChunkETestPolicyTests.swift in Sources */,
@@ -3775,6 +3798,7 @@
 				C603603603603460 /* SourceScrapingRatchetPolicy.swift in Sources */,
 				A1B2C3D4E5F6F926 /* BiometricUnlockFeedbackPolicyTests.swift in Sources */,
 				D35000000000000000000003 /* DesktopShellControlsTests.swift in Sources */,
+				A1B2C3D4E5F6FA12 /* LoginDestinationStoreTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

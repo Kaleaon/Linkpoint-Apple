@@ -3322,7 +3322,9 @@ extension LocalizedStrings.Shell {
             public static let chatLogsSubtitle = L10nKey(rawValue: "typed.tool_hub.chat_logs_subtitle")
             public static let automationTitle = L10nKey(rawValue: "typed.tool_hub.automation_title")
             public static let automationSubtitle = L10nKey(rawValue: "typed.tool_hub.automation_subtitle")
-            public static let allKeys: [L10nKey] = [settings, controlsAndCamera, diagnosticsAndTools, logsAndAutomation, cameraTitle, cameraSubtitle, directorTitle, directorSubtitle, aoTitle, aoSubtitle, chatLogsTitle, chatLogsSubtitle, automationTitle, automationSubtitle]
+            public static let mcpAgentTitle = L10nKey(rawValue: "typed.tool_hub.mcp_agent_title")
+            public static let mcpAgentSubtitle = L10nKey(rawValue: "typed.tool_hub.mcp_agent_subtitle")
+            public static let allKeys: [L10nKey] = [settings, controlsAndCamera, diagnosticsAndTools, logsAndAutomation, cameraTitle, cameraSubtitle, directorTitle, directorSubtitle, aoTitle, aoSubtitle, chatLogsTitle, chatLogsSubtitle, automationTitle, automationSubtitle, mcpAgentTitle, mcpAgentSubtitle]
         }
 
         public enum EnumLabel {
