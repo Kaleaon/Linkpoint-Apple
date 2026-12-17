@@ -2226,17 +2226,19 @@ extension LocalizedStrings.Shell {
     public enum Payment {
         public static let currentBalance = L10nKey(rawValue: "shell.payment.current_balance")
         public static let customLAmount = L10nKey(rawValue: "shell.payment.custom_l_amount")
+        public static let ledgerAmount = L10nKey(rawValue: "shell.payment.ledger_amount")
         public static let loadingPayPrices = L10nKey(rawValue: "shell.payment.loading_pay_prices")
         public static let noPaymentsYetThisSession = L10nKey(rawValue: "shell.payment.no_payments_yet_this_session")
         public static let objectLoadFailed = L10nKey(rawValue: "payment.object.load_failed")
         public static let owner = L10nKey(rawValue: "shell.payment.owner")
         public static let paymentNoteOptional = L10nKey(rawValue: "shell.payment.payment_note_optional")
         public static let pleaseConfirmExactPaymentDetails = L10nKey(rawValue: "shell.payment.please_confirm_exact_payment_details")
+        public static let projectedBalance = L10nKey(rawValue: "shell.payment.projected_balance")
         public static let spendGuardrailAcknowledge = L10nKey(rawValue: "shell.payment.spend_guardrail_acknowledge")
         public static let thisObjectHasHiddenAll = L10nKey(rawValue: "shell.payment.this_object_has_hidden_all")
         public static let transferDisabled = L10nKey(rawValue: "payment.transfer.disabled")
         public static let yourBalance = L10nKey(rawValue: "shell.payment.your_balance")
-        public static let allKeys: [L10nKey] = [currentBalance, customLAmount, loadingPayPrices, noPaymentsYetThisSession, objectLoadFailed, owner, paymentNoteOptional, pleaseConfirmExactPaymentDetails, spendGuardrailAcknowledge, thisObjectHasHiddenAll, transferDisabled, yourBalance]
+        public static let allKeys: [L10nKey] = [currentBalance, customLAmount, ledgerAmount, loadingPayPrices, noPaymentsYetThisSession, objectLoadFailed, owner, paymentNoteOptional, pleaseConfirmExactPaymentDetails, projectedBalance, spendGuardrailAcknowledge, thisObjectHasHiddenAll, transferDisabled, yourBalance]
     }
 
     public enum Presence {

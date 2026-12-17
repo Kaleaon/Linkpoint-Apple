@@ -157,6 +157,15 @@ final class CommerceConfirmationPolicyTests: XCTestCase {
         XCTAssertEqual(rows.map(\.isError), [false, false, false])
     }
 
+    func testLedgerRowKindsAreTopLevelIdentities() {
+        // Session 1434: Kind de-nested out of LedgerRow
+        // (SwiftLint nesting); row order is unchanged.
+        let kinds: [CommerceLedgerRowKind] = [
+            .amount, .currentBalance, .projectedBalance,
+        ]
+        XCTAssertEqual(Set(kinds).count, 3)
+    }
+
     func testLedgerRowsFreeAndNegativeAmountClamp() {
         let free = CommerceConfirmationPolicy.ledgerRows(
             amount: 0,

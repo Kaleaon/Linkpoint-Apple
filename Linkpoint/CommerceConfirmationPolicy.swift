@@ -31,10 +31,10 @@ import SwiftUI
 // - Warning chrome is the semantic system orange top
 //   border (2pt), decorative only: hidden from VoiceOver
 //   and hit-testing, no layout or lifecycle change.
-// - Ledger derivation is pure policy; the ObjectBuy sheet
-//   already renders balance/remaining, so the full
-//   three-row card (needs catalog keys in 11 locales) is
-//   queued, not faked with literals.
+// - Ledger derivation is pure policy; session 1434 wires
+//   the full three-row card into the ObjectBuy sheet with
+//   catalog keys in 11 locales (G-701-1), replacing its
+//   balance/remaining strip.
 // - Mirror cycle 701 (G-700-1): two-step flows (the
 //   LindenPayment entry -> confirm sheet) are only a
 //   confirmation on their confirm step. Entry keeps the
@@ -43,6 +43,15 @@ import SwiftUI
 //   confirm step locks swipe/backdrop and shows the
 //   warning border. Single-step sheets (ObjectBuy) are
 //   confirmations throughout, the default.
+
+/// Ledger row identity (top-level: SwiftLint nesting
+/// allows one level, and LedgerRow already nests in
+/// CommerceConfirmationPolicy).
+enum CommerceLedgerRowKind: Equatable, Hashable {
+    case amount
+    case currentBalance
+    case projectedBalance
+}
 
 /// Dismissal + ledger contract for irreversible L$ flows.
 enum CommerceConfirmationPolicy {
@@ -107,13 +116,7 @@ enum CommerceConfirmationPolicy {
     /// One itemized ledger row (Amount / Current Balance /
     /// Projected Balance, Android CommerceLedgerBreakdownCard).
     struct LedgerRow: Equatable {
-        enum Kind: Equatable {
-            case amount
-            case currentBalance
-            case projectedBalance
-        }
-
-        let kind: Kind
+        let kind: CommerceLedgerRowKind
         let value: Int?
         let formatted: String
         let isError: Bool
@@ -133,7 +136,7 @@ enum CommerceConfirmationPolicy {
         let clampedAmount = max(amount, 0)
         let projected = currentBalance.map { $0 - clampedAmount }
         func row(
-            _ kind: LedgerRow.Kind,
+            _ kind: CommerceLedgerRowKind,
             _ value: Int?,
             _ isError: Bool
         ) -> LedgerRow {
@@ -175,17 +178,15 @@ struct CommerceConfirmationModifier: ViewModifier {
             submitting: submitting,
             isConfirmation: isConfirmation
         )
+        let borderHeight = isConfirmation
+            ? CommerceConfirmationPolicy.topWarningBorderHeight
+            : 0
         return content
             .interactiveDismissDisabled(!dismissal.allowsSwipeDismiss)
             .overlay(alignment: .top) {
                 Rectangle()
                     .fill(Color.orange)
-                    .frame(
-                        height: isConfirmation
-                            ? CommerceConfirmationPolicy
-                                .topWarningBorderHeight
-                            : 0
-                    )
+                    .frame(height: borderHeight)
                     .accessibilityHidden(true)
                     .allowsHitTesting(false)
             }

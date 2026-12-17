@@ -67,7 +67,7 @@ struct ObjectBuySheetView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     header
-                    balanceStrip
+                    ledgerCard
                     contentsSection
                     deliveryLine
                     if unaffordable {
@@ -168,22 +168,35 @@ struct ObjectBuySheetView: View {
         }
     }
 
-    private var balanceStrip: some View {
-        HStack {
-            Text(LocalizedStringKey("shopping.your_balance_prefix"))
-                .linkpointFont(.caption)
-                .foregroundStyle(.secondary)
-            Text(ObjectBuySheetLogic.balanceFormatted(balance: balance))
-                .linkpointFont(.subheadline)
-                .fontWeight(.semibold)
-            Spacer()
-            Text(LocalizedStringKey("shopping.remaining_prefix"))
-                .linkpointFont(.caption)
-                .foregroundStyle(.secondary)
-            Text(ObjectBuySheetLogic.remainingFormatted(balance: balance, price: price))
-                .linkpointFont(.subheadline)
-                .fontWeight(.semibold)
-                .foregroundStyle(unaffordable ? Color.red : Color.accentColor)
+    /// Three-row ledger card (Android
+    /// CommerceLedgerBreakdownCard, G-701-1): Amount /
+    /// Current Balance / Projected Balance, signed L$,
+    /// error rows in red, unknown balance stays an em
+    /// dash. Replaces the balance/remaining strip; its
+    /// polite status and identifier are preserved.
+    private var ledgerCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(
+                CommerceConfirmationPolicy.ledgerRows(
+                    amount: price,
+                    currentBalance: balance
+                ),
+                id: \.kind
+            ) { row in
+                HStack {
+                    Text(ledgerLabelKey(row.kind).key)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(row.formatted)
+                        .linkpointFont(.subheadline)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(row.isError ? Color.red : Color.primary)
+                }
+                .frame(minHeight: 44)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier(ledgerIdentifier(row.kind))
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
@@ -192,6 +205,32 @@ struct ObjectBuySheetView: View {
             "Remaining: \(ObjectBuySheetLogic.remainingFormatted(balance: balance, price: price))"
         )
         .accessibilityIdentifier("object_buy_balance_strip")
+    }
+
+    private func ledgerLabelKey(
+        _ kind: CommerceLedgerRowKind
+    ) -> L10nKey {
+        switch kind {
+        case .amount:
+            return L10n.Shell.Payment.ledgerAmount
+        case .currentBalance:
+            return L10n.Shell.Payment.currentBalance
+        case .projectedBalance:
+            return L10n.Shell.Payment.projectedBalance
+        }
+    }
+
+    private func ledgerIdentifier(
+        _ kind: CommerceLedgerRowKind
+    ) -> String {
+        switch kind {
+        case .amount:
+            return "object_buy_ledger_amount"
+        case .currentBalance:
+            return "object_buy_ledger_current_balance"
+        case .projectedBalance:
+            return "object_buy_ledger_projected_balance"
+        }
     }
 
     private var contentsSection: some View {
