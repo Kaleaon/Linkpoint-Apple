@@ -232,6 +232,7 @@ struct WorldRenderPrim: Equatable, Identifiable {
     var hasSkin: Bool
     var isFlying: Bool
     var velocity: SIMD3<Float>
+    var flexibleParams: FlexibleParams?
 
     var id: Int64 { localId }
 
@@ -258,7 +259,8 @@ struct WorldRenderPrim: Equatable, Identifiable {
         attachmentPoint: Int = 0,
         hasSkin: Bool = false,
         isFlying: Bool = false,
-        velocity: SIMD3<Float> = SIMD3<Float>(0, 0, 0)
+        velocity: SIMD3<Float> = SIMD3<Float>(0, 0, 0),
+        flexibleParams: FlexibleParams? = nil
     ) {
         self.localId = localId
         self.fullId = fullId
@@ -283,6 +285,7 @@ struct WorldRenderPrim: Equatable, Identifiable {
         self.hasSkin = hasSkin
         self.isFlying = isFlying
         self.velocity = velocity
+        self.flexibleParams = flexibleParams
     }
 
     /// Resolve texture appearance for a specific face index.
@@ -1087,19 +1090,30 @@ enum WorldPrimGeometryBuilder {
     /// Build per-face submeshes for `prim`: prefers cached decoded mesh/sculpt
     /// geometry from `meshSupply` when `prim.sculptAssetId` is supplied, and
     /// falls back to parametric `PrimVolume.build(prim.primParams)`.
+    /// When `prim.flexibleParams` is present, bends each face's vertices and
+    /// recomputes area-weighted normals via `FlexibleParams.deformFace`.
     static func buildSubmeshes(
         for prim: WorldRenderPrim,
-        meshSupply: WaterPrimMeshSupply? = nil
+        meshSupply: WaterPrimMeshSupply? = nil,
+        timeSeconds: Float = 0
     ) -> [WorldBuiltSubmesh] {
+        func applyFlexIfNeeded(_ mesh: PrimMesh) -> PrimMesh {
+            guard let flex = prim.flexibleParams else { return mesh }
+            let deformedFaces = mesh.faces.map { face in
+                flex.deformFace(face, timeSeconds: timeSeconds)
+            }
+            return PrimMesh(faces: deformedFaces)
+        }
+
         if let assetId = prim.sculptAssetId,
            let cachedMesh = meshSupply?.peek(assetId: assetId) {
-            let built = submeshes(from: cachedMesh)
+            let built = submeshes(from: applyFlexIfNeeded(cachedMesh))
             if !built.isEmpty {
                 return built
             }
         }
         let parametric = PrimVolume.build(params: prim.primParams)
-        let built = submeshes(from: parametric)
+        let built = submeshes(from: applyFlexIfNeeded(parametric))
         if !built.isEmpty {
             return built
         }
