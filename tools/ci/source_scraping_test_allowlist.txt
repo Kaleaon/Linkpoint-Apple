@@ -20,8 +20,8 @@
 # 62 disk-read candidates analysed at that parent): 19
 # scrapers, all in LinkpointTests, 421 scraping checks, zero
 # in the Linkpoint app target.
-# Reconciled baseline on main when wiring CI enforcement: 30
-# scrapers, all in LinkpointTests, 869 scraping checks, zero
+# Reconciled baseline on main when wiring CI enforcement: 32
+# scrapers, all in LinkpointTests, 899 scraping checks, zero
 # in the Linkpoint app target. In-memory seam policies that
 # receive source strings as parameters are not scrapers and
 # never belong here.
@@ -48,12 +48,14 @@ LinkpointTests/NotificationPresentationCoordinatorTests.swift 14
 LinkpointTests/ParcelAudioAndLiveGatewaysTests.swift 35
 LinkpointTests/ParcelAudioAndPhotoToolsTests.swift 57
 LinkpointTests/ParcelAudioPolicyTests.swift 15
+LinkpointTests/ParcelVideoPolicyTests.swift 16
 LinkpointTests/SessionModalCoordinatorTests.swift 8
 LinkpointTests/SpatialAudioAndBackgroundSuspendTests.swift 35
 LinkpointTests/ThemedSurfaceTypographyTests.swift 4
 LinkpointTests/TouchTargetPolicyTests.swift 50
 LinkpointTests/UiCopyHygieneTests.swift 11
 LinkpointTests/UiFontScaleTests.swift 8
+LinkpointTests/VisionOsSpatialSceneTests.swift 14
 LinkpointTests/VoiceMixerAndAudioSettingsTests.swift 45
 LinkpointTests/WorldMapGridSearchTeleportTests.swift 50
 LinkpointTests/WorldToolsAndMuteListTests.swift 29

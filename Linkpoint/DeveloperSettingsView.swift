@@ -5,7 +5,9 @@
 import SwiftUI
 
 struct DeveloperSettingsView: View {
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     var embeddedInNavigationStack: Bool = false
     @Environment(\.dismiss) private var dismiss
     @AppStorage(RenderStatsHudPolicy.defaultsKey)
@@ -93,6 +95,44 @@ struct DeveloperSettingsView: View {
                 .frame(minHeight: 44)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("developer_settings_active_surface")
+
+                TimelineView(.periodic(from: .now, by: 1.0)) { context in
+                    let nowMs = Int64(context.date.timeIntervalSince1970 * 1_000.0)
+                    let snapshot = renderingSettingsStore.simTelemetrySnapshot
+                    let lastUpdateText = snapshot.flatMap {
+                        formattedSimStatsLastUpdateText(updatedAtMs: $0.updatedAtMs, locale: locale)
+                    }
+                    let plan = SharedStateSimStatsPolicy.simStatsFreshnessPlan(
+                        snapshot: snapshot,
+                        nowMs: nowMs,
+                        lastUpdateText: lastUpdateText
+                    )
+                    let isLive = plan.colourRole == .ok
+                    let statusColor = isLive ? theme.extra.ok.color : theme.extra.mutedOnSurface.color
+                    let compactSummary = RenderStatsHudPolicy.compactTelemetrySummary(
+                        snapshot: snapshot,
+                        nowMs: nowMs
+                    )
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(statusColor)
+                                .frame(width: 8, height: 8)
+                                .accessibilityHidden(true)
+                            Text(plan.statusLine)
+                                .linkpointFont(.footnote, weight: isLive ? .semibold : .regular)
+                                .foregroundStyle(statusColor)
+                        }
+                        Text(compactSummary)
+                            .linkpointMonospacedFont(.caption)
+                            .foregroundStyle(isLive ? theme.scheme.onSurface.color : theme.extra.mutedOnSurface.color)
+                    }
+                    .frame(minHeight: 44, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("\(plan.statusLine). \(compactSummary)")
+                    .accessibilityIdentifier("developer_settings_simstats_status")
+                }
             } header: {
                 Text(LocalizedStringKey("shell.presence.current_status"))
                     .accessibilityAddTraits(.isHeader)

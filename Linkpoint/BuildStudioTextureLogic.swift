@@ -1290,6 +1290,8 @@ enum BuildStudioTextureLogic {
 
 /// Pure-Swift, unit-testable logic for the reusable Inventory Asset Picker sheet.
 enum InventoryAssetPickerLogic {
+    typealias FilterMode = BuildStudioAssetPickerPolicy.PickerFilterMode
+
     static let assetTexture: Int = BuildStudioAssetPickerPolicy.assetTexture // 0
     static let assetMaterial: Int = BuildStudioAssetPickerPolicy.assetMaterial // 57
     static let assetLink: Int = BuildStudioAssetPickerPolicy.assetLink // 24
@@ -1302,12 +1304,29 @@ enum InventoryAssetPickerLogic {
         BuildStudioAssetPickerPolicy.defaultFolderId(in: snapshot, assetType: assetType)
     }
 
+    /// Picks the default folder for `filterMode`.
+    static func defaultFolderId(
+        in snapshot: InventorySnapshot,
+        filterMode: FilterMode
+    ) -> UUID? {
+        BuildStudioAssetPickerPolicy.defaultFolderId(in: snapshot, filterMode: filterMode)
+    }
+
     /// Resolves the real asset UUID for `item`, unwrapping loaded `AT_LINK` items.
     static func resolveAssetId(
         in snapshot: InventorySnapshot,
         item: InventoryItemInfo
     ) -> UUID? {
         BuildStudioAssetPickerPolicy.resolvePickerAssetId(in: snapshot, item: item)
+    }
+
+    /// Resolves the eligible `InventoryItemInfo` for a notice attachment selection,
+    /// unwrapping loaded `AT_LINK` items and validating copy+transfer permissions.
+    static func resolveNoticeAttachmentItem(
+        in snapshot: InventorySnapshot,
+        item: InventoryItemInfo
+    ) -> InventoryItemInfo? {
+        GroupNoticeAttachmentEligibility.resolveEligibleItem(in: snapshot, item: item)
     }
 
     /// Filters folders and matching items for `currentFolderId`, or searches across all loaded
@@ -1322,6 +1341,22 @@ enum InventoryAssetPickerLogic {
             in: snapshot,
             currentFolderId: currentFolderId,
             assetType: assetType,
+            query: query
+        )
+    }
+
+    /// Generalized entry filter supporting single-type Build Studio assets and
+    /// copy+transfer group notice attachments.
+    static func filterEntries(
+        in snapshot: InventorySnapshot,
+        currentFolderId: UUID,
+        filterMode: FilterMode,
+        query: String
+    ) -> InventoryVisibleEntries {
+        BuildStudioAssetPickerPolicy.filterPickerEntries(
+            in: snapshot,
+            currentFolderId: currentFolderId,
+            filterMode: filterMode,
             query: query
         )
     }

@@ -124,4 +124,34 @@ final class RenderStatsHudPolicyTests: XCTestCase {
         XCTAssertFalse(resetState.performanceMonitorEnabled)
         XCTAssertEqual(resetState.surface, .hidden)
     }
+
+    func testCompactTelemetrySummaryLiveStaleAndEmpty() {
+        XCTAssertEqual(
+            RenderStatsHudPolicy.compactTelemetrySummary(snapshot: nil, nowMs: 10_000),
+            "Sim — · TD — · Ping — · Loss —"
+        )
+
+        let snap = SharedStateSimStatsPolicy.SimTelemetrySnapshot(
+            simFps: 22.0,
+            timeDilation: 0.50,
+            physicsFps: 21.5,
+            pingRttMs: 310,
+            packetLossRatio: 0.034,
+            activeAgents: 40,
+            activeScripts: 900,
+            updatedAtMs: 10_000
+        )
+        XCTAssertEqual(
+            RenderStatsHudPolicy.compactTelemetrySummary(snapshot: snap, nowMs: 12_000),
+            "Sim 22.0 · TD 0.50 · Ping 310ms · Loss 3.4%"
+        )
+        XCTAssertEqual(
+            RenderStatsHudPolicy.compactTelemetrySummary(snapshot: snap, nowMs: 20_000),
+            "Sim 22.0 · TD 0.50 · Ping 310ms · Loss 3.4% · Stale"
+        )
+        XCTAssertTrue(
+            RenderStatsHudPolicy.developerSettingsSummary(perfMonitorEnabled: true)
+                .contains("SimStats")
+        )
+    }
 }
