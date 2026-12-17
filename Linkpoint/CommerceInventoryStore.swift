@@ -488,6 +488,7 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onRezInventoryItem: ((UUID, Float, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onSetGestureActive: ((UUID, Bool, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onCreateInventoryFolderReturningId: ((UUID, String, @escaping (UUID?, Error?) -> Void) -> Void)?
+    @ObservationIgnored var onFetchNotecard: ((UUID, String, URLSession, @escaping (NotecardParser.ParsedNotecard?, Error?) -> Void) -> Void)?
     @ObservationIgnored var onFetchNotecardText: ((UUID, String, URLSession, @escaping (String?, Error?) -> Void) -> Void)?
     @ObservationIgnored var onPlayGesture: ((String) -> Bool)?
     @ObservationIgnored var onPlayGestureAsset: ((String) -> Bool)?
@@ -530,7 +531,7 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onCopyTaskInventoryToFolder: ((Int64, UUID, UUID) -> Bool)?
     @ObservationIgnored var onDeleteObject: ((Int64, Bool) -> Bool)?
     @ObservationIgnored var onCreateNotecard: ((UUID, String, String) async throws -> InventoryItemInfo?)?
-    @ObservationIgnored var onSaveNotecardText: ((UUID, String) async throws -> UUID?)?
+    @ObservationIgnored var onSaveNotecardText: ((UUID, String, [UInt8]?) async throws -> UUID?)?
     @ObservationIgnored var onGiveInventoryItem: ((UUID, UUID) async throws -> Bool)?
     @ObservationIgnored var unpackTiming = UnpackTimingConfig()
     @ObservationIgnored private var activeUnpackTask: Task<Void, Never>?
@@ -1851,10 +1852,30 @@ final class CommerceInventoryStore {
         await refreshFolderBestEffort(folderId)
     }
 
-    func saveNotecardText(item: InventoryItemInfo, body: String) async throws {
+    func saveNotecardText(
+        item: InventoryItemInfo,
+        body: String,
+        editContext: NotecardEmbeddedItemsPolicy.EditContext? = nil
+    ) async throws {
         guard hasActiveSession else { throw InventoryBridgeError.noSession }
+        if let editContext, !editContext.applies(toItemId: item.id.uuidString) {
+            throw InventoryBridgeError.notecardUploadFailed(
+                "Embedded items context does not match notecard item ID."
+            )
+        }
+        guard onSaveNotecardText != nil || updateNotecardAgentInventoryCapUrl != nil else {
+            throw InventoryBridgeError.noUpdateNotecardCap
+        }
+
+        let resolvedBlock = try await resolveEmbeddedItemsBlockForSave(
+            item: item,
+            body: body,
+            editContext: editContext
+        )
+        guard hasActiveSession else { throw InventoryBridgeError.noSession }
+
         if let handler = onSaveNotecardText {
-            let newAssetId = try await handler(item.id, body)
+            let newAssetId = try await handler(item.id, body, resolvedBlock)
             guard hasActiveSession else { throw InventoryBridgeError.noSession }
             if let newAssetId, newAssetId != InventoryStreaming.nullUuid {
                 let updated = InventoryItemInfo(
@@ -1885,20 +1906,113 @@ final class CommerceInventoryStore {
             }
             return
         }
+
+        _ = try await uploadNotecardUpdateViaCapability(
+            itemId: item.id,
+            body: body,
+            embeddedItemsBlock: resolvedBlock
+        )
+        await refreshFolderBestEffort(item.parentId)
+    }
+
+    func uploadNotecardUpdateViaCapability(
+        itemId: UUID,
+        body: String,
+        embeddedItemsBlock: [UInt8]?
+    ) async throws -> UUID {
         guard let capUrl = updateNotecardAgentInventoryCapUrl else {
             throw InventoryBridgeError.noUpdateNotecardCap
         }
-        let encodedPayload = NotecardEncoder.encodeLindenTextV2(body)
+        let encodedPayload = Data(
+            NotecardParser.encodeLindenNotecard(
+                body,
+                embeddedItemsBlock: embeddedItemsBlock
+            )
+        )
         do {
-            _ = try await capabilityUploadClient.updateNotecardAgentInventory(
+            let completion = try await capabilityUploadClient.updateNotecardAgentInventory(
                 capUrl: capUrl,
-                itemId: item.id,
+                itemId: itemId,
                 encodedNotecardData: encodedPayload
             )
+            return completion.assetId
         } catch let error as AssetUploadBridgeError {
             throw InventoryBridgeError.notecardUploadFailed(error.localizedDescription)
         }
-        await refreshFolderBestEffort(item.parentId)
+    }
+
+    private func resolveEmbeddedItemsBlockForSave(
+        item: InventoryItemInfo,
+        body: String,
+        editContext: NotecardEmbeddedItemsPolicy.EditContext?
+    ) async throws -> [UInt8]? {
+        if let editContext, editContext.embeddedItemsBlock == nil {
+            let parsedContext = NotecardParser.ParsedNotecard(
+                bodyText: body,
+                embeddedItemsBlock: nil,
+                embeddedItemCount: editContext.embeddedItemCount,
+                embeddedSectionPresent: editContext.embeddedSectionPresent
+            )
+            switch NotecardEmbeddedItemsPolicy.loadedResolution(
+                parsed: parsedContext,
+                loadSucceeded: true
+            ) {
+            case .useLoadedBlock:
+                return nil
+            case .useEmptyBlock:
+                return nil
+            case .failClosed(let reason):
+                throw InventoryBridgeError.notecardUploadFailed(reason)
+            }
+        }
+
+        let readableAssetId: UUID? = {
+            guard let assetId = item.assetId, assetId != InventoryStreaming.nullUuid else {
+                return nil
+            }
+            return assetId
+        }()
+
+        let resolution = NotecardEmbeddedItemsPolicy.saveResolution(
+            suppliedBlock: editContext?.embeddedItemsBlock,
+            preserveExisting: true,
+            isCreate: false,
+            hasReadableAssetId: readableAssetId != nil
+        )
+        switch resolution {
+        case .useSuppliedBlock:
+            return editContext?.embeddedItemsBlock
+        case .createWithoutPreservation:
+            return nil
+        case .failClosed(let reason):
+            throw InventoryBridgeError.notecardUploadFailed(reason)
+        case .loadExistingFirst:
+            guard let assetId = readableAssetId else {
+                throw InventoryBridgeError.notecardUploadFailed(
+                    NotecardEmbeddedItemsPolicy.loadFailureMessage
+                )
+            }
+            let loaded: NotecardParser.ParsedNotecard?
+            let loadSucceeded: Bool
+            do {
+                loaded = try await fetchParsedNotecard(assetId: assetId)
+                loadSucceeded = true
+            } catch {
+                loaded = nil
+                loadSucceeded = false
+            }
+            switch NotecardEmbeddedItemsPolicy.loadedResolution(
+                parsed: loaded,
+                loadSucceeded: loadSucceeded
+            ) {
+            case .useLoadedBlock:
+                return loaded?.embeddedItemsBlock
+            case .useEmptyBlock:
+                return nil
+            case .failClosed(let reason):
+                throw InventoryBridgeError.notecardUploadFailed(reason)
+            }
+        }
     }
 
     private func refreshFolderBestEffort(_ folderId: UUID) async {
@@ -2180,6 +2294,59 @@ final class CommerceInventoryStore {
         handler(itemId, active, completion)
     }
 
+    func fetchNotecard(
+        assetId: UUID,
+        completion: @escaping (NotecardParser.ParsedNotecard?, Error?) -> Void
+    ) {
+        guard hasActiveSession else {
+            completion(nil, InventoryBridgeError.noSession)
+            return
+        }
+        guard let capUrl = viewerAssetCapUrl else {
+            completion(nil, InventoryBridgeError.noViewerAssetCap)
+            return
+        }
+        guard (try? endpointSecurityPolicy.validateUrl(capUrl)) != nil else {
+            completion(nil, InventoryBridgeError.badCapUrl)
+            return
+        }
+        if let handler = onFetchNotecard {
+            handler(assetId, capUrl, notecardSessionHolder.currentSession, completion)
+            return
+        }
+        if let textHandler = onFetchNotecardText {
+            textHandler(assetId, capUrl, notecardSessionHolder.currentSession) { text, error in
+                if let error {
+                    completion(nil, error)
+                } else if let text {
+                    completion(NotecardParser.parse(Array(text.utf8)), nil)
+                } else {
+                    completion(nil, nil)
+                }
+            }
+            return
+        }
+        completion(nil, InventoryBridgeError.noSession)
+    }
+
+    private func fetchParsedNotecard(assetId: UUID) async throws -> NotecardParser.ParsedNotecard {
+        try await withCheckedThrowingContinuation { continuation in
+            fetchNotecard(assetId: assetId) { parsed, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else if let parsed {
+                    continuation.resume(returning: parsed)
+                } else {
+                    continuation.resume(
+                        throwing: InventoryBridgeError.notecardUploadFailed(
+                            NotecardEmbeddedItemsPolicy.loadFailureMessage
+                        )
+                    )
+                }
+            }
+        }
+    }
+
     func fetchNotecardText(assetId: UUID, completion: @escaping (String?, Error?) -> Void) {
         guard hasActiveSession else {
             completion(nil, InventoryBridgeError.noSession)
@@ -2193,11 +2360,17 @@ final class CommerceInventoryStore {
             completion(nil, InventoryBridgeError.badCapUrl)
             return
         }
-        guard let handler = onFetchNotecardText else {
-            completion(nil, InventoryBridgeError.noSession)
+        if let handler = onFetchNotecardText {
+            handler(assetId, capUrl, notecardSessionHolder.currentSession, completion)
             return
         }
-        handler(assetId, capUrl, notecardSessionHolder.currentSession, completion)
+        if let handler = onFetchNotecard {
+            handler(assetId, capUrl, notecardSessionHolder.currentSession) { parsed, error in
+                completion(parsed?.bodyText, error)
+            }
+            return
+        }
+        completion(nil, InventoryBridgeError.noSession)
     }
 
     // MARK: - Asset Upload (Two-Step NewFileAgentInventory HTTP LLSD)
