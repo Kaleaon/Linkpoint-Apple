@@ -264,6 +264,132 @@ final class LitBlendMaterialPolicyTests: XCTestCase {
         XCTAssertEqual(premul.a, 0.5, accuracy: 0.0001)
     }
 
+    func testHighlightBlendPathAndResyncSkip() {
+        typealias P = LitBlendMaterialPolicy
+        XCTAssertTrue(P.isBlendShaderPath("prim_blend"))
+        XCTAssertTrue(P.isBlendShaderPath("prim_lit_blend"))
+        XCTAssertTrue(P.isBlendShaderPath("prim_blend_highlight"))
+        XCTAssertFalse(P.isBlendShaderPath("prim_lit"))
+        XCTAssertFalse(P.isBlendShaderPath("prim_lit_mask"))
+        XCTAssertFalse(P.isBlendShaderPath("prim"))
+        XCTAssertFalse(P.isBlendShaderPath("prim_mirror"))
+        XCTAssertFalse(P.isBlendShaderPath("hidden"))
+        XCTAssertFalse(P.isBlendShaderPath("hidden_water_prim"))
+        // Highlight faces never rebind for allowLitBlend flips.
+        XCTAssertFalse(P.needsResync(
+            appliedAllowLitBlend: true,
+            currentAllowLitBlend: false,
+            appliedShaderPath: "prim_blend_highlight"
+        ))
+        XCTAssertFalse(P.needsResync(
+            appliedAllowLitBlend: false,
+            currentAllowLitBlend: true,
+            appliedShaderPath: "prim_blend_highlight"
+        ))
+        XCTAssertTrue(P.needsResync(
+            appliedAllowLitBlend: true,
+            currentAllowLitBlend: false,
+            appliedShaderPath: "prim_lit_blend"
+        ))
+        XCTAssertTrue(P.needsResync(
+            appliedAllowLitBlend: false,
+            currentAllowLitBlend: true,
+            appliedShaderPath: "prim_blend"
+        ))
+        XCTAssertFalse(P.needsResync(
+            appliedAllowLitBlend: true,
+            currentAllowLitBlend: true,
+            appliedShaderPath: "prim_lit_blend"
+        ))
+        XCTAssertFalse(P.needsResync(
+            appliedAllowLitBlend: true,
+            currentAllowLitBlend: false,
+            appliedShaderPath: "prim_lit"
+        ))
+    }
+
+    func testHighlightTransparentEligibility() {
+        typealias P = LitBlendMaterialPolicy
+        XCTAssertFalse(P.shouldHighlightTransparentFace(
+            highlightTransparent: false, faceAlpha: 0.5,
+            resolvedAlpha: .blend
+        ))
+        XCTAssertFalse(P.shouldHighlightTransparentFace(
+            highlightTransparent: true, hud: true,
+            faceAlpha: 0.5, resolvedAlpha: .blend
+        ))
+        XCTAssertFalse(P.shouldHighlightTransparentFace(
+            highlightTransparent: true, isMirror: true,
+            faceAlpha: 0.5, resolvedAlpha: .blend
+        ))
+        XCTAssertFalse(P.shouldHighlightTransparentFace(
+            highlightTransparent: true, resolvedAlpha: .opaque
+        ))
+        XCTAssertFalse(P.shouldHighlightTransparentFace(
+            highlightTransparent: true, resolvedAlpha: .mask
+        ))
+        // Fullbright MASK routes to unlit blend: highlights.
+        XCTAssertTrue(P.shouldHighlightTransparentFace(
+            highlightTransparent: true, resolvedAlpha: .mask,
+            fullbright: true
+        ))
+        XCTAssertTrue(P.shouldHighlightTransparentFace(
+            highlightTransparent: true, resolvedAlpha: .blend
+        ))
+        XCTAssertTrue(P.shouldHighlightTransparentFace(
+            highlightTransparent: true, faceAlpha: 0.5,
+            resolvedAlpha: .opaque
+        ))
+        XCTAssertTrue(P.shouldHighlightTransparentFace(
+            highlightTransparent: true, resolvedAlpha: .hidden
+        ))
+    }
+
+    func testEntityBlendRenderStateHighlight() {
+        typealias P = LitBlendMaterialPolicy
+        let highlighted = P.resolveEntityBlendRenderState(
+            shaderPaths: [
+                "prim_blend_highlight", "prim_blend_highlight",
+            ]
+        )
+        XCTAssertTrue(highlighted.hasBlend)
+        XCTAssertTrue(highlighted.allBlend)
+        XCTAssertEqual(
+            highlighted.priority, .transparentAndParticles
+        )
+        XCTAssertEqual(highlighted.waterCaster, .nonCaster)
+        let hiddenOnly = P.resolveEntityBlendRenderState(
+            shaderPaths: ["hidden", "hidden"]
+        )
+        XCTAssertFalse(hiddenOnly.hasBlend)
+        XCTAssertFalse(hiddenOnly.allBlend)
+        XCTAssertEqual(hiddenOnly.priority, .opaqueWorld)
+        XCTAssertEqual(hiddenOnly.waterCaster, .caster)
+        let mixed = P.resolveEntityBlendRenderState(
+            shaderPaths: ["prim_lit", "prim_blend_highlight"]
+        )
+        XCTAssertTrue(mixed.hasBlend)
+        XCTAssertFalse(mixed.allBlend)
+        XCTAssertEqual(mixed.priority, .transparentAndParticles)
+        XCTAssertEqual(mixed.waterCaster, .caster)
+        let mirror = P.resolveEntityBlendRenderState(
+            shaderPaths: ["prim_blend_highlight"], isMirror: true
+        )
+        XCTAssertTrue(mirror.hasBlend)
+        XCTAssertTrue(mirror.allBlend)
+        XCTAssertEqual(mirror.priority, .transparentAndParticles)
+        XCTAssertEqual(
+            mirror.waterCaster, .preserveMirrorOwnership
+        )
+        let empty = P.resolveEntityBlendRenderState(
+            shaderPaths: []
+        )
+        XCTAssertFalse(empty.hasBlend)
+        XCTAssertFalse(empty.allBlend)
+        XCTAssertEqual(empty.priority, .opaqueWorld)
+        XCTAssertEqual(empty.waterCaster, .caster)
+    }
+
     func testCacheKeyBlendedDistinguishes() {
         let blend = P.LitInstanceKey.ofBlend(
             colorR: 1, colorG: 1, colorB: 1, colorA: 0.5,

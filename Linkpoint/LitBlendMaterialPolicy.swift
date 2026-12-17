@@ -209,21 +209,34 @@ public enum LitBlendMaterialPolicy {
     }
 
     /// Resync tracking: re-apply face materials only when the
-    /// allow state flipped under a blend-path face.
+    /// allow state flipped under a blend-path face. Faces on
+    /// the unlit Highlight Transparent diagnostic path do not
+    /// depend on allowLitBlend and never rebind for it
+    /// (Android 001ba9a6 shouldRebindForBlendTierChange).
     public static func needsResync(
         appliedAllowLitBlend: Bool,
         currentAllowLitBlend: Bool,
         appliedShaderPath: String
     ) -> Bool {
         appliedAllowLitBlend != currentAllowLitBlend
+            && appliedShaderPath != highlightTransparentShaderPath
             && isBlendShaderPath(appliedShaderPath)
     }
 
     // MARK: - Blend-path recognition / priority / camera
 
+    /// Unlit Highlight Transparent diagnostic shader path
+    /// (Android 001ba9a6 SHADER_PATH_PRIM_BLEND_HIGHLIGHT).
+    public static let highlightTransparentShaderPath =
+        "prim_blend_highlight"
+
+    /// Blend paths include the highlight diagnostic path, so
+    /// highlighted entities take transparent priority and
+    /// non-caster water masks like any other blend entity.
     public static func isBlendShaderPath(_ path: String) -> Bool {
         path == "prim_blend" || path == "prim_lit_blend"
             || path == "prim_lit_skinned_blend"
+            || path == highlightTransparentShaderPath
     }
 
     /// Camera-inside-alpha hide set (PR #392): only the
@@ -245,6 +258,108 @@ public enum LitBlendMaterialPolicy {
         shaderPath: String
     ) -> Bool {
         isBlendShaderPath(shaderPath)
+    }
+
+    // MARK: - Highlight Transparent (Android 001ba9a6)
+
+    /// Unified highlight predicate for the Highlight
+    /// Transparent debug pass, so the cache check and bind
+    /// step resolve eligibility identically through
+    /// selectFaceShader without per-frame material churn.
+    /// The caller supplies the resolved alpha kind (iOS has
+    /// no AlphaResolver in this policy; resolution stays
+    /// with the renderer). HUD and mirror probes never
+    /// highlight; a translucent face alpha always does;
+    /// hidden and blend shaders highlight, opaque and
+    /// masked do not (fullbright MASK routes to unlit
+    /// blend in selectFaceShader, so it highlights).
+    public static func shouldHighlightTransparentFace(
+        highlightTransparent: Bool,
+        hud: Bool = false,
+        isMirror: Bool = false,
+        faceAlpha: Float = 1,
+        resolvedAlpha: ResolvedAlphaKind,
+        fullbright: Bool = false,
+        glow: Float = 0,
+        allowLitBlend: Bool = true
+    ) -> Bool {
+        if !highlightTransparent || hud || isMirror {
+            return false
+        }
+        if faceAlpha < 0.99 {
+            return true
+        }
+        switch selectFaceShader(
+            resolvedAlpha: resolvedAlpha,
+            fullbright: fullbright,
+            glow: glow,
+            hud: false,
+            allowLitBlend: allowLitBlend
+        ) {
+        case .hidden, .blendLit, .unlitBlend:
+            return true
+        case .opaqueLit, .maskedLit, .unlitOpaque:
+            return false
+        }
+    }
+
+    /// Entity render priority class (Android
+    /// FilamentRenderPolicy priority constants, as a class
+    /// so no numeric value is invented on iOS).
+    public enum EntityRenderPriority: Equatable {
+        case opaqueWorld
+        case transparentAndParticles
+    }
+
+    /// Water-reflection caster ownership for an entity.
+    /// Mirror probes preserve their dedicated mirror layer
+    /// ownership instead of taking a caster mask.
+    public enum WaterCasterOwnership: Equatable {
+        case caster
+        case nonCaster
+        case preserveMirrorOwnership
+    }
+
+    public struct EntityBlendRenderState: Equatable {
+        public let hasBlend: Bool
+        public let allBlend: Bool
+        public let priority: EntityRenderPriority
+        public let waterCaster: WaterCasterOwnership
+    }
+
+    /// Entity priority and water caster ownership from the
+    /// applied per-face shader paths. Any blend face (the
+    /// highlight path included) takes transparent priority;
+    /// only an all-blend entity leaves the water caster
+    /// set; an empty path list is opaque caster.
+    public static func resolveEntityBlendRenderState(
+        shaderPaths: [String],
+        isMirror: Bool = false
+    ) -> EntityBlendRenderState {
+        var hasBlend = false
+        var allBlend = !shaderPaths.isEmpty
+        for path in shaderPaths {
+            if isBlendShaderPath(path) {
+                hasBlend = true
+            } else {
+                allBlend = false
+            }
+        }
+        let waterCaster: WaterCasterOwnership
+        if isMirror {
+            waterCaster = .preserveMirrorOwnership
+        } else if allBlend {
+            waterCaster = .nonCaster
+        } else {
+            waterCaster = .caster
+        }
+        return EntityBlendRenderState(
+            hasBlend: hasBlend,
+            allBlend: allBlend,
+            priority: hasBlend
+                ? .transparentAndParticles : .opaqueWorld,
+            waterCaster: waterCaster
+        )
     }
 
     // MARK: - Material descriptor (prim_lit_blend.mat)
