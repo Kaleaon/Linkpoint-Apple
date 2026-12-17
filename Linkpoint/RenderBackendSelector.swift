@@ -169,6 +169,35 @@ struct MetalCapability: Equatable {
     )
 }
 
+/// Explicit active render engine identifier so Settings and Diagnostics
+/// always report the real instantiated engine rather than labeling
+/// `MetalWorldRenderEngine` as `Metal (Filament)`.
+enum ActiveRenderEngine: String, Equatable, Codable {
+    case filament
+    case metalWorldRenderEngine = "metal_world_render_engine"
+
+    var label: String {
+        switch self {
+        case .filament: return RenderBackend.metal.label
+        case .metalWorldRenderEngine: return RenderBackend.metalReduced.label
+        }
+    }
+
+    var shortLabel: String {
+        switch self {
+        case .filament: return RenderBackend.metal.shortLabel
+        case .metalWorldRenderEngine: return RenderBackend.metalReduced.shortLabel
+        }
+    }
+
+    static func defaultFor(backend: RenderBackend) -> ActiveRenderEngine {
+        switch backend {
+        case .metal: return .filament
+        case .metalReduced: return .metalWorldRenderEngine
+        }
+    }
+}
+
 // MARK: - Backend status (trunk `RenderBackendStatus`)
 
 /// Live status snapshot of Linkpoint's 3D render engine
@@ -179,19 +208,38 @@ struct MetalCapability: Equatable {
 struct RenderBackendStatus: Equatable {
     var requestedBackend: RenderBackend
     var activeBackend: RenderBackend
+    var activeEngine: ActiveRenderEngine
     var capability: MetalCapability
     var fallbackOccurred: Bool
     var fallbackReason: String?
     var noticeDismissed: Bool
+
+    init(
+        requestedBackend: RenderBackend,
+        activeBackend: RenderBackend,
+        activeEngine: ActiveRenderEngine? = nil,
+        capability: MetalCapability,
+        fallbackOccurred: Bool,
+        fallbackReason: String?,
+        noticeDismissed: Bool
+    ) {
+        self.requestedBackend = requestedBackend
+        self.activeBackend = activeBackend
+        self.activeEngine = activeEngine ?? ActiveRenderEngine.defaultFor(backend: activeBackend)
+        self.capability = capability
+        self.fallbackOccurred = fallbackOccurred
+        self.fallbackReason = fallbackReason
+        self.noticeDismissed = noticeDismissed
+    }
 
     /// True when the in-viewport auto-fallback banner should be
     /// visible to the user (the trunk's `showFallbackBanner`).
     var showFallbackBanner: Bool { fallbackOccurred && !noticeDismissed }
 
     /// One line for Settings and Diagnostics: the detected GPU,
-    /// the active backend, and the fallback reason when one fired.
+    /// the true active engine, and the fallback reason when one fired.
     var statusLine: String {
-        var line = "\(capability.label) · active: \(activeBackend.label)"
+        var line = "\(capability.label) · active: \(activeEngine.label)"
         if fallbackOccurred, let reason = fallbackReason, !reason.isEmpty {
             line += " · \(reason)"
         }
@@ -252,6 +300,7 @@ enum RenderBackendProbe {
             return RenderBackendStatus(
                 requestedBackend: requested,
                 activeBackend: .metalReduced,
+                activeEngine: .metalWorldRenderEngine,
                 capability: capability,
                 fallbackOccurred: true,
                 fallbackReason: "This device reports \(capability.label), while full Metal requires a Metal 3 device. Linkpoint automatically switched to Reduced Metal.",
@@ -261,6 +310,7 @@ enum RenderBackendProbe {
         return RenderBackendStatus(
             requestedBackend: requested,
             activeBackend: requested,
+            activeEngine: ActiveRenderEngine.defaultFor(backend: requested),
             capability: capability,
             fallbackOccurred: false,
             fallbackReason: nil,
@@ -287,6 +337,7 @@ enum RenderBackendProbe {
             return RenderBackendStatus(
                 requestedBackend: requested,
                 activeBackend: .metalReduced,
+                activeEngine: .metalWorldRenderEngine,
                 capability: capability,
                 fallbackOccurred: true,
                 fallbackReason: "Reduced Metal could not initialize on this device (\(clipped)). The 3D world stays on its placeholder.",
@@ -296,6 +347,7 @@ enum RenderBackendProbe {
         return RenderBackendStatus(
             requestedBackend: requested,
             activeBackend: .metalReduced,
+            activeEngine: .metalWorldRenderEngine,
             capability: capability,
             fallbackOccurred: true,
             fallbackReason: "Metal could not initialize on this device (\(clipped)). Linkpoint automatically switched to Reduced Metal.",
@@ -355,6 +407,7 @@ enum RenderBackendProbe {
         return RenderBackendStatus(
             requestedBackend: requested,
             activeBackend: .metalReduced,
+            activeEngine: .metalWorldRenderEngine,
             capability: capability,
             fallbackOccurred: true,
             fallbackReason: "\(detail). Linkpoint automatically switched to Reduced Metal.",

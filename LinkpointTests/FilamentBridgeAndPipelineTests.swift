@@ -365,4 +365,154 @@ final class FilamentBridgeAndPipelineTests: XCTestCase {
         XCTAssertTrue(didDestroy)
         XCTAssertLessThanOrEqual(SwapChainLifecycle.surfaceDestroyFlushTimeoutNs, 1_200_000_000)
     }
+
+    // MARK: - Active Render Engine & Crash Recovery Status
+
+    func testRenderBackendStatusReportsExplicitActiveEngineAndNeverMislabelsFallback() throws {
+        let metal3 = MetalCapability(deviceAvailable: true, deviceName: "Apple A17 Pro", supportsMetal3Features: true)
+        let resolved = WorldRenderBackendResolver.resolve(
+            requested: .metal,
+            capability: metal3,
+            filamentAvailable: true
+        )
+        XCTAssertEqual(resolved.status.activeEngine, .filament)
+        XCTAssertTrue(resolved.status.statusLine.contains("Metal (Filament)"))
+
+        let unavailable = WorldRenderBackendResolver.resolve(
+            requested: .metal,
+            capability: metal3,
+            filamentAvailable: false
+        )
+        XCTAssertEqual(unavailable.status.activeBackend, .metalReduced)
+        XCTAssertEqual(unavailable.status.activeEngine, .metalWorldRenderEngine)
+        XCTAssertTrue(unavailable.status.statusLine.contains("Reduced Metal"))
+        XCTAssertFalse(unavailable.status.statusLine.contains("Metal (Filament)"))
+
+        let interrupted = try XCTUnwrap(
+            RenderBackendProbe.buildInterruptedAttemptFallback(
+                requested: .metal,
+                capability: metal3,
+                marker: RenderBackendProbe.encodeRenderAttemptMarker(backend: .metal)
+            )
+        )
+        XCTAssertEqual(interrupted.activeBackend, .metalReduced)
+        XCTAssertEqual(interrupted.activeEngine, .metalWorldRenderEngine)
+        XCTAssertTrue(interrupted.fallbackOccurred)
+        XCTAssertTrue(interrupted.showFallbackBanner)
+        XCTAssertTrue(interrupted.statusLine.contains("active: Reduced Metal"))
+        XCTAssertFalse(interrupted.statusLine.contains("active: Metal (Filament)"))
+
+        // Even if requested/active backend is `.metal`, an explicit `.metalWorldRenderEngine`
+        // activeEngine must never mislabel the status line as `Metal (Filament)`.
+        let explicitMetalEngineStatus = RenderBackendStatus(
+            requestedBackend: .metal,
+            activeBackend: .metal,
+            activeEngine: .metalWorldRenderEngine,
+            capability: metal3,
+            fallbackOccurred: false,
+            fallbackReason: nil,
+            noticeDismissed: false
+        )
+        XCTAssertTrue(explicitMetalEngineStatus.statusLine.contains("Reduced Metal"))
+        XCTAssertFalse(explicitMetalEngineStatus.statusLine.contains("Metal (Filament)"))
+    }
+
+    // MARK: - Refraction Surface Resize Order & Stereo Per-Eye Passes
+
+    func testRefractionSurfaceResizeUnbindsBeforeResizingAndStereoPassesRenderPerEye() {
+        let coordinator = FilamentFramePipelineCoordinator()
+        var events: [String] = []
+        let engine = RefractionPassEngine(
+            createView: { _, _ in NSObject() },
+            setLayerEnabled: { _, _, _ in },
+            setPostProcessingEnabled: { _, _ in },
+            createTarget: { _, _, _ in
+                events.append("resizeTarget")
+                return (NSObject(), NSObject())
+            },
+            renderView: { _ in
+                events.append("renderView")
+            },
+            destroyTarget: { _ in
+                events.append("destroyTarget")
+            },
+            destroyView: { _ in
+                events.append("destroyView")
+            }
+        )
+        coordinator.installRefractionPass(engine: engine, scene: NSObject(), camera: NSObject())
+        events.removeAll()
+
+        coordinator.resizeRefractionSurface(
+            viewportWidth: 1024,
+            viewportHeight: 768,
+            binder: { tex in
+                events.append(tex == nil ? "unbind" : "rebind")
+            }
+        )
+        XCTAssertEqual(events.first, "unbind", "Must unbind uRefractionMap BEFORE resizing targets")
+        XCTAssertEqual(events.last, "rebind", "Must immediately rebind uRefractionMap after resizing targets")
+        XCTAssertTrue(events.contains("resizeTarget"))
+
+        XCTAssertEqual(RefractionMapSampler.minFilter, .linear)
+        XCTAssertEqual(RefractionMapSampler.magFilter, .linear)
+        XCTAssertEqual(RefractionMapSampler.wrapMode, .clampToEdge)
+        XCTAssertEqual(RefractionMapSampler.uniformName, "uRefractionMap")
+
+        var leftTex: AnyObject?
+        var rightTex: AnyObject?
+        coordinator.renderStereoRefractionEye(.left) { leftTex = $0 }
+        coordinator.renderStereoRefractionEye(.right) { rightTex = $0 }
+        XCTAssertNotNil(leftTex)
+        XCTAssertNotNil(rightTex)
+        XCTAssertTrue(leftTex !== rightTex, "Left and right stereo eyes must use distinct refraction targets")
+
+        var restoredMonoTex: AnyObject?
+        coordinator.restoreMonoRefraction { restoredMonoTex = $0 }
+        XCTAssertNotNil(restoredMonoTex)
+        XCTAssertTrue(restoredMonoTex !== leftTex)
+        XCTAssertTrue(restoredMonoTex !== rightTex)
+        coordinator.destroy()
+    }
+
+    // MARK: - Dynamic Flexible Prim Deformation
+
+    func testFlexiblePrimGeometryDeformsVerticesAndRecomputesNormals() throws {
+        let rigidPrim = WorldRenderPrim(
+            localId: 901,
+            name: "Rigid Box",
+            position: SIMD3<Float>(128, 128, 24),
+            scale: SIMD3<Float>(0.5, 0.5, 2.0),
+            isAvatar: false
+        )
+        var flexPrim = rigidPrim
+        flexPrim.localId = 902
+        flexPrim.name = "Flexi Banner"
+        flexPrim.flexibleParams = FlexibleParams(
+            softness: 3,
+            gravity: 0.4,
+            drag: 1.0,
+            wind: 2.0,
+            tension: 1.0,
+            force: CameraVec3(x: 0.8, y: 0.2, z: 0.0)
+        )
+
+        let rigidSubmeshes = WorldPrimGeometryBuilder.buildSubmeshes(for: rigidPrim, timeSeconds: 1.5)
+        let flexSubmeshes = WorldPrimGeometryBuilder.buildSubmeshes(for: flexPrim, timeSeconds: 1.5)
+        XCTAssertFalse(rigidSubmeshes.isEmpty)
+        XCTAssertEqual(rigidSubmeshes.count, flexSubmeshes.count)
+
+        let rigidVerts = try XCTUnwrap(rigidSubmeshes.first?.vertices)
+        let flexVerts = try XCTUnwrap(flexSubmeshes.first?.vertices)
+        XCTAssertEqual(rigidVerts.count, flexVerts.count)
+
+        var maxDisplacement: Float = 0
+        for idx in rigidVerts.indices {
+            let delta = simd_length(flexVerts[idx].position - rigidVerts[idx].position)
+            maxDisplacement = max(maxDisplacement, delta)
+            let normalLen = simd_length(flexVerts[idx].normal)
+            XCTAssertEqual(normalLen, 1.0, accuracy: 0.05)
+        }
+        XCTAssertGreaterThan(maxDisplacement, 0.01, "Flexible prim top vertices must deflect under force/wind")
+    }
 }

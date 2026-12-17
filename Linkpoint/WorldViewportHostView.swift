@@ -124,7 +124,7 @@ final class WorldViewportHostController {
         let resolvedStatus: RenderBackendStatus
 
         #if os(iOS) || os(macOS)
-            if selection.backend == .metal && renderingStore.experimentalFilamentEngineEnabled {
+            if selection.backend == .metal {
                 // Arm the interrupted-start marker before native engine
                 // creation (mirror cycle 641, Android #856): a process
                 // death inside Filament start leaves it set, and the next
@@ -135,7 +135,9 @@ final class WorldViewportHostController {
                 renderingStore.markRenderAttemptStarted()
                 do {
                     createdEngine = try FilamentWorldRenderEngine(requireMetal3: true)
-                    resolvedStatus = selection.status
+                    var status = selection.status
+                    status.activeEngine = .filament
+                    resolvedStatus = status
                 } catch let filamentError {
                     // Automatic fallback to Reduced Metal (MetalWorldRenderEngine) with honest banner.
                     let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
@@ -158,7 +160,10 @@ final class WorldViewportHostController {
             } else {
                 do {
                     createdEngine = try MetalWorldRenderEngine(requestedBackend: selection.backend)
-                    resolvedStatus = selection.status
+                    var status = selection.status
+                    status.activeBackend = .metalReduced
+                    status.activeEngine = .metalWorldRenderEngine
+                    resolvedStatus = status
                 } catch {
                     let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
                         requested: renderingStore.renderBackend,
@@ -176,7 +181,10 @@ final class WorldViewportHostController {
         #else
             do {
                 createdEngine = try MetalWorldRenderEngine(requestedBackend: .metalReduced)
-                resolvedStatus = selection.status
+                var status = selection.status
+                status.activeBackend = .metalReduced
+                status.activeEngine = .metalWorldRenderEngine
+                resolvedStatus = status
             } catch {
                 let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
                     requested: renderingStore.renderBackend,

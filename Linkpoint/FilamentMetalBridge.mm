@@ -819,6 +819,21 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
     }
 }
 
+- (void)setMat4:(simd_float4x4)value forParameter:(NSString *)name onMaterialInstance:(LPFilamentMaterialInstance *)instance {
+    if (!_engine || _destroyed || !instance.native || name.length == 0) {
+        return;
+    }
+    if (instance.native->getMaterial()->hasParameter(name.UTF8String)) {
+        mat4f mat(
+            float4{value.columns[0].x, value.columns[0].y, value.columns[0].z, value.columns[0].w},
+            float4{value.columns[1].x, value.columns[1].y, value.columns[1].z, value.columns[1].w},
+            float4{value.columns[2].x, value.columns[2].y, value.columns[2].z, value.columns[2].w},
+            float4{value.columns[3].x, value.columns[3].y, value.columns[3].z, value.columns[3].w}
+        );
+        instance.native->setParameter(name.UTF8String, mat);
+    }
+}
+
 - (void)setTexture:(LPFilamentTexture *)texture samplerMode:(LPFilamentSamplerMode)samplerMode forParameter:(NSString *)name onMaterialInstance:(LPFilamentMaterialInstance *)instance {
     if (!_engine || _destroyed || !instance.native || !texture.native || name.length == 0) {
         return;
