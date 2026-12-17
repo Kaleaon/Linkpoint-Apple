@@ -31,6 +31,7 @@ final class InWorldSoundCoordinator {
     private static let tickIntervalNanoseconds: UInt64 = 33_000_000 // ~30 Hz
 
     private let pcmCache = InWorldSoundPcmCache()
+    private var stagedClearTracker = StagedSoundClearPolicy.Tracker()
     private let planner = InWorldSoundVoicePlanner()
     private var decoder: InWorldSoundDecoder
 
@@ -208,7 +209,18 @@ final class InWorldSoundCoordinator {
     }
 
     func clearCache() {
+        // Single clear owner (mirror cycle 694): duplicate
+        // clears coalesce into the pending generation
+        // instead of running a second deletion pass.
+        guard let generation = stagedClearTracker.beginClear(
+            preserveInUse: true
+        ) else {
+            return
+        }
         pcmCache.removeAll()
+        stagedClearTracker.resolve(
+            outcome: .completed, generation: generation, preserveInUse: true
+        )
     }
 
     // MARK: - Second Life Sound Events
