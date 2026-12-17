@@ -297,6 +297,7 @@ struct ObjectInteractionSheetView: View {
     @State private var actionFeedback: String?
     @State private var pendingRemoveItem: ShoppingTaskItem?
     @State private var showingDeleteConfirm = false
+    @State private var abuseReportPrefill: AbuseReportPrefill?
 
     private var effectiveMetadata: WorldObjectMetadata {
         metadata
@@ -601,6 +602,42 @@ struct ObjectInteractionSheetView: View {
                         .buttonStyle(.bordered)
                         .accessibilityIdentifier("object_interaction_delete_button")
                     }
+
+                    Button(role: .destructive) {
+                        let snapshot = teleportStore.minimapSnapshot
+                        let objectCoordinates: AbuseReportCoordinates?
+                        if let x = object.x, let y = object.y, let z = object.z {
+                            objectCoordinates = AbuseReportCoordinates(x: x, y: y, z: z)
+                        } else if let pos = snapshot?.selfPosition {
+                            objectCoordinates = AbuseReportCoordinates(x: pos.x, y: pos.y, z: pos.z)
+                        } else {
+                            objectCoordinates = nil
+                        }
+                        if object.isAvatar {
+                            abuseReportPrefill = AbuseReportPrefill(
+                                source: .objectInspector,
+                                abuserName: objectTitle,
+                                abuserId: objectUUID,
+                                regionName: snapshot?.regionName ?? "",
+                                coordinates: objectCoordinates
+                            )
+                        } else {
+                            abuseReportPrefill = AbuseReportPrefill(
+                                source: .objectInspector,
+                                abuserName: resolvedOwnerLabel ?? "",
+                                abuserId: saleMetadata?.ownerId ?? effectiveMetadata.ownerId,
+                                objectName: objectTitle,
+                                objectId: objectUUID,
+                                regionName: snapshot?.regionName ?? "",
+                                coordinates: objectCoordinates
+                            )
+                        }
+                    } label: {
+                        Label("Report Abuse", systemImage: "exclamationmark.shield")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("object_interaction_report_abuse_button")
                 } header: {
                     Text(L10n.Shell.Docked.actions.key)
                         .accessibilityAddTraits(.isHeader)
@@ -795,6 +832,11 @@ struct ObjectInteractionSheetView: View {
                         showingBuySheet = false
                     }
                 )
+            }
+            .sheet(item: $abuseReportPrefill) { prefill in
+                AbuseReportSheetView(prefill: prefill) { confirmation in
+                    actionFeedback = confirmation
+                }
             }
             .sheet(item: $paymentTarget) { target in
                 LindenPaymentView(target: target, onDismiss: { paymentTarget = nil })

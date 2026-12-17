@@ -81,6 +81,7 @@ let package = Package(
                 "Localizable.xcstrings",
                 "Linkpoint.xcodeproj",
                 "IosTextureFetchSource.swift",
+                "AbuseReportSheetView.swift",
                 "AccessibilitySettingsView.swift",
                 "AccountCreation.swift",
                 "AccountCreationView.swift",

@@ -846,7 +846,6 @@ enum RadarPolarScopeCopy {
     static let nearbyObjectsHeading = "Nearby Objects"
     static let noNearbyObjectsHint = "No nearby objects with coordinates loaded."
     static let trackWaypointSetPrefix = "Tracking"
-    static let reportSubmittedPrefix = "Abuse report queued for"
     static let focusPrefix = "Focusing camera on"
     static let derenderedPrefix = "Derendered"
     static let touchedPrefix = "Touched"

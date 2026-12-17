@@ -2222,6 +2222,12 @@ final class SessionBridge {
             session.removeMute(id: id, name: entry.name)
             return true
         }
+        socialChatStore.onSubmitAbuseReport = { [weak self] submission in
+            guard let self, let session = self.session else {
+                return .offline(reason: AbuseReportValidator.offlineNotice)
+            }
+            return await Self.invokeUserReport(on: session, submission: submission)
+        }
         commerceInventoryStore.onRezzedObjectCandidates = { [weak self] in
             guard let session = self?.session else { return [] }
             return session.scene.snapshot().map { obj in
@@ -7326,6 +7332,235 @@ final class SessionBridge {
         }
 
         return .invalidSale(reason: PendingBaseObjectCommerceGateway.pendingBaseNotice)
+    }
+
+    private nonisolated static func invokeUserReport(
+        on session: ViewerSession,
+        submission: AbuseReportSubmission
+    ) async -> AbuseReportSubmissionResult {
+        let obj = session as NSObject
+        let categoryCode = Int32(submission.category.protocolCode)
+        let abuserUuid: AnyObject? = submission.abuserId.flatMap { Uuid.companion.parse(text: $0.uuidString) }
+        let objectUuid: AnyObject? = submission.objectId.flatMap { Uuid.companion.parse(text: $0.uuidString) }
+        let screenshotUuid: AnyObject? = submission.screenshotAssetId.flatMap { Uuid.companion.parse(text: $0.uuidString) }
+        let posX = Float(submission.coordinates.x)
+        let posY = Float(submission.coordinates.y)
+        let posZ = Float(submission.coordinates.z)
+        let regionNS = submission.regionName as NSString
+        let summaryNS = submission.summary as NSString
+        let detailsNS = submission.details as NSString
+
+        let fullPositionAsyncSelector = NSSelectorFromString(
+            "sendUserReportCategory:abuserId:objectId:positionX:positionY:positionZ:summary:details:screenshotId:completionHandler:"
+        )
+        if obj.responds(to: fullPositionAsyncSelector) {
+            let imp = obj.method(for: fullPositionAsyncSelector)
+            typealias UserReportPosAsyncIMP = @convention(c) (
+                AnyObject,
+                Selector,
+                Int32,
+                AnyObject?,
+                AnyObject?,
+                Float,
+                Float,
+                Float,
+                NSString,
+                NSString,
+                AnyObject?,
+                @escaping @convention(block) (AnyObject?, Error?) -> Void
+            ) -> Void
+            let function = unsafeBitCast(imp, to: UserReportPosAsyncIMP.self)
+            return await awaitUserReportAsyncResult { completion in
+                function(
+                    obj,
+                    fullPositionAsyncSelector,
+                    categoryCode,
+                    abuserUuid,
+                    objectUuid,
+                    posX,
+                    posY,
+                    posZ,
+                    summaryNS,
+                    detailsNS,
+                    screenshotUuid,
+                    completion
+                )
+            }
+        }
+
+        let regionPositionAsyncSelector = NSSelectorFromString(
+            "sendUserReportCategory:abuserId:objectId:regionName:positionX:positionY:positionZ:summary:details:screenshotId:completionHandler:"
+        )
+        if obj.responds(to: regionPositionAsyncSelector) {
+            let imp = obj.method(for: regionPositionAsyncSelector)
+            typealias UserReportRegionAsyncIMP = @convention(c) (
+                AnyObject,
+                Selector,
+                Int32,
+                AnyObject?,
+                AnyObject?,
+                NSString,
+                Float,
+                Float,
+                Float,
+                NSString,
+                NSString,
+                AnyObject?,
+                @escaping @convention(block) (AnyObject?, Error?) -> Void
+            ) -> Void
+            let function = unsafeBitCast(imp, to: UserReportRegionAsyncIMP.self)
+            return await awaitUserReportAsyncResult { completion in
+                function(
+                    obj,
+                    regionPositionAsyncSelector,
+                    categoryCode,
+                    abuserUuid,
+                    objectUuid,
+                    regionNS,
+                    posX,
+                    posY,
+                    posZ,
+                    summaryNS,
+                    detailsNS,
+                    screenshotUuid,
+                    completion
+                )
+            }
+        }
+
+        let compactAsyncSelector = NSSelectorFromString(
+            "submitUserReportCategory:abuserId:objectId:summary:details:screenshotId:completionHandler:"
+        )
+        if obj.responds(to: compactAsyncSelector) {
+            let imp = obj.method(for: compactAsyncSelector)
+            typealias UserReportCompactAsyncIMP = @convention(c) (
+                AnyObject,
+                Selector,
+                Int32,
+                AnyObject?,
+                AnyObject?,
+                NSString,
+                NSString,
+                AnyObject?,
+                @escaping @convention(block) (AnyObject?, Error?) -> Void
+            ) -> Void
+            let function = unsafeBitCast(imp, to: UserReportCompactAsyncIMP.self)
+            return await awaitUserReportAsyncResult { completion in
+                function(
+                    obj,
+                    compactAsyncSelector,
+                    categoryCode,
+                    abuserUuid,
+                    objectUuid,
+                    summaryNS,
+                    detailsNS,
+                    screenshotUuid,
+                    completion
+                )
+            }
+        }
+
+        for syncSelectorName in [
+            "sendUserReportCategory:abuserId:objectId:summary:details:screenshotId:",
+            "userReportCategory:abuserId:objectId:summary:details:screenshotId:",
+        ] {
+            let syncSelector = NSSelectorFromString(syncSelectorName)
+            guard obj.responds(to: syncSelector) else { continue }
+            let imp = obj.method(for: syncSelector)
+            var returnsBool = false
+            if let method = class_getInstanceMethod(type(of: obj), syncSelector) {
+                var returnTypeBuffer = [CChar](repeating: 0, count: 16)
+                method_getReturnType(method, &returnTypeBuffer, returnTypeBuffer.count)
+                let encoding = String(cString: returnTypeBuffer)
+                returnsBool = encoding.hasPrefix("B") || encoding.hasPrefix("c")
+            }
+            if returnsBool {
+                typealias UserReportSyncBoolIMP = @convention(c) (
+                    AnyObject,
+                    Selector,
+                    Int32,
+                    AnyObject?,
+                    AnyObject?,
+                    NSString,
+                    NSString,
+                    AnyObject?
+                ) -> ObjCBool
+                let function = unsafeBitCast(imp, to: UserReportSyncBoolIMP.self)
+                let ok = function(
+                    obj,
+                    syncSelector,
+                    categoryCode,
+                    abuserUuid,
+                    objectUuid,
+                    summaryNS,
+                    detailsNS,
+                    screenshotUuid
+                ).boolValue
+                return ok
+                    ? .submitted(message: AbuseReportValidator.submittedConfirmation)
+                    : .failed(reason: "The simulator rejected or failed to dispatch the abuse report.")
+            } else {
+                typealias UserReportSyncVoidIMP = @convention(c) (
+                    AnyObject,
+                    Selector,
+                    Int32,
+                    AnyObject?,
+                    AnyObject?,
+                    NSString,
+                    NSString,
+                    AnyObject?
+                ) -> Void
+                let function = unsafeBitCast(imp, to: UserReportSyncVoidIMP.self)
+                function(
+                    obj,
+                    syncSelector,
+                    categoryCode,
+                    abuserUuid,
+                    objectUuid,
+                    summaryNS,
+                    detailsNS,
+                    screenshotUuid
+                )
+                return .submitted(message: AbuseReportValidator.submittedConfirmation)
+            }
+        }
+
+        return .unsupported(reason: AbuseReportValidator.unsupportedNotice)
+    }
+
+    private nonisolated static func awaitUserReportAsyncResult(
+        invoke: (@escaping @convention(block) (AnyObject?, Error?) -> Void) -> Void
+    ) async -> AbuseReportSubmissionResult {
+        await withCheckedContinuation { continuation in
+            let lock = NSLock()
+            var resumed = false
+            let finish: (AbuseReportSubmissionResult) -> Void = { outcome in
+                lock.lock()
+                defer { lock.unlock() }
+                guard !resumed else { return }
+                resumed = true
+                continuation.resume(returning: outcome)
+            }
+            let completion: @convention(block) (AnyObject?, Error?) -> Void = { rawResult, error in
+                if let error {
+                    finish(.failed(reason: error.localizedDescription))
+                    return
+                }
+                if let boolNumber = rawResult as? NSNumber, !boolNumber.boolValue {
+                    finish(.failed(reason: "The simulator rejected or failed to dispatch the abuse report."))
+                    return
+                }
+                if let resultObj = rawResult as? NSObject,
+                   resultObj.responds(to: NSSelectorFromString("reason")),
+                   let reason = resultObj.value(forKey: "reason") as? String,
+                   !reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    finish(.failed(reason: reason))
+                    return
+                }
+                finish(.submitted(message: AbuseReportValidator.submittedConfirmation))
+            }
+            invoke(completion)
+        }
     }
 
     private static func probeBaseCapabilities(for session: ViewerSession) -> LinkpointBaseCapabilities {
