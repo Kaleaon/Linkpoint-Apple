@@ -290,6 +290,67 @@ final class LoginDestinationStoreTests: XCTestCase {
         XCTAssertTrue(LoginDestinationStore.starterDestinations(forGridKey: "local").isEmpty)
     }
 
+    func testWildCoordinatesNeverTrapOrEscapeClamp() {
+        // Session 1459: Int(entry.x.rounded()) trapped
+        // before the clamp on persisted NaN / infinite /
+        // out-of-range recent coordinates, and Codable
+        // favorites bypassed the clamping init.
+        let wild = LoginRecentRegion(entry: TeleportHistoryEntry(
+            regionName: "Wild",
+            regionHandle: 0,
+            x: 1e30,
+            y: -1e30,
+            z: .nan,
+            timestampMs: 1
+        ))
+        XCTAssertEqual(wild.x, SlurlParser.maxXY)
+        XCTAssertEqual(wild.y, SlurlParser.minXY)
+        XCTAssertEqual(wild.z, SlurlParser.minZ)
+        let infinite = LoginRecentRegion(entry: TeleportHistoryEntry(
+            regionName: "Infinite",
+            regionHandle: 0,
+            x: .infinity,
+            y: -.infinity,
+            z: 1e30,
+            timestampMs: 2
+        ))
+        XCTAssertEqual(infinite.x, SlurlParser.maxXY)
+        XCTAssertEqual(infinite.y, SlurlParser.minXY)
+        XCTAssertEqual(infinite.z, SlurlParser.maxZ)
+        let inRange = LoginRecentRegion(entry: TeleportHistoryEntry(
+            regionName: "In Range",
+            regionHandle: 0,
+            x: 127.6,
+            y: 127.4,
+            z: 30.5,
+            timestampMs: 3
+        ))
+        XCTAssertEqual(inRange.x, 128)
+        XCTAssertEqual(inRange.y, 127)
+        XCTAssertEqual(inRange.z, 31)
+
+        let (defaults, suiteName) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let favKey = AccountUserDefaults.key(
+            domain: LoginDestinationStore.favoriteLandmarksDomain,
+            gridKey: "agni",
+            name: "alice resident"
+        )
+        let stored = "[{\"label\":\"  Wild Fav  \",\"regionName\":\"Wild\","
+            + "\"x\":99999,\"y\":-42,\"z\":99999,\"updatedAtMs\":7}]"
+        defaults.set(Data(stored.utf8), forKey: favKey)
+        let loaded = LoginDestinationStore.loadFavoriteLandmarks(
+            gridKey: "agni",
+            name: "Alice Resident",
+            defaults: defaults
+        )
+        XCTAssertEqual(loaded.count, 1)
+        XCTAssertEqual(loaded.first?.label, "Wild Fav")
+        XCTAssertEqual(loaded.first?.x, SlurlParser.maxXY)
+        XCTAssertEqual(loaded.first?.y, SlurlParser.minXY)
+        XCTAssertEqual(loaded.first?.z, SlurlParser.maxZ)
+    }
+
     func testCorruptStoredDataFailsOpen() {
         let (defaults, suiteName) = makeIsolatedDefaults()
         defer { defaults.removePersistentDomain(forName: suiteName) }
