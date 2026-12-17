@@ -382,6 +382,8 @@ private struct ChannelSelectorSheet: View {
 private struct LocalChatTranscriptView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(ViewerUriRouter.self) private var viewerUriRouter
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
     let lines: [LocalChatEntry]
@@ -411,6 +413,13 @@ private struct LocalChatTranscriptView: View {
                         LocalChatRowView(
                             line: line,
                             links: socialChatStore.parseInlineChatLinks(in: line.text),
+                            linkLabelProvider: { span in
+                                viewerUriRouter.cachedEntityLabel(
+                                    for: span,
+                                    socialChatStore: socialChatStore,
+                                    teleportStore: teleportStore
+                                )
+                            },
                             onTapLink: { span in handleInlineLink(span, for: line) }
                         )
                         .id(line.id)
@@ -480,17 +489,14 @@ private struct LocalChatTranscriptView: View {
     }
 
     private func handleInlineLink(_ span: InlineChatLinkSpan, for line: LocalChatEntry) {
-        guard let route = socialChatStore.tapRouteForInlineLink(span) else { return }
-        switch route {
-        case .slurlConfirmation(let url):
-            _ = lifecycleStore.handleExternalSlurl(url)
-        case .webCaution:
-            _ = socialChatStore.openWebLinkCaution(
-                span: span,
-                senderName: line.fromName.isEmpty ? nil : line.fromName,
-                body: line.text
-            )
-        }
+        viewerUriRouter.openInlineLink(
+            span,
+            senderName: line.fromName.isEmpty ? nil : line.fromName,
+            body: line.text,
+            socialChatStore: socialChatStore,
+            teleportStore: teleportStore,
+            lifecycleStore: lifecycleStore
+        )
     }
 
     private func ingestAndScheduleAnnouncement() {
@@ -560,6 +566,7 @@ private struct LocalChatRowView: View {
     @Environment(\.linkpointHighContrast) private var highContrast
     let line: LocalChatEntry
     let links: [InlineChatLinkSpan]
+    var linkLabelProvider: ((InlineChatLinkSpan) -> String?)?
     let onTapLink: (InlineChatLinkSpan) -> Void
 
     private var senderDisplayName: String {
@@ -658,23 +665,11 @@ private struct LocalChatRowView: View {
                 }
 
                 if !links.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(links, id: \.utf16Start) { span in
-                            Button {
-                                onTapLink(span)
-                            } label: {
-                                Label(
-                                    span.rawText,
-                                    systemImage: span.kind == .slurl ? "location.fill" : "safari"
-                                )
-                                .linkpointFont(.footnote)
-                                .underline()
-                                .frame(minHeight: CGFloat(InlineChatLinkParser.minimumTapTargetPoints), alignment: .leading)
-                            }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(Color.accentColor)
-                        }
-                    }
+                    SharedLinkListView(
+                        links: links,
+                        labelProvider: linkLabelProvider,
+                        onTapLink: onTapLink
+                    )
                 }
             }
         }

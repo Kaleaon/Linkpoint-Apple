@@ -80,6 +80,8 @@ enum SessionModalDestination: Identifiable, Equatable {
 
     case accountHub
     case residentProfile(ResidentProfileTarget)
+    case viewerUriGroupProfile(ViewerUriGroupProfilePresentation)
+    case viewerUriDetail(ViewerUriDetailPresentation)
     case messages
     case gridSearch
     case areaSearch
@@ -103,6 +105,10 @@ enum SessionModalDestination: Identifiable, Equatable {
             return "user_account_hub"
         case .residentProfile(let target):
             return "user_resident_profile_\(target.id.uuidString)"
+        case .viewerUriGroupProfile(let presentation):
+            return "user_viewer_uri_group_\(presentation.id.uuidString)"
+        case .viewerUriDetail(let detail):
+            return "user_\(detail.id)"
         case .messages:
             return "user_messages"
         case .gridSearch:
@@ -145,7 +151,7 @@ enum SessionModalDestination: Identifiable, Equatable {
             return 3
         case .notificationDrawer:
             return 4
-        case .accountHub, .residentProfile, .messages, .gridSearch,
+        case .accountHub, .residentProfile, .viewerUriGroupProfile, .viewerUriDetail, .messages, .gridSearch,
              .areaSearch, .outfits, .voiceControls, .tool, .hub, .unavailable:
             return nil
         }

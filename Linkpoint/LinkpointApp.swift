@@ -119,6 +119,7 @@ struct LinkpointApp: App {
     @State private var xrSessionController = XrSessionController(probe: XrRuntimeProbeFactory.makeDefault())
     @State private var navigationCoordinator = NavigationCoordinator()
     @State private var shellCommandRouter = ShellCommandRouter()
+    @State private var viewerUriRouter = ViewerUriRouter()
     /// D261 client-side AO (mirror cycle 339, fork (b)): the
     /// per-account profile store + the live session adapter.
     /// App-level so the sheet, the world view, and the login
@@ -146,6 +147,7 @@ struct LinkpointApp: App {
                     .environment(bridge.eventReminderNotificationCoordinator)
                     .environment(navigationCoordinator)
                     .environment(shellCommandRouter)
+                    .environment(viewerUriRouter)
                     .environment(bridge.parcelAudioPlayer)
                     .environment(bridge.networkDataSaverMonitor)
                     .environment(bridge.launchModals)
@@ -199,7 +201,17 @@ struct LinkpointApp: App {
                     // (CFBundleURLTypes in Info.plist). A non-SLurl
                     // returns false from the store and is ignored.
                     .onOpenURL { url in
-                        _ = bridge.lifecycleStore.handleExternalSlurl(url.absoluteString)
+                        let raw = url.absoluteString
+                        if !bridge.lifecycleStore.handleExternalSlurl(raw),
+                           let viewerUri = SlurlParser.parseViewerUri(raw) {
+                            _ = viewerUriRouter.open(
+                                viewerUri,
+                                rawUrl: raw,
+                                socialChatStore: bridge.socialChatStore,
+                                teleportStore: bridge.teleportStore,
+                                lifecycleStore: bridge.lifecycleStore
+                            )
+                        }
                     }
                     // D261 login follow: point the AO store at the
                     // signed-in account and attach the adapter on
@@ -231,6 +243,7 @@ struct LinkpointApp: App {
                                 parcelName: nil
                             )
                             navigationCoordinator.resetForDisconnect()
+                            viewerUriRouter.reset()
                         }
                     }
                     .onChange(of: bridge.teleportStore.minimapSnapshot?.regionHandle) { _, _ in
@@ -1688,6 +1701,7 @@ struct SessionShellContainer<Content: View>: View {
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @Environment(ClientAoStore.self) private var clientAoStore
     @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
+    @Environment(ViewerUriRouter.self) private var viewerUriRouter
     @Environment(\.linkpointTheme) private var theme
     @State private var modalCoordinator = SessionModalCoordinator()
     let onOpenGroupTarget: () -> Void
@@ -1875,6 +1889,26 @@ struct SessionShellContainer<Content: View>: View {
                     }
                 }
             }
+            .onChange(of: viewerUriRouter.presentedGroupProfile, initial: true) { _, presentation in
+                if let presentation {
+                    modalCoordinator.transition(to: .viewerUriGroupProfile(presentation))
+                } else {
+                    modalCoordinator.dismissIfActive {
+                        if case .viewerUriGroupProfile = $0 { return true }
+                        return false
+                    }
+                }
+            }
+            .onChange(of: viewerUriRouter.presentedDetail, initial: true) { _, detail in
+                if let detail {
+                    modalCoordinator.transition(to: .viewerUriDetail(detail))
+                } else {
+                    modalCoordinator.dismissIfActive {
+                        if case .viewerUriDetail = $0 { return true }
+                        return false
+                    }
+                }
+            }
             .sheet(
                 item: Binding(
                     get: { modalCoordinator.activeModal },
@@ -1895,6 +1929,7 @@ struct SessionShellContainer<Content: View>: View {
                     .environment(renderingSettingsStore)
                     .environment(modalCoordinator)
                     .environment(navigationCoordinator)
+                    .environment(viewerUriRouter)
                     .environment(clientAoStore)
                     .environment(clientAoAdapter)
             }
@@ -1930,6 +1965,27 @@ struct SessionShellContainer<Content: View>: View {
             } message: { dest in
                 Text(externalTeleportMessage(for: dest))
             }
+            .alert(
+                L10n.Common.send.key,
+                isPresented: Binding(
+                    get: { viewerUriRouter.pendingChatCommand != nil },
+                    set: { showing in
+                        if !showing { viewerUriRouter.dismissPendingChatCommand() }
+                    }
+                ),
+                presenting: viewerUriRouter.pendingChatCommand
+            ) { _ in
+                Button(L10n.Common.cancel.key, role: .cancel) {
+                    viewerUriRouter.dismissPendingChatCommand()
+                }
+                .accessibilityIdentifier("viewer_uri_chat_cancel")
+                Button(L10n.Common.send.key) {
+                    viewerUriRouter.confirmPendingChatCommand(using: socialChatStore)
+                }
+                .accessibilityIdentifier("viewer_uri_chat_confirm")
+            } message: { command in
+                Text(command.confirmationMessage)
+            }
     }
 
     private func handleModalDismiss() {
@@ -1938,6 +1994,14 @@ struct SessionShellContainer<Content: View>: View {
         case .residentProfile(let target):
             if socialChatStore.profileTarget == target {
                 socialChatStore.dismissProfile()
+            }
+        case .viewerUriGroupProfile(let presentation):
+            if viewerUriRouter.presentedGroupProfile?.id == presentation.id {
+                viewerUriRouter.dismissPresentedGroupProfile()
+            }
+        case .viewerUriDetail(let detail):
+            if viewerUriRouter.presentedDetail?.id == detail.id {
+                viewerUriRouter.dismissPresentedDetail()
             }
         case .scriptDebitCaution(let prompt):
             if socialChatStore.firstCautionPermissionPrompt?.id == prompt.id {
@@ -2007,6 +2071,12 @@ struct SessionShellContainer<Content: View>: View {
             )
         case .residentProfile(let target):
             ResidentProfileSheet(target: target)
+                .linkpointScreenSurface()
+        case .viewerUriGroupProfile(let presentation):
+            ViewerUriGroupProfileSheet(initialPresentation: presentation)
+                .linkpointScreenSurface()
+        case .viewerUriDetail(let detail):
+            ViewerUriDetailSheet(initialDetail: detail)
                 .linkpointScreenSurface()
         case .messages:
             MessagesView()
