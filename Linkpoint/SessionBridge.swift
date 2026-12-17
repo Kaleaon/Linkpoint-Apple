@@ -489,6 +489,16 @@ final class SessionBridge {
     var sceneStore: SceneStore { renderingSettingsStore.sceneStore }
     /// Latest live scene diagnostics snapshot published by the Filament Metal viewport.
     var sceneDiagnostics: SceneDiagnosticsSnapshot? { renderingSettingsStore.sceneDiagnostics }
+    /// Latest live `SimStats (Low 140)` simulator and network telemetry snapshot (G-567-1).
+    var simTelemetrySnapshot: SharedStateSimStatsPolicy.SimTelemetrySnapshot? {
+        renderingSettingsStore.simTelemetrySnapshot
+    }
+
+    /// Current C.17 freshness presentation plan for `simTelemetrySnapshot`.
+    var simStatsFreshnessPlan: SharedStateSimStatsPolicy.SimStatsFreshnessPlan {
+        renderingSettingsStore.simStatsFreshnessPlan
+    }
+
     /// True while `scenePhase == .active`; observed by the Metal `CADisplayLink`
     /// render loop and background workers to pause GPU submission when backgrounded.
     var isAppActive: Bool { lifecycleStore.isAppActive }
@@ -524,6 +534,36 @@ final class SessionBridge {
     /// Clear live scene diagnostics on logout.
     func clearSceneDiagnostics() {
         renderingSettingsStore.clearSceneDiagnostics()
+    }
+
+    /// Ingest a live `SimStats (Low 140)` packet into `RenderingSettingsStore`,
+    /// gated by `isAppActive` and current region coordinates.
+    @discardableResult
+    func ingestSimStatsPacket(
+        regionWords: [UInt32],
+        statBlocks: [(id: UInt32, value: Double)],
+        declaredStatCount: Int,
+        pingRttMs: Int64? = nil,
+        circuitCounters: SharedStateSimStatsPolicy.CircuitCounters? = nil,
+        nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1_000.0)
+    ) -> Result<
+        SharedStateSimStatsPolicy.SimTelemetrySnapshot,
+        SharedStateSimStatsPolicy.TelemetryRejection
+    >? {
+        renderingSettingsStore.ingestSimStats(
+            regionWords: regionWords,
+            statBlocks: statBlocks,
+            declaredStatCount: declaredStatCount,
+            pingRttMs: pingRttMs,
+            circuitCounters: circuitCounters,
+            nowMs: nowMs,
+            sceneActive: isAppActive
+        )
+    }
+
+    /// Clear live simulator telemetry immediately on logout or region change.
+    func clearSimTelemetry(resetRegion: Bool = false) {
+        renderingSettingsStore.clearSimTelemetry(resetRegion: resetRegion)
     }
 
     func setPalette(_ key: String) {
@@ -2789,6 +2829,7 @@ final class SessionBridge {
             guard let self,
                   self.lifecycleStore.hasLiveSession,
                   let session = self.session,
+                  self.socialChatStore.muteCapabilities.requestGroupNotices,
                   let id = Uuid.companion.parse(text: groupId.uuidString)
             else {
                 return false
@@ -2884,6 +2925,20 @@ final class SessionBridge {
         socialChatStore.onAnswerGroupNoticeAttachment = { [weak self] notice, accept in
             guard let self, let session = self.session, let base = self.latestCoreNoticesById[notice.id] else { return }
             session.respondToGroupNoticeAttachment(notice: base, accept: accept)
+        }
+        socialChatStore.onSetGroupAcceptNotices = { [weak self] groupId, acceptNotices, listInProfile in
+            guard let self,
+                  let session = self.session,
+                  self.socialChatStore.muteCapabilities.setGroupAcceptNotices,
+                  let gid = Uuid.companion.parse(text: groupId.uuidString) else {
+                return false
+            }
+            session.setGroupAcceptNotices(
+                groupId: gid,
+                acceptNotices: acceptNotices,
+                listInProfile: listInProfile
+            )
+            return true
         }
         socialChatStore.onAcceptPendingOffer = { [weak self] offer in
             guard let self, let session = self.session, let base = self.latestCoreOffersById[offer.id.uuidString] else { return }
@@ -6826,6 +6881,7 @@ final class SessionBridge {
         // case nothing is collected and no state is fabricated —
         // the shell auto-relogin feed keeps driving the banner.
         startBaseRecoveryCollector648(for: session)
+        startSimStatsCollectors(for: session)
         startLiveNotificationProtocolCollectors(for: session)
 
         // 0. ConnectionState StateFlow (feeds foreground health checks & live disconnect-edge recovery)
@@ -6847,6 +6903,7 @@ final class SessionBridge {
                 self.inWorldAudioEngine.stopAllAndReset()
                 self.lifecycleStore.resetNotificationPresentation()
                 self.renderingSettingsStore.resetMovementWireState()
+                self.renderingSettingsStore.clearSimTelemetry(resetRegion: true)
                 self.sitPauseHandoverExecutor.teardown()
                 if case .connected(let connectedSession) = self.lifecycleStore.state {
                     self.transitionToRecoverableDisconnected(
@@ -7046,6 +7103,7 @@ final class SessionBridge {
                     self.socialChatStore.handleRegionChangedForBlacklist()
                 }
                 self.lastObservedRegionHandle = handle
+                self.renderingSettingsStore.setSimTelemetryRegion(handle: handle)
                 let regionObj = region as NSObject
                 let sessionObj = session as NSObject
                 let estateOwner = Self.dynamicUuidProperty(regionObj, keys: ["estateOwnerId", "estateOwnerID"])
@@ -7205,7 +7263,8 @@ final class SessionBridge {
                     id: id,
                     name: info.name,
                     acceptNotices: info.acceptNotices,
-                    powers: powers
+                    powers: powers,
+                    listInProfile: info.listInProfile
                 )
             }
             socialChatStore?.applyGroupMemberships(rows)
@@ -7959,6 +8018,170 @@ final class SessionBridge {
             isOnline: (field("isOnline") as? NSNumber)?.boolValue ?? true,
             canRetry: (field("canRetry") as? NSNumber)?.boolValue ?? false
         )
+    }
+
+    // MARK: - Live SimStats (Low 140) & Circuit Telemetry Collectors (G-567-1)
+
+    /// Dynamically probes `ViewerSession` for reactive `SimStats (Low 140)` and
+    /// circuit telemetry flows via `FlowBridge` so older pinned `linkpoint_base`
+    /// XCFrameworks continue to compile cleanly while newer builds stream live
+    /// simulator FPS, time dilation, ping RTT, and windowed packet loss.
+    private func startSimStatsCollectors(for session: ViewerSession) {
+        let sessionObj = session as NSObject
+
+        for key in ["simStats", "simStatsPackets", "simStatsFlow", "telemetry"] {
+            guard sessionObj.responds(to: NSSelectorFromString(key)) else { continue }
+            if let stateFlow = sessionObj.value(forKey: key) as? Kotlinx_coroutines_coreStateFlow {
+                FlowBridge.collectStateFlow(
+                    stateFlow,
+                    as: NSObject.self,
+                    in: flowSubscriptions
+                ) { [weak self] payload in
+                    guard let self, self.session === session, let payload else { return }
+                    self.handleCoreSimStatsPayload(payload)
+                }
+                break
+            } else if let sharedFlow = sessionObj.value(forKey: key) as? Kotlinx_coroutines_coreSharedFlow {
+                FlowBridge.collectSharedFlow(
+                    sharedFlow,
+                    as: NSObject.self,
+                    in: flowSubscriptions
+                ) { [weak self] payload in
+                    guard let self, self.session === session else { return }
+                    self.handleCoreSimStatsPayload(payload)
+                }
+                break
+            }
+        }
+
+        for key in ["circuitStats", "circuitTelemetry", "circuitMetrics"] {
+            guard sessionObj.responds(to: NSSelectorFromString(key)) else { continue }
+            if let stateFlow = sessionObj.value(forKey: key) as? Kotlinx_coroutines_coreStateFlow {
+                FlowBridge.collectStateFlow(
+                    stateFlow,
+                    as: NSObject.self,
+                    in: flowSubscriptions
+                ) { [weak self] payload in
+                    guard let self, self.session === session, let payload else { return }
+                    self.handleCoreCircuitTelemetryPayload(payload)
+                }
+                break
+            } else if let sharedFlow = sessionObj.value(forKey: key) as? Kotlinx_coroutines_coreSharedFlow {
+                FlowBridge.collectSharedFlow(
+                    sharedFlow,
+                    as: NSObject.self,
+                    in: flowSubscriptions
+                ) { [weak self] payload in
+                    guard let self, self.session === session else { return }
+                    self.handleCoreCircuitTelemetryPayload(payload)
+                }
+                break
+            }
+        }
+    }
+
+    private func handleCoreCircuitTelemetryPayload(_ payload: NSObject) {
+        let pingRttMs = Self.dynamicInt64Property(payload, keys: ["pingRttMs", "rttMs", "pingMs"])
+        let counters = Self.extractCircuitCounters(from: payload)
+        renderingSettingsStore.updateCircuitTelemetryMetrics(
+            pingRttMs: pingRttMs,
+            counters: counters
+        )
+    }
+
+    private func handleCoreSimStatsPayload(_ payload: NSObject) {
+        let regionX = Self.dynamicUInt32Property(payload, keys: ["regionX", "regionOriginX"])
+        let regionY = Self.dynamicUInt32Property(payload, keys: ["regionY", "regionOriginY"])
+        let regionFlags = Self.dynamicUInt32Property(payload, keys: ["regionFlags"]) ?? 0
+        let objectCapacity = Self.dynamicUInt32Property(payload, keys: ["objectCapacity"]) ?? 0
+
+        let fallbackCoords = lastObservedRegionHandle.map {
+            SimStatsTelemetryCoordinator.regionCoordinates(fromHandle: $0)
+        }
+        guard let resolvedX = regionX ?? fallbackCoords?.regionX,
+              let resolvedY = regionY ?? fallbackCoords?.regionY
+        else {
+            return
+        }
+
+        var statBlocks: [(id: UInt32, value: Double)] = []
+        if payload.responds(to: NSSelectorFromString("stats")),
+           let rawStats = payload.value(forKey: "stats") as? NSDictionary {
+            for (rawKey, rawValue) in rawStats {
+                guard let keyNum = rawKey as? NSNumber,
+                      let valNum = rawValue as? NSNumber
+                else { continue }
+                statBlocks.append((id: keyNum.uint32Value, value: valNum.doubleValue))
+            }
+        } else {
+            let directFields: [(UInt32, [String])] = [
+                (UInt32(SharedStateSimStatsPolicy.SimStatId.timeDilation), ["timeDilation"]),
+                (UInt32(SharedStateSimStatsPolicy.SimStatId.simFps), ["simFps", "fps"]),
+                (UInt32(SharedStateSimStatsPolicy.SimStatId.physicsFps), ["physicsFps"]),
+                (UInt32(SharedStateSimStatsPolicy.SimStatId.agents), ["activeAgents", "agents"]),
+                (UInt32(SharedStateSimStatsPolicy.SimStatId.activeScripts), ["activeScripts"]),
+            ]
+            for (statId, keys) in directFields {
+                if let value = Self.dynamicDoubleProperty(payload, keys: keys) {
+                    statBlocks.append((id: statId, value: value))
+                }
+            }
+        }
+
+        let pingRttMs = Self.dynamicInt64Property(payload, keys: ["pingRttMs", "rttMs", "pingMs"])
+        let counters = Self.extractCircuitCounters(from: payload)
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1_000.0)
+        _ = ingestSimStatsPacket(
+            regionWords: [resolvedX, resolvedY, regionFlags, objectCapacity],
+            statBlocks: statBlocks,
+            declaredStatCount: statBlocks.count,
+            pingRttMs: pingRttMs,
+            circuitCounters: counters,
+            nowMs: nowMs
+        )
+    }
+
+    private static func extractCircuitCounters(
+        from payload: NSObject
+    ) -> SharedStateSimStatsPolicy.CircuitCounters? {
+        guard let sent = dynamicInt64Property(payload, keys: ["packetsSent", "sent"]),
+              let resent = dynamicInt64Property(payload, keys: ["packetsResent", "resent"]),
+              let lost = dynamicInt64Property(payload, keys: ["packetsLost", "lost"])
+        else {
+            return nil
+        }
+        return SharedStateSimStatsPolicy.CircuitCounters(
+            sent: sent,
+            resent: resent,
+            lost: lost
+        )
+    }
+
+    private static func dynamicUInt32Property(_ object: NSObject, keys: [String]) -> UInt32? {
+        for key in keys where object.responds(to: NSSelectorFromString(key)) {
+            if let number = object.value(forKey: key) as? NSNumber {
+                return number.uint32Value
+            }
+        }
+        return nil
+    }
+
+    private static func dynamicInt64Property(_ object: NSObject, keys: [String]) -> Int64? {
+        for key in keys where object.responds(to: NSSelectorFromString(key)) {
+            if let number = object.value(forKey: key) as? NSNumber {
+                return number.int64Value
+            }
+        }
+        return nil
+    }
+
+    private static func dynamicDoubleProperty(_ object: NSObject, keys: [String]) -> Double? {
+        for key in keys where object.responds(to: NSSelectorFromString(key)) {
+            if let number = object.value(forKey: key) as? NSNumber {
+                return number.doubleValue
+            }
+        }
+        return nil
     }
 
     /// c648: invoke base `retryRecovery()` (Kotlin suspend ->
@@ -9420,7 +9643,6 @@ final class SessionBridge {
             incomingSceneLocalIds.reserveCapacity(rawObjects.count)
         }
         var wornHuds: [WorldHudRef] = []
-        var hudPrims: [WorldRenderPrim] = []
         var hudTextureIds: [Int64: UUID] = [:]
         var rawObjectsByLocalId: [Int64: linkpoint_base.SimObject] = [:]
         rawObjectsByLocalId.reserveCapacity(rawObjects.count)
@@ -9518,67 +9740,38 @@ final class SessionBridge {
             // Resolve default & explicit face texture UUIDs (including BoM baked texture lookup).
             let (defaultTextureId, faceAppearances) = resolveFaceAppearances(for: obj, session: session)
 
-            // Collect worn self-HUD root prims and all descendant child prims into `hudPrims`
-            // (and root refs into `wornHuds` + `hudTextureIds`). Non-self HUD linksets are
-            // excluded from both the 3D world pass and the HUD overlay pass.
+            // Collect self-worn HUD root refs into `wornHuds` + `hudTextureIds` while falling
+            // through to emit full `WorldRenderPrim` records for both root and child prims so
+            // `MetalHudOverlayRenderer` renders them in the shared transparent Metal overlay.
+            // Non-self HUD linksets are excluded from both the 3D world and HUD passes.
+            let resolvedPos: SIMD3<Float>
+            let resolvedRot: simd_quatf
             if let hudRootChain {
-                if isAttachedToSelf(obj: hudRootChain.root, selfLocalId: selfAvatarLocalId, session: session) {
-                    let hudAttachmentPoint = Int(hudRootChain.root.state)
+                guard isAttachedToSelf(obj: hudRootChain.root, selfLocalId: selfAvatarLocalId, session: session) else {
+                    continue
+                }
+                if Int64(hudRootChain.root.localId) == localId {
                     let hudLabel: String
                     if let text = hoverText, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         hudLabel = text
                     } else {
                         hudLabel = "HUD \(localId)"
                     }
-                    if Int64(hudRootChain.root.localId) == localId {
-                        wornHuds.append(WorldHudRef(
-                            localId: localId,
-                            label: hudLabel,
-                            attachmentPoint: hudAttachmentPoint
-                        ))
-                        if let face0Tex = faceAppearances[0]?.textureId ?? defaultTextureId {
-                            hudTextureIds[localId] = face0Tex
-                        }
-                    }
-
-                    let (hudLocalPos, hudLocalRot) = composeHudLocalTransform(chain: hudRootChain.chain)
-                    let hudSculptAssetId = obj.sculpt.flatMap { UUID(uuidString: "\($0.assetId)") }
-                    let hudSculptKind: PoseRiggedUnifyPolicy.SculptKind
-                    if let sculpt = obj.sculpt {
-                        hudSculptKind = sculpt.kind == .mesh ? .mesh : .other
-                    } else {
-                        hudSculptKind = .none
-                    }
-                    let hudBaseColor = (defaultTextureId != nil || !faceAppearances.isEmpty)
-                        ? SIMD4<Float>(1.0, 1.0, 1.0, 1.0)
-                        : SIMD4<Float>(0.80, 0.78, 0.74, 1.0)
-                    hudPrims.append(WorldRenderPrim(
+                    wornHuds.append(WorldHudRef(
                         localId: localId,
-                        name: hudLabel,
-                        hoverText: hoverText,
-                        position: hudLocalPos,
-                        rotation: hudLocalRot,
-                        scale: scale,
-                        color: hudBaseColor,
-                        isAvatar: false,
-                        isScripted: false,
-                        fullId: fullId,
-                        parentId: parentId,
-                        primParams: resolvePrimParams(for: obj),
-                        sculptAssetId: hudSculptAssetId,
-                        sculptKind: hudSculptKind,
-                        defaultTextureId: defaultTextureId,
-                        faceAppearances: faceAppearances,
-                        isAnimesh: false,
-                        isSelfAvatar: false,
-                        isWaterPrim: false,
-                        attachmentPoint: hudAttachmentPoint,
-                        hasSkin: false,
-                        isFlying: false,
-                        velocity: .zero
+                        label: hudLabel,
+                        attachmentPoint: effectiveAttachmentPoint
                     ))
+                    if let face0Tex = faceAppearances[0]?.textureId ?? defaultTextureId {
+                        hudTextureIds[localId] = face0Tex
+                    }
                 }
-                continue
+                let (hudLocalPos, hudLocalRot) = composeHudLocalTransform(chain: hudRootChain.chain)
+                resolvedPos = hudLocalPos
+                resolvedRot = hudLocalRot
+            } else {
+                resolvedPos = worldPos
+                resolvedRot = worldRot
             }
 
             let sculptAssetId = obj.sculpt.flatMap { UUID(uuidString: "\($0.assetId)") }
@@ -9701,27 +9894,32 @@ final class SessionBridge {
                 baseColor = SIMD4<Float>(0.80, 0.78, 0.74, 1.0)
             }
 
+            let hoverTextAlpha = resolveHoverTextAlpha(obj)
+            let primTextureAnim = resolveTextureAnim(obj)
+
             prims.append(WorldRenderPrim(
                 localId: localId,
                 name: displayName,
                 hoverText: isWaterMarker ? nil : hoverText,
-                position: worldPos,
-                rotation: worldRot,
+                hoverTextAlpha: hoverTextAlpha,
+                position: resolvedPos,
+                rotation: resolvedRot,
                 scale: scale,
                 color: baseColor,
                 isAvatar: obj.isAvatar,
                 isScripted: false,
                 fullId: fullId,
                 parentId: parentId,
-                primParams: PrimParams(),
+                primParams: isHud ? resolvePrimParams(for: obj) : PrimParams(),
                 sculptAssetId: sculptAssetId,
                 sculptKind: sculptKind,
                 defaultTextureId: defaultTextureId,
                 faceAppearances: faceAppearances,
+                textureAnim: primTextureAnim,
                 isAnimesh: isAnimeshRoot,
                 isSelfAvatar: isSelfAvatar,
                 isWaterPrim: isWaterPrim,
-                attachmentPoint: attachmentPoint,
+                attachmentPoint: effectiveAttachmentPoint,
                 hasSkin: primHasSkin,
                 isFlying: primIsFlying,
                 velocity: primVelocity
@@ -9747,7 +9945,7 @@ final class SessionBridge {
             isConnected: true,
             prims: prims,
             wornHuds: wornHuds,
-            hudPrims: hudPrims,
+            hudPrims: [],
             hudTextureIds: hudTextureIds,
             terrainHeights: terrainHeights,
             waterState: waterState,
@@ -9857,6 +10055,42 @@ final class SessionBridge {
         return false
     }
 
+    private func resolveHoverTextAlpha(_ obj: linkpoint_base.SimObject) -> Float {
+        guard obj.responds(to: NSSelectorFromString("textColor")),
+              let raw = obj.value(forKey: "textColor") as? NSObject else {
+            return 1.0
+        }
+        if raw.responds(to: NSSelectorFromString("a")),
+           let alpha = (raw.value(forKey: "a") as? NSNumber)?.floatValue {
+            return alpha > 1.0 ? min(max(alpha / 255.0, 0), 1) : min(max(alpha, 0), 1)
+        }
+        return 1.0
+    }
+
+    private func resolveTextureAnim(_ obj: linkpoint_base.SimObject) -> WorldPrimTextureAnim? {
+        guard obj.responds(to: NSSelectorFromString("textureAnim")),
+              let raw = obj.value(forKey: "textureAnim") as? NSObject else {
+            return nil
+        }
+        let mode = UInt8(truncatingIfNeeded: (raw.value(forKey: "mode") as? NSNumber)?.intValue ?? 0)
+        guard (mode & WorldPrimTextureAnim.modeAnimOn) != 0 else { return nil }
+        let face = (raw.value(forKey: "face") as? NSNumber)?.intValue ?? WorldPrimTextureAnim.allSidesFace
+        let sizeX = UInt8(truncatingIfNeeded: max((raw.value(forKey: "sizeX") as? NSNumber)?.intValue ?? 1, 1))
+        let sizeY = UInt8(truncatingIfNeeded: max((raw.value(forKey: "sizeY") as? NSNumber)?.intValue ?? 1, 1))
+        let start = (raw.value(forKey: "start") as? NSNumber)?.floatValue ?? 0
+        let length = (raw.value(forKey: "length") as? NSNumber)?.floatValue ?? 0
+        let rate = (raw.value(forKey: "rate") as? NSNumber)?.floatValue ?? 0
+        return WorldPrimTextureAnim(
+            mode: mode,
+            face: face,
+            sizeX: sizeX,
+            sizeY: sizeY,
+            start: start,
+            length: length,
+            rate: rate
+        )
+    }
+
     private func resolveObjectVelocity(_ obj: linkpoint_base.SimObject) -> SIMD3<Float> {
         guard obj.responds(to: NSSelectorFromString("velocity")),
               let raw = obj.value(forKey: "velocity") as? NSObject else {
@@ -9928,11 +10162,47 @@ final class SessionBridge {
             let idx = Int(truncating: boxedIndex)
             let rawFace = textures.face(i: Int32(idx))
             let texId = validTextureUuid(rawFace.textureId) ?? defaultTex
-            faces[idx] = WorldPrimFaceAppearance(
-                faceIndex: idx,
-                textureId: texId,
-                color: SIMD4<Float>(1, 1, 1, 1)
-            )
+            var faceColor = SIMD4<Float>(1, 1, 1, 1)
+            if let rawObj = rawFace as AnyObject as? NSObject {
+                let r = (rawObj.responds(to: NSSelectorFromString("colorR"))
+                    ? (rawObj.value(forKey: "colorR") as? NSNumber)?.floatValue : nil) ?? 1
+                let g = (rawObj.responds(to: NSSelectorFromString("colorG"))
+                    ? (rawObj.value(forKey: "colorG") as? NSNumber)?.floatValue : nil) ?? 1
+                let b = (rawObj.responds(to: NSSelectorFromString("colorB"))
+                    ? (rawObj.value(forKey: "colorB") as? NSNumber)?.floatValue : nil) ?? 1
+                let a = (rawObj.responds(to: NSSelectorFromString("colorA"))
+                    ? (rawObj.value(forKey: "colorA") as? NSNumber)?.floatValue : nil) ?? 1
+                faceColor = SIMD4<Float>(r, g, b, a)
+                let repU = (rawObj.responds(to: NSSelectorFromString("repeatU"))
+                    ? (rawObj.value(forKey: "repeatU") as? NSNumber)?.floatValue : nil) ?? 1
+                let repV = (rawObj.responds(to: NSSelectorFromString("repeatV"))
+                    ? (rawObj.value(forKey: "repeatV") as? NSNumber)?.floatValue : nil) ?? 1
+                let offU = (rawObj.responds(to: NSSelectorFromString("offsetU"))
+                    ? (rawObj.value(forKey: "offsetU") as? NSNumber)?.floatValue : nil) ?? 0
+                let offV = (rawObj.responds(to: NSSelectorFromString("offsetV"))
+                    ? (rawObj.value(forKey: "offsetV") as? NSNumber)?.floatValue : nil) ?? 0
+                let rot = (rawObj.responds(to: NSSelectorFromString("rotation"))
+                    ? (rawObj.value(forKey: "rotation") as? NSNumber)?.floatValue : nil) ?? 0
+                let fullbright = (rawObj.responds(to: NSSelectorFromString("fullbright"))
+                    ? (rawObj.value(forKey: "fullbright") as? NSNumber)?.boolValue : nil) ?? false
+                faces[idx] = WorldPrimFaceAppearance(
+                    faceIndex: idx,
+                    textureId: texId,
+                    color: faceColor,
+                    repeatU: repU,
+                    repeatV: repV,
+                    offsetU: offU,
+                    offsetV: offV,
+                    rotation: rot,
+                    fullbright: fullbright
+                )
+            } else {
+                faces[idx] = WorldPrimFaceAppearance(
+                    faceIndex: idx,
+                    textureId: texId,
+                    color: faceColor
+                )
+            }
         }
         return (defaultTex, faces)
     }

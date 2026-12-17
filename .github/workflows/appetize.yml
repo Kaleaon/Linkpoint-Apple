@@ -212,51 +212,9 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-swiftpm-${{ steps.toolchain.outputs.swift_version }}-
 
-      - name: Lint localization catalogue and SwiftUI views
+      - name: Run static guardrails
         working-directory: Linkpoint-Apple
-        run: python3 scripts/lint_localization.py
-
-      - name: Audit accessible form control wrappers
-        working-directory: Linkpoint-Apple
-        run: sh scripts/check-accessible-controls.sh .
-
-      # Cycle 466 (Android PR #120): structural material freshness
-      # gate — every canonical materials/*.mat has a Metal bundle
-      # in Linkpoint/Materials, no orphan bundles, no duplicate
-      # .mat sources beside the bundles. Full recompile-and-diff
-      # gate runs via scripts/compile-materials.sh where matc
-      # 1.81.0 is available (see materials/README.md).
-      - name: Verify material bundle freshness (structural)
-        working-directory: Linkpoint-Apple
-        run: |
-          python3 - <<'PYEOF'
-          import pathlib, sys
-          src = sorted(p.stem for p in pathlib.Path("materials").glob("*.mat"))
-          bun = sorted(p.stem for p in pathlib.Path("Linkpoint/Materials").glob("*.filamat"))
-          dup = sorted(p.name for p in pathlib.Path("Linkpoint/Materials").glob("*.mat"))
-          dup += sorted(p.name for p in pathlib.Path("Linkpoint").glob("*.mat"))
-          ok = src == bun and len(src) == 20 and not dup
-          print(f"sources={len(src)} bundles={len(bun)} duplicates={dup}")
-          if not ok:
-              print(f"ERROR: stale material bundles src={src} bun={bun}", file=sys.stderr)
-              sys.exit(1)
-          PYEOF
-
-      - name: Verify Swift file reachability from LinkpointApp
-        working-directory: Linkpoint-Apple
-        run: python3 scripts/check-reachability.py
-
-      - name: Verify policy file reachability
-        working-directory: Linkpoint-Apple
-        run: python3 scripts/check-policy-reachability.py
-
-      - name: Verify Xcode project manifest parity
-        working-directory: Linkpoint-Apple
-        run: python3 scripts/check-pbxproj-manifest.py
-
-      - name: Verify SwiftUI theme and typography guardrail
-        working-directory: Linkpoint-Apple
-        run: python3 scripts/check-theme-typography.py
+        run: sh scripts/run-static-guardrails.sh
 
       - name: Run SwiftPM unit tests (LinkpointCore)
         working-directory: Linkpoint-Apple
@@ -910,6 +868,44 @@ jobs:
           LINKPOINT_BASE_REQUIRE_ALL_SLICES: "1"
         run: sh scripts/build-linkpoint-base-xcframework.sh ../linkpoint-base
 
+      - name: Verify visionOS linkpoint_base slice & provenance
+        working-directory: Linkpoint-Apple
+        run: |
+          set -euo pipefail
+          SLICE_BIN="Linkpoint/Frameworks/linkpoint_base.xcframework/xros-arm64-simulator/linkpoint_base.framework/linkpoint_base"
+          if [ ! -f "$SLICE_BIN" ]; then
+            echo "::error::Missing required linkpoint_base.xcframework/xros-arm64-simulator binary."
+            exit 1
+          fi
+          if [ -f "Linkpoint/Frameworks/linkpoint_base.xcframework/xros-slice-provenance.txt" ]; then
+            cat Linkpoint/Frameworks/linkpoint_base.xcframework/xros-slice-provenance.txt
+          fi
+          xcrun vtool -show-build "$SLICE_BIN" | head -n 20
+
+      - name: Select and boot visionOS Simulator
+        id: visionos_simulator
+        run: |
+          set -euo pipefail
+          SIM_UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          candidates = []
+          for runtime, devices in data.get("devices", {}).items():
+              if "xrOS" not in runtime and "visionOS" not in runtime:
+                  continue
+              for dev in devices:
+                  if dev.get("isAvailable"):
+                      candidates.append((runtime, dev.get("name", ""), dev["udid"]))
+          candidates.sort(reverse=True)
+          if not candidates:
+              sys.exit("No available visionOS simulator found")
+          print(candidates[0][2])
+          ')
+          echo "Using visionOS Simulator UDID: $SIM_UDID"
+          xcrun simctl boot "$SIM_UDID" || true
+          echo "udid=$SIM_UDID" >> "$GITHUB_OUTPUT"
+          echo "destination=platform=visionOS Simulator,id=$SIM_UDID" >> "$GITHUB_OUTPUT"
+
       - name: Cache Xcode DerivedData (visionOS)
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -939,7 +935,7 @@ jobs:
             -scheme Linkpoint \
             -configuration Debug \
             -sdk xrsimulator \
-            -destination 'generic/platform=visionOS Simulator' \
+            -destination "${{ steps.visionos_simulator.outputs.destination }}" \
             -derivedDataPath build-visionos/DerivedData \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
@@ -947,6 +943,31 @@ jobs:
             ARCHS=arm64 \
             ONLY_ACTIVE_ARCH=YES 2>&1 | tee /tmp/xcodebuild-visionos.log; then
             grep -E "error:|failed -|FAIL:" /tmp/xcodebuild-visionos.log | head -n 40 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
+
+      - name: Run visionOS Simulator unit tests (LinkpointTests)
+        working-directory: Linkpoint-Apple
+        run: |
+          set -o pipefail
+          if ! xcodebuild test \
+            -project Linkpoint/Linkpoint.xcodeproj \
+            -scheme Linkpoint \
+            -configuration Debug \
+            -sdk xrsimulator \
+            -destination "${{ steps.visionos_simulator.outputs.destination }}" \
+            -derivedDataPath build-visionos/DerivedData \
+            -only-testing:LinkpointTests/CameraXrAndVoiceTests \
+            -only-testing:LinkpointTests/MultiplatformBuildConfigTests \
+            -only-testing:LinkpointTests/VisionOsSpatialSceneTests \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=YES 2>&1 | tee /tmp/xcodebuild-visionos-test.log; then
+            grep -E "error:|failed -|FAIL:" /tmp/xcodebuild-visionos-test.log | head -n 40 | while IFS= read -r line; do
               echo "::error::$line"
             done
             exit 1
