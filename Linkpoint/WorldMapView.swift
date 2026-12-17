@@ -1092,7 +1092,8 @@ struct MapTeleportHistorySectionView: View {
                                 Spacer()
                                 TeleportRegionHealthBadge(
                                     health: teleportStore.regionHealth(
-                                        forRegion: entry.regionName
+                                        forRegionHandle: entry.regionHandle,
+                                        regionName: entry.regionName
                                     )
                                 )
                                 .accessibilityHidden(true)
