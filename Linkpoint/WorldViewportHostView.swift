@@ -61,7 +61,7 @@ final class WorldViewportHostController {
             hasSharedMediaTarget: isSharedMediaPresented,
             snapshotPreviewShown: isSnapshotPreviewPresented
         )
-        return (cockpit.activeTool != .none && cockpit.activeTool != .eepEditor)
+        return (cockpit.activeTool != .none && cockpit.activeTool != .eepEditor && cockpit.activeTool != .places)
             || surfaces.anyBlocking
     }
 
@@ -731,7 +731,7 @@ struct WorldViewportHostView: View {
             if nextTool != .none {
                 controller.selectedPick = nil
             }
-            let blocking = (nextTool != .none && nextTool != .eepEditor)
+            let blocking = (nextTool != .none && nextTool != .eepEditor && nextTool != .places)
                 || controller.selectedPick != nil
                 || controller.isSnapshotPreviewPresented
                 || controller.isSharedMediaPresented
@@ -1146,6 +1146,15 @@ struct WorldViewportHostView: View {
                 .padding(.top, 8)
                 .padding(.horizontal, 8)
 
+                if !controller.cockpit.zenMode && controller.selectedPick == nil {
+                    LandmarkFavoritesBarView(
+                        onOpenPlaces: {
+                            controller.cockpit.activeTool = .places
+                        }
+                    )
+                    .padding(.horizontal, 8)
+                }
+
                 if !controller.cockpit.zenMode && renderingSettingsStore.renderBackendStatus.showFallbackBanner {
                     renderFallbackBanner
                         .padding(.horizontal, 10)
@@ -1162,6 +1171,7 @@ struct WorldViewportHostView: View {
                             cockpit: $controller.cockpit,
                             aoStore: clientAoStore,
                             aoAdapter: clientAoAdapter,
+                            worldInput: renderingSettingsStore.worldInputController,
                             isPickOpen: controller.selectedPick != nil,
                             bottomClearance: effectiveBottomClearance,
                             supportedItems: WorldToolsMenu.hostSupportedItems,
