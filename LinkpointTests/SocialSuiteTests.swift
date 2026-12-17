@@ -679,6 +679,234 @@ final class SocialSuiteTests: XCTestCase {
         XCTAssertNil(afterReconnect.bio)
     }
 
+    func testGroupMembershipCanSendNoticesChecksBit42() {
+        let groupId = UUID()
+        let noPowers = GroupMembership(id: groupId, name: "Builders", acceptNotices: true)
+        XCTAssertFalse(noPowers.canSendNotices)
+
+        let otherPowers = GroupMembership(
+            id: groupId,
+            name: "Builders",
+            acceptNotices: true,
+            powers: (1 << 15) | (1 << 37) | (1 << 41) | (1 << 43)
+        )
+        XCTAssertFalse(otherPowers.canSendNotices)
+
+        let exactSendNotice = GroupMembership(
+            id: groupId,
+            name: "Officers",
+            acceptNotices: true,
+            powers: 1 << 42
+        )
+        XCTAssertTrue(exactSendNotice.canSendNotices)
+
+        let combinedPowers = GroupMembership(
+            id: groupId,
+            name: "Owners",
+            acceptNotices: true,
+            powers: (1 << 15) | (1 << 42) | (1 << 48)
+        )
+        XCTAssertTrue(combinedPowers.canSendNotices)
+    }
+
+    @MainActor
+    func testSocialChatStoreActivateGroupTagUpdatesActiveGroupWithoutJoiningChat() {
+        let groupA = UUID()
+        let groupB = UUID()
+        let store = SocialChatStore()
+        var openedChatGroups: [UUID] = []
+        store.onOpenGroupChat = { openedChatGroups.append($0) }
+
+        // Disconnected store rejects activation.
+        var disconnectedResult: (Bool, String)?
+        store.activateGroupTag(groupId: groupA, name: "Alpha") { ok, message in
+            disconnectedResult = (ok, message)
+        }
+        XCTAssertEqual(disconnectedResult?.0, false)
+        XCTAssertNil(store.activeGroupId)
+
+        // Connected store without callback reports unavailable.
+        store.bindSession(gridKey: "agni", name: "Resident One")
+        var missingCallbackResult: (Bool, String)?
+        store.activateGroupTag(groupId: groupA, name: "Alpha") { ok, message in
+            missingCallbackResult = (ok, message)
+        }
+        XCTAssertEqual(missingCallbackResult?.0, false)
+        XCTAssertNil(store.activeGroupId)
+
+        // Successful activation updates activeGroupId without opening group chat.
+        var activatedIds: [UUID] = []
+        store.onActivateGroupTag = { id, completion in
+            activatedIds.append(id)
+            completion(.success(true))
+        }
+        var firstResult: (Bool, String)?
+        store.activateGroupTag(groupId: groupA, name: "Alpha") { ok, message in
+            firstResult = (ok, message)
+        }
+        XCTAssertEqual(firstResult?.0, true)
+        XCTAssertEqual(store.activeGroupId, groupA)
+        XCTAssertEqual(activatedIds, [groupA])
+        XCTAssertTrue(openedChatGroups.isEmpty)
+
+        // Switching to a second group moves activeGroupId.
+        store.activateGroupTag(groupId: groupB, name: "Beta")
+        XCTAssertEqual(store.activeGroupId, groupB)
+        XCTAssertEqual(activatedIds, [groupA, groupB])
+        XCTAssertTrue(openedChatGroups.isEmpty)
+
+        // Failure preserves the existing activeGroupId.
+        struct TagError: LocalizedError {
+            var errorDescription: String? { "Grid rejected tag switch." }
+        }
+        store.onActivateGroupTag = { _, completion in
+            completion(.failure(TagError()))
+        }
+        var failedResult: (Bool, String)?
+        store.activateGroupTag(groupId: groupA, name: "Alpha") { ok, message in
+            failedResult = (ok, message)
+        }
+        XCTAssertEqual(failedResult?.0, false)
+        XCTAssertEqual(failedResult?.1, "Grid rejected tag switch.")
+        XCTAssertEqual(store.activeGroupId, groupB)
+    }
+
+    @MainActor
+    func testSocialChatStoreLeaveGroupClearsActiveTagAndClosesChatSession() {
+        let groupA = UUID()
+        let groupB = UUID()
+        let store = SocialChatStore()
+        store.bindSession(gridKey: "agni", name: "Resident One")
+        store.applyGroupMemberships([
+            GroupMembership(id: groupA, name: "Alpha", acceptNotices: true),
+            GroupMembership(id: groupB, name: "Beta", acceptNotices: true),
+        ])
+        store.applyGroupChatSessions([
+            GroupChatSessionRow(id: groupA, name: "Alpha", joined: true),
+        ])
+        store.noteActiveGroupTag(groupA)
+
+        var leftGroupIds: [UUID] = []
+        var closedChatIds: [UUID] = []
+        store.onLeaveGroup = { id, completion in
+            leftGroupIds.append(id)
+            completion(.success(()))
+        }
+        store.onLeaveGroupChat = { id in
+            closedChatIds.append(id)
+        }
+
+        // Leaving a non-active group without an open chat keeps activeGroupId and skips leaveGroupChat.
+        var leaveBResult: (Bool, String)?
+        store.leaveGroup(groupId: groupB) { ok, message in
+            leaveBResult = (ok, message)
+        }
+        XCTAssertEqual(leaveBResult?.0, true)
+        XCTAssertEqual(leftGroupIds, [groupB])
+        XCTAssertTrue(closedChatIds.isEmpty)
+        XCTAssertEqual(store.activeGroupId, groupA)
+        XCTAssertEqual(store.groupMemberships.map(\.id), [groupA])
+
+        // Leaving the active group with an open chat clears activeGroupId and calls leaveGroupChat.
+        var leaveAResult: (Bool, String)?
+        store.leaveGroup(groupId: groupA) { ok, message in
+            leaveAResult = (ok, message)
+        }
+        XCTAssertEqual(leaveAResult?.0, true)
+        XCTAssertEqual(leftGroupIds, [groupB, groupA])
+        XCTAssertEqual(closedChatIds, [groupA])
+        XCTAssertNil(store.activeGroupId)
+        XCTAssertTrue(store.groupMemberships.isEmpty)
+        XCTAssertTrue(store.groupChatSessions.isEmpty)
+    }
+
+    @MainActor
+    func testSocialChatStoreSendGroupNoticeValidatesAndDispatches() {
+        let groupId = UUID()
+        let attachmentId = UUID()
+        let store = SocialChatStore()
+        store.bindSession(gridKey: "agni", name: "Resident One")
+
+        var sentNotices: [(UUID, String, String, UUID?)] = []
+        store.onSendGroupNotice = { id, subject, body, attachment, completion in
+            sentNotices.append((id, subject, body, attachment))
+            completion(.success(()))
+        }
+
+        // Blank subject or body is rejected before invoking callback.
+        var emptySubjectResult: (Bool, String)?
+        store.sendGroupNotice(groupId: groupId, subject: "   ", body: "Hello") { ok, message in
+            emptySubjectResult = (ok, message)
+        }
+        XCTAssertEqual(emptySubjectResult?.0, false)
+        XCTAssertTrue(sentNotices.isEmpty)
+
+        var emptyBodyResult: (Bool, String)?
+        store.sendGroupNotice(groupId: groupId, subject: "Event", body: "\n ") { ok, message in
+            emptyBodyResult = (ok, message)
+        }
+        XCTAssertEqual(emptyBodyResult?.0, false)
+        XCTAssertTrue(sentNotices.isEmpty)
+
+        // Valid notice without attachment trims and dispatches.
+        var plainResult: (Bool, String)?
+        store.sendGroupNotice(groupId: groupId, subject: " Meeting ", body: " Tonight at 6 PM ") { ok, message in
+            plainResult = (ok, message)
+        }
+        XCTAssertEqual(plainResult?.0, true)
+        XCTAssertEqual(sentNotices.count, 1)
+        XCTAssertEqual(sentNotices[0].0, groupId)
+        XCTAssertEqual(sentNotices[0].1, "Meeting")
+        XCTAssertEqual(sentNotices[0].2, "Tonight at 6 PM")
+        XCTAssertNil(sentNotices[0].3)
+
+        // Valid notice with inventory attachment forwards attachmentItemId.
+        var attachedResult: (Bool, String)?
+        store.sendGroupNotice(
+            groupId: groupId,
+            subject: "Landmark",
+            body: "See attached",
+            attachmentItemId: attachmentId
+        ) { ok, message in
+            attachedResult = (ok, message)
+        }
+        XCTAssertEqual(attachedResult?.0, true)
+        XCTAssertEqual(sentNotices.count, 2)
+        XCTAssertEqual(sentNotices[1].3, attachmentId)
+
+        // Bridge error propagates clearly.
+        struct NoticeError: LocalizedError {
+            var errorDescription: String? { "Sending group notices is not supported on this grid." }
+        }
+        store.onSendGroupNotice = { _, _, _, _, completion in
+            completion(.failure(NoticeError()))
+        }
+        var failedResult: (Bool, String)?
+        store.sendGroupNotice(groupId: groupId, subject: "Update", body: "Details") { ok, message in
+            failedResult = (ok, message)
+        }
+        XCTAssertEqual(failedResult?.0, false)
+        XCTAssertEqual(failedResult?.1, "Sending group notices is not supported on this grid.")
+    }
+
+    @MainActor
+    func testSocialChatStoreSessionUnbindClearsActiveGroupId() {
+        let groupId = UUID()
+        let store = SocialChatStore()
+        store.bindSession(gridKey: "agni", name: "Resident One")
+        store.noteActiveGroupTag(groupId)
+        XCTAssertEqual(store.activeGroupId, groupId)
+
+        store.resetForLogout()
+        XCTAssertNil(store.activeGroupId)
+        XCTAssertFalse(store.hasActiveSession)
+
+        store.noteActiveGroupTag(groupId)
+        XCTAssertEqual(store.activeGroupId, groupId)
+        store.clearGroupChat()
+        XCTAssertNil(store.activeGroupId)
+    }
+
     private func assertLiveOutcome(
         _ outcome: SocialProfileGatewayOutcome<Void>,
         file: StaticString = #filePath,

@@ -38,6 +38,7 @@ final class SocialChatStore {
     // MARK: - Group Chat / Notices / Invites / Offers (mirror cycle 82)
 
     private(set) var groupMemberships: [GroupMembership] = []
+    private(set) var activeGroupId: UUID?
     private(set) var groupChatSessions: [GroupChatSessionRow] = []
     private(set) var groupNotices: [GroupNoticeRow] = []
     private(set) var groupChatInvites: [GroupChatInviteRow] = []
@@ -186,6 +187,9 @@ final class SocialChatStore {
     @ObservationIgnored var onOpenGroupChat: ((UUID) -> Void)?
     @ObservationIgnored var onSendGroupChat: ((UUID, String) -> Bool)?
     @ObservationIgnored var onLeaveGroupChat: ((UUID) -> Void)?
+    @ObservationIgnored var onActivateGroupTag: ((UUID, @escaping @MainActor (Result<Bool, Error>) -> Void) -> Void)?
+    @ObservationIgnored var onLeaveGroup: ((UUID, @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
+    @ObservationIgnored var onSendGroupNotice: ((UUID, String, String, UUID?, @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
     @ObservationIgnored var onAnswerGroupNoticeAttachment: ((GroupNoticeRow, Bool) -> Void)?
     @ObservationIgnored var onAcceptPendingOffer: ((PendingOfferRow) -> Void)?
     @ObservationIgnored var onDeclinePendingOffer: ((PendingOfferRow) -> Void)?
@@ -505,6 +509,7 @@ final class SocialChatStore {
 
     func clearGroupChat() {
         groupMemberships = []
+        activeGroupId = nil
         groupChatSessions = []
         groupNotices = []
         groupChatInvites = []
@@ -559,6 +564,144 @@ final class SocialChatStore {
 
     func leaveGroupChat(groupId: UUID) {
         onLeaveGroupChat?(groupId)
+    }
+
+    /// Synchronizes `activeGroupId` when a group tag is activated outside the Groups sheet
+    /// (for example from Directory Search).
+    func noteActiveGroupTag(_ groupId: UUID?) {
+        activeGroupId = groupId
+    }
+
+    /// Activates the resident's group title/tag for `groupId` without opening or joining group chat.
+    func activateGroupTag(
+        groupId: UUID,
+        name: String,
+        completion: ((Bool, String) -> Void)? = nil
+    ) {
+        let displayName = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? resolveGroupName(for: groupId)
+            : name
+        guard hasActiveSession else {
+            let message = "Not connected to Second Life."
+            lastSocialActionMessage = message
+            completion?(false, message)
+            return
+        }
+        guard let handler = onActivateGroupTag else {
+            let message = "Group tag activation is not available on this grid yet."
+            lastSocialActionMessage = message
+            completion?(false, message)
+            return
+        }
+        handler(groupId) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(let activated):
+                if activated {
+                    self.activeGroupId = groupId
+                    let message = "Activated tag for \(displayName)."
+                    self.lastSocialActionMessage = message
+                    completion?(true, message)
+                } else {
+                    let message = "Could not activate tag for \(displayName)."
+                    self.lastSocialActionMessage = message
+                    completion?(false, message)
+                }
+            case .failure(let error):
+                let message = error.localizedDescription
+                self.lastSocialActionMessage = message
+                completion?(false, message)
+            }
+        }
+    }
+
+    /// Permanently leaves group membership for `groupId`, closing any active group chat
+    /// session and clearing `activeGroupId` if it matches the departed group.
+    func leaveGroup(
+        groupId: UUID,
+        completion: ((Bool, String) -> Void)? = nil
+    ) {
+        let displayName = resolveGroupName(for: groupId)
+        guard hasActiveSession else {
+            let message = "Not connected to Second Life."
+            lastSocialActionMessage = message
+            completion?(false, message)
+            return
+        }
+        guard let handler = onLeaveGroup else {
+            let message = "Leaving groups is not available on this grid yet."
+            lastSocialActionMessage = message
+            completion?(false, message)
+            return
+        }
+        handler(groupId) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success:
+                if self.activeGroupId == groupId {
+                    self.activeGroupId = nil
+                }
+                if self.groupChatSessions.contains(where: { $0.id == groupId }) {
+                    self.leaveGroupChat(groupId: groupId)
+                }
+                self.groupMemberships.removeAll { $0.id == groupId }
+                self.groupChatSessions.removeAll { $0.id == groupId }
+                self.groupUnreadCounts.removeValue(forKey: groupId)
+                if self.groupTarget?.id == groupId {
+                    self.groupTarget = nil
+                }
+                let message = "Left \(displayName)."
+                self.lastSocialActionMessage = message
+                completion?(true, message)
+            case .failure(let error):
+                let message = error.localizedDescription
+                self.lastSocialActionMessage = message
+                completion?(false, message)
+            }
+        }
+    }
+
+    /// Validates and sends a group notice with an optional inventory attachment.
+    func sendGroupNotice(
+        groupId: UUID,
+        subject: String,
+        body: String,
+        attachmentItemId: UUID? = nil,
+        completion: ((Bool, String) -> Void)? = nil
+    ) {
+        let trimmedSubject = subject.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedSubject.isEmpty, !trimmedBody.isEmpty else {
+            let message = "Subject and message are required."
+            lastSocialActionMessage = message
+            completion?(false, message)
+            return
+        }
+        guard hasActiveSession else {
+            let message = "Not connected to Second Life."
+            lastSocialActionMessage = message
+            completion?(false, message)
+            return
+        }
+        guard let handler = onSendGroupNotice else {
+            let message = "Sending group notices is not available on this grid yet."
+            lastSocialActionMessage = message
+            completion?(false, message)
+            return
+        }
+        handler(groupId, trimmedSubject, trimmedBody, attachmentItemId) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success:
+                let message = "Group notice sent."
+                self.lastSocialActionMessage = message
+                completion?(true, message)
+            case .failure(let error):
+                let message = error.localizedDescription
+                self.lastSocialActionMessage = message
+                completion?(false, message)
+            }
+        }
     }
 
     func answerGroupNoticeAttachment(notice: GroupNoticeRow, accept: Bool) {
