@@ -139,6 +139,16 @@ final class SocialChatStore {
         muteCapabilities.directoryParcelTeleport
     }
 
+    /// Derived from runtime `linkpoint_base` capability probing (`UserReport` abuse report verb).
+    var supportsUserReport: Bool {
+        muteCapabilities.userReport
+    }
+
+    /// True only when connected to a live session and `linkpoint_base` exposes `UserReport`.
+    var canSubmitAbuseReport: Bool {
+        hasActiveSession && supportsUserReport
+    }
+
     // MARK: - Slice 3: Server Mute List & Local Asset Blacklist
 
     private(set) var muteList: [MuteEntry] = []
@@ -270,6 +280,7 @@ final class SocialChatStore {
     @ObservationIgnored var onAddMuteEntry: ((MuteEntry) async -> Bool)?
     @ObservationIgnored var onRemoveMuteEntry: ((MuteEntry) async -> Bool)?
     @ObservationIgnored var onLocalDerenderChanged: ((AssetBlacklistSnapshot) -> Void)?
+    @ObservationIgnored var onSubmitAbuseReport: ((AbuseReportSubmission) async -> AbuseReportSubmissionResult)?
     // Live ScriptQuestion -> ScriptAnswerYes (Low 132) outbound hook (wired by SessionBridge)
     @ObservationIgnored var onAnswerScriptPermission: ((ScriptPermissionPrompt, Int, UInt32) -> ScriptPermissionSendOutcome)?
     // s1338: ungated from canImport(UIKit) — no UIKit API; macOS
@@ -2608,6 +2619,29 @@ final class SocialChatStore {
             muteListStatusMessage = "Could not unmute \(entry.displayName)."
         }
         return ok
+    }
+
+    /// Validates and submits a Second Life `UserReport` via `SessionBridge` / `linkpoint_base`.
+    /// Never returns `.submitted` unless the bridge call succeeds.
+    func submitAbuseReport(
+        _ draft: AbuseReportDraft,
+        screenshotAssetId: UUID? = nil
+    ) async -> AbuseReportSubmissionResult {
+        guard hasActiveSession else {
+            return .offline(reason: AbuseReportValidator.offlineNotice)
+        }
+        guard supportsUserReport, let handler = onSubmitAbuseReport else {
+            return .unsupported(reason: AbuseReportValidator.unsupportedNotice)
+        }
+        switch AbuseReportValidator.buildSubmission(
+            from: draft,
+            screenshotAssetId: screenshotAssetId
+        ) {
+        case .failure(let error):
+            return .validationFailed(reason: error.localizedDescription)
+        case .success(let submission):
+            return await handler(submission)
+        }
     }
 
     /// Publishes the store snapshot only when it changed, so

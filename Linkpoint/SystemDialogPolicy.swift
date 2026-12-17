@@ -8,9 +8,8 @@
 // work, not duplicated: NotificationCenterPolicy (records/DND,
 // cycle 434), ScriptDialog/ScriptDialogView (llDialog/llTextBox),
 // PendingOfferRow + PendingOffersBannerView (lure/friend/
-// inventory/group), LindenPaymentModal (payment target),
-// SessionPromptRouter + SessionPromptPresenter in LinkpointApp
-// (live root presentation). This file adds only the PR #236
+// inventory/group), and LindenPaymentModal (payment target).
+// This file adds only the PR #236
 // delta: the unified 0-7 moment queue, the region-restart
 // detector, the CSUB registry, and the segmented sub-view bar.
 // UNVERIFIED-ON-APPLE (no Xcode); Appetize verdict owed.
