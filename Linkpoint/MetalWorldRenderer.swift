@@ -2246,15 +2246,23 @@
                             onActivateHudPrim(hit)
                             return true
                         }
+                        let prim = engine.hudLinksets
+                            .flatMap(\.prims)
+                            .first { $0.localId == node.localId }
+                            ?? engine.hudPrims.first { $0.localId == node.localId }
                         let synthHud = WorldPickResult(
                             localId: node.localId,
-                            label: node.label,
+                            fullId: prim?.fullId,
+                            label: prim?.name ?? node.label,
                             isHudPrim: true,
                             isAvatar: false,
+                            isScripted: prim?.isScripted ?? true,
+                            isAnimesh: false,
+                            hoverText: prim?.hoverText,
                             face: 0,
                             uv: SIMD2<Float>(0.5, 0.5),
                             st: SIMD2<Float>(0.5, 0.5),
-                            worldPosition: engine.avatarPosition,
+                            worldPosition: prim?.position ?? .zero,
                             distanceMeters: 0
                         )
                         onActivateHudPrim(synthHud)
@@ -2403,6 +2411,7 @@
             var suppressHudForSnapshot: Bool = false
             var onPickResult: (WorldPickResult?) -> Void
             var onActivateHudPrim: (WorldPickResult) -> Void
+            var onSecondaryPick: ((_ pick: WorldPickResult, _ point: CGPoint, _ sourceView: NSView) -> Void)?
 
             func makeNSView(context: Context) -> MetalWorldViewportContainerView {
                 let container = MetalWorldViewportContainerView(frame: .zero)
@@ -2436,6 +2445,12 @@
                 surface.onWorldDragDelta = { [weak engine] dx, dy in
                     engine?.handleWorldDrag(deltaX: Float(dx), deltaY: Float(dy))
                 }
+                surface.onCameraOrbitDelta = { [weak engine] dx, dy in
+                    engine?.handleDesktopOrbit(deltaX: Float(dx), deltaY: Float(dy))
+                }
+                surface.onCameraPanDelta = { [weak engine] dx, dy in
+                    engine?.handleDesktopPan(deltaX: Float(dx), deltaY: Float(dy))
+                }
                 surface.onPinchScale = { [weak engine] factor in
                     engine?.handlePinchScale(Float(factor))
                 }
@@ -2450,6 +2465,21 @@
                     onPickResult(hit)
                     return hit != nil
                 }
+                surface.onSecondaryClick = { [weak engine, weak surface] point in
+                    guard let engine, let surface else { return false }
+                    let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
+                    let hit = engine.pickObject(at: SIMD2<Float>(Float(point.x), Float(point.y)), viewportSize: size)
+                    guard let hit else {
+                        onPickResult(nil)
+                        return false
+                    }
+                    if let onSecondaryPick {
+                        onSecondaryPick(hit, point, surface)
+                    } else {
+                        onPickResult(hit)
+                    }
+                    return true
+                }
                 surface.virtualNodesProvider = { [weak engine] size in
                     engine?.buildVirtualNodes(for: size) ?? []
                 }
@@ -2462,15 +2492,23 @@
                             onActivateHudPrim(hit)
                             return true
                         }
+                        let prim = engine.hudLinksets
+                            .flatMap(\.prims)
+                            .first { $0.localId == node.localId }
+                            ?? engine.hudPrims.first { $0.localId == node.localId }
                         let synthHud = WorldPickResult(
                             localId: node.localId,
-                            label: node.label,
+                            fullId: prim?.fullId,
+                            label: prim?.name ?? node.label,
                             isHudPrim: true,
                             isAvatar: false,
+                            isScripted: prim?.isScripted ?? true,
+                            isAnimesh: false,
+                            hoverText: prim?.hoverText,
                             face: 0,
                             uv: SIMD2<Float>(0.5, 0.5),
                             st: SIMD2<Float>(0.5, 0.5),
-                            worldPosition: engine.avatarPosition,
+                            worldPosition: prim?.position ?? .zero,
                             distanceMeters: 0
                         )
                         onActivateHudPrim(synthHud)
@@ -2509,9 +2547,15 @@
 
             static func dismantleNSView(_ nsView: MetalWorldViewportContainerView, coordinator: ()) {
                 nsView.tearDownHudOverlay()
+                nsView.surfaceView.onViewportTouchDown = nil
+                nsView.surfaceView.onViewportFocusChanged = nil
+                nsView.surfaceView.onWindowFocusStateChanged = nil
                 nsView.surfaceView.onWorldDragDelta = nil
+                nsView.surfaceView.onCameraOrbitDelta = nil
+                nsView.surfaceView.onCameraPanDelta = nil
                 nsView.surfaceView.onPinchScale = nil
                 nsView.surfaceView.onSurfaceTap = nil
+                nsView.surfaceView.onSecondaryClick = nil
                 nsView.surfaceView.virtualNodesProvider = nil
                 nsView.surfaceView.virtualNodeClickHandler = nil
             }

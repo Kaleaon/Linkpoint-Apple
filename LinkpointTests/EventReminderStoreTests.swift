@@ -348,4 +348,186 @@ final class EventReminderStoreTests: XCTestCase {
         let nilReminderPayload = EventCalendarPayload.fromDirectoryEvent(event, reminderMinutes: nil)
         XCTAssertNil(nilReminderPayload.reminderMinutes)
     }
+
+    // MARK: - Nil Lead-Time Handling, Async Scheduling Outcomes & Undo Restoration
+
+    func testLeadTimeMatchingPreservesNilAndDraftRequiresNonNilReminder() {
+        XCTAssertNil(EventReminderLeadTime.matching(minutes: nil))
+        XCTAssertEqual(EventReminderLeadTime.matching(minutes: 5), .fifteenMinutes)
+        XCTAssertEqual(EventReminderLeadTime.matching(minutes: 15), .fifteenMinutes)
+        XCTAssertEqual(EventReminderLeadTime.matching(minutes: 30), .thirtyMinutes)
+        XCTAssertEqual(EventReminderLeadTime.matching(minutes: 60), .oneHour)
+
+        let draftWithNone = CalendarEventDraft(
+            title: "Gallery Opening",
+            reminderMinutes: nil
+        )
+        XCTAssertTrue(draftWithNone.canExport)
+        XCTAssertFalse(draftWithNone.hasReminderLeadTime)
+        XCTAssertNil(draftWithNone.resolvedReminderLeadTime)
+        XCTAssertFalse(draftWithNone.canScheduleReminder)
+
+        let draftWithLeadTime = CalendarEventDraft(
+            title: "Gallery Opening",
+            reminderMinutes: 30
+        )
+        XCTAssertTrue(draftWithLeadTime.canExport)
+        XCTAssertTrue(draftWithLeadTime.hasReminderLeadTime)
+        XCTAssertEqual(draftWithLeadTime.resolvedReminderLeadTime, .thirtyMinutes)
+        XCTAssertTrue(draftWithLeadTime.canScheduleReminder)
+    }
+
+    @MainActor
+    func testAsyncScheduleReminderReturnsDistinctOutcomesAndAvoidsDoubleScheduling() async {
+        let now = Date(timeIntervalSince1970: 1_765_550_000)
+        let nowMs = Int64((now.timeIntervalSince1970 * 1_000).rounded())
+        let store = EventReminderStore(userDefaults: defaults, clock: { now })
+        let enLocale = Locale(identifier: "en_US")
+
+        var fireAndForgetCallbacks = 0
+        store.onReminderScheduled = { _ in
+            fireAndForgetCallbacks += 1
+        }
+
+        let reminder = ScheduledEventReminder(
+            id: "event_async_1",
+            title: "Midnight Jazz",
+            regionName: "Ahern",
+            startTimeUtcMs: nowMs + 3_600_000,
+            durationMinutes: 60,
+            leadTimeMinutes: 15,
+            source: .manual
+        )
+
+        // 1. Authorized + scheduler succeeds -> .scheduled
+        let authorizedCoordinator = EventReminderNotificationCoordinator(
+            authorizationStatusProvider: { .authorized },
+            notificationScheduler: { _, _ in true }
+        )
+        let scheduledResult = await store.schedule(
+            reminder,
+            using: authorizedCoordinator,
+            now: now,
+            locale: enLocale
+        )
+        XCTAssertEqual(scheduledResult, .scheduled(reminder))
+        XCTAssertTrue(scheduledResult.isNotificationScheduled)
+        XCTAssertEqual(authorizedCoordinator.authorizationState, .authorized)
+        XCTAssertEqual(store.reminder(forId: reminder.id), reminder)
+        XCTAssertEqual(fireAndForgetCallbacks, 0)
+        let scheduledFeedback = scheduledResult.feedback(locale: enLocale)
+        XCTAssertEqual(scheduledFeedback.tone, .status)
+
+        // 2. Denied authorization -> .savedWithoutPermission(.denied)
+        let deniedCoordinator = EventReminderNotificationCoordinator(
+            authorizationStatusProvider: { .denied },
+            notificationScheduler: { _, _ in
+                XCTFail("Scheduler should not run when permission is denied")
+                return false
+            }
+        )
+        let deniedResult = await store.schedule(
+            reminder,
+            using: deniedCoordinator,
+            now: now,
+            locale: enLocale
+        )
+        XCTAssertEqual(deniedResult, .savedWithoutPermission(reminder, .denied))
+        XCTAssertFalse(deniedResult.isNotificationScheduled)
+        XCTAssertEqual(deniedCoordinator.authorizationState, .denied)
+        XCTAssertEqual(store.reminder(forId: reminder.id), reminder)
+        let deniedFeedback = deniedResult.feedback(locale: enLocale)
+        XCTAssertEqual(deniedFeedback.tone, .warning)
+        XCTAssertNotEqual(deniedFeedback.message, scheduledFeedback.message)
+
+        // 3. Authorized but notification center add fails -> .notificationFailed
+        let failingCoordinator = EventReminderNotificationCoordinator(
+            authorizationStatusProvider: { .authorized },
+            notificationScheduler: { _, _ in false }
+        )
+        let failedResult = await store.schedule(
+            reminder,
+            using: failingCoordinator,
+            now: now,
+            locale: enLocale
+        )
+        XCTAssertEqual(failedResult, .notificationFailed(reminder))
+        XCTAssertFalse(failedResult.isNotificationScheduled)
+        XCTAssertEqual(store.reminder(forId: reminder.id), reminder)
+        let failedFeedback = failedResult.feedback(locale: enLocale)
+        XCTAssertEqual(failedFeedback.tone, .error)
+        XCTAssertNotEqual(failedFeedback.message, scheduledFeedback.message)
+        XCTAssertNotEqual(failedFeedback.message, deniedFeedback.message)
+        XCTAssertEqual(fireAndForgetCallbacks, 0)
+    }
+
+    @MainActor
+    func testCancelAndUndoRestoresReminderAndReschedulesNotification() async {
+        let now = Date(timeIntervalSince1970: 1_765_550_000)
+        let nowMs = Int64((now.timeIntervalSince1970 * 1_000).rounded())
+        let store = EventReminderStore(userDefaults: defaults, clock: { now })
+        let enLocale = Locale(identifier: "en_US")
+
+        let reminder = ScheduledEventReminder(
+            id: "event_undo_1",
+            title: "Builders Meetup",
+            regionName: "Builders Brewery",
+            x: 128,
+            y: 128,
+            z: 25,
+            startTimeUtcMs: nowMs + 3_600_000,
+            durationMinutes: 60,
+            leadTimeMinutes: 30,
+            source: .manual
+        )
+
+        var scheduledPayloadIds: [String] = []
+        var cancelledIds: [String] = []
+        store.onReminderCancelled = { cancelledIds.append($0) }
+
+        let coordinator = EventReminderNotificationCoordinator(
+            authorizationStatusProvider: { .authorized },
+            notificationScheduler: { payload, _ in
+                await MainActor.run {
+                    scheduledPayloadIds.append(payload.identifier)
+                }
+                return true
+            }
+        )
+
+        let initialResult = await coordinator.scheduleReminder(
+            reminder,
+            in: store,
+            now: now,
+            locale: enLocale
+        )
+        XCTAssertEqual(initialResult, .scheduled(reminder))
+        XCTAssertEqual(scheduledPayloadIds.count, 1)
+
+        // Cancel removes the reminder and records cancellation.
+        let deletedSnapshot = store.reminder(forId: reminder.id)
+        XCTAssertEqual(deletedSnapshot, reminder)
+        store.cancel(id: reminder.id)
+        XCTAssertNil(store.reminder(forId: reminder.id))
+        XCTAssertEqual(cancelledIds, [reminder.id])
+
+        // Undo restores the exact reminder and reschedules its notification.
+        guard let deletedSnapshot else {
+            XCTFail("Expected deleted snapshot to exist")
+            return
+        }
+        let restoredResult = await coordinator.scheduleReminder(
+            deletedSnapshot,
+            in: store,
+            now: now,
+            locale: enLocale
+        )
+        XCTAssertEqual(restoredResult, .scheduled(reminder))
+        XCTAssertEqual(store.reminder(forId: reminder.id), reminder)
+        XCTAssertEqual(scheduledPayloadIds.count, 2)
+        XCTAssertEqual(
+            scheduledPayloadIds.last,
+            EventReminderNotificationCoordinator.notificationIdentifier(for: reminder.id)
+        )
+    }
 }
