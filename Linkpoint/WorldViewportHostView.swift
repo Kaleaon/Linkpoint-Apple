@@ -343,6 +343,7 @@ final class WorldViewportHostController {
             )
             bottomEnd.wornHuds = engine.hudLayout.wornHuds
             bottomEnd.displayedHudId = engine.hudLayout.displayedHudId
+            bottomEnd.showAllHuds = engine.hudLayout.showAllHuds
             cockpit.cameraModeLabel = engine.cameraState.mode.label
         }
         cockpit.isSeated = renderingStore.movementLocomotion.isSeated
@@ -415,6 +416,7 @@ final class WorldViewportHostController {
         }
         bottomEnd.wornHuds = engine.hudLayout.wornHuds
         bottomEnd.displayedHudId = engine.hudLayout.displayedHudId
+        bottomEnd.showAllHuds = engine.hudLayout.showAllHuds
         renderingStore.noteViewportTelemetry(
             cameraEye: engine.cameraPose.eye,
             diagnostics: engine.diagnosticsSnapshot,
@@ -970,12 +972,12 @@ struct WorldViewportHostView: View {
                                 controller.handlePick(pick)
                             }
                         },
-                        onActivateHudPrim: { localId in
+                        onActivateHudPrim: { pick in
                             commerceInventoryStore.touchObject(
-                                localId: localId,
-                                face: 0,
-                                uv: (0.5, 0.5),
-                                st: (0.5, 0.5)
+                                localId: pick.localId,
+                                face: pick.face,
+                                uv: (pick.uv.x, pick.uv.y),
+                                st: (pick.st.x, pick.st.y)
                             )
                         },
                         onSecondaryPick: { pick, point, sourceView in
@@ -1006,12 +1008,12 @@ struct WorldViewportHostView: View {
                                 controller.handlePick(pick)
                             }
                         },
-                        onActivateHudPrim: { localId in
+                        onActivateHudPrim: { pick in
                             commerceInventoryStore.touchObject(
-                                localId: localId,
-                                face: 0,
-                                uv: (0.5, 0.5),
-                                st: (0.5, 0.5)
+                                localId: pick.localId,
+                                face: pick.face,
+                                uv: (pick.uv.x, pick.uv.y),
+                                st: (pick.st.x, pick.st.y)
                             )
                         }
                     )
@@ -1598,6 +1600,12 @@ struct WorldViewportHostView: View {
             onSelectHud: { localId in
                 controller.engine?.selectHud(localId: localId)
                 controller.bottomEnd.displayedHudId = controller.engine?.hudLayout.displayedHudId
+                controller.bottomEnd.showAllHuds = controller.engine?.hudLayout.showAllHuds ?? false
+            },
+            onSetShowAllHuds: { show in
+                controller.engine?.setShowAllHuds(show)
+                controller.bottomEnd.displayedHudId = controller.engine?.hudLayout.displayedHudId
+                controller.bottomEnd.showAllHuds = controller.engine?.hudLayout.showAllHuds ?? false
             }
         )
     }
@@ -1682,10 +1690,12 @@ struct WorldViewportHostView: View {
         private func captureFrozenViewportFrame(hideHud: Bool) async -> UIImage? {
             if hideHud {
                 suppressHudForSnapshotCapture = true
+                controller.engine?.setHudSuppressedForSnapshot(true)
                 try? await Task.sleep(for: .milliseconds(50))
             }
             defer {
                 if hideHud {
+                    controller.engine?.setHudSuppressedForSnapshot(false)
                     suppressHudForSnapshotCapture = false
                 }
             }
@@ -1696,10 +1706,12 @@ struct WorldViewportHostView: View {
         private func captureFrozenViewportFrame(hideHud: Bool) async -> NSImage? {
             if hideHud {
                 suppressHudForSnapshotCapture = true
+                controller.engine?.setHudSuppressedForSnapshot(true)
                 try? await Task.sleep(for: .milliseconds(50))
             }
             defer {
                 if hideHud {
+                    controller.engine?.setHudSuppressedForSnapshot(false)
                     suppressHudForSnapshotCapture = false
                 }
             }

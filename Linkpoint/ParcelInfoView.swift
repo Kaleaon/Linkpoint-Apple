@@ -1509,6 +1509,20 @@ private struct BuyLandSheetView: View {
                 }
             }
         }
+        .linkpointCommerceConfirmation(
+            canDismiss: !submitting,
+            submitting: submitting,
+            onDismissBlocked: {
+                // G-701-1: BuyLand is one of the four
+                // irreversible L$ flows (mirror cycle 700);
+                // it was the only hosted one without the
+                // commerce-confirmation contract, so swipe
+                // could abandon the sheet and Escape had no
+                // blocked feedback. The submitting confirm
+                // title is the existing line; no new string.
+                submissionErrorBanner = "Submitting Purchase\u{2026}"
+            }
+        )
         .accessibilityIdentifier("buy_land_sheet")
     }
 

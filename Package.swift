@@ -134,6 +134,7 @@ let package = Package(
                 "LodDebugOverlay.swift",
                 "LodSettingsView.swift",
                 "LoginView.swift",
+                "LSLEditorSheetView.swift",
                 "MacroConsoleView.swift",
                 "MacroPreferences.swift",
                 "MapRadarLogoAccessibility.swift",

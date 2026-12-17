@@ -148,10 +148,6 @@ enum DesktopPointerButton: Equatable, Sendable {
 struct DesktopModifierFlags: OptionSet, Equatable, Sendable {
     let rawValue: UInt
 
-    init(rawValue: UInt) {
-        self.rawValue = rawValue
-    }
-
     static let option = DesktopModifierFlags(rawValue: 1 << 0)
     static let command = DesktopModifierFlags(rawValue: 1 << 1)
     static let shift = DesktopModifierFlags(rawValue: 1 << 2)

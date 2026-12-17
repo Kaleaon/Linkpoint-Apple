@@ -13,9 +13,6 @@ import Foundation
 #if canImport(FoundationNetworking)
     import FoundationNetworking
 #endif
-#if canImport(FoundationXML)
-    import FoundationXML
-#endif
 
 /// One batched element in a `ModifyMaterialParams` LLSD array request.
 /// Matches Second Life's `LLGLTFMaterialList` / `linkpoint-base` `MaterialUpdate`:
@@ -43,9 +40,16 @@ enum ModifyMaterialParamsUpdate: Equatable, Sendable {
 
 /// Pure-Swift LLSD XML & glTF JSON codec for `ModifyMaterialParams`.
 enum ModifyMaterialParamsLlsdCodec {
-    static let llsdXmlContentType = "application/llsd+xml"
+    static let llsdXmlContentType = LlsdXmlCodec.llsdXmlContentType
     /// Official viewer `MAX_TASK_UPDATES` cap per `ModifyMaterialParams` POST.
     static let maxMaterialUpdates = 255
+
+    private static let mapParseOptions = LlsdXmlCodec.MapParseOptions(
+        trimValues: true,
+        storeEmptyStringForUndef: true,
+        preserveNonEmptyOnDuplicateKey: false,
+        includeBinaryScalarTag: true
+    )
 
     /// Encodes a `BuildStudioPbrEditorState` override into a glTF 2.0 JSON document
     /// (single material at index 0, matching `linkpoint-base` `GltfMaterial.toGltfJson()`).
@@ -175,110 +179,20 @@ enum ModifyMaterialParamsLlsdCodec {
         if trimmed.isEmpty {
             return true
         }
-        let parser = XMLParser(data: data)
-        let delegate = ModifyMaterialParamsResponseParser()
-        parser.delegate = delegate
-        guard parser.parse(), delegate.foundRootMap else {
+        guard let entries = LlsdXmlCodec.parseTopLevelMap(data, options: mapParseOptions) else {
             return false
         }
-        if let successValue = delegate.entries["success"]?.lowercased() {
+        if let successValue = entries["success"]?.lowercased() {
             return successValue == "true" || successValue == "1"
         }
-        if let errorValue = delegate.entries["error"], !errorValue.isEmpty {
+        if let errorValue = entries["error"], !errorValue.isEmpty {
             return false
         }
         return true
     }
 
     static func escapeXml(_ text: String) -> String {
-        var out = ""
-        out.reserveCapacity(text.count)
-        for char in text {
-            switch char {
-            case "&": out.append("&amp;")
-            case "<": out.append("&lt;")
-            case ">": out.append("&gt;")
-            case "\"": out.append("&quot;")
-            case "'": out.append("&apos;")
-            default: out.append(char)
-            }
-        }
-        return out
-    }
-}
-
-private final class ModifyMaterialParamsResponseParser: NSObject, XMLParserDelegate {
-    private static let scalarTags: Set<String> = [
-        "string", "integer", "real", "boolean", "uuid", "uri", "date", "binary",
-    ]
-
-    private(set) var entries: [String: String] = [:]
-    private(set) var foundRootMap = false
-
-    private var mapDepth = 0
-    private var currentKey: String?
-    private var capturingKey = false
-    private var capturingValue = false
-    private var buffer = ""
-
-    func parser(
-        _ parser: XMLParser,
-        didStartElement elementName: String,
-        namespaceURI: String?,
-        qualifiedName qName: String?,
-        attributes attributeDict: [String: String] = [:]
-    ) {
-        let tag = elementName.lowercased()
-        if tag == "map" {
-            mapDepth += 1
-            if mapDepth == 1 {
-                foundRootMap = true
-            }
-            return
-        }
-        guard mapDepth == 1 else { return }
-        if tag == "key" {
-            capturingKey = true
-            buffer = ""
-        } else if Self.scalarTags.contains(tag), currentKey != nil {
-            capturingValue = true
-            buffer = ""
-        } else if tag == "undef", let key = currentKey {
-            entries[key] = ""
-            currentKey = nil
-        }
-    }
-
-    func parser(_ parser: XMLParser, foundCharacters string: String) {
-        if capturingKey || capturingValue {
-            buffer.append(string)
-        }
-    }
-
-    func parser(
-        _ parser: XMLParser,
-        didEndElement elementName: String,
-        namespaceURI: String?,
-        qualifiedName qName: String?
-    ) {
-        let tag = elementName.lowercased()
-        if tag == "map" {
-            mapDepth = max(0, mapDepth - 1)
-            return
-        }
-        guard mapDepth == 1 else { return }
-        if tag == "key", capturingKey {
-            currentKey = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
-            capturingKey = false
-            buffer = ""
-        } else if Self.scalarTags.contains(tag), capturingValue {
-            if let key = currentKey {
-                entries[key] = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-            capturingValue = false
-            currentKey = nil
-            buffer = ""
-        }
+        LlsdXmlCodec.xmlEscape(text)
     }
 }
 
