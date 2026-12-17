@@ -40,7 +40,6 @@ struct NotificationsSettingsView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
 
     private var activeCount: Int {
         NotificationsConnectionSettingsPolicy.activeCategoryCount(
@@ -107,11 +106,19 @@ struct NotificationsSettingsView: View {
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(L10n.Shell.Notifications.iosNotificationSettings.key)
-                                .foregroundStyle(.primary)
-                            Text(L10n.Shell.Notifications.iosNotificationSettingsHint.key)
-                                .linkpointFont(.caption)
-                                .foregroundStyle(.secondary)
+                            #if os(macOS)
+                                Text("macOS Notification Settings")
+                                    .foregroundStyle(.primary)
+                                Text("Manage banners, sounds, and badges in System Settings")
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                            #else
+                                Text(L10n.Shell.Notifications.iosNotificationSettings.key)
+                                    .foregroundStyle(.primary)
+                                Text(L10n.Shell.Notifications.iosNotificationSettingsHint.key)
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                            #endif
                         }
                         Spacer()
                         Image(systemName: "arrow.up.forward.app")
@@ -126,7 +133,11 @@ struct NotificationsSettingsView: View {
             } header: {
                 Text(L10n.Shell.Notifications.systemNotifications.key)
             } footer: {
-                Text(L10n.Shell.Notifications.systemNotificationsBody.key)
+                #if os(macOS)
+                    Text("macOS manages alert presentation for Linkpoint in System Settings > Notifications.")
+                #else
+                    Text(L10n.Shell.Notifications.systemNotificationsBody.key)
+                #endif
             }
         }
         .linkpointFormSurface()
@@ -170,13 +181,7 @@ struct NotificationsSettingsView: View {
     }
 
     private func openSystemNotificationSettings() {
-        #if canImport(UIKit)
-            if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
-                openURL(url)
-            } else if let fallback = URL(string: UIApplication.openSettingsURLString) {
-                openURL(fallback)
-            }
-        #endif
+        PlatformBridge.openNotificationSettings()
     }
 }
 
@@ -188,7 +193,9 @@ struct ConnectionBackgroundSettingsView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(NetworkDataSaverMonitor.self) private var dataSaverMonitor
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
+    #if os(iOS)
+        @Environment(\.openURL) private var openURL
+    #endif
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var powerStatus: IOSBackgroundPowerStatus = currentIOSBackgroundPowerStatus()
@@ -270,31 +277,33 @@ struct ConnectionBackgroundSettingsView: View {
 
             dataSaverSection
 
-            Section {
-                Button {
-                    openSystemAppSettings()
-                } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(L10n.Shell.Notifications.iosBackgroundPowerStatus.key)
-                                .foregroundStyle(.primary)
-                            Text(powerStatus.subtitle)
+            #if os(iOS)
+                Section {
+                    Button {
+                        openSystemAppSettings()
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(L10n.Shell.Notifications.iosBackgroundPowerStatus.key)
+                                    .foregroundStyle(.primary)
+                                Text(powerStatus.subtitle)
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "arrow.up.forward.app")
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
-                        Spacer()
-                        Image(systemName: "arrow.up.forward.app")
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
+                        .frame(minHeight: BackgroundSessionPolicy.minTouchTargetPt)
                     }
-                    .frame(minHeight: BackgroundSessionPolicy.minTouchTargetPt)
+                    .accessibilityIdentifier(SettingsControl.batteryOptimization.identifier)
+                } header: {
+                    Text(LocalizedStringKey("settings.background.ios_limits_title"))
+                } footer: {
+                    Text(LocalizedStringKey("settings.background.ios_limits_body"))
                 }
-                .accessibilityIdentifier(SettingsControl.batteryOptimization.identifier)
-            } header: {
-                Text(LocalizedStringKey("settings.background.ios_limits_title"))
-            } footer: {
-                Text(LocalizedStringKey("settings.background.ios_limits_body"))
-            }
+            #endif
         }
         .linkpointFormSurface()
         .linkpointFont(.body)
@@ -435,13 +444,13 @@ struct ConnectionBackgroundSettingsView: View {
         }
     }
 
-    private func openSystemAppSettings() {
-        #if canImport(UIKit)
+    #if os(iOS)
+        private func openSystemAppSettings() {
             if let url = URL(string: UIApplication.openSettingsURLString) {
                 openURL(url)
             }
-        #endif
-    }
+        }
+    #endif
 }
 
 /// Compatibility wrapper retained for any direct modal presentation of
