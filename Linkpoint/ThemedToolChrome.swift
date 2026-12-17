@@ -1216,6 +1216,7 @@ extension ThemedToolPanel where HeaderActions == EmptyView {
 /// borders, and corner radii.
 struct ThemedHudChipLabel: View {
     var label: String
+    var subtitle: String?
     var systemImage: String?
     var active: Bool = false
     var accentSlot: LinkpointTheme.LinkpointAccent = .primary
@@ -1249,12 +1250,20 @@ struct ThemedHudChipLabel: View {
                     .linkpointFont(16)
                     .foregroundStyle(colors.foreground.color)
             }
-            Text(displayLabel)
-                .linkpointFont(.callout)
-                .fontWeight(active || pack.navChrome == .lcarsSplitFrame ? .bold : .semibold)
-                .tracking(pack.uppercaseHeaders ? 0.9 : 0)
-                .foregroundStyle(colors.foreground.color)
-                .lineLimit(1)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(displayLabel)
+                    .linkpointFont(.callout)
+                    .fontWeight(active || pack.navChrome == .lcarsSplitFrame ? .bold : .semibold)
+                    .tracking(pack.uppercaseHeaders ? 0.9 : 0)
+                    .foregroundStyle(colors.foreground.color)
+                    .lineLimit(1)
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .linkpointFont(.caption2)
+                        .foregroundStyle(colors.foreground.color.opacity(0.8))
+                        .lineLimit(1)
+                }
+            }
             if let badge = badgePlan,
                SplitCockpitHeaderPolicy.chipHasTrailingBadge(badge),
                let badgeLabel = badge.label {
@@ -1308,6 +1317,7 @@ struct ThemedHudChipLabel: View {
 /// SELECTION_TICK through `rememberHapticPerformer`).
 struct ThemedHudChip: View {
     var label: String
+    var subtitle: String?
     var systemImage: String?
     var active: Bool = false
     var accentSlot: LinkpointTheme.LinkpointAccent = .primary
@@ -1337,6 +1347,7 @@ struct ThemedHudChip: View {
         } label: {
             ThemedHudChipLabel(
                 label: label,
+                subtitle: subtitle,
                 systemImage: systemImage,
                 active: isActive,
                 accentSlot: accentSlot,

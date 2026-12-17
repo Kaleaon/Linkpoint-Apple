@@ -264,7 +264,7 @@ final class InWorldSoundEngineTests: XCTestCase {
 
     // MARK: - Manifest & Architecture Guardrails
 
-    func testInWorldSoundCoordinatorRegisteredAndVoiceNotRerouted() throws {
+    func testInWorldAudioEngineRegisteredAndVoiceNotRerouted() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -273,7 +273,8 @@ final class InWorldSoundEngineTests: XCTestCase {
             contentsOf: root.appendingPathComponent("Package.swift"),
             encoding: .utf8
         )
-        XCTAssertTrue(packageManifest.contains("\"InWorldSoundCoordinator.swift\""))
+        XCTAssertTrue(packageManifest.contains("\"InWorldAudioEngine.swift\""))
+        XCTAssertFalse(packageManifest.contains("\"InWorldSoundCoordinator.swift\""))
         XCTAssertFalse(packageManifest.contains("\"InWorldSoundEngine.swift\""))
 
         let pbxproj = try String(
@@ -281,19 +282,20 @@ final class InWorldSoundEngineTests: XCTestCase {
             encoding: .utf8
         )
         XCTAssertTrue(pbxproj.contains("InWorldSoundEngine.swift in Sources"))
-        XCTAssertTrue(pbxproj.contains("InWorldSoundCoordinator.swift in Sources"))
+        XCTAssertTrue(pbxproj.contains("InWorldAudioEngine.swift in Sources"))
+        XCTAssertFalse(pbxproj.contains("InWorldSoundCoordinator.swift in Sources"))
         XCTAssertTrue(pbxproj.contains("InWorldSoundEngineTests.swift in Sources"))
 
-        let coordinator = try String(
-            contentsOf: root.appendingPathComponent("Linkpoint/InWorldSoundCoordinator.swift"),
+        let engine = try String(
+            contentsOf: root.appendingPathComponent("Linkpoint/InWorldAudioEngine.swift"),
             encoding: .utf8
         )
-        XCTAssertTrue(coordinator.contains("AVAudioEngine"))
-        XCTAssertTrue(coordinator.contains("AVAudioEnvironmentNode"))
-        XCTAssertTrue(coordinator.contains("CMHeadphoneMotionManager"))
-        XCTAssertTrue(coordinator.contains(".HRTFHQ"))
-        XCTAssertFalse(coordinator.contains("RTCAudioSession"))
-        XCTAssertFalse(coordinator.contains("IosWebRtcVoiceEngine"))
+        XCTAssertTrue(engine.contains("AVAudioEngine"))
+        XCTAssertTrue(engine.contains("AVAudioEnvironmentNode"))
+        XCTAssertTrue(engine.contains("CMHeadphoneMotionManager"))
+        XCTAssertTrue(engine.contains(".HRTFHQ"))
+        XCTAssertFalse(engine.contains("RTCAudioSession"))
+        XCTAssertFalse(engine.contains("IosWebRtcVoiceEngine"))
 
         let soundSettings = try String(
             contentsOf: root.appendingPathComponent("Linkpoint/SoundSettingsView.swift"),
