@@ -75,20 +75,53 @@ struct ScriptDialogView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         if dialog.isTextBox {
+                            let byteState = CheckedChipFlowErrorPolicy.textBoxByteState(
+                                text: text,
+                                maxBytes: ScriptDialog.maxReplyBytes
+                            )
                             TextField(L10n.Shell.ScriptDialog.yourReply.key, text: $text)
                                 .textFieldStyle(.roundedBorder)
                                 .autocorrectionDisabled()
                                 .textInputAutocapitalization(.never)
-                                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                                .frame(minHeight: CGFloat(CheckedChipFlowErrorPolicy.minTouchTarget))
                                 .accessibilityLabel(L10n.Shell.ScriptDialog.yourReply.key)
-                                .accessibilityHint(noticeIsError ? (notice ?? "") : "")
+                                .accessibilityValue(byteState.counterText)
+                                .accessibilityHint(
+                                    byteState.isOverLimit
+                                        ? "Reply exceeds \(byteState.maxBytes) UTF-8 bytes"
+                                        : (noticeIsError ? (notice ?? "") : "")
+                                )
+                            HStack(spacing: 8) {
+                                if let errorKey = byteState.errorMessageKey {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: ThemedTextFieldErrorPolicy.errorIconSystemName)
+                                            .foregroundStyle(Color.red)
+                                            .accessibilityHidden(true)
+                                        Text(
+                                            AppLocalization.string(
+                                                errorKey,
+                                                locale: locale,
+                                                placeholders: ["maxBytes": "\(byteState.maxBytes)"]
+                                            )
+                                        )
+                                        .linkpointFont(.caption)
+                                        .foregroundStyle(Color.red)
+                                    }
+                                    .accessibilityIdentifier("script_dialog_textbox_error")
+                                }
+                                Spacer(minLength: 0)
+                                Text(byteState.counterText)
+                                    .linkpointMonospacedFont(.caption)
+                                    .foregroundStyle(byteState.isOverLimit ? Color.red : Color.secondary)
+                                    .accessibilityIdentifier("script_dialog_byte_counter")
+                            }
                             Button(L10n.Shell.Common.submit.key) {
                                 submitText(dialog: dialog)
                             }
                             .buttonStyle(.borderedProminent)
                             .controlSize(.large)
-                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                            .disabled(text.isEmpty)
+                            .frame(minHeight: CGFloat(CheckedChipFlowErrorPolicy.minTouchTarget))
+                            .disabled(!byteState.canSubmit)
                             .accessibilityHint(L10n.Shell.Ui.sendsYourTypedReplyToThe.key)
                         } else {
                             // Buttons in wire order, three to a row like
