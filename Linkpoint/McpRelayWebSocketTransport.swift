@@ -129,10 +129,10 @@ public final class McpRelayWebSocketTransport: NSObject, McpRelayTransporting, U
             )
         }
         guard let connectingState = McpRelayClientPolicy.dialState(
-            closed: snapshot.closed,
-            validatedUrl: snapshot.urlString
-        ),
-            let url = URL(string: snapshot.urlString) else {
+                  closed: snapshot.closed,
+                  validatedUrl: snapshot.urlString
+              ),
+              let url = URL(string: snapshot.urlString) else {
             return
         }
 

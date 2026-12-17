@@ -172,7 +172,7 @@ struct McpControlCenterView: View {
         #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
         #endif
-        .accessibilityIdentifier("mcp_control_center_view")
+            .accessibilityIdentifier("mcp_control_center_view")
     }
 
     private var statusAndEnableSection: some View {
@@ -286,7 +286,7 @@ struct McpControlCenterView: View {
                         .textInputAutocapitalization(.never)
                         .keyboardType(.URL)
                     #endif
-                    .accessibilityIdentifier(McpControlCenterPolicy.publicFieldTag)
+                        .accessibilityIdentifier(McpControlCenterPolicy.publicFieldTag)
 
                     Text(publicFieldState.supportingText)
                         .linkpointFont(.caption)
@@ -318,7 +318,7 @@ struct McpControlCenterView: View {
                         .textInputAutocapitalization(.never)
                         .keyboardType(.URL)
                     #endif
-                    .accessibilityIdentifier(McpControlCenterPolicy.relayFieldTag)
+                        .accessibilityIdentifier(McpControlCenterPolicy.relayFieldTag)
 
                     Text(relayFieldState.supportingText)
                         .linkpointFont(.caption)

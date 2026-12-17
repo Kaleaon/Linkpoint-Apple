@@ -1455,10 +1455,10 @@ final class McpBridgeCoordinator {
 
     private static func encodeJson(_ object: [String: Any]) -> String {
         guard let data = try? JSONSerialization.data(
-            withJSONObject: object,
-            options: [.sortedKeys]
-        ),
-            let text = String(data: data, encoding: .utf8) else {
+                  withJSONObject: object,
+                  options: [.sortedKeys]
+              ),
+              let text = String(data: data, encoding: .utf8) else {
             return "{}"
         }
         return text
