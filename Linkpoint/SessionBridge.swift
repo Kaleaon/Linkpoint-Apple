@@ -2599,11 +2599,21 @@ final class SessionBridge {
         commerceInventoryStore.onTouchObject = { [weak self] localId in
             self?.session?.touchObject(localId: Int64(localId), surface: nil)
         }
-        commerceInventoryStore.onTouchObjectFace = { [weak self] localId, _, _, _ in
-            // Base touchObject takes an optional GrabSurfaceInfo; building one
-            // from face/uv/st is owed (KotlinFloatArray bridging) — nil surface
-            // is the no-pick click until then.
-            self?.session?.touchObject(localId: Int64(localId), surface: nil)
+        commerceInventoryStore.onTouchObjectFace = { [weak self] localId, face, uv, st in
+            guard let session = self?.session else { return }
+            let safeUv0 = uv.0.isFinite ? uv.0 : 0.5
+            let safeUv1 = uv.1.isFinite ? uv.1 : 0.5
+            let safeSt0 = st.0.isFinite ? st.0 : 0.5
+            let safeSt1 = st.1.isFinite ? st.1 : 0.5
+            let surface = linkpoint_base.Messages.GrabSurfaceInfo(
+                uvCoord: Self.kotlinFloatArray(from: [safeUv0, safeUv1, 0]),
+                stCoord: Self.kotlinFloatArray(from: [safeSt0, safeSt1, 0]),
+                faceIndex: Int32(face),
+                position: Self.kotlinFloatArray(from: [0, 0, 0]),
+                normal: Self.kotlinFloatArray(from: [0, 0, 0]),
+                binormal: Self.kotlinFloatArray(from: [0, 0, 0])
+            )
+            session.touchObject(localId: Int64(localId), surface: surface)
         }
         commerceInventoryStore.onGrabObject = { [weak self] localId in
             self?.session?.grabObject(localId: Int64(localId), grabOffset: nil, surface: nil)
@@ -8823,7 +8833,13 @@ final class SessionBridge {
             incomingSceneLocalIds.reserveCapacity(rawObjects.count)
         }
         var wornHuds: [WorldHudRef] = []
+        var hudPrims: [WorldRenderPrim] = []
         var hudTextureIds: [Int64: UUID] = [:]
+        var rawObjectsByLocalId: [Int64: linkpoint_base.SimObject] = [:]
+        rawObjectsByLocalId.reserveCapacity(rawObjects.count)
+        for obj in rawObjects {
+            rawObjectsByLocalId[Int64(obj.localId)] = obj
+        }
         var waterPrimSurfaces: [WorldWaterPrimSurface] = []
         let waterPrimIdsByFullId: [UUID: WaterPrimDrawCommand] = Dictionary(
             uniqueKeysWithValues: renderingSettingsStore.waterPrimRenderer.drawCommands().map { ($0.objectId, $0) }
@@ -8883,7 +8899,13 @@ final class SessionBridge {
                 worldRot = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
             }
             let scale = SIMD3<Float>(obj.scale.x, obj.scale.y, obj.scale.z)
-            let isHud = !obj.isAvatar && isHudAttachmentPoint(attachmentPoint)
+            let hudRootChain = resolveHudRootChain(
+                for: obj,
+                objectsByLocalId: rawObjectsByLocalId,
+                session: session
+            )
+            let isHud = hudRootChain != nil
+            let effectiveAttachmentPoint = hudRootChain.map { Int($0.root.state) } ?? attachmentPoint
             if shouldIngestScene {
                 let cullSculptKind: SceneSculptKind
                 if let sculpt = obj.sculpt {
@@ -8897,7 +8919,7 @@ final class SessionBridge {
                     fullId: fullId ?? UUID(),
                     isAvatar: obj.isAvatar,
                     parentId: parentId > 0 ? parentId : nil,
-                    attachmentPoint: attachmentPoint > 0 ? attachmentPoint : nil,
+                    attachmentPoint: effectiveAttachmentPoint > 0 ? effectiveAttachmentPoint : nil,
                     isHud: isHud,
                     position: worldPos,
                     rotation: worldRot,
@@ -8909,23 +8931,66 @@ final class SessionBridge {
             // Resolve default & explicit face texture UUIDs (including BoM baked texture lookup).
             let (defaultTextureId, faceAppearances) = resolveFaceAppearances(for: obj, session: session)
 
-            // Worn HUD attachments on self avatar go into `wornHuds` + `hudTextureIds`.
-            if isHud && isAttachedToSelf(obj: obj, selfLocalId: selfAvatarLocalId, session: session) {
-                let hudLabel: String
-                if let text = hoverText, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    hudLabel = text
-                } else {
-                    hudLabel = "HUD \(localId)"
-                }
-                wornHuds.append(WorldHudRef(localId: localId, label: hudLabel))
-                if let face0Tex = faceAppearances[0]?.textureId ?? defaultTextureId {
-                    hudTextureIds[localId] = face0Tex
-                }
-                continue
-            }
+            // Collect worn self-HUD root prims and all descendant child prims into `hudPrims`
+            // (and root refs into `wornHuds` + `hudTextureIds`). Non-self HUD linksets are
+            // excluded from both the 3D world pass and the HUD overlay pass.
+            if let hudRootChain {
+                if isAttachedToSelf(obj: hudRootChain.root, selfLocalId: selfAvatarLocalId, session: session) {
+                    let hudAttachmentPoint = Int(hudRootChain.root.state)
+                    let hudLabel: String
+                    if let text = hoverText, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        hudLabel = text
+                    } else {
+                        hudLabel = "HUD \(localId)"
+                    }
+                    if Int64(hudRootChain.root.localId) == localId {
+                        wornHuds.append(WorldHudRef(
+                            localId: localId,
+                            label: hudLabel,
+                            attachmentPoint: hudAttachmentPoint
+                        ))
+                        if let face0Tex = faceAppearances[0]?.textureId ?? defaultTextureId {
+                            hudTextureIds[localId] = face0Tex
+                        }
+                    }
 
-            // Skip non-self HUD attachments from world scene.
-            if !obj.isAvatar && isHudAttachmentPoint(attachmentPoint) {
+                    let (hudLocalPos, hudLocalRot) = composeHudLocalTransform(chain: hudRootChain.chain)
+                    let hudSculptAssetId = obj.sculpt.flatMap { UUID(uuidString: "\($0.assetId)") }
+                    let hudSculptKind: PoseRiggedUnifyPolicy.SculptKind
+                    if let sculpt = obj.sculpt {
+                        hudSculptKind = sculpt.kind == .mesh ? .mesh : .other
+                    } else {
+                        hudSculptKind = .none
+                    }
+                    let hudBaseColor = (defaultTextureId != nil || !faceAppearances.isEmpty)
+                        ? SIMD4<Float>(1.0, 1.0, 1.0, 1.0)
+                        : SIMD4<Float>(0.80, 0.78, 0.74, 1.0)
+                    hudPrims.append(WorldRenderPrim(
+                        localId: localId,
+                        name: hudLabel,
+                        hoverText: hoverText,
+                        position: hudLocalPos,
+                        rotation: hudLocalRot,
+                        scale: scale,
+                        color: hudBaseColor,
+                        isAvatar: false,
+                        isScripted: false,
+                        fullId: fullId,
+                        parentId: parentId,
+                        primParams: resolvePrimParams(for: obj),
+                        sculptAssetId: hudSculptAssetId,
+                        sculptKind: hudSculptKind,
+                        defaultTextureId: defaultTextureId,
+                        faceAppearances: faceAppearances,
+                        isAnimesh: false,
+                        isSelfAvatar: false,
+                        isWaterPrim: false,
+                        attachmentPoint: hudAttachmentPoint,
+                        hasSkin: false,
+                        isFlying: false,
+                        velocity: .zero
+                    ))
+                }
                 continue
             }
 
@@ -9095,6 +9160,7 @@ final class SessionBridge {
             isConnected: true,
             prims: prims,
             wornHuds: wornHuds,
+            hudPrims: hudPrims,
             hudTextureIds: hudTextureIds,
             terrainHeights: terrainHeights,
             waterState: waterState,
@@ -9103,6 +9169,87 @@ final class SessionBridge {
             selfAvatarPosition: selfAvatarPosition,
             selfAvatarLocalId: selfAvatarLocalId
         )
+    }
+
+    /// Walk `parentId` chains to detect whether `obj` is a HUD root (attachment point 31...38)
+    /// or a descendant child prim of a HUD root. Returns `(root, chainFromRootToObj)`.
+    private func resolveHudRootChain(
+        for obj: linkpoint_base.SimObject,
+        objectsByLocalId: [Int64: linkpoint_base.SimObject],
+        session: ViewerSession
+    ) -> (root: linkpoint_base.SimObject, chain: [linkpoint_base.SimObject])? {
+        guard !obj.isAvatar else { return nil }
+        if isHudAttachmentPoint(Int(obj.state)) {
+            return (obj, [obj])
+        }
+        var reverseChain: [linkpoint_base.SimObject] = [obj]
+        var visited: Set<Int64> = [Int64(obj.localId)]
+        var currentParentId = Int64(obj.parentId)
+        var hops = 0
+        while currentParentId > 0 && hops < 16 {
+            guard !visited.contains(currentParentId) else { return nil }
+            visited.insert(currentParentId)
+            guard let parent = objectsByLocalId[currentParentId]
+                ?? session.scene.get(localId: currentParentId) else {
+                return nil
+            }
+            if parent.isAvatar {
+                return nil
+            }
+            reverseChain.append(parent)
+            if isHudAttachmentPoint(Int(parent.state)) {
+                return (parent, reverseChain.reversed())
+            }
+            currentParentId = Int64(parent.parentId)
+            hops += 1
+        }
+        return nil
+    }
+
+    /// Compose HUD-local position and rotation from the HUD root down through child prims.
+    private func composeHudLocalTransform(
+        chain: [linkpoint_base.SimObject]
+    ) -> (SIMD3<Float>, simd_quatf) {
+        var pos = SIMD3<Float>(0, 0, 0)
+        var rot = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+        for (idx, node) in chain.enumerated() {
+            let localPos = SIMD3<Float>(node.position.x, node.position.y, node.position.z)
+            let localRot = simd_quatf(
+                ix: node.rotation.x,
+                iy: node.rotation.y,
+                iz: node.rotation.z,
+                r: node.rotation.w
+            )
+            if idx == 0 {
+                pos = localPos
+                rot = localRot
+            } else {
+                pos += rot.act(localPos)
+                rot *= localRot
+            }
+        }
+        return (pos, rot)
+    }
+
+    private func resolvePrimParams(for obj: linkpoint_base.SimObject) -> PrimParams {
+        var params = PrimParams()
+        if obj.responds(to: NSSelectorFromString("pathCurve")),
+           let v = obj.value(forKey: "pathCurve") as? NSNumber {
+            params.pathCurve = v.intValue
+        }
+        if obj.responds(to: NSSelectorFromString("profileCurve")),
+           let v = obj.value(forKey: "profileCurve") as? NSNumber {
+            params.profileCurve = v.intValue
+        }
+        return params
+    }
+
+    private static func kotlinFloatArray(from values: [Float]) -> KotlinFloatArray {
+        let array = KotlinFloatArray(size: Int32(values.count))
+        for (index, value) in values.enumerated() {
+            array.set(index: Int32(index), value: value)
+        }
+        return array
     }
 
     private func isAttachedToSelf(

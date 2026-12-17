@@ -190,9 +190,9 @@ struct LinkpointApp: App {
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                         }
                     }
-                    #if os(macOS)
+                #if os(macOS)
                     .modifier(DesktopOpenWindowRouterModifier(shellCommandRouter: shellCommandRouter))
-                    #endif
+                #endif
                     .onAppear {
                         navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge, coordinator: navigationCoordinator))
                         bridge.renderingSettingsStore.autoPilotStateProvider = { [weak navigationCoordinator] in
@@ -305,63 +305,63 @@ struct LinkpointApp: App {
         }
 
         #if os(macOS)
-        Settings {
-            sharedSceneContent {
-                DesktopSettingsSceneView()
-            }
-        }
-
-        Window("Local Chat", id: LinkpointDesktopWindow.localChat.id) {
-            sharedSceneContent {
-                DesktopSessionWindowGate(
-                    title: "Local Chat",
-                    systemImage: "bubble.left.and.bubble.right.fill"
-                ) { _ in
-                    ChatScreenView()
-                        .linkpointScreenSurface()
+            Settings {
+                sharedSceneContent {
+                    DesktopSettingsSceneView()
                 }
             }
-        }
-        .defaultSize(width: 520, height: 640)
 
-        Window("Inventory", id: LinkpointDesktopWindow.inventory.id) {
-            sharedSceneContent {
-                DesktopSessionWindowGate(
-                    title: "Inventory",
-                    systemImage: "shippingbox.fill"
-                ) { _ in
-                    InventoryView()
-                        .linkpointScreenSurface()
+            Window("Local Chat", id: LinkpointDesktopWindow.localChat.id) {
+                sharedSceneContent {
+                    DesktopSessionWindowGate(
+                        title: "Local Chat",
+                        systemImage: "bubble.left.and.bubble.right.fill"
+                    ) { _ in
+                        ChatScreenView()
+                            .linkpointScreenSurface()
+                    }
                 }
             }
-        }
-        .defaultSize(width: 560, height: 680)
+            .defaultSize(width: 520, height: 640)
 
-        Window("World Map", id: LinkpointDesktopWindow.worldMap.id) {
-            sharedSceneContent {
-                DesktopSessionWindowGate(
-                    title: "World Map",
-                    systemImage: "map.fill"
-                ) { _ in
-                    MapTabView()
-                        .linkpointScreenSurface()
+            Window("Inventory", id: LinkpointDesktopWindow.inventory.id) {
+                sharedSceneContent {
+                    DesktopSessionWindowGate(
+                        title: "Inventory",
+                        systemImage: "shippingbox.fill"
+                    ) { _ in
+                        InventoryView()
+                            .linkpointScreenSurface()
+                    }
                 }
             }
-        }
-        .defaultSize(width: 820, height: 640)
+            .defaultSize(width: 560, height: 680)
 
-        Window("Build Studio", id: LinkpointDesktopWindow.buildStudio.id) {
-            sharedSceneContent {
-                DesktopSessionWindowGate(
-                    title: "Build Studio",
-                    systemImage: "hammer.fill"
-                ) { _ in
-                    DesktopBuildStudioWindowView()
-                        .linkpointScreenSurface()
+            Window("World Map", id: LinkpointDesktopWindow.worldMap.id) {
+                sharedSceneContent {
+                    DesktopSessionWindowGate(
+                        title: "World Map",
+                        systemImage: "map.fill"
+                    ) { _ in
+                        MapTabView()
+                            .linkpointScreenSurface()
+                    }
                 }
             }
-        }
-        .defaultSize(width: 560, height: 700)
+            .defaultSize(width: 820, height: 640)
+
+            Window("Build Studio", id: LinkpointDesktopWindow.buildStudio.id) {
+                sharedSceneContent {
+                    DesktopSessionWindowGate(
+                        title: "Build Studio",
+                        systemImage: "hammer.fill"
+                    ) { _ in
+                        DesktopBuildStudioWindowView()
+                            .linkpointScreenSurface()
+                    }
+                }
+            }
+            .defaultSize(width: 560, height: 700)
         #endif
 
         #if os(visionOS)
