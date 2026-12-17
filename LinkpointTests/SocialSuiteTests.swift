@@ -418,22 +418,158 @@ final class SocialSuiteTests: XCTestCase {
     }
 
     func testAgentProfileUpdateCodecEscapesXmlAndEncodesFields() {
+        let slImageId = UUID(uuidString: "11111111-2222-3333-4444-555555555555")!
+        let flImageId = UUID(uuidString: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")!
         let draft = ResidentProfileEditDraft(
             about: "Hi <world> & \"friends\" 'ok'",
             firstLifeAbout: "RL > SL",
-            allowPublish: true
+            allowPublish: true,
+            imageId: slImageId,
+            firstLifeImageId: flImageId,
+            profileUrl: "https://example.com/profile?tab=about&ref=sl"
         )
         let xml = AgentProfileUpdateCodec.encodeLlsdXml(draft)
         XCTAssertTrue(xml.contains("<key>sl_about_text</key><string>Hi &lt;world&gt; &amp; &quot;friends&quot; &apos;ok&apos;</string>"))
         XCTAssertTrue(xml.contains("<key>fl_about_text</key><string>RL &gt; SL</string>"))
         XCTAssertTrue(xml.contains("<key>allow_publish</key><boolean>1</boolean>"))
+        XCTAssertTrue(xml.contains("<key>sl_image_id</key><uuid>11111111-2222-3333-4444-555555555555</uuid>"))
+        XCTAssertTrue(xml.contains("<key>fl_image_id</key><uuid>aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee</uuid>"))
+        XCTAssertTrue(xml.contains("<key>profile_url</key><string>https://example.com/profile?tab=about&amp;ref=sl</string>"))
 
         let unpublished = ResidentProfileEditDraft(
             about: "",
             firstLifeAbout: "",
             allowPublish: false
         )
-        XCTAssertTrue(AgentProfileUpdateCodec.encodeLlsdXml(unpublished).contains("<key>allow_publish</key><boolean>0</boolean>"))
+        let unpublishedXml = AgentProfileUpdateCodec.encodeLlsdXml(unpublished)
+        XCTAssertTrue(unpublishedXml.contains("<key>allow_publish</key><boolean>0</boolean>"))
+        XCTAssertTrue(unpublishedXml.contains("<key>sl_image_id</key><uuid>00000000-0000-0000-0000-000000000000</uuid>"))
+        XCTAssertTrue(unpublishedXml.contains("<key>fl_image_id</key><uuid>00000000-0000-0000-0000-000000000000</uuid>"))
+        XCTAssertTrue(unpublishedXml.contains("<key>profile_url</key><string></string>"))
+    }
+
+    func testAgentProfileUpdateCodecValidatesProfileUrlsBeforeEncoding() {
+        XCTAssertNil(AgentProfileUpdateCodec.validateProfileUrl(""))
+        XCTAssertNil(AgentProfileUpdateCodec.validateProfileUrl("   "))
+        XCTAssertNil(AgentProfileUpdateCodec.validateProfileUrl("https://secondlife.com/resident/alice?a=1&b=2"))
+        XCTAssertNil(AgentProfileUpdateCodec.validateProfileUrl("http://example.org"))
+
+        XCTAssertNotNil(AgentProfileUpdateCodec.validateProfileUrl("javascript:alert(1)"))
+        XCTAssertNotNil(AgentProfileUpdateCodec.validateProfileUrl("ftp://example.com/file"))
+        XCTAssertNotNil(AgentProfileUpdateCodec.validateProfileUrl("example.com/no-scheme"))
+        XCTAssertNotNil(AgentProfileUpdateCodec.validateProfileUrl("https://example.com/has space"))
+
+        let unsafeDraft = ResidentProfileEditDraft(
+            about: "Bio",
+            profileUrl: "javascript:alert(1)"
+        )
+        let xml = AgentProfileUpdateCodec.encodeLlsdXml(unsafeDraft)
+        XCTAssertTrue(xml.contains("<key>profile_url</key><string></string>"))
+        XCTAssertFalse(xml.contains("javascript:"))
+    }
+
+    func testResidentProfilePickAndClassifiedDeriveDirectoryCoordsAndTeleport() {
+        let parcelId = UUID()
+        let snapshotId = UUID()
+        let pickGlobal = ResidentGlobalPosition(
+            x: 1000.0 * 256.0 + 128.0,
+            y: 1002.0 * 256.0 + 64.0,
+            z: 35.0
+        )
+        let pick = ResidentProfilePick(
+            id: UUID(),
+            name: "Home Sandbox",
+            description: "Favorite build platform",
+            simName: "Sandbox Island",
+            snapshotId: snapshotId,
+            parcelId: parcelId,
+            posGlobal: pickGlobal
+        )
+
+        XCTAssertEqual(pick.parcelId, parcelId)
+        XCTAssertEqual(pick.posGlobal, pickGlobal)
+        XCTAssertTrue(pick.directoryCoords.hasPosition)
+        XCTAssertEqual(pick.directoryCoords.gridX, 1000)
+        XCTAssertEqual(pick.directoryCoords.gridY, 1002)
+        XCTAssertEqual(pick.directoryCoords.localX, 128, accuracy: 0.5)
+        XCTAssertEqual(pick.directoryCoords.localY, 64, accuracy: 0.5)
+        XCTAssertEqual(pick.directoryCoords.localZ, 35, accuracy: 0.5)
+        XCTAssertEqual(
+            pick.directoryCoords.regionHandle,
+            MapSearchTeleportPolicy.regionHandle(gridX: 1000, gridY: 1002)
+        )
+        if case .byHandle(let handle, let x, let y, let z, let label) = pick.inspectorTeleport {
+            XCTAssertEqual(handle, MapSearchTeleportPolicy.regionHandle(gridX: 1000, gridY: 1002))
+            XCTAssertEqual(x, 128, accuracy: 0.5)
+            XCTAssertEqual(y, 64, accuracy: 0.5)
+            XCTAssertEqual(z, 35, accuracy: 0.5)
+            XCTAssertEqual(label, "Home Sandbox (128, 64, 35)")
+        } else {
+            XCTFail("Expected .byHandle teleport for pick with valid posGlobal")
+        }
+
+        // Nil UUIDs are normalized to nil.
+        let nilPick = ResidentProfilePick(
+            id: UUID(),
+            name: "Empty Pick",
+            snapshotId: ResidentProfile.nilUUID,
+            parcelId: ResidentProfile.nilUUID
+        )
+        XCTAssertNil(nilPick.snapshotId)
+        XCTAssertNil(nilPick.parcelId)
+        XCTAssertFalse(nilPick.directoryCoords.hasPosition)
+        XCTAssertEqual(nilPick.inspectorTeleport, .unavailable)
+
+        let classifiedGlobal = ResidentGlobalPosition(
+            x: 1010.0 * 256.0 + 42.0,
+            y: 1020.0 * 256.0 + 210.0,
+            z: 22.0
+        )
+        let classified = ResidentProfileClassified(
+            id: UUID(),
+            name: "Skyline Mall",
+            description: "Mesh clothing and gadgets",
+            simName: "Skyline",
+            parcelName: "Main Plaza",
+            parcelId: parcelId,
+            snapshotId: snapshotId,
+            posGlobal: classifiedGlobal,
+            category: 1,
+            classifiedFlags: 0x01,
+            priceForListing: 500
+        )
+
+        XCTAssertEqual(classified.categoryLabel, "Shopping")
+        XCTAssertEqual(classified.maturityLabel, "Moderate")
+        XCTAssertEqual(classified.priceForListing, 500)
+        XCTAssertTrue(classified.directoryCoords.hasPosition)
+        XCTAssertEqual(classified.directoryCoords.gridX, 1010)
+        XCTAssertEqual(classified.directoryCoords.gridY, 1020)
+        XCTAssertEqual(
+            classified.directoryCoords.regionHandle,
+            MapSearchTeleportPolicy.regionHandle(gridX: 1010, gridY: 1020)
+        )
+        if case .byHandle(let handle, let x, let y, let z, let label) = classified.inspectorTeleport {
+            XCTAssertEqual(handle, MapSearchTeleportPolicy.regionHandle(gridX: 1010, gridY: 1020))
+            XCTAssertEqual(x, 42, accuracy: 0.5)
+            XCTAssertEqual(y, 210, accuracy: 0.5)
+            XCTAssertEqual(z, 22, accuracy: 0.5)
+            XCTAssertEqual(label, "Skyline Mall (42, 210, 22)")
+        } else {
+            XCTFail("Expected .byHandle teleport for classified with valid posGlobal")
+        }
+
+        // Propagates classifieds through ResidentProfileBuilder.
+        let details = ResidentProfileDetails(classifieds: [classified])
+        let profile = ResidentProfileBuilder.build(
+            id: UUID(),
+            fallbackName: "Merchant Resident",
+            friends: [],
+            nearby: [],
+            details: details,
+            loadState: .loaded
+        )
+        XCTAssertEqual(profile.classifieds, [classified])
     }
 
     // MARK: - ContactsDirectoryMerger
@@ -609,10 +745,15 @@ final class SocialSuiteTests: XCTestCase {
 
         // Self-profile edits update the observable cache and load state without opening a modal.
         let editExp = expectation(description: "updateOwnProfile docked")
+        let updatedImageId = UUID()
+        let updatedFlImageId = UUID()
         let draft = ResidentProfileEditDraft(
             about: "Edited SL bio",
             firstLifeAbout: "Edited FL bio",
-            allowPublish: true
+            allowPublish: true,
+            imageId: updatedImageId,
+            firstLifeImageId: updatedFlImageId,
+            profileUrl: "https://example.com/self"
         )
         store.updateOwnProfile(draft) { outcome in
             if case .live = outcome {
@@ -625,6 +766,9 @@ final class SocialSuiteTests: XCTestCase {
         XCTAssertEqual(updated.loadState, .loaded)
         XCTAssertEqual(updated.bio, "Edited SL bio")
         XCTAssertEqual(updated.firstLifeBio, "Edited FL bio")
+        XCTAssertEqual(updated.imageId, updatedImageId)
+        XCTAssertEqual(updated.firstLifeImageId, updatedFlImageId)
+        XCTAssertEqual(updated.profileUrl, "https://example.com/self")
         XCTAssertTrue(updated.allowPublish)
 
         // Unsupported (.pendingBase) records .pendingBaseVerb without mutating profileTarget.
@@ -679,6 +823,234 @@ final class SocialSuiteTests: XCTestCase {
         XCTAssertNil(afterReconnect.bio)
     }
 
+    func testGroupMembershipCanSendNoticesChecksBit42() {
+        let groupId = UUID()
+        let noPowers = GroupMembership(id: groupId, name: "Builders", acceptNotices: true)
+        XCTAssertFalse(noPowers.canSendNotices)
+
+        let otherPowers = GroupMembership(
+            id: groupId,
+            name: "Builders",
+            acceptNotices: true,
+            powers: (1 << 15) | (1 << 37) | (1 << 41) | (1 << 43)
+        )
+        XCTAssertFalse(otherPowers.canSendNotices)
+
+        let exactSendNotice = GroupMembership(
+            id: groupId,
+            name: "Officers",
+            acceptNotices: true,
+            powers: 1 << 42
+        )
+        XCTAssertTrue(exactSendNotice.canSendNotices)
+
+        let combinedPowers = GroupMembership(
+            id: groupId,
+            name: "Owners",
+            acceptNotices: true,
+            powers: (1 << 15) | (1 << 42) | (1 << 48)
+        )
+        XCTAssertTrue(combinedPowers.canSendNotices)
+    }
+
+    @MainActor
+    func testSocialChatStoreActivateGroupTagUpdatesActiveGroupWithoutJoiningChat() {
+        let groupA = UUID()
+        let groupB = UUID()
+        let store = SocialChatStore()
+        var openedChatGroups: [UUID] = []
+        store.onOpenGroupChat = { openedChatGroups.append($0) }
+
+        // Disconnected store rejects activation.
+        var disconnectedResult: (Bool, String)?
+        store.activateGroupTag(groupId: groupA, name: "Alpha") { ok, message in
+            disconnectedResult = (ok, message)
+        }
+        XCTAssertEqual(disconnectedResult?.0, false)
+        XCTAssertNil(store.activeGroupId)
+
+        // Connected store without callback reports unavailable.
+        store.bindSession(gridKey: "agni", name: "Resident One")
+        var missingCallbackResult: (Bool, String)?
+        store.activateGroupTag(groupId: groupA, name: "Alpha") { ok, message in
+            missingCallbackResult = (ok, message)
+        }
+        XCTAssertEqual(missingCallbackResult?.0, false)
+        XCTAssertNil(store.activeGroupId)
+
+        // Successful activation updates activeGroupId without opening group chat.
+        var activatedIds: [UUID] = []
+        store.onActivateGroupTag = { id, completion in
+            activatedIds.append(id)
+            completion(.success(true))
+        }
+        var firstResult: (Bool, String)?
+        store.activateGroupTag(groupId: groupA, name: "Alpha") { ok, message in
+            firstResult = (ok, message)
+        }
+        XCTAssertEqual(firstResult?.0, true)
+        XCTAssertEqual(store.activeGroupId, groupA)
+        XCTAssertEqual(activatedIds, [groupA])
+        XCTAssertTrue(openedChatGroups.isEmpty)
+
+        // Switching to a second group moves activeGroupId.
+        store.activateGroupTag(groupId: groupB, name: "Beta")
+        XCTAssertEqual(store.activeGroupId, groupB)
+        XCTAssertEqual(activatedIds, [groupA, groupB])
+        XCTAssertTrue(openedChatGroups.isEmpty)
+
+        // Failure preserves the existing activeGroupId.
+        struct TagError: LocalizedError {
+            var errorDescription: String? { "Grid rejected tag switch." }
+        }
+        store.onActivateGroupTag = { _, completion in
+            completion(.failure(TagError()))
+        }
+        var failedResult: (Bool, String)?
+        store.activateGroupTag(groupId: groupA, name: "Alpha") { ok, message in
+            failedResult = (ok, message)
+        }
+        XCTAssertEqual(failedResult?.0, false)
+        XCTAssertEqual(failedResult?.1, "Grid rejected tag switch.")
+        XCTAssertEqual(store.activeGroupId, groupB)
+    }
+
+    @MainActor
+    func testSocialChatStoreLeaveGroupClearsActiveTagAndClosesChatSession() {
+        let groupA = UUID()
+        let groupB = UUID()
+        let store = SocialChatStore()
+        store.bindSession(gridKey: "agni", name: "Resident One")
+        store.applyGroupMemberships([
+            GroupMembership(id: groupA, name: "Alpha", acceptNotices: true),
+            GroupMembership(id: groupB, name: "Beta", acceptNotices: true),
+        ])
+        store.applyGroupChatSessions([
+            GroupChatSessionRow(id: groupA, name: "Alpha", joined: true),
+        ])
+        store.noteActiveGroupTag(groupA)
+
+        var leftGroupIds: [UUID] = []
+        var closedChatIds: [UUID] = []
+        store.onLeaveGroup = { id, completion in
+            leftGroupIds.append(id)
+            completion(.success(()))
+        }
+        store.onLeaveGroupChat = { id in
+            closedChatIds.append(id)
+        }
+
+        // Leaving a non-active group without an open chat keeps activeGroupId and skips leaveGroupChat.
+        var leaveBResult: (Bool, String)?
+        store.leaveGroup(groupId: groupB) { ok, message in
+            leaveBResult = (ok, message)
+        }
+        XCTAssertEqual(leaveBResult?.0, true)
+        XCTAssertEqual(leftGroupIds, [groupB])
+        XCTAssertTrue(closedChatIds.isEmpty)
+        XCTAssertEqual(store.activeGroupId, groupA)
+        XCTAssertEqual(store.groupMemberships.map(\.id), [groupA])
+
+        // Leaving the active group with an open chat clears activeGroupId and calls leaveGroupChat.
+        var leaveAResult: (Bool, String)?
+        store.leaveGroup(groupId: groupA) { ok, message in
+            leaveAResult = (ok, message)
+        }
+        XCTAssertEqual(leaveAResult?.0, true)
+        XCTAssertEqual(leftGroupIds, [groupB, groupA])
+        XCTAssertEqual(closedChatIds, [groupA])
+        XCTAssertNil(store.activeGroupId)
+        XCTAssertTrue(store.groupMemberships.isEmpty)
+        XCTAssertTrue(store.groupChatSessions.isEmpty)
+    }
+
+    @MainActor
+    func testSocialChatStoreSendGroupNoticeValidatesAndDispatches() {
+        let groupId = UUID()
+        let attachmentId = UUID()
+        let store = SocialChatStore()
+        store.bindSession(gridKey: "agni", name: "Resident One")
+
+        var sentNotices: [(UUID, String, String, UUID?)] = []
+        store.onSendGroupNotice = { id, subject, body, attachment, completion in
+            sentNotices.append((id, subject, body, attachment))
+            completion(.success(()))
+        }
+
+        // Blank subject or body is rejected before invoking callback.
+        var emptySubjectResult: (Bool, String)?
+        store.sendGroupNotice(groupId: groupId, subject: "   ", body: "Hello") { ok, message in
+            emptySubjectResult = (ok, message)
+        }
+        XCTAssertEqual(emptySubjectResult?.0, false)
+        XCTAssertTrue(sentNotices.isEmpty)
+
+        var emptyBodyResult: (Bool, String)?
+        store.sendGroupNotice(groupId: groupId, subject: "Event", body: "\n ") { ok, message in
+            emptyBodyResult = (ok, message)
+        }
+        XCTAssertEqual(emptyBodyResult?.0, false)
+        XCTAssertTrue(sentNotices.isEmpty)
+
+        // Valid notice without attachment trims and dispatches.
+        var plainResult: (Bool, String)?
+        store.sendGroupNotice(groupId: groupId, subject: " Meeting ", body: " Tonight at 6 PM ") { ok, message in
+            plainResult = (ok, message)
+        }
+        XCTAssertEqual(plainResult?.0, true)
+        XCTAssertEqual(sentNotices.count, 1)
+        XCTAssertEqual(sentNotices[0].0, groupId)
+        XCTAssertEqual(sentNotices[0].1, "Meeting")
+        XCTAssertEqual(sentNotices[0].2, "Tonight at 6 PM")
+        XCTAssertNil(sentNotices[0].3)
+
+        // Valid notice with inventory attachment forwards attachmentItemId.
+        var attachedResult: (Bool, String)?
+        store.sendGroupNotice(
+            groupId: groupId,
+            subject: "Landmark",
+            body: "See attached",
+            attachmentItemId: attachmentId
+        ) { ok, message in
+            attachedResult = (ok, message)
+        }
+        XCTAssertEqual(attachedResult?.0, true)
+        XCTAssertEqual(sentNotices.count, 2)
+        XCTAssertEqual(sentNotices[1].3, attachmentId)
+
+        // Bridge error propagates clearly.
+        struct NoticeError: LocalizedError {
+            var errorDescription: String? { "Sending group notices is not supported on this grid." }
+        }
+        store.onSendGroupNotice = { _, _, _, _, completion in
+            completion(.failure(NoticeError()))
+        }
+        var failedResult: (Bool, String)?
+        store.sendGroupNotice(groupId: groupId, subject: "Update", body: "Details") { ok, message in
+            failedResult = (ok, message)
+        }
+        XCTAssertEqual(failedResult?.0, false)
+        XCTAssertEqual(failedResult?.1, "Sending group notices is not supported on this grid.")
+    }
+
+    @MainActor
+    func testSocialChatStoreSessionUnbindClearsActiveGroupId() {
+        let groupId = UUID()
+        let store = SocialChatStore()
+        store.bindSession(gridKey: "agni", name: "Resident One")
+        store.noteActiveGroupTag(groupId)
+        XCTAssertEqual(store.activeGroupId, groupId)
+
+        store.resetForLogout()
+        XCTAssertNil(store.activeGroupId)
+        XCTAssertFalse(store.hasActiveSession)
+
+        store.noteActiveGroupTag(groupId)
+        XCTAssertEqual(store.activeGroupId, groupId)
+        store.clearGroupChat()
+        XCTAssertNil(store.activeGroupId)
+    }
+
     private func assertLiveOutcome(
         _ outcome: SocialProfileGatewayOutcome<Void>,
         file: StaticString = #filePath,
@@ -730,6 +1102,9 @@ private final class MockResidentProfileGateway: ResidentProfileGateway {
         completion(.live(ResidentProfileDetails(
             bio: draft.about,
             firstLifeBio: draft.firstLifeAbout,
+            profileUrl: draft.profileUrl.isEmpty ? nil : draft.profileUrl,
+            imageId: draft.imageId,
+            firstLifeImageId: draft.firstLifeImageId,
             allowPublish: draft.allowPublish
         )))
     }

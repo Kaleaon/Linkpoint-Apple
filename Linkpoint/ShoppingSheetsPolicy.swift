@@ -161,8 +161,41 @@ enum ObjectBuySheetLogic {
         submitting ? "Processing…" : "Confirm Buy \(priceFormatted(price: price))"
     }
 
-    static func confirmEnabled(submitting: Bool, balance: Int?, price: Int) -> Bool {
-        !submitting && !isUnaffordable(balance: balance, price: price)
+    static func confirmEnabled(
+        submitting: Bool,
+        balance: Int?,
+        price: Int,
+        guardrailGate: SpendGuardrailSheetGate? = nil
+    ) -> Bool {
+        !submitting
+            && !isUnaffordable(balance: balance, price: price)
+            && (guardrailGate?.canSend ?? true)
+    }
+
+    /// Evaluates L$ spend guardrails for an in-world object purchase.
+    /// Free items (`price <= 0`) always pass without alerts or acknowledgement.
+    static func spendGuardrailGate(
+        price: Int,
+        objectId: UUID?,
+        objectName: String,
+        ledger: [PaymentNotice],
+        config: LindenSpendGuardrailConfig,
+        acknowledged: Bool,
+        nowMs: Int64
+    ) -> SpendGuardrailSheetGate {
+        let clamped = clampedPrice(price)
+        let evaluation = LindenSpendGuardrailEvaluator.evaluate(
+            amount: clamped,
+            targetId: objectId,
+            targetName: objectName,
+            ledger: ledger,
+            config: config,
+            nowMs: nowMs
+        )
+        return SpendGuardrailSheetGate(
+            evaluation: evaluation,
+            acknowledged: clamped > 0 && acknowledged
+        )
     }
 
     static func purchasedMessage(name: String, price: Int) -> String {
@@ -206,7 +239,50 @@ struct ShoppingTaskItem: Equatable, Identifiable {
     let assetType: Int
     let typeLabel: String
     let nextOwnerMask: Int64
+    let assetId: UUID?
+    let ownerMask: Int64
+
+    init(
+        itemId: UUID,
+        name: String,
+        assetType: Int,
+        typeLabel: String,
+        nextOwnerMask: Int64,
+        assetId: UUID? = nil,
+        ownerMask: Int64 = 0x7FFF_FFFF
+    ) {
+        self.itemId = itemId
+        self.name = name
+        self.assetType = assetType
+        self.typeLabel = typeLabel
+        self.nextOwnerMask = nextOwnerMask
+        self.assetId = assetId
+        self.ownerMask = ownerMask
+    }
+
     var id: UUID { itemId }
+
+    var isScript: Bool {
+        assetType == 10
+    }
+
+    var isNotecard: Bool {
+        assetType == 7
+    }
+
+    var canOpenInEditor: Bool {
+        isScript || isNotecard
+    }
+
+    var canModify: Bool {
+        (ownerMask & ObjectBuySheetLogic.permModify) != 0
+    }
+
+    var permissionSummary: String {
+        let ownerAccess = canModify ? "Mod" : "No-Mod"
+        return "\(ownerAccess) · Next: \(ObjectBuySheetLogic.formatNextOwnerPerms(mask: nextOwnerMask))"
+    }
+
     var subtitle: String {
         "\(typeLabel) · \(ObjectBuySheetLogic.formatNextOwnerPerms(mask: nextOwnerMask))"
     }
