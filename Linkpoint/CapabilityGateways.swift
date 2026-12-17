@@ -566,6 +566,103 @@ struct PendingBaseTaskInventoryGateway: TaskInventoryGateway {
     }
 }
 
+/// Live task-inventory gateway backed by `linkpoint_base` session verbs when
+/// the linked binary exposes them, falling back cleanly per capability when
+/// individual verbs are absent.
+struct LiveTaskInventoryGateway: TaskInventoryGateway {
+    private let hasSessionProvider: () -> Bool
+    private let supportsReadProvider: () -> Bool
+    private let supportsCopyProvider: () -> Bool
+    private let supportsRemoveProvider: () -> Bool
+    private let cachedContentsProvider: (Int64) -> [ShoppingTaskItem]?
+    private let requestContentsHandler: (Int64) -> Bool
+    private let copyToInventoryHandler: (Int64) -> TaskInventoryActionResult
+    private let copyAndWearHandler: (Int64) -> TaskInventoryActionResult
+    private let copyItemHandler: (Int64, ShoppingTaskItem) -> TaskInventoryActionResult
+    private let removeItemHandler: (Int64, ShoppingTaskItem) -> TaskInventoryActionResult
+
+    init(
+        hasSessionProvider: @escaping () -> Bool,
+        supportsReadProvider: @escaping () -> Bool = { true },
+        supportsCopyProvider: @escaping () -> Bool = { true },
+        supportsRemoveProvider: @escaping () -> Bool = { true },
+        cachedContentsProvider: @escaping (Int64) -> [ShoppingTaskItem]?,
+        requestContentsHandler: @escaping (Int64) -> Bool,
+        copyToInventoryHandler: @escaping (Int64) -> TaskInventoryActionResult,
+        copyAndWearHandler: @escaping (Int64) -> TaskInventoryActionResult,
+        copyItemHandler: @escaping (Int64, ShoppingTaskItem) -> TaskInventoryActionResult,
+        removeItemHandler: @escaping (Int64, ShoppingTaskItem) -> TaskInventoryActionResult
+    ) {
+        self.hasSessionProvider = hasSessionProvider
+        self.supportsReadProvider = supportsReadProvider
+        self.supportsCopyProvider = supportsCopyProvider
+        self.supportsRemoveProvider = supportsRemoveProvider
+        self.cachedContentsProvider = cachedContentsProvider
+        self.requestContentsHandler = requestContentsHandler
+        self.copyToInventoryHandler = copyToInventoryHandler
+        self.copyAndWearHandler = copyAndWearHandler
+        self.copyItemHandler = copyItemHandler
+        self.removeItemHandler = removeItemHandler
+    }
+
+    var capabilityStatus: CapabilityAvailability {
+        guard hasSessionProvider() else { return .unavailable }
+        return supportsReadProvider() ? .available : .pendingBase
+    }
+
+    func cachedContents(localId: Int64, hasSession: Bool) -> [ShoppingTaskItem]? {
+        guard hasSession, hasSessionProvider() else { return nil }
+        guard supportsReadProvider() else { return [] }
+        return cachedContentsProvider(localId)
+    }
+
+    func requestContents(localId: Int64, hasSession: Bool) -> CapabilityAvailability {
+        guard hasSession, hasSessionProvider() else { return .unavailable }
+        guard supportsReadProvider() else { return .pendingBase }
+        return requestContentsHandler(localId) ? .available : .unavailable
+    }
+
+    func copyToInventory(localId: Int64, hasSession: Bool) -> TaskInventoryActionResult {
+        guard hasSession, hasSessionProvider() else { return .noSession }
+        guard supportsCopyProvider() else {
+            return .pendingBase(
+                "Copying object contents to Inventory is not available in this build yet."
+            )
+        }
+        return copyToInventoryHandler(localId)
+    }
+
+    func copyAndWear(localId: Int64, hasSession: Bool) -> TaskInventoryActionResult {
+        guard hasSession, hasSessionProvider() else { return .noSession }
+        guard supportsCopyProvider() else {
+            return .pendingBase(
+                "Copy & Wear is not available in this build yet."
+            )
+        }
+        return copyAndWearHandler(localId)
+    }
+
+    func copyItem(localId: Int64, item: ShoppingTaskItem, hasSession: Bool) -> TaskInventoryActionResult {
+        guard hasSession, hasSessionProvider() else { return .noSession }
+        guard supportsCopyProvider() else {
+            return .pendingBase(
+                "Copying \(item.name) to Inventory is not available in this build yet."
+            )
+        }
+        return copyItemHandler(localId, item)
+    }
+
+    func removeItem(localId: Int64, item: ShoppingTaskItem, hasSession: Bool) -> TaskInventoryActionResult {
+        guard hasSession, hasSessionProvider() else { return .noSession }
+        guard supportsRemoveProvider() else {
+            return .pendingBase(
+                "Removing \(item.name) from object contents is not available in this build yet."
+            )
+        }
+        return removeItemHandler(localId, item)
+    }
+}
+
 // MARK: - Resident Profile & Social Actions Gateway
 
 /// Outcome returned by `ResidentProfileGateway` operations.

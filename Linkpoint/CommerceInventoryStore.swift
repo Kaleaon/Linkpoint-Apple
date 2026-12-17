@@ -18,6 +18,26 @@ struct TaskInventoryEntry: Identifiable, Equatable {
     let assetType: Int
     let canCopy: Bool
     let isScript: Bool
+    let assetId: UUID?
+    let ownerMask: Int64
+
+    init(
+        id: UUID,
+        name: String,
+        assetType: Int,
+        canCopy: Bool,
+        isScript: Bool,
+        assetId: UUID? = nil,
+        ownerMask: Int64 = 0x7FFF_FFFF
+    ) {
+        self.id = id
+        self.name = name
+        self.assetType = assetType
+        self.canCopy = canCopy
+        self.isScript = isScript
+        self.assetId = assetId
+        self.ownerMask = ownerMask
+    }
 }
 
 /// Configurable polling & spacing timings for `CommerceInventoryStore.unpackBoxItem`
@@ -135,12 +155,13 @@ final class CommerceInventoryStore {
     /// linkpoint-base 4fa5741c, closing D342.1). Gates `Unpack Box` in
     /// `InventoryView`; unwired stores keep the honest pending error.
     var supportsQuickUnpack: Bool {
-        onRezInventoryItem != nil
+        let hasTaskInventoryRead = (onRequestTaskInventory != nil && onTaskInventoryItems != nil)
+            || taskInventoryGateway.capabilityStatus == .available
+        return onRezInventoryItem != nil
             && onRezzedObjectCandidates != nil
-            && onRequestTaskInventory != nil
-            && onTaskInventoryItems != nil
+            && hasTaskInventoryRead
             && onCreateInventoryFolderReturningId != nil
-            && onCopyTaskInventoryToFolder != nil
+            && (onCopyTaskInventoryToFolder != nil || taskInventoryGateway.capabilityStatus == .available)
             && onDeleteObject != nil
     }
 
@@ -553,6 +574,13 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onInspectObjectProperties: ((Int64) async -> WorldObjectMetadata?)?
     @ObservationIgnored var onRequestObjectPropertiesBatch: (([UUID]) async -> [WorldObjectMetadata])?
     @ObservationIgnored var onRemoveTaskInventoryItem: ((Int64, UUID) async -> Bool)?
+    @ObservationIgnored var onInsertTaskInventoryItem: ((Int64, UUID) async -> Bool)?
+    @ObservationIgnored var onCreateTaskScript: ((Int64, String, String, Bool, Bool) async -> Bool)?
+    @ObservationIgnored var onFetchScriptSource: ((LSLEditorTarget) async throws -> String)?
+    @ObservationIgnored var onSaveCompileScript: ((LSLEditorTarget, String, Bool, Bool) async -> LSLCompileResult)?
+    @ObservationIgnored var onSetScriptRunning: ((Int64, UUID, Bool) async -> Bool)?
+    @ObservationIgnored var onResetScript: ((Int64, UUID) async -> Bool)?
+    @ObservationIgnored var onRequestScriptRunning: ((Int64, UUID) async -> Bool?)?
     @ObservationIgnored var onBuyObjectByLocalId: ((Int64, Int, Int, UUID?) async -> BuyObjectResult)?
     @ObservationIgnored var onWearFolderOutfitItems: ((UUID) async -> Bool)?
     @ObservationIgnored var onRezzedObjectCandidates: (() -> [RezzedObjectCandidate])?
@@ -1582,7 +1610,8 @@ final class CommerceInventoryStore {
 
     /// Requests task inventory for an inspected object when `baseCapabilities.taskInventory` is available.
     func loadTaskInventory(localId: Int64) async -> [ShoppingTaskItem]? {
-        guard hasActiveSession, baseCapabilities.taskInventory,
+        guard hasActiveSession,
+              baseCapabilities.taskInventoryRead || baseCapabilities.taskInventory,
               let requestHandler = onRequestTaskInventory else {
             return nil
         }
@@ -1595,8 +1624,10 @@ final class CommerceInventoryStore {
                     itemId: entry.id,
                     name: entry.name,
                     assetType: entry.assetType,
-                    typeLabel: entry.isScript ? "Script" : "Item",
-                    nextOwnerMask: entry.canCopy ? 0x0000_8000 : 0
+                    typeLabel: entry.isScript ? "Script" : InventoryActionLogic.assetTypeLabel(entry.assetType),
+                    nextOwnerMask: entry.canCopy ? 0x0000_8000 : 0,
+                    assetId: entry.assetId,
+                    ownerMask: entry.ownerMask
                 )
             }
             taskInventoryByLocalId[localId] = items
@@ -1608,7 +1639,8 @@ final class CommerceInventoryStore {
     /// Copies selected task-inventory items into a destination inventory folder.
     @discardableResult
     func copyTaskInventory(localId: Int64, destinationFolderId: UUID, itemIds: [UUID]) async -> Bool {
-        guard hasActiveSession, baseCapabilities.taskInventory,
+        guard hasActiveSession,
+              baseCapabilities.taskInventoryCopy || baseCapabilities.taskInventory,
               let handler = onCopyTaskInventoryToFolder, !itemIds.isEmpty else {
             return false
         }
@@ -1622,7 +1654,8 @@ final class CommerceInventoryStore {
     /// Creates a folder named after the object, copies task inventory into it, and wears outfit items.
     @discardableResult
     func copyAndWearTaskInventory(localId: Int64, objectName: String, itemIds: [UUID]) async -> Bool {
-        guard hasActiveSession, baseCapabilities.taskInventory,
+        guard hasActiveSession,
+              baseCapabilities.taskInventoryCopy || baseCapabilities.taskInventory,
               let copyHandler = onCopyTaskInventoryToFolder,
               let createHandler = onCreateInventoryFolderReturningId,
               let rootId = inventorySnapshot.rootId, !itemIds.isEmpty else {
@@ -1653,7 +1686,8 @@ final class CommerceInventoryStore {
     /// Removes one item from an in-world object's task inventory.
     @discardableResult
     func removeTaskInventoryItem(localId: Int64, itemId: UUID) async -> Bool {
-        guard hasActiveSession, baseCapabilities.taskInventory,
+        guard hasActiveSession,
+              baseCapabilities.taskInventoryRemove || baseCapabilities.taskInventory,
               let handler = onRemoveTaskInventoryItem else {
             return false
         }
@@ -1663,6 +1697,104 @@ final class CommerceInventoryStore {
             taskInventoryByLocalId[localId] = existing
         }
         return removed
+    }
+
+    /// Inserts an inventory item into an in-world object's task inventory and refreshes cached contents.
+    @discardableResult
+    func insertTaskInventoryItem(localId: Int64, itemId: UUID) async -> Bool {
+        guard hasActiveSession,
+              baseCapabilities.taskInventoryInsert || baseCapabilities.taskInventory,
+              let handler = onInsertTaskInventoryItem else {
+            return false
+        }
+        let inserted = await handler(localId, itemId)
+        if inserted {
+            _ = await loadTaskInventory(localId: localId)
+        }
+        return inserted
+    }
+
+    /// Creates a new LSL script inside an in-world object and refreshes cached contents.
+    @discardableResult
+    func createTaskScript(
+        localId: Int64,
+        name: String = LSLEditorRules.defaultNewScriptName,
+        source: String = LSLEditorRules.defaultNewScriptSource,
+        running: Bool = true,
+        mono: Bool = true
+    ) async -> Bool {
+        guard hasActiveSession,
+              baseCapabilities.taskInventoryInsert || baseCapabilities.scriptCompile || baseCapabilities.taskInventory,
+              let handler = onCreateTaskScript else {
+            return false
+        }
+        let created = await handler(localId, name, source, running, mono)
+        if created {
+            _ = await loadTaskInventory(localId: localId)
+        }
+        return created
+    }
+
+    /// Downloads LSL script source for either an inventory script or an object-contained script.
+    func fetchScriptSource(target: LSLEditorTarget) async throws -> String {
+        guard hasActiveSession else {
+            throw InventoryBridgeError.noSession
+        }
+        if let handler = onFetchScriptSource {
+            return try await handler(target)
+        }
+        throw InventoryBridgeError.unsupportedVerb
+    }
+
+    /// Saves and compiles an LSL script on the simulator.
+    func saveAndCompileScript(
+        target: LSLEditorTarget,
+        source: String,
+        running: Bool,
+        mono: Bool
+    ) async -> LSLCompileResult {
+        guard hasActiveSession else {
+            return .failed("Not connected to simulator.")
+        }
+        guard target.isModifiable else {
+            return .failed("You do not have modify permission for this script.")
+        }
+        guard baseCapabilities.scriptCompile, let handler = onSaveCompileScript else {
+            return .unavailable("Save & Compile is not available in this build yet.")
+        }
+        return await handler(target, source, running, mono)
+    }
+
+    /// Sets the Running state of a script inside a rezzed object.
+    @discardableResult
+    func setScriptRunning(localId: Int64, itemId: UUID, running: Bool) async -> Bool {
+        guard hasActiveSession,
+              baseCapabilities.scriptControl,
+              let handler = onSetScriptRunning else {
+            return false
+        }
+        return await handler(localId, itemId, running)
+    }
+
+    /// Resets a script inside a rezzed object.
+    @discardableResult
+    func resetScript(localId: Int64, itemId: UUID) async -> Bool {
+        guard hasActiveSession,
+              baseCapabilities.scriptControl,
+              let handler = onResetScript else {
+            return false
+        }
+        return await handler(localId, itemId)
+    }
+
+    /// Queries the current Running state of a script inside a rezzed object.
+    func requestScriptRunning(localId: Int64, itemId: UUID) async -> Bool? {
+        guard hasActiveSession,
+              baseCapabilities.scriptControl,
+              let handler = onRequestScriptRunning else {
+            return nil
+        }
+        return await handler(localId, itemId)
     }
 
     /// Executes an in-world object purchase when `baseCapabilities.buyObject`
@@ -1810,14 +1942,7 @@ final class CommerceInventoryStore {
             unpackProgress = .error(itemName: item.name, reason: UnpackStepLabels.notConnected)
             return
         }
-        guard onRezInventoryItem != nil,
-              onRezzedObjectCandidates != nil,
-              onRequestTaskInventory != nil,
-              onTaskInventoryItems != nil,
-              onCreateInventoryFolderReturningId != nil,
-              onCopyTaskInventoryToFolder != nil,
-              onDeleteObject != nil
-        else {
+        guard supportsQuickUnpack else {
             unpackProgress = .error(
                 itemName: item.name,
                 reason: UnpackStepLabels.baseVerbsPending
@@ -1835,14 +1960,7 @@ final class CommerceInventoryStore {
             unpackProgress = .error(itemName: item.name, reason: UnpackStepLabels.notConnected)
             return
         }
-        guard onRezInventoryItem != nil,
-              onRezzedObjectCandidates != nil,
-              onRequestTaskInventory != nil,
-              onTaskInventoryItems != nil,
-              onCreateInventoryFolderReturningId != nil,
-              onCopyTaskInventoryToFolder != nil,
-              onDeleteObject != nil
-        else {
+        guard supportsQuickUnpack else {
             unpackProgress = .error(
                 itemName: item.name,
                 reason: UnpackStepLabels.baseVerbsPending
@@ -1909,7 +2027,12 @@ final class CommerceInventoryStore {
 
         // Request and wait for task inventory.
         unpackProgress = .working(itemName: item.name, stepLabel: UnpackStepLabels.reading)
-        guard onRequestTaskInventory?(box.localId) == true else {
+        let requestedTaskInventory: Bool = if let onRequestTaskInventory {
+            onRequestTaskInventory(box.localId)
+        } else {
+            taskInventoryGateway.requestContents(localId: box.localId, hasSession: hasActiveSession) == .available
+        }
+        guard requestedTaskInventory else {
             unpackProgress = .error(itemName: item.name, reason: UnpackStepLabels.notConnected)
             return
         }
@@ -1925,6 +2048,22 @@ final class CommerceInventoryStore {
             }
             if let fetched = onTaskInventoryItems?(box.localId) {
                 taskItems = fetched
+                break
+            }
+            if onTaskInventoryItems == nil,
+               let gatewayItems = taskInventoryGateway.cachedContents(localId: box.localId, hasSession: hasActiveSession),
+               !gatewayItems.isEmpty {
+                taskItems = gatewayItems.map { item in
+                    TaskInventoryEntry(
+                        id: item.itemId,
+                        name: item.name,
+                        assetType: item.assetType,
+                        canCopy: (item.nextOwnerMask & 0x0000_8000) != 0,
+                        isScript: item.isScript,
+                        assetId: item.assetId,
+                        ownerMask: item.ownerMask
+                    )
+                }
                 break
             }
             if invElapsedMs >= timing.taskInventoryTimeoutMs { break }
@@ -1965,8 +2104,27 @@ final class CommerceInventoryStore {
                 }
                 return
             }
-            if onCopyTaskInventoryToFolder?(box.localId, taskItem.id, destinationFolderId) == true {
-                copiedCount += 1
+            if let onCopyTaskInventoryToFolder {
+                if onCopyTaskInventoryToFolder(box.localId, taskItem.id, destinationFolderId) {
+                    copiedCount += 1
+                }
+            } else {
+                let shoppingItem = ShoppingTaskItem(
+                    itemId: taskItem.id,
+                    name: taskItem.name,
+                    assetType: taskItem.assetType,
+                    typeLabel: taskItem.isScript ? "Script" : InventoryActionLogic.assetTypeLabel(taskItem.assetType),
+                    nextOwnerMask: taskItem.canCopy ? 0x0000_8000 : 0,
+                    assetId: taskItem.assetId,
+                    ownerMask: taskItem.ownerMask
+                )
+                if case .succeeded = taskInventoryGateway.copyItem(
+                    localId: box.localId,
+                    item: shoppingItem,
+                    hasSession: hasActiveSession
+                ) {
+                    copiedCount += 1
+                }
             }
             if timing.copySpacingMs > 0 {
                 try? await Task.sleep(for: .milliseconds(timing.copySpacingMs))

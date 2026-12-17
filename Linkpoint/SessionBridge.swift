@@ -687,7 +687,7 @@ final class SessionBridge {
         residentProfileGateway: (any ResidentProfileGateway)? = nil,
         objectPropertiesGateway: (any ObjectPropertiesGateway)? = nil,
         objectCommerceGateway: (any ObjectCommerceGateway)? = nil,
-        taskInventoryGateway: any TaskInventoryGateway = PendingBaseTaskInventoryGateway()
+        taskInventoryGateway: (any TaskInventoryGateway)? = nil
     ) {
         installDiagnosticsCrashHandlers()
         let sessionBox = SessionBox()
@@ -727,12 +727,107 @@ final class SessionBridge {
                 }
             )
 
+        let resolvedTaskInventory: any TaskInventoryGateway = taskInventoryGateway
+            ?? LiveTaskInventoryGateway(
+                hasSessionProvider: { anchor.bridge?.session != nil },
+                supportsReadProvider: {
+                    guard let caps = anchor.bridge?.commerceInventoryStore.baseCapabilities else { return false }
+                    return caps.taskInventoryRead || caps.taskInventory
+                },
+                supportsCopyProvider: {
+                    guard let caps = anchor.bridge?.commerceInventoryStore.baseCapabilities else { return false }
+                    return caps.taskInventoryCopy || caps.taskInventory
+                },
+                supportsRemoveProvider: {
+                    guard let caps = anchor.bridge?.commerceInventoryStore.baseCapabilities else { return false }
+                    return caps.taskInventoryRemove || caps.taskInventory
+                },
+                cachedContentsProvider: { localId in
+                    guard let bridge = anchor.bridge else { return nil }
+                    if let cached = bridge.commerceInventoryStore.taskInventoryByLocalId[localId], !cached.isEmpty {
+                        return cached
+                    }
+                    guard let entries = bridge.commerceInventoryStore.onTaskInventoryItems?(localId) else {
+                        return bridge.commerceInventoryStore.taskInventoryByLocalId[localId]
+                    }
+                    return entries.map { entry in
+                        ShoppingTaskItem(
+                            itemId: entry.id,
+                            name: entry.name,
+                            assetType: entry.assetType,
+                            typeLabel: entry.isScript ? "Script" : InventoryActionLogic.assetTypeLabel(entry.assetType),
+                            nextOwnerMask: entry.canCopy ? 0x0000_8000 : 0,
+                            assetId: entry.assetId,
+                            ownerMask: entry.ownerMask
+                        )
+                    }
+                },
+                requestContentsHandler: { localId in
+                    anchor.bridge?.commerceInventoryStore.onRequestTaskInventory?(localId) ?? false
+                },
+                copyToInventoryHandler: { localId in
+                    guard let bridge = anchor.bridge else { return .noSession }
+                    guard let rootId = bridge.commerceInventoryStore.inventorySnapshot.rootId else {
+                        return .failed("Inventory root folder is not loaded yet.")
+                    }
+                    let items = bridge.commerceInventoryStore.taskInventoryContents(localId: localId) ?? []
+                    guard !items.isEmpty else {
+                        return .failed("No task inventory items to copy.")
+                    }
+                    var copiedCount = 0
+                    for item in items where bridge.commerceInventoryStore.onCopyTaskInventoryToFolder?(localId, item.itemId, rootId) == true {
+                        copiedCount += 1
+                    }
+                    return copiedCount > 0
+                        ? .succeeded("Copied \(copiedCount) \(copiedCount == 1 ? "item" : "items") to Inventory.")
+                        : .failed("Could not copy object contents to Inventory.")
+                },
+                copyAndWearHandler: { localId in
+                    guard let bridge = anchor.bridge else { return .noSession }
+                    let items = bridge.commerceInventoryStore.taskInventoryContents(localId: localId) ?? []
+                    guard !items.isEmpty else {
+                        return .failed("No task inventory items to copy and wear.")
+                    }
+                    let objectName = bridge.commerceInventoryStore.objectProperties(localId: localId)?.name
+                        ?? "Object \(localId)"
+                    let ids = items.map(\.itemId)
+                    Task { @MainActor in
+                        _ = await bridge.commerceInventoryStore.copyAndWearTaskInventory(
+                            localId: localId,
+                            objectName: objectName,
+                            itemIds: ids
+                        )
+                    }
+                    return .succeeded(ContentsActionsPolicy.copyingAndWearStatus)
+                },
+                copyItemHandler: { localId, item in
+                    guard let bridge = anchor.bridge else { return .noSession }
+                    guard let rootId = bridge.commerceInventoryStore.inventorySnapshot.rootId else {
+                        return .failed("Inventory root folder is not loaded yet.")
+                    }
+                    let ok = bridge.commerceInventoryStore.onCopyTaskInventoryToFolder?(localId, item.itemId, rootId) ?? false
+                    return ok
+                        ? .succeeded(ContentsActionsPolicy.copiedItemStatus(name: item.name))
+                        : .failed("Could not copy \"\(item.name)\" to Inventory.")
+                },
+                removeItemHandler: { localId, item in
+                    guard let bridge = anchor.bridge else { return .noSession }
+                    Task { @MainActor in
+                        _ = await bridge.commerceInventoryStore.removeTaskInventoryItem(
+                            localId: localId,
+                            itemId: item.itemId
+                        )
+                    }
+                    return .succeeded(ContentsActionsPolicy.removedStatus(name: item.name))
+                }
+            )
+
         let lifecycle = SessionLifecycleStore()
         let teleport = TeleportStore()
         let commerce = CommerceInventoryStore(
             objectPropertiesGateway: resolvedObjectProperties,
             objectCommerceGateway: resolvedObjectCommerce,
-            taskInventoryGateway: taskInventoryGateway
+            taskInventoryGateway: resolvedTaskInventory
         )
         let social = SocialChatStore()
         let camera = CameraDirectorStore()
@@ -2308,12 +2403,27 @@ final class SessionBridge {
             }
             return items.compactMap { entry in
                 guard let id = UUID(uuidString: "\(entry.itemId)") else { return nil }
+                let entryObj = entry as NSObject
+                let parsedAssetId: UUID? = {
+                    let selector = NSSelectorFromString("assetId")
+                    guard entryObj.responds(to: selector),
+                          let rawAsset = entryObj.value(forKey: "assetId") else {
+                        return nil
+                    }
+                    return UUID(uuidString: String(describing: rawAsset))
+                }()
+                let parsedOwnerMask: Int64 = Self.dynamicUInt64Property(
+                    entryObj,
+                    keys: ["ownerMask", "ownerPerms"]
+                ).map { Int64(bitPattern: $0) } ?? 0x7FFF_FFFF
                 return TaskInventoryEntry(
                     id: id,
                     name: entry.name,
                     assetType: Int(entry.assetType),
                     canCopy: entry.canCopy,
-                    isScript: entry.isScript
+                    isScript: entry.isScript,
+                    assetId: parsedAssetId,
+                    ownerMask: parsedOwnerMask
                 )
             }
         }
@@ -2325,6 +2435,94 @@ final class SessionBridge {
                 return false
             }
             return session.moveTaskInventoryToFolder(localId: localId, itemId: itemUuid, folderId: folderUuid)
+        }
+        commerceInventoryStore.onRemoveTaskInventoryItem = { [weak self] localId, itemId in
+            guard let session = self?.session,
+                  let itemUuid = Uuid.companion.parse(text: itemId.uuidString)
+            else {
+                return false
+            }
+            return await Self.invokeRemoveTaskInventoryItem(
+                on: session,
+                localId: localId,
+                itemUuid: itemUuid
+            )
+        }
+        commerceInventoryStore.onInsertTaskInventoryItem = { [weak self] localId, itemId in
+            guard let session = self?.session,
+                  let itemUuid = Uuid.companion.parse(text: itemId.uuidString)
+            else {
+                return false
+            }
+            return Self.invokeInsertTaskInventoryItem(
+                on: session,
+                localId: localId,
+                itemUuid: itemUuid
+            )
+        }
+        commerceInventoryStore.onCreateTaskScript = { [weak self] localId, name, source, running, mono in
+            guard let session = self?.session else { return false }
+            return await Self.invokeCreateTaskScript(
+                on: session,
+                localId: localId,
+                name: name,
+                source: source,
+                running: running,
+                mono: mono
+            )
+        }
+        commerceInventoryStore.onFetchScriptSource = { [weak self] target in
+            guard let self else { throw InventoryBridgeError.noSession }
+            return try await self.fetchScriptSourceFromBridge(target: target)
+        }
+        commerceInventoryStore.onSaveCompileScript = { [weak self] target, source, running, mono in
+            guard let session = self?.session else {
+                return .failed("Not connected to simulator.")
+            }
+            return await Self.invokeSaveCompileScript(
+                on: session,
+                target: target,
+                source: source,
+                running: running,
+                mono: mono
+            )
+        }
+        commerceInventoryStore.onSetScriptRunning = { [weak self] localId, itemId, running in
+            guard let session = self?.session,
+                  let itemUuid = Uuid.companion.parse(text: itemId.uuidString)
+            else {
+                return false
+            }
+            return Self.invokeSetScriptRunning(
+                on: session,
+                localId: localId,
+                itemUuid: itemUuid,
+                running: running
+            )
+        }
+        commerceInventoryStore.onResetScript = { [weak self] localId, itemId in
+            guard let session = self?.session,
+                  let itemUuid = Uuid.companion.parse(text: itemId.uuidString)
+            else {
+                return false
+            }
+            return Self.invokeResetScript(
+                on: session,
+                localId: localId,
+                itemUuid: itemUuid
+            )
+        }
+        commerceInventoryStore.onRequestScriptRunning = { [weak self] localId, itemId in
+            guard let session = self?.session,
+                  let itemUuid = Uuid.companion.parse(text: itemId.uuidString)
+            else {
+                return nil
+            }
+            return Self.invokeRequestScriptRunning(
+                on: session,
+                localId: localId,
+                itemUuid: itemUuid
+            )
         }
         commerceInventoryStore.onDeleteObject = { [weak self] localId, force in
             guard let session = self?.session else { return false }
@@ -7462,6 +7660,435 @@ final class SessionBridge {
         }
 
         return .invalidSale(reason: PendingBaseObjectCommerceGateway.pendingBaseNotice)
+    }
+
+    // MARK: - Dynamic Task Inventory & LSL Script Bridge Dispatch
+
+    private static func invokeRemoveTaskInventoryItem(
+        on session: ViewerSession,
+        localId: Int64,
+        itemUuid: AnyObject
+    ) async -> Bool {
+        let obj = session as NSObject
+        let asyncSelector = NSSelectorFromString("removeTaskInventoryItemAsyncLocalId:itemId:completionHandler:")
+        if obj.responds(to: asyncSelector) {
+            let imp = obj.method(for: asyncSelector)
+            typealias RemoveAsyncIMP = @convention(c) (
+                AnyObject,
+                Selector,
+                Int64,
+                AnyObject,
+                @escaping @convention(block) (AnyObject?, Error?) -> Void
+            ) -> Void
+            let function = unsafeBitCast(imp, to: RemoveAsyncIMP.self)
+            return await withCheckedContinuation { continuation in
+                let lock = NSLock()
+                var resumed = false
+                let finish: (Bool) -> Void = { ok in
+                    lock.lock()
+                    defer { lock.unlock() }
+                    guard !resumed else { return }
+                    resumed = true
+                    continuation.resume(returning: ok)
+                }
+                let completion: @convention(block) (AnyObject?, Error?) -> Void = { rawResult, error in
+                    if error != nil {
+                        finish(false)
+                        return
+                    }
+                    if let boolNumber = rawResult as? NSNumber {
+                        finish(boolNumber.boolValue)
+                        return
+                    }
+                    finish(true)
+                }
+                function(obj, asyncSelector, localId, itemUuid, completion)
+            }
+        }
+
+        for selectorName in [
+            "removeTaskInventoryItemLocalId:itemId:",
+            "removeTaskInventoryLocalId:itemId:",
+        ] {
+            let selector = NSSelectorFromString(selectorName)
+            guard obj.responds(to: selector) else { continue }
+            let imp = obj.method(for: selector)
+            var returnsBool = false
+            if let method = class_getInstanceMethod(type(of: obj), selector) {
+                var returnTypeBuffer = [CChar](repeating: 0, count: 16)
+                method_getReturnType(method, &returnTypeBuffer, returnTypeBuffer.count)
+                let encoding = String(cString: returnTypeBuffer)
+                returnsBool = encoding.hasPrefix("B") || encoding.hasPrefix("c")
+            }
+            if returnsBool {
+                typealias RemoveSyncBoolIMP = @convention(c) (AnyObject, Selector, Int64, AnyObject) -> ObjCBool
+                let function = unsafeBitCast(imp, to: RemoveSyncBoolIMP.self)
+                return function(obj, selector, localId, itemUuid).boolValue
+            } else {
+                typealias RemoveSyncVoidIMP = @convention(c) (AnyObject, Selector, Int64, AnyObject) -> Void
+                let function = unsafeBitCast(imp, to: RemoveSyncVoidIMP.self)
+                function(obj, selector, localId, itemUuid)
+                return true
+            }
+        }
+        return false
+    }
+
+    private static func invokeInsertTaskInventoryItem(
+        on session: ViewerSession,
+        localId: Int64,
+        itemUuid: AnyObject
+    ) -> Bool {
+        let obj = session as NSObject
+        for selectorName in [
+            "insertTaskInventoryItemLocalId:itemId:",
+            "copyInventoryToTaskLocalId:itemId:",
+            "updateTaskInventoryLocalId:itemId:",
+        ] {
+            let selector = NSSelectorFromString(selectorName)
+            guard obj.responds(to: selector) else { continue }
+            let imp = obj.method(for: selector)
+            var returnsBool = false
+            if let method = class_getInstanceMethod(type(of: obj), selector) {
+                var returnTypeBuffer = [CChar](repeating: 0, count: 16)
+                method_getReturnType(method, &returnTypeBuffer, returnTypeBuffer.count)
+                let encoding = String(cString: returnTypeBuffer)
+                returnsBool = encoding.hasPrefix("B") || encoding.hasPrefix("c")
+            }
+            if returnsBool {
+                typealias InsertBoolIMP = @convention(c) (AnyObject, Selector, Int64, AnyObject) -> ObjCBool
+                let function = unsafeBitCast(imp, to: InsertBoolIMP.self)
+                return function(obj, selector, localId, itemUuid).boolValue
+            } else {
+                typealias InsertVoidIMP = @convention(c) (AnyObject, Selector, Int64, AnyObject) -> Void
+                let function = unsafeBitCast(imp, to: InsertVoidIMP.self)
+                function(obj, selector, localId, itemUuid)
+                return true
+            }
+        }
+        return false
+    }
+
+    private static func invokeCreateTaskScript(
+        on session: ViewerSession,
+        localId: Int64,
+        name: String,
+        source: String,
+        running: Bool,
+        mono: Bool
+    ) async -> Bool {
+        let obj = session as NSObject
+        let asyncSelector = NSSelectorFromString("rezScriptAsyncLocalId:name:source:running:mono:completionHandler:")
+        if obj.responds(to: asyncSelector) {
+            let imp = obj.method(for: asyncSelector)
+            typealias RezScriptAsyncIMP = @convention(c) (
+                AnyObject,
+                Selector,
+                Int64,
+                NSString,
+                NSString,
+                ObjCBool,
+                ObjCBool,
+                @escaping @convention(block) (AnyObject?, Error?) -> Void
+            ) -> Void
+            let function = unsafeBitCast(imp, to: RezScriptAsyncIMP.self)
+            return await withCheckedContinuation { continuation in
+                let lock = NSLock()
+                var resumed = false
+                let finish: (Bool) -> Void = { ok in
+                    lock.lock()
+                    defer { lock.unlock() }
+                    guard !resumed else { return }
+                    resumed = true
+                    continuation.resume(returning: ok)
+                }
+                let completion: @convention(block) (AnyObject?, Error?) -> Void = { rawResult, error in
+                    if error != nil {
+                        finish(false)
+                        return
+                    }
+                    if let boolNumber = rawResult as? NSNumber {
+                        finish(boolNumber.boolValue)
+                        return
+                    }
+                    finish(true)
+                }
+                function(
+                    obj,
+                    asyncSelector,
+                    localId,
+                    name as NSString,
+                    source as NSString,
+                    ObjCBool(running),
+                    ObjCBool(mono),
+                    completion
+                )
+            }
+        }
+
+        let syncSelector = NSSelectorFromString("rezScriptLocalId:name:source:running:mono:")
+        if obj.responds(to: syncSelector) {
+            let imp = obj.method(for: syncSelector)
+            typealias RezScriptSyncIMP = @convention(c) (
+                AnyObject,
+                Selector,
+                Int64,
+                NSString,
+                NSString,
+                ObjCBool,
+                ObjCBool
+            ) -> ObjCBool
+            let function = unsafeBitCast(imp, to: RezScriptSyncIMP.self)
+            return function(
+                obj,
+                syncSelector,
+                localId,
+                name as NSString,
+                source as NSString,
+                ObjCBool(running),
+                ObjCBool(mono)
+            ).boolValue
+        }
+        return false
+    }
+
+    private func fetchScriptSourceFromBridge(target: LSLEditorTarget) async throws -> String {
+        guard session != nil else {
+            throw InventoryBridgeError.noSession
+        }
+        guard let assetId = target.assetId else {
+            return LSLEditorRules.defaultNewScriptSource
+        }
+        guard let capUrl = commerceInventoryStore.viewerAssetCapUrl else {
+            throw InventoryBridgeError.noViewerAssetCap
+        }
+        let policy = lifecycleStore.endpointSecurityPolicy
+        guard (try? policy.validateUrl(capUrl)) != nil,
+              var components = URLComponents(string: capUrl) else {
+            throw InventoryBridgeError.badCapUrl
+        }
+        var items = components.queryItems ?? []
+        items.append(URLQueryItem(name: "lsltext_id", value: assetId.uuidString.lowercased()))
+        components.queryItems = items
+        guard let url = components.url,
+              (try? policy.validateUrl(url.absoluteString)) != nil else {
+            throw InventoryBridgeError.badCapUrl
+        }
+        let request = NotecardFetchSession.makeRequest(url: url)
+        let urlSession = URLSession(configuration: commerceInventoryStore.notecardSessionConfiguration)
+        defer { urlSession.finishTasksAndInvalidate() }
+        let (data, response) = try await urlSession.boundedData(
+            for: request,
+            maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+        )
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200 ..< 300).contains(status) else {
+            throw InventoryBridgeError.notecardFetchFailed(status)
+        }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    private static func invokeSaveCompileScript(
+        on session: ViewerSession,
+        target: LSLEditorTarget,
+        source: String,
+        running: Bool,
+        mono: Bool
+    ) async -> LSLCompileResult {
+        guard let itemUuid = Uuid.companion.parse(text: target.itemId.uuidString) else {
+            return .failed("Invalid script identifier.")
+        }
+        let obj = session as NSObject
+        switch target {
+        case .objectScript(let localId, _, _):
+            for selectorName in [
+                "updateScriptTaskLocalId:itemId:source:running:mono:completionHandler:",
+                "saveScriptTaskLocalId:itemId:source:running:mono:completionHandler:",
+            ] {
+                let selector = NSSelectorFromString(selectorName)
+                guard obj.responds(to: selector) else { continue }
+                let imp = obj.method(for: selector)
+                typealias SaveTaskScriptIMP = @convention(c) (
+                    AnyObject,
+                    Selector,
+                    Int64,
+                    AnyObject,
+                    NSString,
+                    ObjCBool,
+                    ObjCBool,
+                    @escaping @convention(block) (AnyObject?, Error?) -> Void
+                ) -> Void
+                let function = unsafeBitCast(imp, to: SaveTaskScriptIMP.self)
+                return await withCheckedContinuation { continuation in
+                    let lock = NSLock()
+                    var resumed = false
+                    let finish: (LSLCompileResult) -> Void = { result in
+                        lock.lock()
+                        defer { lock.unlock() }
+                        guard !resumed else { return }
+                        resumed = true
+                        continuation.resume(returning: result)
+                    }
+                    let completion: @convention(block) (AnyObject?, Error?) -> Void = { rawResult, error in
+                        finish(Self.decodeCompileResult(rawResult: rawResult, error: error, running: running, mono: mono))
+                    }
+                    function(obj, selector, localId, itemUuid, source as NSString, ObjCBool(running), ObjCBool(mono), completion)
+                }
+            }
+        case .inventoryScript:
+            for selectorName in [
+                "updateScriptAgentItemId:source:mono:completionHandler:",
+                "saveScriptAgentItemId:source:mono:completionHandler:",
+            ] {
+                let selector = NSSelectorFromString(selectorName)
+                guard obj.responds(to: selector) else { continue }
+                let imp = obj.method(for: selector)
+                typealias SaveAgentScriptIMP = @convention(c) (
+                    AnyObject,
+                    Selector,
+                    AnyObject,
+                    NSString,
+                    ObjCBool,
+                    @escaping @convention(block) (AnyObject?, Error?) -> Void
+                ) -> Void
+                let function = unsafeBitCast(imp, to: SaveAgentScriptIMP.self)
+                return await withCheckedContinuation { continuation in
+                    let lock = NSLock()
+                    var resumed = false
+                    let finish: (LSLCompileResult) -> Void = { result in
+                        lock.lock()
+                        defer { lock.unlock() }
+                        guard !resumed else { return }
+                        resumed = true
+                        continuation.resume(returning: result)
+                    }
+                    let completion: @convention(block) (AnyObject?, Error?) -> Void = { rawResult, error in
+                        finish(Self.decodeCompileResult(rawResult: rawResult, error: error, running: running, mono: mono))
+                    }
+                    function(obj, selector, itemUuid, source as NSString, ObjCBool(mono), completion)
+                }
+            }
+        }
+        return .unavailable("Save & Compile is not available in this build yet.")
+    }
+
+    private static func decodeCompileResult(
+        rawResult: AnyObject?,
+        error: Error?,
+        running: Bool,
+        mono: Bool
+    ) -> LSLCompileResult {
+        if let error {
+            return .failed(error.localizedDescription)
+        }
+        if let resultObj = rawResult as? NSObject {
+            let compiled = Self.dynamicBoolProperty(resultObj, keys: ["compiled", "success", "ok"]) ?? true
+            var lines: [String] = []
+            for key in ["errors", "compileErrors", "messages"] {
+                if resultObj.responds(to: NSSelectorFromString(key)),
+                   let array = resultObj.value(forKey: key) as? [Any] {
+                    lines.append(contentsOf: array.map { String(describing: $0) })
+                }
+            }
+            if lines.isEmpty, let msg = Self.dynamicStringProperty(resultObj, keys: ["message", "error", "reason"]) {
+                lines.append(msg)
+            }
+            if !compiled {
+                return .compileErrors(logLines: lines.isEmpty ? ["Script compilation failed."] : lines)
+            }
+            let effectiveRunning = Self.dynamicBoolProperty(resultObj, keys: ["running"]) ?? running
+            let effectiveMono = Self.dynamicBoolProperty(resultObj, keys: ["mono"]) ?? mono
+            return .succeeded(
+                logLines: lines.isEmpty ? ["Compile successful."] : lines,
+                running: effectiveRunning,
+                mono: effectiveMono
+            )
+        }
+        if let boolNum = rawResult as? NSNumber, !boolNum.boolValue {
+            return .compileErrors(logLines: ["Script compilation failed."])
+        }
+        return .succeeded(logLines: ["Compile successful."], running: running, mono: mono)
+    }
+
+    private static func invokeSetScriptRunning(
+        on session: ViewerSession,
+        localId: Int64,
+        itemUuid: AnyObject,
+        running: Bool
+    ) -> Bool {
+        let obj = session as NSObject
+        let selector = NSSelectorFromString("setScriptRunningLocalId:itemId:running:")
+        guard obj.responds(to: selector) else { return false }
+        let imp = obj.method(for: selector)
+        var returnsBool = false
+        if let method = class_getInstanceMethod(type(of: obj), selector) {
+            var returnTypeBuffer = [CChar](repeating: 0, count: 16)
+            method_getReturnType(method, &returnTypeBuffer, returnTypeBuffer.count)
+            let encoding = String(cString: returnTypeBuffer)
+            returnsBool = encoding.hasPrefix("B") || encoding.hasPrefix("c")
+        }
+        if returnsBool {
+            typealias SetRunningBoolIMP = @convention(c) (AnyObject, Selector, Int64, AnyObject, ObjCBool) -> ObjCBool
+            let function = unsafeBitCast(imp, to: SetRunningBoolIMP.self)
+            return function(obj, selector, localId, itemUuid, ObjCBool(running)).boolValue
+        } else {
+            typealias SetRunningVoidIMP = @convention(c) (AnyObject, Selector, Int64, AnyObject, ObjCBool) -> Void
+            let function = unsafeBitCast(imp, to: SetRunningVoidIMP.self)
+            function(obj, selector, localId, itemUuid, ObjCBool(running))
+            return true
+        }
+    }
+
+    private static func invokeResetScript(
+        on session: ViewerSession,
+        localId: Int64,
+        itemUuid: AnyObject
+    ) -> Bool {
+        let obj = session as NSObject
+        let selector = NSSelectorFromString("resetScriptLocalId:itemId:")
+        guard obj.responds(to: selector) else { return false }
+        let imp = obj.method(for: selector)
+        var returnsBool = false
+        if let method = class_getInstanceMethod(type(of: obj), selector) {
+            var returnTypeBuffer = [CChar](repeating: 0, count: 16)
+            method_getReturnType(method, &returnTypeBuffer, returnTypeBuffer.count)
+            let encoding = String(cString: returnTypeBuffer)
+            returnsBool = encoding.hasPrefix("B") || encoding.hasPrefix("c")
+        }
+        if returnsBool {
+            typealias ResetBoolIMP = @convention(c) (AnyObject, Selector, Int64, AnyObject) -> ObjCBool
+            let function = unsafeBitCast(imp, to: ResetBoolIMP.self)
+            return function(obj, selector, localId, itemUuid).boolValue
+        } else {
+            typealias ResetVoidIMP = @convention(c) (AnyObject, Selector, Int64, AnyObject) -> Void
+            let function = unsafeBitCast(imp, to: ResetVoidIMP.self)
+            function(obj, selector, localId, itemUuid)
+            return true
+        }
+    }
+
+    private static func invokeRequestScriptRunning(
+        on session: ViewerSession,
+        localId: Int64,
+        itemUuid: AnyObject
+    ) -> Bool? {
+        let obj = session as NSObject
+        let selector = NSSelectorFromString("requestScriptRunningLocalId:itemId:")
+        guard obj.responds(to: selector) else { return nil }
+        let imp = obj.method(for: selector)
+        var returnsBool = false
+        if let method = class_getInstanceMethod(type(of: obj), selector) {
+            var returnTypeBuffer = [CChar](repeating: 0, count: 16)
+            method_getReturnType(method, &returnTypeBuffer, returnTypeBuffer.count)
+            let encoding = String(cString: returnTypeBuffer)
+            returnsBool = encoding.hasPrefix("B") || encoding.hasPrefix("c")
+        }
+        if returnsBool {
+            typealias QueryBoolIMP = @convention(c) (AnyObject, Selector, Int64, AnyObject) -> ObjCBool
+            let function = unsafeBitCast(imp, to: QueryBoolIMP.self)
+            return function(obj, selector, localId, itemUuid).boolValue
+        }
+        return nil
     }
 
     // MARK: - Live LoadURL (Low 194), IM_GOTO_URL (28), ScriptQuestion (Low 188) & ScriptAnswerYes (Low 132)
