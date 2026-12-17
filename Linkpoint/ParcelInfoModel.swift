@@ -22,6 +22,11 @@ struct ParcelSnapshot: Equatable, Sendable {
     let salePrice: Int?
     let revision: Int64
     let estateOwnerId: UUID?
+    let covenantId: UUID?
+    let covenantText: String?
+    let estateName: String?
+    let authorizedBuyerId: UUID?
+    let saleIncludesObjects: Bool
 
     init(
         localId: Int,
@@ -38,7 +43,12 @@ struct ParcelSnapshot: Equatable, Sendable {
         totalPrims: Int? = nil,
         salePrice: Int? = nil,
         revision: Int64 = 0,
-        estateOwnerId: UUID? = nil
+        estateOwnerId: UUID? = nil,
+        covenantId: UUID? = nil,
+        covenantText: String? = nil,
+        estateName: String? = nil,
+        authorizedBuyerId: UUID? = nil,
+        saleIncludesObjects: Bool = false
     ) {
         self.localId = localId
         self.name = name
@@ -55,6 +65,58 @@ struct ParcelSnapshot: Equatable, Sendable {
         self.salePrice = salePrice
         self.revision = revision
         self.estateOwnerId = estateOwnerId
+        self.covenantId = covenantId
+        self.covenantText = covenantText
+        self.estateName = estateName
+        self.authorizedBuyerId = authorizedBuyerId
+        self.saleIncludesObjects = saleIncludesObjects
+    }
+
+    private static let zeroUUIDString = "00000000-0000-0000-0000-000000000000"
+
+    /// Second Life `PF_FOR_SALE` bit (`1 << 7`) or a positive sale price.
+    var isForSale: Bool {
+        let flagForSale = ((flags ?? 0) & (1 << 7)) != 0
+        let hasPrice = (salePrice ?? 0) > 0
+        return flagForSale || hasPrice
+    }
+
+    /// Second Life `PF_FOR_SALE_OBJECTS` bit (`1 << 16`) or explicit flag.
+    var includesObjectsInSale: Bool {
+        saleIncludesObjects || (((flags ?? 0) & (1 << 16)) != 0)
+    }
+
+    /// Second Life `PF_ALLOW_DEED_TO_GROUP` bit (`1 << 24`).
+    var allowsDeedToGroup: Bool {
+        ((flags ?? 0) & (1 << 24)) != 0
+    }
+
+    /// Second Life `PF_CONTRIBUTE_WITH_DEED` bit (`1 << 29`).
+    var defaultContributeWithDeed: Bool {
+        ((flags ?? 0) & (1 << 29)) != 0
+    }
+
+    /// Whether a non-zero covenant ID or non-empty covenant text is present.
+    var hasCovenantMetadata: Bool {
+        let hasNonZeroCovenantId = covenantId.map { $0.uuidString != Self.zeroUUIDString } ?? false
+        let hasCovenantText = !(covenantText?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+        let hasEstateName = !(estateName?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+        return hasNonZeroCovenantId || hasCovenantText || hasEstateName
+    }
+
+    /// Whether estate covenant acceptance is required before buying.
+    var requiresCovenantAcceptance: Bool {
+        covenantId.map { $0.uuidString != Self.zeroUUIDString } ?? false
+    }
+
+    /// True when the parcel is for sale to anyone or specifically to `buyerId`.
+    func isAuthorizedBuyer(_ buyerId: UUID?) -> Bool {
+        guard let authorizedBuyerId,
+              authorizedBuyerId.uuidString != Self.zeroUUIDString
+        else {
+            return true
+        }
+        return authorizedBuyerId == buyerId
     }
 
     /// Projection consumed by `ParcelAdminGatingPolicy`.

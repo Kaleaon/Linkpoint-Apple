@@ -78,6 +78,65 @@ final class ReliabilityAndLifecycleTests: XCTestCase {
         XCTAssertEqual(switchCount, 1)
     }
 
+    func testPendingDestructiveActionPolicyBridgeForGridPasswordAoAndThemeResets() {
+        var gridDeleted = false
+        let gridAction = PendingDestructiveAction.fromPolicy(.deleteCustomGrid, name: "OSGrid") {
+            gridDeleted = true
+        }
+        XCTAssertEqual(gridAction.title, "Delete Custom Grid?")
+        XCTAssertTrue(gridAction.message.contains("OSGrid"))
+        XCTAssertEqual(gridAction.confirmAccessibilityIdentifier, "login_delete_custom_grid_confirm")
+        XCTAssertFalse(gridDeleted)
+        gridAction.confirm()
+        XCTAssertTrue(gridDeleted)
+
+        var passwordCleared = false
+        let passwordAction = PendingDestructiveAction.fromPolicy(
+            .clearSavedPasswords,
+            name: "Ada Resident",
+            secondary: "Second Life"
+        ) {
+            passwordCleared = true
+        }
+        XCTAssertEqual(passwordAction.title, "Clear Saved Password?")
+        XCTAssertTrue(passwordAction.message.contains("Ada Resident"))
+        XCTAssertEqual(passwordAction.confirmAccessibilityIdentifier, "login_clear_saved_password_confirm")
+        XCTAssertFalse(passwordCleared)
+        passwordAction.confirm()
+        XCTAssertTrue(passwordCleared)
+
+        var aoSetDeleted = false
+        let aoSetAction = PendingDestructiveAction.fromPolicy(.deleteAoSet, name: "Combat") {
+            aoSetDeleted = true
+        }
+        XCTAssertEqual(aoSetAction.title, "Delete AO Set?")
+        XCTAssertTrue(aoSetAction.message.contains("Combat"))
+        XCTAssertEqual(aoSetAction.confirmAccessibilityIdentifier, "ao_delete_set_confirm")
+        XCTAssertFalse(aoSetDeleted)
+        aoSetAction.confirm()
+        XCTAssertTrue(aoSetDeleted)
+
+        var aoReset = false
+        let aoResetAction = PendingDestructiveAction.fromPolicy(.resetAoDefaults) {
+            aoReset = true
+        }
+        XCTAssertEqual(aoResetAction.title, "Reset Animation Overrider?")
+        XCTAssertEqual(aoResetAction.confirmAccessibilityIdentifier, "ao_reset_defaults_confirm")
+        XCTAssertFalse(aoReset)
+        aoResetAction.confirm()
+        XCTAssertTrue(aoReset)
+
+        var themeReset = false
+        let themeResetAction = PendingDestructiveAction.fromPolicy(.resetCustomTheme) {
+            themeReset = true
+        }
+        XCTAssertEqual(themeResetAction.title, "Reset Custom Theme?")
+        XCTAssertEqual(themeResetAction.confirmAccessibilityIdentifier, "custom_theme_reset_confirm")
+        XCTAssertFalse(themeReset)
+        themeResetAction.confirm()
+        XCTAssertTrue(themeReset)
+    }
+
     // MARK: - ActionErrorFeedbackState
 
     @MainActor

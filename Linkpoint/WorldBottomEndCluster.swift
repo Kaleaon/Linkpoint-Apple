@@ -71,6 +71,7 @@ import SwiftUI
 struct WorldHudRef: Equatable, Identifiable {
     var localId: Int64
     var label: String
+    var attachmentPoint: Int = 35
 
     var id: Int64 { localId }
 }
@@ -122,6 +123,8 @@ struct WorldBottomEndState: Equatable {
     /// Displayed HUD local id, if one is shown (Android
     /// `displayedHud`). Nil until the HUD leg feeds it.
     var displayedHudId: Int64?
+    /// Firestorm-style Show HUD Attachments toggle displaying all worn HUDs at their slot anchors.
+    var showAllHuds: Bool = false
 
     /// The Cam chip selected rule, verbatim: expanded, OR a
     /// non-zero hover height (|hover| > 0.004).
@@ -147,7 +150,7 @@ struct WorldBottomEndState: Equatable {
         hoverPopoverShown || abs(localHoverHeight) > WorldCameraConstants.hoverDeadZoneMeters
     }
 
-    var hudScaleRowVisible: Bool { displayedHudId != nil }
+    var hudScaleRowVisible: Bool { displayedHudId != nil || (showAllHuds && !wornHuds.isEmpty) }
     var hudChipVisible: Bool { !wornHuds.isEmpty }
     var flyUpDownVisible: Bool { isFlying }
 
@@ -250,6 +253,8 @@ struct WorldBottomEndActions {
     /// Select a HUD by local id, or nil for none (Android
     /// `renderer.selectHud(…)`).
     var onSelectHud: (Int64?) -> Void = { _ in }
+    /// Toggle Firestorm-style Show All HUD Attachments mode.
+    var onSetShowAllHuds: (Bool) -> Void = { _ in }
 }
 
 // MARK: - The cluster (W7)
@@ -508,6 +513,10 @@ struct WorldBottomEndCluster: View {
 
     private var hudChip: some View {
         Menu {
+            Button(action: { actions.onSetShowAllHuds(!state.showAllHuds) }, label: {
+                Text(state.showAllHuds ? "Show All HUDs · shown" : "Show All HUDs")
+            })
+            Divider()
             ForEach(state.wornHuds) { hud in
                 Button(action: { actions.onSelectHud(hud.localId) }, label: {
                     Text(state.displayedHudId == hud.localId ? "\(hud.label) · shown" : hud.label)
@@ -519,7 +528,7 @@ struct WorldBottomEndCluster: View {
         } label: {
             ThemedHudChipLabel(
                 label: "HUD",
-                active: state.displayedHudId != nil,
+                active: state.displayedHudId != nil || state.showAllHuds,
                 minHeight: 48
             )
         }
