@@ -328,6 +328,9 @@ final class WorldViewportHostController {
         createdEngine.textureFetchSource = commerceStore.textureFetchSource
         createdEngine.meshSupply = renderingStore.waterPrimMeshSupply
         createdEngine.applyGraphicsSettings(renderingStore.graphicsRenderPreferences.snapshot())
+        createdEngine.setHudSuppressedByRlva(
+            RlvaUiGateDecision.decide(store: commerceStore.rlvaRestrictions).hudHidden
+        )
         if let baseEngine = createdEngine as? BaseWorldRenderEngine {
             baseEngine.locomotionProvider = { [weak renderingStore] in
                 renderingStore?.movementLocomotion ?? .neutral
@@ -430,6 +433,9 @@ final class WorldViewportHostController {
             engine.isFlying = renderingStore.quickPrefsIsFlying
             engine.hoverHeight = renderingStore.quickPrefsHoverHeight
             engine.applyGraphicsSettings(renderingStore.graphicsRenderPreferences.snapshot())
+            engine.setHudSuppressedByRlva(
+                RlvaUiGateDecision.decide(store: commerceStore.rlvaRestrictions).hudHidden
+            )
             syncLiveScene(
                 renderingStore: renderingStore,
                 teleportStore: teleportStore,

@@ -585,6 +585,11 @@ struct WorldHudLayoutState: Equatable {
     var displayedHudId: Int64?
     var showAllHuds: Bool = false
     var suppressedForSnapshot: Bool = false
+    /// RLVa `@showhud=n` suppression (cycle 723 contract, session
+    /// 1472 host): hides worn HUDs without mutating the durable
+    /// displayed/show-all/scale state, so lifting the restriction
+    /// restores exactly what was shown.
+    var suppressedByRlva: Bool = false
     var scale: Float = 1.0
     var offsetX: Float = 0.0
     var offsetY: Float = 0.0
@@ -595,9 +600,10 @@ struct WorldHudLayoutState: Equatable {
     }
 
     /// Root local IDs of all currently visible worn HUDs, honoring single-HUD focus,
-    /// Firestorm-style Show All HUDs mode, and snapshot capture suppression.
+    /// Firestorm-style Show All HUDs mode, snapshot capture
+    /// suppression, and RLVa `@showhud=n` suppression.
     var visibleHudRootIds: Set<Int64> {
-        guard !suppressedForSnapshot else { return [] }
+        guard !suppressedForSnapshot, !suppressedByRlva else { return [] }
         if let displayedHudId, wornHuds.contains(where: { $0.localId == displayedHudId }) {
             return [displayedHudId]
         }
@@ -789,6 +795,10 @@ protocol WorldRenderEngine: AnyObject {
     func setShowAllHuds(_ show: Bool)
     /// Temporarily suppress HUD rendering and picking during snapshot capture.
     func setHudSuppressedForSnapshot(_ suppressed: Bool)
+    /// Suppress worn-HUD rendering and picking while RLVa
+    /// `@showhud=n` holds, without mutating durable HUD
+    /// visibility/layout state.
+    func setHudSuppressedByRlva(_ suppressed: Bool)
 
     /// Advance avatar position/heading from the movement locomotion snapshot.
     func updateMovementStep(locomotion: MovementLocomotionState, dt: Float)
@@ -3234,7 +3244,8 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         viewportSize: SIMD2<Float>,
         elapsedSeconds: Double = 0
     ) -> [WorldHudRenderLinksetPlan] {
-        guard !hudLayout.suppressedForSnapshot else { return [] }
+        guard !hudLayout.suppressedForSnapshot,
+              !hudLayout.suppressedByRlva else { return [] }
         let vpW = Double(max(viewportSize.x, 1))
         let vpH = Double(max(viewportSize.y, 1))
         let aspect = max(vpW / vpH, 0.1)
@@ -3827,6 +3838,13 @@ class BaseWorldRenderEngine: WorldRenderEngine {
 
     func setHudSuppressedForSnapshot(_ suppressed: Bool) {
         hudLayout.suppressedForSnapshot = suppressed
+        noteHudOverlayChanged()
+        onVirtualNodesInvalidated?()
+    }
+
+    func setHudSuppressedByRlva(_ suppressed: Bool) {
+        guard hudLayout.suppressedByRlva != suppressed else { return }
+        hudLayout.suppressedByRlva = suppressed
         noteHudOverlayChanged()
         onVirtualNodesInvalidated?()
     }

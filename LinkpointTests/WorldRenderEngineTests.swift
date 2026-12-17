@@ -2025,6 +2025,37 @@ final class WorldRenderEngineTests: XCTestCase {
         XCTAssertTrue(layout.visibleHudRootIds.isEmpty)
     }
 
+    func testHudLayoutStateRlvaSuppressionPreservesDurableState() {
+        var layout = WorldHudLayoutState(
+            wornHuds: [
+                WorldHudRef(localId: 10, label: "AO HUD", attachmentPoint: 34),
+                WorldHudRef(localId: 20, label: "Dance HUD", attachmentPoint: 32),
+            ]
+        )
+        layout.setShowAllHuds(true)
+        layout.scale = 1.4
+        XCTAssertEqual(layout.visibleHudRootIds, Set([10, 20]))
+
+        // @showhud=n hides every worn HUD without touching the
+        // durable visibility/layout state (Android 5eb564ab).
+        layout.suppressedByRlva = true
+        XCTAssertTrue(layout.visibleHudRootIds.isEmpty)
+        XCTAssertFalse(layout.hasVisibleHuds)
+        XCTAssertTrue(layout.showAllHuds)
+        XCTAssertNil(layout.displayedHudId)
+        XCTAssertEqual(layout.scale, 1.4, accuracy: 1e-5)
+
+        layout.suppressedByRlva = false
+        XCTAssertEqual(layout.visibleHudRootIds, Set([10, 20]))
+
+        layout.selectHud(localId: 20)
+        layout.suppressedByRlva = true
+        XCTAssertTrue(layout.visibleHudRootIds.isEmpty)
+        XCTAssertEqual(layout.displayedHudId, 20)
+        layout.suppressedByRlva = false
+        XCTAssertEqual(layout.visibleHudRootIds, Set([20]))
+    }
+
     func testHudRayPickerDistinguishesChildButtonsDepthOrderAndUvTransform() throws {
         let viewport = SIMD2<Float>(800, 600)
         let customAppearance = WorldPrimFaceAppearance(

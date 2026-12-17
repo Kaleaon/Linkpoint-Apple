@@ -983,6 +983,12 @@
             hudEntitiesDirty = true
         }
 
+        override func setHudSuppressedByRlva(_ suppressed: Bool) {
+            guard hudLayout.suppressedByRlva != suppressed else { return }
+            super.setHudSuppressedByRlva(suppressed)
+            hudEntitiesDirty = true
+        }
+
         override func adjustHudScale(delta: Float) {
             super.adjustHudScale(delta: delta)
             hudEntitiesDirty = true
