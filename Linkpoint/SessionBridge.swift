@@ -2668,6 +2668,20 @@ final class SessionBridge {
                   let offer = self.latestCoreScriptDialogsById[dialog.id] else { return }
             session.declineOffer(offer: offer)
         }
+        socialChatStore.onAnswerScriptPermission = { [weak self] prompt, answerBits, wireId in
+            guard ScriptWireIdPolicy.isValidAnswerWireId(wireId) else {
+                return .failed("Refused invalid ScriptAnswerYes wire ID (expected Low 132).")
+            }
+            guard let self, let session = self.session else {
+                return .failed("Not connected to simulator.")
+            }
+            return Self.sendScriptAnswerYes(
+                on: session,
+                prompt: prompt,
+                answerBits: answerBits,
+                wireId: wireId
+            )
+        }
 
         // Camera & Director remembered account wiring
         cameraDirectorStore.onRememberedAccount = { [weak self] in
@@ -5994,6 +6008,7 @@ final class SessionBridge {
         // the shell auto-relogin feed keeps driving the banner.
         startBaseRecoveryCollector648(for: session)
         startWorldSoundCollectors(for: session)
+        startLiveNotificationProtocolCollectors(for: session)
 
         // 0. ConnectionState StateFlow (feeds foreground health checks & live disconnect-edge recovery)
         FlowBridge.collectStateFlow(
@@ -7388,6 +7403,278 @@ final class SessionBridge {
         }
 
         return .invalidSale(reason: PendingBaseObjectCommerceGateway.pendingBaseNotice)
+    }
+
+    // MARK: - Live LoadURL (Low 194), IM_GOTO_URL (28), ScriptQuestion (Low 188) & ScriptAnswerYes (Low 132)
+
+    /// Dynamically subscribes to inbound `LoadURL` (`Low 194`), `IM_GOTO_URL` (`28`),
+    /// and `ScriptQuestion` (`Low 188`) flows when exposed by the active `linkpoint_base`
+    /// XCFramework. Older builds without these selectors fall back cleanly.
+    private func startLiveNotificationProtocolCollectors(for session: ViewerSession) {
+        let obj = session as NSObject
+
+        // 1. Inbound LoadURL (Low 194) and dedicated IM_GOTO_URL (28) flows
+        for selectorName in LinkpointBaseCapabilities.loadUrlEventSelectors {
+            guard obj.responds(to: NSSelectorFromString(selectorName)),
+                  let rawFlow = obj.value(forKey: selectorName)
+            else {
+                continue
+            }
+            if let stateFlow = rawFlow as? Kotlinx_coroutines_coreStateFlow {
+                FlowBridge.collectStateFlow(
+                    stateFlow,
+                    as: AnyObject.self,
+                    in: flowSubscriptions
+                ) { [weak self] payload in
+                    guard let self, self.session === session, let payload else { return }
+                    self.ingestLoadUrlPayload(payload)
+                }
+            } else if let sharedFlow = rawFlow as? Kotlinx_coroutines_coreSharedFlow {
+                FlowBridge.collectSharedFlow(
+                    sharedFlow,
+                    as: AnyObject.self,
+                    in: flowSubscriptions
+                ) { [weak self] payload in
+                    guard let self, self.session === session else { return }
+                    self.ingestLoadUrlPayload(payload)
+                }
+            }
+        }
+
+        // 2. Inbound IM_GOTO_URL (28) delivered over generic IM event streams
+        for selectorName in ["imEvents", "instantMessageEvents"] {
+            guard obj.responds(to: NSSelectorFromString(selectorName)),
+                  let sharedFlow = obj.value(forKey: selectorName) as? Kotlinx_coroutines_coreSharedFlow
+            else {
+                continue
+            }
+            FlowBridge.collectSharedFlow(
+                sharedFlow,
+                as: NSObject.self,
+                in: flowSubscriptions
+            ) { [weak self] payload in
+                guard let self, self.session === session else { return }
+                let dialog = Self.dynamicIntProperty(payload, keys: ["dialog", "imDialog"])
+                guard dialog == NotificationCenterPolicy.imGotoURL else { return }
+                self.routeInboundLoadUrlObject(payload, forceGotoUrl: true)
+            }
+        }
+
+        // 3. Inbound ScriptQuestion (Low 188) flows
+        for selectorName in LinkpointBaseCapabilities.scriptQuestionEventSelectors {
+            guard obj.responds(to: NSSelectorFromString(selectorName)),
+                  let rawFlow = obj.value(forKey: selectorName)
+            else {
+                continue
+            }
+            if let stateFlow = rawFlow as? Kotlinx_coroutines_coreStateFlow {
+                FlowBridge.collectStateFlow(
+                    stateFlow,
+                    as: AnyObject.self,
+                    in: flowSubscriptions
+                ) { [weak self] payload in
+                    guard let self, self.session === session, let payload else { return }
+                    self.ingestScriptQuestionPayload(payload)
+                }
+            } else if let sharedFlow = rawFlow as? Kotlinx_coroutines_coreSharedFlow {
+                FlowBridge.collectSharedFlow(
+                    sharedFlow,
+                    as: AnyObject.self,
+                    in: flowSubscriptions
+                ) { [weak self] payload in
+                    guard let self, self.session === session else { return }
+                    self.ingestScriptQuestionPayload(payload)
+                }
+            }
+        }
+    }
+
+    private func ingestLoadUrlPayload(_ payload: AnyObject) {
+        if let list = payload as? [NSObject] {
+            for item in list {
+                routeInboundLoadUrlObject(item, forceGotoUrl: false)
+            }
+        } else if let item = payload as? NSObject {
+            routeInboundLoadUrlObject(item, forceGotoUrl: false)
+        }
+    }
+
+    private func routeInboundLoadUrlObject(_ item: NSObject, forceGotoUrl: Bool) {
+        let objectName = Self.dynamicStringProperty(
+            item,
+            keys: ["objectName", "fromName", "senderName"]
+        ) ?? ""
+        let objectId = Self.dynamicUuidStringProperty(
+            item,
+            keys: ["objectId", "taskId", "fromId", "senderId"]
+        ) ?? NotificationCenterPolicy.nullUUIDString
+        let message = Self.dynamicStringProperty(
+            item,
+            keys: ["message", "prompt", "text"]
+        ) ?? ""
+        let dialog = Self.dynamicIntProperty(item, keys: ["dialog", "imDialog"])
+        let binaryBucket = Self.dynamicByteArrayProperty(
+            item,
+            keys: ["binaryBucket", "bucket", "payloadBytes"]
+        )
+        let directUrl = Self.dynamicStringProperty(item, keys: ["url", "targetUrl"]) ?? ""
+
+        if forceGotoUrl
+            || dialog == NotificationCenterPolicy.imGotoURL
+            || !binaryBucket.isEmpty
+            || directUrl.isEmpty {
+            socialChatStore.recordGotoUrlInstantMessage(
+                objectName: objectName,
+                objectId: objectId,
+                message: message,
+                binaryBucket: binaryBucket
+            )
+        } else {
+            socialChatStore.recordWebLink(
+                objectName: objectName,
+                objectId: objectId,
+                message: message,
+                url: directUrl
+            )
+        }
+    }
+
+    private func ingestScriptQuestionPayload(_ payload: AnyObject) {
+        if let list = payload as? [NSObject] {
+            for item in list {
+                routeInboundScriptQuestionObject(item)
+            }
+        } else if let item = payload as? NSObject {
+            routeInboundScriptQuestionObject(item)
+        }
+    }
+
+    private func routeInboundScriptQuestionObject(_ item: NSObject) {
+        guard let taskId = Self.dynamicUuidStringProperty(item, keys: ["taskId", "objectId"]),
+              let itemId = Self.dynamicUuidStringProperty(item, keys: ["itemId", "scriptId"]),
+              let questions = Self.dynamicIntProperty(
+                  item,
+                  keys: ["questions", "permissions", "permissionMask"]
+              )
+        else {
+            return
+        }
+        let objectName = Self.dynamicStringProperty(item, keys: ["objectName", "name"]) ?? ""
+        let objectOwner = Self.dynamicStringProperty(item, keys: ["objectOwner", "ownerName"]) ?? ""
+        let receivedAtMs = Self.dynamicInt64Property(
+            item,
+            keys: ["receivedAtMs", "timestampMs", "receivedAt"]
+        ) ?? Int64(Date().timeIntervalSince1970 * 1000)
+
+        socialChatStore.recordScriptPermission(
+            taskId: taskId,
+            itemId: itemId,
+            objectName: objectName,
+            objectOwner: objectOwner,
+            questions: questions,
+            receivedAtMs: receivedAtMs
+        )
+    }
+
+    /// Dispatches `ScriptAnswerYes` (`Low 132`, `0xFFFF0084`, 68-byte layout)
+    /// through `linkpoint_base` using runtime selector probing so older builds
+    /// fail honestly without crashing or silently granting locally.
+    private static func sendScriptAnswerYes(
+        on session: ViewerSession,
+        prompt: ScriptPermissionPrompt,
+        answerBits: Int,
+        wireId: UInt32
+    ) -> ScriptPermissionSendOutcome {
+        guard ScriptWireIdPolicy.isValidAnswerWireId(wireId) else {
+            return .failed("Invalid ScriptAnswerYes wire ID (expected Low 132).")
+        }
+        guard let coreTaskId = Uuid.companion.parse(text: prompt.taskId),
+              let coreItemId = Uuid.companion.parse(text: prompt.itemId)
+        else {
+            return .failed("Invalid task or item UUID for ScriptAnswerYes.")
+        }
+
+        let obj = session as NSObject
+        for selectorName in LinkpointBaseCapabilities.scriptAnswerYesSelectors {
+            let selector = NSSelectorFromString(selectorName)
+            guard obj.responds(to: selector) else { continue }
+            let imp = obj.method(for: selector)
+            var returnsBool = false
+            if let method = class_getInstanceMethod(type(of: obj), selector) {
+                var returnTypeBuffer = [CChar](repeating: 0, count: 16)
+                method_getReturnType(method, &returnTypeBuffer, returnTypeBuffer.count)
+                let encoding = String(cString: returnTypeBuffer)
+                returnsBool = encoding.hasPrefix("B") || encoding.hasPrefix("c")
+            }
+            if returnsBool {
+                typealias AnswerScriptBoolIMP = @convention(c) (
+                    AnyObject,
+                    Selector,
+                    AnyObject,
+                    AnyObject,
+                    Int32
+                ) -> ObjCBool
+                let function = unsafeBitCast(imp, to: AnswerScriptBoolIMP.self)
+                let sent = function(obj, selector, coreTaskId, coreItemId, Int32(answerBits)).boolValue
+                guard sent else {
+                    return .failed("Simulator rejected or failed to transmit ScriptAnswerYes.")
+                }
+            } else {
+                typealias AnswerScriptVoidIMP = @convention(c) (
+                    AnyObject,
+                    Selector,
+                    AnyObject,
+                    AnyObject,
+                    Int32
+                ) -> Void
+                let function = unsafeBitCast(imp, to: AnswerScriptVoidIMP.self)
+                function(obj, selector, coreTaskId, coreItemId, Int32(answerBits))
+            }
+            return .sent(wireId: wireId, answerBits: answerBits)
+        }
+
+        return .failed("Live script permission replies are not available in this linkpoint-base build yet.")
+    }
+
+    private static func dynamicUuidStringProperty(_ obj: NSObject, keys: [String]) -> String? {
+        for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+            guard let raw = obj.value(forKey: key) else { continue }
+            if let uuid = raw as? UUID {
+                return uuid.uuidString
+            }
+            if let str = raw as? String {
+                let trimmed = str.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { return trimmed }
+            }
+            let text = String(describing: raw).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !text.isEmpty { return text }
+        }
+        return nil
+    }
+
+    private static func dynamicInt64Property(_ obj: NSObject, keys: [String]) -> Int64? {
+        for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+            if let number = obj.value(forKey: key) as? NSNumber {
+                return number.int64Value
+            }
+        }
+        return nil
+    }
+
+    private static func dynamicByteArrayProperty(_ obj: NSObject, keys: [String]) -> [UInt8] {
+        for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+            guard let raw = obj.value(forKey: key) else { continue }
+            if let data = raw as? Data {
+                return Array(data)
+            }
+            if let kotlinBytes = raw as? KotlinByteArray {
+                return Array(Self.data(from: kotlinBytes))
+            }
+            if let numbers = raw as? [NSNumber] {
+                return numbers.map { $0.uint8Value }
+            }
+        }
+        return []
     }
 
     private static func probeBaseCapabilities(for session: ViewerSession) -> LinkpointBaseCapabilities {
