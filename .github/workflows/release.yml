@@ -152,16 +152,6 @@ jobs:
           xcodebuild -version
           swift --version
 
-      - name: Cache Filament 1.81.0 iOS XCFrameworks
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: Linkpoint-Apple/Linkpoint/Frameworks/Filament
-          key: ${{ runner.os }}-filament-ios-1.81.0-faf99a72eb07
-
-      - name: Fetch Filament 1.81.0 iOS XCFrameworks
-        working-directory: Linkpoint-Apple
-        run: sh scripts/fetch-filament-ios-xcframeworks.sh
-
       - name: Build dual-slice linkpoint_base XCFramework (ios-arm64 + ios-arm64-simulator)
         working-directory: Linkpoint-Apple
         run: sh scripts/build-linkpoint-base-xcframework.sh --with-device ../linkpoint-base
