@@ -44,10 +44,11 @@
 
 import Foundation
 
-/// Inline All / Recent toggle (Android InventoryViewMode).
+/// Inline All / Recent / Received toggle (Android InventoryViewMode).
 enum InventoryRecentViewMode: CaseIterable, Equatable {
     case all
     case recent
+    case received
 }
 
 /// Recent time window (Android RecentTimeWindow).
