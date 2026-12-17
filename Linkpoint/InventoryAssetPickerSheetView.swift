@@ -94,8 +94,8 @@ struct InventoryAssetPickerSheetView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .linkpointSheetChrome(
-            title: title,
-            dismissLabel: "Close",
+            verbatimTitle: title,
+            dismissLabel: L10n.Common.close,
             dismissPlacement: .cancellationAction
         )
         .linkpointScreenSurface()
@@ -153,7 +153,7 @@ struct InventoryAssetPickerSheetView: View {
                 Button {
                     currentFolderId = parentFolderId
                 } label: {
-                    Image(systemName: "chevron.left")
+                    DirectionalIcon(.chevronBackward)
                         .frame(
                             minWidth: minTouchTarget,
                             minHeight: minTouchTarget
@@ -177,7 +177,7 @@ struct InventoryAssetPickerSheetView: View {
                     } else {
                         ForEach(Array(breadcrumbs.enumerated()), id: \.element.id) { index, folder in
                             if index > 0 {
-                                Image(systemName: "chevron.right")
+                                DirectionalIcon(.chevronForward)
                                     .linkpointFont(.caption2)
                                     .foregroundStyle(.tertiary)
                                     .accessibilityHidden(true)
@@ -252,7 +252,7 @@ struct InventoryAssetPickerSheetView: View {
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)
                             Spacer(minLength: 0)
-                            Image(systemName: "chevron.right")
+                            DirectionalIcon(.chevronForward)
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.tertiary)
                                 .accessibilityHidden(true)

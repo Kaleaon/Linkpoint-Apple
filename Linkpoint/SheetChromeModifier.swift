@@ -52,14 +52,14 @@ struct SheetChromeModifier: ViewModifier {
     @Environment(\.linkpointSheetPresentationContext) private var environmentPresentationContext
 
     init(
-        title: String,
-        dismissLabel: String = "Done",
+        verbatimTitle: String,
+        dismissLabel: L10nKey = L10n.Shell.Common.done,
         dismissPlacement: ToolbarItemPlacement = .confirmationAction,
         presentationContext: SheetPresentationContext? = nil,
         embeddedInNavigationStack: Bool = false
     ) {
-        self.title = .verbatim(title)
-        self.dismissLabel = .verbatim(dismissLabel)
+        self.title = .verbatim(verbatimTitle)
+        self.dismissLabel = .localized(dismissLabel.key)
         self.dismissPlacement = dismissPlacement
         self.presentationContext = presentationContext
         self.embeddedInNavigationStack = embeddedInNavigationStack
@@ -146,18 +146,19 @@ struct SheetChromeModifier: ViewModifier {
 }
 
 extension View {
-    /// Wraps this view in Linkpoint's standard modal sheet chrome, or applies
-    /// only the navigation title when already embedded in a parent `NavigationStack`.
+    /// Wraps this view in Linkpoint's standard modal sheet chrome using an
+    /// explicit verbatim (already-formatted or dynamic) title while still
+    /// requiring a localized `L10nKey` for the dismiss button.
     func linkpointSheetChrome(
-        title: String,
-        dismissLabel: String = "Done",
+        verbatimTitle: String,
+        dismissLabel: L10nKey = L10n.Shell.Common.done,
         dismissPlacement: ToolbarItemPlacement = .confirmationAction,
         presentationContext: SheetPresentationContext? = nil,
         embeddedInNavigationStack: Bool = false
     ) -> some View {
         modifier(
             SheetChromeModifier(
-                title: title,
+                verbatimTitle: verbatimTitle,
                 dismissLabel: dismissLabel,
                 dismissPlacement: dismissPlacement,
                 presentationContext: presentationContext,

@@ -3017,7 +3017,208 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [about, aboutSecondLife, accessBanLists, accessList, accountActionsFor, activeColourPresetGroup, adaptiveDataSaver, adaptiveDataSaverFooter, addAsAFriend, addAssetToBlacklist, addMutedEntry, addThisAnimationToTheSelected, addToAssetBlacklist, addToList, addToMuteList, advanceToTheNextStandAnimation, ambientOcclusionSsao, animationOverrider, antiAliasing, aoStatus, appleThermalPowerPerformance, appliesTheColourPalette, appliesTheLayoutPack, applyAccessibilitySettings, applyPreset, applyRemapTable, applyToParcel, applyToRegion, assetType, autoReconnectAfterNetworkChange, automaticGainControl, batterySaver, bind, bindsEscapeToThisActionEscape, bindsTabToThisActionShift, bindsTo, blacklist, blank, boundTo, browse, browseTexture, build, buyL, call, cameraMode, cameraMode2, cameraX, cameraY, cameraZ, cancelTeleport, captureKeyframeFromTheLiveCamera, channel0IsPublicLocalChat, chatChannel, chatImLogs, chatLogStatus, checksTheAppStoreForA, checksTheAppStoreForUpdates, clearAllCaches, clearAllQueuedBugReports, clearChatLogs, clearChatLogs2, clearLogSearch, clearSessionDerenders, clearTemporaryDerenders, clearTexture, close, closeObjectSelection, closePurchasePreview, compactRenderStatsStrip, confirmPayL, controllerMapping, controlsAndKeybindings, controlsAndKeybindingsTitle, copyMarkdownFor, copyTheActivePresetSOffsets, copyToInventory, copyUuidFor, copyWear, createASetWithThisName, customizeKeyboardChordsGameController, dPad, dPadIsTheOnScreen, dataSaverMode, dataSaverStatus, dataSaverStatusSummary, dataSaverTextureCapPreset, dayLength, deleteBox, deleteCustomPreset, deleteCustomPreset2, deletePreset, deleteReport, deleteSavedPreset, deleteTheActiveSetTheLast, deleteTrack, derender, destination, discardUnsavedChanges, discardUnsavedSliderEditsFor, dismissAlert, dismissCrashReportPrompt, dismissTeleportProgress, dismissUnpackStatus, dismissesThisScriptDialogWithoutSending, distance, dragToMoveOrUseVoiceover, echoCancellation, editProfile, editingPreset, elapsedTime, error, filterResidents, filtersColourPresetsTo, firstLifeNotes, focusX, focusY, focusZ, folder, framing, framingMode, fullbright, groups, hidesPromptsForThisRelease, holdOrToggle, holdToggleHint, hoverHeight, howLongEachStandAnimationPlays, imagePreviewByPixels, inspect, inspectBuyOrViewContentsOf, inspectInBuildStudio, interpolationPhaseOutDisabled, interpolationPhaseOutSeconds, interpolationTimeDisabled, interpolationTimeSeconds, joinDetails, joinSpatialVoice, joystickHorizontalDirection, keepEditing, keyframeAt, keyframeTime, label, label2, label3, label4, label5, label6, lastCaptureCameraSpec, leaveVoice, liveCaptionsVoiceDescription, localRegion, localRegionAccessMode, localRegionFailed, lodDebugOverlay, loopTrack, manageFriendPermissionsFor, mention, mentionedYou, mentionedYouTapToOpenProfile, meshLODDebugOverlay, message, meteredDataBudgetWarning, milestone, moderationSection, modifyMyObjects, moreActions, motionSmoothingComingWith3dView, moveGrabbedObject, moveGrabbedObjectToThePosition, movementControlStyle, mute, muteResident, navigatesUpOneFolder, noCopySharingGivesAwayOnlyCopy, noViewportFrameCaptured, noiseSuppression, notConnectedRetryWillFailImmediately, nothingToShareHereYet, notices, offerTeleportTo, offline, onYourSitAnimationPlaysWhen, online, openAppleLiveCaptionsSettings, openFolder, openInBrowser, openProfile, openProfileFor, openRoutinesAndAutoRulesStudio, opensFolder, opensLiveKeyboardAndGameController, opensModeratorVoiceControlsForAnd, opensPaymentSheetFor, opensSystemAccessibilityLiveCaptions, opensTheAppStorePageTo, opensTheGamepadDiagramTapA, parentFolder, pausedByDataSaverNote, payLToObject, people, peopleSection, performanceMonitorHud, permanentlyBlacklist, persistPermanently, pickTheNextStandAnimationAt, picks, playGesture, playTrack, playbackState, playhead, presenceAutoResponse, presenceSavedAccounts, presenceStatusTapToChange, presetName, previousCrashDetected, pushToTalk, rebind, rebind2, rebindKey, recenterGyro, refreshCameraPresetsAndTheCamera, refreshGestures, refreshLindenDollarBalance, refreshNearbyObjectsLandmarksGesturesAnd, region, regionCrossingInterpolationTimeDisabled, regionCrossingInterpolationTimeSeconds, reloadsTheCurrentInventoryFolder, remapKeysAndButtons, remapKeysButtons, removeFriend, removeFrom, removeFromFriends, removesTheBindingFrom, reopenPane, replace, replaceTheBuiltInLocomotionAnimations, replaceUnbind, replaceUnbindTheOtherAction, requestBriefBackgroundGraceTime, requestTeleport, requestTeleportFrom, resetCameraPresetsToDefaults, resetChatChannelTo0, resetCounter, resetLODFactorTo, resetSessionMeteredDataCounter, resetsAvatarHoverHeightTo0, residentDetails, residentId, resolution, restoresTheSlStandardPresetA, restoresTheViewerDefaultsKeyboardAnd, resumeAudio, resumeFromHold, retake, retakeSnapshot, retryTeleportTo, revert, routinesAndRules, saveAndApplyEditedPreset, saveCustomPreset, saveEditedPreset, saveGraphicsPreset, saveLogsAsTextFile, savePreset, saveToDiskEllipsis, saveToInventory, saveToPhotos, saveTrack, screenSpaceReflectionsSsr, searchLoadedInventory, searchTranscripts, seeOnMap, seeOnlineStatus, segmentDuration, selectObjectForMoving, selectsThis, sendBugReportToGithub, sendBugReportToGithub2, sendChatMessage, sendQueuedReportsToCollectorNow, sendsYourTypedReplyToThe, sessionBudgetWarning, sessionDataBudgetWarningThreshold, sessionMeteredData, shareChatLogs, shareInventory, shareInventoryWith, shareItemWith, shareReport, shareWith, showInSearch, sit, sitOn, slStandardIsTwinStickMovement, snapshot, snapshotDescription, snapshotName, snapshotPreview, socialActionsFor, speechRange, stand, start, startAnimation, status, step, stopAnimation, stopPlayback, streamVolume, tapAnyPresetGroupBelowTo, teleportPhase, teleportProgress, teleportToLandmark, temporarilyDerender, textureCapPreset, textureMode, theAoSetToPlaySets, theLocomotionSlotTheseAnimationsOverride, timeOfDayScrub, totalDuration, touch, track, turnSteersLeftAndRightStrafe, turnTheAoOffAndRestore, type, typeAMessageMeWhisperShout, unbindsEveryControllerButton, unmute, unmute2, unmuteEntry, unmuteResident, unreadMessages, upOneFolder, upToCharacters, updateAvailable, updateFailed, upload, visibility, visualControllerMappingGamepad, volume, waypoint, x, y, z, zoomX]
     }
 
-    public static var allKeys: [L10nKey] { [Accessibility.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, Omnifilter.allKeys, Outfits.allKeys, Payment.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, ShapeStudio.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
+    public enum Typed {
+        public enum WorldAction {
+            public static let moveForward = L10nKey(rawValue: "typed.world_action.move_forward")
+            public static let moveBackward = L10nKey(rawValue: "typed.world_action.move_backward")
+            public static let turnLeft = L10nKey(rawValue: "typed.world_action.turn_left")
+            public static let turnRight = L10nKey(rawValue: "typed.world_action.turn_right")
+            public static let strafeLeft = L10nKey(rawValue: "typed.world_action.strafe_left")
+            public static let strafeRight = L10nKey(rawValue: "typed.world_action.strafe_right")
+            public static let jumpFlyUp = L10nKey(rawValue: "typed.world_action.jump_fly_up")
+            public static let crouchFlyDown = L10nKey(rawValue: "typed.world_action.crouch_fly_down")
+            public static let toggleFly = L10nKey(rawValue: "typed.world_action.toggle_fly")
+            public static let toggleRun = L10nKey(rawValue: "typed.world_action.toggle_run")
+            public static let toggleMouselook = L10nKey(rawValue: "typed.world_action.toggle_mouselook")
+            public static let resetCamera = L10nKey(rawValue: "typed.world_action.reset_camera")
+            public static let zoomIn = L10nKey(rawValue: "typed.world_action.zoom_in")
+            public static let zoomOut = L10nKey(rawValue: "typed.world_action.zoom_out")
+            public static let orbitUp = L10nKey(rawValue: "typed.world_action.orbit_up")
+            public static let orbitDown = L10nKey(rawValue: "typed.world_action.orbit_down")
+            public static let orbitLeft = L10nKey(rawValue: "typed.world_action.orbit_left")
+            public static let orbitRight = L10nKey(rawValue: "typed.world_action.orbit_right")
+            public static let interactReticle = L10nKey(rawValue: "typed.world_action.interact_reticle")
+            public static let sitOrStand = L10nKey(rawValue: "typed.world_action.sit_or_stand")
+            public static let toggleVoiceMute = L10nKey(rawValue: "typed.world_action.toggle_voice_mute")
+            public static let focusChat = L10nKey(rawValue: "typed.world_action.focus_chat")
+            public static let toggleHud = L10nKey(rawValue: "typed.world_action.toggle_hud")
+            public static let openQuickMenu = L10nKey(rawValue: "typed.world_action.open_quick_menu")
+            public static let allKeys: [L10nKey] = [moveForward, moveBackward, turnLeft, turnRight, strafeLeft, strafeRight, jumpFlyUp, crouchFlyDown, toggleFly, toggleRun, toggleMouselook, resetCamera, zoomIn, zoomOut, orbitUp, orbitDown, orbitLeft, orbitRight, interactReticle, sitOrStand, toggleVoiceMute, focusChat, toggleHud, openQuickMenu]
+        }
+
+        public enum WorldActionCategory {
+            public static let movement = L10nKey(rawValue: "typed.world_action_category.movement")
+            public static let camera = L10nKey(rawValue: "typed.world_action_category.camera")
+            public static let interaction = L10nKey(rawValue: "typed.world_action_category.interaction")
+            public static let interface = L10nKey(rawValue: "typed.world_action_category.interface")
+            public static let allKeys: [L10nKey] = [movement, camera, interaction, interface]
+        }
+
+        public enum Controls {
+            public static let primaryKey = L10nKey(rawValue: "typed.controls.primary_key")
+            public static let alternateKey = L10nKey(rawValue: "typed.controls.alternate_key")
+            public static let primary = L10nKey(rawValue: "typed.controls.primary")
+            public static let alternate = L10nKey(rawValue: "typed.controls.alternate")
+            public static let notBound = L10nKey(rawValue: "typed.controls.not_bound")
+            public static let allKeys: [L10nKey] = [primaryKey, alternateKey, primary, alternate, notBound]
+        }
+
+        public enum RadarBand {
+            public static let whisperRing = L10nKey(rawValue: "typed.radar_band.whisper_ring")
+            public static let chatRing = L10nKey(rawValue: "typed.radar_band.chat_ring")
+            public static let shoutRing = L10nKey(rawValue: "typed.radar_band.shout_ring")
+            public static let outOfRangeRing = L10nKey(rawValue: "typed.radar_band.out_of_range_ring")
+            public static let whisper = L10nKey(rawValue: "typed.radar_band.whisper")
+            public static let chat = L10nKey(rawValue: "typed.radar_band.chat")
+            public static let shout = L10nKey(rawValue: "typed.radar_band.shout")
+            public static let outOfRange = L10nKey(rawValue: "typed.radar_band.out_of_range")
+            public static let allKeys: [L10nKey] = [whisperRing, chatRing, shoutRing, outOfRangeRing, whisper, chat, shout, outOfRange]
+        }
+
+        public enum RadarCopy {
+            public static let ringLegendAccessibility = L10nKey(rawValue: "typed.radar_copy.ring_legend_accessibility")
+            public static let moderationBarShow = L10nKey(rawValue: "typed.radar_copy.moderation_bar_show")
+            public static let moderationBarHide = L10nKey(rawValue: "typed.radar_copy.moderation_bar_hide")
+            public static let nearbyObjectsHeading = L10nKey(rawValue: "typed.radar_copy.nearby_objects_heading")
+            public static let noNearbyObjectsHint = L10nKey(rawValue: "typed.radar_copy.no_nearby_objects_hint")
+            public static let trackWaypointSetPrefix = L10nKey(rawValue: "typed.radar_copy.track_waypoint_set_prefix")
+            public static let reportSubmittedPrefix = L10nKey(rawValue: "typed.radar_copy.report_submitted_prefix")
+            public static let focusPrefix = L10nKey(rawValue: "typed.radar_copy.focus_prefix")
+            public static let derenderedPrefix = L10nKey(rawValue: "typed.radar_copy.derendered_prefix")
+            public static let touchedPrefix = L10nKey(rawValue: "typed.radar_copy.touched_prefix")
+            public static let allKeys: [L10nKey] = [ringLegendAccessibility, moderationBarShow, moderationBarHide, nearbyObjectsHeading, noNearbyObjectsHint, trackWaypointSetPrefix, reportSubmittedPrefix, focusPrefix, derenderedPrefix, touchedPrefix]
+        }
+
+        public enum WearableSlot {
+            public static let shape = L10nKey(rawValue: "typed.wearable_slot.shape")
+            public static let skin = L10nKey(rawValue: "typed.wearable_slot.skin")
+            public static let hair = L10nKey(rawValue: "typed.wearable_slot.hair")
+            public static let eyes = L10nKey(rawValue: "typed.wearable_slot.eyes")
+            public static let shirt = L10nKey(rawValue: "typed.wearable_slot.shirt")
+            public static let pants = L10nKey(rawValue: "typed.wearable_slot.pants")
+            public static let shoes = L10nKey(rawValue: "typed.wearable_slot.shoes")
+            public static let socks = L10nKey(rawValue: "typed.wearable_slot.socks")
+            public static let jacket = L10nKey(rawValue: "typed.wearable_slot.jacket")
+            public static let gloves = L10nKey(rawValue: "typed.wearable_slot.gloves")
+            public static let undershirt = L10nKey(rawValue: "typed.wearable_slot.undershirt")
+            public static let underpants = L10nKey(rawValue: "typed.wearable_slot.underpants")
+            public static let skirt = L10nKey(rawValue: "typed.wearable_slot.skirt")
+            public static let alpha = L10nKey(rawValue: "typed.wearable_slot.alpha")
+            public static let tattoo = L10nKey(rawValue: "typed.wearable_slot.tattoo")
+            public static let physics = L10nKey(rawValue: "typed.wearable_slot.physics")
+            public static let universal = L10nKey(rawValue: "typed.wearable_slot.universal")
+            public static let allKeys: [L10nKey] = [shape, skin, hair, eyes, shirt, pants, shoes, socks, jacket, gloves, undershirt, underpants, skirt, alpha, tattoo, physics, universal]
+        }
+
+        public enum ToolHub {
+            public static let settings = L10nKey(rawValue: "typed.tool_hub.settings")
+            public static let controlsAndCamera = L10nKey(rawValue: "typed.tool_hub.controls_and_camera")
+            public static let diagnosticsAndTools = L10nKey(rawValue: "typed.tool_hub.diagnostics_and_tools")
+            public static let logsAndAutomation = L10nKey(rawValue: "typed.tool_hub.logs_and_automation")
+            public static let cameraTitle = L10nKey(rawValue: "typed.tool_hub.camera_title")
+            public static let cameraSubtitle = L10nKey(rawValue: "typed.tool_hub.camera_subtitle")
+            public static let directorTitle = L10nKey(rawValue: "typed.tool_hub.director_title")
+            public static let directorSubtitle = L10nKey(rawValue: "typed.tool_hub.director_subtitle")
+            public static let aoTitle = L10nKey(rawValue: "typed.tool_hub.ao_title")
+            public static let aoSubtitle = L10nKey(rawValue: "typed.tool_hub.ao_subtitle")
+            public static let chatLogsTitle = L10nKey(rawValue: "typed.tool_hub.chat_logs_title")
+            public static let chatLogsSubtitle = L10nKey(rawValue: "typed.tool_hub.chat_logs_subtitle")
+            public static let automationTitle = L10nKey(rawValue: "typed.tool_hub.automation_title")
+            public static let automationSubtitle = L10nKey(rawValue: "typed.tool_hub.automation_subtitle")
+            public static let allKeys: [L10nKey] = [settings, controlsAndCamera, diagnosticsAndTools, logsAndAutomation, cameraTitle, cameraSubtitle, directorTitle, directorSubtitle, aoTitle, aoSubtitle, chatLogsTitle, chatLogsSubtitle, automationTitle, automationSubtitle]
+        }
+
+        public enum EnumLabel {
+            public static let muteTabMuted = L10nKey(rawValue: "typed.enum_label.mute_tab_muted")
+            public static let muteTabBlacklist = L10nKey(rawValue: "typed.enum_label.mute_tab_blacklist")
+            public static let parcelAccessAllowed = L10nKey(rawValue: "typed.enum_label.parcel_access_allowed")
+            public static let parcelAccessBanned = L10nKey(rawValue: "typed.enum_label.parcel_access_banned")
+            public static let bugReportCrash = L10nKey(rawValue: "typed.enum_label.bug_report_crash")
+            public static let bugReportError = L10nKey(rawValue: "typed.enum_label.bug_report_error")
+            public static let bugReportManual = L10nKey(rawValue: "typed.enum_label.bug_report_manual")
+            public static let outfitWearReplace = L10nKey(rawValue: "typed.enum_label.outfit_wear_replace")
+            public static let outfitWearAdd = L10nKey(rawValue: "typed.enum_label.outfit_wear_add")
+            public static let notifTabAll = L10nKey(rawValue: "typed.enum_label.notif_tab_all")
+            public static let notifTabActionable = L10nKey(rawValue: "typed.enum_label.notif_tab_actionable")
+            public static let notifTabLinks = L10nKey(rawValue: "typed.enum_label.notif_tab_links")
+            public static let notifTabAlerts = L10nKey(rawValue: "typed.enum_label.notif_tab_alerts")
+            public static let notifStatusUnread = L10nKey(rawValue: "typed.enum_label.notif_status_unread")
+            public static let notifStatusRead = L10nKey(rawValue: "typed.enum_label.notif_status_read")
+            public static let notifStatusResolved = L10nKey(rawValue: "typed.enum_label.notif_status_resolved")
+            public static let notifStatusDismissed = L10nKey(rawValue: "typed.enum_label.notif_status_dismissed")
+            public static let notifStatusExpired = L10nKey(rawValue: "typed.enum_label.notif_status_expired")
+            public static let areaSearchAll = L10nKey(rawValue: "typed.enum_label.area_search_all")
+            public static let areaSearchObjects = L10nKey(rawValue: "typed.enum_label.area_search_objects")
+            public static let areaSearchAvatars = L10nKey(rawValue: "typed.enum_label.area_search_avatars")
+            public static let areaSearchAnimesh = L10nKey(rawValue: "typed.enum_label.area_search_animesh")
+            public static let directorStateIdle = L10nKey(rawValue: "typed.enum_label.director_state_idle")
+            public static let directorStateDelay = L10nKey(rawValue: "typed.enum_label.director_state_delay")
+            public static let directorStatePlaying = L10nKey(rawValue: "typed.enum_label.director_state_playing")
+            public static let directorStateStopHold = L10nKey(rawValue: "typed.enum_label.director_state_stop_hold")
+            public static let directorStateEndHold = L10nKey(rawValue: "typed.enum_label.director_state_end_hold")
+            public static let directorLockAvatar = L10nKey(rawValue: "typed.enum_label.director_lock_avatar")
+            public static let directorLockObject = L10nKey(rawValue: "typed.enum_label.director_lock_object")
+            public static let directorJointHead = L10nKey(rawValue: "typed.enum_label.director_joint_head")
+            public static let directorJointNeck = L10nKey(rawValue: "typed.enum_label.director_joint_neck")
+            public static let directorJointChest = L10nKey(rawValue: "typed.enum_label.director_joint_chest")
+            public static let directorJointPelvis = L10nKey(rawValue: "typed.enum_label.director_joint_pelvis")
+            public static let directorJointHandLeft = L10nKey(rawValue: "typed.enum_label.director_joint_hand_left")
+            public static let directorJointHandRight = L10nKey(rawValue: "typed.enum_label.director_joint_hand_right")
+            public static let directorFormat16x9 = L10nKey(rawValue: "typed.enum_label.director_format_16_9")
+            public static let directorFormat185x1 = L10nKey(rawValue: "typed.enum_label.director_format_185_1")
+            public static let directorFormat2x1 = L10nKey(rawValue: "typed.enum_label.director_format_2_1")
+            public static let directorFormat239x1 = L10nKey(rawValue: "typed.enum_label.director_format_239_1")
+            public static let directorFormat4x3 = L10nKey(rawValue: "typed.enum_label.director_format_4_3")
+            public static let directorFormat1x1 = L10nKey(rawValue: "typed.enum_label.director_format_1_1")
+            public static let directorFormat9x16 = L10nKey(rawValue: "typed.enum_label.director_format_9_16")
+            public static let allKeys: [L10nKey] = [muteTabMuted, muteTabBlacklist, parcelAccessAllowed, parcelAccessBanned, bugReportCrash, bugReportError, bugReportManual, outfitWearReplace, outfitWearAdd, notifTabAll, notifTabActionable, notifTabLinks, notifTabAlerts, notifStatusUnread, notifStatusRead, notifStatusResolved, notifStatusDismissed, notifStatusExpired, areaSearchAll, areaSearchObjects, areaSearchAvatars, areaSearchAnimesh, directorStateIdle, directorStateDelay, directorStatePlaying, directorStateStopHold, directorStateEndHold, directorLockAvatar, directorLockObject, directorJointHead, directorJointNeck, directorJointChest, directorJointPelvis, directorJointHandLeft, directorJointHandRight, directorFormat16x9, directorFormat185x1, directorFormat2x1, directorFormat239x1, directorFormat4x3, directorFormat1x1, directorFormat9x16]
+        }
+
+        public enum Status {
+            public static let chatCommandRan = L10nKey(rawValue: "typed.status.chat_command_ran")
+            public static let chatMacroRan = L10nKey(rawValue: "typed.status.chat_macro_ran")
+            public static let chatNotConnected = L10nKey(rawValue: "typed.status.chat_not_connected")
+            public static let parcelRequestedReturn = L10nKey(rawValue: "typed.status.parcel_requested_return")
+            public static let parcelUpdatedList = L10nKey(rawValue: "typed.status.parcel_updated_list")
+            public static let parcelRemovedEntry = L10nKey(rawValue: "typed.status.parcel_removed_entry")
+            public static let uploadPrepareExportFailed = L10nKey(rawValue: "typed.status.upload_prepare_export_failed")
+            public static let chatLogsCleared = L10nKey(rawValue: "typed.status.chat_logs_cleared")
+            public static let chatLogsSavedCount = L10nKey(rawValue: "typed.status.chat_logs_saved_count")
+            public static let chatLogsExportFailed = L10nKey(rawValue: "typed.status.chat_logs_export_failed")
+            public static let areaSearchTouched = L10nKey(rawValue: "typed.status.area_search_touched")
+            public static let eepRevertedSky = L10nKey(rawValue: "typed.status.eep_reverted_sky")
+            public static let eepAppliedPreset = L10nKey(rawValue: "typed.status.eep_applied_preset")
+            public static let eepApplyingParcel = L10nKey(rawValue: "typed.status.eep_applying_parcel")
+            public static let eepApplyingRegion = L10nKey(rawValue: "typed.status.eep_applying_region")
+            public static let eepAppliedParcel = L10nKey(rawValue: "typed.status.eep_applied_parcel")
+            public static let eepAppliedRegion = L10nKey(rawValue: "typed.status.eep_applied_region")
+            public static let snapshotEncodeFailed = L10nKey(rawValue: "typed.status.snapshot_encode_failed")
+            public static let snapshotSavedDimensions = L10nKey(rawValue: "typed.status.snapshot_saved_dimensions")
+            public static let snapshotSaveFailed = L10nKey(rawValue: "typed.status.snapshot_save_failed")
+            public static let allKeys: [L10nKey] = [chatCommandRan, chatMacroRan, chatNotConnected, parcelRequestedReturn, parcelUpdatedList, parcelRemovedEntry, uploadPrepareExportFailed, chatLogsCleared, chatLogsSavedCount, chatLogsExportFailed, areaSearchTouched, eepRevertedSky, eepAppliedPreset, eepApplyingParcel, eepApplyingRegion, eepAppliedParcel, eepAppliedRegion, snapshotEncodeFailed, snapshotSavedDimensions, snapshotSaveFailed]
+        }
+
+        public enum Sheet {
+            public static let lodSettings = L10nKey(rawValue: "typed.sheet.lod_settings")
+            public static let graphicsAndQuality = L10nKey(rawValue: "typed.sheet.graphics_and_quality")
+            public static let localAssetUploadStudio = L10nKey(rawValue: "typed.sheet.local_asset_upload_studio")
+            public static let buildStudioTitle = L10nKey(rawValue: "typed.sheet.build_studio_title")
+            public static let allKeys: [L10nKey] = [lodSettings, graphicsAndQuality, localAssetUploadStudio, buildStudioTitle]
+        }
+
+        public enum BuildStudio {
+            public static let selectTexture = L10nKey(rawValue: "typed.build_studio.select_texture")
+            public static let hideUuid = L10nKey(rawValue: "typed.build_studio.hide_uuid")
+            public static let manualUuid = L10nKey(rawValue: "typed.build_studio.manual_uuid")
+            public static let textureUuid = L10nKey(rawValue: "typed.build_studio.texture_uuid")
+            public static let invalidUuid = L10nKey(rawValue: "typed.build_studio.invalid_uuid")
+            public static let allKeys: [L10nKey] = [selectTexture, hideUuid, manualUuid, textureUuid, invalidUuid]
+        }
+
+        public static var allKeys: [L10nKey] { [WorldAction.allKeys, WorldActionCategory.allKeys, Controls.allKeys, RadarBand.allKeys, RadarCopy.allKeys, WearableSlot.allKeys, ToolHub.allKeys, EnumLabel.allKeys, Status.allKeys, Sheet.allKeys, BuildStudio.allKeys].flatMap { $0 } }
+    }
+
+    public static var allKeys: [L10nKey] { [Accessibility.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, Omnifilter.allKeys, Outfits.allKeys, Payment.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, ShapeStudio.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
 }
 
 public extension String {

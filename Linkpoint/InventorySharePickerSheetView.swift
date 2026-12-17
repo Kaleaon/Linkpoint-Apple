@@ -81,7 +81,7 @@ struct InventorySharePickerSheetView: View {
                                 Button {
                                     currentFolderId = parentId
                                 } label: {
-                                    Image(systemName: "chevron.left")
+                                    DirectionalIcon(.chevronBackward)
                                         .frame(minWidth: 48, minHeight: 48)
                                 }
                                 .accessibilityLabel(L10n.Shell.Ui.upOneFolder.localized(in: locale))

@@ -310,7 +310,7 @@ private struct OutfitsContentView: View {
                                             .foregroundStyle(.secondary)
                                         }
                                         Spacer()
-                                        Image(systemName: "chevron.right")
+                                        DirectionalIcon(.chevronForward)
                                             .linkpointFont(.caption)
                                             .foregroundStyle(.secondary)
                                     }
@@ -702,10 +702,12 @@ private struct WornWearableRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
+        let localizedSlotLabel = entry.slot.labelKey.localized(in: locale)
+        let displayEntryName = WearableResolutionPolicy.isBlank(entry.name) ? localizedSlotLabel : entry.name
+        return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(entry.slot.label)
+                    Text(entry.slot.labelKey.key)
                         .linkpointFont(.caption)
                         .fontWeight(.semibold)
                         .foregroundStyle(Color.secondary)
@@ -728,13 +730,13 @@ private struct WornWearableRow: View {
                             .background(Color.accentColor.opacity(0.14), in: Capsule())
                     }
                 }
-                Text(WearableResolutionPolicy.isBlank(entry.name) ? entry.slot.label : entry.name)
+                Text(displayEntryName)
                     .linkpointFont(.body)
                     .lineLimit(1)
                 Text(
                     isMandatory
                         ? L10n.Shell.Outfits.requiredBodyPartNote.localized(in: locale)
-                        : L10n.Shell.Outfits.removeFromSlot.formatted(in: locale, values: ["slot": entry.slot.label])
+                        : L10n.Shell.Outfits.removeFromSlot.formatted(in: locale, values: ["slot": localizedSlotLabel])
                 )
                 .linkpointFont(.caption2)
                 .foregroundStyle(
@@ -757,7 +759,7 @@ private struct WornWearableRow: View {
             .accessibilityLabel(
                 L10n.Shell.Outfits.findOriginalA11y.formatted(
                     in: locale,
-                    values: ["name": WearableResolutionPolicy.isBlank(entry.name) ? entry.slot.label : entry.name]
+                    values: ["name": displayEntryName]
                 )
             )
             .accessibilityIdentifier("outfits_find_original_slot_\(entry.slot.code)")
@@ -791,7 +793,7 @@ private struct WornWearableRow: View {
                         : 1.0
                 )
                 .accessibilityLabel(
-                    L10n.Shell.Outfits.takeOffSlotA11y.formatted(in: locale, values: ["slot": entry.slot.label])
+                    L10n.Shell.Outfits.takeOffSlotA11y.formatted(in: locale, values: ["slot": localizedSlotLabel])
                 )
                 .accessibilityIdentifier("outfits_take_off_slot_\(entry.slot.code)")
             }
@@ -1064,7 +1066,7 @@ private struct OutfitActionSheetView: View {
                     } label: {
                         Label {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(OutfitActionPolicy.FolderWearMode.replace.rawValue)
+                                Text(OutfitActionPolicy.FolderWearMode.replace.labelKey.key)
                                 Text(L10n.Shell.Outfits.replaceDescription.key)
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
@@ -1086,7 +1088,7 @@ private struct OutfitActionSheetView: View {
                     } label: {
                         Label {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(OutfitActionPolicy.FolderWearMode.add.rawValue)
+                                Text(OutfitActionPolicy.FolderWearMode.add.labelKey.key)
                                 Text(L10n.Shell.Outfits.addDescription.key)
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)

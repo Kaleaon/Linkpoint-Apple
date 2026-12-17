@@ -1014,10 +1014,10 @@ struct MoreSectionTitleView: View {
                 .fill(theme.scheme.primary.color)
                 .frame(width: 3, height: 14)
         case .chevronText:
-            Text(">")
+            DirectionalIcon(.chevronForward)
                 .linkpointFont(14, weight: .semibold)
-                .tracking(theme.layout.headerLetterSpacing)
                 .foregroundStyle(theme.scheme.primary.color)
+                .accessibilityHidden(true)
         case .none:
             EmptyView()
         }
@@ -1471,7 +1471,7 @@ struct MoreHubView: View {
                         .lineLimit(1)
                 }
                 Spacer()
-                Image(systemName: "chevron.right")
+                DirectionalIcon(.chevronForward)
                     .linkpointFont(MoreHubStyle.chevronSize)
                     .foregroundStyle(
                         MoreHubStyle.profileChevronTintIsPrimary(chrome)
@@ -1644,7 +1644,7 @@ struct MoreHubView: View {
                     }
                 }
                 Spacer()
-                Image(systemName: "chevron.right")
+                DirectionalIcon(.chevronForward)
                     .linkpointFont(MoreHubStyle.chevronSize)
                     .foregroundStyle(theme.scheme.onSurfaceVariant.color
                         .opacity(MoreHubStyle.rowChevronAlpha))
@@ -1713,7 +1713,7 @@ struct MoreHubView: View {
                         .lineLimit(1)
                 }
                 Spacer()
-                Image(systemName: "chevron.right")
+                DirectionalIcon(.chevronForward)
                     .linkpointFont(MoreHubStyle.chevronSize)
                     .foregroundStyle(theme.scheme.onSurfaceVariant.color
                         .opacity(MoreHubStyle.rowChevronAlpha))

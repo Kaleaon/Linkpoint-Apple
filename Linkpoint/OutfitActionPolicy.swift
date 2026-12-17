@@ -185,6 +185,11 @@ enum OutfitActionPolicy {
         case replace = "Wear (Replace)"
         case add = "Add"
         var replaceFlag: Bool { self == .replace }
+        var labelKey: L10nKey {
+            self == .replace
+                ? L10n.Shell.Typed.EnumLabel.outfitWearReplace
+                : L10n.Shell.Typed.EnumLabel.outfitWearAdd
+        }
         var messageKey: String {
             self == .replace
                 ? "outfit_action.folder_wear_replace"

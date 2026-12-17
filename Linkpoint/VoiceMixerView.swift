@@ -81,7 +81,7 @@ struct VoiceMixerView: View {
             Section(AppLocalization.string(.voiceSectionIncomingCall, locale: locale)) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 10) {
-                        Image(systemName: "phone.arrow.down.left.fill")
+                        DirectionalIcon(.incomingCall)
                             .foregroundStyle(.green)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {

@@ -1455,9 +1455,8 @@ struct ThemedSectionTitle: View {
                         .fill(scheme.primary.color)
                         .frame(width: 3, height: 14)
                 case .bottomTerminal:
-                    Text(">")
+                    DirectionalIcon(.chevronForward)
                         .linkpointFont(.callout)
-                        .tracking(pack.headerLetterSpacing)
                         .foregroundStyle(scheme.primary.color)
                         .accessibilityHidden(true)
                 default:

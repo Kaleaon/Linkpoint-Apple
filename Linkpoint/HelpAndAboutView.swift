@@ -108,7 +108,7 @@ struct HelpAndAboutView: View {
                     HStack {
                         Label(L10n.Shell.Help.openDiagnostics.key, systemImage: "waveform.path.ecg")
                         Spacer()
-                        Image(systemName: "chevron.right")
+                        DirectionalIcon(.chevronForward)
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -130,7 +130,7 @@ struct HelpAndAboutView: View {
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
-                        Image(systemName: "chevron.right")
+                        DirectionalIcon(.chevronForward)
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -153,7 +153,7 @@ struct HelpAndAboutView: View {
                         HStack {
                             Label(L10n.Shell.Help.reportIssueOnGithub.key, systemImage: "exclamationmark.bubble")
                             Spacer()
-                            Image(systemName: "arrow.up.right.square")
+                            DirectionalIcon(.externalLink)
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -172,7 +172,7 @@ struct HelpAndAboutView: View {
                         HStack {
                             Label(L10n.Shell.Help.openGithubRepository.key, systemImage: "chevron.left.forwardslash.chevron.right")
                             Spacer()
-                            Image(systemName: "arrow.up.right.square")
+                            DirectionalIcon(.externalLink)
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }

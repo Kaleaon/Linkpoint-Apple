@@ -112,7 +112,7 @@ struct NotificationCenterDrawerView: View {
 
                 Picker(L10n.Shell.Notifications.filterPicker.key, selection: $selectedTab) {
                     ForEach(tabs, id: \.self) { tab in
-                        Text(tab.rawValue).tag(tab)
+                        Text(tab.labelKey.key).tag(tab)
                     }
                 }
                 .pickerStyle(.segmented)

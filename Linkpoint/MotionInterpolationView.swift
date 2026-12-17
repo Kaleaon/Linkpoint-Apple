@@ -89,7 +89,7 @@ struct MotionInterpolationView: View {
         }
         .linkpointFormSurface()
         .linkpointFont(.body)
-        .linkpointSheetChrome(title: "Motion Smoothing")
+        .linkpointSheetChrome(title: L10n.Shell.Motion.motionSmoothing)
     }
 }
 

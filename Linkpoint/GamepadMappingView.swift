@@ -444,7 +444,7 @@ struct GamepadMappingDiagramView: View {
                 .sorted { $0.rawValue < $1.rawValue }
                 .map { $0.displayLabel }
             let action = live.pressedButtons.first.flatMap { config.actionForGamepadButton($0) }
-            let suffix = action.map { " → \($0.label)" } ?? " (Unbound)"
+            let suffix = action.map { " → \($0.labelKey.localized(in: locale))" } ?? " (\(L10n.Shell.Gamepad.unbound.localized(in: locale)))"
             return "Pressed: \(names.joined(separator: " + "))\(suffix)"
         }
         if let last = live.lastButton {
@@ -466,7 +466,7 @@ struct GamepadMappingDiagramView: View {
             List {
                 Section {
                     if let currentAction {
-                        Text(AppLocalization.string("gamepad.bind.press_button_for_action", locale: locale, placeholders: ["action": currentAction.label]))
+                        Text(AppLocalization.string("gamepad.bind.press_button_for_action", locale: locale, placeholders: ["action": currentAction.labelKey.localized(in: locale)]))
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     } else {
@@ -484,14 +484,14 @@ struct GamepadMappingDiagramView: View {
                     .accessibilityHint(L10n.Shell.Ui.removesTheBindingFrom.formatted(in: locale, ["v1": "\(GamepadButtonCatalog.spec(for: button)?.fullName ?? button.displayLabel)"]))
                 }
                 ForEach([WorldActionCategory.movement, .camera, .interaction, .interface], id: \.self) { category in
-                    Section(category.rawValue) {
+                    Section(category.labelKey.key) {
                         ForEach(WorldAction.allCases.filter { $0.category == category }, id: \.self) { action in
-                            Button(action.label) {
+                            Button(action.labelKey.key) {
                                 applyConfig(config.withGamepadButtonMapped(button, newAction: action))
                                 rebindButton = nil
                             }
                             .frame(minHeight: 48)
-                            .accessibilityHint(L10n.Shell.Ui.bindsTo.formatted(in: locale, ["v1": "\(GamepadButtonCatalog.spec(for: button)?.fullName ?? button.displayLabel)", "v2": "\(action.label)"]))
+                            .accessibilityHint(L10n.Shell.Ui.bindsTo.formatted(in: locale, ["v1": "\(GamepadButtonCatalog.spec(for: button)?.fullName ?? button.displayLabel)", "v2": action.labelKey.localized(in: locale)]))
                         }
                     }
                 }

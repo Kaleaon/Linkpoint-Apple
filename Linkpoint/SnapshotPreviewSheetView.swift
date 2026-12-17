@@ -1104,6 +1104,7 @@
         var onTextInputFocusChanged: (Bool) -> Void = { _ in }
 
         @Environment(\.dismiss) private var dismiss
+        @Environment(\.locale) private var locale
         @State private var resolution: SnapshotPreviewPolicy.Resolution = .screen
         @State private var framingMode: SnapshotPreviewPolicy.FramingMode = .crop
         @State private var localFormat: SnapshotPreviewPolicy.LocalFormat = .png
@@ -1203,7 +1204,7 @@
                       framingMode: framingMode,
                       format: localFormat
                   ) else {
-                statusMessage = "Failed to encode snapshot."
+                statusMessage = L10n.Shell.Typed.Status.snapshotEncodeFailed.localized(in: locale)
                 return
             }
 
@@ -1214,9 +1215,15 @@
                 guard response == .OK, let url = panel.url else { return }
                 do {
                     try encoded.data.write(to: url, options: .atomic)
-                    statusMessage = "Saved \(encoded.dimensions.width)×\(encoded.dimensions.height) snapshot."
+                    statusMessage = L10n.Shell.Typed.Status.snapshotSavedDimensions.formatted(
+                        in: locale,
+                        ["width": "\(encoded.dimensions.width)", "height": "\(encoded.dimensions.height)"]
+                    )
                 } catch {
-                    statusMessage = "Save failed: \(error.localizedDescription)"
+                    statusMessage = L10n.Shell.Typed.Status.snapshotSaveFailed.formatted(
+                        in: locale,
+                        ["error": error.localizedDescription]
+                    )
                 }
             }
         }

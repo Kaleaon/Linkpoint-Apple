@@ -8,6 +8,13 @@ import SwiftUI
 enum MuteAndBlacklistTab: String, CaseIterable {
     case muted = "Muted (Server)"
     case blacklist = "Asset Blacklist"
+
+    var labelKey: L10nKey {
+        switch self {
+        case .muted: return L10n.Shell.Typed.EnumLabel.muteTabMuted
+        case .blacklist: return L10n.Shell.Typed.EnumLabel.muteTabBlacklist
+        }
+    }
 }
 
 struct MuteAndBlacklistView: View {
@@ -52,7 +59,7 @@ struct MuteAndBlacklistView: View {
                 Section {
                     Picker(L10n.Shell.Ui.moderationSection.key, selection: $selectedTab) {
                         ForEach(MuteAndBlacklistTab.allCases, id: \.self) { tab in
-                            Text(tab.rawValue).tag(tab)
+                            Text(tab.labelKey.key).tag(tab)
                         }
                     }
                     .pickerStyle(.segmented)

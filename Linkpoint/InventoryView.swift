@@ -3063,7 +3063,7 @@ private struct InventoryBulkSharePickerSheet: View {
                                             .foregroundStyle(.secondary)
                                     }
                                     Spacer()
-                                    Image(systemName: "chevron.right")
+                                    DirectionalIcon(.chevronForward)
                                         .foregroundStyle(.secondary)
                                         .accessibilityHidden(true)
                                 }

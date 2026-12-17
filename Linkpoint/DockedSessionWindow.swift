@@ -1161,7 +1161,7 @@ public struct DockedSessionView: View {
                         Label {
                             Text(L10n.Shell.Connected.logOut.key)
                         } icon: {
-                            Image(systemName: "rectangle.portrait.and.arrow.right")
+                            DirectionalIcon(.signOut)
                         }
                     }
                     .accessibilityIdentifier("docked_logout_button")

@@ -343,10 +343,11 @@ private struct ImThreadDetailView: View {
                 Spacer()
 
                 Button(action: onDetach) {
-                    Label(
-                        AppLocalization.string(.chatMessagesDetach, locale: locale),
-                        systemImage: "rectangle.portrait.and.arrow.right"
-                    )
+                    Label {
+                        Text(AppLocalization.string(.chatMessagesDetach, locale: locale))
+                    } icon: {
+                        DirectionalIcon(.signOut)
+                    }
                     .labelStyle(.titleAndIcon)
                 }
                 .buttonStyle(.bordered)

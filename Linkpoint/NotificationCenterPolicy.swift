@@ -28,6 +28,16 @@ public enum NotificationStatus: String, Codable, Equatable, Sendable {
     case resolved = "RESOLVED"
     case dismissed = "DISMISSED"
     case expired = "EXPIRED"
+
+    public var labelKey: L10nKey {
+        switch self {
+        case .unread: return L10n.Shell.Typed.EnumLabel.notifStatusUnread
+        case .read: return L10n.Shell.Typed.EnumLabel.notifStatusRead
+        case .resolved: return L10n.Shell.Typed.EnumLabel.notifStatusResolved
+        case .dismissed: return L10n.Shell.Typed.EnumLabel.notifStatusDismissed
+        case .expired: return L10n.Shell.Typed.EnumLabel.notifStatusExpired
+        }
+    }
 }
 
 public struct NotificationRecord: Codable, Equatable, Identifiable, Sendable {
@@ -507,6 +517,15 @@ public enum NotificationCenterPolicy {
 
     public enum FilterTab: String, Equatable {
         case all = "All", actionable = "Actionable", links = "Links", alerts = "Alerts"
+
+        public var labelKey: L10nKey {
+            switch self {
+            case .all: return L10n.Shell.Typed.EnumLabel.notifTabAll
+            case .actionable: return L10n.Shell.Typed.EnumLabel.notifTabActionable
+            case .links: return L10n.Shell.Typed.EnumLabel.notifTabLinks
+            case .alerts: return L10n.Shell.Typed.EnumLabel.notifTabAlerts
+            }
+        }
     }
 
     public static func filtered(_ list: [NotificationRecord],

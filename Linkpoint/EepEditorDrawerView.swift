@@ -574,7 +574,7 @@ struct EepEditorDrawerView: View {
                 .foregroundStyle(theme.scheme.error.color)
                 .accessibilityIdentifier("eep_error_message")
         }
-        if let status = sessionState.statusMessage {
+        if let status = sessionState.localizedStatusMessage(in: locale) {
             Text(status)
                 .linkpointFont(.footnote)
                 .foregroundStyle(theme.scheme.primary.color)

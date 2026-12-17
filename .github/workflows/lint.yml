@@ -61,3 +61,9 @@ jobs:
 
       - name: Run reachability ratchet unit tests
         run: python3 -m unittest scripts/test_reachability_ratchet.py
+
+      - name: Verify typed localization, RTL icons, and xcstrings parity
+        run: python3 tools/ci/check_l10n_and_rtl_guardrails.py
+
+      - name: Run localization and RTL guardrail unit tests
+        run: python3 -m unittest tools/ci/test_l10n_and_rtl_guardrails.py
