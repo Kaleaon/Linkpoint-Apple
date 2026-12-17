@@ -90,6 +90,30 @@ enum CommerceConfirmationPolicy {
         )
     }
 
+    /// Where an Escape press goes (mirror cycle 708,
+    /// Android 10b9dccd shouldRouteOverlayEscapeToDismiss
+    /// Handler + onDismissBlocked): Escape always reaches
+    /// the handler, even while dismissal is locked, so a
+    /// blocked press can surface feedback instead of
+    /// silently doing nothing. It dismisses only while
+    /// the policy allows Escape dismissal.
+    enum EscapeRoute: Equatable {
+        case dismiss
+        case blockedFeedback
+    }
+
+    static func escapeRoute(
+        canDismiss: Bool = true,
+        submitting: Bool = false,
+        isConfirmation: Bool = true
+    ) -> EscapeRoute {
+        dismissal(
+            canDismiss: canDismiss,
+            submitting: submitting,
+            isConfirmation: isConfirmation
+        ).allowsEscapeDismiss ? .dismiss : .blockedFeedback
+    }
+
     /// Content width cap for a window width: nil on phone
     /// (full-width sheet, system insets), 440 at regular
     /// width, 440 when the width is unknown (<= 0).
@@ -169,11 +193,15 @@ enum CommerceConfirmationPolicy {
 /// caller's, gated by `CommerceConfirmationPolicy.dismissal`.
 /// Escape (hardware keyboard) dismisses through the sheet's
 /// own dismiss action only while the policy allows it, so
-/// a purchase in flight can never be escaped out of.
+/// a purchase in flight can never be escaped out of; while
+/// locked, Escape routes to `onDismissBlocked` so the
+/// caller can say why (mirror cycle 708). Swipe has no
+/// blocked callback in SwiftUI and stays silent.
 struct CommerceConfirmationModifier: ViewModifier {
     let canDismiss: Bool
     let submitting: Bool
     let isConfirmation: Bool
+    var onDismissBlocked: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
 
@@ -197,10 +225,18 @@ struct CommerceConfirmationModifier: ViewModifier {
             }
             .background {
                 Button("") {
-                    dismiss()
+                    switch CommerceConfirmationPolicy.escapeRoute(
+                        canDismiss: canDismiss,
+                        submitting: submitting,
+                        isConfirmation: isConfirmation
+                    ) {
+                    case .dismiss:
+                        dismiss()
+                    case .blockedFeedback:
+                        onDismissBlocked?()
+                    }
                 }
                 .keyboardShortcut(.escape, modifiers: [])
-                .disabled(!dismissal.allowsEscapeDismiss)
                 .opacity(0)
                 .frame(width: 0, height: 0)
                 .allowsHitTesting(false)
@@ -218,13 +254,15 @@ extension View {
     func linkpointCommerceConfirmation(
         canDismiss: Bool = true,
         submitting: Bool = false,
-        isConfirmation: Bool = true
+        isConfirmation: Bool = true,
+        onDismissBlocked: (() -> Void)? = nil
     ) -> some View {
         modifier(
             CommerceConfirmationModifier(
                 canDismiss: canDismiss,
                 submitting: submitting,
-                isConfirmation: isConfirmation
+                isConfirmation: isConfirmation,
+                onDismissBlocked: onDismissBlocked
             )
         )
     }

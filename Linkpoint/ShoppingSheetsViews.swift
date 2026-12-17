@@ -121,7 +121,19 @@ struct ObjectBuySheetView: View {
         .presentationDetents([.medium, .large])
         .linkpointCommerceConfirmation(
             canDismiss: !submitting,
-            submitting: submitting
+            submitting: submitting,
+            onDismissBlocked: {
+                // Mirror cycle 708 (Android ObjectBuySheet
+                // onDismissBlocked): a dismissal attempt
+                // while the purchase is in flight says so
+                // instead of silently doing nothing. The
+                // submitting confirm title is the existing
+                // "Processing…" line; no new string.
+                feedbackError = ObjectBuySheetLogic.confirmTitle(
+                    submitting: true,
+                    price: price
+                )
+            }
         )
         .accessibilityIdentifier("object_buy_sheet")
         .onAppear { onAppearRequest() }

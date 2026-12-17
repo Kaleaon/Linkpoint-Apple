@@ -80,6 +80,43 @@ final class CommerceConfirmationPolicyTests: XCTestCase {
         )
     }
 
+    func testEscapeRoutesToBlockedFeedbackWhileLocked() {
+        // Mirror cycle 708 (Android 10b9dccd): Escape
+        // always reaches the handler; locked dismissal
+        // surfaces feedback, never a silent no-op, and
+        // never dismisses a purchase in flight.
+        XCTAssertEqual(
+            CommerceConfirmationPolicy.escapeRoute(),
+            .dismiss
+        )
+        XCTAssertEqual(
+            CommerceConfirmationPolicy.escapeRoute(
+                isConfirmation: false
+            ),
+            .dismiss
+        )
+        XCTAssertEqual(
+            CommerceConfirmationPolicy.escapeRoute(
+                submitting: true
+            ),
+            .blockedFeedback
+        )
+        XCTAssertEqual(
+            CommerceConfirmationPolicy.escapeRoute(
+                canDismiss: false
+            ),
+            .blockedFeedback
+        )
+        XCTAssertEqual(
+            CommerceConfirmationPolicy.escapeRoute(
+                canDismiss: false,
+                submitting: true,
+                isConfirmation: false
+            ),
+            .blockedFeedback
+        )
+    }
+
     func testContentMaxWidthPhoneRegularAndUnknown() {
         XCTAssertNil(
             CommerceConfirmationPolicy.contentMaxWidth(windowWidth: 390)
