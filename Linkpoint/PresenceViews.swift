@@ -35,6 +35,9 @@
 //   Android's values verbatim (PresenceAndAo.kt).
 
 import SwiftUI
+#if canImport(WidgetKit)
+    import WidgetKit
+#endif
 
 /// Resident online presence (Android `PresenceStatus`,
 /// core/tools/PresenceAndAo.kt:10-27). Raw values are the
@@ -314,12 +317,66 @@ struct PresenceSettingsView: View {
     @State private var awayDraft: String
     @State private var busyDraft: String
     @State private var autoDeclineTp: Bool
+    @State private var orderingState = OfflinePresenceOrderingPolicy.State()
+    @State private var widgetThrottler = PresenceWidgetPolicy.Throttler()
 
     init(config: PresenceConfig, embeddedInNavigationStack: Bool = false) {
         self.embeddedInNavigationStack = embeddedInNavigationStack
         _awayDraft = State(initialValue: config.awayMessage)
         _busyDraft = State(initialValue: config.busyMessage)
         _autoDeclineTp = State(initialValue: config.busyAutoDeclineTp)
+    }
+
+    private func orderingStatus(for status: PresenceStatus) -> OfflinePresenceOrderingPolicy.Status {
+        switch status {
+        case .online: return .online
+        case .away: return .away
+        case .busy: return .busy
+        }
+    }
+
+    private func presenceStatus(for status: OfflinePresenceOrderingPolicy.Status) -> PresenceStatus {
+        switch status {
+        case .online: return .online
+        case .away: return .away
+        case .busy: return .busy
+        }
+    }
+
+    private func widgetStatus(for status: PresenceStatus) -> PresenceWidgetPolicy.PresenceStatus {
+        switch status {
+        case .online: return .online
+        case .away: return .away
+        case .busy: return .busy
+        }
+    }
+
+    private func orderingConfig(from config: PresenceConfig) -> OfflinePresenceOrderingPolicy.Config {
+        OfflinePresenceOrderingPolicy.Config(
+            status: orderingStatus(for: config.status),
+            awayMessage: config.awayMessage,
+            busyMessage: config.busyMessage,
+            busyAutoDeclineTp: config.busyAutoDeclineTp
+        )
+    }
+
+    private func publishWidgetSnapshot(for status: PresenceStatus) {
+        let snapshot = PresenceWidgetPolicy.Snapshot(
+            connected: true,
+            regionName: nil,
+            onlineFriendsCount: 0,
+            unreadImCount: 0,
+            voiceActive: false,
+            voiceMuted: false,
+            presenceStatus: widgetStatus(for: status)
+        )
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1_000)
+        if let published = widgetThrottler.submit(snapshot, nowMs: nowMs) {
+            _ = PresenceWidgetPolicy.widgetModel(published)
+            #if canImport(WidgetKit)
+                WidgetCenter.shared.reloadAllTimelines()
+            #endif
+        }
     }
 
     var body: some View {
@@ -337,6 +394,20 @@ struct PresenceSettingsView: View {
 
     private var formContent: some View {
         Form {
+            if let reapplyLabel = OfflinePresenceOrderingPolicy.reapplyBannerLabel(orderingState) {
+                Section {
+                    Button(reapplyLabel) {
+                        if let pending = orderingState.pendingReapply {
+                            _ = OfflinePresenceOrderingPolicy.apply(pending, to: &orderingState)
+                            let targetStatus = presenceStatus(for: pending.status)
+                            socialChatStore.setPresenceStatus(targetStatus)
+                            publishWidgetSnapshot(for: targetStatus)
+                        }
+                    }
+                    .frame(minHeight: CGFloat(OfflinePresenceOrderingPolicy.reapplyBannerMinHeight))
+                    .accessibilityIdentifier("presence_reapply_banner")
+                }
+            }
             Section(L10n.Shell.Presence.currentStatus.key) {
                 HStack(spacing: 6) {
                     ForEach(PresenceStatus.allCases, id: \.self) { status in
@@ -388,10 +459,22 @@ struct PresenceSettingsView: View {
                         busyMessage: busyDraft,
                         busyAutoDeclineTp: autoDeclineTp
                     )
+                    _ = OfflinePresenceOrderingPolicy.apply(
+                        orderingConfig(from: socialChatStore.presenceConfig),
+                        to: &orderingState
+                    )
+                    publishWidgetSnapshot(for: socialChatStore.presenceConfig.status)
                     dismiss()
                 }
                 .accessibilityIdentifier("presence_settings_save")
             }
+        }
+        .onAppear {
+            OfflinePresenceOrderingPolicy.connect(&orderingState)
+            _ = OfflinePresenceOrderingPolicy.apply(
+                orderingConfig(from: socialChatStore.presenceConfig),
+                to: &orderingState
+            )
         }
     }
 
@@ -399,6 +482,10 @@ struct PresenceSettingsView: View {
         let active = socialChatStore.presenceConfig.status == status
         return Button {
             socialChatStore.setPresenceStatus(status)
+            var updated = socialChatStore.presenceConfig
+            updated.status = status
+            _ = OfflinePresenceOrderingPolicy.apply(orderingConfig(from: updated), to: &orderingState)
+            publishWidgetSnapshot(for: status)
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: status.systemImage)

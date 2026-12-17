@@ -682,6 +682,10 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
         ThemedToolChromeGeometry.panelCornerRadii(navChrome: pack.navChrome, pack: pack)
     }
 
+    private var panelChromeStyle: PanelChromeStyle {
+        ShellChromePanelPolicy.panelChromeStyle(navChrome: pack.navChrome)
+    }
+
     var body: some View {
         let shape = radii.shape()
         Group {
@@ -790,13 +794,14 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
         HStack(spacing: 4) {
             headerActionControls(tint: tint)
             if let onClose {
+                let minTarget = max(48, CGFloat(panelChromeStyle.closeTouchTarget))
                 Button(action: onClose) {
                     Image(systemName: "xmark")
-                        .linkpointFont(18)
+                        .linkpointFont(CGFloat(panelChromeStyle.closeIconSize ?? 18))
                         .foregroundStyle(tint)
                 }
-                .frame(minWidth: 48, minHeight: 48)
-                .accessibilityIdentifier(closeTestTag ?? "tool_panel_close")
+                .frame(minWidth: minTarget, minHeight: minTarget)
+                .accessibilityIdentifier(closeTestTag ?? PanelChromeStyle.closeIdentifier)
                 .accessibilityLabel(L10n.Shell.Ui.close.formatted(in: locale, ["v1": "\(title)"]))
             }
         }

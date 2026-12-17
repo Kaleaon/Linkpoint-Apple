@@ -687,7 +687,7 @@
 		A1B2C3D4E5F709A3 /* BiometricPaymentGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F709A4 /* BiometricPaymentGateTests.swift */; };
 		A1B2C3D4E5F702A3 /* CockpitDragDropPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F702A4 /* CockpitDragDropPolicyTests.swift */; };
 		A1B2C3D4E5F703A3 /* CockpitDragDropHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F703A4 /* CockpitDragDropHostTests.swift */; };
-		A1B2C3D4E5F1422A1 /* TeleportRecoveryHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F1422A2 /* TeleportRecoveryHostTests.swift */; };
+		A1B2C3D4E5F14221 /* TeleportRecoveryHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F14222 /* TeleportRecoveryHostTests.swift */; };
 		A1B2C3D4E5F695A1 /* AccessibleStatusAnnouncer695Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F695A2 /* AccessibleStatusAnnouncer695Tests.swift */; };
 		A1B2C3D4E5F6B705 /* ReliabilityAndLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B706 /* ReliabilityAndLifecycleTests.swift */; };
 		A1B2C3D4E5F6D720 /* MeshParserHardeningTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D721 /* MeshParserHardeningTests.swift */; };
@@ -1626,7 +1626,7 @@
 		A1B2C3D4E5F709A4 /* BiometricPaymentGateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BiometricPaymentGateTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F702A4 /* CockpitDragDropPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CockpitDragDropPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F703A4 /* CockpitDragDropHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CockpitDragDropHostTests.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F1422A2 /* TeleportRecoveryHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleportRecoveryHostTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F14222 /* TeleportRecoveryHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleportRecoveryHostTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F695A2 /* AccessibleStatusAnnouncer695Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibleStatusAnnouncer695Tests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B706 /* ReliabilityAndLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReliabilityAndLifecycleTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6D721 /* MeshParserHardeningTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeshParserHardeningTests.swift; sourceTree = "<group>"; };
@@ -2760,7 +2760,7 @@
 				A1B2C3D4E5F709A4 /* BiometricPaymentGateTests.swift */,
 				A1B2C3D4E5F702A4 /* CockpitDragDropPolicyTests.swift */,
 				A1B2C3D4E5F703A4 /* CockpitDragDropHostTests.swift */,
-				A1B2C3D4E5F1422A2 /* TeleportRecoveryHostTests.swift */,
+				A1B2C3D4E5F14222 /* TeleportRecoveryHostTests.swift */,
 				A1B2C3D4E5F695A2 /* AccessibleStatusAnnouncer695Tests.swift */,
 				A1B2C3D4E5F6B706 /* ReliabilityAndLifecycleTests.swift */,
 				A1B2C3D4E5F6D721 /* MeshParserHardeningTests.swift */,
@@ -3773,7 +3773,7 @@
 				A1B2C3D4E5F709A3 /* BiometricPaymentGateTests.swift in Sources */,
 				A1B2C3D4E5F702A3 /* CockpitDragDropPolicyTests.swift in Sources */,
 				A1B2C3D4E5F703A3 /* CockpitDragDropHostTests.swift in Sources */,
-				A1B2C3D4E5F1422A1 /* TeleportRecoveryHostTests.swift in Sources */,
+				A1B2C3D4E5F14221 /* TeleportRecoveryHostTests.swift in Sources */,
 				A1B2C3D4E5F695A1 /* AccessibleStatusAnnouncer695Tests.swift in Sources */,
 				A1B2C3D4E5F6B705 /* ReliabilityAndLifecycleTests.swift in Sources */,
 				A1B2C3D4E5F6D720 /* MeshParserHardeningTests.swift in Sources */,

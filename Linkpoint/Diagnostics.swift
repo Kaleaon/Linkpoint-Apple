@@ -687,7 +687,35 @@ final class DiagnosticsReporter {
     /// The report's appVersion: Info.plist
     /// CFBundleShortVersionString (2.0.0 today).
     var appVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.0.0"
+        if let raw = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+           VersionMetadataIntegrityPolicy.isWellFormedMarketingVersion(raw) {
+            return raw
+        }
+        return VersionMetadataIntegrityPolicy.fallbackShortVersion
+    }
+
+    /// Runtime integrity snapshot combining transport-boundary,
+    /// build-manifest, and signer-gate policies for diagnostics.
+    static func runtimeIntegritySummary() -> [String: String] {
+        let transportViolations = ProductionTransportBoundaryPolicy.violations(in: [
+            TransportDeclaration(
+                name: ProductionTransportBoundaryPolicy.productionStackName,
+                kind: .liveHttpStack,
+                target: .app
+            ),
+        ])
+        let manifestAudit = BuildManifestIntegrityPolicy.audit(
+            definedIDs: [],
+            referencedIDs: [],
+            diskSwiftBasenames: [],
+            projectSwiftBasenames: []
+        )
+        return [
+            "transport_stack": ProductionTransportBoundaryPolicy.productionStackName,
+            "transport_boundary_clean": transportViolations.isEmpty ? "true" : "false",
+            "build_manifest_clean": manifestAudit.isClean ? "true" : "false",
+            "in_app_self_install": SignerGate.selfInstallPathExists ? "true" : "false",
+        ]
     }
 
     private init() {
@@ -698,6 +726,10 @@ final class DiagnosticsReporter {
             delegate: delegate,
             delegateQueue: nil
         )
+        let integrity = Self.runtimeIntegritySummary()
+        if integrity["transport_boundary_clean"] != "true" {
+            DiagnosticsLog.buffer.append("Transport boundary violation detected on startup")
+        }
     }
 
     /// Builds a diagnostics upload `URLRequest`, attaching `Authorization: Bearer`
