@@ -140,6 +140,10 @@
 		A1B2C3D4E5F603A0 /* NarrowRowMigrationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603A1 /* NarrowRowMigrationPolicy.swift */; };
 		A1B2C3D4E5F603A4 /* McpRelayCorePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603A5 /* McpRelayCorePolicy.swift */; };
 		A1B2C3D4E5F603A8 /* McpAppShellPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603A9 /* McpAppShellPolicy.swift */; };
+		A1B2C3D4E5F68001 /* McpLocalHttpServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F68002 /* McpLocalHttpServer.swift */; };
+		A1B2C3D4E5F68003 /* McpRelayWebSocketTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F68004 /* McpRelayWebSocketTransport.swift */; };
+		A1B2C3D4E5F68005 /* McpBridgeCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F68006 /* McpBridgeCoordinator.swift */; };
+		A1B2C3D4E5F68007 /* McpControlCenterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F68008 /* McpControlCenterView.swift */; };
 		A1B2C3D4E5F603AC /* McpControlTeleportUiPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603AD /* McpControlTeleportUiPolicy.swift */; };
 		A1B2C3D4E5F603B0 /* RendererSceneResidualPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603B1 /* RendererSceneResidualPolicy.swift */; };
 		A1B2C3D4E5F603B4 /* SubChunkETestPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603B5 /* SubChunkETestPolicy.swift */; };
@@ -385,6 +389,7 @@
 		A1B2C3D4E5F603A2 /* NarrowRowMigrationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603A3 /* NarrowRowMigrationPolicyTests.swift */; };
 		A1B2C3D4E5F603A6 /* McpRelayCorePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603A7 /* McpRelayCorePolicyTests.swift */; };
 		A1B2C3D4E5F603AA /* McpAppShellPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603AB /* McpAppShellPolicyTests.swift */; };
+		A1B2C3D4E5F68009 /* McpBridgeRuntimeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6800A /* McpBridgeRuntimeTests.swift */; };
 		A1B2C3D4E5F603AE /* McpControlTeleportUiPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603AF /* McpControlTeleportUiPolicyTests.swift */; };
 		A1B2C3D4E5F603B2 /* RendererSceneResidualPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603B3 /* RendererSceneResidualPolicyTests.swift */; };
 		A1B2C3D4E5F603B6 /* SubChunkETestPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603B7 /* SubChunkETestPolicyTests.swift */; };
@@ -414,6 +419,7 @@
 		C474474474474462 /* HudSlotCoordinatorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C474474474474463 /* HudSlotCoordinatorPolicyTests.swift */; };
 		C475475475475462 /* BuildStudioAssetPickerPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C475475475475463 /* BuildStudioAssetPickerPolicyTests.swift */; };
 		B30600000000000000000007 /* BuildStudioTextureLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30600000000000000000008 /* BuildStudioTextureLogicTests.swift */; };
+		B30600000000000000000009 /* BuildStudioPrimAndGizmoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3060000000000000000000A /* BuildStudioPrimAndGizmoTests.swift */; };
 		B30600000000000000000013 /* BuildStudioLiveCommitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30600000000000000000014 /* BuildStudioLiveCommitTests.swift */; };
 		F10B00000000000000000007 /* OutfitLookbookStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10B00000000000000000008 /* OutfitLookbookStoreTests.swift */; };
 		A4A700000000000000000003 /* AvatarHealthTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4A700000000000000000004 /* AvatarHealthTests.swift */; };
@@ -616,6 +622,7 @@
 		C679679679679462 /* J2kSizValidationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C679679679679463 /* J2kSizValidationPolicyTests.swift */; };
 		C675675675675462 /* InventoryFindOriginalPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C675675675675463 /* InventoryFindOriginalPolicyTests.swift */; };
 		C677677677677464 /* InventorySharePickerPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C677677677677465 /* InventorySharePickerPolicyTests.swift */; };
+		D82040000000000000000001 /* GroupNoticeHistoryAndComposerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D82040000000000000000002 /* GroupNoticeHistoryAndComposerTests.swift */; };
 		C599599599599462 /* CanonicalCatalogOrderPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C599599599599463 /* CanonicalCatalogOrderPolicyTests.swift */; };
 		C600600600600462 /* CheckedChipFlowErrorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C600600600600463 /* CheckedChipFlowErrorPolicyTests.swift */; };
 		C601601601601462 /* OfflinePresenceOrderingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C601601601601463 /* OfflinePresenceOrderingPolicyTests.swift */; };
@@ -1060,6 +1067,10 @@
 		A1B2C3D4E5F603A1 /* NarrowRowMigrationPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NarrowRowMigrationPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603A5 /* McpRelayCorePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpRelayCorePolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603A9 /* McpAppShellPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpAppShellPolicy.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F68002 /* McpLocalHttpServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpLocalHttpServer.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F68004 /* McpRelayWebSocketTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpRelayWebSocketTransport.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F68006 /* McpBridgeCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpBridgeCoordinator.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F68008 /* McpControlCenterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpControlCenterView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603AD /* McpControlTeleportUiPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpControlTeleportUiPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603B1 /* RendererSceneResidualPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RendererSceneResidualPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603B5 /* SubChunkETestPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../LinkpointTestContracts/SubChunkETestPolicy.swift"; sourceTree = "<group>"; };
@@ -1305,6 +1316,7 @@
 		A1B2C3D4E5F603A3 /* NarrowRowMigrationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NarrowRowMigrationPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603A7 /* McpRelayCorePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpRelayCorePolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603AB /* McpAppShellPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpAppShellPolicyTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6800A /* McpBridgeRuntimeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpBridgeRuntimeTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603AF /* McpControlTeleportUiPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpControlTeleportUiPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603B3 /* RendererSceneResidualPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RendererSceneResidualPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603B7 /* SubChunkETestPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubChunkETestPolicyTests.swift; sourceTree = "<group>"; };
@@ -1334,6 +1346,7 @@
 		C474474474474463 /* HudSlotCoordinatorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudSlotCoordinatorPolicyTests.swift; sourceTree = "<group>"; };
 		C475475475475463 /* BuildStudioAssetPickerPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildStudioAssetPickerPolicyTests.swift; sourceTree = "<group>"; };
 		B30600000000000000000008 /* BuildStudioTextureLogicTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildStudioTextureLogicTests.swift; sourceTree = "<group>"; };
+		B3060000000000000000000A /* BuildStudioPrimAndGizmoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildStudioPrimAndGizmoTests.swift; sourceTree = "<group>"; };
 		B30600000000000000000014 /* BuildStudioLiveCommitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildStudioLiveCommitTests.swift; sourceTree = "<group>"; };
 		F10B00000000000000000008 /* OutfitLookbookStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutfitLookbookStoreTests.swift; sourceTree = "<group>"; };
 		A4A700000000000000000004 /* AvatarHealthTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvatarHealthTests.swift; sourceTree = "<group>"; };
@@ -1536,6 +1549,7 @@
 		C679679679679463 /* J2kSizValidationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = J2kSizValidationPolicyTests.swift; sourceTree = "<group>"; };
 		C675675675675463 /* InventoryFindOriginalPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryFindOriginalPolicyTests.swift; sourceTree = "<group>"; };
 		C677677677677465 /* InventorySharePickerPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventorySharePickerPolicyTests.swift; sourceTree = "<group>"; };
+		D82040000000000000000002 /* GroupNoticeHistoryAndComposerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupNoticeHistoryAndComposerTests.swift; sourceTree = "<group>"; };
 		C599599599599463 /* CanonicalCatalogOrderPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanonicalCatalogOrderPolicyTests.swift; sourceTree = "<group>"; };
 		C600600600600463 /* CheckedChipFlowErrorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckedChipFlowErrorPolicyTests.swift; sourceTree = "<group>"; };
 		C601601601601463 /* OfflinePresenceOrderingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflinePresenceOrderingPolicyTests.swift; sourceTree = "<group>"; };
@@ -1986,6 +2000,10 @@
 				A1B2C3D4E5F603A1 /* NarrowRowMigrationPolicy.swift */,
 				A1B2C3D4E5F603A5 /* McpRelayCorePolicy.swift */,
 				A1B2C3D4E5F603A9 /* McpAppShellPolicy.swift */,
+				A1B2C3D4E5F68002 /* McpLocalHttpServer.swift */,
+				A1B2C3D4E5F68004 /* McpRelayWebSocketTransport.swift */,
+				A1B2C3D4E5F68006 /* McpBridgeCoordinator.swift */,
+				A1B2C3D4E5F68008 /* McpControlCenterView.swift */,
 				A1B2C3D4E5F603AD /* McpControlTeleportUiPolicy.swift */,
 				A1B2C3D4E5F603B1 /* RendererSceneResidualPolicy.swift */,
 				A1B2C3D4E5F603B9 /* BuildManifestIntegrityPolicy.swift */,
@@ -2503,6 +2521,7 @@
 				A1B2C3D4E5F603A3 /* NarrowRowMigrationPolicyTests.swift */,
 				A1B2C3D4E5F603A7 /* McpRelayCorePolicyTests.swift */,
 				A1B2C3D4E5F603AB /* McpAppShellPolicyTests.swift */,
+				A1B2C3D4E5F6800A /* McpBridgeRuntimeTests.swift */,
 				A1B2C3D4E5F603AF /* McpControlTeleportUiPolicyTests.swift */,
 				A1B2C3D4E5F603B3 /* RendererSceneResidualPolicyTests.swift */,
 				A1B2C3D4E5F603B7 /* SubChunkETestPolicyTests.swift */,
@@ -2532,6 +2551,7 @@
 				C474474474474463 /* HudSlotCoordinatorPolicyTests.swift */,
 				C475475475475463 /* BuildStudioAssetPickerPolicyTests.swift */,
 				B30600000000000000000008 /* BuildStudioTextureLogicTests.swift */,
+				B3060000000000000000000A /* BuildStudioPrimAndGizmoTests.swift */,
 				B30600000000000000000014 /* BuildStudioLiveCommitTests.swift */,
 				F10B00000000000000000008 /* OutfitLookbookStoreTests.swift */,
 				A4A700000000000000000004 /* AvatarHealthTests.swift */,
@@ -2642,6 +2662,7 @@
 				C679679679679463 /* J2kSizValidationPolicyTests.swift */,
 				C675675675675463 /* InventoryFindOriginalPolicyTests.swift */,
 				C677677677677465 /* InventorySharePickerPolicyTests.swift */,
+				D82040000000000000000002 /* GroupNoticeHistoryAndComposerTests.swift */,
 				C599599599599463 /* CanonicalCatalogOrderPolicyTests.swift */,
 				C600600600600463 /* CheckedChipFlowErrorPolicyTests.swift */,
 				C601601601601463 /* OfflinePresenceOrderingPolicyTests.swift */,
@@ -3006,6 +3027,10 @@
 				A1B2C3D4E5F603A0 /* NarrowRowMigrationPolicy.swift in Sources */,
 				A1B2C3D4E5F603A4 /* McpRelayCorePolicy.swift in Sources */,
 				A1B2C3D4E5F603A8 /* McpAppShellPolicy.swift in Sources */,
+				A1B2C3D4E5F68001 /* McpLocalHttpServer.swift in Sources */,
+				A1B2C3D4E5F68003 /* McpRelayWebSocketTransport.swift in Sources */,
+				A1B2C3D4E5F68005 /* McpBridgeCoordinator.swift in Sources */,
+				A1B2C3D4E5F68007 /* McpControlCenterView.swift in Sources */,
 				A1B2C3D4E5F603AC /* McpControlTeleportUiPolicy.swift in Sources */,
 				A1B2C3D4E5F603B0 /* RendererSceneResidualPolicy.swift in Sources */,
 				A1B2C3D4E5F603B8 /* BuildManifestIntegrityPolicy.swift in Sources */,
@@ -3497,6 +3522,7 @@
 				A1B2C3D4E5F603A2 /* NarrowRowMigrationPolicyTests.swift in Sources */,
 				A1B2C3D4E5F603A6 /* McpRelayCorePolicyTests.swift in Sources */,
 				A1B2C3D4E5F603AA /* McpAppShellPolicyTests.swift in Sources */,
+				A1B2C3D4E5F68009 /* McpBridgeRuntimeTests.swift in Sources */,
 				A1B2C3D4E5F603AE /* McpControlTeleportUiPolicyTests.swift in Sources */,
 				A1B2C3D4E5F603B2 /* RendererSceneResidualPolicyTests.swift in Sources */,
 				A1B2C3D4E5F603B6 /* SubChunkETestPolicyTests.swift in Sources */,
@@ -3526,6 +3552,7 @@
 				C474474474474462 /* HudSlotCoordinatorPolicyTests.swift in Sources */,
 				C475475475475462 /* BuildStudioAssetPickerPolicyTests.swift in Sources */,
 				B30600000000000000000007 /* BuildStudioTextureLogicTests.swift in Sources */,
+				B30600000000000000000009 /* BuildStudioPrimAndGizmoTests.swift in Sources */,
 				B30600000000000000000013 /* BuildStudioLiveCommitTests.swift in Sources */,
 				F10B00000000000000000007 /* OutfitLookbookStoreTests.swift in Sources */,
 				A4A700000000000000000003 /* AvatarHealthTests.swift in Sources */,
@@ -3636,6 +3663,7 @@
 				C679679679679462 /* J2kSizValidationPolicyTests.swift in Sources */,
 				C675675675675462 /* InventoryFindOriginalPolicyTests.swift in Sources */,
 				C677677677677464 /* InventorySharePickerPolicyTests.swift in Sources */,
+				D82040000000000000000001 /* GroupNoticeHistoryAndComposerTests.swift in Sources */,
 				C599599599599462 /* CanonicalCatalogOrderPolicyTests.swift in Sources */,
 				C600600600600462 /* CheckedChipFlowErrorPolicyTests.swift in Sources */,
 				C601601601601462 /* OfflinePresenceOrderingPolicyTests.swift in Sources */,

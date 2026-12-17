@@ -850,6 +850,16 @@ enum WorldVirtualNodeActivation {
         /// renderer-owned; the view only reports the delta.
         var onWorldDragDelta: ((_ dx: CGFloat, _ dy: CGFloat) -> Void)?
 
+        /// Invoked at the start of a single-finger drag so a 3D viewport gizmo
+        /// can claim the gesture before camera orbit begins.
+        var onWorldDragBegan: ((_ point: CGPoint) -> Bool)?
+
+        /// Invoked on each move while a 3D viewport gizmo owns the drag.
+        var onWorldDragMoved: ((_ point: CGPoint, _ dx: CGFloat, _ dy: CGFloat) -> Void)?
+
+        /// Invoked when a gizmo-claimed drag ends or is cancelled.
+        var onWorldDragEnded: (() -> Void)?
+
         /// Invoked while two touches are down, with the pinch
         /// scale factor for this move (current spread / last
         /// spread): the renderer multiplies the HUD scale
@@ -911,6 +921,7 @@ enum WorldVirtualNodeActivation {
         private var downPoint: CGPoint = .zero
         private var downTime: TimeInterval = 0
         private var dragged = false
+        private var gizmoDragClaimed = false
         private var lastSpread: CGFloat = 0
 
         override init(frame: CGRect) {
@@ -1071,6 +1082,7 @@ enum WorldVirtualNodeActivation {
                     downPoint = touch.location(in: self)
                     downTime = touch.timestamp
                     dragged = false
+                    gizmoDragClaimed = onWorldDragBegan?(downPoint) ?? false
                     onViewportTouchDown?()
                     _ = becomeFirstResponder()
                 } else if secondaryTouch == nil, touch != primaryTouch {
@@ -1101,6 +1113,11 @@ enum WorldVirtualNodeActivation {
             let point = primary.location(in: self)
             let previous = primary.previousLocation(in: self)
             let travel = abs(point.x - downPoint.x) + abs(point.y - downPoint.y)
+            if gizmoDragClaimed {
+                dragged = true
+                onWorldDragMoved?(point, point.x - previous.x, point.y - previous.y)
+                return
+            }
             if travel > Self.tapSlopPt {
                 dragged = true
             }
@@ -1122,6 +1139,13 @@ enum WorldVirtualNodeActivation {
             defer {
                 primaryTouch = nil
                 dragged = false
+                if gizmoDragClaimed {
+                    gizmoDragClaimed = false
+                    onWorldDragEnded?()
+                }
+            }
+            if gizmoDragClaimed {
+                return
             }
             let point = primary.location(in: self)
             let travel = abs(point.x - downPoint.x) + abs(point.y - downPoint.y)
@@ -1171,6 +1195,10 @@ enum WorldVirtualNodeActivation {
                 } else {
                     primaryTouch = nil
                     dragged = false
+                    if gizmoDragClaimed {
+                        gizmoDragClaimed = false
+                        onWorldDragEnded?()
+                    }
                 }
             }
         }
@@ -1262,6 +1290,9 @@ enum WorldVirtualNodeActivation {
         var onWindowFocusStateChanged: ((Bool) -> Void)?
         var onViewportTouchDown: (() -> Void)?
         var onWorldDragDelta: ((_ dx: CGFloat, _ dy: CGFloat) -> Void)?
+        var onWorldDragBegan: ((_ point: CGPoint) -> Bool)?
+        var onWorldDragMoved: ((_ point: CGPoint, _ dx: CGFloat, _ dy: CGFloat) -> Void)?
+        var onWorldDragEnded: (() -> Void)?
         var onCameraOrbitDelta: ((_ dx: CGFloat, _ dy: CGFloat) -> Void)?
         var onCameraPanDelta: ((_ dx: CGFloat, _ dy: CGFloat) -> Void)?
         var onSecondaryClick: ((CGPoint) -> Bool)?
@@ -1280,6 +1311,7 @@ enum WorldVirtualNodeActivation {
         private var lastPoint: CGPoint = .zero
         private var downTime: TimeInterval = 0
         private var dragged = false
+        private var gizmoDragClaimed = false
 
         private var rightDownPoint: CGPoint = .zero
         private var rightLastPoint: CGPoint = .zero
@@ -1386,12 +1418,19 @@ enum WorldVirtualNodeActivation {
             lastPoint = point
             downTime = event.timestamp
             dragged = false
+            gizmoDragClaimed = onWorldDragBegan?(point) ?? false
             onViewportTouchDown?()
             window?.makeFirstResponder(self)
         }
 
         override func mouseDragged(with event: NSEvent) {
             let point = convert(event.locationInWindow, from: nil)
+            if gizmoDragClaimed {
+                dragged = true
+                onWorldDragMoved?(point, point.x - lastPoint.x, point.y - lastPoint.y)
+                lastPoint = point
+                return
+            }
             let modifiers = Self.desktopModifiers(from: event.modifierFlags)
             let dragMode = DesktopPointerGestureClassifier.classifyDragMode(
                 button: .left,
@@ -1423,7 +1462,16 @@ enum WorldVirtualNodeActivation {
         }
 
         override func mouseUp(with event: NSEvent) {
-            defer { dragged = false }
+            defer {
+                dragged = false
+                if gizmoDragClaimed {
+                    gizmoDragClaimed = false
+                    onWorldDragEnded?()
+                }
+            }
+            if gizmoDragClaimed {
+                return
+            }
             let point = convert(event.locationInWindow, from: nil)
             let elapsedMs = (event.timestamp - downTime) * 1000
             guard DesktopPointerGestureClassifier.shouldTreatAsClick(
