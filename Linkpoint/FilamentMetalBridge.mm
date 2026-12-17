@@ -484,6 +484,17 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
     view.native->setVisibleLayers(select, values);
 }
 
+- (void)setBlendMode:(LPFilamentViewBlendMode)blendMode onView:(LPFilamentView *)view {
+    if (!_engine || _destroyed || !view.native) {
+        return;
+    }
+    view.native->setBlendMode(
+        blendMode == LPFilamentViewBlendModeTranslucent
+            ? View::BlendMode::TRANSLUCENT
+            : View::BlendMode::OPAQUE
+    );
+}
+
 - (void)setPostProcessingEnabled:(BOOL)enabled onView:(LPFilamentView *)view {
     if (!_engine || _destroyed || !view.native) {
         return;
@@ -720,6 +731,27 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
     camera.native->setProjection(fovDegrees, aspect, nearPlane, farPlane, Camera::Fov::VERTICAL);
 }
 
+- (void)setOrthographicProjectionLeft:(double)left
+                                right:(double)right
+                               bottom:(double)bottom
+                                  top:(double)top
+                                 near:(double)nearPlane
+                                  far:(double)farPlane
+                             onCamera:(LPFilamentCamera *)camera {
+    if (!_engine || _destroyed || !camera.native) {
+        return;
+    }
+    camera.native->setProjection(
+        Camera::Projection::ORTHO,
+        left,
+        right,
+        bottom,
+        top,
+        nearPlane,
+        farPlane
+    );
+}
+
 - (void)lookAtEye:(simd_double3)eye center:(simd_double3)center up:(simd_double3)up onCamera:(LPFilamentCamera *)camera {
     if (!_engine || _destroyed || !camera.native) {
         return;
@@ -831,6 +863,21 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
     }
     if (instance.native->getMaterial()->hasParameter(name.UTF8String)) {
         instance.native->setParameter(name.UTF8String, float4{value.x, value.y, value.z, value.w});
+    }
+}
+
+- (void)setMat4:(simd_float4x4)value forParameter:(NSString *)name onMaterialInstance:(LPFilamentMaterialInstance *)instance {
+    if (!_engine || _destroyed || !instance.native || name.length == 0) {
+        return;
+    }
+    if (instance.native->getMaterial()->hasParameter(name.UTF8String)) {
+        mat4f m(
+            float4{value.columns[0].x, value.columns[0].y, value.columns[0].z, value.columns[0].w},
+            float4{value.columns[1].x, value.columns[1].y, value.columns[1].z, value.columns[1].w},
+            float4{value.columns[2].x, value.columns[2].y, value.columns[2].z, value.columns[2].w},
+            float4{value.columns[3].x, value.columns[3].y, value.columns[3].z, value.columns[3].w}
+        );
+        instance.native->setParameter(name.UTF8String, m);
     }
 }
 

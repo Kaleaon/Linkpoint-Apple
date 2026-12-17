@@ -101,6 +101,11 @@ typedef NS_ENUM(NSInteger, LPFilamentAntiAliasingMode) {
     LPFilamentAntiAliasingModeMSAA4x = 3,
 };
 
+typedef NS_ENUM(NSInteger, LPFilamentViewBlendMode) {
+    LPFilamentViewBlendModeOpaque = 0,
+    LPFilamentViewBlendModeTranslucent = 1,
+};
+
 // MARK: - Filament Metal Engine Bridge
 
 @interface LPFilamentMetalBridge : NSObject
@@ -153,6 +158,7 @@ typedef NS_ENUM(NSInteger, LPFilamentAntiAliasingMode) {
 - (void)setViewportX:(int32_t)x y:(int32_t)y width:(uint32_t)width height:(uint32_t)height onView:(LPFilamentView *)view;
 - (void)setRenderTarget:(nullable LPFilamentRenderTarget *)renderTarget onView:(LPFilamentView *)view;
 - (void)setVisibleLayersSelect:(uint8_t)select values:(uint8_t)values onView:(LPFilamentView *)view;
+- (void)setBlendMode:(LPFilamentViewBlendMode)blendMode onView:(LPFilamentView *)view;
 - (void)setPostProcessingEnabled:(BOOL)enabled onView:(LPFilamentView *)view;
 - (void)setShadowingEnabled:(BOOL)enabled onView:(LPFilamentView *)view;
 - (void)configureLinearColorGradingOnView:(LPFilamentView *)view;
@@ -175,6 +181,13 @@ typedef NS_ENUM(NSInteger, LPFilamentAntiAliasingMode) {
 - (nullable LPFilamentCamera *)createCameraForEntity:(LPFilamentEntity *)entity;
 - (void)destroyCameraForEntity:(LPFilamentEntity *)entity;
 - (void)setProjectionFovDegrees:(double)fovDegrees aspect:(double)aspect near:(double)nearPlane far:(double)farPlane onCamera:(LPFilamentCamera *)camera;
+- (void)setOrthographicProjectionLeft:(double)left
+                                right:(double)right
+                               bottom:(double)bottom
+                                  top:(double)top
+                                 near:(double)nearPlane
+                                  far:(double)farPlane
+                             onCamera:(LPFilamentCamera *)camera;
 - (void)lookAtEye:(simd_double3)eye center:(simd_double3)center up:(simd_double3)up onCamera:(LPFilamentCamera *)camera;
 - (void)setExposure:(float)exposure onCamera:(LPFilamentCamera *)camera;
 
@@ -189,6 +202,7 @@ typedef NS_ENUM(NSInteger, LPFilamentAntiAliasingMode) {
 - (void)setFloat2:(simd_float2)value forParameter:(NSString *)name onMaterialInstance:(LPFilamentMaterialInstance *)instance;
 - (void)setFloat3:(simd_float3)value forParameter:(NSString *)name onMaterialInstance:(LPFilamentMaterialInstance *)instance;
 - (void)setFloat4:(simd_float4)value forParameter:(NSString *)name onMaterialInstance:(LPFilamentMaterialInstance *)instance;
+- (void)setMat4:(simd_float4x4)value forParameter:(NSString *)name onMaterialInstance:(LPFilamentMaterialInstance *)instance;
 - (void)setTexture:(LPFilamentTexture *)texture samplerMode:(LPFilamentSamplerMode)samplerMode forParameter:(NSString *)name onMaterialInstance:(LPFilamentMaterialInstance *)instance;
 
 // MARK: Textures & RenderTargets (per-face cubemap uploads per Filament 1.81)
