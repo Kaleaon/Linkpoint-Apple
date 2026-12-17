@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 
 // MARK: - Commerce confirmation, iOS (mirror cycle 700)
+
 //
 // Android PR #1474 (02915c14) introduced
 // ThemedCommerceConfirmationDialog for the four irreversible

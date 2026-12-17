@@ -322,20 +322,28 @@ struct ChatLogHistoryView: View {
         .linkpointCardSurface(cornerRadius: 10)
     }
 
+    private func channelChipTitle(_ channel: (key: String, label: String)) -> String {
+        channel.key == ChatLogStore.channelAll
+            ? "All (\(allRecords.count))" : channel.label
+    }
+
+    /// Bounded channel strip (G-698-1): "All" pinned and the
+    /// selected channel stay inline; extra channels fold into
+    /// the "More log channels (n)" menu.
     private var channelChips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(cachedChannels, id: \.key) { channel in
-                    let label = channel.key == ChatLogStore.channelAll
-                        ? "All (\(allRecords.count))" : channel.label
-                    Button(label) { selectedChannel = channel.key }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .linkpointTouchTarget()
-                        .tint(selectedChannel == channel.key ? .accentColor : .secondary)
-                        .accessibilityIdentifier("chat_logs_filter_\(channel.key)")
-                }
-            }
+        BoundedFlowActionRow(
+            items: cachedChannels.map { channel in
+                BoundedFlowActionItem(
+                    id: channel.key,
+                    title: channelChipTitle(channel),
+                    isSelected: selectedChannel == channel.key,
+                    isPinned: channel.key == ChatLogStore.channelAll,
+                    accessibilityIdentifier: "chat_logs_filter_\(channel.key)"
+                )
+            },
+            overflowKind: .logChannels
+        ) { item in
+            selectedChannel = item.id
         }
     }
 

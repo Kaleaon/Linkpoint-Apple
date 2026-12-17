@@ -1,12 +1,11 @@
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class BoundedFlowActionRowPolicyTests: XCTestCase {
-
     func testEmptyStripPartitionsToNothing() {
         let split = BoundedFlowActionRowPolicy.partition(count: 0)
         XCTAssertEqual(split.inline, [])
@@ -23,7 +22,7 @@ final class BoundedFlowActionRowPolicyTests: XCTestCase {
         let split = BoundedFlowActionRowPolicy.partition(
             count: 9, maxInline: 0
         )
-        XCTAssertEqual(split.inline, Array(0..<9))
+        XCTAssertEqual(split.inline, Array(0 ..< 9))
         XCTAssertEqual(split.overflow, [])
     }
 
@@ -78,7 +77,7 @@ final class BoundedFlowActionRowPolicyTests: XCTestCase {
     }
 
     func testItemsPartitionUsesSelectedAndPinnedFlags() {
-        let items = (0..<8).map { index in
+        let items = (0 ..< 8).map { index in
             BoundedFlowActionItem(
                 id: "g\(index)", title: "Guild \(index + 1)",
                 isSelected: index == 7, isPinned: index == 0

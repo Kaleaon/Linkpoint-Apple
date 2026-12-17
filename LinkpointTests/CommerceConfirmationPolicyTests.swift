@@ -1,12 +1,11 @@
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class CommerceConfirmationPolicyTests: XCTestCase {
-
     func testSwipeAndBackdropNeverDismiss() {
         // Android PR #1474: dismissOnClickOutside=false,
         // swipeDownOnPhone=false, in every state.

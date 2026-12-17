@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 
 // MARK: - Bounded flow action row, iOS (mirror cycle 698)
+
 //
 // Android PR #1563 (7c463ad8) fixed post-#1272
 // ThemedFlowActionRow overflow/scroll regressions: bounded
@@ -51,13 +52,16 @@ struct BoundedFlowActionItem: Equatable, Identifiable, Sendable {
     let isSelected: Bool
     /// Pinned entries (e.g. chat-log "All") stay inline.
     let isPinned: Bool
+    /// Optional UI-test identifier for the chip/menu entry.
+    let accessibilityIdentifier: String?
 
     init(
         id: String,
         title: String,
         accessibilityLabel: String? = nil,
         isSelected: Bool = false,
-        isPinned: Bool = false
+        isPinned: Bool = false,
+        accessibilityIdentifier: String? = nil
     ) {
         self.id = id
         self.title = title
@@ -68,6 +72,7 @@ struct BoundedFlowActionItem: Equatable, Identifiable, Sendable {
             : label
         self.isSelected = isSelected
         self.isPinned = isPinned
+        self.accessibilityIdentifier = accessibilityIdentifier
     }
 }
 
@@ -125,7 +130,7 @@ enum BoundedFlowActionRowPolicy {
         guard count > 0 else {
             return BoundedFlowPartition(inline: [], overflow: [])
         }
-        let all = Array(0..<count)
+        let all = Array(0 ..< count)
         guard maxInline > 0, count > maxInline else {
             return BoundedFlowPartition(inline: all, overflow: [])
         }
@@ -134,7 +139,7 @@ enum BoundedFlowActionRowPolicy {
             required.append(selectedIndex)
         }
         for index in pinnedIndices
-        where all.contains(index) && !required.contains(index) {
+            where all.contains(index) && !required.contains(index) {
             required.append(index)
         }
         required = Array(required.prefix(maxInline))
@@ -215,6 +220,9 @@ struct BoundedFlowActionRow: View {
                                 Text(items[index].title)
                             }
                             .accessibilityLabel(items[index].accessibilityLabel)
+                            .accessibilityIdentifier(
+                                items[index].accessibilityIdentifier ?? items[index].id
+                            )
                         }
                     } label: {
                         Text(label)
@@ -241,7 +249,10 @@ struct BoundedFlowActionRow: View {
                 .truncationMode(.tail)
                 .frame(minHeight: 44)
         }
+        .buttonStyle(.bordered)
+        .tint(item.isSelected ? .accentColor : .secondary)
         .accessibilityLabel(item.accessibilityLabel)
+        .accessibilityIdentifier(item.accessibilityIdentifier ?? item.id)
         .accessibilityAddTraits(item.isSelected ? [.isSelected] : [])
     }
 }

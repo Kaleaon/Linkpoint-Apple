@@ -1272,8 +1272,9 @@ private extension Array {
                 .accessibilityIdentifier("payment_confirmation_summary")
                 spendGuardrailBanners
                 if spendGuardrailGate.evaluation.requiresExplicitConfirmation {
-                    Toggle(
-                        L10n.Shell.Payment.spendGuardrailAcknowledge.key,
+                    AccessibleInlineToggle(
+                        title: L10n.Shell.Payment.spendGuardrailAcknowledge
+                            .localized(in: locale),
                         isOn: Binding(
                             get: {
                                 spendGuardrailAcknowledgedAmount == confirmedAmount
@@ -1282,10 +1283,11 @@ private extension Array {
                                 spendGuardrailAcknowledgedAmount =
                                     acknowledged ? confirmedAmount : nil
                             }
-                        )
+                        ),
+                        accessibilityLabel: L10n.Shell.Payment
+                            .spendGuardrailAcknowledge.localized(in: locale),
+                        accessibilityIdentifier: "payment_spend_guardrail_acknowledge"
                     )
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("payment_spend_guardrail_acknowledge")
                 }
                 if let blocked = spendGuardrailGate.blockedMessage {
                     AccessibleStatusBanner(blocked, role: .error)
