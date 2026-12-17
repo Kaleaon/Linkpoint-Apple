@@ -73,6 +73,89 @@ struct CustomTheme: Equatable, Hashable, Sendable {
     }
 }
 
+/// Hoisted draft and dirty-state tracker for Custom Theme Studio so tab
+/// switches inside `AppearanceView` preserve unsaved color/name edits and
+/// sheet dismissal can prompt before discarding unsaved changes.
+struct CustomThemeDraftState: Equatable, Sendable {
+    var draftTheme: CustomTheme = CustomTheme()
+    var baselineTheme: CustomTheme = CustomTheme()
+    var initializedPaletteKey: String?
+    var hasUnsavedEdits: Bool = false
+
+    /// Seeds the draft from persisted custom theme (if any) or the active
+    /// palette when first initialized or when forced (for example after
+    /// selecting a new preset palette).
+    mutating func syncFromStore(
+        palette: PaletteDef,
+        persistedCustomTheme: CustomTheme?,
+        force: Bool
+    ) {
+        guard force || initializedPaletteKey != palette.key else { return }
+        initializedPaletteKey = palette.key
+        let seed: CustomTheme
+        if let saved = persistedCustomTheme {
+            seed = saved
+        } else {
+            seed = CustomThemeCodec.themeFromPalette(
+                palette,
+                name: palette.name,
+                active: false
+            )
+        }
+        draftTheme = seed
+        baselineTheme = seed
+        hasUnsavedEdits = false
+    }
+
+    /// Applies an in-progress edit (color swatch or theme name) and updates
+    /// dirty state relative to the persisted baseline.
+    mutating func applyEdit(_ updated: CustomTheme) {
+        draftTheme = updated
+        hasUnsavedEdits = updated != baselineTheme
+    }
+
+    /// Records a saved or imported custom theme as the clean baseline.
+    mutating func markSaved(_ saved: CustomTheme) {
+        draftTheme = saved
+        baselineTheme = saved
+        hasUnsavedEdits = false
+    }
+
+    /// Resets the draft to the active base palette and clears dirty state.
+    mutating func markReset(palette: PaletteDef) {
+        let base = CustomThemeCodec.themeFromPalette(
+            palette,
+            name: palette.name,
+            active: false
+        )
+        draftTheme = base
+        baselineTheme = base
+        initializedPaletteKey = palette.key
+        hasUnsavedEdits = false
+    }
+
+    /// Reverts unsaved edits back to the last persisted baseline.
+    mutating func discardUnsavedEdits() {
+        draftTheme = baselineTheme
+        hasUnsavedEdits = false
+    }
+
+    /// Reconciles external changes to `persistedCustomTheme` without
+    /// clobbering active unsaved edits.
+    mutating func reconcilePersistedChange(
+        _ nextPersisted: CustomTheme?,
+        palette: PaletteDef
+    ) {
+        guard !hasUnsavedEdits else { return }
+        if let nextPersisted, nextPersisted != draftTheme {
+            draftTheme = nextPersisted
+            baselineTheme = nextPersisted
+        } else if nextPersisted == nil && draftTheme.active {
+            markReset(palette: palette)
+        }
+    }
+}
+
 /// Typed validation error produced by `CustomThemeCodec.validateThemeJson`.
 enum ThemeValidationError: Error, Equatable, Hashable, Sendable {
     case emptyPayload
