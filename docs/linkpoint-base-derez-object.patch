@@ -1,0 +1,53 @@
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+index bcc5d9f..e21a53b 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+@@ -5575,6 +5575,31 @@ class ViewerSession(
+         return true
+     }
+ 
++    /**
++     * Take an owned in-world object by [localId] back into agent inventory
++     * (`DeRezObject`, Low 291, destination `TAKE_INTO_AGENT_INVENTORY = 4`).
++     */
++    fun takeObject(localId: Long): Boolean {
++        if (_state.value != ConnectionState.CONNECTED) return false
++        return deRezObjects(
++            localIds = listOf(localId),
++            destination = Messages.DE_REZ_TAKE_INTO_AGENT_INVENTORY,
++        )
++    }
++
++    /**
++     * Take a copy of an in-world object by [localId] into agent inventory
++     * without removing the in-world original (`DeRezObject`, Low 291,
++     * destination `ACQUIRE_TO_AGENT_INVENTORY = 1`).
++     */
++    fun takeObjectCopy(localId: Long): Boolean {
++        if (_state.value != ConnectionState.CONNECTED) return false
++        return deRezObjects(
++            localIds = listOf(localId),
++            destination = Messages.DE_REZ_ACQUIRE_TO_AGENT_INVENTORY,
++        )
++    }
++
+     /**
+      * Upload updated plain-text body for an existing notecard via the
+      * `UpdateNotecardAgentInventory` two-step LLSD capability using the
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+index f8280a5..cc0c421 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+@@ -983,6 +983,12 @@ object Messages {
+         return Outgoing(Msg.ObjectDuplicate, w.toByteArray(), true)
+     }
+ 
++    /** DeRezObject Destination U8: acquire a copy into agent inventory (Take Copy). */
++    const val DE_REZ_ACQUIRE_TO_AGENT_INVENTORY = 1
++
++    /** DeRezObject Destination U8: remove from region and move into agent inventory (Take). */
++    const val DE_REZ_TAKE_INTO_AGENT_INVENTORY = 4
++
+     /**
+      * Take or Take Copy objects to inventory (DeRezObject, Low 291).
+      * Destination: 4 = Take (to Objects folder), 1 = Take Copy.

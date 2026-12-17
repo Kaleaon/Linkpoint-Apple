@@ -19,6 +19,8 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     public var scriptCompile: Bool
     public var buyObject: Bool
     public var deleteObject: Bool
+    public var takeObject: Bool
+    public var takeObjectCopy: Bool
     public var notecardWrite: Bool
 
     // Slice 2: Parcel Administration & Land Commerce
@@ -77,6 +79,8 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         scriptCompile: Bool = false,
         buyObject: Bool = false,
         deleteObject: Bool = false,
+        takeObject: Bool = false,
+        takeObjectCopy: Bool = false,
         notecardWrite: Bool = false,
         groupPowers: Bool = false,
         parcelAdminMeta: Bool = false,
@@ -123,6 +127,8 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         self.scriptCompile = scriptCompile
         self.buyObject = buyObject
         self.deleteObject = deleteObject
+        self.takeObject = takeObject
+        self.takeObjectCopy = takeObjectCopy
         self.notecardWrite = notecardWrite
         self.groupPowers = groupPowers
         self.parcelAdminMeta = parcelAdminMeta
@@ -170,6 +176,8 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         scriptCompile: true,
         buyObject: true,
         deleteObject: true,
+        takeObject: true,
+        takeObjectCopy: true,
         notecardWrite: true,
         groupPowers: true,
         parcelAdminMeta: true,
@@ -331,6 +339,14 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
             deleteObject: hasAny([
                 "deleteObjectLocalId:force:",
             ]),
+            takeObject: hasAny([
+                "takeObjectLocalId:",
+                "deRezObjectLocalId:destination:",
+            ]),
+            takeObjectCopy: hasAny([
+                "takeObjectCopyLocalId:",
+                "deRezObjectLocalId:destination:",
+            ]),
             notecardWrite: hasAny([
                 "createNotecardAsyncFolderId:name:bodyText:description:completionHandler:",
                 "saveNotecardTextItemId:bodyText:completionHandler:",
@@ -450,6 +466,9 @@ public struct WorldObjectMetadata: Equatable, Identifiable, Sendable {
     public let groupId: UUID?
     public let saleType: Int
     public let salePrice: Int
+    public let baseMask: Int64
+    public let ownerMask: Int64
+    public let everyoneMask: Int64
     public let isAvatar: Bool
     public let isAnimeshRoot: Bool
     public let parentId: Int64
@@ -468,6 +487,9 @@ public struct WorldObjectMetadata: Equatable, Identifiable, Sendable {
         groupId: UUID? = nil,
         saleType: Int = 0,
         salePrice: Int = 0,
+        baseMask: Int64 = 0,
+        ownerMask: Int64 = 0,
+        everyoneMask: Int64 = 0,
         isAvatar: Bool = false,
         isAnimeshRoot: Bool = false,
         parentId: Int64 = 0
@@ -483,6 +505,9 @@ public struct WorldObjectMetadata: Equatable, Identifiable, Sendable {
         self.groupId = groupId
         self.saleType = saleType
         self.salePrice = max(0, salePrice)
+        self.baseMask = baseMask
+        self.ownerMask = ownerMask
+        self.everyoneMask = everyoneMask
         self.isAvatar = isAvatar
         self.isAnimeshRoot = isAnimeshRoot
         self.parentId = parentId
@@ -678,6 +703,9 @@ public struct RawObjectProperties: Equatable, Sendable {
     public let groupId: UUID?
     public let saleType: Int
     public let salePrice: Int
+    public let baseMask: Int64
+    public let ownerMask: Int64
+    public let everyoneMask: Int64
 
     public init(
         fullId: UUID? = nil,
@@ -687,7 +715,10 @@ public struct RawObjectProperties: Equatable, Sendable {
         ownerId: UUID? = nil,
         groupId: UUID? = nil,
         saleType: Int = 0,
-        salePrice: Int = 0
+        salePrice: Int = 0,
+        baseMask: Int64 = 0,
+        ownerMask: Int64 = 0,
+        everyoneMask: Int64 = 0
     ) {
         self.fullId = fullId
         self.name = name
@@ -697,6 +728,9 @@ public struct RawObjectProperties: Equatable, Sendable {
         self.groupId = groupId
         self.saleType = saleType
         self.salePrice = max(0, salePrice)
+        self.baseMask = baseMask
+        self.ownerMask = ownerMask
+        self.everyoneMask = everyoneMask
     }
 }
 
@@ -742,6 +776,9 @@ enum ObjectPropertiesMapper {
             groupId: groupId,
             saleType: raw.saleType,
             salePrice: max(0, raw.salePrice),
+            baseMask: raw.baseMask,
+            ownerMask: raw.ownerMask,
+            everyoneMask: raw.everyoneMask,
             isAvatar: isAvatar,
             isAnimeshRoot: isAnimeshRoot,
             parentId: parentId
@@ -760,8 +797,59 @@ enum ObjectPropertiesMapper {
             ownerId: metadata.ownerId,
             saleType: metadata.saleType,
             saleTypeLabel: metadata.saleTypeLabel,
-            salePrice: metadata.salePrice
+            salePrice: metadata.salePrice,
+            baseMask: metadata.baseMask,
+            ownerMask: metadata.ownerMask,
+            everyoneMask: metadata.everyoneMask
         )
+    }
+}
+
+/// Pure-Swift permission-gating policy for in-world object Take and Take Copy
+/// actions (`DeRezObject`, Low 291), matching Firestorm and Second Life rules:
+/// - Take requires non-avatar, active session, live `takeObject` capability,
+///   and `ownerId == selfId` (ignoring nil UUIDs).
+/// - Take Copy requires non-avatar, active session, live `takeObjectCopy`
+///   capability, and either owner effective copy (`ownerMask & baseMask & permCopy != 0`)
+///   or Anyone Copy (`everyoneMask & permCopy != 0`).
+public enum ObjectTakePolicy {
+    public static let permCopy: Int64 = 0x0000_8000
+
+    public struct Eligibility: Equatable, Sendable {
+        public let canTake: Bool
+        public let canTakeCopy: Bool
+
+        public init(canTake: Bool, canTakeCopy: Bool) {
+            self.canTake = canTake
+            self.canTakeCopy = canTakeCopy
+        }
+
+        public static let none = Eligibility(canTake: false, canTakeCopy: false)
+    }
+
+    public static func evaluate(
+        isAvatar: Bool,
+        hasActiveSession: Bool,
+        capabilities: LinkpointBaseCapabilities,
+        selfId: UUID?,
+        ownerId: UUID?,
+        baseMask: Int64,
+        ownerMask: Int64,
+        everyoneMask: Int64
+    ) -> Eligibility {
+        guard !isAvatar, hasActiveSession else {
+            return .none
+        }
+        let normalizedSelf = ObjectPropertiesMapper.normalizedUUID(selfId)
+        let normalizedOwner = ObjectPropertiesMapper.normalizedUUID(ownerId)
+        let isOwnedBySelf = normalizedSelf != nil && normalizedSelf == normalizedOwner
+
+        let canTake = capabilities.takeObject && isOwnedBySelf
+        let ownerCanCopy = isOwnedBySelf && ((ownerMask & baseMask & permCopy) != 0)
+        let anyoneCanCopy = (everyoneMask & permCopy) != 0
+        let canTakeCopy = capabilities.takeObjectCopy && (ownerCanCopy || anyoneCanCopy)
+
+        return Eligibility(canTake: canTake, canTakeCopy: canTakeCopy)
     }
 }
 
