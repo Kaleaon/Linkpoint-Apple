@@ -232,6 +232,7 @@
 		A1B2C3D4E5F68401 /* LocalizedMessageCallSites.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F68402 /* LocalizedMessageCallSites.swift */; };
 		A1B2C3D4E5F68701 /* LocalizedMessagePresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F68702 /* LocalizedMessagePresentation.swift */; };
 		A1B2C3D4E5F690A1 /* ThemedButtonStateSemanticsPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F690A2 /* ThemedButtonStateSemanticsPolicy.swift */; };
+		A1B2C3D4E5F692A1 /* TeleportRecoveryPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F692A2 /* TeleportRecoveryPolicy.swift */; };
 		A1B2C3D4E5F6B703 /* BridgeLifecycleCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B704 /* BridgeLifecycleCoordinator.swift */; };
 		A1B2C3D4E5F6B000 /* SocialViewsModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B001 /* SocialViewsModels.swift */; };
 		A1B2C3D4E5F6B004 /* MessagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B005 /* MessagesView.swift */; };
@@ -637,6 +638,7 @@
 		A1B2C3D4E5F68403 /* LocalizedMessageCallSitesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F68404 /* LocalizedMessageCallSitesTests.swift */; };
 		A1B2C3D4E5F68703 /* LocalizedMessagePresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F68704 /* LocalizedMessagePresentationTests.swift */; };
 		A1B2C3D4E5F690A3 /* ThemedButtonStateSemanticsPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F690A4 /* ThemedButtonStateSemanticsPolicyTests.swift */; };
+		A1B2C3D4E5F692A3 /* TeleportRecoveryPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F692A4 /* TeleportRecoveryPolicyTests.swift */; };
 		A1B2C3D4E5F6B705 /* ReliabilityAndLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B706 /* ReliabilityAndLifecycleTests.swift */; };
 		A1B2C3D4E5F6D720 /* MeshParserHardeningTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D721 /* MeshParserHardeningTests.swift */; };
 		A1B2C3D4E5F6041A /* UiCopyHygieneTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6041B /* UiCopyHygieneTests.swift */; };
@@ -1100,6 +1102,7 @@
 		A1B2C3D4E5F68402 /* LocalizedMessageCallSites.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizedMessageCallSites.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F68702 /* LocalizedMessagePresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizedMessagePresentation.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F690A2 /* ThemedButtonStateSemanticsPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemedButtonStateSemanticsPolicy.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F692A2 /* TeleportRecoveryPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleportRecoveryPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B704 /* BridgeLifecycleCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BridgeLifecycleCoordinator.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B001 /* SocialViewsModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialViewsModels.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B005 /* MessagesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagesView.swift; sourceTree = "<group>"; };
@@ -1505,6 +1508,7 @@
 		A1B2C3D4E5F68404 /* LocalizedMessageCallSitesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizedMessageCallSitesTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F68704 /* LocalizedMessagePresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizedMessagePresentationTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F690A4 /* ThemedButtonStateSemanticsPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemedButtonStateSemanticsPolicyTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F692A4 /* TeleportRecoveryPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleportRecoveryPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B706 /* ReliabilityAndLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReliabilityAndLifecycleTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6D721 /* MeshParserHardeningTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeshParserHardeningTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6041B /* UiCopyHygieneTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UiCopyHygieneTests.swift; sourceTree = "<group>"; };
@@ -2060,6 +2064,7 @@
 				A1B2C3D4E5F68402 /* LocalizedMessageCallSites.swift */,
 				A1B2C3D4E5F68702 /* LocalizedMessagePresentation.swift */,
 				A1B2C3D4E5F690A2 /* ThemedButtonStateSemanticsPolicy.swift */,
+				A1B2C3D4E5F692A2 /* TeleportRecoveryPolicy.swift */,
 				A1B2C3D4E5F6B704 /* BridgeLifecycleCoordinator.swift */,
 				A1B2C3D4E5F6B001 /* SocialViewsModels.swift */,
 				A1B2C3D4E5F6B005 /* MessagesView.swift */,
@@ -2556,6 +2561,7 @@
 				A1B2C3D4E5F68404 /* LocalizedMessageCallSitesTests.swift */,
 				A1B2C3D4E5F68704 /* LocalizedMessagePresentationTests.swift */,
 				A1B2C3D4E5F690A4 /* ThemedButtonStateSemanticsPolicyTests.swift */,
+				A1B2C3D4E5F692A4 /* TeleportRecoveryPolicyTests.swift */,
 				A1B2C3D4E5F6B706 /* ReliabilityAndLifecycleTests.swift */,
 				A1B2C3D4E5F6D721 /* MeshParserHardeningTests.swift */,
 				A1B2C3D4E5F6041B /* UiCopyHygieneTests.swift */,
@@ -3027,6 +3033,7 @@
 				A1B2C3D4E5F68401 /* LocalizedMessageCallSites.swift in Sources */,
 				A1B2C3D4E5F68701 /* LocalizedMessagePresentation.swift in Sources */,
 				A1B2C3D4E5F690A1 /* ThemedButtonStateSemanticsPolicy.swift in Sources */,
+				A1B2C3D4E5F692A1 /* TeleportRecoveryPolicy.swift in Sources */,
 				A1B2C3D4E5F6B703 /* BridgeLifecycleCoordinator.swift in Sources */,
 				A1B2C3D4E5F6B000 /* SocialViewsModels.swift in Sources */,
 				A1B2C3D4E5F6B004 /* MessagesView.swift in Sources */,
@@ -3498,6 +3505,7 @@
 				A1B2C3D4E5F68403 /* LocalizedMessageCallSitesTests.swift in Sources */,
 				A1B2C3D4E5F68703 /* LocalizedMessagePresentationTests.swift in Sources */,
 				A1B2C3D4E5F690A3 /* ThemedButtonStateSemanticsPolicyTests.swift in Sources */,
+				A1B2C3D4E5F692A3 /* TeleportRecoveryPolicyTests.swift in Sources */,
 				A1B2C3D4E5F6B705 /* ReliabilityAndLifecycleTests.swift in Sources */,
 				A1B2C3D4E5F6D720 /* MeshParserHardeningTests.swift in Sources */,
 				A1B2C3D4E5F6041A /* UiCopyHygieneTests.swift in Sources */,
