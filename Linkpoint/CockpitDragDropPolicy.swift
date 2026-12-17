@@ -55,7 +55,7 @@ enum CockpitDragDropPolicy {
     /// Typed inventory drag payload: item identity, asset
     /// kind, and display name travel together; a blank
     /// name or empty identity never starts a drag.
-    struct Payload: Equatable {
+    struct Payload: Equatable, Codable {
         let itemId: String
         let assetKind: AssetKind
         let name: String
@@ -68,12 +68,31 @@ enum CockpitDragDropPolicy {
         }
     }
 
-    enum AssetKind: Equatable {
+    enum AssetKind: String, Equatable, Codable {
         case object
         case texture
         case wearable
         case landmark
         case other
+    }
+
+    /// SL asset type to drag kind: texture 0, landmark 3,
+    /// clothing 5 and body part 13 wear, object 6 rezes.
+    /// Everything else stays other and never guesses a
+    /// world or chat verb.
+    static func assetKind(forAssetType assetType: Int) -> AssetKind {
+        switch assetType {
+        case 0:
+            return .texture
+        case 3:
+            return .landmark
+        case 5, 13:
+            return .wearable
+        case 6:
+            return .object
+        default:
+            return .other
+        }
     }
 
     // MARK: - Drop routing

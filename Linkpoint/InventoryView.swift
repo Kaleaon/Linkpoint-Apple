@@ -65,6 +65,7 @@ struct InventoryView: View {
     @State private var error: String?
     @State private var loading = false
     @State private var mutationBusy = false
+    @State private var containerWidth: Double = 0
     // Mirror cycle 179 (Android PR #22): a failed folder load
     // offers Retry — the fetch effect re-runs on attempt bump,
     // exactly as the trunk's inventoryLoadAttempt does.
@@ -1321,6 +1322,20 @@ struct InventoryView: View {
                         }
                     )
                     .id(item.id)
+                    .cockpitInventoryDragSource(
+                        payload: CockpitDragDropPolicy.Payload(
+                            itemId: item.id.uuidString,
+                            assetKind: CockpitDragDropPolicy
+                                .assetKind(forAssetType: item.assetType),
+                            name: item.name
+                        ),
+                        enabled: AdaptiveSplitCockpitGeometry
+                            .inventoryDragEnabled(
+                                availableWidth: containerWidth,
+                                isMultiSelectMode: inMultiSelect,
+                                busy: mutationBusy || loading
+                            )
+                    )
                     .listRowBackground(
                         highlightedEntryId == item.id
                             ? theme.scheme.primaryContainer.color.opacity(0.45)
@@ -1329,6 +1344,17 @@ struct InventoryView: View {
                 }
             }
             .listStyle(.plain)
+            .background {
+                GeometryReader { proxy in
+                    Color.clear
+                        .onAppear {
+                            containerWidth = Double(proxy.size.width)
+                        }
+                        .onChange(of: proxy.size.width) { _, width in
+                            containerWidth = Double(width)
+                        }
+                }
+            }
             .refreshable {
                 await refreshCurrentFolder()
             }
