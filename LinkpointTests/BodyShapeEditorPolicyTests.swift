@@ -292,4 +292,54 @@ final class BodyShapeEditorPolicyTests: XCTestCase {
         flat[0].valueMax = flat[0].valueMin
         XCTAssertFalse(P.tableIsValid(flat))
     }
+
+    func testCloseDecisionAndBoundedSyncIndicator() {
+        // Sync in flight blocks close even when dirty; the
+        // discard prompt only appears once sync is idle.
+        XCTAssertEqual(
+            P.closeDecision(syncActive: true, hasUnsavedChanges: true),
+            .blockedBySync)
+        XCTAssertEqual(
+            P.closeDecision(syncActive: true, hasUnsavedChanges: false),
+            .blockedBySync)
+        XCTAssertEqual(
+            P.closeDecision(syncActive: false, hasUnsavedChanges: true),
+            .promptDiscard)
+        XCTAssertEqual(
+            P.closeDecision(syncActive: false, hasUnsavedChanges: false),
+            .close)
+        XCTAssertTrue(P.interactiveDismissDisabled(
+            syncActive: true, hasUnsavedChanges: false))
+        XCTAssertTrue(P.interactiveDismissDisabled(
+            syncActive: false, hasUnsavedChanges: true))
+        XCTAssertFalse(P.interactiveDismissDisabled(
+            syncActive: false, hasUnsavedChanges: false))
+
+        XCTAssertEqual(P.boundedSyncIndicatorSeconds, 4.5)
+        XCTAssertEqual(
+            P.syncIndicatorPhase(
+                syncActive: false, elapsedSeconds: 99, reduceMotion: false),
+            .hidden)
+        XCTAssertEqual(
+            P.syncIndicatorPhase(
+                syncActive: true, elapsedSeconds: 0, reduceMotion: true),
+            .settled)
+        XCTAssertEqual(
+            P.syncIndicatorPhase(
+                syncActive: true, elapsedSeconds: 4.49, reduceMotion: false),
+            .spinning)
+        XCTAssertEqual(
+            P.syncIndicatorPhase(
+                syncActive: true, elapsedSeconds: 4.5, reduceMotion: false),
+            .settled)
+        XCTAssertEqual(
+            P.syncIndicatorPhase(
+                syncActive: true, elapsedSeconds: .infinity,
+                reduceMotion: false),
+            .settled)
+        XCTAssertEqual(
+            P.syncIndicatorPhase(
+                syncActive: true, elapsedSeconds: .nan, reduceMotion: false),
+            .spinning)
+    }
 }
