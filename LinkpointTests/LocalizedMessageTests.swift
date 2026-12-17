@@ -1,16 +1,15 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Mirror cycle 683: base `LocalizedMessage` (1d7b1ed6) descriptor
 /// parity — key + named args, template rendering across the
 /// shipped en/fr/ja copy, and the protocol-jargon guard.
 final class LocalizedMessageTests: XCTestCase {
-
     func testOfBuildsKeyAndArgs() {
         let msg = LocalizedMessage.of(
             "inventory.offer_received",

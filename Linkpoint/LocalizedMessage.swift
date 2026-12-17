@@ -19,7 +19,6 @@ import Foundation
 
 /// A structured user-facing message: catalog key + named args.
 struct LocalizedMessage: Equatable, Hashable, Sendable {
-
     /// Canonical `Localizable.xcstrings` / base StringKeys key.
     let key: String
 

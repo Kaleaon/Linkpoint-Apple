@@ -19,7 +19,6 @@
 import Foundation
 
 extension LocalizedMessage {
-
     // MARK: - Session error surfaces
 
     /// Base `session.caps.unreachable` — region capabilities

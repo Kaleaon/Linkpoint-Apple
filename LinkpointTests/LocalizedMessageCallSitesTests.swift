@@ -1,9 +1,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Mirror cycle 684: G-683-1 call-site adoption factories —
@@ -11,7 +11,6 @@ import XCTest
 /// error surfaces, base en/fr/ja template rendering, and the
 /// jargon-guarded user-facing render.
 final class LocalizedMessageCallSitesTests: XCTestCase {
-
     func testSessionFactoriesCarryCanonicalKeysAndArgs() {
         let caps = LocalizedMessage.sessionCapsUnreachable(
             reason: "the region is restarting"
@@ -101,6 +100,56 @@ final class LocalizedMessageCallSitesTests: XCTestCase {
                 template: "Could not reach the region's "
                     + "capabilities: {reason}",
                 fallback: "Could not reach the region right now."
+            ),
+            "Could not reach the region's capabilities: "
+                + "the region is restarting"
+        )
+    }
+
+    func testViewerNoticeDescriptorUsesFactories() {
+        let caps = ViewerNoticeKey.sessionCapsUnreachable.descriptor(
+            substitutions: ["reason": "the region is restarting"]
+        )
+        XCTAssertEqual(
+            caps,
+            LocalizedMessage.sessionCapsUnreachable(
+                reason: "the region is restarting"
+            )
+        )
+        XCTAssertEqual(
+            ViewerNoticeKey.sessionCircuitNoAnswer.descriptor(),
+            LocalizedMessage.sessionCircuitNoAnswer
+        )
+        XCTAssertEqual(
+            ViewerNoticeKey.chatInviteFailed.descriptor(
+                substitutions: ["reason": "they are offline"]
+            ).key,
+            "chat.invite.failed"
+        )
+        let gesture = ViewerNoticeKey.gesturePlayFailed.descriptor(
+            substitutions: ["reason": "missing asset"]
+        )
+        XCTAssertEqual(gesture.key, "gesture.play_failed")
+        XCTAssertEqual(gesture.args, ["reason": "missing asset"])
+    }
+
+    func testViewerNoticeLocalizedMessageGuardsJargon() {
+        let resolver: (String, Locale) -> String? = { _, _ in
+            "Could not reach the region's capabilities: {reason}"
+        }
+        XCTAssertEqual(
+            ViewerNoticeKey.sessionCapsUnreachable.localizedMessage(
+                locale: Locale(identifier: "en"),
+                substitutions: ["reason": "EventQueueGet returned 502"],
+                resolver: resolver
+            ),
+            "Could not reach the region's capabilities"
+        )
+        XCTAssertEqual(
+            ViewerNoticeKey.sessionCapsUnreachable.localizedMessage(
+                locale: Locale(identifier: "en"),
+                substitutions: ["reason": "the region is restarting"],
+                resolver: resolver
             ),
             "Could not reach the region's capabilities: "
                 + "the region is restarting"

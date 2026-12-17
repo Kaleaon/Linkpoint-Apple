@@ -142,8 +142,79 @@ enum ViewerNoticeKey: String, Equatable, CaseIterable {
         }
     }
 
+    /// Structured descriptor for this notice (G-685-1): the six
+    /// session/chat keys covered by the c684 factories emit through
+    /// them, so key and argument names stay canonical base
+    /// StringKeys; the remaining keys carry their substitutions
+    /// verbatim under their own catalog key.
+    func descriptor(
+        substitutions: [String: String] = [:]
+    ) -> LocalizedMessage {
+        switch self {
+        case .sessionCapsUnreachable:
+            return .sessionCapsUnreachable(
+                reason: substitutions["reason"] ?? ""
+            )
+        case .sessionCircuitNoAnswer:
+            return .sessionCircuitNoAnswer
+        case .sessionDisconnectedBySimulator:
+            return .sessionDisconnectedBySimulator
+        case .sessionDisconnectedNoResponse:
+            return .sessionDisconnectedNoResponse
+        case .chatSessionClosedReason:
+            return .chatSessionClosed(
+                reason: substitutions["reason"] ?? ""
+            )
+        case .chatInviteFailed:
+            return .chatInviteFailed(
+                reason: substitutions["reason"] ?? ""
+            )
+        default:
+            return LocalizedMessage(key: rawValue, args: substitutions)
+        }
+    }
+
+    /// Plain-language fallback for the jargon guard: the resolved
+    /// template with its placeholder clauses removed, so a
+    /// substituted diagnostic never reaches the user while the
+    /// localized sentence itself survives.
+    func plainFallback(template: String) -> String {
+        var fallback = template
+        for name in ["reason", "status", "name"] {
+            fallback = fallback.replacingOccurrences(
+                of: " (HTTP {\(name)})",
+                with: ""
+            )
+            fallback = fallback.replacingOccurrences(
+                of: " : {\(name)}",
+                with: ""
+            )
+            fallback = fallback.replacingOccurrences(
+                of: ": {\(name)}",
+                with: ""
+            )
+            fallback = fallback.replacingOccurrences(
+                of: ":\u{FF1A}{\(name)}",
+                with: ""
+            )
+            fallback = fallback.replacingOccurrences(
+                of: "\"{\(name)}\"",
+                with: "that name"
+            )
+            fallback = fallback.replacingOccurrences(
+                of: "{\(name)}",
+                with: ""
+            )
+        }
+        return fallback.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+    }
+
     /// Resolves this key in `locale` and substitutes shell-side placeholders
-    /// (`{name}`, `{reason}`, `{status}`, etc.).
+    /// (`{name}`, `{reason}`, `{status}`, etc.) through the
+    /// `LocalizedMessage` descriptor, applying the base
+    /// protocol-jargon guard at the surface (G-685-1).
     func localizedMessage(
         locale: Locale = .current,
         substitutions: [String: String] = [:],
@@ -159,9 +230,11 @@ enum ViewerNoticeKey: String, Equatable, CaseIterable {
             )
             template = localized == rawValue ? defaultEnglish : localized
         }
-        return substitutions.reduce(template) { current, pair in
-            current.replacingOccurrences(of: "{\(pair.key)}", with: pair.value)
-        }
+        return descriptor(substitutions: substitutions)
+            .userFacingRendered(
+                template: template,
+                fallback: plainFallback(template: template)
+            )
     }
 }
 
