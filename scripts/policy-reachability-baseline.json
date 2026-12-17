@@ -1,6 +1,6 @@
 {
   "description": "Strict ratchet allowlist of unwired Linkpoint/**/*Policy.swift files. Remove entries as they gain live callers; never add new unwired policies.",
-  "max_unwired_policies": 52,
+  "max_unwired_policies": 51,
   "unwired_policies": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -235,12 +235,6 @@
       "disposition": "deferred-renderer-pass",
       "kind": "zero-caller",
       "reason": "Native Filament Metal dirty-object transform sync loop"
-    },
-    "Linkpoint/SharedStateSimStatsPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "base/session SimStats dispatch, SwiftUI state-block/diagnostics/transactions/offline-grid/parity screens consume shared state + SimStats policy (cycle 567)"
     },
     "Linkpoint/ShellChromePanelPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
