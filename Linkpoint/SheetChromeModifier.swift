@@ -47,6 +47,7 @@ struct SheetChromeModifier: ViewModifier {
     let dismissPlacement: ToolbarItemPlacement
     let presentationContext: SheetPresentationContext?
     let embeddedInNavigationStack: Bool
+    let onDismissRequest: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.linkpointSheetPresentationContext) private var environmentPresentationContext
@@ -56,13 +57,15 @@ struct SheetChromeModifier: ViewModifier {
         dismissLabel: L10nKey = L10n.Shell.Common.done,
         dismissPlacement: ToolbarItemPlacement = .confirmationAction,
         presentationContext: SheetPresentationContext? = nil,
-        embeddedInNavigationStack: Bool = false
+        embeddedInNavigationStack: Bool = false,
+        onDismissRequest: (() -> Void)? = nil
     ) {
         self.title = .verbatim(verbatimTitle)
         self.dismissLabel = .localized(dismissLabel.key)
         self.dismissPlacement = dismissPlacement
         self.presentationContext = presentationContext
         self.embeddedInNavigationStack = embeddedInNavigationStack
+        self.onDismissRequest = onDismissRequest
     }
 
     init(
@@ -70,13 +73,15 @@ struct SheetChromeModifier: ViewModifier {
         dismissLabel: L10nKey = L10n.Shell.Common.done,
         dismissPlacement: ToolbarItemPlacement = .confirmationAction,
         presentationContext: SheetPresentationContext? = nil,
-        embeddedInNavigationStack: Bool = false
+        embeddedInNavigationStack: Bool = false,
+        onDismissRequest: (() -> Void)? = nil
     ) {
         self.title = .localized(title.key)
         self.dismissLabel = .localized(dismissLabel.key)
         self.dismissPlacement = dismissPlacement
         self.presentationContext = presentationContext
         self.embeddedInNavigationStack = embeddedInNavigationStack
+        self.onDismissRequest = onDismissRequest
     }
 
     /// Resolves whether a dismiss button should be shown for the given
@@ -134,7 +139,13 @@ struct SheetChromeModifier: ViewModifier {
                         if showsDismissButton {
                             ToolbarItem(placement: dismissPlacement) {
                                 Button(
-                                    action: { dismiss() },
+                                    action: {
+                                        if let onDismissRequest {
+                                            onDismissRequest()
+                                        } else {
+                                            dismiss()
+                                        }
+                                    },
                                     label: { dismissButtonLabel }
                                 )
                             }
@@ -154,7 +165,8 @@ extension View {
         dismissLabel: L10nKey = L10n.Shell.Common.done,
         dismissPlacement: ToolbarItemPlacement = .confirmationAction,
         presentationContext: SheetPresentationContext? = nil,
-        embeddedInNavigationStack: Bool = false
+        embeddedInNavigationStack: Bool = false,
+        onDismissRequest: (() -> Void)? = nil
     ) -> some View {
         modifier(
             SheetChromeModifier(
@@ -162,7 +174,8 @@ extension View {
                 dismissLabel: dismissLabel,
                 dismissPlacement: dismissPlacement,
                 presentationContext: presentationContext,
-                embeddedInNavigationStack: embeddedInNavigationStack
+                embeddedInNavigationStack: embeddedInNavigationStack,
+                onDismissRequest: onDismissRequest
             )
         )
     }
@@ -174,7 +187,8 @@ extension View {
         dismissLabel: L10nKey = L10n.Shell.Common.done,
         dismissPlacement: ToolbarItemPlacement = .confirmationAction,
         presentationContext: SheetPresentationContext? = nil,
-        embeddedInNavigationStack: Bool = false
+        embeddedInNavigationStack: Bool = false,
+        onDismissRequest: (() -> Void)? = nil
     ) -> some View {
         modifier(
             SheetChromeModifier(
@@ -182,7 +196,8 @@ extension View {
                 dismissLabel: dismissLabel,
                 dismissPlacement: dismissPlacement,
                 presentationContext: presentationContext,
-                embeddedInNavigationStack: embeddedInNavigationStack
+                embeddedInNavigationStack: embeddedInNavigationStack,
+                onDismissRequest: onDismissRequest
             )
         )
     }

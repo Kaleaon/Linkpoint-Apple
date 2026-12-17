@@ -26,7 +26,8 @@ jobs:
 
       - name: Check shell syntax (sh -n / bash -n)
         run: |
-          for script in scripts/*.sh; do
+          for script in scripts/*.sh .githooks/*; do
+            [ -f "$script" ] || continue
             shebang="$(head -n 1 "$script")"
             case "$shebang" in
               *bash*) bash -n "$script" ;;
@@ -34,8 +35,8 @@ jobs:
             esac
           done
 
-      - name: Run ShellCheck on scripts
-        run: shellcheck -S warning scripts/*.sh
+      - name: Run ShellCheck on scripts and hooks
+        run: shellcheck -S warning scripts/*.sh .githooks/*
 
       - name: Install actionlint
         env:
@@ -61,6 +62,9 @@ jobs:
 
       - name: Run reachability ratchet unit tests
         run: python3 -m unittest scripts/test_reachability_ratchet.py
+
+      - name: Audit SwiftUI focus rings (WCAG F78)
+        run: sh scripts/check-focus-rings.sh
 
       - name: Verify typed localization, RTL icons, and xcstrings parity
         run: python3 tools/ci/check_l10n_and_rtl_guardrails.py

@@ -609,6 +609,30 @@ public enum NotificationCenterPolicy {
         }
     }
 
+    /// Resolves the dialog matching `targetId`, falling back to the oldest
+    /// queued dialog (`dialogs.first`) when `targetId` is `nil` or no longer
+    /// present in the queue.
+    public static func resolveTargetDialog<T>(
+        in dialogs: [T],
+        targetId: String?,
+        id: (T) -> String
+    ) -> T? {
+        if let targetId, let exact = dialogs.first(where: { id($0) == targetId }) {
+            return exact
+        }
+        return dialogs.first
+    }
+
+    /// Resolves the exact dialog matching `dismissedId` so sheet dismissal
+    /// removes only the dismissed dialog without disturbing other queued items.
+    public static func dialogToDismiss<T>(
+        in dialogs: [T],
+        dismissedId: String,
+        id: (T) -> String
+    ) -> T? {
+        dialogs.first(where: { id($0) == dismissedId })
+    }
+
     // Offer Block button: never for group invitations, null or self.
     public static func offerBlockable(isGroupInvitation: Bool,
                                       fromAgentId: String?,

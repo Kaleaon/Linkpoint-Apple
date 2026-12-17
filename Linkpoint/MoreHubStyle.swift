@@ -1165,6 +1165,14 @@ enum MoreHubSearch {
             keywords: ["biometric", "face id", "touch id", "passcode", "payment", "confirm", "security", "linden"]
         ),
         SettingsSearchItem(
+            destinationId: "spendGuardrails",
+            title: "Spend guardrails",
+            subtitle: "Daily L$ cap, single-payment limit & alerts",
+            sectionTitle: "Controls, Voice & Privacy",
+            systemImage: "shield.lefthalf.filled",
+            keywords: ["spend", "guardrails", "limit", "cap", "daily", "linden", "payment", "budget", "duplicate"]
+        ),
+        SettingsSearchItem(
             destinationId: "messageRules",
             title: "Message rules",
             subtitle: "Omnifilter chat & alert rules",

@@ -21,6 +21,7 @@ struct VoiceMixerView: View {
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.linkpointSheetPresentationContext) private var sheetPresentationContext
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     @Environment(\.linkpointHighContrast) private var highContrast
@@ -59,8 +60,13 @@ struct VoiceMixerView: View {
             .linkpointFont(.body)
             .navigationTitle(AppLocalization.string(.voiceMixerTitle, locale: locale))
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(AppLocalization.string(.commonDone, locale: locale)) { dismiss() }
+                if SheetChromeModifier.shouldShowDismissButton(
+                    override: nil,
+                    environment: sheetPresentationContext
+                ) {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(AppLocalization.string(.commonDone, locale: locale)) { dismiss() }
+                    }
                 }
             }
             .sheet(isPresented: $showingSoundSettings) {

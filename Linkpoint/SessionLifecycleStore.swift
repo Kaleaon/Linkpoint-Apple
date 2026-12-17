@@ -451,6 +451,8 @@ final class SessionLifecycleStore {
     private(set) var savedProfiles: [LoginProfile] = []
     private(set) var pendingLoginDestination: SlurlDestination?
     private(set) var pendingLoginGridResolution: SlurlGridResolution?
+    private(set) var pendingAccountCreationRequest: Bool = false
+    private(set) var worldControlsOverlayReplayToken: Int = 0
     private(set) var sessionCapabilities: [String: String] = [:]
 
     // MARK: - Wave 3: Endpoint Security, MFA Hardening, Redaction & Handover
@@ -596,6 +598,40 @@ final class SessionLifecycleStore {
         self.rememberName = defaults.bool(forKey: Prefs.rememberName)
         self.startLocation = defaults.string(forKey: Prefs.startLocation) ?? "last"
         self.savedProfiles = LoginProfileStore.load(from: defaults)
+    }
+
+    // MARK: - Onboarding & First-Run Controls Guide
+
+    func hasCompletedFirstRunWelcome() -> Bool {
+        OnboardingPreferences.hasCompletedFirstRunWelcome(in: defaults)
+    }
+
+    func markFirstRunWelcomeCompleted() {
+        OnboardingPreferences.markFirstRunWelcomeCompleted(in: defaults)
+    }
+
+    func requestAccountCreationFromWelcome() {
+        pendingAccountCreationRequest = true
+    }
+
+    @discardableResult
+    func consumeAccountCreationRequest() -> Bool {
+        guard pendingAccountCreationRequest else { return false }
+        pendingAccountCreationRequest = false
+        return true
+    }
+
+    func hasCompletedWorldControlsOverlay() -> Bool {
+        OnboardingPreferences.hasCompletedWorldControlsOverlay(in: defaults)
+    }
+
+    func markWorldControlsOverlayCompleted() {
+        OnboardingPreferences.markWorldControlsOverlayCompleted(in: defaults)
+    }
+
+    func replayWorldControlsOverlay() {
+        OnboardingPreferences.resetWorldControlsOverlay(in: defaults)
+        worldControlsOverlayReplayToken &+= 1
     }
 
     // MARK: - Login State Transitions

@@ -32,6 +32,9 @@ final class InWorldSoundCoordinator {
 
     private let pcmCache = InWorldSoundPcmCache()
     private var stagedClearTracker = StagedSoundClearPolicy.Tracker()
+    /// Staged decode files a live `decodeViaAVAudioFile`
+    /// still holds; the sweep never deletes these.
+    private var inUseStagedFileNames: Set<String> = []
     private let planner = InWorldSoundVoicePlanner()
     private var decoder: InWorldSoundDecoder
 
@@ -98,6 +101,10 @@ final class InWorldSoundCoordinator {
     init(externalVorbisDecoder: InWorldSoundDecoder.ExternalVorbisDecode? = nil) {
         self.decoder = InWorldSoundDecoder(externalVorbisDecoder: externalVorbisDecoder)
         refreshSpatialStatus(notify: false)
+        // Reap staged decode files orphaned by a previous
+        // run's crash/kill (G-694-1); age-gated, so a file
+        // staged moments ago is never touched.
+        sweepStaleStagedFiles()
     }
 
     deinit {
@@ -218,9 +225,42 @@ final class InWorldSoundCoordinator {
             return
         }
         pcmCache.removeAll()
+        sweepStaleStagedFiles()
         stagedClearTracker.resolve(
             outcome: .completed, generation: generation, preserveInUse: true
         )
+    }
+
+    /// Staged-file deletion host (G-694-1): delete this
+    /// app's stale staged decode files from the temporary
+    /// directory under `StagedSoundClearPolicy` selection
+    /// (shape + stale age + never in-use). Best-effort: a
+    /// file that cannot be listed, dated, or removed is
+    /// left for the system temp reaper.
+    private func sweepStaleStagedFiles(now: Date = Date()) {
+        let fileManager = FileManager.default
+        let urls = try? fileManager.contentsOfDirectory(
+            at: fileManager.temporaryDirectory,
+            includingPropertiesForKeys: [.contentModificationDateKey]
+        )
+        guard let urls else {
+            return
+        }
+        for url in urls {
+            let modifiedAt = (try? url.resourceValues(
+                forKeys: [.contentModificationDateKey]
+            ))?.contentModificationDate
+            let deletable = StagedSoundClearPolicy
+                .shouldDeleteStagedFile(
+                    name: url.lastPathComponent,
+                    modifiedAt: modifiedAt,
+                    now: now,
+                    inUseNames: inUseStagedFileNames
+                )
+            if deletable {
+                try? fileManager.removeItem(at: url)
+            }
+        }
     }
 
     // MARK: - Second Life Sound Events
@@ -672,11 +712,17 @@ final class InWorldSoundCoordinator {
 
     #if canImport(AVFoundation)
         private func decodeViaAVAudioFile(_ data: Data) -> InWorldSoundDecodedPCM? {
+            let stagedName = StagedSoundClearPolicy
+                .stagedFileName(id: UUID())
             let tempUrl = FileManager.default.temporaryDirectory
-                .appendingPathComponent("linkpoint-snd-\(UUID().uuidString).audio")
+                .appendingPathComponent(stagedName)
+            inUseStagedFileNames.insert(stagedName)
+            defer {
+                inUseStagedFileNames.remove(stagedName)
+                try? FileManager.default.removeItem(at: tempUrl)
+            }
             do {
                 try data.write(to: tempUrl, options: .atomic)
-                defer { try? FileManager.default.removeItem(at: tempUrl) }
 
                 let file = try AVAudioFile(forReading: tempUrl)
                 let srcFormat = file.processingFormat

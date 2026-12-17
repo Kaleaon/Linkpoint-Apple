@@ -70,6 +70,7 @@ enum BuyLindenPlacement: Equatable {
     case objectBuyLateFeedback
     case paymentEntry
     case paymentConfirm
+    case buyLandShortfall
 
     var accessibilityIdentifier: String {
         switch self {
@@ -81,6 +82,8 @@ enum BuyLindenPlacement: Equatable {
             return "payment_entry_buy_l_button"
         case .paymentConfirm:
             return "payment_confirm_buy_l_button"
+        case .buyLandShortfall:
+            return "buy_land_buy_l_button"
         }
     }
 }
@@ -214,6 +217,20 @@ enum BuyLindenShortfallPolicy {
         case .insufficientBalance: return true
         default: return false
         }
+    }
+
+    /// Buy-land offer: shown when a verified balance is below the
+    /// parcel sale price and the active grid provides a valid HTTPS
+    /// currency URL.
+    static func buyLandOffer(
+        price: Int,
+        balance: Int?,
+        rawBuyCurrencyURL: String?
+    ) -> BuyLindenOffer? {
+        guard shortfall(price: price, balance: balance) != nil,
+              let url = validatedURL(raw: rawBuyCurrencyURL)
+        else { return nil }
+        return offer(url: url, placement: .buyLandShortfall)
     }
 
     /// L$ still needed, or nil when unknown/covered.

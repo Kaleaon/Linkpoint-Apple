@@ -138,6 +138,45 @@ final class CommerceConfirmationPolicyTests: XCTestCase {
         )
     }
 
+    func testBuyLandHostDismissalComposition() {
+        // Session 1454 (G-701-1): BuyLandSheetView wires
+        // canDismiss = !submitting on a confirmation sheet.
+        // Idle: explicit/Escape dismissal only, never
+        // swipe/backdrop. Submitting: nothing dismisses
+        // and Escape routes to blocked feedback.
+        let idle = CommerceConfirmationPolicy.dismissal(
+            canDismiss: true,
+            submitting: false
+        )
+        XCTAssertFalse(idle.allowsSwipeDismiss)
+        XCTAssertFalse(idle.allowsBackdropDismiss)
+        XCTAssertTrue(idle.allowsExplicitDismiss)
+        XCTAssertTrue(idle.allowsEscapeDismiss)
+        XCTAssertEqual(
+            CommerceConfirmationPolicy.escapeRoute(
+                canDismiss: true,
+                submitting: false
+            ),
+            .dismiss
+        )
+
+        let submitting = CommerceConfirmationPolicy.dismissal(
+            canDismiss: false,
+            submitting: true
+        )
+        XCTAssertFalse(submitting.allowsSwipeDismiss)
+        XCTAssertFalse(submitting.allowsBackdropDismiss)
+        XCTAssertFalse(submitting.allowsExplicitDismiss)
+        XCTAssertFalse(submitting.allowsEscapeDismiss)
+        XCTAssertEqual(
+            CommerceConfirmationPolicy.escapeRoute(
+                canDismiss: false,
+                submitting: true
+            ),
+            .blockedFeedback
+        )
+    }
+
     func testFormatSignedLinden() {
         XCTAssertEqual(
             CommerceConfirmationPolicy.formatSignedLinden(250),

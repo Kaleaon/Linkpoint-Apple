@@ -254,6 +254,16 @@
                     statusMessage = L10n.Shell.Typed.Status.chatMacroRan.localized(in: locale)
                     isInputFocused = false
                     onMessageSent()
+                case .navigationHandled(let notice):
+                    draftText = ""
+                    statusMessage = notice ?? "Command ran."
+                    isInputFocused = false
+                    onMessageSent()
+                case .navigationNotice(let message):
+                    draftText = ""
+                    statusMessage = message
+                    isInputFocused = false
+                    onMessageSent()
                 case .notConnected:
                     statusMessage = L10n.Shell.Typed.Status.chatNotConnected.localized(in: locale)
                 case .empty:
