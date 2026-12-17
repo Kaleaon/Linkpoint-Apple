@@ -211,6 +211,44 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         XCTAssertEqual(RlvaUiGateDecision.attachmentPoint(replaceExisting: false), 0x80)
     }
 
+    func testHudShowAndTouchGates() {
+        let hudA = UUID(uuidString: "33333333-3333-3333-3333-333333333333")!
+        let hudB = UUID(uuidString: "44444444-4444-4444-4444-444444444444")!
+        var s = RlvaRestrictionStore()
+        _ = s.handle(object: obj, behaviour: "showhud", option: "", param: "n")
+        _ = s.handle(object: obj, behaviour: "touchhud", option: "", param: "n")
+        XCTAssertTrue(s.canShowHud() && s.canTouchHud() && s.canTouchHud(hudObjectId: hudA))
+        s.enabled = true
+        XCTAssertFalse(s.canShowHud())
+        XCTAssertFalse(s.canTouchHud())
+        _ = s.handle(object: obj2, behaviour: "touchhud",
+                     option: hudA.uuidString, param: "add")
+        XCTAssertFalse(s.canTouchHud(hudObjectId: hudA))
+        var d = RlvaUiGateDecision.decide(store: s)
+        XCTAssertTrue(d.hudHidden && !d.hudTouchLocked)
+        _ = s.handle(object: obj, behaviour: "showhud", option: "", param: "y")
+        XCTAssertTrue(s.canShowHud())
+        XCTAssertFalse(s.canTouchHud())
+        XCTAssertTrue(s.canTouchHud(hudObjectId: hudA))
+        XCTAssertFalse(s.canTouchHud(hudObjectId: hudB))
+        d = RlvaUiGateDecision.decide(store: s)
+        XCTAssertTrue(!d.hudHidden && d.hudTouchLocked)
+        _ = s.handle(object: obj2, behaviour: "touchhud",
+                     option: hudA.uuidString, param: "rem")
+        XCTAssertFalse(s.canTouchHud(hudObjectId: hudA))
+        _ = s.handle(object: obj, behaviour: "clear", option: "", param: "force")
+        XCTAssertTrue(s.canTouchHud() && s.canTouchHud(hudObjectId: hudA))
+        _ = s.handle(object: obj, behaviour: "touchall", option: "", param: "n")
+        XCTAssertTrue(s.canShowHud())
+        XCTAssertFalse(s.canTouchHud(hudObjectId: hudA))
+        _ = s.handle(object: obj2, behaviour: "touchhud",
+                     option: hudA.uuidString, param: "add")
+        XCTAssertTrue(s.canTouchHud(hudObjectId: hudA))
+        XCTAssertFalse(s.canTouchHud(hudObjectId: hudB))
+        s.releaseObject(obj)
+        XCTAssertTrue(s.canTouchHud(hudObjectId: hudB))
+    }
+
     func testClearAndReleaseDropSphere() {
         var s = store([("setsphere", "", "n"), ("fly", "", "n")])
         XCTAssertTrue(s.visionSphereState().active)

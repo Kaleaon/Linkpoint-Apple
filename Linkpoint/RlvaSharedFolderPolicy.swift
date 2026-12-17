@@ -397,6 +397,26 @@ struct RlvaRestrictionStore: Equatable {
     }
 
     func canShowLocation() -> Bool { !isRestricted("showloc") }
+
+    /// True when worn HUDs may be displayed (`@showhud=n` hides
+    /// all worn HUDs; Android RlvaEngine.canShowHud, cycle 723).
+    func canShowHud() -> Bool { !isRestricted("showhud") }
+
+    /// True when the worn HUD `hudObjectId` may be touched.
+    /// Blocked while `@showhud=n` is active, or while
+    /// `@touchhud=n` / `@touchall=n` is active without a
+    /// matching `@touchhud:<uuid>=add` exception. A nil id
+    /// probes the global lock (notice state), so it is false
+    /// under a touch lock even if some HUD is excepted.
+    func canTouchHud(hudObjectId: UUID? = nil) -> Bool {
+        guard enabled else { return true }
+        guard canShowHud() else { return false }
+        guard isRestricted("touchhud") || isRestricted("touchall") else {
+            return true
+        }
+        guard let hudObjectId else { return false }
+        return hasException("touchhud", option: hudObjectId.uuidString)
+    }
     func canAcceptTeleportLure(senderId: UUID? = nil) -> Bool {
         !isRestricted("tplure")
             || (senderId != nil && hasException("tplure", option: senderId!.uuidString))
@@ -830,6 +850,8 @@ struct RlvaUiGateDecision: Equatable {
     var hideLocation: Bool
     var environmentLocked: Bool
     var lureAcceptBlocked: Bool
+    var hudHidden: Bool = false
+    var hudTouchLocked: Bool = false
     var emergencyControlsAvailable: Bool = true
 
     static func decide(store: RlvaRestrictionStore,
@@ -841,7 +863,9 @@ struct RlvaUiGateDecision: Equatable {
             hideNames: on && !store.canShowNames(),
             hideLocation: on && !store.canShowLocation(),
             environmentLocked: on && !store.canSetEnvironment(),
-            lureAcceptBlocked: on && !store.canAcceptTeleportLure(senderId: lureSenderId)
+            lureAcceptBlocked: on && !store.canAcceptTeleportLure(senderId: lureSenderId),
+            hudHidden: on && !store.canShowHud(),
+            hudTouchLocked: on && store.canShowHud() && !store.canTouchHud()
         )
     }
 
