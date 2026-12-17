@@ -293,7 +293,7 @@ struct WorldInputSettingsView: View {
                     locale: locale,
                     placeholders: [
                         "chord": pendingConflict.chord.displayLabel,
-                        "action": pendingConflict.conflictingAction.label,
+                        "action": pendingConflict.conflictingAction.labelKey.localized(in: locale),
                     ]
                 )
             )
@@ -309,8 +309,9 @@ struct WorldInputSettingsView: View {
     /// (`ControlsSettingsScreen.kt` `BindingRow`): "Action,
     /// Primary Key: <label>" with a "Rebind …" action.
     private func bindingRow(action: WorldAction) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(action.label)
+        let localizedAction = action.labelKey.localized(in: locale)
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(action.labelKey.key)
                 .linkpointFont(.callout)
             HStack {
                 bindingSlotButton(action: action, slot: 0)
@@ -324,13 +325,13 @@ struct WorldInputSettingsView: View {
                 }
                 .pickerStyle(.segmented)
                 .frame(minHeight: 48)
-                .accessibilityLabel(L10n.Shell.Ui.holdOrToggle.formatted(in: locale, ["v1": action.label]))
+                .accessibilityLabel(L10n.Shell.Ui.holdOrToggle.formatted(in: locale, ["v1": localizedAction]))
                 .accessibilityHint(L10n.Shell.Ui.holdToggleHint.key)
             }
         }
         .frame(minHeight: 48)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(action.label)")
+        .accessibilityLabel(action.labelKey.key)
     }
 
     private func holdToggleBinding(for action: WorldAction) -> Binding<AccessibilityHoldToggle> {
@@ -345,15 +346,17 @@ struct WorldInputSettingsView: View {
     private func bindingSlotButton(action: WorldAction, slot: Int) -> some View {
         let chords = config.keyBindings[action] ?? []
         let chord = slot < chords.count ? chords[slot] : nil
-        let slotName = slot == 0 ? "Primary Key" : "Alternate Key"
-        return Button(chord?.displayLabel ?? "Not bound") {
+        let localizedAction = action.labelKey.localized(in: locale)
+        let slotName = (slot == 0 ? L10n.Shell.Typed.Controls.primaryKey : L10n.Shell.Typed.Controls.alternateKey).localized(in: locale)
+        let boundDisplay = chord?.displayLabel ?? L10n.Shell.Typed.Controls.notBound.localized(in: locale)
+        return Button(boundDisplay) {
             capture.begin(action: action, slot: slot)
             showingCapture = true
         }
         .buttonStyle(.bordered)
         .frame(minHeight: 48)
-        .accessibilityLabel(L10n.Shell.Ui.label6.formatted(in: locale, ["v1": "\(action.label)", "v2": "\(slotName)", "v3": "\(chord?.displayLabel ?? "Not bound")"]))
-        .accessibilityHint(L10n.Shell.Ui.rebind2.formatted(in: locale, ["v1": "\(action.label)", "v2": "\(slotName)"]))
+        .accessibilityLabel(L10n.Shell.Ui.label6.formatted(in: locale, ["v1": localizedAction, "v2": slotName, "v3": boundDisplay]))
+        .accessibilityHint(L10n.Shell.Ui.rebind2.formatted(in: locale, ["v1": localizedAction, "v2": slotName]))
     }
 
     /// The rebind capture sheet (trunk
@@ -366,7 +369,8 @@ struct WorldInputSettingsView: View {
     private var captureSheet: some View {
         VStack(alignment: .leading, spacing: 16) {
             if let action = capture.action {
-                Text(AppLocalization.string("controls.capture.press_key", locale: locale, placeholders: ["action": action.label, "slot": capture.slot == 0 ? "Primary" : "Alternate"]))
+                let slotLabel = (capture.slot == 0 ? L10n.Shell.Typed.Controls.primary : L10n.Shell.Typed.Controls.alternate).localized(in: locale)
+                Text(AppLocalization.string("controls.capture.press_key", locale: locale, placeholders: ["action": action.labelKey.localized(in: locale), "slot": slotLabel]))
                     .linkpointFont(.headline)
                     .linkpointHeading(.h2)
             }

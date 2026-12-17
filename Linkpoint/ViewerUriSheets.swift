@@ -94,7 +94,7 @@ struct ViewerUriGroupProfileSheet: View {
             }
         }
         .linkpointSheetChrome(
-            title: titleText,
+            verbatimTitle: titleText,
             showsDismissButton: false
         )
         .accessibilityIdentifier("viewer_uri_group_profile_sheet")
@@ -143,7 +143,7 @@ struct ViewerUriDetailSheet: View {
             }
         }
         .linkpointSheetChrome(
-            title: sheetTitle(for: detail),
+            verbatimTitle: sheetTitle(for: detail),
             showsDismissButton: false
         )
         .accessibilityIdentifier("viewer_uri_detail_sheet")

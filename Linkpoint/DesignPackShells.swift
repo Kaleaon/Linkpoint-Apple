@@ -1102,7 +1102,7 @@ struct AccountHubSheet: View {
                 // Separated safe Log Out footer — never beside Theme.
                 Button(action: onLogout) {
                     HStack(spacing: 8) {
-                        Image(systemName: "rectangle.portrait.and.arrow.right")
+                        DirectionalIcon(.signOut)
                             .linkpointFont(18)
                         Text(L10n.Shell.Design.logOut.key)
                             .linkpointFont(15, weight: .medium, design: layout.bodyDesign)

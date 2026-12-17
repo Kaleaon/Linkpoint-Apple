@@ -336,7 +336,7 @@ struct ShapeStudioSheet: View {
                     hasUnsavedChanges: hasUnsavedChanges))
         .accessibilityIdentifier("shape_studio_sheet")
         .linkpointSheetChrome(
-            title: wornShapeName ?? L10n.Shell.ShapeStudio.title.localized(in: locale),
+            verbatimTitle: wornShapeName ?? L10n.Shell.ShapeStudio.title.localized(in: locale),
             showsDismissButton: false
         )
     }

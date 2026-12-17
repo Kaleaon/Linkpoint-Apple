@@ -544,7 +544,7 @@ extension GitHubIssuePayload: Identifiable {
                     Text(report.title)
                         .linkpointFont(.headline)
                         .linkpointHeading(.h2)
-                    Text("\(report.kind.rawValue) · \(Self.dateString(epochMs: report.epochMs))")
+                    Text("\(report.kind.labelKey.localized(in: locale)) · \(Self.dateString(epochMs: report.epochMs))")
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     AccessibleLabeledField(

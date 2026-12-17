@@ -464,7 +464,7 @@ enum TornOffConversations {
                 }
             }
             .linkpointSheetChrome(
-                title: partnerName.isEmpty ? "—" : partnerName,
+                verbatimTitle: partnerName.isEmpty ? "—" : partnerName,
                 showsDismissButton: false
             )
             .accessibilityIdentifier("detached_conversation_sheet")

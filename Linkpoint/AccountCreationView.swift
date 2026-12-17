@@ -431,7 +431,7 @@ struct AccountCreationDocumentView: View {
             state: $webState
         )
         .linkpointSheetChrome(
-            title: document.title,
+            verbatimTitle: document.title,
             showsDismissButton: false
         )
     }

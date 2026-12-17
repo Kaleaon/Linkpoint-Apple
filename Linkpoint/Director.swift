@@ -183,6 +183,18 @@ enum DirectorFormatValue: String, Equatable, CaseIterable {
         case .nineSixteen: return 9.0 / 16.0
         }
     }
+
+    var labelKey: L10nKey {
+        switch self {
+        case .sixteenNine: return L10n.Shell.Typed.EnumLabel.directorFormat16x9
+        case .oneEightFive: return L10n.Shell.Typed.EnumLabel.directorFormat185x1
+        case .twoOne: return L10n.Shell.Typed.EnumLabel.directorFormat2x1
+        case .twoThreeNine: return L10n.Shell.Typed.EnumLabel.directorFormat239x1
+        case .fourThree: return L10n.Shell.Typed.EnumLabel.directorFormat4x3
+        case .oneOne: return L10n.Shell.Typed.EnumLabel.directorFormat1x1
+        case .nineSixteen: return L10n.Shell.Typed.EnumLabel.directorFormat9x16
+        }
+    }
 }
 
 /// A lock target's joint — the Swift mirror of core
@@ -203,6 +215,17 @@ enum DirectorJointValue: String, Equatable, CaseIterable {
         case .pelvis: return "mPelvis"
         case .handLeft: return "mWristLeft"
         case .handRight: return "mWristRight"
+        }
+    }
+
+    var labelKey: L10nKey {
+        switch self {
+        case .head: return L10n.Shell.Typed.EnumLabel.directorJointHead
+        case .neck: return L10n.Shell.Typed.EnumLabel.directorJointNeck
+        case .chest: return L10n.Shell.Typed.EnumLabel.directorJointChest
+        case .pelvis: return L10n.Shell.Typed.EnumLabel.directorJointPelvis
+        case .handLeft: return L10n.Shell.Typed.EnumLabel.directorJointHandLeft
+        case .handRight: return L10n.Shell.Typed.EnumLabel.directorJointHandRight
         }
     }
 }
@@ -288,6 +311,13 @@ struct DirectorLockTargetValue: Equatable {
     enum Kind: String, Equatable {
         case avatar
         case object
+
+        var labelKey: L10nKey {
+            switch self {
+            case .avatar: return L10n.Shell.Typed.EnumLabel.directorLockAvatar
+            case .object: return L10n.Shell.Typed.EnumLabel.directorLockObject
+            }
+        }
     }
 
     var kind: Kind

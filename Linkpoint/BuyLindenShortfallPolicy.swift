@@ -117,7 +117,7 @@ struct BuyLindenReturnPlan: Equatable {
 
 enum BuyLindenShortfallPolicy {
     static let label = "Buy L$"
-    static let symbolName = "arrow.up.right.square"
+    static let symbolName = DirectionalSymbol.externalLink.systemName
     static let minTouchHeight: Double = 44
     static let accessibilityHint =
         "Opens your grid's Buy L$ page in the browser"
@@ -329,12 +329,16 @@ enum BuyLindenShortfallPolicy {
 
         var body: some View {
             Button(action: onTap) {
-                Label(offer.label, systemImage: offer.symbolName)
-                    .linkpointFont(.subheadline, weight: .semibold)
-                    .frame(
-                        maxWidth: .infinity,
-                        minHeight: CGFloat(offer.minTouchHeight)
-                    )
+                Label {
+                    Text(offer.label)
+                } icon: {
+                    DirectionalIcon(.externalLink)
+                }
+                .linkpointFont(.subheadline, weight: .semibold)
+                .frame(
+                    maxWidth: .infinity,
+                    minHeight: CGFloat(offer.minTouchHeight)
+                )
             }
             .buttonStyle(.bordered)
             .disabled(isDisabled)

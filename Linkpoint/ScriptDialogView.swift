@@ -166,7 +166,7 @@ struct ScriptDialogView: View {
             }
             .linkpointFont(.body)
             .linkpointSheetChrome(
-                title: dialog.displayObjectName,
+                verbatimTitle: dialog.displayObjectName,
                 showsDismissButton: false
             )
             .linkpointPoliteStatus(dialogAnnouncement(for: dialog))

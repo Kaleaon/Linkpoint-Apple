@@ -98,7 +98,7 @@ struct McpApprovalSheetView: View {
         }
         .padding(16)
         .linkpointSheetChrome(
-            title: "Approve MCP Action",
+            verbatimTitle: "Approve MCP Action",
             showsDismissButton: false
         )
         .accessibilityIdentifier("mcp_approval_sheet")
@@ -133,7 +133,7 @@ struct McpControlCenterView: View {
     var body: some View {
         formContent
             .linkpointSheetChrome(
-                title: McpControlCenterPolicy.title,
+                verbatimTitle: McpControlCenterPolicy.title,
                 embeddedInNavigationStack: embeddedInNavigationStack,
                 onDismiss: { dismiss() }
             )

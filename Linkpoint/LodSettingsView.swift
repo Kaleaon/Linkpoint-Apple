@@ -127,6 +127,6 @@ struct LodSettingsView: View {
             drawDistanceDraft = Double(renderingSettingsStore.drawDistance)
             showLodDebugDraft = renderingSettingsStore.showLodDebug
         }
-        .linkpointSheetChrome(title: "LOD Settings")
+        .linkpointSheetChrome(title: L10n.Shell.Typed.Sheet.lodSettings)
     }
 }

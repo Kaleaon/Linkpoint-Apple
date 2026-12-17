@@ -513,7 +513,7 @@ struct NotecardEditorView: View {
             Text(LocalizedStringKey("inventory.notecard.discard_message"))
         }
         .linkpointSheetChrome(
-            title: mode.isCreate ? "New Notecard" : "Edit: \(mode.defaultTitle)",
+            verbatimTitle: mode.isCreate ? "New Notecard" : "Edit: \(mode.defaultTitle)",
             showsDismissButton: false
         )
     }

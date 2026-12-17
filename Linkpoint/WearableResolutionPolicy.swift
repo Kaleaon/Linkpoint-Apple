@@ -61,6 +61,28 @@ public enum WearableResolutionPolicy {
             }
         }
 
+        public var labelKey: L10nKey {
+            switch self {
+            case .shape: return L10n.Shell.Typed.WearableSlot.shape
+            case .skin: return L10n.Shell.Typed.WearableSlot.skin
+            case .hair: return L10n.Shell.Typed.WearableSlot.hair
+            case .eyes: return L10n.Shell.Typed.WearableSlot.eyes
+            case .shirt: return L10n.Shell.Typed.WearableSlot.shirt
+            case .pants: return L10n.Shell.Typed.WearableSlot.pants
+            case .shoes: return L10n.Shell.Typed.WearableSlot.shoes
+            case .socks: return L10n.Shell.Typed.WearableSlot.socks
+            case .jacket: return L10n.Shell.Typed.WearableSlot.jacket
+            case .gloves: return L10n.Shell.Typed.WearableSlot.gloves
+            case .undershirt: return L10n.Shell.Typed.WearableSlot.undershirt
+            case .underpants: return L10n.Shell.Typed.WearableSlot.underpants
+            case .skirt: return L10n.Shell.Typed.WearableSlot.skirt
+            case .alpha: return L10n.Shell.Typed.WearableSlot.alpha
+            case .tattoo: return L10n.Shell.Typed.WearableSlot.tattoo
+            case .physics: return L10n.Shell.Typed.WearableSlot.physics
+            case .universal: return L10n.Shell.Typed.WearableSlot.universal
+            }
+        }
+
         // SHAPE/SKIN/HAIR/EYES only (codes 0...3).
         public var isBodyPart: Bool { code <= 3 }
         public var isBomLayer: Bool {

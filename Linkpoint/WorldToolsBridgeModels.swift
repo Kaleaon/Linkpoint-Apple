@@ -516,6 +516,15 @@ public enum AreaSearchKindFilter: String, CaseIterable, Equatable, Sendable {
     case objects = "Objects"
     case avatars = "Avatars"
     case animesh = "Animesh"
+
+    public var labelKey: L10nKey {
+        switch self {
+        case .all: return L10n.Shell.Typed.EnumLabel.areaSearchAll
+        case .objects: return L10n.Shell.Typed.EnumLabel.areaSearchObjects
+        case .avatars: return L10n.Shell.Typed.EnumLabel.areaSearchAvatars
+        case .animesh: return L10n.Shell.Typed.EnumLabel.areaSearchAnimesh
+        }
+    }
 }
 
 /// Pure-Swift Area Search filter matching live object names, descriptions,

@@ -119,7 +119,7 @@ struct AbuseReportSheetView: View {
             await captureFrozenViewerFrameOnOpen()
         }
         .linkpointSheetChrome(
-            title: "Report Abuse",
+            verbatimTitle: "Report Abuse",
             showsDismissButton: false
         )
         .accessibilityIdentifier("abuse_report_sheet")

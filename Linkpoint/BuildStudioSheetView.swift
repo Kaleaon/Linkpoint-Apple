@@ -350,8 +350,8 @@ struct BuildStudioSheetView: View {
             .padding(16)
         }
         .linkpointSheetChrome(
-            title: "Build Studio · \(target.label)",
-            dismissLabel: "Done",
+            verbatimTitle: L10n.Shell.Typed.Sheet.buildStudioTitle.formatted(in: locale, ["target": target.label]),
+            dismissLabel: L10n.Shell.Common.done,
             dismissPlacement: .confirmationAction
         )
         .toolbar {
@@ -849,7 +849,7 @@ struct BuildStudioSheetView: View {
                 Button(L10n.Shell.Ui.browse.key) {
                     activeAssetPicker = BuildStudioAssetPickerRequest(
                         assetType: InventoryAssetPickerLogic.assetTexture,
-                        title: "Select \(slot.label) Texture",
+                        title: L10n.Shell.Typed.BuildStudio.selectTexture.formatted(in: locale, ["slot": slot.label]),
                         onPicked: { assetId, itemName in
                             pbrSlotNames[slot] = itemName
                             pbrSlotManualUuidDrafts[slot] = assetId.uuidString.lowercased()
@@ -872,7 +872,7 @@ struct BuildStudioSheetView: View {
                 }
             } label: {
                 Label(
-                    isExpanded ? "Hide UUID" : "Manual UUID",
+                    (isExpanded ? L10n.Shell.Typed.BuildStudio.hideUuid : L10n.Shell.Typed.BuildStudio.manualUuid).key,
                     systemImage: isExpanded ? "chevron.up" : "chevron.down"
                 )
                 .linkpointFont(.caption)
@@ -885,7 +885,7 @@ struct BuildStudioSheetView: View {
             if isExpanded || pbrSlotErrors[slot] != nil {
                 HStack(alignment: .bottom, spacing: 8) {
                     AccessibleLabeledTextField(
-                        "\(slot.label) Texture UUID",
+                        L10n.Shell.Typed.BuildStudio.textureUuid.formatted(in: locale, ["slot": slot.label]),
                         text: draftBinding,
                         accessibilityIdentifier: "\(slot.accessibilityIdentifier)_uuid"
                     )
@@ -900,7 +900,10 @@ struct BuildStudioSheetView: View {
                         guard let parsed = BuildStudioTextureLogic.parseRequiredUuid(raw) else {
                             pbrSlotErrors[slot] = BuildStudioTextureLogic.invalidUuidGuidance
                             status = BuildStudioStatus(
-                                message: "Invalid \(slot.label) UUID. \(BuildStudioTextureLogic.invalidUuidGuidance)",
+                                message: L10n.Shell.Typed.BuildStudio.invalidUuid.formatted(
+                                    in: locale,
+                                    ["slot": slot.label, "guidance": BuildStudioTextureLogic.invalidUuidGuidance]
+                                ),
                                 isError: true
                             )
                             return

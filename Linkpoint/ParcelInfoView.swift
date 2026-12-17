@@ -647,7 +647,7 @@ struct ParcelInfoView: View {
             Text(returnConfirmSpec(for: kind)?.message ?? "Return objects from this parcel?")
         }
         .linkpointSheetChrome(
-            title: MoreScreen.parcel.localizedLabel(
+            verbatimTitle: MoreScreen.parcel.localizedLabel(
                 in: locale,
                 parcelMutationAvailable: teleportStore.supportsParcelMutation
             ),
@@ -1065,7 +1065,7 @@ struct ParcelInfoView: View {
                 groups: adminGroups
             )
             statusMessage = ok
-                ? "Requested \(kind.label.lowercased())."
+                ? L10n.Shell.Typed.Status.parcelRequestedReturn.formatted(in: locale, ["action": kind.label.lowercased()])
                 : (teleportStore.parcelAdminStatusMessage ?? ParcelAdminGatingPolicy.notAuthorizedMessage)
         }
     }
@@ -1162,6 +1162,13 @@ private struct ParcelAccessListSheetView: View {
     private enum AccessTab: String, CaseIterable {
         case allowed = "Allowed"
         case banned = "Banned"
+
+        var labelKey: L10nKey {
+            switch self {
+            case .allowed: return L10n.Shell.Typed.EnumLabel.parcelAccessAllowed
+            case .banned: return L10n.Shell.Typed.EnumLabel.parcelAccessBanned
+            }
+        }
     }
 
     private var activeEntries: [ParcelAccessEntry] {
@@ -1177,7 +1184,7 @@ private struct ParcelAccessListSheetView: View {
             Section {
                 Picker(L10n.Shell.Ui.accessList.key, selection: $selectedTab) {
                     ForEach(AccessTab.allCases, id: \.self) { tab in
-                        Text(tab.rawValue).tag(tab)
+                        Text(tab.labelKey.key).tag(tab)
                     }
                 }
                 .pickerStyle(.segmented)
@@ -1190,7 +1197,7 @@ private struct ParcelAccessListSheetView: View {
                         .textInputAutocapitalization(.never)
                         .disableAutocorrection(true)
                     AccessibleLabeledTextField("Display Name", text: $newResidentName, prompt: "Display Name (optional)")
-                    Button(L10n.Shell.Ui.addToList.formatted(in: locale, ["v1": "\(selectedTab.rawValue)"])) {
+                    Button(L10n.Shell.Ui.addToList.formatted(in: locale, ["v1": selectedTab.labelKey.localized(in: locale)])) {
                         addEntry()
                     }
                     .buttonStyle(.borderedProminent)
@@ -1204,7 +1211,7 @@ private struct ParcelAccessListSheetView: View {
 
             Section {
                 if activeEntries.isEmpty {
-                    Text(AppLocalization.string("parcel.no_entries_in_list", locale: locale, placeholders: ["tab": selectedTab.rawValue.lowercased()]))
+                    Text(AppLocalization.string("parcel.no_entries_in_list", locale: locale, placeholders: ["tab": selectedTab.labelKey.localized(in: locale)]))
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                 } else {
@@ -1231,7 +1238,7 @@ private struct ParcelAccessListSheetView: View {
                     }
                 }
             } header: {
-                Text("\(selectedTab.rawValue) (\(activeEntries.count))")
+                Text("\(selectedTab.labelKey.localized(in: locale)) (\(activeEntries.count))")
                     .accessibilityAddTraits(.isHeader)
             }
 
@@ -1280,7 +1287,7 @@ private struct ParcelAccessListSheetView: View {
             if ok {
                 newResidentUuid = ""
                 newResidentName = ""
-                statusMessage = "Updated \(selectedTab.rawValue.lowercased()) list."
+                statusMessage = L10n.Shell.Typed.Status.parcelUpdatedList.formatted(in: locale, ["tab": selectedTab.labelKey.localized(in: locale)])
             } else {
                 statusMessage = teleportStore.parcelAdminStatusMessage ?? ParcelAdminGatingPolicy.notAuthorizedMessage
             }
@@ -1298,7 +1305,7 @@ private struct ParcelAccessListSheetView: View {
                 groups: adminGroups
             )
             statusMessage = ok
-                ? "Removed \(entry.displayName)."
+                ? L10n.Shell.Typed.Status.parcelRemovedEntry.formatted(in: locale, ["name": entry.displayName])
                 : (teleportStore.parcelAdminStatusMessage ?? ParcelAdminGatingPolicy.notAuthorizedMessage)
         }
     }
@@ -1621,7 +1628,7 @@ private struct BuyLandSheetView: View {
             }
         }
         .linkpointSheetChrome(
-            title: buyForGroup ? "Buy Land for Group" : "Buy Land",
+            verbatimTitle: buyForGroup ? "Buy Land for Group" : "Buy Land",
             showsDismissButton: false
         )
         .linkpointCommerceConfirmation(
@@ -2065,7 +2072,7 @@ private struct DeedParcelSheetView: View {
             Text(confirmSpec.message)
         }
         .linkpointSheetChrome(
-            title: LandCommerceCopy.deedToGroupTitle,
+            verbatimTitle: LandCommerceCopy.deedToGroupTitle,
             showsDismissButton: false
         )
         .accessibilityIdentifier("deed_parcel_sheet")

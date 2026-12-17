@@ -1072,7 +1072,7 @@ private extension Array {
                 }
             }
             .linkpointSheetChrome(
-                title: AppLocalization.string(
+                verbatimTitle: AppLocalization.string(
                     commerceInventoryStore.canSendLiveLindenTransfer && step == .confirm
                         ? "payment.modal.confirm_title"
                         : "payment.modal.pay_title",
@@ -1593,7 +1593,7 @@ private extension Array {
         var body: some View {
             balanceContent
                 .linkpointSheetChrome(
-                    title: AppLocalization.string(.paymentBalanceTitle, locale: locale),
+                    verbatimTitle: AppLocalization.string(.paymentBalanceTitle, locale: locale),
                     embeddedInNavigationStack: embeddedInNavigationStack,
                     showsDismissButton: false
                 )

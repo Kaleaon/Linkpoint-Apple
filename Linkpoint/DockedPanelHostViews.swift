@@ -1156,7 +1156,7 @@ struct ObjectInteractionSheetView: View {
             )
         }
         .linkpointSheetChrome(
-            title: objectTitle,
+            verbatimTitle: objectTitle,
             showsDismissButton: false
         )
     }
@@ -1495,7 +1495,7 @@ struct DockedObjectsPanelHost: View {
                             HStack(spacing: 8) {
                                 Button(L10n.Shell.Docked.touch.key) {
                                     commerceInventoryStore.touchObject(localId: object.localId)
-                                    statusMessage = "Touched \(displayName)."
+                                    statusMessage = L10n.Shell.Typed.Status.areaSearchTouched.formatted(in: locale, ["name": displayName])
                                 }
                                 .buttonStyle(.bordered)
                                 .frame(minHeight: 44)
@@ -1688,7 +1688,7 @@ struct DockedAreaSearchPanelHost: View {
 
             Picker(L10n.Shell.Docked.category.key, selection: $kindFilter) {
                 ForEach(AreaSearchKindFilter.allCases, id: \.self) { kind in
-                    Text(kind.rawValue).tag(kind)
+                    Text(kind.labelKey.key).tag(kind)
                 }
             }
             .pickerStyle(.segmented)

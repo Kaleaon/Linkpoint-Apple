@@ -781,7 +781,7 @@ struct GraphicsSettingsView: View {
             Text(L10n.Shell.Graphics.storeYourCurrentDrawDistance.key)
         }
         .linkpointSheetChrome(
-            title: "Graphics & Quality",
+            title: L10n.Shell.Typed.Sheet.graphicsAndQuality,
             embeddedInNavigationStack: embeddedInNavigationStack
         )
     }

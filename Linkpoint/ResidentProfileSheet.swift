@@ -491,7 +491,7 @@ struct ResidentProfileSheet: View {
                                         .lineLimit(2)
                                         .multilineTextAlignment(.leading)
                                     Spacer(minLength: 0)
-                                    Image(systemName: "arrow.up.right.square")
+                                    DirectionalIcon(.externalLink)
                                         .foregroundStyle(.secondary)
                                 }
                                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -562,7 +562,7 @@ struct ResidentProfileSheet: View {
                                     }
                                 }
                                 Spacer(minLength: 4)
-                                Image(systemName: "chevron.right")
+                                DirectionalIcon(.chevronForward)
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.tertiary)
                             }
@@ -638,7 +638,7 @@ struct ResidentProfileSheet: View {
                                     }
                                 }
                                 Spacer(minLength: 4)
-                                Image(systemName: "chevron.right")
+                                DirectionalIcon(.chevronForward)
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.tertiary)
                             }

@@ -88,6 +88,15 @@ enum WorldActionCategory: String {
     case camera = "Camera"
     case interaction = "Interaction"
     case interface = "Interface"
+
+    var labelKey: L10nKey {
+        switch self {
+        case .movement: return L10n.Shell.Typed.WorldActionCategory.movement
+        case .camera: return L10n.Shell.Typed.WorldActionCategory.camera
+        case .interaction: return L10n.Shell.Typed.WorldActionCategory.interaction
+        case .interface: return L10n.Shell.Typed.WorldActionCategory.interface
+        }
+    }
 }
 
 /// Every bindable 3D world action in Linkpoint (trunk `WorldAction`).
@@ -152,6 +161,35 @@ enum WorldAction: String, CaseIterable, Hashable {
         case .focusChat: return "Focus Local Chat"
         case .toggleHud: return "Hide / Show HUD"
         case .openQuickMenu: return "Open Quick Menu"
+        }
+    }
+
+    var labelKey: L10nKey {
+        switch self {
+        case .moveForward: return L10n.Shell.Typed.WorldAction.moveForward
+        case .moveBackward: return L10n.Shell.Typed.WorldAction.moveBackward
+        case .turnLeft: return L10n.Shell.Typed.WorldAction.turnLeft
+        case .turnRight: return L10n.Shell.Typed.WorldAction.turnRight
+        case .strafeLeft: return L10n.Shell.Typed.WorldAction.strafeLeft
+        case .strafeRight: return L10n.Shell.Typed.WorldAction.strafeRight
+        case .jumpFlyUp: return L10n.Shell.Typed.WorldAction.jumpFlyUp
+        case .crouchFlyDown: return L10n.Shell.Typed.WorldAction.crouchFlyDown
+        case .toggleFly: return L10n.Shell.Typed.WorldAction.toggleFly
+        case .toggleRun: return L10n.Shell.Typed.WorldAction.toggleRun
+        case .toggleMouselook: return L10n.Shell.Typed.WorldAction.toggleMouselook
+        case .resetCamera: return L10n.Shell.Typed.WorldAction.resetCamera
+        case .zoomIn: return L10n.Shell.Typed.WorldAction.zoomIn
+        case .zoomOut: return L10n.Shell.Typed.WorldAction.zoomOut
+        case .orbitUp: return L10n.Shell.Typed.WorldAction.orbitUp
+        case .orbitDown: return L10n.Shell.Typed.WorldAction.orbitDown
+        case .orbitLeft: return L10n.Shell.Typed.WorldAction.orbitLeft
+        case .orbitRight: return L10n.Shell.Typed.WorldAction.orbitRight
+        case .interactReticle: return L10n.Shell.Typed.WorldAction.interactReticle
+        case .sitOrStand: return L10n.Shell.Typed.WorldAction.sitOrStand
+        case .toggleVoiceMute: return L10n.Shell.Typed.WorldAction.toggleVoiceMute
+        case .focusChat: return L10n.Shell.Typed.WorldAction.focusChat
+        case .toggleHud: return L10n.Shell.Typed.WorldAction.toggleHud
+        case .openQuickMenu: return L10n.Shell.Typed.WorldAction.openQuickMenu
         }
     }
 

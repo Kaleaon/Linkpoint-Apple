@@ -136,7 +136,7 @@ struct ParcelVideoPlayerSheetView: View {
             #endif
             onClose()
         }
-        .linkpointSheetChrome(title: target.title, showsDismissButton: false)
+        .linkpointSheetChrome(verbatimTitle: target.title, showsDismissButton: false)
         .accessibilityIdentifier("parcel_video_sheet")
     }
 }

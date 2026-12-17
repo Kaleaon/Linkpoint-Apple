@@ -38,8 +38,8 @@ struct GridSearchView: View {
             teleportStore.performGridSearch(tab: nextTab, query: queryText)
         }
         .linkpointSheetChrome(
-            title: AppLocalization.string(.searchTitle, locale: locale),
-            dismissLabel: AppLocalization.string(.commonDone, locale: locale)
+            verbatimTitle: AppLocalization.string(.searchTitle, locale: locale),
+            dismissLabel: L10n.Shell.Common.done
         )
     }
 
@@ -355,8 +355,8 @@ struct GridSearchInspectorSheet: View {
                     .padding()
                 }
                 .linkpointSheetChrome(
-                    title: inspectorTitle,
-                    dismissLabel: AppLocalization.string(.commonClose, locale: locale)
+                    verbatimTitle: inspectorTitle,
+                    dismissLabel: L10n.Common.close
                 )
                 .accessibilityIdentifier(inspectorDialogTag)
                 .sheet(item: $calendarSavePayload) { payload in

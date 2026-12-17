@@ -133,7 +133,7 @@ struct ObjectBuySheetView: View {
             }
         }
         .linkpointSheetChrome(
-            title: objectName,
+            verbatimTitle: objectName,
             showsDismissButton: false
         )
         .presentationDetents([.medium, .large])
@@ -593,7 +593,7 @@ struct ContentsActionsView: View {
             }
             if showsDisclosure {
                 Spacer(minLength: 4)
-                Image(systemName: "chevron.right")
+                DirectionalIcon(.chevronForward)
                     .linkpointFont(.caption)
                     .foregroundStyle(.tertiary)
                     .accessibilityHidden(true)

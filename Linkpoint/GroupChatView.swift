@@ -328,7 +328,11 @@ private struct GroupConversationRowView: View {
                     Button(role: .destructive) {
                         onLeaveGroup()
                     } label: {
-                        Label(L10n.Shell.Groups.leaveGroup.key, systemImage: "rectangle.portrait.and.arrow.right")
+                        Label {
+                            Text(L10n.Shell.Groups.leaveGroup.key)
+                        } icon: {
+                            DirectionalIcon(.signOut)
+                        }
                     }
                 }
             }
@@ -339,7 +343,11 @@ private struct GroupConversationRowView: View {
                     Button(role: .destructive) {
                         onLeaveGroup()
                     } label: {
-                        Label(L10n.Shell.Groups.leaveGroup.key, systemImage: "rectangle.portrait.and.arrow.right")
+                        Label {
+                            Text(L10n.Shell.Groups.leaveGroup.key)
+                        } icon: {
+                            DirectionalIcon(.signOut)
+                        }
                     }
                     .accessibilityLabel(L10n.Shell.Groups.leaveGroupA11y.formatted(in: locale, values: ["name": displayTitle]))
                 }
@@ -683,7 +691,11 @@ struct GroupSessionView: View {
                                     }
                                 )
                             } label: {
-                                Label(L10n.Shell.Groups.leaveGroup.key, systemImage: "rectangle.portrait.and.arrow.right")
+                                Label {
+                                    Text(L10n.Shell.Groups.leaveGroup.key)
+                                } icon: {
+                                    DirectionalIcon(.signOut)
+                                }
                             }
                         } label: {
                             Label(L10n.Shell.Groups.groupActions.key, systemImage: "ellipsis.circle")
@@ -1219,6 +1231,7 @@ struct GroupNoticeComposerSheetView: View {
         .linkpointFormSurface()
         .linkpointSheetChrome(
             title: L10n.Shell.Groups.noticeComposerTitle,
+            dismissLabel: L10n.Common.cancel,
             dismissPlacement: .cancellationAction
         )
         .accessibilityIdentifier("group_notice_composer_sheet")
