@@ -1,5 +1,8 @@
 import Foundation
 import Observation
+#if canImport(FoundationXML)
+    import FoundationXML
+#endif
 
 /// Mirror cycle 180 — Android PR #23 ("Add on-device local region
 /// simulator", merge b9b7629c, parents e70ddb41 + 1b814082):
@@ -107,9 +110,62 @@ enum LocalRegion {
 
     /// The /get_grid_info body (Android `route()` GET
     /// branch), byte-identical in shape: gridnick, gridname,
-    /// login, and empty welcome/economy/help/register.
-    static func gridInfoXML(host: String, httpPort: Int = defaultHTTPPort) -> String {
-        "<?xml version=\"1.0\"?><gridinfo><gridnick>\(gridNick)</gridnick><gridname>\(regionName)</gridname><login>\(loginURL(host: host, httpPort: httpPort))</login><welcome></welcome><economy></economy><help></help><register></register></gridinfo>"
+    /// login, and empty welcome/economy/help/register, with an
+    /// optional `<destination_guide>` directory URL when configured.
+    static func gridInfoXML(
+        host: String,
+        httpPort: Int = defaultHTTPPort,
+        destinationGuideURL: String? = nil
+    ) -> String {
+        let trimmedDest = destinationGuideURL?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let destElement: String
+        if trimmedDest.isEmpty {
+            destElement = ""
+        } else {
+            let escaped = trimmedDest
+                .replacingOccurrences(of: "&", with: "&amp;")
+                .replacingOccurrences(of: "<", with: "&lt;")
+                .replacingOccurrences(of: ">", with: "&gt;")
+            destElement = "<destination_guide>\(escaped)</destination_guide>"
+        }
+        return "<?xml version=\"1.0\"?><gridinfo><gridnick>\(gridNick)</gridnick><gridname>\(regionName)</gridname><login>\(loginURL(host: host, httpPort: httpPort))</login><welcome></welcome><economy></economy><help></help><register></register>\(destElement)</gridinfo>"
+    }
+
+    /// Derives `<scheme>://<host>[:port]/get_grid_info` from an OpenSim/custom grid
+    /// login URL so the Destination Guide can probe optional grid metadata.
+    static func gridInfoURL(fromLoginURL loginURL: String) -> URL? {
+        let trimmed = loginURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              var components = URLComponents(string: trimmed),
+              let scheme = components.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              let host = components.host,
+              !host.isEmpty else {
+            return nil
+        }
+        components.path = "/get_grid_info"
+        components.query = nil
+        components.fragment = nil
+        return components.url
+    }
+
+    /// Extracts an optional destination directory URL from a `/get_grid_info` XML
+    /// document. Rejects DTD/XXE declarations and malformed XML defensively,
+    /// returning `nil` when absent or invalid (`XmlSupportPolicy.gridInfoFallsBackToNil`).
+    static func extractDestinationGuideURL(fromGridInfoXML xml: String) -> String? {
+        let trimmed = xml.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let lower = trimmed.lowercased()
+        if lower.contains("<!doctype") || lower.contains("<!entity") {
+            return nil
+        }
+        guard let data = trimmed.data(using: .utf8) else { return nil }
+        let parser = XMLParser(data: data)
+        parser.shouldResolveExternalEntities = false
+        let delegate = GridInfoDestinationXMLDelegate()
+        parser.delegate = delegate
+        guard parser.parse(), delegate.sawGridInfoRoot else { return nil }
+        return delegate.extractedURL
     }
 
     // MARK: - Names (LocalGridServer.normalizeName)
