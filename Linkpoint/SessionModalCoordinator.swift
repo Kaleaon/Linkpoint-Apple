@@ -50,6 +50,7 @@ enum SessionToolSheet: String, Identifiable, Equatable, Hashable {
     case notifications
     case inventory
     case outfits
+    case avatarHealth
     case assetUpload
     case presenceSettings
     case backgroundSession
@@ -94,7 +95,7 @@ enum SessionModalDestination: Identifiable, Equatable {
 
     case scriptDebitCaution(ScriptPermissionPrompt)
     case lindenPayment(PaymentTarget)
-    case webLink(NotificationRecord)
+    case scriptPermission(ScriptPermissionPrompt)
     case scriptDialog(id: String)
     case notificationDrawer
 
@@ -124,8 +125,8 @@ enum SessionModalDestination: Identifiable, Equatable {
             return "prompt_script_debit_caution_\(prompt.id)"
         case .lindenPayment(let target):
             return "prompt_linden_payment_\(target.id)"
-        case .webLink(let record):
-            return "prompt_web_link_\(record.id)"
+        case .scriptPermission(let prompt):
+            return "prompt_script_permission_\(prompt.id)"
         case .scriptDialog(let dialogId):
             return "prompt_script_dialog_\(dialogId)"
         case .notificationDrawer:
@@ -140,7 +141,7 @@ enum SessionModalDestination: Identifiable, Equatable {
             return 0
         case .lindenPayment:
             return 1
-        case .webLink:
+        case .scriptPermission:
             return 2
         case .scriptDialog:
             return 3
@@ -163,7 +164,7 @@ enum SessionModalDestination: Identifiable, Equatable {
 /// - `transition(to:)` closes any active sheet first, records `pendingTransition`,
 ///   and promotes it inside `handleDismiss()` once UIKit finishes dismissal.
 /// - `enqueuePrompt(_:)` queues background system prompts in deterministic
-///   priority order (script debit caution > Linden payment > web link >
+///   priority order (script debit caution > Linden payment > script permission >
 ///   script dialog > notification drawer) when a sheet is active or dismissing,
 ///   and promotes the highest-priority prompt in `handleDismiss()` when no
 ///   `pendingTransition` is waiting.

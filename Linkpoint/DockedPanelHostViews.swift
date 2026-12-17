@@ -280,6 +280,7 @@ struct DockedTeleportPanelHost: View {
 /// `MoreScreen.objects` / `MoreScreen.areaSearch`, and `TextModeView`.
 struct ObjectInteractionSheetView: View {
     let object: TextModeObject
+    var onOpenSharedMedia: ((ObjectMediaSnapshot) -> Void)?
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SocialChatStore.self) private var socialChatStore
@@ -300,6 +301,14 @@ struct ObjectInteractionSheetView: View {
     @State private var actionFeedback: String?
     @State private var pendingRemoveItem: ShoppingTaskItem?
     @State private var showingDeleteConfirm = false
+    @State private var objectMediaSnapshot: ObjectMediaSnapshot?
+    @State private var presentedSharedMedia: ObjectMediaSnapshot?
+    @State private var editingScriptTarget: LSLEditorTarget?
+    @State private var showingAddInventoryPicker = false
+    @State private var readingContainedNotecard: ShoppingTaskItem?
+    @State private var containedNotecardBody: String?
+    @State private var containedNotecardLoading = false
+    @State private var containedNotecardError: String?
     @State private var muteBusy = false
 
     private var effectiveMetadata: WorldObjectMetadata {
@@ -315,6 +324,14 @@ struct ObjectInteractionSheetView: View {
     private var objectUUID: UUID? {
         guard let fullId = object.fullId else { return nil }
         return UUID(uuidString: fullId)
+    }
+
+    private var resolvedObjectMedia: ObjectMediaSnapshot? {
+        if let objectMediaSnapshot {
+            return objectMediaSnapshot
+        }
+        guard let objectUUID else { return nil }
+        return commerceInventoryStore.objectMedia(for: objectUUID)
     }
 
     private var objectTitle: String {
@@ -351,6 +368,31 @@ struct ObjectInteractionSheetView: View {
         case (true, true):
             return nil
         }
+    }
+
+    private var canCopyContents: Bool {
+        capabilities.taskInventoryCopy || capabilities.taskInventory
+    }
+
+    private var canRemoveContents: Bool {
+        capabilities.taskInventoryRemove || capabilities.taskInventory
+    }
+
+    private var canInsertContents: Bool {
+        capabilities.taskInventoryInsert || capabilities.taskInventory
+    }
+
+    private var canCreateObjectScript: Bool {
+        capabilities.taskInventoryInsert || capabilities.scriptCompile || capabilities.taskInventory
+    }
+
+    private var contentsCapabilityNotice: String? {
+        guard canMutateContents else { return nil }
+        var missing: [String] = []
+        if !canInsertContents { missing.append("adding items") }
+        if !canRemoveContents { missing.append("removing items") }
+        guard !missing.isEmpty else { return nil }
+        return "This build does not support \(missing.joined(separator: " or ")) in object contents yet."
     }
 
     private var liveTaskInventoryItems: [ShoppingTaskItem] {
@@ -538,6 +580,25 @@ struct ObjectInteractionSheetView: View {
                             .disabled(!canPreviewPurchase)
                             .frame(maxWidth: .infinity, minHeight: 48)
                             .accessibilityIdentifier("object_interaction_buy_preview")
+
+                        if let media = resolvedObjectMedia, media.hasMedia {
+                            Button {
+                                if let onOpenSharedMedia {
+                                    dismiss()
+                                    onOpenSharedMedia(media)
+                                } else {
+                                    presentedSharedMedia = media
+                                }
+                            } label: {
+                                Label(
+                                    L10n.Settings.sharedMedia.localized(in: locale),
+                                    systemImage: "globe"
+                                )
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("object_interaction_open_shared_media")
+                        }
                     }
 
                     if let uuid = objectUUID {
@@ -695,6 +756,20 @@ struct ObjectInteractionSheetView: View {
                                     commerceInventoryStore.removeTaskInventoryItem(localId: object.localId, item: item)
                                 )
                             }
+                        },
+                        canCopyItems: canCopyContents,
+                        canAddItems: canInsertContents,
+                        canCreateScript: canCreateObjectScript,
+                        canRemoveItems: canRemoveContents,
+                        capabilityNotice: contentsCapabilityNotice,
+                        onAddFromInventory: {
+                            showingAddInventoryPicker = true
+                        },
+                        onNewScript: {
+                            handleCreateNewScript()
+                        },
+                        onOpenItem: { item in
+                            handleOpenTaskItem(item)
                         }
                     )
                     .disabled(!canMutateContents)
@@ -729,6 +804,13 @@ struct ObjectInteractionSheetView: View {
                 }
                 if capabilities.objectProperties {
                     metadata = await commerceInventoryStore.inspectObject(localId: object.localId)
+                }
+                if let uuid = objectUUID, !object.isAvatar {
+                    objectMediaSnapshot = await commerceInventoryStore.fetchObjectMedia(
+                        objectId: uuid,
+                        localId: object.localId,
+                        objectName: objectTitle
+                    )
                 }
                 if capabilities.taskInventory {
                     taskItems = await commerceInventoryStore.loadTaskInventory(localId: object.localId) ?? []
@@ -784,6 +866,11 @@ struct ObjectInteractionSheetView: View {
                         values: ["object": objectTitle]
                     )
                 )
+            }
+            .sheet(item: $presentedSharedMedia) { media in
+                SharedMediaSheetView(snapshot: media) {
+                    presentedSharedMedia = nil
+                }
             }
             .sheet(isPresented: $showingBuySheet) {
                 ObjectBuySheetView(
@@ -853,6 +940,55 @@ struct ObjectInteractionSheetView: View {
             }
             .sheet(item: $paymentTarget) { target in
                 LindenPaymentView(target: target, onDismiss: { paymentTarget = nil })
+            }
+            .sheet(item: $editingScriptTarget) { target in
+                LSLEditorSheetView(target: target) {
+                    editingScriptTarget = nil
+                }
+            }
+            .sheet(isPresented: $showingAddInventoryPicker) {
+                ContentsInventoryItemPickerSheet(
+                    objectTitle: objectTitle,
+                    onSelect: { item in
+                        showingAddInventoryPicker = false
+                        handleAddInventoryItem(item)
+                    },
+                    onDismiss: {
+                        showingAddInventoryPicker = false
+                    }
+                )
+            }
+            .sheet(item: $readingContainedNotecard) { notecardItem in
+                NavigationStack {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 12) {
+                            if containedNotecardLoading {
+                                AccessibleLoadingRow("Loading notecard…")
+                            } else if let containedNotecardError {
+                                Text(containedNotecardError)
+                                    .linkpointFont(.subheadline)
+                                    .foregroundStyle(.red)
+                                    .linkpointPoliteStatus(containedNotecardError)
+                            } else {
+                                Text(containedNotecardBody ?? "")
+                                    .linkpointFont(.body)
+                                    .textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                        .padding()
+                    }
+                    .navigationTitle(notecardItem.name)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(L10n.Common.close.key) {
+                                readingContainedNotecard = nil
+                            }
+                            .frame(minHeight: 44)
+                        }
+                    }
+                }
             }
         }
     }
@@ -968,7 +1104,7 @@ struct ObjectInteractionSheetView: View {
     }
 
     private func handleRemoveItem(_ item: ShoppingTaskItem) {
-        guard capabilities.taskInventory else {
+        guard canRemoveContents else {
             contentsStatusMessage = "Removing \(item.name) from object contents is not available in this build yet."
             return
         }
@@ -984,6 +1120,152 @@ struct ObjectInteractionSheetView: View {
                 contentsStatusMessage = "Removed \"\(item.name)\" from \(objectTitle)."
             } else {
                 contentsStatusMessage = "Could not remove \"\(item.name)\"."
+            }
+        }
+    }
+
+    private func handleAddInventoryItem(_ item: InventoryItemInfo) {
+        guard canInsertContents else {
+            contentsStatusMessage = "Adding items to object contents is not available in this build yet."
+            return
+        }
+        copyBusy = true
+        Task {
+            let inserted = await commerceInventoryStore.insertTaskInventoryItem(
+                localId: object.localId,
+                itemId: item.id
+            )
+            if inserted {
+                taskItems = await commerceInventoryStore.loadTaskInventory(localId: object.localId) ?? taskItems
+                contentsStatusMessage = "Added \"\(item.name)\" to \(objectTitle)."
+            } else {
+                contentsStatusMessage = "Could not add \"\(item.name)\" to \(objectTitle)."
+            }
+            copyBusy = false
+        }
+    }
+
+    private func handleCreateNewScript() {
+        guard canCreateObjectScript else {
+            contentsStatusMessage = "Creating scripts inside object contents is not available in this build yet."
+            return
+        }
+        let existingIds = Set((taskItems ?? []).map(\.itemId))
+        copyBusy = true
+        Task {
+            let created = await commerceInventoryStore.createTaskScript(localId: object.localId)
+            if created {
+                let refreshed = await commerceInventoryStore.loadTaskInventory(localId: object.localId) ?? []
+                taskItems = refreshed
+                contentsStatusMessage = "Created a new script in \(objectTitle)."
+                if let newScript = refreshed.first(where: { $0.isScript && !existingIds.contains($0.itemId) })
+                    ?? refreshed.last(where: \.isScript) {
+                    editingScriptTarget = .objectScript(
+                        localId: object.localId,
+                        objectName: objectTitle,
+                        item: newScript
+                    )
+                }
+            } else {
+                contentsStatusMessage = "Could not create a new script in \(objectTitle)."
+            }
+            copyBusy = false
+        }
+    }
+
+    private func handleOpenTaskItem(_ item: ShoppingTaskItem) {
+        if item.isScript {
+            editingScriptTarget = .objectScript(
+                localId: object.localId,
+                objectName: objectTitle,
+                item: item
+            )
+            return
+        }
+        if item.isNotecard {
+            readingContainedNotecard = item
+            containedNotecardBody = nil
+            containedNotecardError = nil
+            guard let assetId = item.assetId else {
+                containedNotecardLoading = false
+                containedNotecardError = "This contained notecard has no readable asset ID."
+                return
+            }
+            containedNotecardLoading = true
+            commerceInventoryStore.fetchNotecardText(assetId: assetId) { body, error in
+                Task { @MainActor in
+                    containedNotecardLoading = false
+                    if let error {
+                        containedNotecardError = error.localizedDescription
+                    } else {
+                        containedNotecardBody = body ?? ""
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Compact picker sheet for selecting an inventory item to insert into a rezzed object's contents.
+private struct ContentsInventoryItemPickerSheet: View {
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(\.locale) private var locale
+    let objectTitle: String
+    let onSelect: (InventoryItemInfo) -> Void
+    let onDismiss: () -> Void
+
+    @State private var searchQuery = ""
+
+    private var matchingItems: [InventoryItemInfo] {
+        let allItems = commerceInventoryStore.inventorySnapshot.items.values.flatMap { $0 }
+        let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let filtered = trimmed.isEmpty
+            ? allItems
+            : allItems.filter { $0.name.localizedCaseInsensitiveContains(trimmed) }
+        return filtered.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if matchingItems.isEmpty {
+                    Text(L10n.Shell.Ui.noMatchingInventoryItems.key)
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(matchingItems) { item in
+                        Button {
+                            onSelect(item)
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: ObjectBuySheetLogic.taskItemSymbol(assetType: item.assetType))
+                                    .foregroundStyle(.secondary)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.name)
+                                        .linkpointFont(.body)
+                                        .lineLimit(1)
+                                    Text(InventoryActionLogic.assetTypeLabel(item.assetType))
+                                        .linkpointFont(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                            }
+                            .frame(minHeight: 44)
+                        }
+                        .accessibilityIdentifier("contents_picker_item")
+                    }
+                }
+            }
+            .searchable(text: $searchQuery, prompt: "Search Inventory")
+            .navigationTitle(L10n.Shell.Ui.addToObject.formatted(in: locale, ["name": objectTitle]))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.Common.cancel.key) {
+                        onDismiss()
+                    }
+                    .frame(minHeight: 44)
+                }
             }
         }
     }
@@ -1747,6 +2029,7 @@ struct DockedPhotoToolsPanelHost: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     @State private var showingCameraSheet = false
     @State private var showingDirectorSheet = false
@@ -1992,6 +2275,9 @@ struct DockedPhotoToolsPanelHost: View {
                     Text(L10n.Shell.Docked.captureLightingContext.key)
                         .accessibilityAddTraits(.isHeader)
                 }
+
+                depthOfFieldSection
+                studioLightSection
                 Section {
                     Button {
                         showingCameraSheet = true
@@ -2163,6 +2449,169 @@ struct DockedPhotoToolsPanelHost: View {
                 )
             }
             #endif
+        }
+    }
+
+    private var photoToolsThermalResolution: CinematicLookThermalResolution {
+        cameraDirectorStore.resolvedCinematicLook.applyingThermalPolicy(
+            tier: ThermalHeadroomPolicy.tier(thermalState: ProcessInfo.processInfo.thermalState),
+            batterySaverEnabled: ProcessInfo.processInfo.isLowPowerModeEnabled
+        )
+    }
+
+    private var depthOfFieldSection: some View {
+        let lookState = cameraDirectorStore.cinematicLookState
+        let thermal = photoToolsThermalResolution
+        return Section {
+            AccessibleSwitchRow(
+                title: L10n.Shell.Docked.photoToolsDofTitle.localized(in: locale),
+                isOn: Binding(
+                    get: { lookState.depthOfFieldEnabled },
+                    set: { next in
+                        var updated = cameraDirectorStore.cinematicLookState
+                        updated.depthOfFieldEnabled = next
+                        cameraDirectorStore.updateCinematicLook(updated)
+                    }
+                ),
+                accessibilityIdentifier: "photo_tools_dof_toggle"
+            )
+            .frame(minHeight: 44)
+
+            if thermal.depthOfFieldThermalCapped {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                        .accessibilityHidden(true)
+                    Text(L10n.Shell.Docked.photoToolsDofThermalNotice.key)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(minHeight: 44, alignment: .leading)
+                .accessibilityIdentifier("photo_tools_dof_thermal_notice")
+            }
+
+            AccessibleLabeledSlider(
+                label: L10n.Shell.Docked.photoToolsDofFocusDistance.localized(in: locale),
+                value: Binding(
+                    get: { cameraDirectorStore.cinematicLookState.focusDistanceMeters },
+                    set: { next in
+                        var updated = cameraDirectorStore.cinematicLookState
+                        updated.focusDistanceMeters = next
+                        cameraDirectorStore.updateCinematicLook(updated)
+                    }
+                ),
+                range: 0.5 ... 120.0,
+                unit: .meters,
+                enabled: lookState.depthOfFieldEnabled,
+                accessibilityIdentifier: "photo_tools_dof_focus_slider"
+            )
+
+            AccessibleLabeledSlider(
+                label: L10n.Shell.Docked.photoToolsDofAperture.localized(in: locale),
+                value: Binding(
+                    get: { cameraDirectorStore.cinematicLookState.fStop },
+                    set: { next in
+                        var updated = cameraDirectorStore.cinematicLookState
+                        updated.fStop = next
+                        cameraDirectorStore.updateCinematicLook(updated)
+                    }
+                ),
+                range: 1.4 ... 16.0,
+                enabled: lookState.depthOfFieldEnabled,
+                accessibilityIdentifier: "photo_tools_dof_fstop_slider",
+                valueFormatter: { value in
+                    String(format: "f/%.1f", locale: Locale(identifier: "en_US"), value)
+                }
+            )
+        } header: {
+            Text(L10n.Shell.Docked.photoToolsDofTitle.key)
+                .accessibilityAddTraits(.isHeader)
+        } footer: {
+            Text(L10n.Shell.Docked.photoToolsDofFooter.key)
+                .linkpointFont(.footnote)
+        }
+    }
+
+    private var studioLightSection: some View {
+        let studioLight = cameraDirectorStore.studioLightState
+        return Section {
+            AccessibleSwitchRow(
+                title: L10n.Shell.Docked.photoToolsStudioLightEnable.localized(in: locale),
+                isOn: Binding(
+                    get: { studioLight.enabled },
+                    set: { next in
+                        var updated = cameraDirectorStore.studioLightState
+                        updated.enabled = next
+                        cameraDirectorStore.updateStudioLight(updated)
+                    }
+                ),
+                summary: L10n.Shell.Docked.photoToolsStudioLightSummary.localized(in: locale),
+                accessibilityIdentifier: "photo_tools_studio_light_toggle"
+            )
+            .frame(minHeight: 44)
+
+            AccessibleLabeledSlider(
+                label: L10n.Shell.Docked.photoToolsStudioLightIntensity.localized(in: locale),
+                value: Binding(
+                    get: { cameraDirectorStore.studioLightState.intensity },
+                    set: { next in
+                        var updated = cameraDirectorStore.studioLightState
+                        updated.intensity = next
+                        cameraDirectorStore.updateStudioLight(updated)
+                    }
+                ),
+                range: StudioLightState.minIntensity ... StudioLightState.maxIntensity,
+                unit: .multiplier,
+                enabled: studioLight.enabled,
+                accessibilityIdentifier: "photo_tools_studio_light_intensity_slider"
+            )
+
+            AccessibleLabeledSlider(
+                label: L10n.Shell.Docked.photoToolsStudioLightColorTemp.localized(in: locale),
+                value: Binding(
+                    get: { cameraDirectorStore.studioLightState.colorTemperatureKelvin },
+                    set: { next in
+                        var updated = cameraDirectorStore.studioLightState
+                        updated.colorTemperatureKelvin = next
+                        cameraDirectorStore.updateStudioLight(updated)
+                    }
+                ),
+                range: StudioLightState.minTemperatureKelvin ... StudioLightState.maxTemperatureKelvin,
+                enabled: studioLight.enabled,
+                accessibilityIdentifier: "photo_tools_studio_light_temperature_slider",
+                valueFormatter: { value in
+                    "\(Int(value.rounded())) K"
+                }
+            )
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(StudioLightPlacementPreset.allCases) { preset in
+                        let isSelected = studioLight.placement == preset
+                        Button {
+                            var updated = cameraDirectorStore.studioLightState
+                            updated.placement = preset
+                            cameraDirectorStore.updateStudioLight(updated)
+                        } label: {
+                            Text(preset.label)
+                                .linkpointFont(.subheadline)
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(isSelected ? .accentColor : .secondary)
+                        .disabled(!studioLight.enabled)
+                        .accessibilityIdentifier("photo_tools_studio_light_preset_\(preset.rawValue)")
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+        } header: {
+            Text(L10n.Shell.Docked.photoToolsStudioLightSection.key)
+                .accessibilityAddTraits(.isHeader)
+        } footer: {
+            Text(L10n.Shell.Docked.photoToolsStudioLightFooter.key)
+                .linkpointFont(.footnote)
         }
     }
 

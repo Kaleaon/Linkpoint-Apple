@@ -53,11 +53,12 @@ swiftlint lint --strict
 
 ### Shell & Workflow Lint Checks (Linux & macOS)
 
-Mirrors `.github/workflows/lint.yml` (`ShellCheck and actionlint`). Run these before committing changes to `scripts/*.sh` or `.github/workflows/*.yml`:
+Mirrors `.github/workflows/lint.yml` (`ShellCheck and actionlint`). Run these before committing changes to `scripts/*.sh`, `.githooks/*`, or `.github/workflows/*.yml`:
 
 ```sh
 # 1. Shell syntax check (respecting each script's shebang)
-for script in scripts/*.sh; do
+for script in scripts/*.sh .githooks/*; do
+  [ -f "$script" ] || continue
   case "$(head -n 1 "$script")" in
     *bash*) bash -n "$script" ;;
     *) sh -n "$script" ;;
@@ -65,7 +66,7 @@ for script in scripts/*.sh; do
 done
 
 # 2. ShellCheck (strict warning threshold, respecting each script's shebang)
-shellcheck -S warning scripts/*.sh
+shellcheck -S warning scripts/*.sh .githooks/*
 
 # 3. GitHub Actions workflow linter (runs ShellCheck on inline run: blocks too)
 actionlint -shellcheck shellcheck

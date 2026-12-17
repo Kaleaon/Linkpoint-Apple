@@ -315,7 +315,6 @@ struct ManagedWebSheetView: View {
 /// swipe-down, CLOSE, or a successful `join` prefill) | Failed
 /// (load error — RETRY + CLOSE, never a blank frame).
 struct AccountCreationSheetView: View {
-    @Environment(\.linkpointTheme) private var theme
     /// Called with the decoded credentials on a valid `join`
     /// handoff. The receiver writes them straight into the login
     /// form's fields — never logs them, never stores the password.
@@ -327,11 +326,6 @@ struct AccountCreationSheetView: View {
     @Environment(\.locale) private var locale
     @State private var document: AccountCreationDocument?
     @State private var webState = ManagedWebSheetState()
-
-    /// The honest line for a malformed handoff (Windows U-64 spec
-    /// §4.2). It never includes the URL or any segment of it.
-    private static let unusableReplyLine = "The account page sent a reply the viewer couldn't use."
-    private static let leftFlowLine = "This page tried to leave the account-creation flow."
 
     var body: some View {
         NavigationStack {

@@ -31,18 +31,6 @@ final class SessionModalCoordinatorTests: XCTestCase {
         PaymentTarget.resident(id: UUID(), name: name)
     }
 
-    private func makeWebLink(id: String = "link-1") -> NotificationRecord {
-        NotificationRecord(
-            id: id,
-            category: .alerts,
-            kind: .webLink,
-            title: "Open Link",
-            body: "https://example.com",
-            timestampMs: 2_000,
-            url: "https://example.com"
-        )
-    }
-
     // MARK: - Immediate presentation & transition handoff
 
     func testPresentWhenIdleSetsActiveModalImmediately() {
@@ -129,14 +117,12 @@ final class SessionModalCoordinatorTests: XCTestCase {
 
         let drawer: SessionModalDestination = .notificationDrawer
         let dialog: SessionModalDestination = .scriptDialog(id: "dialog-1")
-        let webLink: SessionModalDestination = .webLink(makeWebLink())
         let payment: SessionModalDestination = .lindenPayment(makePaymentTarget())
         let caution: SessionModalDestination = .scriptDebitCaution(makeCautionPrompt())
 
         // Enqueue in reverse priority order
         coordinator.enqueuePrompt(drawer)
         coordinator.enqueuePrompt(dialog)
-        coordinator.enqueuePrompt(webLink)
         coordinator.enqueuePrompt(payment)
         coordinator.enqueuePrompt(caution)
 
@@ -144,7 +130,7 @@ final class SessionModalCoordinatorTests: XCTestCase {
         XCTAssertEqual(coordinator.activeModal, .gridSearch)
         XCTAssertEqual(
             coordinator.promptQueue,
-            [caution, payment, webLink, dialog, drawer]
+            [caution, payment, dialog, drawer]
         )
 
         // Dismissing each sheet promotes the next highest-priority prompt
@@ -158,10 +144,6 @@ final class SessionModalCoordinatorTests: XCTestCase {
 
         coordinator.dismiss()
         XCTAssertEqual(coordinator.handleDismiss(), payment)
-        XCTAssertEqual(coordinator.activeModal, webLink)
-
-        coordinator.dismiss()
-        XCTAssertEqual(coordinator.handleDismiss(), webLink)
         XCTAssertEqual(coordinator.activeModal, dialog)
 
         coordinator.dismiss()
@@ -198,29 +180,29 @@ final class SessionModalCoordinatorTests: XCTestCase {
         let coordinator = SessionModalCoordinator()
         coordinator.present(.messages)
 
-        let link1: SessionModalDestination = .webLink(makeWebLink(id: "link-1"))
-        let link2: SessionModalDestination = .webLink(makeWebLink(id: "link-2"))
+        let dialog1: SessionModalDestination = .scriptDialog(id: "dialog-1")
+        let dialog2: SessionModalDestination = .scriptDialog(id: "dialog-2")
 
-        coordinator.enqueuePrompt(link1)
-        coordinator.enqueuePrompt(link1) // duplicate
-        coordinator.enqueuePrompt(link2)
+        coordinator.enqueuePrompt(dialog1)
+        coordinator.enqueuePrompt(dialog1) // duplicate
+        coordinator.enqueuePrompt(dialog2)
 
-        XCTAssertEqual(coordinator.promptQueue, [link1, link2])
+        XCTAssertEqual(coordinator.promptQueue, [dialog1, dialog2])
     }
 
     func testRemoveQueuedPromptsAndDismissIfActiveCleanup() {
         let coordinator = SessionModalCoordinator()
         let dialog1: SessionModalDestination = .scriptDialog(id: "d1")
-        let link1: SessionModalDestination = .webLink(makeWebLink(id: "l1"))
+        let dialog2: SessionModalDestination = .scriptDialog(id: "d2")
 
         coordinator.enqueuePrompt(dialog1)
-        coordinator.enqueuePrompt(link1)
+        coordinator.enqueuePrompt(dialog2)
         XCTAssertEqual(coordinator.activeModal, dialog1)
-        XCTAssertEqual(coordinator.promptQueue, [link1])
+        XCTAssertEqual(coordinator.promptQueue, [dialog2])
 
-        // Cancel queued web link before it is shown
+        // Cancel queued non-head dialog before it is shown
         coordinator.removeQueuedPrompts { modal in
-            if case .webLink = modal { return true }
+            if case .scriptDialog(let id) = modal { return id == "d2" }
             return false
         }
         XCTAssertTrue(coordinator.promptQueue.isEmpty)
@@ -234,6 +216,23 @@ final class SessionModalCoordinatorTests: XCTestCase {
         XCTAssertTrue(coordinator.isDismissing)
         XCTAssertEqual(coordinator.handleDismiss(), dialog1)
         XCTAssertNil(coordinator.activeModal)
+    }
+
+    func testTransitionFromNotificationDrawerToTargetedScriptDialogHandsOffCleanly() {
+        let coordinator = SessionModalCoordinator()
+        coordinator.enqueuePrompt(.notificationDrawer)
+        XCTAssertEqual(coordinator.activeModal, .notificationDrawer)
+
+        coordinator.transition(to: .scriptDialog(id: "dialog-2"))
+        XCTAssertNil(coordinator.activeModal)
+        XCTAssertEqual(coordinator.pendingTransition, .scriptDialog(id: "dialog-2"))
+        XCTAssertTrue(coordinator.isDismissing)
+
+        let dismissed = coordinator.handleDismiss()
+        XCTAssertEqual(dismissed, .notificationDrawer)
+        XCTAssertEqual(coordinator.activeModal, .scriptDialog(id: "dialog-2"))
+        XCTAssertNil(coordinator.pendingTransition)
+        XCTAssertFalse(coordinator.isDismissing)
     }
 
     // MARK: - Single-sheet My Profile dispatch
