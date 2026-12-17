@@ -19,6 +19,10 @@
     import SwiftUI
     import UniformTypeIdentifiers
 
+    #if os(iOS)
+        import UIKit
+    #endif
+
     extension UTType {
         static let linkpointInventoryItem = UTType(
             exportedAs: "app.linkpoint.inventory-item"
@@ -127,6 +131,19 @@
                     self
                 }
             }
+
+            /// Pencil double-tap host (cycle 707,
+            /// G-702-1): iOS-only modifier behind the
+            /// unconditional `cockpitPencilPrimaryHost()`.
+            func cockpitPencilDoubleTapHost(
+                onPrimaryAction: @escaping () -> Void
+            ) -> some View {
+                modifier(
+                    CockpitPencilDoubleTapHost(
+                        onPrimaryAction: onPrimaryAction
+                    )
+                )
+            }
         }
 
         /// Apple Pencil hover reticle over the world
@@ -136,9 +153,10 @@
         /// cycle-702 policy throttles re-targeting to
         /// <= 30 Hz past 3 pt of movement, and
         /// VoiceOver exploration suppresses the
-        /// reticle entirely. The squeeze primary
-        /// action lives in `CockpitPencilSqueezeHost`
-        /// below; double-tap stays queued.
+        /// reticle entirely. The squeeze and
+        /// double-tap primary actions live in
+        /// `CockpitPencilSqueezeHost` and
+        /// `CockpitPencilDoubleTapHost` below.
         struct CockpitPencilHoverReticle: ViewModifier {
             @Environment(\.accessibilityVoiceOverEnabled)
             private var voiceOverEnabled
@@ -255,6 +273,106 @@
                 }
             }
         }
+        /// Apple Pencil double-tap primary action
+        /// (cycle 707, G-702-1), the Pencil 2 / Pro
+        /// analogue of the squeeze host above for
+        /// hardware without squeeze. SwiftUI has no
+        /// double-tap modifier, so a UIKit
+        /// `UIPencilInteraction` rides in the
+        /// background, hit-testing off: touch, drag,
+        /// and VoiceOver routes are untouched, and
+        /// if the interaction is not delivered the
+        /// host is simply inert. It fires only when
+        /// the user's system double-tap preference
+        /// is the contextual palette (iOS 17.5+;
+        /// earlier preferences have no contextual
+        /// case, so they are never overridden) and
+        /// only through the cycle-702 rising-edge
+        /// policy: a double-tap is discrete, so
+        /// each tap is its own rising edge.
+        struct CockpitPencilDoubleTapHost: ViewModifier {
+            let onPrimaryAction: () -> Void
+
+            func body(content: Content) -> some View {
+                content.background {
+                    CockpitPencilDoubleTapView(
+                        onPrimaryAction: onPrimaryAction
+                    )
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
+        }
+
+        struct CockpitPencilDoubleTapView: UIViewRepresentable {
+            let onPrimaryAction: () -> Void
+
+            func makeCoordinator() -> Coordinator {
+                Coordinator(onPrimaryAction: onPrimaryAction)
+            }
+
+            func makeUIView(context: Context) -> UIView {
+                let view = UIView()
+                view.backgroundColor = .clear
+                view.isUserInteractionEnabled = false
+                let interaction = UIPencilInteraction()
+                interaction.delegate = context.coordinator
+                view.addInteraction(interaction)
+                return view
+            }
+
+            func updateUIView(
+                _ uiView: UIView,
+                context: Context
+            ) {
+                context.coordinator.onPrimaryAction =
+                    onPrimaryAction
+            }
+
+            final class Coordinator: NSObject,
+                UIPencilInteractionDelegate
+            {
+                var onPrimaryAction: () -> Void
+
+                init(onPrimaryAction: @escaping () -> Void) {
+                    self.onPrimaryAction = onPrimaryAction
+                }
+
+                func pencilInteractionDidTap(
+                    _ interaction: UIPencilInteraction
+                ) {
+                    handleTap()
+                }
+
+                @available(iOS 17.5, *)
+                func pencilInteraction(
+                    _ interaction: UIPencilInteraction,
+                    didReceiveTap tap: UIPencilInteraction.Tap
+                ) {
+                    handleTap()
+                }
+
+                private func handleTap() {
+                    guard #available(iOS 17.5, *) else {
+                        return
+                    }
+                    guard UIPencilInteraction
+                        .preferredTapAction
+                        == .showContextualPalette
+                    else {
+                        return
+                    }
+                    let opens = CockpitDragDropPolicy
+                        .primaryActionOpensContextMenu(
+                            wasPressed: false,
+                            isPressed: true
+                        )
+                    if opens {
+                        onPrimaryAction()
+                    }
+                }
+            }
+        }
     #endif
 
     extension View {
@@ -271,8 +389,9 @@
             #endif
         }
 
-        /// Pencil primary-action host (session 1443):
-        /// the iOS squeeze host behind one unconditional
+        /// Pencil primary-action host (session 1443,
+        /// double-tap cycle 707): the iOS squeeze and
+        /// double-tap hosts behind one unconditional
         /// modifier, inert off iOS, same rule as the
         /// hover and world drop hosts — no `#if`
         /// inside a caller's modifier chain.
@@ -281,6 +400,9 @@
         ) -> some View {
             #if os(iOS)
                 cockpitPencilSqueezeHost(
+                    onPrimaryAction: onPrimaryAction
+                )
+                .cockpitPencilDoubleTapHost(
                     onPrimaryAction: onPrimaryAction
                 )
             #else
