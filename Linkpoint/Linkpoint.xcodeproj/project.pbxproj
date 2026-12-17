@@ -814,7 +814,6 @@
 		A1B2C3D4E5F6F322 /* AppearanceWire148PolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F323 /* AppearanceWire148PolicyTests.swift */; };
 		A1B2C3D4E5F60F10 /* SoundAudioSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F11 /* SoundAudioSettings.swift */; };
 		D91A4B000000000000000001 /* ParcelAudioStreamPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = D91A4B000000000000000002 /* ParcelAudioStreamPolicy.swift */; };
-		D91A4B000000000000000003 /* ParcelAudioStreamCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = D91A4B000000000000000004 /* ParcelAudioStreamCoordinator.swift */; };
 		A1B2C3D4E5F60F12 /* VoiceMixerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F13 /* VoiceMixerView.swift */; };
 		A1B2C3D4E5F6F20E /* VoiceControlsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F20F /* VoiceControlsView.swift */; };
 		A1B2C3D4E5F60F14 /* SoundSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F15 /* SoundSettingsView.swift */; };
@@ -1706,7 +1705,6 @@
 		A1B2C3D4E5F6F323 /* AppearanceWire148PolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceWire148PolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60F11 /* SoundAudioSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundAudioSettings.swift; sourceTree = "<group>"; };
 		D91A4B000000000000000002 /* ParcelAudioStreamPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelAudioStreamPolicy.swift; sourceTree = "<group>"; };
-		D91A4B000000000000000004 /* ParcelAudioStreamCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelAudioStreamCoordinator.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60F13 /* VoiceMixerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMixerView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F20F /* VoiceControlsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceControlsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60F15 /* SoundSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundSettingsView.swift; sourceTree = "<group>"; };
@@ -2290,7 +2288,6 @@
 				D11310000000000E /* WorldKeyCommandAdapter.swift */,
 				A1B2C3D4E5F60F11 /* SoundAudioSettings.swift */,
 				D91A4B000000000000000002 /* ParcelAudioStreamPolicy.swift */,
-				D91A4B000000000000000004 /* ParcelAudioStreamCoordinator.swift */,
 				A1B2C3D4E5F60F13 /* VoiceMixerView.swift */,
 				A1B2C3D4E5F6F20F /* VoiceControlsView.swift */,
 				A1B2C3D4E5F60F15 /* SoundSettingsView.swift */,
@@ -3270,7 +3267,6 @@
 				5A5000000000000000000007 /* ShapeStudioSheet.swift in Sources */,
 				A1B2C3D4E5F60F10 /* SoundAudioSettings.swift in Sources */,
 				D91A4B000000000000000001 /* ParcelAudioStreamPolicy.swift in Sources */,
-				D91A4B000000000000000003 /* ParcelAudioStreamCoordinator.swift in Sources */,
 				A1B2C3D4E5F60F12 /* VoiceMixerView.swift in Sources */,
 				A1B2C3D4E5F6F20E /* VoiceControlsView.swift in Sources */,
 				A1B2C3D4E5F60F14 /* SoundSettingsView.swift in Sources */,
