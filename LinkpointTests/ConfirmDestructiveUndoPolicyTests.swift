@@ -13,7 +13,7 @@ final class ConfirmDestructiveUndoPolicyTests: XCTestCase {
     typealias P = ConfirmDestructiveUndoPolicy
 
     func testCatalogCoversAllAndroidConfirmActions() {
-        XCTAssertEqual(ConfirmDestructiveAction.allCases.count, 16)
+        XCTAssertEqual(ConfirmDestructiveAction.allCases.count, 19)
         XCTAssertEqual(UndoableResetAction.allCases.count, 6)
         for action in ConfirmDestructiveAction.allCases {
             let spec = P.spec(for: action, name: "X", secondary: "grid", count: 2)
@@ -62,6 +62,35 @@ final class ConfirmDestructiveUndoPolicyTests: XCTestCase {
             P.spec(for: .rotateMcpToken).confirmAccessibilityId,
             "mcp_rotate_token_confirm"
         )
+        let customGrid = P.spec(for: .deleteCustomGrid, name: "OSGrid")
+        XCTAssertEqual(customGrid.title, "Delete Custom Grid?")
+        XCTAssertTrue(customGrid.message.contains("\"OSGrid\""))
+        XCTAssertEqual(customGrid.confirmLabel, "Delete Grid")
+        XCTAssertEqual(customGrid.confirmAccessibilityId, "login_delete_custom_grid_confirm")
+
+        let namedPassword = P.spec(
+            for: .clearSavedPasswords,
+            name: "Ada Resident",
+            secondary: "Second Life"
+        )
+        XCTAssertEqual(namedPassword.title, "Clear Saved Password?")
+        XCTAssertTrue(namedPassword.message.contains("\"Ada Resident\""))
+        XCTAssertTrue(namedPassword.message.contains("Second Life"))
+        XCTAssertEqual(namedPassword.confirmAccessibilityId, "login_clear_saved_password_confirm")
+
+        let allPasswords = P.spec(for: .clearSavedPasswords)
+        XCTAssertEqual(allPasswords.title, "Remove Saved Passwords?")
+        XCTAssertEqual(allPasswords.confirmAccessibilityId, "settings_clear_saved_passwords_confirm")
+
+        let resetAo = P.spec(for: .resetAoDefaults)
+        XCTAssertEqual(resetAo.title, "Reset Animation Overrider?")
+        XCTAssertEqual(resetAo.confirmLabel, "Reset")
+        XCTAssertEqual(resetAo.confirmAccessibilityId, "ao_reset_defaults_confirm")
+
+        let resetTheme = P.spec(for: .resetCustomTheme)
+        XCTAssertEqual(resetTheme.title, "Reset Custom Theme?")
+        XCTAssertEqual(resetTheme.confirmLabel, "Reset Theme")
+        XCTAssertEqual(resetTheme.confirmAccessibilityId, "custom_theme_reset_confirm")
     }
 
     func testUndoMessagesAndConstants() {

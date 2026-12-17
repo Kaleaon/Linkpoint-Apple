@@ -1353,6 +1353,7 @@ private struct ReconnectRecoveryBannerView: View {
     @State private var mfaCode = ""
     @State private var hasSavedPassword = false
     @State private var isUnlockingSavedPassword = false
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     private var reconnectGridKey: String {
         lifecycleStore.lastGridKey
@@ -1536,9 +1537,14 @@ private struct ReconnectRecoveryBannerView: View {
                     ))
 
                     Button(role: .destructive) {
-                        password = ""
-                        mfaCode = ""
-                        lifecycleStore.logout()
+                        pendingDestructiveAction = PendingDestructiveAction.fromPolicy(
+                            .logout,
+                            cancelLabel: L10n.Common.cancel.localized(in: locale)
+                        ) {
+                            password = ""
+                            mfaCode = ""
+                            lifecycleStore.logout()
+                        }
                     } label: {
                         Text(LocalizedStringKey("shell.connected.log_out"))
                             .frame(minHeight: minTouchTarget)
@@ -1553,6 +1559,7 @@ private struct ReconnectRecoveryBannerView: View {
                 }
             }
         }
+        .destructiveConfirmation($pendingDestructiveAction)
         .padding()
         .background(theme.scheme.surface.color)
         .overlay(alignment: .bottom) {
@@ -1690,6 +1697,7 @@ struct SessionShellContainer<Content: View>: View {
     @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
     @Environment(\.linkpointTheme) private var theme
     @State private var modalCoordinator = SessionModalCoordinator()
+    @State private var pendingAccountHubLogout: PendingDestructiveAction?
     let onOpenGroupTarget: () -> Void
     @ViewBuilder let content: () -> Content
 
@@ -1959,7 +1967,9 @@ struct SessionShellContainer<Content: View>: View {
             if socialChatStore.showingNotificationDrawer {
                 socialChatStore.showingNotificationDrawer = false
             }
-        case .accountHub, .messages, .gridSearch, .areaSearch, .outfits, .voiceControls, .tool, .hub, .unavailable:
+        case .accountHub:
+            pendingAccountHubLogout = nil
+        case .messages, .gridSearch, .areaSearch, .outfits, .voiceControls, .tool, .hub, .unavailable:
             break
         }
     }
@@ -1984,8 +1994,13 @@ struct SessionShellContainer<Content: View>: View {
                     )
                 },
                 onLogout: {
-                    modalCoordinator.dismiss()
-                    lifecycleStore.logout()
+                    pendingAccountHubLogout = PendingDestructiveAction.fromPolicy(
+                        .logout,
+                        cancelLabel: L10n.Common.cancel.localized(in: locale)
+                    ) {
+                        modalCoordinator.dismiss()
+                        lifecycleStore.logout()
+                    }
                 },
                 onSelectPresence: { status in
                     socialChatStore.setPresenceStatus(bridgePresenceStatus(from: status))
@@ -2005,6 +2020,7 @@ struct SessionShellContainer<Content: View>: View {
                     modalCoordinator.transition(to: .tool(.presenceSettings))
                 }
             )
+            .destructiveConfirmation($pendingAccountHubLogout)
         case .residentProfile(let target):
             ResidentProfileSheet(target: target)
                 .linkpointScreenSurface()
@@ -3104,9 +3120,11 @@ struct SessionShellHost: View {
     @Environment(SessionModalCoordinator.self) private var modalCoordinator
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @Environment(ShellCommandRouter.self) private var shellCommandRouter
+    @Environment(\.locale) private var locale
 
     @State private var selectedTab: DesignPackTab = .chat
     @State private var isKeyboardVisible = false
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     private var gridLabel: String {
         SessionBridge.grids.first { $0.key == lifecycleStore.lastGridKey }?.label ?? lifecycleStore.lastGridKey
@@ -3154,7 +3172,12 @@ struct SessionShellHost: View {
                 modalCoordinator.present(.tool(.appearance))
             },
             onLogout: {
-                lifecycleStore.logout()
+                pendingDestructiveAction = PendingDestructiveAction.fromPolicy(
+                    .logout,
+                    cancelLabel: L10n.Common.cancel.localized(in: locale)
+                ) {
+                    lifecycleStore.logout()
+                }
             },
             onSelectPresence: { status in
                 socialChatStore.setPresenceStatus(bridgePresenceStatus(from: status))
@@ -3247,6 +3270,7 @@ struct SessionShellHost: View {
             )
         }
         .modifier(KeyboardVisibilityObserverModifier(isKeyboardVisible: $isKeyboardVisible))
+        .destructiveConfirmation($pendingDestructiveAction)
     }
 
     /// World tab content: full-bleed 3D MetalKit viewport keyed by
