@@ -139,8 +139,6 @@ final class SessionBridge {
     private var reconnectToken655 = ReconnectAttemptToken655()
     /// Shared `AVAudioSession` coordinator owned by the app shell.
     private let audioSessionCoordinator = AvAudioSessionCoordinator()
-    /// Native `AVAudioEngine` + `AVAudioEnvironmentNode` in-world 3D sound coordinator.
-    private let inWorldSoundCoordinator = InWorldSoundCoordinator()
     /// Native `AVPlayer` parcel audio controller observing `TeleportStore.currentParcel`.
     let parcelAudioPlayer: ParcelAudioPlayerController
     /// Dual-path `AVAudioEngine` in-world 3D spatial audio engine (`.HRTFHQ` +
@@ -156,6 +154,12 @@ final class SessionBridge {
         endpointPolicyProvider: { [weak self] in
             self?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly
         },
+        isAssetFetchAllowed: { [weak self] in
+            !(self?.socialChatStore.textModePreferences.noAssetFetch ?? false)
+        },
+        blacklistedSoundIdsProvider: { [weak self] in
+            self?.assetBlacklistSnapshot.soundIds ?? []
+        },
         objectPositionProvider: { [weak self] objectId in
             guard let self else { return nil }
             for obj in self.sceneStore.allObjects() where obj.fullId == objectId {
@@ -165,13 +169,10 @@ final class SessionBridge {
             return nil
         }
     )
-    /// Hybrid `HRTFHQ` + software binaural in-world sound engine.
-    let worldSoundEngine: WorldSoundEngine
     /// Adaptive Cellular & iOS Low Data Mode Saver + Apple Thermal/Power observer.
     let networkDataSaverMonitor = NetworkDataSaverMonitor()
-    /// Native `AVAudioEnvironmentNode` (`HRTFHQ`) + `CMHeadphoneMotionManager` engine
-    /// for 3D in-world object and ambient sounds (voice is never rerouted here).
-    let spatialAudioEngine = InWorldSpatialAudioEngine()
+    /// Shared app-owned embedded local region runtime (HTTP 19000 / UDP 19001).
+    let localRegionRuntime: LocalRegionRuntime
     /// CallKit (`CXProvider`/`CXCallController`) + fallback notification
     /// coordinator for active-call background audio persistence and incoming calls.
     private lazy var voiceCallKitCoordinator = VoiceCallKitCoordinator(
@@ -643,8 +644,10 @@ final class SessionBridge {
         residentProfileGateway: (any ResidentProfileGateway)? = nil,
         objectPropertiesGateway: (any ObjectPropertiesGateway)? = nil,
         objectCommerceGateway: (any ObjectCommerceGateway)? = nil,
-        taskInventoryGateway: (any TaskInventoryGateway)? = nil
+        taskInventoryGateway: (any TaskInventoryGateway)? = nil,
+        localRegionRuntime: LocalRegionRuntime = LocalRegionRuntime()
     ) {
+        self.localRegionRuntime = localRegionRuntime
         installDiagnosticsCrashHandlers()
         let sessionBox = SessionBox()
         self.sessionBox = sessionBox
@@ -833,15 +836,6 @@ final class SessionBridge {
         self.parcelAudioPlayer = ParcelAudioPlayerController(
             audioSessionCoordinator: audioSessionCoordinator
         )
-        self.worldSoundEngine = WorldSoundEngine(
-            assetPipeline: WorldSoundAssetPipeline(
-                diskCacheProvider: { anchor.bridge?.renderingSettingsStore.soundsDiskCache },
-                capabilityUrlProvider: { anchor.bridge?.lifecycleStore.sessionCapabilities["ViewerAsset"] },
-                policyProvider: { anchor.bridge?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly },
-                isAssetFetchAllowed: { !(anchor.bridge?.socialChatStore.textModePreferences.noAssetFetch ?? false) },
-                blacklistedSoundIdsProvider: { anchor.bridge?.assetBlacklistSnapshot.soundIds ?? [] }
-            )
-        )
 
         anchor.bridge = self
         self.socialChatStore.residentProfileGateway = residentProfileGateway
@@ -849,62 +843,6 @@ final class SessionBridge {
 
         wireStoreCallbacks()
         wireMcpBridgeHostActions()
-        self.worldSoundEngine.onSpatialStatusChanged = { [weak self] status in
-            self?.voiceStore.applySpatialAudioStatus(status)
-        }
-        self.worldSoundEngine.applySoundAudioSettings(self.voiceStore.soundAudioSettings)
-        self.voiceStore.applySpatialAudioStatus(self.worldSoundEngine.sceneController.spatialStatus)
-        self.inWorldSoundCoordinator.rawAssetProvider = { [weak self] soundId in
-            guard let self else { return nil }
-            let (capUrl, policy, fetchDisabled) = await MainActor.run {
-                (
-                    self.lifecycleStore.sessionCapabilities["ViewerAsset"],
-                    self.lifecycleStore.endpointSecurityPolicy,
-                    self.socialChatStore.textModePreferences.noAssetFetch
-                )
-            }
-            guard !fetchDisabled,
-                  let capUrl,
-                  let url = ViewerAssetSoundURL.build(
-                      capabilityUrl: capUrl,
-                      soundId: soundId,
-                      policy: policy
-                  ) else {
-                return nil
-            }
-            var request = URLRequest(url: url)
-            request.httpMethod = "GET"
-            request.timeoutInterval = 15
-            do {
-                let (data, response) = try await URLSession.shared.boundedData(
-                    for: request,
-                    maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
-                )
-                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-                guard (200 ..< 300).contains(status), !data.isEmpty else {
-                    return nil
-                }
-                return data
-            } catch {
-                return nil
-            }
-        }
-        self.inWorldSoundCoordinator.onSpatialStatusChanged = { [weak self] status, announcement in
-            self?.voiceStore.applySpatialAudioStatus(status, announcement: announcement)
-        }
-        self.inWorldSoundCoordinator.applySoundAudioSettings(self.voiceStore.soundAudioSettings)
-        self.voiceStore.applySpatialAudioStatus(self.inWorldSoundCoordinator.currentSpatialStatus)
-        self.audioSessionCoordinator.registerInWorldSoundLifecycle(
-            onInterruption: { [weak self] interrupted, shouldResume in
-                self?.inWorldSoundCoordinator.handleAudioInterruption(
-                    interrupted: interrupted,
-                    shouldResume: shouldResume
-                )
-            },
-            onRouteChange: { [weak self] in
-                self?.inWorldSoundCoordinator.handleAudioRouteChanged()
-            }
-        )
         self.parcelAudioPlayer.attach(
             teleportStore: teleportStore,
             endpointPolicyProvider: { [weak self] in
@@ -926,24 +864,16 @@ final class SessionBridge {
         // Dispatch AVAudioSession route, interruption, and audio-focus suspension updates on MainActor.
         self.audioSessionCoordinator.onRouteChanged = { [weak self] _ in
             self?.inWorldAudioEngine.handleAudioRouteChanged()
-            self?.spatialAudioEngine.refreshStatus()
-            self?.worldSoundEngine.handleRouteChanged()
         }
         self.inWorldAudioEngine.onSpatialStatusChanged = { [weak self] status in
             self?.voiceStore.applySpatialAudioStatus(status)
         }
         self.inWorldAudioEngine.applySoundAudioSettings(self.voiceStore.soundAudioSettings)
-        self.spatialAudioEngine.applySoundAudioSettings(self.voiceStore.soundAudioSettings)
         self.voiceStore.applySpatialAudioStatus(self.inWorldAudioEngine.currentSpatialStatus)
-        self.spatialAudioEngine.onStatusChanged = { [weak self] status in
-            self?.voiceStore.applySpatialAudioStatus(status)
-        }
         self.audioSessionCoordinator.onInterruptionChanged = { [weak self] interrupted in
             guard let self else { return }
-            self.worldSoundEngine.setInterrupted(interrupted)
             self.voiceStore.applyVoiceAudioInterrupted(interrupted)
             self.inWorldAudioEngine.handleAudioInterruption(interrupted)
-            self.spatialAudioEngine.setAudioInterrupted(interrupted)
             if interrupted {
                 _ = self.voiceCoordinator.onAudioInterruption(true)
                 self.voiceStore.applyPushToTalkActive(false)
@@ -1660,9 +1590,6 @@ final class SessionBridge {
             self?.parcelAudioPlayer.applySoundAudioSettings(settings)
             self?.inWorldAudioEngine.applySoundAudioSettings(settings)
             self?.updateInWorldAudioListenerPose()
-            self?.worldSoundEngine.applySoundAudioSettings(settings)
-            self?.inWorldSoundCoordinator.applySoundAudioSettings(settings)
-            self?.spatialAudioEngine.applySoundAudioSettings(settings)
         }
         voiceStore.onPlayParcelAudio = { [weak self] in
             self?.parcelAudioPlayer.play()
@@ -2139,11 +2066,14 @@ final class SessionBridge {
             if !started {
                 self.lifecycleStore.consumeViewerNotice(key: .gestureFetchFailed)
             } else if let soundUuid = UUID(uuidString: itemId) {
-                self.inWorldSoundCoordinator.handleSoundEvent(
-                    .gestureSound(
+                self.inWorldAudioEngine.handleEvent(
+                    .trigger(
                         soundId: soundUuid,
-                        position: self.currentInWorldAvatarPosition(),
-                        gain: 1.0
+                        objectId: soundUuid,
+                        ownerId: soundUuid,
+                        position: self.currentInWorldAvatarPositionBinaural(),
+                        gain: 1.0,
+                        channel: .gesture
                     )
                 )
             }
@@ -2153,11 +2083,14 @@ final class SessionBridge {
             guard let self, let session = self.session, let id = Uuid.companion.parse(text: assetId) else { return false }
             session.playGestureAsset(assetId: id)
             if let soundUuid = UUID(uuidString: assetId) {
-                self.inWorldSoundCoordinator.handleSoundEvent(
-                    .gestureSound(
+                self.inWorldAudioEngine.handleEvent(
+                    .trigger(
                         soundId: soundUuid,
-                        position: self.currentInWorldAvatarPosition(),
-                        gain: 1.0
+                        objectId: soundUuid,
+                        ownerId: soundUuid,
+                        position: self.currentInWorldAvatarPositionBinaural(),
+                        gain: 1.0,
+                        channel: .gesture
                     )
                 )
             }
@@ -2297,6 +2230,18 @@ final class SessionBridge {
             guard let self else { return [] }
             return await self.fetchLiveObjectMetadataBatch(objectIds: objectIds)
         }
+        commerceInventoryStore.onFetchObjectMedia = { [weak self] objectId, localId, objectName in
+            guard let self else { return nil }
+            let rawCapUrl = self.lifecycleStore.sessionCapabilities[ObjectMediaLlsdCodec.capabilityName]
+                ?? self.commerceInventoryStore.objectMediaCapabilityUrl
+            guard let rawCapUrl, !rawCapUrl.isEmpty else { return nil }
+            return await self.commerceInventoryStore.fetchObjectMediaViaCapability(
+                capabilityUrl: rawCapUrl,
+                objectId: objectId,
+                localId: localId,
+                objectName: objectName
+            )
+        }
         socialChatStore.onLocalDerenderChanged = { [weak self] snapshot in
             guard let self, let session = self.session else { return }
             let derenderedIds = snapshot.objectAndAvatarIds
@@ -2342,6 +2287,12 @@ final class SessionBridge {
             else { return false }
             session.removeMute(id: id, name: entry.name)
             return true
+        }
+        socialChatStore.onSubmitAbuseReport = { [weak self] submission in
+            guard let self, let session = self.session else {
+                return .offline(reason: AbuseReportValidator.offlineNotice)
+            }
+            return await Self.invokeUserReport(on: session, submission: submission)
         }
         commerceInventoryStore.onRezzedObjectCandidates = { [weak self] in
             guard let session = self?.session else { return [] }
@@ -3138,11 +3089,191 @@ final class SessionBridge {
             deleteMfaHash(gridKey: grid.key, name: name)
             resolvedMfaHash = ""
         }
-        lifecycleStore.updateState(.working)
+
+        let plan = LocalSimulatorAutoStartPolicy.autoStartPlan(
+            gridKey: grid.key,
+            origin: origin,
+            status: localRegionRuntime.status,
+            scene: currentLocalSceneActivity
+        )
+
+        switch plan {
+        case .notLocal:
+            lifecycleStore.updateState(.working)
+            dispatchLoginRequest(
+                grid: grid,
+                name: name,
+                wirePassword: password,
+                enteredPassword: password,
+                start: start,
+                resolvedRememberName: resolvedRememberName,
+                savePassword: savePassword,
+                allowInsecureHTTP: allowInsecureHTTP,
+                resolvedMfaToken: resolvedMfaToken,
+                resolvedMfaHash: resolvedMfaHash,
+                attempt653: attempt653
+            )
+
+        case .deferUntilForeground:
+            _ = connectRetention653.complete(
+                token: attempt653,
+                outcome: .failed(code: "local_region_backgrounded")
+            )
+            lifecycleStore.updateState(.failed(
+                message: "Bring Linkpoint to the foreground to start On-device Local Region."
+            ))
+
+        case .resolveImmediately:
+            lifecycleStore.updateState(.working)
+            resolveLocalTargetAndDispatchLogin(
+                grid: grid,
+                origin: origin,
+                name: name,
+                enteredPassword: password,
+                start: start,
+                resolvedRememberName: resolvedRememberName,
+                savePassword: savePassword,
+                allowInsecureHTTP: allowInsecureHTTP,
+                resolvedMfaToken: resolvedMfaToken,
+                resolvedMfaHash: resolvedMfaHash,
+                readyStatus: localRegionRuntime.status,
+                attempt653: attempt653
+            )
+
+        case .startThenResolve, .awaitExistingStart:
+            lifecycleStore.updateState(.working)
+            var startTask: Task<Void, Never>?
+            let startAttemptToken = loginAttemptCoordinator.beginAttempt {
+                startTask?.cancel()
+            }
+            startTask = Task { @MainActor [weak self] in
+                guard let self else { return }
+                let readyStatus = await self.localRegionRuntime.ensureReadyForLocalLogin()
+                guard !Task.isCancelled,
+                      self.loginAttemptCoordinator.completeAttempt(startAttemptToken) else {
+                    return
+                }
+                self.resolveLocalTargetAndDispatchLogin(
+                    grid: grid,
+                    origin: origin,
+                    name: name,
+                    enteredPassword: password,
+                    start: start,
+                    resolvedRememberName: resolvedRememberName,
+                    savePassword: savePassword,
+                    allowInsecureHTTP: allowInsecureHTTP,
+                    resolvedMfaToken: resolvedMfaToken,
+                    resolvedMfaHash: resolvedMfaHash,
+                    readyStatus: readyStatus,
+                    attempt653: attempt653
+                )
+            }
+        }
+    }
+
+    private var currentLocalSceneActivity: LocalSimulatorAutoStartPolicy.SceneActivity {
+        switch currentScenePhase {
+        case .active:
+            return .active
+        case .inactive:
+            return .inactive
+        case .background:
+            return .background
+        }
+    }
+
+    private static var keepsLocalRegionAliveInBackground: Bool {
+        #if os(macOS)
+            return true
+        #else
+            return false
+        #endif
+    }
+
+    private func resolveLocalTargetAndDispatchLogin(
+        grid: linkpoint_base.Grid,
+        origin: LocalSimulatorAutoStartPolicy.GridOrigin,
+        name: String,
+        enteredPassword: String,
+        start: String,
+        resolvedRememberName: Bool,
+        savePassword: Bool,
+        allowInsecureHTTP: Bool,
+        resolvedMfaToken: String,
+        resolvedMfaHash: String,
+        readyStatus: LocalRegionStatus,
+        attempt653: ConnectResultRetention653.Token
+    ) {
+        let resolution = LocalSimulatorAutoStartPolicy.resolveTarget(
+            gridKey: grid.key,
+            origin: origin,
+            presetLoginURL: grid.loginUrl,
+            enteredPassword: enteredPassword,
+            readyStatus: readyStatus,
+            activeSecret: localRegionRuntime.currentActiveSecret()
+        )
+        switch resolution {
+        case .resolved(let target):
+            let resolvedGrid = linkpoint_base.Grid(
+                key: grid.key,
+                label: grid.label,
+                loginUrl: target.loginURL
+            )
+            dispatchLoginRequest(
+                grid: resolvedGrid,
+                name: name,
+                wirePassword: target.password,
+                enteredPassword: enteredPassword,
+                start: start,
+                resolvedRememberName: resolvedRememberName,
+                savePassword: savePassword,
+                allowInsecureHTTP: allowInsecureHTTP || LocalSimulatorAutoStartPolicy.isTrustedLocalLoginURL(target.loginURL),
+                resolvedMfaToken: resolvedMfaToken,
+                resolvedMfaHash: resolvedMfaHash,
+                attempt653: attempt653
+            )
+
+        case .notHosting(let failedStatus):
+            let message: String
+            if case .failed(let detail) = failedStatus, !detail.isEmpty {
+                message = detail
+            } else {
+                message = "Could not start On-device Local Region."
+            }
+            let verdict = connectRetention653.complete(
+                token: attempt653,
+                outcome: .failed(code: "local_region_not_hosting")
+            )
+            guard verdict == .applied else { return }
+            lifecycleStore.updateState(.failed(message: message))
+
+        case .untrustedLoginURL(let url):
+            let verdict = connectRetention653.complete(
+                token: attempt653,
+                outcome: .failed(code: "local_region_untrusted_url")
+            )
+            guard verdict == .applied else { return }
+            lifecycleStore.updateState(.failed(message: "Refusing untrusted local login URL: \(url)"))
+        }
+    }
+
+    private func dispatchLoginRequest(
+        grid: linkpoint_base.Grid,
+        name: String,
+        wirePassword: String,
+        enteredPassword: String,
+        start: String,
+        resolvedRememberName: Bool,
+        savePassword: Bool,
+        allowInsecureHTTP: Bool,
+        resolvedMfaToken: String,
+        resolvedMfaHash: String,
+        attempt653: ConnectResultRetention653.Token
+    ) {
         let request = LoginRequest(
             grid: grid,
             username: name,
-            password: password,
+            password: wirePassword,
             start: start,
             mfaToken: resolvedMfaToken,
             mfaHash: resolvedMfaHash,
@@ -3193,7 +3324,7 @@ final class SessionBridge {
                         start: start,
                         rememberName: resolvedRememberName,
                         savePassword: savePassword,
-                        password: password,
+                        password: enteredPassword,
                         allowInsecureHTTP: allowInsecureHTTP,
                         result: result
                     )
@@ -3339,21 +3470,165 @@ final class SessionBridge {
             deleteMfaHash(gridKey: grid.key, name: context.avatarName)
             resolvedMfaHash = ""
         }
+        let attempt655 = reconnectToken655.begin()
+        let reconnectPlan = LocalSimulatorAutoStartPolicy.autoStartPlan(
+            gridKey: grid.key,
+            origin: origin,
+            status: localRegionRuntime.status,
+            scene: currentLocalSceneActivity
+        )
+        switch reconnectPlan {
+        case .notLocal:
+            dispatchReconnectLoginRequest(
+                grid: grid,
+                context: context,
+                disconnected: disconnected,
+                wirePassword: effectivePassword,
+                enteredPassword: effectivePassword,
+                allowInsecureHTTP: target.allowInsecureHTTP,
+                resolvedMfaToken: resolvedMfaToken,
+                resolvedMfaHash: resolvedMfaHash,
+                attempt655: attempt655
+            )
+
+        case .deferUntilForeground:
+            guard reconnectToken655.complete(token: attempt655) == .applied else { return }
+            lifecycleStore.updateState(.disconnected(DisconnectedSession(
+                session: disconnected.session,
+                reasonKey: disconnected.reasonKey,
+                isReconnecting: false,
+                needsPassword: context.needsPasswordToReconnect,
+                needsMfa: false,
+                errorMessage: "Bring Linkpoint to the foreground to start On-device Local Region."
+            )))
+
+        case .resolveImmediately:
+            resolveLocalTargetAndDispatchReconnect(
+                grid: grid,
+                origin: origin,
+                context: context,
+                disconnected: disconnected,
+                enteredPassword: effectivePassword,
+                allowInsecureHTTP: target.allowInsecureHTTP,
+                resolvedMfaToken: resolvedMfaToken,
+                resolvedMfaHash: resolvedMfaHash,
+                readyStatus: localRegionRuntime.status,
+                attempt655: attempt655
+            )
+
+        case .startThenResolve, .awaitExistingStart:
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let readyStatus = await self.localRegionRuntime.ensureReadyForLocalLogin()
+                guard case .disconnected = self.lifecycleStore.state else { return }
+                self.resolveLocalTargetAndDispatchReconnect(
+                    grid: grid,
+                    origin: origin,
+                    context: context,
+                    disconnected: disconnected,
+                    enteredPassword: effectivePassword,
+                    allowInsecureHTTP: target.allowInsecureHTTP,
+                    resolvedMfaToken: resolvedMfaToken,
+                    resolvedMfaHash: resolvedMfaHash,
+                    readyStatus: readyStatus,
+                    attempt655: attempt655
+                )
+            }
+        }
+    }
+
+    private func resolveLocalTargetAndDispatchReconnect(
+        grid: linkpoint_base.Grid,
+        origin: LocalSimulatorAutoStartPolicy.GridOrigin,
+        context: BackgroundGraceReconnectPolicy.InMemoryReconnectContext,
+        disconnected: DisconnectedSession,
+        enteredPassword: String,
+        allowInsecureHTTP: Bool,
+        resolvedMfaToken: String,
+        resolvedMfaHash: String,
+        readyStatus: LocalRegionStatus,
+        attempt655: ReconnectAttemptToken655.Token
+    ) {
+        let resolution = LocalSimulatorAutoStartPolicy.resolveTarget(
+            gridKey: grid.key,
+            origin: origin,
+            presetLoginURL: grid.loginUrl,
+            enteredPassword: enteredPassword,
+            readyStatus: readyStatus,
+            activeSecret: localRegionRuntime.currentActiveSecret()
+        )
+        switch resolution {
+        case .resolved(let resolvedTarget):
+            let resolvedGrid = linkpoint_base.Grid(
+                key: grid.key,
+                label: grid.label,
+                loginUrl: resolvedTarget.loginURL
+            )
+            dispatchReconnectLoginRequest(
+                grid: resolvedGrid,
+                context: context,
+                disconnected: disconnected,
+                wirePassword: resolvedTarget.password,
+                enteredPassword: enteredPassword,
+                allowInsecureHTTP: allowInsecureHTTP || LocalSimulatorAutoStartPolicy.isTrustedLocalLoginURL(resolvedTarget.loginURL),
+                resolvedMfaToken: resolvedMfaToken,
+                resolvedMfaHash: resolvedMfaHash,
+                attempt655: attempt655
+            )
+
+        case .notHosting(let failedStatus):
+            guard reconnectToken655.complete(token: attempt655) == .applied else { return }
+            let message: String
+            if case .failed(let detail) = failedStatus, !detail.isEmpty {
+                message = detail
+            } else {
+                message = "Could not start On-device Local Region."
+            }
+            lifecycleStore.updateState(.disconnected(DisconnectedSession(
+                session: disconnected.session,
+                reasonKey: disconnected.reasonKey,
+                isReconnecting: false,
+                needsPassword: context.needsPasswordToReconnect,
+                needsMfa: false,
+                errorMessage: message
+            )))
+
+        case .untrustedLoginURL(let url):
+            guard reconnectToken655.complete(token: attempt655) == .applied else { return }
+            lifecycleStore.updateState(.disconnected(DisconnectedSession(
+                session: disconnected.session,
+                reasonKey: disconnected.reasonKey,
+                isReconnecting: false,
+                needsPassword: context.needsPasswordToReconnect,
+                needsMfa: false,
+                errorMessage: "Refusing untrusted local login URL: \(url)"
+            )))
+        }
+    }
+
+    private func dispatchReconnectLoginRequest(
+        grid: linkpoint_base.Grid,
+        context: BackgroundGraceReconnectPolicy.InMemoryReconnectContext,
+        disconnected: DisconnectedSession,
+        wirePassword: String,
+        enteredPassword: String,
+        allowInsecureHTTP: Bool,
+        resolvedMfaToken: String,
+        resolvedMfaHash: String,
+        attempt655: ReconnectAttemptToken655.Token
+    ) {
         let request = LoginRequest(
             grid: grid,
             username: context.avatarName,
-            password: effectivePassword,
+            password: wirePassword,
             start: context.startLocation,
             mfaToken: resolvedMfaToken,
             mfaHash: resolvedMfaHash,
             deviceId: deviceId,
             platformVersion: PlatformBridge.platformVersionString,
             platform: PlatformBridge.platformName,
-            allowCleartextHttp: target.allowInsecureHTTP
+            allowCleartextHttp: allowInsecureHTTP
         )
-        // Cycle 655: mint at dispatch - this attempt
-        // supersedes any reconnect still in flight.
-        let attempt655 = reconnectToken655.begin()
         let loginHttp = Self.makeLoginHttpClient(for: grid)
         LoginClient.shared.login(http: loginHttp, req: request) { [weak self] result, error in
             guard let self else { return }
@@ -3375,8 +3650,8 @@ final class SessionBridge {
                         start: context.startLocation,
                         rememberName: self.lifecycleStore.rememberName,
                         savePassword: keepSavedPassword,
-                        password: effectivePassword,
-                        allowInsecureHTTP: target.allowInsecureHTTP,
+                        password: enteredPassword,
+                        allowInsecureHTTP: allowInsecureHTTP,
                         result: result,
                         reconnectingFrom: disconnected
                     )
@@ -3770,6 +4045,7 @@ final class SessionBridge {
         clearReconnectContextAndBackgroundTask()
         // Deterministically cancel every Kotlin flow collector task immediately.
         flowSubscriptions.cancelAll()
+        parcelAudioPlayer.stopAndResetForLogout()
         inWorldAudioEngine.stopAllAndReset()
         clearCoreCaches()
 
@@ -3797,7 +4073,6 @@ final class SessionBridge {
         reconnectToken655.invalidate()
         flowSubscriptions.cancelAll()
         inWorldAudioEngine.stopAllAndReset()
-        inWorldSoundCoordinator.stopAll()
         stopVoiceSpatialTick()
         pauseDebounceTask?.cancel()
         pauseDebounceTask = nil
@@ -3826,9 +4101,7 @@ final class SessionBridge {
         resetAllStoresForLogout()
         networkDataSaverMonitor.resetSessionOverridesForDisconnect()
         parcelAudioPlayer.stopAndResetForLogout()
-        worldSoundEngine.stopAllForDisconnect()
         syncDataSaverPolicyToRuntime()
-        spatialAudioEngine.stopAndReset()
         audioSessionCoordinator.releaseAllAudioFocus()
         lifecycleStore.updateState(nextState)
     }
@@ -5096,7 +5369,10 @@ final class SessionBridge {
         case .background:
             isSceneInBackground = true
             currentScenePhase = .background
-            worldSoundEngine.setForeground(false)
+            localRegionRuntime.handleScenePhaseChanged(
+                .background,
+                keepAliveInBackground: Self.keepsLocalRegionAliveInBackground
+            )
             voiceStore.applyVoiceScenePhase(.background)
             inWorldAudioEngine.handleScenePhaseChanged(isForeground: false)
             bridgeLifecycleCoordinator.recordBackground()
@@ -5126,14 +5402,12 @@ final class SessionBridge {
             foregroundWatchdogTask?.cancel()
             foregroundWatchdogTask = nil
             lifecycleCoordinator.handleScenePhase(.background)
-            inWorldSoundCoordinator.setForegroundActive(false)
             sitPauseHandoverExecutor.handleScenePhase(
                 .background,
                 connectionState: currentSitPauseConnectionState()
             )
             // Always suspend in-world spatial audio and parcel media in `.background`
             // so only an active voice call uses background audio (App Store Guideline 2.5.4).
-            spatialAudioEngine.suspendForBackground()
             audioSessionCoordinator.handleSceneDidEnterBackground(
                 hasAudioBackgroundMode: hasActiveVoiceCall
             )
@@ -5150,12 +5424,14 @@ final class SessionBridge {
             mcpBridgeCoordinator.handleScenePhaseChanged(.active)
             isSceneInBackground = false
             currentScenePhase = .active
-            worldSoundEngine.setForeground(true)
+            localRegionRuntime.handleScenePhaseChanged(
+                .active,
+                keepAliveInBackground: Self.keepsLocalRegionAliveInBackground
+            )
             voiceStore.applyVoiceScenePhase(.active)
             inWorldAudioEngine.handleScenePhaseChanged(isForeground: true)
             audioSessionCoordinator.handleSceneDidBecomeActive()
             parcelAudioPlayer.resumeFromBackground()
-            spatialAudioEngine.resumeFromForeground()
             renderingSettingsStore.backgroundCacheEngine?.resume()
             let snapshot = backgroundController.consumeForegroundTransitionSnapshot()
             sitPauseHandoverExecutor.handleScenePhase(
@@ -5171,7 +5447,6 @@ final class SessionBridge {
             }
             backgroundController.handleSceneActivityChanged(.active)
             lifecycleCoordinator.handleScenePhase(.active)
-            inWorldSoundCoordinator.setForegroundActive(true)
             if session != nil, let rejoinTarget = voiceCoordinator.consumeForegroundRejoinTarget() {
                 switch rejoinTarget {
                 case .spatial(let parcelLocalId):
@@ -5185,11 +5460,14 @@ final class SessionBridge {
             resumeDeferredIceRestartIfNeeded(trigger: .sceneBecameActive)
         case .inactive:
             currentScenePhase = .inactive
+            localRegionRuntime.handleScenePhaseChanged(
+                .inactive,
+                keepAliveInBackground: Self.keepsLocalRegionAliveInBackground
+            )
             voiceStore.applyVoiceScenePhase(.inactive)
             stopVoiceSpatialTick()
             backgroundController.handleSceneActivityChanged(.inactive)
             lifecycleCoordinator.handleScenePhase(.inactive)
-            inWorldSoundCoordinator.setForegroundActive(false)
             sitPauseHandoverExecutor.handleScenePhase(
                 .inactive,
                 connectionState: currentSitPauseConnectionState()
@@ -6194,6 +6472,7 @@ final class SessionBridge {
         commerceInventoryStore.cancelInFlightInventoryOperationsForLifecycleBoundary()
         renderingSettingsStore.handleHoverSyncDisconnectOrBackground()
         parcelAudioPlayer.stopAndResetForLogout()
+        inWorldAudioEngine.stopAllAndReset()
         clearTemporaryBlacklist()
         renderingSettingsStore.handleMovementDisconnect()
         flowSubscriptions.cancelAll()
@@ -6373,7 +6652,6 @@ final class SessionBridge {
         // case nothing is collected and no state is fabricated —
         // the shell auto-relogin feed keeps driving the banner.
         startBaseRecoveryCollector648(for: session)
-        startWorldSoundCollectors(for: session)
         startLiveNotificationProtocolCollectors(for: session)
 
         // 0. ConnectionState StateFlow (feeds foreground health checks & live disconnect-edge recovery)
@@ -6393,7 +6671,6 @@ final class SessionBridge {
             if connectionState == linkpoint_base.ConnectionState.disconnected {
                 self.parcelAudioPlayer.stopAndResetForLogout()
                 self.inWorldAudioEngine.stopAllAndReset()
-                self.worldSoundEngine.stopAllForDisconnect()
                 self.lifecycleStore.resetNotificationPresentation()
                 self.renderingSettingsStore.resetMovementWireState()
                 self.sitPauseHandoverExecutor.teardown()
@@ -7245,14 +7522,12 @@ final class SessionBridge {
             let mapped = state.map { Self.mapCameraState($0) }
             cameraDirectorStore?.applyCoreCameraState(mapped)
             teleportStore?.applyCameraState(mapped)
-            self?.updateWorldSoundListenerPose()
-            self?.syncInWorldSoundListenerPose()
         }
     }
 
     // MARK: - In-World 3D Sound Event Bridging
 
-    /// Bridges Second Life `SoundTrigger` messages into `InWorldSoundCoordinator`.
+    /// Bridges Second Life `SoundTrigger` messages into `InWorldAudioEngine`.
     func handleSoundTrigger(
         soundId: UUID,
         objectId: UUID? = nil,
@@ -7261,19 +7536,19 @@ final class SessionBridge {
         gain: Float,
         isAmbient: Bool = false
     ) {
-        inWorldSoundCoordinator.handleSoundEvent(
-            .soundTrigger(
+        inWorldAudioEngine.handleEvent(
+            .trigger(
                 soundId: soundId,
-                objectId: objectId,
-                ownerId: ownerId,
-                position: position,
+                objectId: objectId ?? UUID(),
+                ownerId: ownerId ?? UUID(),
+                position: BinauralHrtfMixerPolicy.Vec3(x: position.x, y: position.y, z: position.z),
                 gain: gain,
-                isAmbient: isAmbient
+                channel: isAmbient ? .ambient : .sfx
             )
         )
     }
 
-    /// Bridges Second Life `AttachedSound` messages into `InWorldSoundCoordinator`.
+    /// Bridges Second Life `AttachedSound` messages into `InWorldAudioEngine`.
     func handleAttachedSound(
         soundId: UUID,
         objectId: UUID,
@@ -7282,68 +7557,37 @@ final class SessionBridge {
         gain: Float,
         flags: InWorldSoundFlags
     ) {
-        inWorldSoundCoordinator.handleSoundEvent(
-            .attachedSound(
+        _ = ownerId
+        inWorldAudioEngine.handleEvent(
+            .attached(
                 soundId: soundId,
                 objectId: objectId,
-                ownerId: ownerId,
-                position: position,
                 gain: gain,
-                flags: flags
+                flags: InWorldAudioSoundFlags(rawValue: Int(flags.rawValue)),
+                position: BinauralHrtfMixerPolicy.Vec3(x: position.x, y: position.y, z: position.z)
             )
         )
     }
 
-    /// Bridges Second Life `PreloadSound` messages into `InWorldSoundCoordinator`.
+    /// Bridges Second Life `PreloadSound` messages into `InWorldAudioEngine`.
     func handlePreloadSound(soundId: UUID, objectId: UUID? = nil) {
-        inWorldSoundCoordinator.handleSoundEvent(
-            .preloadSound(soundId: soundId, objectId: objectId)
-        )
+        _ = objectId
+        inWorldAudioEngine.handleEvent(.preload(soundIds: [soundId]))
     }
 
-    /// Plays a non-spatial UI cue through `InWorldSoundCoordinator`.
+    /// Plays a non-spatial UI cue through `InWorldAudioEngine`.
     func playInWorldUiCue(soundId: UUID, gain: Float = 1.0) {
-        inWorldSoundCoordinator.handleSoundEvent(.uiCue(soundId: soundId, gain: gain))
+        inWorldAudioEngine.handleEvent(.uiCue(soundId: soundId, gain: gain))
     }
 
-    private func currentInWorldAvatarPosition() -> HeadTrackedSpatialAudioPolicy.Vec3? {
+    private func currentInWorldAvatarPositionBinaural() -> BinauralHrtfMixerPolicy.Vec3 {
         guard let regionPos = latestCoreRegionInfo?.position, regionPos.size >= 3 else {
-            return nil
+            return inWorldAudioEngine.currentListenerPosition
         }
-        return HeadTrackedSpatialAudioPolicy.Vec3(
+        return BinauralHrtfMixerPolicy.Vec3(
             x: Float(regionPos.get(index: 0)),
             y: Float(regionPos.get(index: 1)),
             z: Float(regionPos.get(index: 2))
-        )
-    }
-
-    private func syncInWorldSoundListenerPose() {
-        let camPos: HeadTrackedSpatialAudioPolicy.Vec3?
-        let camFwd: HeadTrackedSpatialAudioPolicy.Vec3?
-        if let cam = latestCoreCameraState {
-            let eye = HeadTrackedSpatialAudioPolicy.Vec3(
-                x: cam.position.x,
-                y: cam.position.y,
-                z: cam.position.z
-            )
-            let focus = HeadTrackedSpatialAudioPolicy.Vec3(
-                x: cam.focus.x,
-                y: cam.focus.y,
-                z: cam.focus.z
-            )
-            camPos = eye
-            camFwd = (focus - eye).normalizedOrZero()
-        } else {
-            camPos = nil
-            camFwd = nil
-        }
-
-        let avatarPos = currentInWorldAvatarPosition()
-        inWorldSoundCoordinator.updateListenerPose(
-            cameraPosition: camPos,
-            cameraForward: camFwd,
-            avatarPosition: avatarPos,
-            avatarForward: camFwd
         )
     }
 
@@ -7513,170 +7757,6 @@ final class SessionBridge {
         )
     }
 
-    // MARK: - In-World Sound Protocol Collectors (`SoundTrigger`, `AttachedSound`, `AttachedSoundGainChange`, `PreloadSound`)
-
-    func handleWorldSoundEvent(_ event: WorldSoundEvent) {
-        worldSoundEngine.handleEvent(event)
-    }
-
-    private func updateWorldSoundListenerPose() {
-        let earsAtCamera = voiceStore.soundAudioSettings.earsAtCamera
-        var listenerPos = BinauralHrtfMixerPolicy.Vec3.zero
-        var forward = BinauralHrtfMixerPolicy.Vec3(x: 1, y: 0, z: 0)
-        let up = BinauralHrtfMixerPolicy.Vec3(x: 0, y: 0, z: 1)
-
-        if let cam = latestCoreCameraState {
-            let eye = BinauralHrtfMixerPolicy.Vec3(
-                x: cam.position.x,
-                y: cam.position.y,
-                z: cam.position.z
-            )
-            let dx = cam.focus.x - cam.position.x
-            let dy = cam.focus.y - cam.position.y
-            let dz = cam.focus.z - cam.position.z
-            let len = (dx * dx + dy * dy + dz * dz).squareRoot()
-            if len.isFinite, len > 1e-4 {
-                forward = BinauralHrtfMixerPolicy.Vec3(x: dx / len, y: dy / len, z: dz / len)
-            }
-            if earsAtCamera {
-                listenerPos = eye
-            }
-        }
-
-        if !earsAtCamera, let pos = latestCoreRegionInfo?.position, pos.size >= 3 {
-            listenerPos = BinauralHrtfMixerPolicy.Vec3(
-                x: pos.get(index: 0),
-                y: pos.get(index: 1),
-                z: pos.get(index: 2)
-            )
-        }
-
-        worldSoundEngine.updateListenerPose(
-            WorldSoundListenerPose(position: listenerPos, forward: forward, up: up)
-        )
-    }
-
-    /// Dynamically subscribes to `linkpoint-base` in-world sound event SharedFlows
-    /// (`SoundTrigger`, `AttachedSound`, `AttachedSoundGainChange`, `PreloadSound`)
-    /// when exposed by the vendored XCFramework.
-    private func startWorldSoundCollectors(for session: ViewerSession) {
-        let obj = session as NSObject
-        let candidateSelectors = [
-            "soundEvents",
-            "worldSoundEvents",
-            "soundTriggers",
-            "attachedSounds",
-            "preloadSounds",
-        ]
-        for selectorName in candidateSelectors {
-            guard obj.responds(to: NSSelectorFromString(selectorName)),
-                  let flow = obj.value(forKey: selectorName) as? Kotlinx_coroutines_coreSharedFlow
-            else {
-                continue
-            }
-            FlowBridge.collectSharedFlow(
-                flow,
-                as: NSObject.self,
-                in: flowSubscriptions
-            ) { [weak self] payload in
-                guard let self, self.session === session,
-                      let event = Self.mapBaseSoundEvent(from: payload)
-                else { return }
-                self.handleWorldSoundEvent(event)
-            }
-        }
-    }
-
-    private static func mapBaseSoundEvent(from obj: NSObject) -> WorldSoundEvent? {
-        func field(_ key: String) -> Any? {
-            obj.responds(to: NSSelectorFromString(key)) ? obj.value(forKey: key) : nil
-        }
-
-        func uuidField(_ key: String) -> UUID? {
-            guard let raw = field(key) else { return nil }
-            if let uuid = raw as? UUID { return uuid }
-            if let str = raw as? String { return UUID(uuidString: str) }
-            return UUID(uuidString: String(describing: raw))
-        }
-
-        func floatField(_ key: String, default fallback: Float) -> Float {
-            if let num = field(key) as? NSNumber { return num.floatValue }
-            return fallback
-        }
-
-        func vec3Field(_ key: String) -> BinauralHrtfMixerPolicy.Vec3 {
-            guard let vec = field(key) as? NSObject else { return .zero }
-            func comp(_ name: String) -> Float {
-                guard vec.responds(to: NSSelectorFromString(name)),
-                      let num = vec.value(forKey: name) as? NSNumber
-                else { return 0 }
-                return num.floatValue
-            }
-            return BinauralHrtfMixerPolicy.Vec3(x: comp("x"), y: comp("y"), z: comp("z"))
-        }
-
-        let className = NSStringFromClass(type(of: obj))
-
-        if className.contains("PreloadSound") {
-            var ids: [UUID] = []
-            if let list = field("soundIds") as? [Any] {
-                for item in list {
-                    if let uuid = item as? UUID {
-                        ids.append(uuid)
-                    } else if let uuid = UUID(uuidString: String(describing: item)) {
-                        ids.append(uuid)
-                    }
-                }
-            } else if let single = uuidField("soundId") {
-                ids.append(single)
-            }
-            guard !ids.isEmpty else { return nil }
-            return .preloadSound(
-                objectId: uuidField("objectId"),
-                ownerId: uuidField("ownerId"),
-                soundIds: ids
-            )
-        }
-
-        if className.contains("AttachedSoundGainChange") {
-            guard let objectId = uuidField("objectId") else { return nil }
-            return .attachedSoundGainChange(
-                objectId: objectId,
-                gain: floatField("gain", default: 1.0)
-            )
-        }
-
-        if className.contains("AttachedSound") {
-            guard let objectId = uuidField("objectId"),
-                  let soundId = uuidField("soundId")
-            else { return nil }
-            let rawFlags = (field("flags") as? NSNumber)?.uint8Value ?? 0
-            return .attachedSound(
-                objectId: objectId,
-                soundId: soundId,
-                ownerId: uuidField("ownerId"),
-                position: vec3Field("position"),
-                gain: floatField("gain", default: 1.0),
-                flags: WorldSoundFlags(rawValue: rawFlags),
-                radius: floatField("radius", default: 0)
-            )
-        }
-
-        if className.contains("SoundTrigger") || uuidField("soundId") != nil {
-            guard let soundId = uuidField("soundId") else { return nil }
-            return .soundTrigger(
-                soundId: soundId,
-                ownerId: uuidField("ownerId"),
-                objectId: uuidField("objectId"),
-                position: vec3Field("position"),
-                gain: floatField("gain", default: 1.0),
-                radius: floatField("radius", default: 0)
-            )
-        }
-
-        return nil
-    }
-
     /// c648: invoke base `retryRecovery()` (Kotlin suspend ->
     /// completion-handler selector) when this base build has
     /// it; false lets the shell fall back to reconnectSession.
@@ -7798,6 +7878,235 @@ final class SessionBridge {
         }
 
         return .invalidSale(reason: PendingBaseObjectCommerceGateway.pendingBaseNotice)
+    }
+
+    private nonisolated static func invokeUserReport(
+        on session: ViewerSession,
+        submission: AbuseReportSubmission
+    ) async -> AbuseReportSubmissionResult {
+        let obj = session as NSObject
+        let categoryCode = Int32(submission.category.protocolCode)
+        let abuserUuid: AnyObject? = submission.abuserId.flatMap { Uuid.companion.parse(text: $0.uuidString) }
+        let objectUuid: AnyObject? = submission.objectId.flatMap { Uuid.companion.parse(text: $0.uuidString) }
+        let screenshotUuid: AnyObject? = submission.screenshotAssetId.flatMap { Uuid.companion.parse(text: $0.uuidString) }
+        let posX = Float(submission.coordinates.x)
+        let posY = Float(submission.coordinates.y)
+        let posZ = Float(submission.coordinates.z)
+        let regionNS = submission.regionName as NSString
+        let summaryNS = submission.summary as NSString
+        let detailsNS = submission.details as NSString
+
+        let fullPositionAsyncSelector = NSSelectorFromString(
+            "sendUserReportCategory:abuserId:objectId:positionX:positionY:positionZ:summary:details:screenshotId:completionHandler:"
+        )
+        if obj.responds(to: fullPositionAsyncSelector) {
+            let imp = obj.method(for: fullPositionAsyncSelector)
+            typealias UserReportPosAsyncIMP = @convention(c) (
+                AnyObject,
+                Selector,
+                Int32,
+                AnyObject?,
+                AnyObject?,
+                Float,
+                Float,
+                Float,
+                NSString,
+                NSString,
+                AnyObject?,
+                @escaping @convention(block) (AnyObject?, Error?) -> Void
+            ) -> Void
+            let function = unsafeBitCast(imp, to: UserReportPosAsyncIMP.self)
+            return await awaitUserReportAsyncResult { completion in
+                function(
+                    obj,
+                    fullPositionAsyncSelector,
+                    categoryCode,
+                    abuserUuid,
+                    objectUuid,
+                    posX,
+                    posY,
+                    posZ,
+                    summaryNS,
+                    detailsNS,
+                    screenshotUuid,
+                    completion
+                )
+            }
+        }
+
+        let regionPositionAsyncSelector = NSSelectorFromString(
+            "sendUserReportCategory:abuserId:objectId:regionName:positionX:positionY:positionZ:summary:details:screenshotId:completionHandler:"
+        )
+        if obj.responds(to: regionPositionAsyncSelector) {
+            let imp = obj.method(for: regionPositionAsyncSelector)
+            typealias UserReportRegionAsyncIMP = @convention(c) (
+                AnyObject,
+                Selector,
+                Int32,
+                AnyObject?,
+                AnyObject?,
+                NSString,
+                Float,
+                Float,
+                Float,
+                NSString,
+                NSString,
+                AnyObject?,
+                @escaping @convention(block) (AnyObject?, Error?) -> Void
+            ) -> Void
+            let function = unsafeBitCast(imp, to: UserReportRegionAsyncIMP.self)
+            return await awaitUserReportAsyncResult { completion in
+                function(
+                    obj,
+                    regionPositionAsyncSelector,
+                    categoryCode,
+                    abuserUuid,
+                    objectUuid,
+                    regionNS,
+                    posX,
+                    posY,
+                    posZ,
+                    summaryNS,
+                    detailsNS,
+                    screenshotUuid,
+                    completion
+                )
+            }
+        }
+
+        let compactAsyncSelector = NSSelectorFromString(
+            "submitUserReportCategory:abuserId:objectId:summary:details:screenshotId:completionHandler:"
+        )
+        if obj.responds(to: compactAsyncSelector) {
+            let imp = obj.method(for: compactAsyncSelector)
+            typealias UserReportCompactAsyncIMP = @convention(c) (
+                AnyObject,
+                Selector,
+                Int32,
+                AnyObject?,
+                AnyObject?,
+                NSString,
+                NSString,
+                AnyObject?,
+                @escaping @convention(block) (AnyObject?, Error?) -> Void
+            ) -> Void
+            let function = unsafeBitCast(imp, to: UserReportCompactAsyncIMP.self)
+            return await awaitUserReportAsyncResult { completion in
+                function(
+                    obj,
+                    compactAsyncSelector,
+                    categoryCode,
+                    abuserUuid,
+                    objectUuid,
+                    summaryNS,
+                    detailsNS,
+                    screenshotUuid,
+                    completion
+                )
+            }
+        }
+
+        for syncSelectorName in [
+            "sendUserReportCategory:abuserId:objectId:summary:details:screenshotId:",
+            "userReportCategory:abuserId:objectId:summary:details:screenshotId:",
+        ] {
+            let syncSelector = NSSelectorFromString(syncSelectorName)
+            guard obj.responds(to: syncSelector) else { continue }
+            let imp = obj.method(for: syncSelector)
+            var returnsBool = false
+            if let method = class_getInstanceMethod(type(of: obj), syncSelector) {
+                var returnTypeBuffer = [CChar](repeating: 0, count: 16)
+                method_getReturnType(method, &returnTypeBuffer, returnTypeBuffer.count)
+                let encoding = String(cString: returnTypeBuffer)
+                returnsBool = encoding.hasPrefix("B") || encoding.hasPrefix("c")
+            }
+            if returnsBool {
+                typealias UserReportSyncBoolIMP = @convention(c) (
+                    AnyObject,
+                    Selector,
+                    Int32,
+                    AnyObject?,
+                    AnyObject?,
+                    NSString,
+                    NSString,
+                    AnyObject?
+                ) -> ObjCBool
+                let function = unsafeBitCast(imp, to: UserReportSyncBoolIMP.self)
+                let ok = function(
+                    obj,
+                    syncSelector,
+                    categoryCode,
+                    abuserUuid,
+                    objectUuid,
+                    summaryNS,
+                    detailsNS,
+                    screenshotUuid
+                ).boolValue
+                return ok
+                    ? .submitted(message: AbuseReportValidator.submittedConfirmation)
+                    : .failed(reason: "The simulator rejected or failed to dispatch the abuse report.")
+            } else {
+                typealias UserReportSyncVoidIMP = @convention(c) (
+                    AnyObject,
+                    Selector,
+                    Int32,
+                    AnyObject?,
+                    AnyObject?,
+                    NSString,
+                    NSString,
+                    AnyObject?
+                ) -> Void
+                let function = unsafeBitCast(imp, to: UserReportSyncVoidIMP.self)
+                function(
+                    obj,
+                    syncSelector,
+                    categoryCode,
+                    abuserUuid,
+                    objectUuid,
+                    summaryNS,
+                    detailsNS,
+                    screenshotUuid
+                )
+                return .submitted(message: AbuseReportValidator.submittedConfirmation)
+            }
+        }
+
+        return .unsupported(reason: AbuseReportValidator.unsupportedNotice)
+    }
+
+    private nonisolated static func awaitUserReportAsyncResult(
+        invoke: (@escaping @convention(block) (AnyObject?, Error?) -> Void) -> Void
+    ) async -> AbuseReportSubmissionResult {
+        await withCheckedContinuation { continuation in
+            let lock = NSLock()
+            var resumed = false
+            let finish: (AbuseReportSubmissionResult) -> Void = { outcome in
+                lock.lock()
+                defer { lock.unlock() }
+                guard !resumed else { return }
+                resumed = true
+                continuation.resume(returning: outcome)
+            }
+            let completion: @convention(block) (AnyObject?, Error?) -> Void = { rawResult, error in
+                if let error {
+                    finish(.failed(reason: error.localizedDescription))
+                    return
+                }
+                if let boolNumber = rawResult as? NSNumber, !boolNumber.boolValue {
+                    finish(.failed(reason: "The simulator rejected or failed to dispatch the abuse report."))
+                    return
+                }
+                if let resultObj = rawResult as? NSObject,
+                   resultObj.responds(to: NSSelectorFromString("reason")),
+                   let reason = resultObj.value(forKey: "reason") as? String,
+                   !reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    finish(.failed(reason: reason))
+                    return
+                }
+                finish(.submitted(message: AbuseReportValidator.submittedConfirmation))
+            }
+            invoke(completion)
+        }
     }
 
     // MARK: - Dynamic Task Inventory & LSL Script Bridge Dispatch

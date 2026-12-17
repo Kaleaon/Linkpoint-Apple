@@ -35,6 +35,7 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     // Slice 3: Moderation and Mute Lists
     public var muteListSync: Bool
     public var localAssetDerender: Bool
+    public var userReport: Bool
 
     // Slice 4: Creator Tools (EEP & Materials)
     public var eepGridApply: Bool
@@ -77,6 +78,7 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         // only live when the bridge probe explicitly reports it,
         // so `.none` really means no capabilities.
         localAssetDerender: Bool = false,
+        userReport: Bool = false,
         eepGridApply: Bool = false,
         eepAssetUpload: Bool = false,
         objectImageWrite: Bool = false,
@@ -109,6 +111,7 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         self.abandonParcel = abandonParcel
         self.muteListSync = muteListSync
         self.localAssetDerender = localAssetDerender
+        self.userReport = userReport
         self.eepGridApply = eepGridApply
         self.eepAssetUpload = eepAssetUpload
         self.objectImageWrite = objectImageWrite
@@ -145,6 +148,7 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         abandonParcel: true,
         muteListSync: true,
         localAssetDerender: true,
+        userReport: true,
         eepGridApply: true,
         eepAssetUpload: true,
         objectImageWrite: true,
@@ -208,6 +212,15 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     public var supportsLiveNotificationProtocols: Bool {
         liveLoadUrl && liveScriptQuestion
     }
+
+    /// Objective-C selectors probed on `ViewerSession` for Second Life `UserReport` submission.
+    public static let userReportSelectors: [String] = [
+        "sendUserReportCategory:abuserId:objectId:positionX:positionY:positionZ:summary:details:screenshotId:completionHandler:",
+        "sendUserReportCategory:abuserId:objectId:regionName:positionX:positionY:positionZ:summary:details:screenshotId:completionHandler:",
+        "submitUserReportCategory:abuserId:objectId:summary:details:screenshotId:completionHandler:",
+        "sendUserReportCategory:abuserId:objectId:summary:details:screenshotId:",
+        "userReportCategory:abuserId:objectId:summary:details:screenshotId:",
+    ]
 
     /// Probes runtime selectors against a `ViewerSession` / `GroupInfo` pair.
     /// Extracted as a pure-Swift helper so both `SessionBridge` and unit tests
@@ -317,6 +330,7 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
                 "muteList",
             ]),
             localAssetDerender: localAssetDerender,
+            userReport: hasAny(Self.userReportSelectors),
             eepGridApply: hasAny([
                 "applyEnvironmentToGridParcelLocalId:envLlsdXml:completionHandler:",
             ]),
