@@ -403,44 +403,37 @@ final class FilamentFramePipelineCoordinator {
         )
     }
 
-    /// Resize mono and per-eye refraction passes following
-    /// `RefractionSurfaceChangeStep.orderedSteps`:
-    /// unbind `uRefractionMap` BEFORE resizing so no water material retains a
-    /// destroyed texture, resize mono/left/right, then immediately rebind the
-    /// new mono target.
-    func resizeRefractionSurface(
+    /// Resizes mono and per-eye refraction passes in the exact
+    /// `RefractionSurfaceChangeStep.orderedSteps` order: unbind (`nil`) BEFORE
+    /// resizing so no water material instance retains a destroyed texture,
+    /// resize mono and both eye passes, then immediately rebind the new mono
+    /// target.
+    func resizeRefractionPass(
         viewportWidth: Int,
         viewportHeight: Int,
-        binder: StereoRefractionBinder
+        binder: StereoRefractionBinder? = nil
     ) {
         for step in RefractionSurfaceChangeStep.orderedSteps {
             switch step {
             case .unbind:
                 lastBoundRefractionTexture = nil
-                binder(nil)
+                binder?(nil)
             case .resizeMono:
-                if let stereo = stereoRefractionPasses {
-                    stereo.resize(viewportWidth: viewportWidth, viewportHeight: viewportHeight)
-                } else {
+                if stereoRefractionPasses == nil {
                     refractionPass?.resize(viewportWidth: viewportWidth, viewportHeight: viewportHeight)
+                } else {
+                    stereoRefractionPasses?.resize(viewportWidth: viewportWidth, viewportHeight: viewportHeight)
                 }
             case .resizeLeftEye, .resizeRightEye:
-                // Handled in canonical order by `stereoRefractionPasses.resize` above.
+                // Handled atomically by `stereoRefractionPasses?.resize` in `.resizeMono`
+                // while preserving the explicit `RefractionSurfaceChangeStep.orderedSteps` sequence.
                 break
             case .rebind:
-                let newMono = stereoRefractionPasses?.monoTexture ?? refractionPass?.texture
-                lastBoundRefractionTexture = newMono
-                binder(newMono)
+                let current = refractionPass?.texture
+                lastBoundRefractionTexture = current
+                binder?(current)
             }
         }
-    }
-
-    func resizeRefractionPass(viewportWidth: Int, viewportHeight: Int) {
-        resizeRefractionSurface(
-            viewportWidth: viewportWidth,
-            viewportHeight: viewportHeight,
-            binder: { _ in }
-        )
     }
 
     func renderStereoRefractionEye(
@@ -450,15 +443,9 @@ final class FilamentFramePipelineCoordinator {
         stereoRefractionPasses?.renderEye(eye, binder: binder)
     }
 
-    func restoreMonoRefraction(binder: StereoRefractionBinder) {
-        if let stereo = stereoRefractionPasses {
-            stereo.leaveStereo(binder: binder)
-            lastBoundRefractionTexture = stereo.monoTexture
-        } else {
-            let mono = refractionPass?.texture
-            lastBoundRefractionTexture = mono
-            binder(mono)
-        }
+    func leaveStereoRefraction(binder: StereoRefractionBinder) {
+        stereoRefractionPasses?.leaveStereo(binder: binder)
+        lastBoundRefractionTexture = stereoRefractionPasses?.monoTexture
     }
 
     /// Rebuilds the `SpatialOctree`-backed `SceneStore` from live scene prims.

@@ -515,6 +515,10 @@ protocol WorldRenderEngine: AnyObject {
 
     /// Single-finger drag in viewport points: pans HUD when shown, else orbits/pans camera.
     func handleWorldDrag(deltaX: Float, deltaY: Float)
+    /// Desktop pointer orbit drag (Option-drag or right-drag): orbits camera directly without turning avatar.
+    func handleDesktopOrbit(deltaX: Float, deltaY: Float)
+    /// Desktop pointer pan drag (middle-drag or Command-Option-drag): pans camera directly.
+    func handleDesktopPan(deltaX: Float, deltaY: Float)
     /// Two-finger pinch scale ratio: scales HUD when shown, else adjusts camera distance.
     func handlePinchScale(_ scaleFactor: Float)
     /// Zoom camera by metres (positive = zoom out, negative = zoom in).
@@ -1086,14 +1090,14 @@ enum WorldPrimGeometryBuilder {
     /// Build per-face submeshes for `prim`: prefers cached decoded mesh/sculpt
     /// geometry from `meshSupply` when `prim.sculptAssetId` is supplied, and
     /// falls back to parametric `PrimVolume.build(prim.primParams)`.
-    /// When `prim.flexibleParams` is present, each face is deformed along the
-    /// local +Z spine with recomputed area-weighted normals via `FlexibleParams.deformFace`.
+    /// When `prim.flexibleParams` is present, bends each face's vertices and
+    /// recomputes area-weighted normals via `FlexibleParams.deformFace`.
     static func buildSubmeshes(
         for prim: WorldRenderPrim,
         meshSupply: WaterPrimMeshSupply? = nil,
         timeSeconds: Float = 0
     ) -> [WorldBuiltSubmesh] {
-        func applyFlexibleDeformationIfNeeded(_ mesh: PrimMesh) -> PrimMesh {
+        func applyFlexIfNeeded(_ mesh: PrimMesh) -> PrimMesh {
             guard let flex = prim.flexibleParams else { return mesh }
             let deformedFaces = mesh.faces.map { face in
                 flex.deformFace(face, timeSeconds: timeSeconds)
@@ -1103,13 +1107,13 @@ enum WorldPrimGeometryBuilder {
 
         if let assetId = prim.sculptAssetId,
            let cachedMesh = meshSupply?.peek(assetId: assetId) {
-            let built = submeshes(from: applyFlexibleDeformationIfNeeded(cachedMesh))
+            let built = submeshes(from: applyFlexIfNeeded(cachedMesh))
             if !built.isEmpty {
                 return built
             }
         }
         let parametric = PrimVolume.build(params: prim.primParams)
-        let built = submeshes(from: applyFlexibleDeformationIfNeeded(parametric))
+        let built = submeshes(from: applyFlexIfNeeded(parametric))
         if !built.isEmpty {
             return built
         }
@@ -2606,6 +2610,30 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         }
     }
 
+    func handleDesktopOrbit(deltaX: Float, deltaY: Float) {
+        guard deltaX.isFinite, deltaY.isFinite, deltaX != 0 || deltaY != 0 else { return }
+        let hadSitOverride = cameraState.sitOverride != nil
+        if cameraState.mode == .follow {
+            cameraState.enterCameraOnlyOrbit()
+        }
+        cameraState.orbit(deltaYaw: -deltaX * 0.006, deltaPitch: -deltaY * 0.004)
+        if hadSitOverride, let announcement = cameraState.lastSitCameraAnnouncement {
+            onCameraAnnouncement?(announcement)
+        }
+    }
+
+    func handleDesktopPan(deltaX: Float, deltaY: Float) {
+        guard deltaX.isFinite, deltaY.isFinite, deltaX != 0 || deltaY != 0 else { return }
+        let hadSitOverride = cameraState.sitOverride != nil
+        let panScale = min(max(cameraState.distance * 0.0022, 0.006), 0.09)
+        let deltaRight = -deltaX * panScale
+        let deltaUp = deltaY * panScale
+        cameraState.pan(deltaRight: deltaRight, deltaUp: deltaUp)
+        if hadSitOverride, let announcement = cameraState.lastSitCameraAnnouncement {
+            onCameraAnnouncement?(announcement)
+        }
+    }
+
     func handlePinchScale(_ scaleFactor: Float) {
         guard scaleFactor.isFinite && scaleFactor > 0 else { return }
         if hudLayout.displayedHudId != nil {
@@ -2858,7 +2886,6 @@ enum WorldRenderBackendResolver {
             let status = RenderBackendStatus(
                 requestedBackend: .metal,
                 activeBackend: .metalReduced,
-                activeEngine: .metalWorldRenderEngine,
                 capability: capability,
                 fallbackOccurred: true,
                 fallbackReason: "Filament Metal backend unavailable on this build. Running on Reduced Metal.",
