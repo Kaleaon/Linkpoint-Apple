@@ -111,18 +111,18 @@ struct AbuseReportSheetView: View {
             #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
             #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") {
-                        dismiss()
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close") {
+                            dismiss()
+                        }
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("abuse_report_close_button")
                     }
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("abuse_report_close_button")
                 }
-            }
-            .task {
-                await captureFrozenViewerFrameOnOpen()
-            }
+                .task {
+                    await captureFrozenViewerFrameOnOpen()
+                }
         }
         .accessibilityIdentifier("abuse_report_sheet")
     }
@@ -161,7 +161,7 @@ struct AbuseReportSheetView: View {
         Section {
             Picker("Category", selection: $draft.category) {
                 Text("Select Category…")
-                    .tag(Optional<AbuseReportCategory>.none)
+                    .tag(AbuseReportCategory?.none)
                 ForEach(AbuseReportCategory.allCases) { category in
                     Text(category.displayName)
                         .tag(Optional(category))
@@ -182,17 +182,17 @@ struct AbuseReportSheetView: View {
             TextField("Abuser Name (optional)", text: $draft.abuserName)
                 .accessibilityIdentifier("abuse_report_abuser_name_field")
             TextField("Abuser UUID (optional)", text: $draft.abuserIdText)
-                #if os(iOS)
-                    .textInputAutocapitalization(.never)
-                #endif
+            #if os(iOS)
+                .textInputAutocapitalization(.never)
+            #endif
                 .autocorrectionDisabled()
                 .accessibilityIdentifier("abuse_report_abuser_uuid_field")
             TextField("Object Name (optional)", text: $draft.objectName)
                 .accessibilityIdentifier("abuse_report_object_name_field")
             TextField("Object UUID (optional)", text: $draft.objectIdText)
-                #if os(iOS)
-                    .textInputAutocapitalization(.never)
-                #endif
+            #if os(iOS)
+                .textInputAutocapitalization(.never)
+            #endif
                 .autocorrectionDisabled()
                 .accessibilityIdentifier("abuse_report_object_uuid_field")
         } header: {
@@ -235,9 +235,9 @@ struct AbuseReportSheetView: View {
                 .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
             TextField(label, text: text)
-                #if os(iOS)
-                    .keyboardType(.numberPad)
-                #endif
+            #if os(iOS)
+                .keyboardType(.numberPad)
+            #endif
                 .accessibilityIdentifier(id)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
