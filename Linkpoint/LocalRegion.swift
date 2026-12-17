@@ -487,30 +487,30 @@ enum LocalRegionStatus: Equatable {
     }
 }
 
-/// Lock-protected in-memory fallback box for the LAN invite code when
-/// Keychain access is unavailable (for example, unsigned simulator builds
-/// returning `errSecMissingEntitlement` / `-34018`).
-final class LocalRegionEphemeralInviteCodeBox {
-    static let shared = LocalRegionEphemeralInviteCodeBox()
-
+/// Process-wide ephemeral invite-code fallback used when Keychain access
+/// fails (for example `errSecMissingEntitlement` / `-34018` on unsigned
+/// simulator builds) so the UI, local server, and visitors observe one
+/// stable 8-digit code for the lifetime of the process.
+private final class EphemeralInviteCodeCache: @unchecked Sendable {
+    static let shared = EphemeralInviteCodeCache()
     private let lock = NSLock()
     private var cachedCode: String?
 
-    func getOrCreate(_ create: () -> String) -> String {
-        lock.lock()
-        defer { lock.unlock() }
-        if let existing = cachedCode, !existing.isEmpty {
-            return existing
+    func getOrCreate(_ generator: () -> String) -> String {
+        lock.withLock {
+            if let existing = cachedCode, !existing.isEmpty {
+                return existing
+            }
+            let fresh = generator()
+            cachedCode = fresh
+            return fresh
         }
-        let fresh = create()
-        cachedCode = fresh
-        return fresh
     }
 
-    func store(_ code: String) {
-        lock.lock()
-        cachedCode = code
-        lock.unlock()
+    func resetForTesting() {
+        lock.withLock {
+            cachedCode = nil
+        }
     }
 }
 
@@ -527,16 +527,10 @@ struct LocalRegionSettings {
 
     private let defaults: UserDefaults
     private let keychain: KeychainStore
-    private let ephemeralFallback: LocalRegionEphemeralInviteCodeBox
 
-    init(
-        defaults: UserDefaults = .standard,
-        keychain: KeychainStore = .shared,
-        ephemeralFallback: LocalRegionEphemeralInviteCodeBox = .shared
-    ) {
+    init(defaults: UserDefaults = .standard, keychain: KeychainStore = .shared) {
         self.defaults = defaults
         self.keychain = keychain
-        self.ephemeralFallback = ephemeralFallback
     }
 
     var enabled: Bool {
@@ -552,22 +546,25 @@ struct LocalRegionSettings {
     /// The 8-digit LAN invite code (Android
     /// `Prefs.localGridAccessCode`): generated once with the
     /// system RNG, zero-padded, then kept in the Keychain.
-    /// When Keychain access fails (such as `-34018` in unsigned
-    /// simulator builds), falls back to a stable in-memory
-    /// ephemeral code for the current app session.
+    /// Visitors enter it as the login password; anyone who
+    /// knows it can choose a resident name.
+    ///
+    /// When Keychain access fails (e.g. `-34018` on unsigned
+    /// iOS Simulator builds), falls back to a stable in-memory
+    /// ephemeral code for the lifetime of the process.
     var inviteCode: String {
         switch keychain.readResult(service: Self.inviteService, account: Self.inviteAccount) {
         case .found(let existing) where !existing.isEmpty:
             return existing
         case .found, .notFound:
-            let fresh = ephemeralFallback.getOrCreate { Self.generateInviteCode() }
+            let fresh = Self.generateInviteCode()
             let writeStatus = keychain.write(fresh, service: Self.inviteService, account: Self.inviteAccount)
-            if writeStatus != 0 {
-                ephemeralFallback.store(fresh)
+            if writeStatus == 0 {
+                return fresh
             }
-            return fresh
+            return EphemeralInviteCodeCache.shared.getOrCreate { fresh }
         case .failure:
-            return ephemeralFallback.getOrCreate { Self.generateInviteCode() }
+            return EphemeralInviteCodeCache.shared.getOrCreate { Self.generateInviteCode() }
         }
     }
 
@@ -582,176 +579,148 @@ struct LocalRegionSettings {
         var generator = SystemRandomNumberGenerator()
         return generateInviteCode(using: &generator)
     }
+
+    static func resetEphemeralInviteCodeCacheForTesting() {
+        EphemeralInviteCodeCache.shared.resetForTesting()
+    }
 }
 
-/// Shared app-owned `@Observable` runtime managing the embedded
-/// `Network.framework` HTTP + UDP local region server, hosting status,
-/// ephemeral active secret, and Apple scene-lifecycle transitions.
+/// Shared app-owned `@Observable` runtime managing the embedded HTTP + UDP
+/// local region server (`LocalRegionHostEngine`), active hosting status,
+/// ephemeral runtime active secret (never persisted or logged), and Apple
+/// scene-lifecycle teardown.
 @MainActor
 @Observable
 final class LocalRegionRuntime {
     private(set) var status: LocalRegionStatus = .stopped
+    private(set) var boundHTTPPort: Int?
+    private(set) var boundUDPPort: Int?
     var settings: LocalRegionSettings
 
-    /// Ephemeral in-memory secret accepted for local device auto-start logins.
-    /// Never persisted to disk/Keychain and never logged.
-    private(set) var activeSecret: String?
-
-    /// True when the platform has a `Network.framework` (or injected) server transport.
-    let isHostingAvailable: Bool
-
-    private let transportFactory: () -> LocalRegionServerTransport?
-    private let lanAddressProvider: () -> String?
-    private let httpPort: Int
-    private let udpPort: Int
+    private let engineFactory: () -> LocalRegionHostEngine
+    private let requestedHTTPPort: UInt16
+    private let requestedUDPPort: UInt16
     private let eventQueuePollMilliseconds: Int
-    private let stopsOnBackground: Bool
-
-    private var activeTransport: LocalRegionServerTransport?
-    private var inFlightStartTask: Task<LocalRegionStatus, Never>?
+    private var activeEngine: LocalRegionHostEngine?
+    private var activeSecret: String?
+    private var activeShareable: Bool?
     private var startGeneration: UInt64 = 0
+    private var inFlightStartTask: Task<LocalRegionStatus, Never>?
+    private var inFlightShareable: Bool?
 
-    /// The default device-only login URL.
+    var isHostingSupported: Bool {
+        activeEngine?.isSupported ?? engineFactory().isSupported
+    }
+
+    /// The default device-only login URL (`http://127.0.0.1:19000/login`).
     var pendingLoginURL: String { LocalRegion.localLoginURL }
 
     init(
         settings: LocalRegionSettings = LocalRegionSettings(),
-        transportFactory: (() -> LocalRegionServerTransport?)? = nil,
-        lanAddressProvider: @escaping () -> String? = LocalRegionLANAddressDetector.detectPrivateLanIPv4,
-        httpPort: Int = LocalRegion.defaultHTTPPort,
-        udpPort: Int = LocalRegion.defaultUDPPort,
+        httpPort: UInt16 = UInt16(LocalRegion.defaultHTTPPort),
+        udpPort: UInt16 = UInt16(LocalRegion.defaultUDPPort),
         eventQueuePollMilliseconds: Int = LocalRegion.eventQueuePollMilliseconds,
-        stopsOnBackground: Bool = LocalRegionRuntime.defaultStopsOnBackground
+        engineFactory: @escaping () -> LocalRegionHostEngine = { LocalRegionHostEngineFactory.makeDefault() }
     ) {
         self.settings = settings
-        if let transportFactory {
-            self.transportFactory = transportFactory
-            isHostingAvailable = true
-        } else {
-            #if canImport(Network)
-                self.transportFactory = { LocalRegionNetworkServer() }
-                isHostingAvailable = true
-            #else
-                self.transportFactory = { nil }
-                isHostingAvailable = false
-            #endif
-        }
-        self.lanAddressProvider = lanAddressProvider
-        self.httpPort = httpPort
-        self.udpPort = udpPort
+        self.requestedHTTPPort = httpPort
+        self.requestedUDPPort = udpPort
         self.eventQueuePollMilliseconds = eventQueuePollMilliseconds
-        self.stopsOnBackground = stopsOnBackground
+        self.engineFactory = engineFactory
     }
 
-    private static var defaultStopsOnBackground: Bool {
-        #if os(macOS)
-            return false
-        #else
-            return true
-        #endif
+    /// Returns the live runtime active secret only while actively `.hosting`.
+    /// Never persisted to disk, Keychain, or logs.
+    func currentActiveSecret() -> String? {
+        guard status.isHosting else { return nil }
+        return activeSecret
     }
 
-    /// Starts the embedded HTTP and UDP listeners if not already hosting.
-    /// Never enters `.hosting` until both listeners are actively bound.
+    /// Starts the embedded HTTP + UDP local region server (or coalesces with
+    /// an in-flight start for the same `shareable` mode).
     @discardableResult
     func start(shareable: Bool? = nil) async -> LocalRegionStatus {
-        let resolvedShareable = shareable ?? settings.shareable
-        if case .hosting(_, let currentShareable, _) = status, currentShareable == resolvedShareable {
+        let targetShareable = shareable ?? settings.shareable
+
+        if case .hosting = status, activeShareable == targetShareable {
             return status
         }
-        if let existing = inFlightStartTask {
-            return await existing.value
+
+        if let existingTask = inFlightStartTask, inFlightShareable == targetShareable {
+            return await existingTask.value
         }
+
+        stop()
 
         startGeneration &+= 1
         let generation = startGeneration
+        inFlightShareable = targetShareable
         status = .starting
-        settings.enabled = true
 
         let task = Task<LocalRegionStatus, Never> { @MainActor [weak self] in
             guard let self else { return .stopped }
-            defer {
-                if self.startGeneration == generation {
-                    self.inFlightStartTask = nil
-                }
+            let engine = self.engineFactory()
+            guard engine.isSupported else {
+                guard self.startGeneration == generation else { return self.status }
+                self.inFlightStartTask = nil
+                self.inFlightShareable = nil
+                self.status = .failed(message: LocalRegionServerError.unsupportedPlatform.localizedDescription)
+                return self.status
             }
 
-            guard let transport = self.transportFactory() else {
-                let failure = LocalRegionStatus.failed(
-                    message: LocalRegionServerError.unsupportedPlatform.localizedDescription
-                )
-                if self.startGeneration == generation {
-                    self.activeSecret = nil
-                    self.status = failure
-                }
-                return failure
-            }
-
-            let bindHost: String
-            let advertisedHost: String
-            let inviteCode: String?
-            if resolvedShareable {
-                guard let lanIP = self.lanAddressProvider(),
-                      LocalRegion.isPrivateLanAddress(lanIP),
-                      LocalSimulatorAutoStartPolicy.isTrustedLocalLoginURL(
-                          LocalRegion.loginURL(host: lanIP, httpPort: max(self.httpPort, 1))
-                      ) else {
-                    let failure = LocalRegionStatus.failed(
-                        message: LocalRegionServerError.noPrivateLanAddress.localizedDescription
-                    )
-                    if self.startGeneration == generation {
-                        self.activeSecret = nil
-                        self.status = failure
-                    }
-                    return failure
-                }
-                bindHost = "0.0.0.0"
-                advertisedHost = lanIP
-                inviteCode = self.settings.inviteCode
-            } else {
-                bindHost = "127.0.0.1"
-                advertisedHost = "127.0.0.1"
-                inviteCode = nil
-            }
-
-            let secret = LocalRegion.generateActiveSecret()
-            let config = LocalRegionServerConfig(
-                bindHost: bindHost,
-                advertisedHost: advertisedHost,
-                httpPort: self.httpPort,
-                udpPort: self.udpPort,
-                shareable: resolvedShareable,
-                inviteCode: inviteCode,
-                activeSecret: secret,
-                eventQueuePollMilliseconds: self.eventQueuePollMilliseconds
-            )
+            let secret = Self.generateActiveSecret()
+            let inviteCode = targetShareable ? self.settings.inviteCode : nil
 
             do {
-                let binding = try await transport.start(config: config)
-                guard !Task.isCancelled, self.startGeneration == generation else {
-                    transport.stop()
-                    return .stopped
-                }
-                self.activeTransport?.stop()
-                self.activeTransport = transport
-                self.activeSecret = secret
-                let loginURL = LocalRegion.loginURL(host: binding.advertisedHost, httpPort: binding.httpPort)
-                let hostingStatus = LocalRegionStatus.hosting(
-                    loginURL: loginURL,
-                    shareable: resolvedShareable,
-                    inviteCode: inviteCode
+                let handle = try await engine.start(
+                    shareable: targetShareable,
+                    httpPort: self.requestedHTTPPort,
+                    udpPort: self.requestedUDPPort,
+                    activeSecret: secret,
+                    inviteCode: inviteCode,
+                    eventQueuePollMilliseconds: self.eventQueuePollMilliseconds,
+                    onUnexpectedStop: { [weak self] detail in
+                        Task { @MainActor [weak self] in
+                            guard let self, self.startGeneration == generation else { return }
+                            self.activeEngine = nil
+                            self.activeSecret = nil
+                            self.activeShareable = nil
+                            self.boundHTTPPort = nil
+                            self.boundUDPPort = nil
+                            self.status = .failed(message: detail)
+                        }
+                    }
                 )
-                self.status = hostingStatus
-                return hostingStatus
-            } catch {
-                transport.stop()
                 guard self.startGeneration == generation else {
-                    return .stopped
+                    engine.stop()
+                    return self.status
                 }
+                self.activeEngine = engine
+                self.activeSecret = secret
+                self.activeShareable = handle.shareable
+                self.boundHTTPPort = handle.httpPort
+                self.boundUDPPort = handle.udpPort
+                self.inFlightStartTask = nil
+                self.inFlightShareable = nil
+                self.status = .hosting(
+                    loginURL: handle.loginURL,
+                    shareable: handle.shareable,
+                    inviteCode: handle.inviteCode
+                )
+                return self.status
+            } catch {
+                engine.stop()
+                guard self.startGeneration == generation else { return self.status }
+                self.activeEngine = nil
                 self.activeSecret = nil
-                let failure = LocalRegionStatus.failed(message: error.localizedDescription)
-                self.status = failure
-                return failure
+                self.activeShareable = nil
+                self.boundHTTPPort = nil
+                self.boundUDPPort = nil
+                self.inFlightStartTask = nil
+                self.inFlightShareable = nil
+                let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                self.status = .failed(message: message)
+                return self.status
             }
         }
 
@@ -759,50 +728,54 @@ final class LocalRegionRuntime {
         return await task.value
     }
 
-    /// Stops any active or in-flight local region listeners and clears the active secret.
+    /// Ensures the local region server is hosting for an auto-started local
+    /// login. Coalesces with an in-flight start if already `.starting`, or
+    /// starts in the persisted `settings.shareable` mode if `.stopped`/`.failed`.
+    @discardableResult
+    func ensureReadyForLocalLogin(shareable: Bool? = nil) async -> LocalRegionStatus {
+        if case .hosting = status {
+            return status
+        }
+        if let existingTask = inFlightStartTask {
+            return await existingTask.value
+        }
+        return await start(shareable: shareable ?? settings.shareable)
+    }
+
+    /// Stops any active or in-flight local region listeners and clears the
+    /// ephemeral runtime secret immediately.
     func stop() {
         startGeneration &+= 1
         inFlightStartTask?.cancel()
         inFlightStartTask = nil
-        activeTransport?.stop()
-        activeTransport = nil
+        inFlightShareable = nil
+        activeEngine?.stop()
+        activeEngine = nil
         activeSecret = nil
-        settings.enabled = false
+        activeShareable = nil
+        boundHTTPPort = nil
+        boundUDPPort = nil
         status = .stopped
     }
 
-    /// Restarts hosting with an updated access mode (device-only vs Wi-Fi / LAN).
-    @discardableResult
-    func restart(shareable: Bool) async -> LocalRegionStatus {
-        settings.shareable = shareable
-        stop()
-        return await start(shareable: shareable)
-    }
-
-    /// Ensures the local region server is hosting, awaiting any in-flight start
-    /// or starting fresh if currently stopped or failed.
-    @discardableResult
-    func ensureReady(shareable: Bool? = nil) async -> LocalRegionStatus {
-        switch status {
-        case .hosting:
-            return status
-        case .starting:
-            if let existing = inFlightStartTask {
-                return await existing.value
-            }
-            return await start(shareable: shareable)
-        case .stopped, .failed:
-            return await start(shareable: shareable)
-        }
-    }
-
-    /// Handles Apple scene lifecycle transitions: stops active listeners on
-    /// iOS/visionOS backgrounding (preventing orphaned suspended sockets) while
-    /// keeping macOS hosting alive while the app runs.
-    func handleScenePhaseChanged(_ scene: LocalSimulatorAutoStartPolicy.SceneActivity) {
-        guard stopsOnBackground, scene == .background else { return }
-        if status != .stopped {
+    /// Applies Apple scene lifecycle transitions: iOS and visionOS pause
+    /// background sockets, so entering `.background` stops active hosting
+    /// cleanly (`keepAliveInBackground == false`). macOS keeps hosting active
+    /// while the app runs (`keepAliveInBackground == true`).
+    func handleScenePhaseChanged(
+        _ phase: LocalSimulatorAutoStartPolicy.SceneActivity,
+        keepAliveInBackground: Bool
+    ) {
+        guard !keepAliveInBackground else { return }
+        if phase == .background, status.isHosting || status == .starting {
             stop()
         }
+    }
+
+    private static func generateActiveSecret() -> String {
+        var generator = SystemRandomNumberGenerator()
+        let a = UInt64.random(in: .min ... .max, using: &generator)
+        let b = UInt64.random(in: .min ... .max, using: &generator)
+        return String(format: "%016llx%016llx", a, b)
     }
 }

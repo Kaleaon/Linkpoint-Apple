@@ -1,23 +1,38 @@
 import Foundation
 
-// MARK: - Password hashing & constant-time auth comparison
+/// Pure-Swift protocol engine for the embedded On-device Local Region
+/// simulator (`Linkpoint Local`): HTTP request parsing with size caps,
+/// XML-RPC `login_to_simulator`, LLSD capabilities (`/seed`, `/eq`, `/inv`),
+/// and Second Life / OpenSim UDP circuit packet handling (`UseCircuitCode`,
+/// `CompleteAgentMovement`, `AgentUpdate`, `ChatFromViewer`, `LogoutRequest`,
+/// `PacketAck`, `AgentMovementComplete`, `RegionHandshake`, 256 flat 24 m
+/// `LayerData` patches, starter prims, and avatar `ObjectUpdate`).
+///
+/// Kept free of `Network.framework` and Apple-only imports so `LinkpointCore`
+/// and `swift test` compile and test every protocol path on both Apple and
+/// Linux hosts.
+enum LocalRegionProtocol {
+    // MARK: - Password Hashing & Verification
 
-extension LocalRegion {
-    /// Second Life / OpenSimulator login password hash format:
-    /// `"$1$" + md5Hex(password.prefix(16))`. Already-hashed values
-    /// starting with `"$1$"` are returned verbatim.
+    /// Matches `LoginClient.hashPassword(password, truncate: false)`:
+    /// returns `"$1$" + md5Hex(password)` unless already hashed.
     static func hashPassword(_ password: String) -> String {
-        if password.hasPrefix("$1$") {
+        if password.count == 35 || password.hasPrefix("$1$") {
             return password
         }
-        let truncated = String(password.prefix(16))
-        let digest = md5(Array(truncated.utf8))
-        let hex = digest.map { String(format: "%02x", $0) }.joined()
-        return "$1$\(hex)"
+        return "$1$" + md5Hex(password)
     }
 
-    /// Constant-time UTF-8 string comparison for secret and invite-code checks.
-    static func constantTimeEqual(_ lhs: String, _ rhs: String) -> Bool {
+    /// Lowercase 32-char hex MD5 of UTF-8 bytes via `LocalRegion.md5`.
+    static func md5Hex(_ text: String) -> String {
+        LocalRegion.md5(Array(text.utf8))
+            .map { String(format: "%02x", $0) }
+            .joined()
+    }
+
+    /// Constant-time string comparison over UTF-8 bytes so secret checks
+    /// do not leak prefix length via timing.
+    static func constantTimeEquals(_ lhs: String, _ rhs: String) -> Bool {
         let a = Array(lhs.utf8)
         let b = Array(rhs.utf8)
         guard a.count == b.count else { return false }
@@ -28,509 +43,562 @@ extension LocalRegion {
         return diff == 0
     }
 
-    /// Generates an ephemeral 16-hex-character (64-bit) runtime active secret.
-    /// Length 16 matches the Second Life password MD5 truncation boundary.
-    static func generateActiveSecret() -> String {
-        var generator = SystemRandomNumberGenerator()
-        let value = UInt64.random(in: 0 ... UInt64.max, using: &generator)
-        return String(format: "%016llx", value)
+    /// Verifies an incoming XML-RPC `passwd` against the accepted secrets
+    /// (both raw and `$1$<md5>` hashed forms).
+    static func verifyPassword(receivedPasswd: String, acceptedSecrets: [String]) -> Bool {
+        guard !receivedPasswd.isEmpty else { return false }
+        var matched = false
+        for secret in acceptedSecrets where !secret.isEmpty {
+            let hashed = hashPassword(secret)
+            if constantTimeEquals(receivedPasswd, hashed) || constantTimeEquals(receivedPasswd, secret) {
+                matched = true
+            }
+        }
+        return matched
     }
-}
 
-// MARK: - HTTP/1.1 framing (pure Swift, enforces maxHeaderBytes / maxBodyBytes)
+    // MARK: - XML Escaping
 
-enum LocalRegionHTTPParseError: Error, Equatable {
-    case headerTooLarge
-    case bodyTooLarge
-    case malformedRequest
-}
+    static func escapeXML(_ text: String) -> String {
+        var result = ""
+        result.reserveCapacity(text.count)
+        for char in text {
+            switch char {
+            case "&":
+                result.append("&amp;")
+            case "<":
+                result.append("&lt;")
+            case ">":
+                result.append("&gt;")
+            case "\"":
+                result.append("&quot;")
+            default:
+                result.append(char)
+            }
+        }
+        return result
+    }
 
-enum LocalRegionHTTPParseResult: Equatable {
-    case incomplete
-    case complete(LocalRegionHTTPRequest)
-}
+    static func unescapeXML(_ text: String) -> String {
+        text
+            .replacingOccurrences(of: "&lt;", with: "<")
+            .replacingOccurrences(of: "&gt;", with: ">")
+            .replacingOccurrences(of: "&quot;", with: "\"")
+            .replacingOccurrences(of: "&apos;", with: "'")
+            .replacingOccurrences(of: "&amp;", with: "&")
+    }
 
-struct LocalRegionHTTPRequest: Equatable {
-    let method: String
-    let path: String
-    let headers: [String: String]
-    let body: Data
+    // MARK: - XML-RPC Value, Parser & Encoder
 
-    /// Incrementally parses an HTTP/1.1 request buffer, enforcing
+    enum XmlRpcValue: Equatable {
+        case string(String)
+        case int(Int)
+        case boolean(Bool)
+        case array([XmlRpcValue])
+        case structValue([(String, XmlRpcValue)])
+
+        static func == (lhs: XmlRpcValue, rhs: XmlRpcValue) -> Bool {
+            switch (lhs, rhs) {
+            case (.string(let a), .string(let b)):
+                return a == b
+            case (.int(let a), .int(let b)):
+                return a == b
+            case (.boolean(let a), .boolean(let b)):
+                return a == b
+            case (.array(let a), .array(let b)):
+                return a == b
+            case (.structValue(let a), .structValue(let b)):
+                guard a.count == b.count else { return false }
+                return zip(a, b).allSatisfy { $0.0 == $1.0 && $0.1 == $1.1 }
+            default:
+                return false
+            }
+        }
+
+        var stringValue: String? {
+            if case .string(let value) = self { return value }
+            return nil
+        }
+
+        var intValue: Int? {
+            if case .int(let value) = self { return value }
+            return nil
+        }
+    }
+
+    struct XmlRpcMethodCall: Equatable {
+        let methodName: String
+        let params: [String: XmlRpcValue]
+    }
+
+    /// Parses an XML-RPC `<methodCall>` with a single `<struct>` parameter
+    /// (as sent by `LoginClient.login`). Rejects `<!DOCTYPE` / `<!ENTITY`
+    /// declarations to prevent XXE.
+    static func parseXmlRpcMethodCall(_ xml: String) -> XmlRpcMethodCall? {
+        if xml.range(of: "<!DOCTYPE", options: .caseInsensitive) != nil
+            || xml.range(of: "<!ENTITY", options: .caseInsensitive) != nil {
+            return nil
+        }
+        guard let methodName = extractTagContent(in: xml, tag: "methodName")?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+            !methodName.isEmpty else {
+            return nil
+        }
+        guard let structRange = extractTagRange(in: xml, tag: "struct") else {
+            return XmlRpcMethodCall(methodName: methodName, params: [:])
+        }
+        let structBody = String(xml[structRange])
+        let members = parseXmlRpcStructMembers(structBody)
+        return XmlRpcMethodCall(methodName: methodName, params: members)
+    }
+
+    /// Encodes a single XML-RPC `<methodResponse>` value.
+    static func encodeXmlRpcResponse(_ value: XmlRpcValue) -> String {
+        var out = "<?xml version=\"1.0\"?>\n<methodResponse>\n<params>\n<param>\n"
+        appendXmlRpcValue(value, to: &out)
+        out.append("\n</param>\n</params>\n</methodResponse>\n")
+        return out
+    }
+
+    private static func appendXmlRpcValue(_ value: XmlRpcValue, to out: inout String) {
+        out.append("<value>")
+        switch value {
+        case .string(let text):
+            out.append("<string>")
+            out.append(escapeXML(text))
+            out.append("</string>")
+        case .int(let number):
+            out.append("<int>\(number)</int>")
+        case .boolean(let flag):
+            out.append("<boolean>\(flag ? 1 : 0)</boolean>")
+        case .array(let items):
+            out.append("<array><data>")
+            for item in items {
+                appendXmlRpcValue(item, to: &out)
+            }
+            out.append("</data></array>")
+        case .structValue(let pairs):
+            out.append("<struct>")
+            for (key, val) in pairs {
+                out.append("<member><name>")
+                out.append(escapeXML(key))
+                out.append("</name>")
+                appendXmlRpcValue(val, to: &out)
+                out.append("</member>")
+            }
+            out.append("</struct>")
+        }
+        out.append("</value>")
+    }
+
+    private static func parseXmlRpcStructMembers(_ body: String) -> [String: XmlRpcValue] {
+        var result: [String: XmlRpcValue] = [:]
+        var cursor = body.startIndex
+        while let memberStart = body.range(of: "<member>", range: cursor ..< body.endIndex) {
+            guard let memberEnd = findMatchingCloseTag(
+                in: body,
+                tag: "member",
+                from: memberStart.upperBound
+            ) else {
+                break
+            }
+            let memberSlice = String(body[memberStart.upperBound ..< memberEnd.lowerBound])
+            if let name = extractTagContent(in: memberSlice, tag: "name")
+                .map({ unescapeXML($0).trimmingCharacters(in: .whitespacesAndNewlines) }),
+               let valueRange = extractTagRange(in: memberSlice, tag: "value") {
+                let valueSlice = String(memberSlice[valueRange])
+                result[name] = parseXmlRpcValueBody(valueSlice)
+            }
+            cursor = memberEnd.upperBound
+        }
+        return result
+    }
+
+    private static func parseXmlRpcValueBody(_ body: String) -> XmlRpcValue {
+        let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let inner = extractTagContent(in: trimmed, tag: "string") {
+            return .string(unescapeXML(inner))
+        }
+        if let inner = extractTagContent(in: trimmed, tag: "int")
+            ?? extractTagContent(in: trimmed, tag: "i4") {
+            return .int(Int(inner.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0)
+        }
+        if let inner = extractTagContent(in: trimmed, tag: "boolean") {
+            let norm = inner.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return .boolean(norm == "1" || norm == "true")
+        }
+        if trimmed.contains("<array>") {
+            return .array([])
+        }
+        if trimmed.contains("<struct>") {
+            return .structValue([])
+        }
+        return .string(unescapeXML(trimmed))
+    }
+
+    private static func extractTagContent(in text: String, tag: String) -> String? {
+        guard let range = extractTagRange(in: text, tag: tag) else { return nil }
+        return String(text[range])
+    }
+
+    private static func extractTagRange(in text: String, tag: String) -> Range<String.Index>? {
+        let openTag = "<\(tag)>"
+        guard let openRange = text.range(of: openTag) else { return nil }
+        guard let closeRange = findMatchingCloseTag(in: text, tag: tag, from: openRange.upperBound) else {
+            return nil
+        }
+        return openRange.upperBound ..< closeRange.lowerBound
+    }
+
+    private static func findMatchingCloseTag(
+        in text: String,
+        tag: String,
+        from start: String.Index
+    ) -> Range<String.Index>? {
+        let openTag = "<\(tag)>"
+        let closeTag = "</\(tag)>"
+        var depth = 1
+        var cursor = start
+        while cursor < text.endIndex {
+            let nextOpen = text.range(of: openTag, range: cursor ..< text.endIndex)
+            let nextClose = text.range(of: closeTag, range: cursor ..< text.endIndex)
+            guard let closeRange = nextClose else { return nil }
+            if let openRange = nextOpen, openRange.lowerBound < closeRange.lowerBound {
+                depth += 1
+                cursor = openRange.upperBound
+            } else {
+                depth -= 1
+                if depth == 0 {
+                    return closeRange
+                }
+                cursor = closeRange.upperBound
+            }
+        }
+        return nil
+    }
+
+    // MARK: - LLSD XML Encoder & Folder-ID Parser
+
+    enum LlsdValue: Equatable {
+        case undef
+        case boolean(Bool)
+        case integer(Int)
+        case string(String)
+        case uuid(UUID)
+        case array([LlsdValue])
+        case map([(String, LlsdValue)])
+
+        static func == (lhs: LlsdValue, rhs: LlsdValue) -> Bool {
+            switch (lhs, rhs) {
+            case (.undef, .undef):
+                return true
+            case (.boolean(let a), .boolean(let b)):
+                return a == b
+            case (.integer(let a), .integer(let b)):
+                return a == b
+            case (.string(let a), .string(let b)):
+                return a == b
+            case (.uuid(let a), .uuid(let b)):
+                return a == b
+            case (.array(let a), .array(let b)):
+                return a == b
+            case (.map(let a), .map(let b)):
+                guard a.count == b.count else { return false }
+                return zip(a, b).allSatisfy { $0.0 == $1.0 && $0.1 == $1.1 }
+            default:
+                return false
+            }
+        }
+    }
+
+    static func encodeLlsd(_ value: LlsdValue) -> String {
+        var out = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<llsd>"
+        appendLlsdValue(value, to: &out)
+        out.append("</llsd>\n")
+        return out
+    }
+
+    private static func appendLlsdValue(_ value: LlsdValue, to out: inout String) {
+        switch value {
+        case .undef:
+            out.append("<undef />")
+        case .boolean(let flag):
+            out.append("<boolean>\(flag ? 1 : 0)</boolean>")
+        case .integer(let number):
+            out.append("<integer>\(number)</integer>")
+        case .string(let text):
+            out.append("<string>")
+            out.append(escapeXML(text))
+            out.append("</string>")
+        case .uuid(let id):
+            out.append("<uuid>\(id.uuidString.lowercased())</uuid>")
+        case .array(let items):
+            out.append("<array>")
+            for item in items {
+                appendLlsdValue(item, to: &out)
+            }
+            out.append("</array>")
+        case .map(let pairs):
+            out.append("<map>")
+            for (key, val) in pairs {
+                out.append("<key>")
+                out.append(escapeXML(key))
+                out.append("</key>")
+                appendLlsdValue(val, to: &out)
+            }
+            out.append("</map>")
+        }
+    }
+
+    /// Extracts requested `folder_id` UUIDs from a `FetchInventoryDescendents2`
+    /// LLSD XML request body.
+    static func parseLlsdRequestedFolderIDs(_ xml: String) -> [UUID] {
+        var ids: [UUID] = []
+        var cursor = xml.startIndex
+        let marker = "<key>folder_id</key>"
+        while let keyRange = xml.range(of: marker, range: cursor ..< xml.endIndex) {
+            let searchStart = keyRange.upperBound
+            if let uuidOpen = xml.range(of: "<uuid>", range: searchStart ..< xml.endIndex),
+               let uuidClose = xml.range(of: "</uuid>", range: uuidOpen.upperBound ..< xml.endIndex) {
+                let raw = xml[uuidOpen.upperBound ..< uuidClose.lowerBound]
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if let parsed = UUID(uuidString: raw) {
+                    ids.append(parsed)
+                }
+                cursor = uuidClose.upperBound
+            } else if let strOpen = xml.range(of: "<string>", range: searchStart ..< xml.endIndex),
+                      let strClose = xml.range(of: "</string>", range: strOpen.upperBound ..< xml.endIndex) {
+                let raw = xml[strOpen.upperBound ..< strClose.lowerBound]
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if let parsed = UUID(uuidString: raw) {
+                    ids.append(parsed)
+                }
+                cursor = strClose.upperBound
+            } else {
+                break
+            }
+        }
+        return ids
+    }
+
+    // MARK: - HTTP/1.1 Framing
+
+    struct HttpRequest: Equatable {
+        let method: String
+        let path: String
+        let headers: [String: String]
+        let body: Data
+    }
+
+    enum HttpParseResult: Equatable {
+        case incomplete
+        case complete(HttpRequest)
+        case tooLargeHeader
+        case tooLargeBody
+        case malformed
+    }
+
+    /// Parses one HTTP/1.1 request from a raw TCP byte buffer while enforcing
     /// `LocalRegion.maxHeaderBytes` (16 KiB) and `LocalRegion.maxBodyBytes` (1 MiB).
-    static func parse(from buffer: Data) throws -> LocalRegionHTTPParseResult {
-        let separator = Data([0x0D, 0x0A, 0x0D, 0x0A]) // \r\n\r\n
-        guard let headerRange = buffer.range(of: separator) else {
+    static func parseHttpRequest(_ buffer: Data) -> HttpParseResult {
+        let delimiter = Data([0x0D, 0x0A, 0x0D, 0x0A]) // \r\n\r\n
+        guard let headerEndRange = buffer.range(of: delimiter) else {
             if buffer.count > LocalRegion.maxHeaderBytes {
-                throw LocalRegionHTTPParseError.headerTooLarge
+                return .tooLargeHeader
             }
             return .incomplete
         }
 
-        let headerByteCount = buffer.distance(from: buffer.startIndex, to: headerRange.upperBound)
+        let headerByteCount = headerEndRange.upperBound - buffer.startIndex
         if headerByteCount > LocalRegion.maxHeaderBytes {
-            throw LocalRegionHTTPParseError.headerTooLarge
+            return .tooLargeHeader
         }
 
-        let headerData = buffer[buffer.startIndex ..< headerRange.lowerBound]
-        guard let headerText = String(data: headerData, encoding: .utf8) else {
-            throw LocalRegionHTTPParseError.malformedRequest
+        let headerData = buffer[buffer.startIndex ..< headerEndRange.lowerBound]
+        guard let headerString = String(data: headerData, encoding: .utf8) else {
+            return .malformed
         }
 
-        let lines = headerText.components(separatedBy: "\r\n")
+        let lines = headerString.components(separatedBy: "\r\n")
         guard let requestLine = lines.first, !requestLine.isEmpty else {
-            throw LocalRegionHTTPParseError.malformedRequest
+            return .malformed
         }
-
-        let requestParts = requestLine.split(separator: " ", omittingEmptySubsequences: true)
-        guard requestParts.count >= 2 else {
-            throw LocalRegionHTTPParseError.malformedRequest
-        }
-
-        let method = String(requestParts[0]).uppercased()
-        let rawTarget = String(requestParts[1])
+        let parts = requestLine.split(separator: " ", omittingEmptySubsequences: true)
+        guard parts.count >= 2 else { return .malformed }
+        let method = String(parts[0]).uppercased()
+        let rawTarget = String(parts[1])
         let path = rawTarget.split(separator: "?", maxSplits: 1).first.map(String.init) ?? rawTarget
 
         var headers: [String: String] = [:]
         for line in lines.dropFirst() where !line.isEmpty {
-            guard let colonIndex = line.firstIndex(of: ":") else {
-                continue
-            }
-            let key = line[..<colonIndex].trimmingCharacters(in: .whitespaces).lowercased()
-            let value = line[line.index(after: colonIndex)...].trimmingCharacters(in: .whitespaces)
-            headers[key] = value
+            guard let colon = line.firstIndex(of: ":") else { continue }
+            let key = line[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
+            let val = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            headers[key] = val
         }
 
         let contentLength: Int
         if let rawLength = headers["content-length"] {
             guard let parsed = Int(rawLength), parsed >= 0 else {
-                throw LocalRegionHTTPParseError.malformedRequest
-            }
-            if parsed > LocalRegion.maxBodyBytes {
-                throw LocalRegionHTTPParseError.bodyTooLarge
+                return .malformed
             }
             contentLength = parsed
         } else {
             contentLength = 0
         }
 
-        let bodyStart = headerRange.upperBound
-        let availableBodyBytes = buffer.distance(from: bodyStart, to: buffer.endIndex)
+        if contentLength > LocalRegion.maxBodyBytes {
+            return .tooLargeBody
+        }
+
+        let bodyStart = headerEndRange.upperBound
+        let availableBodyBytes = buffer.endIndex - bodyStart
         if availableBodyBytes > LocalRegion.maxBodyBytes {
-            throw LocalRegionHTTPParseError.bodyTooLarge
+            return .tooLargeBody
         }
         if availableBodyBytes < contentLength {
             return .incomplete
         }
 
-        let bodyEnd = buffer.index(bodyStart, offsetBy: contentLength)
-        let body = Data(buffer[bodyStart ..< bodyEnd])
-        return .complete(LocalRegionHTTPRequest(method: method, path: path, headers: headers, body: body))
-    }
-}
-
-struct LocalRegionHTTPResponse: Equatable {
-    let statusCode: Int
-    let reasonPhrase: String
-    let contentType: String
-    let body: Data
-
-    init(
-        statusCode: Int,
-        reasonPhrase: String,
-        contentType: String = "text/plain; charset=utf-8",
-        body: Data = Data()
-    ) {
-        self.statusCode = statusCode
-        self.reasonPhrase = reasonPhrase
-        self.contentType = contentType
-        self.body = body
+        let body = Data(buffer[bodyStart ..< (bodyStart + contentLength)])
+        return .complete(HttpRequest(method: method, path: path, headers: headers, body: body))
     }
 
-    func serialize() -> Data {
-        var header = "HTTP/1.1 \(statusCode) \(reasonPhrase)\r\n"
-        header += "Content-Type: \(contentType)\r\n"
-        header += "Content-Length: \(body.count)\r\n"
-        header += "Connection: close\r\n"
-        header += "\r\n"
-        var data = Data(header.utf8)
-        data.append(body)
-        return data
-    }
-}
-
-// MARK: - XXE-hardened XML-RPC codec
-
-enum LocalRegionXmlRpcValue: Equatable {
-    case string(String)
-    case int(Int)
-    case boolean(Bool)
-    case array([LocalRegionXmlRpcValue])
-    case dictionary([(String, LocalRegionXmlRpcValue)])
-
-    static func == (lhs: LocalRegionXmlRpcValue, rhs: LocalRegionXmlRpcValue) -> Bool {
-        switch (lhs, rhs) {
-        case (.string(let a), .string(let b)):
-            return a == b
-        case (.int(let a), .int(let b)):
-            return a == b
-        case (.boolean(let a), .boolean(let b)):
-            return a == b
-        case (.array(let a), .array(let b)):
-            return a == b
-        case (.dictionary(let a), .dictionary(let b)):
-            guard a.count == b.count else { return false }
-            return zip(a, b).allSatisfy { $0.0 == $1.0 && $0.1 == $1.1 }
-        default:
-            return false
-        }
-    }
-}
-
-struct LocalRegionXmlRpcCall: Equatable {
-    let methodName: String
-    let params: [String: String]
-}
-
-enum LocalRegionXmlRpc {
-    /// Parses an XML-RPC `<methodCall>` using `XmlSupportPolicy.hardenedParser(data:)`
-    /// so DOCTYPE/ENTITY declarations and external entity resolution are rejected.
-    static func parseMethodCall(_ data: Data) -> LocalRegionXmlRpcCall? {
-        guard let parser = XmlSupportPolicy.hardenedParser(data: data) else {
-            return nil
-        }
-        let delegate = MethodCallParserDelegate()
-        parser.delegate = delegate
-        guard parser.parse(), !delegate.hadError, !delegate.methodName.isEmpty else {
-            return nil
-        }
-        return LocalRegionXmlRpcCall(methodName: delegate.methodName, params: delegate.params)
-    }
-
-    /// Encodes a top-level `<methodResponse>` struct with XML-escaped strings.
-    static func encodeMethodResponse(_ members: [(String, LocalRegionXmlRpcValue)]) -> Data {
-        var xml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
-        xml += "<methodResponse><params><param><value>"
-        xml += encodeValue(.dictionary(members))
-        xml += "</value></param></params></methodResponse>"
-        return Data(xml.utf8)
-    }
-
-    private static func encodeValue(_ value: LocalRegionXmlRpcValue) -> String {
-        switch value {
-        case .string(let text):
-            return "<string>\(XmlSupportPolicy.escapeXml(text))</string>"
-        case .int(let number):
-            return "<i4>\(number)</i4>"
-        case .boolean(let flag):
-            return "<boolean>\(flag ? 1 : 0)</boolean>"
-        case .array(let items):
-            var xml = "<array><data>"
-            for item in items {
-                xml += "<value>\(encodeValue(item))</value>"
-            }
-            xml += "</data></array>"
-            return xml
-        case .dictionary(let entries):
-            var xml = "<struct>"
-            for (key, entryValue) in entries {
-                xml += "<member><name>\(XmlSupportPolicy.escapeXml(key))</name>"
-                xml += "<value>\(encodeValue(entryValue))</value></member>"
-            }
-            xml += "</struct>"
-            return xml
-        }
-    }
-
-    private final class MethodCallParserDelegate: NSObject, XMLParserDelegate {
-        var methodName = ""
-        var params: [String: String] = [:]
-        var hadError = false
-
-        private var elementStack: [String] = []
-        private var currentText = ""
-        private var currentMemberName: String?
-        private var structDepth = 0
-
-        func parser(
-            _ parser: XMLParser,
-            didStartElement elementName: String,
-            namespaceURI: String?,
-            qualifiedName qName: String?,
-            attributes attributeDict: [String: String] = [:]
-        ) {
-            elementStack.append(elementName)
-            currentText = ""
-            if elementName == "struct" {
-                structDepth += 1
-            } else if elementName == "member", structDepth == 1 {
-                currentMemberName = nil
-            }
-        }
-
-        func parser(_ parser: XMLParser, foundCharacters string: String) {
-            currentText += string
-        }
-
-        func parser(
-            _ parser: XMLParser,
-            didEndElement elementName: String,
-            namespaceURI: String?,
-            qualifiedName qName: String?
-        ) {
-            let trimmed = currentText.trimmingCharacters(in: .whitespacesAndNewlines)
-            if elementName == "methodName" {
-                methodName = trimmed
-            } else if elementName == "name", structDepth == 1 {
-                currentMemberName = trimmed
-            } else if structDepth == 1, let key = currentMemberName {
-                switch elementName {
-                case "string":
-                    params[key] = currentText
-                case "i4", "int", "boolean", "double":
-                    params[key] = trimmed
-                case "value":
-                    // Handle bare `<value>text</value>` without an inner type tag.
-                    if params[key] == nil, !trimmed.isEmpty {
-                        params[key] = currentText
-                    }
-                default:
-                    break
-                }
-            } else if elementName == "struct" {
-                structDepth = max(0, structDepth - 1)
-            }
-            if !elementStack.isEmpty {
-                elementStack.removeLast()
-            }
-            currentText = ""
-        }
-
-        func parser(_ parser: XMLParser, parseErrorOccurred parseError: Error) {
-            hadError = true
-        }
-
-        func parser(_ parser: XMLParser, foundUnparsedEntityDeclarationWithName name: String, publicID: String?, systemID: String?, notationName: String?) {
-            hadError = true
-        }
-    }
-}
-
-// MARK: - XXE-hardened LLSD XML helpers (/seed, /eq, /inv)
-
-enum LocalRegionLLSD {
-    static func encodeSeedCapabilities(host: String, httpPort: Int, token: String) -> Data {
-        let eqURL = XmlSupportPolicy.escapeXml("http://\(host):\(httpPort)/eq/\(token)")
-        let invURL = XmlSupportPolicy.escapeXml("http://\(host):\(httpPort)/inv/\(token)")
-        let xml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
-            + "<llsd><map>"
-            + "<key>EventQueueGet</key><string>\(eqURL)</string>"
-            + "<key>FetchInventoryDescendents2</key><string>\(invURL)</string>"
-            + "</map></llsd>"
-        return Data(xml.utf8)
-    }
-
-    static func encodeEmptyEventQueue(id: Int = 1) -> Data {
-        let xml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
-            + "<llsd><map>"
-            + "<key>events</key><array/>"
-            + "<key>id</key><integer>\(id)</integer>"
-            + "</map></llsd>"
-        return Data(xml.utf8)
-    }
-
-    /// Extracts requested `folder_id` UUIDs from a `FetchInventoryDescendents2` LLSD XML body.
-    static func parseRequestedFolderIDs(from data: Data) -> [UUID] {
-        guard !data.isEmpty, let parser = XmlSupportPolicy.hardenedParser(data: data) else {
-            return []
-        }
-        let delegate = FolderIDParserDelegate()
-        parser.delegate = delegate
-        guard parser.parse(), !delegate.hadError else {
-            return []
-        }
-        return delegate.folderIDs
-    }
-
-    static func encodeInventoryDescendents(
-        agentID: UUID,
-        rootID: UUID,
-        requestedFolderIDs: [UUID]
+    static func encodeHttpResponse(
+        status: Int,
+        reason: String,
+        contentType: String,
+        body: Data
     ) -> Data {
-        let skeleton = LocalRegion.inventorySkeleton(root: rootID)
-        let starterItems = LocalRegion.starterItems(root: rootID)
-        let targetIDs = requestedFolderIDs.isEmpty ? skeleton.map(\.id) : requestedFolderIDs
-        let agentHex = agentID.uuidString.lowercased()
+        let header = "HTTP/1.1 \(status) \(reason)\r\n"
+            + "Content-Type: \(contentType)\r\n"
+            + "Content-Length: \(body.count)\r\n"
+            + "Connection: close\r\n"
+            + "\r\n"
+        var out = Data(header.utf8)
+        out.append(body)
+        return out
+    }
+}
 
-        var xml = "<?xml version=\"1.0\" encoding=\"utf-8\"?><llsd><map><key>folders</key><array>"
-        for folderID in targetIDs {
-            let childFolders = skeleton.filter { $0.parentID == folderID }
-            let items = starterItems.filter { $0.folderID == folderID }
-            let folderHex = folderID.uuidString.lowercased()
-            xml += "<map>"
-            xml += "<key>agent_id</key><uuid>\(agentHex)</uuid>"
-            xml += "<key>folder_id</key><uuid>\(folderHex)</uuid>"
-            xml += "<key>version</key><integer>1</integer>"
-            xml += "<key>descendents</key><integer>\(childFolders.count + items.count)</integer>"
-            xml += "<key>categories</key><array>"
-            for child in childFolders {
-                xml += "<map>"
-                xml += "<key>folder_id</key><uuid>\(child.id.uuidString.lowercased())</uuid>"
-                xml += "<key>parent_id</key><uuid>\(child.parentID.uuidString.lowercased())</uuid>"
-                xml += "<key>name</key><string>\(XmlSupportPolicy.escapeXml(child.name))</string>"
-                xml += "<key>type_default</key><integer>\(child.type)</integer>"
-                xml += "<key>version</key><integer>1</integer>"
-                xml += "</map>"
+// MARK: - UDP Wire Codec (matching linkpoint-base Wire.kt / Messages.kt / TerrainDecoder.kt)
+
+enum LocalRegionUDPCodec {
+    enum PacketFlags {
+        static let zeroCode: UInt8 = 0x80
+        static let reliable: UInt8 = 0x40
+        static let resent: UInt8 = 0x20
+        static let ack: UInt8 = 0x10
+    }
+
+    enum MessageID {
+        static let agentUpdate: UInt32 = 4
+        static let layerData: UInt32 = 11
+        static let objectUpdate: UInt32 = 12
+
+        static let useCircuitCode: UInt32 = 0xFFFF_0003
+        static let chatFromViewer: UInt32 = 0xFFFF_0050 // Low 80
+        static let chatFromSimulator: UInt32 = 0xFFFF_008B // Low 139
+        static let regionHandshake: UInt32 = 0xFFFF_0094 // Low 148
+        static let regionHandshakeReply: UInt32 = 0xFFFF_0095 // Low 149
+        static let completeAgentMovement: UInt32 = 0xFFFF_00F9 // Low 249
+        static let agentMovementComplete: UInt32 = 0xFFFF_00FA // Low 250
+        static let logoutRequest: UInt32 = 0xFFFF_00FC // Low 252
+        static let logoutReply: UInt32 = 0xFFFF_00FD // Low 253
+
+        static let packetAck: UInt32 = 0xFFFF_FFFB // Fixed 0xFB
+    }
+
+    struct Packet: Equatable {
+        let flags: UInt8
+        let sequence: UInt32
+        let messageID: UInt32
+        let body: Data
+        let acks: [UInt32]
+
+        var isReliable: Bool { (flags & PacketFlags.reliable) != 0 }
+    }
+
+    static func encodePacket(
+        sequence: UInt32,
+        flags: UInt8,
+        messageID: UInt32,
+        body: Data,
+        appendedAcks: [UInt32] = []
+    ) -> Data {
+        var effectiveFlags = flags & ~PacketFlags.zeroCode & ~PacketFlags.ack
+        if !appendedAcks.isEmpty {
+            effectiveFlags |= PacketFlags.ack
+        }
+        var out = Data()
+        out.reserveCapacity(6 + 4 + body.count + (appendedAcks.isEmpty ? 0 : appendedAcks.count * 4 + 1))
+        out.append(effectiveFlags)
+        out.append(UInt8((sequence >> 24) & 0xFF))
+        out.append(UInt8((sequence >> 16) & 0xFF))
+        out.append(UInt8((sequence >> 8) & 0xFF))
+        out.append(UInt8(sequence & 0xFF))
+        out.append(0) // extra header length
+
+        if (messageID >> 8) == 0x00FF_FFFF {
+            out.append(contentsOf: [0xFF, 0xFF, 0xFF, UInt8(messageID & 0xFF)])
+        } else if (messageID >> 16) == 0xFFFF {
+            out.append(contentsOf: [0xFF, 0xFF, UInt8((messageID >> 8) & 0xFF), UInt8(messageID & 0xFF)])
+        } else if (messageID >> 8) == 0xFF {
+            out.append(contentsOf: [0xFF, UInt8(messageID & 0xFF)])
+        } else {
+            out.append(UInt8(messageID & 0xFF))
+        }
+
+        out.append(body)
+
+        if !appendedAcks.isEmpty {
+            for ack in appendedAcks {
+                out.append(UInt8((ack >> 24) & 0xFF))
+                out.append(UInt8((ack >> 16) & 0xFF))
+                out.append(UInt8((ack >> 8) & 0xFF))
+                out.append(UInt8(ack & 0xFF))
             }
-            xml += "</array>"
-            xml += "<key>items</key><array>"
-            for item in items {
-                xml += "<map>"
-                xml += "<key>item_id</key><uuid>\(item.itemID.uuidString.lowercased())</uuid>"
-                xml += "<key>parent_id</key><uuid>\(item.folderID.uuidString.lowercased())</uuid>"
-                xml += "<key>agent_id</key><uuid>\(agentHex)</uuid>"
-                xml += "<key>asset_id</key><uuid>\(item.assetID.uuidString.lowercased())</uuid>"
-                xml += "<key>name</key><string>\(XmlSupportPolicy.escapeXml(item.name))</string>"
-                xml += "<key>desc</key><string></string>"
-                xml += "<key>type</key><integer>\(item.type)</integer>"
-                xml += "<key>inv_type</key><integer>\(item.type)</integer>"
-                xml += "<key>flags</key><integer>0</integer>"
-                xml += "<key>created_at</key><integer>0</integer>"
-                xml += "</map>"
-            }
-            xml += "</array>"
-            xml += "</map>"
+            out.append(UInt8(appendedAcks.count & 0xFF))
         }
-        xml += "</array></map></llsd>"
-        return Data(xml.utf8)
+        return out
     }
 
-    private final class FolderIDParserDelegate: NSObject, XMLParserDelegate {
-        var folderIDs: [UUID] = []
-        var hadError = false
-
-        private var lastKey: String?
-        private var currentText = ""
-
-        func parser(
-            _ parser: XMLParser,
-            didStartElement elementName: String,
-            namespaceURI: String?,
-            qualifiedName qName: String?,
-            attributes attributeDict: [String: String] = [:]
-        ) {
-            currentText = ""
-        }
-
-        func parser(_ parser: XMLParser, foundCharacters string: String) {
-            currentText += string
-        }
-
-        func parser(
-            _ parser: XMLParser,
-            didEndElement elementName: String,
-            namespaceURI: String?,
-            qualifiedName qName: String?
-        ) {
-            let trimmed = currentText.trimmingCharacters(in: .whitespacesAndNewlines)
-            if elementName == "key" {
-                lastKey = trimmed
-            } else if (elementName == "uuid" || elementName == "string"), lastKey == "folder_id" {
-                if let parsed = UUID(uuidString: trimmed) {
-                    folderIDs.append(parsed)
-                }
-                lastKey = nil
-            } else if elementName != "map", elementName != "array", elementName != "llsd" {
-                lastKey = nil
-            }
-            currentText = ""
-        }
-
-        func parser(_ parser: XMLParser, parseErrorOccurred parseError: Error) {
-            hadError = true
-        }
-    }
-}
-
-// MARK: - Second Life UDP wire codec
-
-enum LocalRegionWireMessageID {
-    static let startPingCheck: UInt32 = 1
-    static let completePingCheck: UInt32 = 2
-    static let agentUpdate: UInt32 = 4
-    static let layerData: UInt32 = 11
-    static let objectUpdate: UInt32 = 12
-    static let useCircuitCode: UInt32 = 0xFFFF_0003
-    static let chatFromViewer: UInt32 = 0xFFFF_0050
-    static let chatFromSimulator: UInt32 = 0xFFFF_008B
-    static let regionHandshake: UInt32 = 0xFFFF_0094
-    static let completeAgentMovement: UInt32 = 0xFFFF_00F9
-    static let agentMovementComplete: UInt32 = 0xFFFF_00FA
-    static let logoutRequest: UInt32 = 0xFFFF_00FC
-    static let logoutReply: UInt32 = 0xFFFF_00FD
-    static let packetAck: UInt32 = 0xFFFF_FFFB
-}
-
-struct LocalRegionUDPPacket: Equatable {
-    static let flagZerocoded: UInt8 = 0x80
-    static let flagReliable: UInt8 = 0x40
-    static let flagResent: UInt8 = 0x20
-    static let flagAppendedAcks: UInt8 = 0x10
-
-    let flags: UInt8
-    let sequence: UInt32
-    let messageID: UInt32
-    let body: Data
-
-    var isReliable: Bool {
-        (flags & Self.flagReliable) != 0
-    }
-}
-
-enum LocalRegionIncomingUDPMessage: Equatable {
-    case useCircuitCode(circuitCode: UInt32, sessionID: UUID, agentID: UUID)
-    case completeAgentMovement(agentID: UUID, sessionID: UUID, circuitCode: UInt32)
-    case agentUpdate(agentID: UUID, sessionID: UUID, controlFlags: UInt32)
-    case chatFromViewer(agentID: UUID, sessionID: UUID, message: String, chatType: UInt8, channel: Int32)
-    case logoutRequest(agentID: UUID, sessionID: UUID)
-    case packetAck(sequences: [UInt32])
-    case startPingCheck(pingID: UInt8)
-    case unknown(messageID: UInt32)
-}
-
-enum LocalRegionWireCodec {
-    static var regionHandle: UInt64 {
-        (UInt64(LocalRegion.regionX * 256) << 32) | UInt64(LocalRegion.regionY * 256)
-    }
-
-    static func decodePacket(_ data: Data) -> LocalRegionUDPPacket? {
+    static func decodePacket(_ data: Data) -> Packet? {
         let bytes = Array(data)
         guard bytes.count >= 7 else { return nil }
-
         let flags = bytes[0]
         let sequence = (UInt32(bytes[1]) << 24)
             | (UInt32(bytes[2]) << 16)
             | (UInt32(bytes[3]) << 8)
             | UInt32(bytes[4])
-        let extraHeaderLength = Int(bytes[5])
-        let payloadStart = 6 + extraHeaderLength
-        guard payloadStart < bytes.count else { return nil }
+        let extra = Int(bytes[5])
+        var end = bytes.count
+        var acks: [UInt32] = []
 
-        var payloadEnd = bytes.count
-        if (flags & LocalRegionUDPPacket.flagAppendedAcks) != 0 {
-            let ackCount = Int(bytes[bytes.count - 1])
-            let ackBytes = 1 + ackCount * 4
-            guard payloadEnd - ackBytes >= payloadStart else { return nil }
-            payloadEnd -= ackBytes
+        if (flags & PacketFlags.ack) != 0 {
+            guard end > 6 + extra else { return nil }
+            let count = Int(bytes[end - 1])
+            end -= 1
+            guard end - count * 4 >= 6 + extra else { return nil }
+            for index in 0 ..< count {
+                let offset = end - (count - index) * 4
+                let ack = (UInt32(bytes[offset]) << 24)
+                    | (UInt32(bytes[offset + 1]) << 16)
+                    | (UInt32(bytes[offset + 2]) << 8)
+                    | UInt32(bytes[offset + 3])
+                acks.append(ack)
+            }
+            end -= count * 4
         }
 
-        let rawPayload = Array(bytes[payloadStart ..< payloadEnd])
+        let payloadStart = 6 + extra
+        guard payloadStart < end else { return nil }
+
         let payload: [UInt8]
-        if (flags & LocalRegionUDPPacket.flagZerocoded) != 0 {
-            guard let expanded = zeroDecode(rawPayload) else { return nil }
-            payload = expanded
+        if (flags & PacketFlags.zeroCode) != 0 {
+            payload = zeroDecode(bytes, from: payloadStart, to: end)
         } else {
-            payload = rawPayload
+            payload = Array(bytes[payloadStart ..< end])
         }
 
         guard !payload.isEmpty else { return nil }
@@ -543,940 +611,601 @@ enum LocalRegionWireCodec {
             messageID = 0xFF00 | UInt32(payload[1])
             bodyOffset = 2
         } else if payload.count >= 4 {
-            messageID = 0xFFFF_0000 | (UInt32(payload[2]) << 8) | UInt32(payload[3])
+            if payload[2] == 0xFF {
+                messageID = 0xFFFF_FF00 | UInt32(payload[3])
+            } else {
+                messageID = 0xFFFF_0000 | (UInt32(payload[2]) << 8) | UInt32(payload[3])
+            }
             bodyOffset = 4
         } else {
             return nil
         }
 
-        return LocalRegionUDPPacket(
-            flags: flags,
-            sequence: sequence,
-            messageID: messageID,
-            body: Data(payload[bodyOffset...])
-        )
+        let body = Data(payload[bodyOffset...])
+        return Packet(flags: flags, sequence: sequence, messageID: messageID, body: body, acks: acks)
     }
 
-    static func encodePacket(
-        messageID: UInt32,
-        body: Data,
-        sequence: UInt32,
-        reliable: Bool
-    ) -> Data {
-        var bytes = [UInt8]()
-        bytes.reserveCapacity(10 + body.count)
-        bytes.append(reliable ? LocalRegionUDPPacket.flagReliable : 0)
-        bytes.append(UInt8((sequence >> 24) & 0xFF))
-        bytes.append(UInt8((sequence >> 16) & 0xFF))
-        bytes.append(UInt8((sequence >> 8) & 0xFF))
-        bytes.append(UInt8(sequence & 0xFF))
-        bytes.append(0) // extra header length
+    static func zeroDecode(_ src: [UInt8], from: Int, to: Int) -> [UInt8] {
+        var out: [UInt8] = []
+        var index = from
+        while index < to {
+            let byte = src[index]
+            index += 1
+            if byte == 0 {
+                let count = index < to ? Int(src[index]) : 1
+                if index < to { index += 1 }
+                out.append(contentsOf: repeatElement(0, count: count))
+            } else {
+                out.append(byte)
+            }
+        }
+        return out
+    }
 
-        if messageID < 0xFF {
-            bytes.append(UInt8(messageID))
-        } else if (messageID & 0xFFFF_FF00) == 0xFF00 {
-            bytes.append(0xFF)
-            bytes.append(UInt8(messageID & 0xFF))
-        } else {
-            bytes.append(0xFF)
-            bytes.append(0xFF)
-            bytes.append(UInt8((messageID >> 8) & 0xFF))
-            bytes.append(UInt8(messageID & 0xFF))
+    // MARK: - Little-Endian Wire Writer & Reader
+
+    struct WireWriter {
+        private(set) var data = Data()
+
+        mutating func u8(_ value: UInt8) { data.append(value) }
+        mutating func bool(_ value: Bool) { data.append(value ? 1 : 0) }
+
+        mutating func u16(_ value: UInt16) {
+            data.append(UInt8(value & 0xFF))
+            data.append(UInt8((value >> 8) & 0xFF))
         }
 
-        bytes.append(contentsOf: body)
-        return Data(bytes)
-    }
+        mutating func u32(_ value: UInt32) {
+            data.append(UInt8(value & 0xFF))
+            data.append(UInt8((value >> 8) & 0xFF))
+            data.append(UInt8((value >> 16) & 0xFF))
+            data.append(UInt8((value >> 24) & 0xFF))
+        }
 
-    static func decodeMessage(_ packet: LocalRegionUDPPacket) -> LocalRegionIncomingUDPMessage? {
-        var reader = WireReader(data: packet.body)
-        switch packet.messageID {
-        case LocalRegionWireMessageID.useCircuitCode:
-            guard let code = reader.readUInt32LE(),
-                  let sessionID = reader.readUUID(),
-                  let agentID = reader.readUUID() else {
-                return nil
+        mutating func s32(_ value: Int32) {
+            u32(UInt32(bitPattern: value))
+        }
+
+        mutating func u64(_ value: UInt64) {
+            for shift in stride(from: 0, through: 56, by: 8) {
+                data.append(UInt8((value >> shift) & 0xFF))
             }
-            return .useCircuitCode(circuitCode: code, sessionID: sessionID, agentID: agentID)
+        }
 
-        case LocalRegionWireMessageID.completeAgentMovement:
-            guard let agentID = reader.readUUID(),
-                  let sessionID = reader.readUUID(),
-                  let circuitCode = reader.readUInt32LE() else {
-                return nil
-            }
-            return .completeAgentMovement(agentID: agentID, sessionID: sessionID, circuitCode: circuitCode)
+        mutating func f32(_ value: Float) {
+            u32(value.bitPattern)
+        }
 
-        case LocalRegionWireMessageID.agentUpdate:
-            guard let agentID = reader.readUUID(),
-                  let sessionID = reader.readUUID() else {
-                return nil
-            }
-            // BodyRotation(16) + HeadRotation(16) + State(1) + Camera(48) + Far(4) = 85 bytes.
-            guard reader.skip(85), let controlFlags = reader.readUInt32LE() else {
-                return nil
-            }
-            return .agentUpdate(agentID: agentID, sessionID: sessionID, controlFlags: controlFlags)
+        mutating func vec3(_ x: Float, _ y: Float, _ z: Float) {
+            f32(x)
+            f32(y)
+            f32(z)
+        }
 
-        case LocalRegionWireMessageID.chatFromViewer:
-            guard let agentID = reader.readUUID(),
-                  let sessionID = reader.readUUID(),
-                  let message = reader.readStringVar2(),
-                  let chatType = reader.readUInt8(),
-                  let channel = reader.readInt32LE() else {
-                return nil
-            }
-            return .chatFromViewer(
-                agentID: agentID,
-                sessionID: sessionID,
-                message: message,
-                chatType: chatType,
-                channel: channel
-            )
+        mutating func uuid(_ id: UUID) {
+            let u = id.uuid
+            data.append(contentsOf: [
+                u.0, u.1, u.2, u.3, u.4, u.5, u.6, u.7,
+                u.8, u.9, u.10, u.11, u.12, u.13, u.14, u.15,
+            ])
+        }
 
-        case LocalRegionWireMessageID.logoutRequest:
-            guard let agentID = reader.readUUID(),
-                  let sessionID = reader.readUUID() else {
-                return nil
-            }
-            return .logoutRequest(agentID: agentID, sessionID: sessionID)
+        mutating func str1(_ text: String) {
+            var bytes = Array(text.utf8.prefix(254))
+            bytes.append(0)
+            u8(UInt8(bytes.count))
+            data.append(contentsOf: bytes)
+        }
 
-        case LocalRegionWireMessageID.packetAck:
-            guard let count = reader.readUInt8() else { return nil }
-            var sequences: [UInt32] = []
-            sequences.reserveCapacity(Int(count))
-            for _ in 0 ..< Int(count) {
-                guard let seq = reader.readUInt32LE() else { break }
-                sequences.append(seq)
-            }
-            return .packetAck(sequences: sequences)
+        mutating func str2(_ text: String) {
+            var bytes = Array(text.utf8.prefix(65534))
+            bytes.append(0)
+            u16(UInt16(bytes.count))
+            data.append(contentsOf: bytes)
+        }
 
-        case LocalRegionWireMessageID.startPingCheck:
-            guard let pingID = reader.readUInt8() else { return nil }
-            return .startPingCheck(pingID: pingID)
+        mutating func bin1(_ bytes: Data) {
+            u8(UInt8(min(bytes.count, 255)))
+            data.append(bytes.prefix(255))
+        }
 
-        default:
-            return .unknown(messageID: packet.messageID)
+        mutating func bin2(_ bytes: Data) {
+            u16(UInt16(min(bytes.count, 65535)))
+            data.append(bytes.prefix(65535))
+        }
+
+        mutating func zeros(_ count: Int) {
+            data.append(contentsOf: repeatElement(UInt8(0), count: count))
         }
     }
 
-    // MARK: - Outgoing packet builders
+    struct WireReader {
+        private let bytes: [UInt8]
+        private var pos = 0
 
-    static func buildPacketAck(ackedSequence: UInt32, sequence: UInt32) -> Data {
-        var writer = WireWriter()
-        writer.writeUInt8(1)
-        writer.writeUInt32LE(ackedSequence)
-        return encodePacket(
-            messageID: LocalRegionWireMessageID.packetAck,
-            body: writer.data,
-            sequence: sequence,
-            reliable: false
-        )
-    }
+        init(_ data: Data) {
+            self.bytes = Array(data)
+        }
 
-    static func buildCompletePingCheck(pingID: UInt8, sequence: UInt32) -> Data {
-        var writer = WireWriter()
-        writer.writeUInt8(pingID)
-        return encodePacket(
-            messageID: LocalRegionWireMessageID.completePingCheck,
-            body: writer.data,
-            sequence: sequence,
-            reliable: false
-        )
-    }
+        var remaining: Int { bytes.count - pos }
 
-    static func buildAgentMovementComplete(
-        agentID: UUID,
-        sessionID: UUID,
-        x: Float,
-        y: Float,
-        z: Float,
-        sequence: UInt32
-    ) -> Data {
-        var writer = WireWriter()
-        writer.writeUUID(agentID)
-        writer.writeUUID(sessionID)
-        writer.writeFloat32LE(x)
-        writer.writeFloat32LE(y)
-        writer.writeFloat32LE(z)
-        writer.writeFloat32LE(1)
-        writer.writeFloat32LE(0)
-        writer.writeFloat32LE(0)
-        writer.writeUInt64LE(regionHandle)
-        writer.writeUInt32LE(UInt32(Date().timeIntervalSince1970))
-        writer.writeStringVar2(LocalRegion.regionName)
-        return encodePacket(
-            messageID: LocalRegionWireMessageID.agentMovementComplete,
-            body: writer.data,
-            sequence: sequence,
-            reliable: true
-        )
-    }
+        mutating func u8() -> UInt8? {
+            guard remaining >= 1 else { return nil }
+            defer { pos += 1 }
+            return bytes[pos]
+        }
 
-    static func buildRegionHandshake(sequence: UInt32) -> Data {
-        let zeroUUID = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
-        var writer = WireWriter()
-        // RegionInfo
-        writer.writeUInt32LE(0) // RegionFlags
-        writer.writeUInt8(13) // SimAccess (PG/General)
-        writer.writeStringVar1(LocalRegion.regionName)
-        writer.writeUUID(zeroUUID) // SimOwner
-        writer.writeUInt8(0) // IsEstateManager
-        writer.writeFloat32LE(LocalRegion.waterHeight)
-        writer.writeFloat32LE(1.0) // BillableFactor
-        writer.writeUUID(LocalRegion.regionID) // CacheID
-        for _ in 0 ..< 4 { writer.writeUUID(zeroUUID) } // TerrainBase0..3
-        for _ in 0 ..< 4 { writer.writeUUID(zeroUUID) } // TerrainDetail0..3
-        for _ in 0 ..< 4 { writer.writeFloat32LE(10.0) } // TerrainStartHeight00..11
-        for _ in 0 ..< 4 { writer.writeFloat32LE(60.0) } // TerrainHeightRange00..11
-        // RegionInfo2
-        writer.writeUUID(LocalRegion.regionID)
-        // RegionInfo3
-        writer.writeInt32LE(0) // CPUClassID
-        writer.writeInt32LE(1) // CPURatio
-        writer.writeStringVar1("") // ColoName
-        writer.writeStringVar1("") // ProductSKU
-        writer.writeStringVar1(LocalRegion.regionName) // ProductName
-        return encodePacket(
-            messageID: LocalRegionWireMessageID.regionHandshake,
-            body: writer.data,
-            sequence: sequence,
-            reliable: true
-        )
-    }
+        mutating func u16() -> UInt16? {
+            guard remaining >= 2 else { return nil }
+            defer { pos += 2 }
+            return UInt16(bytes[pos]) | (UInt16(bytes[pos + 1]) << 8)
+        }
 
-    /// Encodes all 256 flat terrain patches (`16 x 16` patches covering `256 x 256` m)
-    /// at `height` (default `LocalRegion.terrainHeight` = 24 m) into MTU-safe `LayerData`
-    /// UDP packets (16 patches per packet = 16 packets).
-    static func buildFlatTerrainLayerDataPackets(
-        height: Float = LocalRegion.terrainHeight,
-        startingSequence: UInt32
-    ) -> [Data] {
-        var packets: [Data] = []
-        packets.reserveCapacity(16)
-        var seq = startingSequence
-        for py in 0 ..< 16 {
-            let patchPayload = encodeFlatTerrainPatchBatch(
-                patchCoordinates: (0 ..< 16).map { (px: $0, py: py) },
-                height: height
-            )
-            var writer = WireWriter()
-            writer.writeUInt8(0x4C) // LayerID.Type = 'L' (Land)
-            writer.writeBytesVar2(patchPayload)
-            packets.append(encodePacket(
-                messageID: LocalRegionWireMessageID.layerData,
-                body: writer.data,
-                sequence: seq,
-                reliable: false
+        mutating func u32() -> UInt32? {
+            guard remaining >= 4 else { return nil }
+            defer { pos += 4 }
+            return UInt32(bytes[pos])
+                | (UInt32(bytes[pos + 1]) << 8)
+                | (UInt32(bytes[pos + 2]) << 16)
+                | (UInt32(bytes[pos + 3]) << 24)
+        }
+
+        mutating func s32() -> Int32? {
+            u32().map { Int32(bitPattern: $0) }
+        }
+
+        mutating func f32() -> Float? {
+            u32().map { Float(bitPattern: $0) }
+        }
+
+        mutating func uuid() -> UUID? {
+            guard remaining >= 16 else { return nil }
+            defer { pos += 16 }
+            return UUID(uuid: (
+                bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3],
+                bytes[pos + 4], bytes[pos + 5], bytes[pos + 6], bytes[pos + 7],
+                bytes[pos + 8], bytes[pos + 9], bytes[pos + 10], bytes[pos + 11],
+                bytes[pos + 12], bytes[pos + 13], bytes[pos + 14], bytes[pos + 15]
             ))
-            seq &+= 1
         }
-        return packets
+
+        mutating func skip(_ count: Int) -> Bool {
+            guard count >= 0, remaining >= count else { return false }
+            pos += count
+            return true
+        }
+
+        mutating func str2() -> String? {
+            guard let length = u16().map(Int.init), remaining >= length else { return nil }
+            var end = pos + length
+            let start = pos
+            pos += length
+            while end > start, bytes[end - 1] == 0 {
+                end -= 1
+            }
+            return String(decoding: bytes[start ..< end], as: UTF8.self)
+        }
     }
 
-    /// Bit-packs a batch of flat `16x16` Second Life DCT terrain patches at `height`.
-    /// Each patch uses `quant = 0`, `wordBits = 4` (`quantWbits = 2`), `dcOffset = height`,
-    /// `range = 1`, `patchIDs = (px << 5) | py`, and `ZERO_EOB` (`0b10`) so all 256
-    /// quantized DCT coefficients decode to `0`, yielding `height` at every cell.
-    static func encodeFlatTerrainPatchBatch(
-        patchCoordinates: [(px: Int, py: Int)],
+    // MARK: - LayerData Flat Terrain Encoder (matching TerrainDecoder.kt / BitReader.kt)
+
+    struct BitWriter {
+        private var bytes: [UInt8] = []
+        private var bitPos = 0
+
+        mutating func writeBits(_ value: UInt64, count: Int) {
+            var left = count
+            var byteIndex = 0
+            while left > 0 {
+                let take = min(8, left)
+                let chunk = UInt8((value >> (8 * byteIndex)) & 0xFF)
+                for shift in stride(from: take - 1, through: 0, by: -1) {
+                    if bitPos == 0 {
+                        bytes.append(0)
+                    }
+                    let bit = (chunk >> shift) & 1
+                    if bit != 0 {
+                        bytes[bytes.count - 1] |= UInt8(0x80 >> bitPos)
+                    }
+                    bitPos += 1
+                    if bitPos >= 8 {
+                        bitPos = 0
+                    }
+                }
+                byteIndex += 1
+                left -= take
+            }
+        }
+
+        mutating func writeInt(_ value: Int, count: Int) {
+            writeBits(UInt64(UInt32(bitPattern: Int32(truncatingIfNeeded: value))), count: count)
+        }
+
+        mutating func writeFloat(_ value: Float) {
+            writeBits(UInt64(value.bitPattern), count: 32)
+        }
+
+        var data: Data { Data(bytes) }
+    }
+
+    /// Encodes a batch of flat 16×16 terrain patches at `height` (24 m)
+    /// into a `LayerData` message body compatible with `TerrainDecoder.decode`.
+    /// Each patch uses `quantWBits = 0x20` (`prequant = 4`, `wordBits = 2`),
+    /// `dcOffset = height`, `range = 0`, and End-Of-Block (`10`) so every
+    /// reconstructed sample is exactly `height` metres.
+    static func encodeFlatTerrainLayerData(
+        patches: [(px: Int, py: Int)],
         height: Float = LocalRegion.terrainHeight
     ) -> Data {
-        var bytes: [UInt8] = [
-            0x08, 0x01, // stride = 264 (U16 LE)
-            0x10, // patchSize = 16
-            0x4C, // type = 'L' (Land)
-        ]
+        var bits = BitWriter()
+        bits.writeInt(264, count: 16) // stride
+        bits.writeInt(16, count: 8) // patchSize = 16
+        bits.writeInt(0x4C, count: 8) // LAYER_LAND ('L')
 
-        var bitWriter = MSBFirstBitWriter()
-        let dcBits = height.bitPattern
-        let dcBytes: [UInt8] = [
-            UInt8(dcBits & 0xFF),
-            UInt8((dcBits >> 8) & 0xFF),
-            UInt8((dcBits >> 16) & 0xFF),
-            UInt8((dcBits >> 24) & 0xFF),
-        ]
-        for coord in patchCoordinates {
-            bitWriter.writeBits(0x02, count: 8) // quant = 0, wordBits = 4 (4 - 2 = 2)
-            for byte in dcBytes {
-                bitWriter.writeBits(UInt32(byte), count: 8)
-            }
-            // range = 1 (U16 LE)
-            bitWriter.writeBits(0x01, count: 8)
-            bitWriter.writeBits(0x00, count: 8)
-            // patchIDs = (px << 5) | py (10 bits)
-            let patchIDs = UInt32(((coord.px & 0x1F) << 5) | (coord.py & 0x1F))
-            bitWriter.writeBits(patchIDs, count: 10)
-            // ZERO_EOB = 0b10 (all 256 DCT coefficients are 0 -> flat dcOffset)
-            bitWriter.writeBits(0b10, count: 2)
+        for patch in patches {
+            bits.writeInt(0x20, count: 8) // quantWBits (!= 97 END_OF_PATCHES)
+            bits.writeFloat(height) // dcOffset
+            bits.writeInt(0, count: 16) // range = 0 -> exact flat height
+            let patchIDs = ((patch.px & 0x1F) << 5) | (patch.py & 0x1F)
+            bits.writeInt(patchIDs, count: 10)
+            bits.writeBits(0b10, count: 2) // 10 = End-Of-Block (all 256 coeffs = 0)
         }
-        // END_OF_PATCHES = 97 (0x61)
-        bitWriter.writeBits(97, count: 8)
-        bytes.append(contentsOf: bitWriter.finish())
-        return Data(bytes)
-    }
+        bits.writeInt(97, count: 8) // END_OF_PATCHES
 
-    static func buildPrimObjectUpdate(
-        _ object: LocalRegion.SceneObject,
-        sequence: UInt32
-    ) -> Data {
-        let fullID = LocalRegion.nameUUID(from: "linkpoint-local-prim:\(object.localID)")
-        return buildObjectUpdate(
-            localID: UInt32(object.localID),
-            fullID: fullID,
-            pCode: 9, // PCODE_PRIM
-            x: object.x,
-            y: object.y,
-            z: object.z,
-            scaleX: object.sizeX,
-            scaleY: object.sizeY,
-            scaleZ: object.sizeZ,
-            nameValue: "",
-            sequence: sequence
-        )
-    }
-
-    static func buildAvatarObjectUpdate(
-        agentID: UUID,
-        firstName: String,
-        lastName: String,
-        x: Float,
-        y: Float,
-        z: Float,
-        sequence: UInt32
-    ) -> Data {
-        let localID = UInt32(LocalRegion.avatarLocalID(agentID: agentID))
-        let nameValue = "FirstName STRING RW SV \(firstName)\nLastName STRING RW SV \(lastName)"
-        return buildObjectUpdate(
-            localID: localID,
-            fullID: agentID,
-            pCode: 47, // PCODE_AVATAR
-            x: x,
-            y: y,
-            z: z,
-            scaleX: 0.45,
-            scaleY: 0.6,
-            scaleZ: 1.9,
-            nameValue: nameValue,
-            sequence: sequence
-        )
-    }
-
-    static func buildChatFromSimulator(
-        fromName: String,
-        sourceID: UUID,
-        chatType: UInt8,
-        x: Float,
-        y: Float,
-        z: Float,
-        message: String,
-        sequence: UInt32
-    ) -> Data {
         var writer = WireWriter()
-        writer.writeStringVar1(fromName)
-        writer.writeUUID(sourceID)
-        writer.writeUUID(sourceID) // OwnerID
-        writer.writeUInt8(1) // SourceType = Agent
-        writer.writeUInt8(chatType)
-        writer.writeUInt8(1) // Audible = Fully
-        writer.writeFloat32LE(x)
-        writer.writeFloat32LE(y)
-        writer.writeFloat32LE(z)
-        writer.writeStringVar2(message)
-        return encodePacket(
-            messageID: LocalRegionWireMessageID.chatFromSimulator,
-            body: writer.data,
-            sequence: sequence,
-            reliable: true
-        )
+        writer.u8(0x4C) // LayerID.Type = LAYER_LAND
+        writer.bin2(bits.data)
+        return writer.data
     }
 
-    static func buildLogoutReply(
+    // MARK: - Message Builders
+
+    static let zeroUUID = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+
+    static var regionHandle: UInt64 {
+        (UInt64(LocalRegion.regionX * 256) << 32) | UInt64(LocalRegion.regionY * 256)
+    }
+
+    static func buildPacketAckBody(sequences: [UInt32]) -> Data {
+        var w = WireWriter()
+        w.u8(UInt8(min(sequences.count, 255)))
+        for seq in sequences.prefix(255) {
+            w.u32(seq)
+        }
+        return w.data
+    }
+
+    static func buildAgentMovementCompleteBody(
         agentID: UUID,
         sessionID: UUID,
-        sequence: UInt32
+        x: Float,
+        y: Float,
+        z: Float
     ) -> Data {
-        var writer = WireWriter()
-        writer.writeUUID(agentID)
-        writer.writeUUID(sessionID)
-        writer.writeUInt8(0) // InventoryData count = 0
-        return encodePacket(
-            messageID: LocalRegionWireMessageID.logoutReply,
-            body: writer.data,
-            sequence: sequence,
-            reliable: true
-        )
+        var w = WireWriter()
+        w.uuid(agentID)
+        w.uuid(sessionID)
+        w.vec3(x, y, z)
+        w.vec3(1, 0, 0) // lookAt
+        w.u64(regionHandle)
+        w.u32(UInt32(Date().timeIntervalSince1970))
+        return w.data
     }
 
-    private static func buildObjectUpdate(
+    static func buildRegionHandshakeBody() -> Data {
+        var w = WireWriter()
+        w.u32(0) // RegionFlags
+        w.u8(13) // SimAccess (PG)
+        w.str1(LocalRegion.regionName)
+        w.uuid(zeroUUID) // SimOwner
+        w.bool(false) // IsEstateManager
+        w.f32(LocalRegion.waterHeight)
+        w.f32(1.0) // BillableFactor
+        w.uuid(LocalRegion.regionID) // CacheID
+        for _ in 0 ..< 4 { w.uuid(zeroUUID) } // TerrainBase0..3
+        for _ in 0 ..< 4 { w.uuid(zeroUUID) } // TerrainDetail0..3
+        for _ in 0 ..< 4 { w.f32(10.0) } // TerrainStartHeight0..3
+        for _ in 0 ..< 4 { w.f32(20.0) } // TerrainHeightRange0..3
+        return w.data
+    }
+
+    /// Builds a single-object `ObjectUpdate` body compatible with
+    /// `ObjectDecoder.full` in `linkpoint-base`.
+    static func buildObjectUpdateBody(
         localID: UInt32,
         fullID: UUID,
-        pCode: UInt8,
+        pcode: UInt8,
         x: Float,
         y: Float,
         z: Float,
         scaleX: Float,
         scaleY: Float,
         scaleZ: Float,
-        nameValue: String,
-        sequence: UInt32
+        text: String = ""
     ) -> Data {
-        let zeroUUID = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
-        var objectDataBlock = WireWriter()
-        // 60-byte standard ObjectData: Position, Velocity, Acceleration, Rotation, AngularVelocity.
-        objectDataBlock.writeFloat32LE(x)
-        objectDataBlock.writeFloat32LE(y)
-        objectDataBlock.writeFloat32LE(z)
-        for _ in 0 ..< 12 { objectDataBlock.writeFloat32LE(0) }
+        var w = WireWriter()
+        w.u64(regionHandle)
+        w.u16(0) // TimeDilation
+        w.u8(1) // ObjectData block count = 1
 
-        var writer = WireWriter()
-        // RegionData
-        writer.writeUInt64LE(regionHandle)
-        writer.writeUInt16LE(0xFFFF) // TimeDilation = 1.0
-        // ObjectData (1 entry)
-        writer.writeUInt8(1)
-        writer.writeUInt32LE(localID)
-        writer.writeUInt8(0) // State
-        writer.writeUUID(fullID)
-        writer.writeUInt32LE(0) // CRC
-        writer.writeUInt8(pCode)
-        writer.writeUInt8(3) // Material = Wood
-        writer.writeUInt8(0) // ClickAction
-        writer.writeFloat32LE(scaleX)
-        writer.writeFloat32LE(scaleY)
-        writer.writeFloat32LE(scaleZ)
-        writer.writeBytesVar1(objectDataBlock.data)
-        writer.writeUInt32LE(0) // ParentID
-        writer.writeUInt32LE(0) // UpdateFlags
-        writer.writeUInt8(16) // PathCurve = Line
-        writer.writeUInt8(1) // ProfileCurve = Square
-        writer.writeUInt16LE(0) // PathBegin
-        writer.writeUInt16LE(0) // PathEnd
-        writer.writeUInt8(100) // PathScaleX
-        writer.writeUInt8(100) // PathScaleY
-        writer.writeUInt8(0) // PathShearX
-        writer.writeUInt8(0) // PathShearY
-        writer.writeUInt8(0) // PathTwist
-        writer.writeUInt8(0) // PathTwistBegin
-        writer.writeUInt8(0) // PathRadiusOffset
-        writer.writeUInt8(0) // PathTaperX
-        writer.writeUInt8(0) // PathTaperY
-        writer.writeUInt8(0) // PathRevolutions
-        writer.writeUInt8(0) // PathSkew
-        writer.writeUInt16LE(0) // ProfileBegin
-        writer.writeUInt16LE(0) // ProfileEnd
-        writer.writeUInt16LE(0) // ProfileHollow
-        writer.writeBytesVar2(Data()) // TextureEntry
-        writer.writeBytesVar1(Data()) // TextureAnim
-        writer.writeStringVar2(nameValue)
-        writer.writeBytesVar2(Data()) // Data
-        writer.writeStringVar1("") // Text
-        writer.writeUInt8(0)
-        writer.writeUInt8(0)
-        writer.writeUInt8(0)
-        writer.writeUInt8(255) // TextColor
-        writer.writeStringVar1("") // MediaURL
-        writer.writeBytesVar1(Data()) // PSBlock
-        writer.writeBytesVar1(Data()) // ExtraParams
-        writer.writeUUID(zeroUUID) // Sound
-        writer.writeUUID(zeroUUID) // OwnerID
-        writer.writeFloat32LE(0) // Gain
-        writer.writeUInt8(0) // Flags
-        writer.writeFloat32LE(0) // Radius
-        writer.writeUInt8(0) // JointType
-        for _ in 0 ..< 6 { writer.writeFloat32LE(0) } // JointPivot + JointAxisOrAnchor
+        w.u32(localID)
+        w.u8(0) // State
+        w.uuid(fullID)
+        w.u32(0) // CRC
+        w.u8(pcode) // 9 = prim, 47 = avatar
+        w.u8(3) // Material (wood)
+        w.u8(0) // ClickAction
+        w.vec3(scaleX, scaleY, scaleZ)
 
-        return encodePacket(
-            messageID: LocalRegionWireMessageID.objectUpdate,
-            body: writer.data,
-            sequence: sequence,
-            reliable: true
-        )
+        // 60-byte ObjectData: position (12), velocity (12), acceleration (12),
+        // packed rotation quat xyz (12), angular velocity (12).
+        var motion = WireWriter()
+        motion.vec3(x, y, z)
+        motion.zeros(24) // velocity + acceleration
+        motion.vec3(0, 0, 0) // identity packed quat (w = 1 implied)
+        motion.zeros(12) // angular velocity
+        w.bin1(motion.data)
+
+        w.u32(0) // ParentID
+        w.u32(0) // UpdateFlags
+        w.u8(16) // PathCurve (box)
+        w.u8(1) // ProfileCurve (square)
+        w.u16(0) // PathBegin
+        w.u16(0) // PathEnd
+        w.u8(100) // PathScaleX (1.0)
+        w.u8(100) // PathScaleY (1.0)
+        w.u8(0) // PathShearX
+        w.u8(0) // PathShearY
+        w.u8(0) // PathTwist
+        w.u8(0) // PathTwistBegin
+        w.u8(0) // PathRadiusOffset
+        w.u8(0) // PathTaperX
+        w.u8(0) // PathTaperY
+        w.u8(0) // PathRevolutions
+        w.u8(0) // PathSkew
+        w.u16(0) // ProfileBegin
+        w.u16(0) // ProfileEnd
+        w.u16(0) // ProfileHollow
+        w.bin2(Data()) // TextureEntry
+        w.bin1(Data()) // TextureAnim
+        w.bin2(Data()) // NameValue
+        w.bin2(Data()) // Data
+        w.str1(text) // Text
+        w.zeros(4) // TextColor
+        w.bin1(Data()) // MediaURL
+        w.bin1(Data()) // PSBlock
+        w.bin1(Data()) // ExtraParams
+        w.uuid(zeroUUID) // Sound
+        w.uuid(zeroUUID) // OwnerID
+        w.f32(0) // Gain
+        w.u8(0) // Flags
+        w.f32(0) // Radius
+        w.u8(0) // JointType
+        w.zeros(24) // JointPivot + JointAxisOrAnchor
+        return w.data
     }
 
-    private static func zeroDecode(_ input: [UInt8]) -> [UInt8]? {
-        var output: [UInt8] = []
-        output.reserveCapacity(input.count * 2)
-        var index = 0
-        while index < input.count {
-            let byte = input[index]
-            index += 1
-            if byte == 0 {
-                guard index < input.count else { return nil }
-                let count = Int(input[index])
-                index += 1
-                if count > 0 {
-                    output.append(contentsOf: repeatElement(0, count: count))
-                }
-            } else {
-                output.append(byte)
-            }
-            if output.count > 65_536 {
-                return nil
-            }
-        }
-        return output
+    static func buildChatFromSimulatorBody(
+        fromName: String,
+        sourceID: UUID,
+        ownerID: UUID,
+        chatType: UInt8,
+        x: Float,
+        y: Float,
+        z: Float,
+        message: String
+    ) -> Data {
+        var w = WireWriter()
+        w.str1(fromName)
+        w.uuid(sourceID)
+        w.uuid(ownerID)
+        w.u8(1) // SourceType = Agent
+        w.u8(chatType)
+        w.u8(1) // Audible = Fully
+        w.vec3(x, y, z)
+        w.str2(message)
+        return w.data
+    }
+
+    static func buildLogoutReplyBody(agentID: UUID, sessionID: UUID) -> Data {
+        var w = WireWriter()
+        w.uuid(agentID)
+        w.uuid(sessionID)
+        w.u8(0) // InventoryData count = 0
+        return w.data
     }
 }
 
-// MARK: - Low-level wire helpers
+// MARK: - Stateful Local Region Protocol Engine Core
 
-private struct MSBFirstBitWriter {
-    private var bytes: [UInt8] = []
-    private var currentByte: UInt8 = 0
-    private var bitCount = 0
+/// Thread-safe pure-Swift engine handling HTTP routes and UDP circuit state
+/// for one hosted local region instance.
+final class LocalRegionEngineCore: @unchecked Sendable {
+    struct Configuration: Equatable, Sendable {
+        let advertisedHost: String
+        let httpPort: Int
+        let udpPort: Int
+        let shareable: Bool
+        let activeSecret: String
+        let inviteCode: String?
+        let eventQueuePollMilliseconds: Int
 
-    mutating func writeBits(_ value: UInt32, count: Int) {
-        guard count > 0 else { return }
-        for shift in stride(from: count - 1, through: 0, by: -1) {
-            let bit = UInt8((value >> shift) & 1)
-            currentByte = (currentByte << 1) | bit
-            bitCount += 1
-            if bitCount == 8 {
-                bytes.append(currentByte)
-                currentByte = 0
-                bitCount = 0
-            }
+        init(
+            advertisedHost: String,
+            httpPort: Int = LocalRegion.defaultHTTPPort,
+            udpPort: Int = LocalRegion.defaultUDPPort,
+            shareable: Bool = false,
+            activeSecret: String,
+            inviteCode: String? = nil,
+            eventQueuePollMilliseconds: Int = LocalRegion.eventQueuePollMilliseconds
+        ) {
+            self.advertisedHost = advertisedHost
+            self.httpPort = httpPort
+            self.udpPort = udpPort
+            self.shareable = shareable
+            self.activeSecret = activeSecret
+            self.inviteCode = inviteCode
+            self.eventQueuePollMilliseconds = eventQueuePollMilliseconds
         }
     }
 
-    mutating func finish() -> [UInt8] {
-        if bitCount > 0 {
-            bytes.append(currentByte << (8 - bitCount))
-            currentByte = 0
-            bitCount = 0
-        }
-        return bytes
-    }
-}
+    struct HttpAction: Equatable {
+        let status: Int
+        let reason: String
+        let contentType: String
+        let body: Data
+        let delayMilliseconds: Int
 
-private struct WireReader {
-    private let bytes: [UInt8]
-    private var offset = 0
-
-    init(data: Data) {
-        bytes = Array(data)
-    }
-
-    mutating func skip(_ count: Int) -> Bool {
-        guard offset + count <= bytes.count else { return false }
-        offset += count
-        return true
-    }
-
-    mutating func readUInt8() -> UInt8? {
-        guard offset < bytes.count else { return nil }
-        defer { offset += 1 }
-        return bytes[offset]
-    }
-
-    mutating func readUInt16LE() -> UInt16? {
-        guard offset + 2 <= bytes.count else { return nil }
-        defer { offset += 2 }
-        return UInt16(bytes[offset]) | (UInt16(bytes[offset + 1]) << 8)
-    }
-
-    mutating func readUInt32LE() -> UInt32? {
-        guard offset + 4 <= bytes.count else { return nil }
-        defer { offset += 4 }
-        return UInt32(bytes[offset])
-            | (UInt32(bytes[offset + 1]) << 8)
-            | (UInt32(bytes[offset + 2]) << 16)
-            | (UInt32(bytes[offset + 3]) << 24)
-    }
-
-    mutating func readInt32LE() -> Int32? {
-        readUInt32LE().map { Int32(bitPattern: $0) }
-    }
-
-    mutating func readUUID() -> UUID? {
-        guard offset + 16 <= bytes.count else { return nil }
-        let b = bytes[offset ..< offset + 16]
-        offset += 16
-        return UUID(uuid: (
-            b[b.startIndex], b[b.startIndex + 1], b[b.startIndex + 2], b[b.startIndex + 3],
-            b[b.startIndex + 4], b[b.startIndex + 5], b[b.startIndex + 6], b[b.startIndex + 7],
-            b[b.startIndex + 8], b[b.startIndex + 9], b[b.startIndex + 10], b[b.startIndex + 11],
-            b[b.startIndex + 12], b[b.startIndex + 13], b[b.startIndex + 14], b[b.startIndex + 15]
-        ))
-    }
-
-    mutating func readStringVar2() -> String? {
-        guard let length = readUInt16LE().map(Int.init), offset + length <= bytes.count else {
-            return nil
-        }
-        var slice = Array(bytes[offset ..< offset + length])
-        offset += length
-        while slice.last == 0 {
-            slice.removeLast()
-        }
-        return String(decoding: slice, as: UTF8.self)
-    }
-}
-
-private struct WireWriter {
-    private(set) var data = Data()
-
-    mutating func writeUInt8(_ value: UInt8) {
-        data.append(value)
-    }
-
-    mutating func writeUInt16LE(_ value: UInt16) {
-        data.append(UInt8(value & 0xFF))
-        data.append(UInt8((value >> 8) & 0xFF))
-    }
-
-    mutating func writeUInt32LE(_ value: UInt32) {
-        data.append(UInt8(value & 0xFF))
-        data.append(UInt8((value >> 8) & 0xFF))
-        data.append(UInt8((value >> 16) & 0xFF))
-        data.append(UInt8((value >> 24) & 0xFF))
-    }
-
-    mutating func writeInt32LE(_ value: Int32) {
-        writeUInt32LE(UInt32(bitPattern: value))
-    }
-
-    mutating func writeUInt64LE(_ value: UInt64) {
-        for shift in 0 ..< 8 {
-            data.append(UInt8((value >> (shift * 8)) & 0xFF))
+        var encodedResponse: Data {
+            LocalRegionProtocol.encodeHttpResponse(
+                status: status,
+                reason: reason,
+                contentType: contentType,
+                body: body
+            )
         }
     }
 
-    mutating func writeFloat32LE(_ value: Float) {
-        writeUInt32LE(value.bitPattern)
+    struct UdpOutgoing: Equatable {
+        let peerID: String
+        let datagram: Data
     }
 
-    mutating func writeUUID(_ uuid: UUID) {
-        let u = uuid.uuid
-        data.append(contentsOf: [
-            u.0, u.1, u.2, u.3, u.4, u.5, u.6, u.7,
-            u.8, u.9, u.10, u.11, u.12, u.13, u.14, u.15,
-        ])
-    }
-
-    mutating func writeBytesVar1(_ payload: Data) {
-        let capped = payload.prefix(255)
-        writeUInt8(UInt8(capped.count))
-        data.append(capped)
-    }
-
-    mutating func writeBytesVar2(_ payload: Data) {
-        let capped = payload.prefix(65_535)
-        writeUInt16LE(UInt16(capped.count))
-        data.append(capped)
-    }
-
-    mutating func writeStringVar1(_ text: String) {
-        if text.isEmpty {
-            writeUInt8(0)
-            return
-        }
-        var bytes = Array(text.utf8.prefix(254))
-        bytes.append(0)
-        writeUInt8(UInt8(bytes.count))
-        data.append(contentsOf: bytes)
-    }
-
-    mutating func writeStringVar2(_ text: String) {
-        if text.isEmpty {
-            writeUInt16LE(0)
-            return
-        }
-        var bytes = Array(text.utf8.prefix(65_534))
-        bytes.append(0)
-        writeUInt16LE(UInt16(bytes.count))
-        data.append(contentsOf: bytes)
-    }
-}
-
-// MARK: - Pure-Swift protocol state machine (shared by Network server & unit tests)
-
-enum LocalRegionHTTPAction: Equatable {
-    case respond(LocalRegionHTTPResponse)
-    case longPollEventQueue(delayMilliseconds: Int, response: LocalRegionHTTPResponse)
-}
-
-struct LocalRegionUDPAction: Equatable {
-    enum Recipient: Equatable {
-        case sender
-        case peer(String)
-        case allPeers
-    }
-
-    let recipient: Recipient
-    let datagram: Data
-}
-
-final class LocalRegionEngineState {
-    struct SessionRecord {
-        let token: String
-        let circuitCode: UInt32
+    private struct SessionRecord {
+        let firstName: String
+        let lastName: String
         let agentID: UUID
         let sessionID: UUID
         let secureSessionID: UUID
-        let firstName: String
-        let lastName: String
-        let inventoryRoot: UUID
+        let inventoryRootID: UUID
+        let circuitCode: UInt32
+        let capToken: String
+        var eventQueueSeq: Int = 1
+
+        var fullName: String { "\(firstName) \(lastName)" }
     }
 
-    struct PeerState {
+    private struct PeerState {
         let peerID: String
         let circuitCode: UInt32
         let agentID: UUID
         let sessionID: UUID
-        let firstName: String
-        let lastName: String
-        var x: Float
-        var y: Float
-        var z: Float
-        var nextSequence: UInt32
+        let fullName: String
+        var x: Float = 128
+        var y: Float = 128
+        var z: Float = LocalRegion.terrainHeight + 1
     }
 
     private let lock = NSLock()
-    private let advertisedHost: String
-    private let httpPort: Int
-    private let udpPort: Int
-    private let shareable: Bool
-    private let inviteCode: String?
-    private let activeSecret: String?
-    private let eventQueuePollMilliseconds: Int
-
+    private let config: Configuration
+    private var nextCircuitCode: UInt32 = 1000
+    private var nextSequence: UInt32 = 1
     private var sessionsByToken: [String: SessionRecord] = [:]
-    private var sessionsByCircuitCode: [UInt32: SessionRecord] = [:]
+    private var sessionsByCircuit: [UInt32: SessionRecord] = [:]
     private var peersByID: [String: PeerState] = [:]
-    private var eventQueueCounter = 0
 
-    init(
-        advertisedHost: String,
-        httpPort: Int,
-        udpPort: Int,
-        shareable: Bool,
-        inviteCode: String?,
-        activeSecret: String?,
-        eventQueuePollMilliseconds: Int = LocalRegion.eventQueuePollMilliseconds
-    ) {
-        self.advertisedHost = advertisedHost
-        self.httpPort = httpPort
-        self.udpPort = udpPort
-        self.shareable = shareable
-        self.inviteCode = inviteCode
-        self.activeSecret = activeSecret
-        self.eventQueuePollMilliseconds = eventQueuePollMilliseconds
+    init(configuration: Configuration) {
+        self.config = configuration
     }
 
-    func handleHTTP(_ request: LocalRegionHTTPRequest) -> LocalRegionHTTPAction {
+    // MARK: - HTTP Routing
+
+    func handleHttpRequest(_ request: LocalRegionProtocol.HttpRequest) -> HttpAction {
         let path = request.path
         if request.method == "GET", path == "/get_grid_info" {
-            let xml = LocalRegion.gridInfoXML(host: advertisedHost, httpPort: httpPort)
-            return .respond(LocalRegionHTTPResponse(
-                statusCode: 200,
-                reasonPhrase: "OK",
+            let xml = LocalRegion.gridInfoXML(host: config.advertisedHost, httpPort: config.httpPort)
+            return HttpAction(
+                status: 200,
+                reason: "OK",
                 contentType: "application/xml; charset=utf-8",
-                body: Data(xml.utf8)
-            ))
+                body: Data(xml.utf8),
+                delayMilliseconds: 0
+            )
         }
 
         if request.method == "POST", path == "/login" || path == "/" {
-            return .respond(handleLogin(body: request.body))
+            return handleLogin(body: request.body)
         }
 
-        if path.hasPrefix("/seed/") {
+        if request.method == "POST", path.hasPrefix("/seed/") {
             let token = String(path.dropFirst("/seed/".count))
-            guard session(forToken: token) != nil else {
-                return .respond(LocalRegionHTTPResponse(statusCode: 404, reasonPhrase: "Not Found"))
-            }
-            let body = LocalRegionLLSD.encodeSeedCapabilities(
-                host: advertisedHost,
-                httpPort: httpPort,
-                token: token
-            )
-            return .respond(LocalRegionHTTPResponse(
-                statusCode: 200,
-                reasonPhrase: "OK",
-                contentType: "application/llsd+xml; charset=utf-8",
-                body: body
-            ))
+            return handleSeed(token: token)
         }
 
-        if path.hasPrefix("/eq/") {
+        if request.method == "POST", path.hasPrefix("/eq/") {
             let token = String(path.dropFirst("/eq/".count))
-            guard session(forToken: token) != nil else {
-                return .respond(LocalRegionHTTPResponse(statusCode: 404, reasonPhrase: "Not Found"))
-            }
-            let nextID = nextEventQueueID()
-            let response = LocalRegionHTTPResponse(
-                statusCode: 200,
-                reasonPhrase: "OK",
-                contentType: "application/llsd+xml; charset=utf-8",
-                body: LocalRegionLLSD.encodeEmptyEventQueue(id: nextID)
-            )
-            return .longPollEventQueue(
-                delayMilliseconds: eventQueuePollMilliseconds,
-                response: response
-            )
+            return handleEventQueue(token: token)
         }
 
-        if path.hasPrefix("/inv/") {
+        if request.method == "POST", path.hasPrefix("/inv/") {
             let token = String(path.dropFirst("/inv/".count))
-            guard let session = session(forToken: token) else {
-                return .respond(LocalRegionHTTPResponse(statusCode: 404, reasonPhrase: "Not Found"))
-            }
-            let requestedIDs = LocalRegionLLSD.parseRequestedFolderIDs(from: request.body)
-            let body = LocalRegionLLSD.encodeInventoryDescendents(
-                agentID: session.agentID,
-                rootID: session.inventoryRoot,
-                requestedFolderIDs: requestedIDs
-            )
-            return .respond(LocalRegionHTTPResponse(
-                statusCode: 200,
-                reasonPhrase: "OK",
-                contentType: "application/llsd+xml; charset=utf-8",
-                body: body
-            ))
+            return handleInventory(token: token, body: request.body)
         }
 
-        return .respond(LocalRegionHTTPResponse(statusCode: 404, reasonPhrase: "Not Found"))
+        return notFoundAction()
     }
 
-    func handleUDPDatagram(_ data: Data, from peerID: String) -> [LocalRegionUDPAction] {
-        guard let packet = LocalRegionWireCodec.decodePacket(data) else {
-            return []
-        }
-
-        var actions: [LocalRegionUDPAction] = []
-        if packet.isReliable {
-            let ackSeq = nextSequenceForPeer(peerID) ?? 1
-            actions.append(LocalRegionUDPAction(
-                recipient: .sender,
-                datagram: LocalRegionWireCodec.buildPacketAck(
-                    ackedSequence: packet.sequence,
-                    sequence: ackSeq
-                )
-            ))
-        }
-
-        guard let message = LocalRegionWireCodec.decodeMessage(packet) else {
-            return actions
-        }
-
-        switch message {
-        case .useCircuitCode(let circuitCode, let sessionID, let agentID):
-            registerPeer(peerID: peerID, circuitCode: circuitCode, sessionID: sessionID, agentID: agentID)
-
-        case .completeAgentMovement(let agentID, let sessionID, let circuitCode):
-            actions.append(contentsOf: completeMovement(
-                peerID: peerID,
-                agentID: agentID,
-                sessionID: sessionID,
-                circuitCode: circuitCode
-            ))
-
-        case .agentUpdate(_, _, let controlFlags):
-            if let update = applyAgentMovement(peerID: peerID, controlFlags: controlFlags) {
-                actions.append(update)
-            }
-
-        case .chatFromViewer(_, _, let text, let chatType, let channel):
-            if channel == 0, !text.isEmpty {
-                actions.append(contentsOf: broadcastChat(from: peerID, message: text, chatType: chatType))
-            }
-
-        case .logoutRequest(let agentID, let sessionID):
-            actions.append(contentsOf: handleLogout(peerID: peerID, agentID: agentID, sessionID: sessionID))
-
-        case .startPingCheck(let pingID):
-            let seq = nextSequenceForPeer(peerID) ?? 1
-            actions.append(LocalRegionUDPAction(
-                recipient: .sender,
-                datagram: LocalRegionWireCodec.buildCompletePingCheck(pingID: pingID, sequence: seq)
-            ))
-
-        case .packetAck, .unknown:
-            break
-        }
-
-        return actions
-    }
-
-    func activePeerPosition(for peerID: String) -> (x: Float, y: Float, z: Float)? {
-        lock.lock()
-        defer { lock.unlock() }
-        guard let peer = peersByID[peerID] else { return nil }
-        return (peer.x, peer.y, peer.z)
-    }
-
-    func activePeerIDs() -> [String] {
-        lock.lock()
-        defer { lock.unlock() }
-        return Array(peersByID.keys)
-    }
-
-    func removePeer(_ peerID: String) {
-        lock.lock()
-        peersByID.removeValue(forKey: peerID)
-        lock.unlock()
-    }
-
-    // MARK: - Private HTTP handlers
-
-    private func handleLogin(body: Data) -> LocalRegionHTTPResponse {
-        guard let call = LocalRegionXmlRpc.parseMethodCall(body),
+    private func handleLogin(body: Data) -> HttpAction {
+        guard let xml = String(data: body, encoding: .utf8),
+              let call = LocalRegionProtocol.parseXmlRpcMethodCall(xml),
               call.methodName == "login_to_simulator" else {
-            return LocalRegionHTTPResponse(
-                statusCode: 400,
-                reasonPhrase: "Bad Request",
+            return HttpAction(
+                status: 400,
+                reason: "Bad Request",
                 contentType: "text/xml; charset=utf-8",
-                body: LocalRegionXmlRpc.encodeMethodResponse([
-                    ("login", .string("false")),
-                    ("reason", .string("bad_request")),
-                    ("message", .string("Invalid XML-RPC login request.")),
-                ])
+                body: Data(loginFailureXML(reason: "invalid", message: "Invalid XML-RPC login request.").utf8),
+                delayMilliseconds: 0
             )
         }
 
-        let submittedPassword = call.params["passwd"] ?? ""
-        guard isPasswordAuthorized(submittedPassword) else {
-            return LocalRegionHTTPResponse(
-                statusCode: 200,
-                reasonPhrase: "OK",
+        let receivedPasswd = call.params["passwd"]?.stringValue ?? ""
+        var acceptedSecrets = [config.activeSecret]
+        if config.shareable, let inviteCode = config.inviteCode, !inviteCode.isEmpty {
+            acceptedSecrets.append(inviteCode)
+        }
+
+        guard LocalRegionProtocol.verifyPassword(
+            receivedPasswd: receivedPasswd,
+            acceptedSecrets: acceptedSecrets
+        ) else {
+            return HttpAction(
+                status: 200,
+                reason: "OK",
                 contentType: "text/xml; charset=utf-8",
-                body: LocalRegionXmlRpc.encodeMethodResponse([
-                    ("login", .string("false")),
-                    ("reason", .string("key")),
-                    ("message", .string("Invalid local region invite code.")),
-                ])
+                body: Data(loginFailureXML(reason: "key", message: "Invalid invite code or credentials.").utf8),
+                delayMilliseconds: 0
             )
         }
 
-        let firstName = LocalRegion.normalizeName(call.params["first"], fallback: "Resident")
-        let lastName = LocalRegion.normalizeName(call.params["last"], fallback: "Visitor")
-        let agentID = LocalRegion.agentID(first: firstName, last: lastName)
-        let inventoryRoot = LocalRegion.inventoryRootID(first: firstName, last: lastName)
+        let first = LocalRegion.normalizeName(call.params["first"]?.stringValue, fallback: "Resident")
+        let last = LocalRegion.normalizeName(call.params["last"]?.stringValue, fallback: "Visitor")
+        let agentID = LocalRegion.agentID(first: first, last: last)
+        let rootID = LocalRegion.inventoryRootID(first: first, last: last)
         let sessionID = UUID()
         let secureSessionID = UUID()
-        let circuitCode = UInt32.random(in: 1 ... UInt32(Int32.max))
-        let token = UUID().uuidString.lowercased()
+        let capToken = UUID().uuidString.lowercased().replacingOccurrences(of: "-", with: "")
 
-        let record = SessionRecord(
-            token: token,
-            circuitCode: circuitCode,
-            agentID: agentID,
-            sessionID: sessionID,
-            secureSessionID: secureSessionID,
-            firstName: firstName,
-            lastName: lastName,
-            inventoryRoot: inventoryRoot
-        )
+        let circuitCode: UInt32 = lock.withLock {
+            let code = nextCircuitCode
+            nextCircuitCode &+= 1
+            let record = SessionRecord(
+                firstName: first,
+                lastName: last,
+                agentID: agentID,
+                sessionID: sessionID,
+                secureSessionID: secureSessionID,
+                inventoryRootID: rootID,
+                circuitCode: code,
+                capToken: capToken
+            )
+            sessionsByToken[capToken] = record
+            sessionsByCircuit[code] = record
+            return code
+        }
 
-        lock.lock()
-        sessionsByToken[token] = record
-        sessionsByCircuitCode[circuitCode] = record
-        lock.unlock()
-
-        let skeleton = LocalRegion.inventorySkeleton(root: inventoryRoot)
-        let skeletonEntries: [LocalRegionXmlRpcValue] = skeleton.map { folder in
-            .dictionary([
+        let skeleton = LocalRegion.inventorySkeleton(root: rootID)
+        let skeletonXML: [LocalRegionProtocol.XmlRpcValue] = skeleton.map { folder in
+            .structValue([
                 ("folder_id", .string(folder.id.uuidString.lowercased())),
                 ("parent_id", .string(folder.parentID.uuidString.lowercased())),
                 ("name", .string(folder.name)),
@@ -1485,296 +1214,465 @@ final class LocalRegionEngineState {
             ])
         }
 
-        let regionX = LocalRegion.regionX * 256
-        let regionY = LocalRegion.regionY * 256
-        let seedURL = "http://\(advertisedHost):\(httpPort)/seed/\(token)"
-        let home = "{'region_handle':[r\(regionX),r\(regionY)], 'position':[r128,r128,r25], 'look_at':[r1,r0,r0]}"
-
-        let responseBody = LocalRegionXmlRpc.encodeMethodResponse([
+        let seedURL = "http://\(config.advertisedHost):\(config.httpPort)/seed/\(capToken)"
+        let responseValue: LocalRegionProtocol.XmlRpcValue = .structValue([
             ("login", .string("true")),
-            ("first_name", .string(firstName)),
-            ("last_name", .string(lastName)),
             ("agent_id", .string(agentID.uuidString.lowercased())),
             ("session_id", .string(sessionID.uuidString.lowercased())),
             ("secure_session_id", .string(secureSessionID.uuidString.lowercased())),
             ("circuit_code", .int(Int(circuitCode))),
-            ("sim_ip", .string(advertisedHost)),
-            ("sim_port", .int(udpPort)),
+            ("sim_ip", .string(config.advertisedHost)),
+            ("sim_port", .int(config.udpPort)),
             ("seed_capability", .string(seedURL)),
-            ("region_x", .int(regionX)),
-            ("region_y", .int(regionY)),
-            ("region_size_x", .int(256)),
-            ("region_size_y", .int(256)),
-            ("start_location", .string("last")),
-            ("look_at", .string("[r1,r0,r0]")),
-            ("home", .string(home)),
-            ("message", .string("Welcome to \(LocalRegion.regionName)")),
-            ("inventory-root", .array([
-                .dictionary([("folder_id", .string(inventoryRoot.uuidString.lowercased()))]),
-            ])),
-            ("inventory-skeleton", .array(skeletonEntries)),
+            ("first_name", .string(first)),
+            ("last_name", .string(last)),
+            ("region_x", .int(LocalRegion.regionX * 256)),
+            ("region_y", .int(LocalRegion.regionY * 256)),
+            ("message", .string("Welcome to \(LocalRegion.regionName).")),
+            ("first_login", .string("false")),
+            ("inventory-root", .array([.structValue([("folder_id", .string(rootID.uuidString.lowercased()))])])),
+            ("inventory-skeleton", .array(skeletonXML)),
             ("buddy-list", .array([])),
         ])
 
-        return LocalRegionHTTPResponse(
-            statusCode: 200,
-            reasonPhrase: "OK",
+        let responseXML = LocalRegionProtocol.encodeXmlRpcResponse(responseValue)
+        return HttpAction(
+            status: 200,
+            reason: "OK",
             contentType: "text/xml; charset=utf-8",
-            body: responseBody
+            body: Data(responseXML.utf8),
+            delayMilliseconds: 0
         )
     }
 
-    private func isPasswordAuthorized(_ submitted: String) -> Bool {
-        if let activeSecret, !activeSecret.isEmpty {
-            let expectedActiveHash = LocalRegion.hashPassword(activeSecret)
-            if LocalRegion.constantTimeEqual(submitted, expectedActiveHash)
-                || LocalRegion.constantTimeEqual(submitted, activeSecret) {
-                return true
+    private func handleSeed(token: String) -> HttpAction {
+        let hasSession = lock.withLock { sessionsByToken[token] != nil }
+        guard hasSession else { return notFoundAction() }
+        let base = "http://\(config.advertisedHost):\(config.httpPort)"
+        let xml = LocalRegionProtocol.encodeLlsd(.map([
+            ("EventQueueGet", .string("\(base)/eq/\(token)")),
+            ("FetchInventoryDescendents2", .string("\(base)/inv/\(token)")),
+        ]))
+        return HttpAction(
+            status: 200,
+            reason: "OK",
+            contentType: "application/llsd+xml; charset=utf-8",
+            body: Data(xml.utf8),
+            delayMilliseconds: 0
+        )
+    }
+
+    private func handleEventQueue(token: String) -> HttpAction {
+        let nextID: Int? = lock.withLock {
+            guard var session = sessionsByToken[token] else { return nil }
+            let current = session.eventQueueSeq
+            session.eventQueueSeq += 1
+            sessionsByToken[token] = session
+            return current
+        }
+        guard let eventID = nextID else { return notFoundAction() }
+        let xml = LocalRegionProtocol.encodeLlsd(.map([
+            ("id", .integer(eventID)),
+            ("events", .array([])),
+        ]))
+        return HttpAction(
+            status: 200,
+            reason: "OK",
+            contentType: "application/llsd+xml; charset=utf-8",
+            body: Data(xml.utf8),
+            delayMilliseconds: config.eventQueuePollMilliseconds
+        )
+    }
+
+    private func handleInventory(token: String, body: Data) -> HttpAction {
+        guard let session = lock.withLock({ sessionsByToken[token] }) else {
+            return notFoundAction()
+        }
+        let xmlBody = String(data: body, encoding: .utf8) ?? ""
+        let requested = LocalRegionProtocol.parseLlsdRequestedFolderIDs(xmlBody)
+        let skeleton = LocalRegion.inventorySkeleton(root: session.inventoryRootID)
+        let starterItems = LocalRegion.starterItems(root: session.inventoryRootID)
+
+        let targetFolderIDs = requested.isEmpty ? skeleton.map(\.id) : requested
+        let folderMaps: [LocalRegionProtocol.LlsdValue] = targetFolderIDs.map { folderID in
+            let childCategories: [LocalRegionProtocol.LlsdValue] = skeleton
+                .filter { $0.parentID == folderID }
+                .map { child in
+                    .map([
+                        ("category_id", .uuid(child.id)),
+                        ("parent_id", .uuid(child.parentID)),
+                        ("name", .string(child.name)),
+                        ("type_default", .integer(child.type)),
+                        ("version", .integer(1)),
+                    ])
+                }
+            let folderItems: [LocalRegionProtocol.LlsdValue] = starterItems
+                .filter { $0.folderID == folderID }
+                .map { item in
+                    .map([
+                        ("item_id", .uuid(item.itemID)),
+                        ("parent_id", .uuid(item.folderID)),
+                        ("name", .string(item.name)),
+                        ("type", .integer(item.type)),
+                        ("inv_type", .integer(item.type)),
+                        ("desc", .string("Starter item in \(LocalRegion.regionName)")),
+                        ("asset_id", .uuid(item.assetID)),
+                        ("flags", .integer(0)),
+                        ("created_at", .integer(0)),
+                        ("permissions", .map([
+                            ("creator_id", .uuid(session.agentID)),
+                            ("owner_id", .uuid(session.agentID)),
+                            ("group_id", .uuid(LocalRegionUDPCodec.zeroUUID)),
+                            ("base_mask", .integer(0x7FFF_FFFF)),
+                            ("owner_mask", .integer(0x7FFF_FFFF)),
+                            ("group_mask", .integer(0)),
+                            ("everyone_mask", .integer(0)),
+                            ("next_owner_mask", .integer(0x7FFF_FFFF)),
+                            ("is_owner_group", .boolean(false)),
+                        ])),
+                        ("sale_info", .map([
+                            ("sale_type", .integer(0)),
+                            ("sale_price", .integer(0)),
+                        ])),
+                    ])
+                }
+            return .map([
+                ("folder_id", .uuid(folderID)),
+                ("agent_id", .uuid(session.agentID)),
+                ("owner_id", .uuid(session.agentID)),
+                ("version", .integer(1)),
+                ("descendents", .integer(childCategories.count + folderItems.count)),
+                ("categories", .array(childCategories)),
+                ("items", .array(folderItems)),
+            ])
+        }
+
+        let xml = LocalRegionProtocol.encodeLlsd(.map([
+            ("folders", .array(folderMaps)),
+        ]))
+        return HttpAction(
+            status: 200,
+            reason: "OK",
+            contentType: "application/llsd+xml; charset=utf-8",
+            body: Data(xml.utf8),
+            delayMilliseconds: 0
+        )
+    }
+
+    private func loginFailureXML(reason: String, message: String) -> String {
+        LocalRegionProtocol.encodeXmlRpcResponse(.structValue([
+            ("login", .string("false")),
+            ("reason", .string(reason)),
+            ("message", .string(message)),
+        ]))
+    }
+
+    private func notFoundAction() -> HttpAction {
+        HttpAction(
+            status: 404,
+            reason: "Not Found",
+            contentType: "text/plain; charset=utf-8",
+            body: Data("Not Found".utf8),
+            delayMilliseconds: 0
+        )
+    }
+
+    // MARK: - UDP Circuit Handling
+
+    func handleUdpDatagram(_ data: Data, from peerID: String) -> [UdpOutgoing] {
+        guard let packet = LocalRegionUDPCodec.decodePacket(data) else {
+            return []
+        }
+
+        return lock.withLock {
+            var outgoing: [UdpOutgoing] = []
+            if packet.isReliable {
+                outgoing.append(makePacket(
+                    to: peerID,
+                    flags: 0,
+                    messageID: LocalRegionUDPCodec.MessageID.packetAck,
+                    body: LocalRegionUDPCodec.buildPacketAckBody(sequences: [packet.sequence])
+                ))
             }
-        }
 
-        if shareable {
-            guard let inviteCode, !inviteCode.isEmpty else {
-                return false
+            switch packet.messageID {
+            case LocalRegionUDPCodec.MessageID.packetAck,
+                 LocalRegionUDPCodec.MessageID.regionHandshakeReply:
+                break
+
+            case LocalRegionUDPCodec.MessageID.useCircuitCode:
+                handleUseCircuitCode(body: packet.body, peerID: peerID)
+
+            case LocalRegionUDPCodec.MessageID.completeAgentMovement:
+                outgoing.append(contentsOf: handleCompleteAgentMovement(body: packet.body, peerID: peerID))
+
+            case LocalRegionUDPCodec.MessageID.agentUpdate:
+                outgoing.append(contentsOf: handleAgentUpdate(body: packet.body, peerID: peerID))
+
+            case LocalRegionUDPCodec.MessageID.chatFromViewer:
+                outgoing.append(contentsOf: handleChatFromViewer(body: packet.body, peerID: peerID))
+
+            case LocalRegionUDPCodec.MessageID.logoutRequest:
+                outgoing.append(contentsOf: handleLogoutRequest(body: packet.body, peerID: peerID))
+
+            default:
+                break
             }
-            let expectedInviteHash = LocalRegion.hashPassword(inviteCode)
-            return LocalRegion.constantTimeEqual(submitted, expectedInviteHash)
-                || LocalRegion.constantTimeEqual(submitted, inviteCode)
+            return outgoing
         }
+    }
 
-        // Device-only loopback mode: allow blank password or active secret.
-        if submitted.isEmpty
-            || LocalRegion.constantTimeEqual(submitted, LocalRegion.hashPassword("")) {
-            return true
+    /// Current tracked position for a connected peer (used by tests).
+    func peerPosition(for peerID: String) -> (x: Float, y: Float, z: Float)? {
+        lock.withLock {
+            guard let peer = peersByID[peerID] else { return nil }
+            return (peer.x, peer.y, peer.z)
         }
-        return false
     }
 
-    private func session(forToken token: String) -> SessionRecord? {
-        lock.lock()
-        defer { lock.unlock() }
-        return sessionsByToken[token]
-    }
-
-    private func nextEventQueueID() -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        eventQueueCounter += 1
-        return eventQueueCounter
-    }
-
-    // MARK: - Private UDP handlers
-
-    private func nextSequenceForPeer(_ peerID: String) -> UInt32? {
-        lock.lock()
-        defer { lock.unlock() }
-        guard var peer = peersByID[peerID] else { return nil }
-        let seq = peer.nextSequence
-        peer.nextSequence &+= 1
-        peersByID[peerID] = peer
-        return seq
-    }
-
-    private func registerPeer(peerID: String, circuitCode: UInt32, sessionID: UUID, agentID: UUID) {
-        lock.lock()
-        defer { lock.unlock() }
-        guard let session = sessionsByCircuitCode[circuitCode],
+    private func handleUseCircuitCode(body: Data, peerID: String) {
+        var reader = LocalRegionUDPCodec.WireReader(body)
+        guard let code = reader.u32(),
+              let sessionID = reader.uuid(),
+              let agentID = reader.uuid(),
+              let session = sessionsByCircuit[code],
               session.sessionID == sessionID,
               session.agentID == agentID else {
             return
         }
-        if peersByID[peerID] == nil {
-            peersByID[peerID] = PeerState(
-                peerID: peerID,
-                circuitCode: circuitCode,
-                agentID: session.agentID,
-                sessionID: session.sessionID,
-                firstName: session.firstName,
-                lastName: session.lastName,
-                x: 128,
-                y: 128,
-                z: LocalRegion.terrainHeight + 1,
-                nextSequence: 2
-            )
-        }
+        peersByID[peerID] = PeerState(
+            peerID: peerID,
+            circuitCode: code,
+            agentID: agentID,
+            sessionID: sessionID,
+            fullName: session.fullName
+        )
     }
 
-    private func completeMovement(
-        peerID: String,
-        agentID: UUID,
-        sessionID: UUID,
-        circuitCode: UInt32
-    ) -> [LocalRegionUDPAction] {
-        lock.lock()
-        if peersByID[peerID] == nil,
-           let session = sessionsByCircuitCode[circuitCode],
-           session.sessionID == sessionID,
-           session.agentID == agentID {
-            peersByID[peerID] = PeerState(
-                peerID: peerID,
-                circuitCode: circuitCode,
-                agentID: session.agentID,
-                sessionID: session.sessionID,
-                firstName: session.firstName,
-                lastName: session.lastName,
-                x: 128,
-                y: 128,
-                z: LocalRegion.terrainHeight + 1,
-                nextSequence: 2
-            )
-        }
-        guard var peer = peersByID[peerID] else {
-            lock.unlock()
+    private func handleCompleteAgentMovement(body: Data, peerID: String) -> [UdpOutgoing] {
+        var reader = LocalRegionUDPCodec.WireReader(body)
+        guard let agentID = reader.uuid(),
+              let sessionID = reader.uuid(),
+              let code = reader.u32() else {
             return []
         }
 
-        var actions: [LocalRegionUDPAction] = []
-        let movementSeq = peer.nextSequence
-        peer.nextSequence &+= 1
-        actions.append(LocalRegionUDPAction(
-            recipient: .sender,
-            datagram: LocalRegionWireCodec.buildAgentMovementComplete(
+        if peersByID[peerID] == nil {
+            guard let session = sessionsByCircuit[code],
+                  session.sessionID == sessionID,
+                  session.agentID == agentID else {
+                return []
+            }
+            peersByID[peerID] = PeerState(
+                peerID: peerID,
+                circuitCode: code,
+                agentID: agentID,
+                sessionID: sessionID,
+                fullName: session.fullName
+            )
+        }
+
+        guard let peer = peersByID[peerID] else { return [] }
+        var outgoing: [UdpOutgoing] = []
+
+        // 1. AgentMovementComplete
+        outgoing.append(makePacket(
+            to: peerID,
+            flags: LocalRegionUDPCodec.PacketFlags.reliable,
+            messageID: LocalRegionUDPCodec.MessageID.agentMovementComplete,
+            body: LocalRegionUDPCodec.buildAgentMovementCompleteBody(
                 agentID: peer.agentID,
                 sessionID: peer.sessionID,
                 x: peer.x,
                 y: peer.y,
-                z: peer.z,
-                sequence: movementSeq
+                z: peer.z
             )
         ))
 
-        let handshakeSeq = peer.nextSequence
-        peer.nextSequence &+= 1
-        actions.append(LocalRegionUDPAction(
-            recipient: .sender,
-            datagram: LocalRegionWireCodec.buildRegionHandshake(sequence: handshakeSeq)
+        // 2. RegionHandshake
+        outgoing.append(makePacket(
+            to: peerID,
+            flags: LocalRegionUDPCodec.PacketFlags.reliable,
+            messageID: LocalRegionUDPCodec.MessageID.regionHandshake,
+            body: LocalRegionUDPCodec.buildRegionHandshakeBody()
         ))
 
-        let terrainPackets = LocalRegionWireCodec.buildFlatTerrainLayerDataPackets(
-            height: LocalRegion.terrainHeight,
-            startingSequence: peer.nextSequence
-        )
-        peer.nextSequence &+= UInt32(terrainPackets.count)
-        for terrainPacket in terrainPackets {
-            actions.append(LocalRegionUDPAction(recipient: .sender, datagram: terrainPacket))
-        }
-
-        for sceneObject in LocalRegion.sceneObjects {
-            let seq = peer.nextSequence
-            peer.nextSequence &+= 1
-            actions.append(LocalRegionUDPAction(
-                recipient: .sender,
-                datagram: LocalRegionWireCodec.buildPrimObjectUpdate(sceneObject, sequence: seq)
+        // 3. 256 flat 24 m LayerData terrain patches (16 rows × 16 patches per packet)
+        for py in 0 ..< 16 {
+            let rowPatches = (0 ..< 16).map { px in (px: px, py: py) }
+            outgoing.append(makePacket(
+                to: peerID,
+                flags: 0,
+                messageID: LocalRegionUDPCodec.MessageID.layerData,
+                body: LocalRegionUDPCodec.encodeFlatTerrainLayerData(patches: rowPatches)
             ))
         }
 
-        let avatarSeq = peer.nextSequence
-        peer.nextSequence &+= 1
-        actions.append(LocalRegionUDPAction(
-            recipient: .sender,
-            datagram: LocalRegionWireCodec.buildAvatarObjectUpdate(
-                agentID: peer.agentID,
-                firstName: peer.firstName,
-                lastName: peer.lastName,
-                x: peer.x,
-                y: peer.y,
-                z: peer.z,
-                sequence: avatarSeq
-            )
-        ))
+        // 4. Four starter prim ObjectUpdates from LocalRegion.sceneObjects
+        for obj in LocalRegion.sceneObjects {
+            let primUUID = LocalRegion.nameUUID(from: "linkpoint-local-prim:\(obj.localID)")
+            outgoing.append(makePacket(
+                to: peerID,
+                flags: 0,
+                messageID: LocalRegionUDPCodec.MessageID.objectUpdate,
+                body: LocalRegionUDPCodec.buildObjectUpdateBody(
+                    localID: UInt32(obj.localID),
+                    fullID: primUUID,
+                    pcode: 9,
+                    x: obj.x,
+                    y: obj.y,
+                    z: obj.z,
+                    scaleX: obj.sizeX,
+                    scaleY: obj.sizeY,
+                    scaleZ: obj.sizeZ
+                )
+            ))
+        }
 
-        peersByID[peerID] = peer
-        lock.unlock()
-        return actions
+        // 5. Avatar ObjectUpdate for this peer (and any already-present peers)
+        for otherPeer in peersByID.values {
+            let avatarBody = avatarObjectUpdateBody(for: otherPeer)
+            outgoing.append(makePacket(
+                to: peerID,
+                flags: 0,
+                messageID: LocalRegionUDPCodec.MessageID.objectUpdate,
+                body: avatarBody
+            ))
+            if otherPeer.peerID != peerID {
+                outgoing.append(makePacket(
+                    to: otherPeer.peerID,
+                    flags: 0,
+                    messageID: LocalRegionUDPCodec.MessageID.objectUpdate,
+                    body: avatarObjectUpdateBody(for: peer)
+                ))
+            }
+        }
+
+        return outgoing
     }
 
-    private func applyAgentMovement(peerID: String, controlFlags: UInt32) -> LocalRegionUDPAction? {
-        let movementMask = LocalRegion.controlForward
+    private func handleAgentUpdate(body: Data, peerID: String) -> [UdpOutgoing] {
+        var reader = LocalRegionUDPCodec.WireReader(body)
+        guard let agentID = reader.uuid(),
+              let sessionID = reader.uuid(),
+              // bodyRot(12) + headRot(12) + state(1) + 4*vec3(48) + far(4) = 77 bytes
+              reader.skip(77),
+              let controlFlags = reader.u32() else {
+            return []
+        }
+
+        guard var peer = peersByID[peerID],
+              peer.agentID == agentID,
+              peer.sessionID == sessionID else {
+            return []
+        }
+
+        let moveMask = LocalRegion.controlForward
             | LocalRegion.controlBack
             | LocalRegion.controlLeft
             | LocalRegion.controlRight
-        guard (controlFlags & movementMask) != 0 else { return nil }
+        guard (controlFlags & moveMask) != 0 else { return [] }
 
-        lock.lock()
-        guard var peer = peersByID[peerID] else {
-            lock.unlock()
-            return nil
-        }
         let next = LocalRegion.applyMovement(x: peer.x, y: peer.y, controls: controlFlags)
         peer.x = next.x
         peer.y = next.y
         peer.z = next.z
-        let seq = peer.nextSequence
-        peer.nextSequence &+= 1
         peersByID[peerID] = peer
-        lock.unlock()
 
-        return LocalRegionUDPAction(
-            recipient: .allPeers,
-            datagram: LocalRegionWireCodec.buildAvatarObjectUpdate(
-                agentID: peer.agentID,
-                firstName: peer.firstName,
-                lastName: peer.lastName,
-                x: peer.x,
-                y: peer.y,
-                z: peer.z,
-                sequence: seq
+        let avatarBody = avatarObjectUpdateBody(for: peer)
+        return peersByID.keys.map { targetPeerID in
+            makePacket(
+                to: targetPeerID,
+                flags: 0,
+                messageID: LocalRegionUDPCodec.MessageID.objectUpdate,
+                body: avatarBody
             )
+        }
+    }
+
+    private func handleChatFromViewer(body: Data, peerID: String) -> [UdpOutgoing] {
+        var reader = LocalRegionUDPCodec.WireReader(body)
+        guard let agentID = reader.uuid(),
+              let sessionID = reader.uuid(),
+              let message = reader.str2(),
+              let chatType = reader.u8(),
+              let channel = reader.s32() else {
+            return []
+        }
+
+        guard let peer = peersByID[peerID],
+              peer.agentID == agentID,
+              peer.sessionID == sessionID else {
+            return []
+        }
+
+        guard channel == 0, !message.isEmpty else { return [] }
+
+        let chatBody = LocalRegionUDPCodec.buildChatFromSimulatorBody(
+            fromName: peer.fullName,
+            sourceID: peer.agentID,
+            ownerID: peer.agentID,
+            chatType: chatType,
+            x: peer.x,
+            y: peer.y,
+            z: peer.z,
+            message: message
+        )
+        return peersByID.keys.map { targetPeerID in
+            makePacket(
+                to: targetPeerID,
+                flags: LocalRegionUDPCodec.PacketFlags.reliable,
+                messageID: LocalRegionUDPCodec.MessageID.chatFromSimulator,
+                body: chatBody
+            )
+        }
+    }
+
+    private func handleLogoutRequest(body: Data, peerID: String) -> [UdpOutgoing] {
+        var reader = LocalRegionUDPCodec.WireReader(body)
+        guard let agentID = reader.uuid(),
+              let sessionID = reader.uuid() else {
+            return []
+        }
+        peersByID.removeValue(forKey: peerID)
+        return [
+            makePacket(
+                to: peerID,
+                flags: LocalRegionUDPCodec.PacketFlags.reliable,
+                messageID: LocalRegionUDPCodec.MessageID.logoutReply,
+                body: LocalRegionUDPCodec.buildLogoutReplyBody(agentID: agentID, sessionID: sessionID)
+            ),
+        ]
+    }
+
+    private func avatarObjectUpdateBody(for peer: PeerState) -> Data {
+        LocalRegionUDPCodec.buildObjectUpdateBody(
+            localID: UInt32(LocalRegion.avatarLocalID(agentID: peer.agentID)),
+            fullID: peer.agentID,
+            pcode: 47,
+            x: peer.x,
+            y: peer.y,
+            z: peer.z,
+            scaleX: 0.45,
+            scaleY: 0.6,
+            scaleZ: 1.8
         )
     }
 
-    private func broadcastChat(
-        from peerID: String,
-        message: String,
-        chatType: UInt8
-    ) -> [LocalRegionUDPAction] {
-        lock.lock()
-        guard let sender = peersByID[peerID] else {
-            lock.unlock()
-            return []
-        }
-        let senderName = "\(sender.firstName) \(sender.lastName)"
-        var actions: [LocalRegionUDPAction] = []
-        for (targetID, var targetPeer) in peersByID {
-            let seq = targetPeer.nextSequence
-            targetPeer.nextSequence &+= 1
-            peersByID[targetID] = targetPeer
-            actions.append(LocalRegionUDPAction(
-                recipient: .peer(targetID),
-                datagram: LocalRegionWireCodec.buildChatFromSimulator(
-                    fromName: senderName,
-                    sourceID: sender.agentID,
-                    chatType: chatType,
-                    x: sender.x,
-                    y: sender.y,
-                    z: sender.z,
-                    message: message,
-                    sequence: seq
-                )
-            ))
-        }
-        lock.unlock()
-        return actions
-    }
-
-    private func handleLogout(
-        peerID: String,
-        agentID: UUID,
-        sessionID: UUID
-    ) -> [LocalRegionUDPAction] {
-        lock.lock()
-        let peer = peersByID.removeValue(forKey: peerID)
-        let seq = peer?.nextSequence ?? 1
-        lock.unlock()
-        return [
-            LocalRegionUDPAction(
-                recipient: .sender,
-                datagram: LocalRegionWireCodec.buildLogoutReply(
-                    agentID: agentID,
-                    sessionID: sessionID,
-                    sequence: seq
-                )
-            ),
-        ]
+    private func makePacket(
+        to peerID: String,
+        flags: UInt8,
+        messageID: UInt32,
+        body: Data
+    ) -> UdpOutgoing {
+        let seq = nextSequence
+        nextSequence &+= 1
+        let datagram = LocalRegionUDPCodec.encodePacket(
+            sequence: seq,
+            flags: flags,
+            messageID: messageID,
+            body: body
+        )
+        return UdpOutgoing(peerID: peerID, datagram: datagram)
     }
 }

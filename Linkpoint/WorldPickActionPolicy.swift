@@ -61,6 +61,71 @@ enum WorldPickActionResolver {
     }
 }
 
+// MARK: - Build Studio Multi-Object Selection & Edit Linked Policy
+
+/// Pure-Swift multi-object selection and Edit Linked state for in-world building.
+struct WorldBuildSelectionState: Equatable, Sendable {
+    var primaryLocalId: Int64?
+    var selectedLocalIds: [Int64] = []
+    var editLinked: Bool = false
+    var multiSelectMode: Bool = false
+
+    var selectionCount: Int {
+        selectedLocalIds.count
+    }
+
+    var canLink: Bool {
+        selectedLocalIds.count >= 2 && !editLinked
+    }
+
+    var canUnlink: Bool {
+        !selectedLocalIds.isEmpty
+    }
+
+    var canDuplicate: Bool {
+        !selectedLocalIds.isEmpty
+    }
+
+    var canTake: Bool {
+        !selectedLocalIds.isEmpty
+    }
+
+    mutating func selectSingle(_ localId: Int64) {
+        guard localId > 0 else {
+            clear()
+            return
+        }
+        primaryLocalId = localId
+        selectedLocalIds = [localId]
+    }
+
+    mutating func toggleSelection(_ localId: Int64) {
+        guard localId > 0 else { return }
+        if let existingIndex = selectedLocalIds.firstIndex(of: localId) {
+            selectedLocalIds.remove(at: existingIndex)
+            if primaryLocalId == localId {
+                primaryLocalId = selectedLocalIds.last
+            }
+        } else {
+            selectedLocalIds.append(localId)
+            primaryLocalId = localId
+        }
+    }
+
+    mutating func handlePick(_ localId: Int64) {
+        if multiSelectMode {
+            toggleSelection(localId)
+        } else {
+            selectSingle(localId)
+        }
+    }
+
+    mutating func clear() {
+        primaryLocalId = nil
+        selectedLocalIds.removeAll()
+    }
+}
+
 // MARK: - RLVa Audit Snapshot
 
 /// Status of one high-level viewer capability gate under RLVa.

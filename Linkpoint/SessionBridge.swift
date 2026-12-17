@@ -170,6 +170,8 @@ final class SessionBridge {
     )
     /// Adaptive Cellular & iOS Low Data Mode Saver + Apple Thermal/Power observer.
     let networkDataSaverMonitor = NetworkDataSaverMonitor()
+    /// Shared app-owned embedded local region runtime (HTTP 19000 / UDP 19001).
+    let localRegionRuntime: LocalRegionRuntime
     /// CallKit (`CXProvider`/`CXCallController`) + fallback notification
     /// coordinator for active-call background audio persistence and incoming calls.
     private lazy var voiceCallKitCoordinator = VoiceCallKitCoordinator(
@@ -210,11 +212,6 @@ final class SessionBridge {
     private var iceDisconnectGraceTask: Task<Void, Never>?
     private var isIceDisconnected = false
     private var currentScenePhase: IceRestartReconnectPolicy.ScenePhase = .active
-    /// Shared app-owned on-device local region runtime (injected into `LinkpointApp`
-    /// and `LocalRegionView`, and auto-started by `login` for built-in `"local"`).
-    let localRegionRuntime = LocalRegionRuntime()
-    private var localAutoStartTask: Task<Void, Never>?
-    private var pendingDeferredLocalLogin: (() -> Void)?
     private var preservedVoiceIntent: (
         gridKey: String,
         preservedAtMs: Int,
@@ -646,8 +643,10 @@ final class SessionBridge {
         residentProfileGateway: (any ResidentProfileGateway)? = nil,
         objectPropertiesGateway: (any ObjectPropertiesGateway)? = nil,
         objectCommerceGateway: (any ObjectCommerceGateway)? = nil,
-        taskInventoryGateway: (any TaskInventoryGateway)? = nil
+        taskInventoryGateway: (any TaskInventoryGateway)? = nil,
+        localRegionRuntime: LocalRegionRuntime = LocalRegionRuntime()
     ) {
+        self.localRegionRuntime = localRegionRuntime
         installDiagnosticsCrashHandlers()
         let sessionBox = SessionBox()
         self.sessionBox = sessionBox
@@ -2229,6 +2228,18 @@ final class SessionBridge {
             guard let self else { return [] }
             return await self.fetchLiveObjectMetadataBatch(objectIds: objectIds)
         }
+        commerceInventoryStore.onFetchObjectMedia = { [weak self] objectId, localId, objectName in
+            guard let self else { return nil }
+            let rawCapUrl = self.lifecycleStore.sessionCapabilities[ObjectMediaLlsdCodec.capabilityName]
+                ?? self.commerceInventoryStore.objectMediaCapabilityUrl
+            guard let rawCapUrl, !rawCapUrl.isEmpty else { return nil }
+            return await self.commerceInventoryStore.fetchObjectMediaViaCapability(
+                capabilityUrl: rawCapUrl,
+                objectId: objectId,
+                localId: localId,
+                objectName: objectName
+            )
+        }
         socialChatStore.onLocalDerenderChanged = { [weak self] snapshot in
             guard let self, let session = self.session else { return }
             let derenderedIds = snapshot.objectAndAvatarIds
@@ -2274,6 +2285,12 @@ final class SessionBridge {
             else { return false }
             session.removeMute(id: id, name: entry.name)
             return true
+        }
+        socialChatStore.onSubmitAbuseReport = { [weak self] submission in
+            guard let self, let session = self.session else {
+                return .offline(reason: AbuseReportValidator.offlineNotice)
+            }
+            return await Self.invokeUserReport(on: session, submission: submission)
         }
         commerceInventoryStore.onRezzedObjectCandidates = { [weak self] in
             guard let session = self?.session else { return [] }
@@ -2512,14 +2529,144 @@ final class SessionBridge {
         commerceInventoryStore.onGrabObject = { [weak self] localId in
             self?.session?.grabObject(localId: Int64(localId), grabOffset: nil, surface: nil)
         }
-        commerceInventoryStore.onMoveGrabbedObject = { [weak self] _, offset, position, _ in
-            guard let session = self?.session, offset.count >= 3, position.count >= 3 else { return false }
-            // Base moveGrabbedObject keys on the object UUID + FloatArrays,
-            // which this closure does not carry — report unsupported honestly.
-            return false
+        commerceInventoryStore.onMoveGrabbedObject = { [weak self] localId, offset, position, timeSinceLastMs in
+            guard let session = self?.session, localId > 0, offset.count >= 3, position.count >= 3 else {
+                return false
+            }
+            guard let targetUuid = session.scene.get(localId: localId)?.fullId
+                ?? session.scene.snapshot().first(where: { Int64($0.localId) == localId })?.fullId else {
+                return false
+            }
+            let grabOffset = KotlinFloatArray(size: 3)
+            let grabPos = KotlinFloatArray(size: 3)
+            for idx in 0 ..< 3 {
+                grabOffset.set(index: Int32(idx), value: offset[idx])
+                grabPos.set(index: Int32(idx), value: position[idx])
+            }
+            session.moveGrabbedObject(
+                objectId: targetUuid,
+                grabOffsetInitial: grabOffset,
+                grabPosition: grabPos,
+                timeSinceLastMs: min(max(timeSinceLastMs, 0), 100),
+                surface: nil
+            )
+            return true
         }
         commerceInventoryStore.onReleaseGrab = { [weak self] localId in
             self?.session?.releaseGrab(localId: Int64(localId), surface: nil)
+        }
+        commerceInventoryStore.onCreatePrim = { [weak self] preset, position, scaleOverride in
+            guard let session = self?.session else { return false }
+            let scale = scaleOverride ?? preset.defaultScale
+            return session.createPrim(
+                pcode: Int32(preset.pcode),
+                material: Int32(preset.material),
+                pathCurve: Int32(preset.pathCurve),
+                profileCurve: Int32(preset.profileCurve),
+                pathBegin: Int32(preset.pathBeginWire),
+                pathEnd: Int32(preset.pathEndWire),
+                pathScaleX: Int32(preset.pathScaleXWire),
+                pathScaleY: Int32(preset.pathScaleYWire),
+                profileBegin: Int32(preset.profileBeginWire),
+                profileEnd: Int32(preset.profileEndWire),
+                profileHollow: Int32(preset.profileHollowWire),
+                rayEndX: position.x,
+                rayEndY: position.y,
+                rayEndZ: position.z,
+                scaleX: scale.x,
+                scaleY: scale.y,
+                scaleZ: scale.z,
+                rotationX: 0,
+                rotationY: 0,
+                rotationZ: 0
+            )
+        }
+        commerceInventoryStore.onUpdateObjectTransform = { [weak self] localId, transform, typeMask in
+            guard let session = self?.session, localId > 0 else { return false }
+            let quat = transform.packedQuaternionXYZ
+            return session.updateObjectTransform(
+                localId: localId,
+                typeMask: Int32(typeMask),
+                posX: transform.position.x,
+                posY: transform.position.y,
+                posZ: transform.position.z,
+                rotX: quat.x,
+                rotY: quat.y,
+                rotZ: quat.z,
+                scaleX: transform.scale.x,
+                scaleY: transform.scale.y,
+                scaleZ: transform.scale.z
+            )
+        }
+        commerceInventoryStore.onUpdateObjectShape = { [weak self] localId, draft in
+            guard let session = self?.session, localId > 0 else { return false }
+            let wire = draft.wireFields
+            return session.updateObjectShape(
+                localId: localId,
+                pathCurve: Int32(wire.pathCurve),
+                profileCurve: Int32(wire.profileCurve),
+                pathBegin: Int32(wire.pathBegin),
+                pathEnd: Int32(wire.pathEnd),
+                pathScaleX: Int32(wire.pathScaleX),
+                pathScaleY: Int32(wire.pathScaleY),
+                pathShearX: Int32(wire.pathShearX),
+                pathShearY: Int32(wire.pathShearY),
+                pathTwist: Int32(wire.pathTwist),
+                pathTwistBegin: Int32(wire.pathTwistBegin),
+                pathRadiusOffset: Int32(wire.pathRadiusOffset),
+                pathTaperX: Int32(wire.pathTaperX),
+                pathTaperY: Int32(wire.pathTaperY),
+                pathRevolutions: Int32(wire.pathRevolutions),
+                pathSkew: Int32(wire.pathSkew),
+                profileBegin: Int32(wire.profileBegin),
+                profileEnd: Int32(wire.profileEnd),
+                profileHollow: Int32(wire.profileHollow)
+            )
+        }
+        commerceInventoryStore.onUpdateObjectFlags = { [weak self] localId, flags in
+            guard let session = self?.session, localId > 0 else { return false }
+            return session.updateObjectFlags(
+                localId: localId,
+                usePhysics: flags.physical,
+                isTemporary: flags.temporary,
+                isPhantom: flags.phantom,
+                castsShadows: flags.castsShadows
+            )
+        }
+        commerceInventoryStore.onLinkObjects = { [weak self] localIds in
+            guard let session = self?.session, localIds.count >= 2 else { return false }
+            return session.linkObjects(localIds: localIds.map { KotlinLong(value: $0) })
+        }
+        commerceInventoryStore.onDelinkObjects = { [weak self] localIds in
+            guard let session = self?.session, !localIds.isEmpty else { return false }
+            return session.delinkObjects(localIds: localIds.map { KotlinLong(value: $0) })
+        }
+        commerceInventoryStore.onDuplicateObjects = { [weak self] localIds, offset in
+            guard let session = self?.session, !localIds.isEmpty else { return false }
+            return session.duplicateObjects(
+                localIds: localIds.map { KotlinLong(value: $0) },
+                offsetX: offset.x,
+                offsetY: offset.y,
+                offsetZ: offset.z,
+                duplicateFlags: 0
+            )
+        }
+        commerceInventoryStore.onDeRezObjects = { [weak self] localIds, action, folderId in
+            guard let session = self?.session, !localIds.isEmpty else { return false }
+            let destinationFolder = folderId.flatMap { Uuid.companion.parse(text: $0.uuidString) }
+            return session.deRezObjects(
+                localIds: localIds.map { KotlinLong(value: $0) },
+                destination: Int32(action.rawValue),
+                destinationFolderId: destinationFolder
+            )
+        }
+        commerceInventoryStore.onResetObjectScript = { [weak self] objectId, itemId in
+            guard let session = self?.session,
+                  let objUuid = Uuid.companion.parse(text: objectId.uuidString),
+                  let itemUuid = Uuid.companion.parse(text: itemId.uuidString) else {
+                return false
+            }
+            return session.resetObjectScript(objectId: objUuid, itemId: itemUuid)
         }
         commerceInventoryStore.onSitOnGround = { [weak self] in
             guard let self, let session = self.session,
@@ -2617,6 +2764,28 @@ final class SessionBridge {
             guard let session = self?.session, let id = Uuid.companion.parse(text: groupId.uuidString) else { return }
             session.leaveGroupChat(groupId: id)
         }
+        socialChatStore.onRequestGroupNotices = { [weak self] groupId in
+            guard let self,
+                  self.lifecycleStore.hasLiveSession,
+                  let session = self.session,
+                  let id = Uuid.companion.parse(text: groupId.uuidString)
+            else {
+                return false
+            }
+            session.requestGroupNotices(groupId: id)
+            return true
+        }
+        socialChatStore.onRequestGroupNotice = { [weak self] noticeId in
+            guard let self,
+                  self.lifecycleStore.hasLiveSession,
+                  let session = self.session,
+                  let id = Uuid.companion.parse(text: noticeId.uuidString)
+            else {
+                return false
+            }
+            session.requestGroupNotice(noticeId: id)
+            return true
+        }
         socialChatStore.onActivateGroupTag = { [weak self] groupId, completion in
             guard let self else { return }
             let hasSession = self.session != nil
@@ -2655,7 +2824,10 @@ final class SessionBridge {
             completion(.success(()))
         }
         socialChatStore.onSendGroupNotice = { [weak self] groupId, subject, body, attachmentItemId, completion in
-            guard let self, let session = self.session else {
+            guard let self,
+                  self.lifecycleStore.hasLiveSession,
+                  let session = self.session
+            else {
                 completion(.failure(DirectoryBridgeError(message: "Not connected to grid.")))
                 return
             }
@@ -3036,9 +3208,6 @@ final class SessionBridge {
         // failure/MFA outcome is replaced by this attempt
         // before async work starts.
         let attempt653 = connectRetention653.begin()
-        pendingDeferredLocalLogin = nil
-        localAutoStartTask?.cancel()
-        localAutoStartTask = nil
         lifecycleStore.dismissSessionDisconnectNotice()
         let origin = Self.gridOrigin(for: grid)
         // TPV compliance + local simulator auto-start policy + transport
@@ -3074,106 +3243,83 @@ final class SessionBridge {
             resolvedMfaHash = ""
         }
 
-        let autoStartPlan = LocalSimulatorAutoStartPolicy.autoStartPlan(
+        let plan = LocalSimulatorAutoStartPolicy.autoStartPlan(
             gridKey: grid.key,
             origin: origin,
             status: localRegionRuntime.status,
             scene: currentLocalSceneActivity
         )
-        switch autoStartPlan {
+
+        switch plan {
         case .notLocal:
+            lifecycleStore.updateState(.working)
             dispatchLoginRequest(
                 grid: grid,
                 name: name,
                 wirePassword: password,
                 enteredPassword: password,
                 start: start,
-                mfaToken: resolvedMfaToken,
-                mfaHash: resolvedMfaHash,
-                rememberName: resolvedRememberName,
+                resolvedRememberName: resolvedRememberName,
                 savePassword: savePassword,
                 allowInsecureHTTP: allowInsecureHTTP,
+                resolvedMfaToken: resolvedMfaToken,
+                resolvedMfaHash: resolvedMfaHash,
                 attempt653: attempt653
             )
+
         case .deferUntilForeground:
-            connectRetention653.clearForLogout()
-            pendingDeferredLocalLogin = { [weak self] in
-                self?.login(
-                    grid: grid,
-                    name: name,
-                    password: password,
-                    start: start,
-                    mfaToken: mfaToken,
-                    rememberName: rememberName,
-                    savePassword: savePassword,
-                    allowInsecureHTTP: allowInsecureHTTP
-                )
-            }
-        case .startThenResolve, .awaitExistingStart, .resolveImmediately:
+            _ = connectRetention653.complete(
+                token: attempt653,
+                outcome: .failed(code: "local_region_backgrounded")
+            )
+            lifecycleStore.updateState(.failed(
+                message: "Bring Linkpoint to the foreground to start On-device Local Region."
+            ))
+
+        case .resolveImmediately:
             lifecycleStore.updateState(.working)
-            localAutoStartTask = Task { @MainActor [weak self] in
+            resolveLocalTargetAndDispatchLogin(
+                grid: grid,
+                origin: origin,
+                name: name,
+                enteredPassword: password,
+                start: start,
+                resolvedRememberName: resolvedRememberName,
+                savePassword: savePassword,
+                allowInsecureHTTP: allowInsecureHTTP,
+                resolvedMfaToken: resolvedMfaToken,
+                resolvedMfaHash: resolvedMfaHash,
+                readyStatus: localRegionRuntime.status,
+                attempt653: attempt653
+            )
+
+        case .startThenResolve, .awaitExistingStart:
+            lifecycleStore.updateState(.working)
+            var startTask: Task<Void, Never>?
+            let startAttemptToken = loginAttemptCoordinator.beginAttempt {
+                startTask?.cancel()
+            }
+            startTask = Task { @MainActor [weak self] in
                 guard let self else { return }
-                let readyStatus: LocalRegionStatus
-                switch autoStartPlan {
-                case .startThenResolve:
-                    readyStatus = await self.localRegionRuntime.start()
-                case .awaitExistingStart:
-                    readyStatus = await self.localRegionRuntime.ensureReady()
-                case .resolveImmediately:
-                    readyStatus = self.localRegionRuntime.status
-                case .notLocal, .deferUntilForeground:
+                let readyStatus = await self.localRegionRuntime.ensureReadyForLocalLogin()
+                guard !Task.isCancelled,
+                      self.loginAttemptCoordinator.completeAttempt(startAttemptToken) else {
                     return
                 }
-                guard !Task.isCancelled else { return }
-                let resolution = LocalSimulatorAutoStartPolicy.resolveTarget(
-                    gridKey: grid.key,
+                self.resolveLocalTargetAndDispatchLogin(
+                    grid: grid,
                     origin: origin,
-                    presetLoginURL: grid.loginUrl,
+                    name: name,
                     enteredPassword: password,
+                    start: start,
+                    resolvedRememberName: resolvedRememberName,
+                    savePassword: savePassword,
+                    allowInsecureHTTP: allowInsecureHTTP,
+                    resolvedMfaToken: resolvedMfaToken,
+                    resolvedMfaHash: resolvedMfaHash,
                     readyStatus: readyStatus,
-                    activeSecret: self.localRegionRuntime.activeSecret
+                    attempt653: attempt653
                 )
-                switch resolution {
-                case .resolved(let target):
-                    let resolvedGrid = linkpoint_base.Grid(
-                        key: grid.key,
-                        label: grid.label,
-                        loginUrl: target.loginURL
-                    )
-                    self.dispatchLoginRequest(
-                        grid: resolvedGrid,
-                        name: name,
-                        wirePassword: target.password,
-                        enteredPassword: password,
-                        start: start,
-                        mfaToken: resolvedMfaToken,
-                        mfaHash: resolvedMfaHash,
-                        rememberName: resolvedRememberName,
-                        savePassword: savePassword,
-                        allowInsecureHTTP: allowInsecureHTTP,
-                        attempt653: attempt653
-                    )
-                case .notHosting(let status):
-                    guard self.connectRetention653.complete(
-                        token: attempt653,
-                        outcome: .failed(code: "local_region_unavailable")
-                    ) == .applied else { return }
-                    let message: String
-                    if case .failed(let detail) = status {
-                        message = detail
-                    } else {
-                        message = "Could not start the on-device local region."
-                    }
-                    self.lifecycleStore.updateState(.failed(message: message))
-                case .untrustedLoginURL:
-                    guard self.connectRetention653.complete(
-                        token: attempt653,
-                        outcome: .failed(code: "untrusted_local_url")
-                    ) == .applied else { return }
-                    self.lifecycleStore.updateState(.failed(
-                        message: "Refused to connect to an untrusted local region URL."
-                    ))
-                }
             }
         }
     }
@@ -3189,27 +3335,101 @@ final class SessionBridge {
         }
     }
 
+    private static var keepsLocalRegionAliveInBackground: Bool {
+        #if os(macOS)
+            return true
+        #else
+            return false
+        #endif
+    }
+
+    private func resolveLocalTargetAndDispatchLogin(
+        grid: linkpoint_base.Grid,
+        origin: LocalSimulatorAutoStartPolicy.GridOrigin,
+        name: String,
+        enteredPassword: String,
+        start: String,
+        resolvedRememberName: Bool,
+        savePassword: Bool,
+        allowInsecureHTTP: Bool,
+        resolvedMfaToken: String,
+        resolvedMfaHash: String,
+        readyStatus: LocalRegionStatus,
+        attempt653: ConnectResultRetention653.Token
+    ) {
+        let resolution = LocalSimulatorAutoStartPolicy.resolveTarget(
+            gridKey: grid.key,
+            origin: origin,
+            presetLoginURL: grid.loginUrl,
+            enteredPassword: enteredPassword,
+            readyStatus: readyStatus,
+            activeSecret: localRegionRuntime.currentActiveSecret()
+        )
+        switch resolution {
+        case .resolved(let target):
+            let resolvedGrid = linkpoint_base.Grid(
+                key: grid.key,
+                label: grid.label,
+                loginUrl: target.loginURL
+            )
+            dispatchLoginRequest(
+                grid: resolvedGrid,
+                name: name,
+                wirePassword: target.password,
+                enteredPassword: enteredPassword,
+                start: start,
+                resolvedRememberName: resolvedRememberName,
+                savePassword: savePassword,
+                allowInsecureHTTP: allowInsecureHTTP || LocalSimulatorAutoStartPolicy.isTrustedLocalLoginURL(target.loginURL),
+                resolvedMfaToken: resolvedMfaToken,
+                resolvedMfaHash: resolvedMfaHash,
+                attempt653: attempt653
+            )
+
+        case .notHosting(let failedStatus):
+            let message: String
+            if case .failed(let detail) = failedStatus, !detail.isEmpty {
+                message = detail
+            } else {
+                message = "Could not start On-device Local Region."
+            }
+            let verdict = connectRetention653.complete(
+                token: attempt653,
+                outcome: .failed(code: "local_region_not_hosting")
+            )
+            guard verdict == .applied else { return }
+            lifecycleStore.updateState(.failed(message: message))
+
+        case .untrustedLoginURL(let url):
+            let verdict = connectRetention653.complete(
+                token: attempt653,
+                outcome: .failed(code: "local_region_untrusted_url")
+            )
+            guard verdict == .applied else { return }
+            lifecycleStore.updateState(.failed(message: "Refusing untrusted local login URL: \(url)"))
+        }
+    }
+
     private func dispatchLoginRequest(
         grid: linkpoint_base.Grid,
         name: String,
         wirePassword: String,
         enteredPassword: String,
         start: String,
-        mfaToken: String,
-        mfaHash: String,
-        rememberName: Bool,
+        resolvedRememberName: Bool,
         savePassword: Bool,
         allowInsecureHTTP: Bool,
-        attempt653: UInt64
+        resolvedMfaToken: String,
+        resolvedMfaHash: String,
+        attempt653: ConnectResultRetention653.Token
     ) {
-        lifecycleStore.updateState(.working)
         let request = LoginRequest(
             grid: grid,
             username: name,
             password: wirePassword,
             start: start,
-            mfaToken: mfaToken,
-            mfaHash: mfaHash,
+            mfaToken: resolvedMfaToken,
+            mfaHash: resolvedMfaHash,
             deviceId: deviceId,
             platformVersion: PlatformBridge.platformVersionString,
             platform: PlatformBridge.platformName,
@@ -3255,7 +3475,7 @@ final class SessionBridge {
                         grid: grid,
                         name: name,
                         start: start,
-                        rememberName: rememberName,
+                        rememberName: resolvedRememberName,
                         savePassword: savePassword,
                         password: enteredPassword,
                         allowInsecureHTTP: allowInsecureHTTP,
@@ -3403,21 +3623,165 @@ final class SessionBridge {
             deleteMfaHash(gridKey: grid.key, name: context.avatarName)
             resolvedMfaHash = ""
         }
+        let attempt655 = reconnectToken655.begin()
+        let reconnectPlan = LocalSimulatorAutoStartPolicy.autoStartPlan(
+            gridKey: grid.key,
+            origin: origin,
+            status: localRegionRuntime.status,
+            scene: currentLocalSceneActivity
+        )
+        switch reconnectPlan {
+        case .notLocal:
+            dispatchReconnectLoginRequest(
+                grid: grid,
+                context: context,
+                disconnected: disconnected,
+                wirePassword: effectivePassword,
+                enteredPassword: effectivePassword,
+                allowInsecureHTTP: target.allowInsecureHTTP,
+                resolvedMfaToken: resolvedMfaToken,
+                resolvedMfaHash: resolvedMfaHash,
+                attempt655: attempt655
+            )
+
+        case .deferUntilForeground:
+            guard reconnectToken655.complete(token: attempt655) == .applied else { return }
+            lifecycleStore.updateState(.disconnected(DisconnectedSession(
+                session: disconnected.session,
+                reasonKey: disconnected.reasonKey,
+                isReconnecting: false,
+                needsPassword: context.needsPasswordToReconnect,
+                needsMfa: false,
+                errorMessage: "Bring Linkpoint to the foreground to start On-device Local Region."
+            )))
+
+        case .resolveImmediately:
+            resolveLocalTargetAndDispatchReconnect(
+                grid: grid,
+                origin: origin,
+                context: context,
+                disconnected: disconnected,
+                enteredPassword: effectivePassword,
+                allowInsecureHTTP: target.allowInsecureHTTP,
+                resolvedMfaToken: resolvedMfaToken,
+                resolvedMfaHash: resolvedMfaHash,
+                readyStatus: localRegionRuntime.status,
+                attempt655: attempt655
+            )
+
+        case .startThenResolve, .awaitExistingStart:
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let readyStatus = await self.localRegionRuntime.ensureReadyForLocalLogin()
+                guard case .disconnected = self.lifecycleStore.state else { return }
+                self.resolveLocalTargetAndDispatchReconnect(
+                    grid: grid,
+                    origin: origin,
+                    context: context,
+                    disconnected: disconnected,
+                    enteredPassword: effectivePassword,
+                    allowInsecureHTTP: target.allowInsecureHTTP,
+                    resolvedMfaToken: resolvedMfaToken,
+                    resolvedMfaHash: resolvedMfaHash,
+                    readyStatus: readyStatus,
+                    attempt655: attempt655
+                )
+            }
+        }
+    }
+
+    private func resolveLocalTargetAndDispatchReconnect(
+        grid: linkpoint_base.Grid,
+        origin: LocalSimulatorAutoStartPolicy.GridOrigin,
+        context: BackgroundGraceReconnectPolicy.InMemoryReconnectContext,
+        disconnected: DisconnectedSession,
+        enteredPassword: String,
+        allowInsecureHTTP: Bool,
+        resolvedMfaToken: String,
+        resolvedMfaHash: String,
+        readyStatus: LocalRegionStatus,
+        attempt655: ReconnectAttemptToken655.Token
+    ) {
+        let resolution = LocalSimulatorAutoStartPolicy.resolveTarget(
+            gridKey: grid.key,
+            origin: origin,
+            presetLoginURL: grid.loginUrl,
+            enteredPassword: enteredPassword,
+            readyStatus: readyStatus,
+            activeSecret: localRegionRuntime.currentActiveSecret()
+        )
+        switch resolution {
+        case .resolved(let resolvedTarget):
+            let resolvedGrid = linkpoint_base.Grid(
+                key: grid.key,
+                label: grid.label,
+                loginUrl: resolvedTarget.loginURL
+            )
+            dispatchReconnectLoginRequest(
+                grid: resolvedGrid,
+                context: context,
+                disconnected: disconnected,
+                wirePassword: resolvedTarget.password,
+                enteredPassword: enteredPassword,
+                allowInsecureHTTP: allowInsecureHTTP || LocalSimulatorAutoStartPolicy.isTrustedLocalLoginURL(resolvedTarget.loginURL),
+                resolvedMfaToken: resolvedMfaToken,
+                resolvedMfaHash: resolvedMfaHash,
+                attempt655: attempt655
+            )
+
+        case .notHosting(let failedStatus):
+            guard reconnectToken655.complete(token: attempt655) == .applied else { return }
+            let message: String
+            if case .failed(let detail) = failedStatus, !detail.isEmpty {
+                message = detail
+            } else {
+                message = "Could not start On-device Local Region."
+            }
+            lifecycleStore.updateState(.disconnected(DisconnectedSession(
+                session: disconnected.session,
+                reasonKey: disconnected.reasonKey,
+                isReconnecting: false,
+                needsPassword: context.needsPasswordToReconnect,
+                needsMfa: false,
+                errorMessage: message
+            )))
+
+        case .untrustedLoginURL(let url):
+            guard reconnectToken655.complete(token: attempt655) == .applied else { return }
+            lifecycleStore.updateState(.disconnected(DisconnectedSession(
+                session: disconnected.session,
+                reasonKey: disconnected.reasonKey,
+                isReconnecting: false,
+                needsPassword: context.needsPasswordToReconnect,
+                needsMfa: false,
+                errorMessage: "Refusing untrusted local login URL: \(url)"
+            )))
+        }
+    }
+
+    private func dispatchReconnectLoginRequest(
+        grid: linkpoint_base.Grid,
+        context: BackgroundGraceReconnectPolicy.InMemoryReconnectContext,
+        disconnected: DisconnectedSession,
+        wirePassword: String,
+        enteredPassword: String,
+        allowInsecureHTTP: Bool,
+        resolvedMfaToken: String,
+        resolvedMfaHash: String,
+        attempt655: ReconnectAttemptToken655.Token
+    ) {
         let request = LoginRequest(
             grid: grid,
             username: context.avatarName,
-            password: effectivePassword,
+            password: wirePassword,
             start: context.startLocation,
             mfaToken: resolvedMfaToken,
             mfaHash: resolvedMfaHash,
             deviceId: deviceId,
             platformVersion: PlatformBridge.platformVersionString,
             platform: PlatformBridge.platformName,
-            allowCleartextHttp: target.allowInsecureHTTP
+            allowCleartextHttp: allowInsecureHTTP
         )
-        // Cycle 655: mint at dispatch - this attempt
-        // supersedes any reconnect still in flight.
-        let attempt655 = reconnectToken655.begin()
         let loginHttp = Self.makeLoginHttpClient(for: grid)
         LoginClient.shared.login(http: loginHttp, req: request) { [weak self] result, error in
             guard let self else { return }
@@ -3439,8 +3803,8 @@ final class SessionBridge {
                         start: context.startLocation,
                         rememberName: self.lifecycleStore.rememberName,
                         savePassword: keepSavedPassword,
-                        password: effectivePassword,
-                        allowInsecureHTTP: target.allowInsecureHTTP,
+                        password: enteredPassword,
+                        allowInsecureHTTP: allowInsecureHTTP,
                         result: result,
                         reconnectingFrom: disconnected
                     )
@@ -3532,25 +3896,15 @@ final class SessionBridge {
     ) {
         lifecycleStore.setRememberName(rememberName)
         let origin = Self.gridOrigin(for: grid)
-        let persistencePlan = LocalSimulatorAutoStartPolicy.credentialPlan(
-            gridKey: grid.key,
-            origin: origin,
-            enteredPassword: password,
-            savePassword: savePassword,
-            remember: rememberName
-        )
-        switch persistencePlan.persistence {
-        case .saveEnteredPassword:
-            if !password.isEmpty {
+        if !LocalSimulatorAutoStartPolicy.isPasswordOptional(gridKey: grid.key, origin: origin) {
+            if savePassword, !password.isEmpty {
                 _ = lifecycleStore.savePassword(password, gridKey: grid.key, avatarName: name)
+            } else {
+                lifecycleStore.setSavePasswordPreference(false, gridKey: grid.key, avatarName: name)
+                if lifecycleStore.hasSavedPassword(gridKey: grid.key, avatarName: name) {
+                    _ = lifecycleStore.clearSavedPassword(gridKey: grid.key, avatarName: name)
+                }
             }
-        case .clearSavedPassword:
-            lifecycleStore.setSavePasswordPreference(false, gridKey: grid.key, avatarName: name)
-            if lifecycleStore.hasSavedPassword(gridKey: grid.key, avatarName: name) {
-                _ = lifecycleStore.clearSavedPassword(gridKey: grid.key, avatarName: name)
-            }
-        case .leaveSavedPasswordUntouched:
-            break
         }
         let existingMfaHash: String?
         if rememberName {
@@ -3835,9 +4189,6 @@ final class SessionBridge {
 
     /// Mirrors ViewerHost.logout: session.logout() then back to idle.
     func logout(completion: (() -> Void)? = nil) {
-        pendingDeferredLocalLogin = nil
-        localAutoStartTask?.cancel()
-        localAutoStartTask = nil
         loginAttemptCoordinator.cancelActiveAttempt()
         connectRetention653.clearForLogout()
         reconnectToken655.invalidate()
@@ -3870,9 +4221,6 @@ final class SessionBridge {
     /// preferences or queued device-scoped diagnostic reports. Shared by explicit
     /// `logout()` and foreground dead-session recovery in `AppLifecycleCoordinator`.
     func clearLiveSessionState(nextState: LoginState = .idle) {
-        pendingDeferredLocalLogin = nil
-        localAutoStartTask?.cancel()
-        localAutoStartTask = nil
         loginAttemptCoordinator.cancelActiveAttempt()
         connectRetention653.clearForLogout()
         reconnectToken655.invalidate()
@@ -5121,7 +5469,10 @@ final class SessionBridge {
         case .background:
             isSceneInBackground = true
             currentScenePhase = .background
-            localRegionRuntime.handleScenePhaseChanged(.background)
+            localRegionRuntime.handleScenePhaseChanged(
+                .background,
+                keepAliveInBackground: Self.keepsLocalRegionAliveInBackground
+            )
             voiceStore.applyVoiceScenePhase(.background)
             inWorldAudioEngine.handleScenePhaseChanged(isForeground: false)
             bridgeLifecycleCoordinator.recordBackground()
@@ -5171,11 +5522,10 @@ final class SessionBridge {
         case .active:
             isSceneInBackground = false
             currentScenePhase = .active
-            localRegionRuntime.handleScenePhaseChanged(.active)
-            if let deferredLocalLogin = pendingDeferredLocalLogin {
-                pendingDeferredLocalLogin = nil
-                deferredLocalLogin()
-            }
+            localRegionRuntime.handleScenePhaseChanged(
+                .active,
+                keepAliveInBackground: Self.keepsLocalRegionAliveInBackground
+            )
             voiceStore.applyVoiceScenePhase(.active)
             inWorldAudioEngine.handleScenePhaseChanged(isForeground: true)
             audioSessionCoordinator.handleSceneDidBecomeActive()
@@ -5208,7 +5558,10 @@ final class SessionBridge {
             resumeDeferredIceRestartIfNeeded(trigger: .sceneBecameActive)
         case .inactive:
             currentScenePhase = .inactive
-            localRegionRuntime.handleScenePhaseChanged(.inactive)
+            localRegionRuntime.handleScenePhaseChanged(
+                .inactive,
+                keepAliveInBackground: Self.keepsLocalRegionAliveInBackground
+            )
             voiceStore.applyVoiceScenePhase(.inactive)
             stopVoiceSpatialTick()
             backgroundController.handleSceneActivityChanged(.inactive)
@@ -6833,6 +7186,36 @@ final class SessionBridge {
         }
 
         FlowBridge.collectStateFlow(
+            session.groupStore.noticeLists,
+            as: [linkpoint_base.Uuid: [linkpoint_base.GroupNoticeSummary]].self,
+            in: flowSubscriptions
+        ) { [weak socialChatStore] noticeLists in
+            let membershipNames = Dictionary(
+                uniqueKeysWithValues: (socialChatStore?.groupMemberships ?? []).map { ($0.id, $0.name) }
+            )
+            let rawMap: [linkpoint_base.Uuid: [linkpoint_base.GroupNoticeSummary]] = noticeLists ?? [:]
+            var mapped: [UUID: [GroupNoticeSummaryRow]] = [:]
+            for (rawGroupId, summaries) in rawMap {
+                guard let groupId = UUID(uuidString: "\(rawGroupId)") else { continue }
+                let groupName = membershipNames[groupId] ?? "—"
+                mapped[groupId] = summaries.compactMap { summary -> GroupNoticeSummaryRow? in
+                    guard let noticeId = UUID(uuidString: "\(summary.id)") else { return nil }
+                    return GroupNoticeSummaryRow(
+                        id: noticeId,
+                        groupId: groupId,
+                        groupName: groupName,
+                        fromName: summary.fromName,
+                        subject: summary.subject,
+                        timestampMs: summary.timestampSec * 1000,
+                        hasAttachment: summary.hasAttachment,
+                        attachmentAssetType: summary.hasAttachment ? Int(summary.assetType) : nil
+                    )
+                }
+            }
+            socialChatStore?.applyGroupNoticeSummaries(mapped)
+        }
+
+        FlowBridge.collectStateFlow(
             session.groupStore.invites,
             as: [linkpoint_base.GroupChatInvite].self,
             in: flowSubscriptions
@@ -7623,6 +8006,235 @@ final class SessionBridge {
         }
 
         return .invalidSale(reason: PendingBaseObjectCommerceGateway.pendingBaseNotice)
+    }
+
+    private nonisolated static func invokeUserReport(
+        on session: ViewerSession,
+        submission: AbuseReportSubmission
+    ) async -> AbuseReportSubmissionResult {
+        let obj = session as NSObject
+        let categoryCode = Int32(submission.category.protocolCode)
+        let abuserUuid: AnyObject? = submission.abuserId.flatMap { Uuid.companion.parse(text: $0.uuidString) }
+        let objectUuid: AnyObject? = submission.objectId.flatMap { Uuid.companion.parse(text: $0.uuidString) }
+        let screenshotUuid: AnyObject? = submission.screenshotAssetId.flatMap { Uuid.companion.parse(text: $0.uuidString) }
+        let posX = Float(submission.coordinates.x)
+        let posY = Float(submission.coordinates.y)
+        let posZ = Float(submission.coordinates.z)
+        let regionNS = submission.regionName as NSString
+        let summaryNS = submission.summary as NSString
+        let detailsNS = submission.details as NSString
+
+        let fullPositionAsyncSelector = NSSelectorFromString(
+            "sendUserReportCategory:abuserId:objectId:positionX:positionY:positionZ:summary:details:screenshotId:completionHandler:"
+        )
+        if obj.responds(to: fullPositionAsyncSelector) {
+            let imp = obj.method(for: fullPositionAsyncSelector)
+            typealias UserReportPosAsyncIMP = @convention(c) (
+                AnyObject,
+                Selector,
+                Int32,
+                AnyObject?,
+                AnyObject?,
+                Float,
+                Float,
+                Float,
+                NSString,
+                NSString,
+                AnyObject?,
+                @escaping @convention(block) (AnyObject?, Error?) -> Void
+            ) -> Void
+            let function = unsafeBitCast(imp, to: UserReportPosAsyncIMP.self)
+            return await awaitUserReportAsyncResult { completion in
+                function(
+                    obj,
+                    fullPositionAsyncSelector,
+                    categoryCode,
+                    abuserUuid,
+                    objectUuid,
+                    posX,
+                    posY,
+                    posZ,
+                    summaryNS,
+                    detailsNS,
+                    screenshotUuid,
+                    completion
+                )
+            }
+        }
+
+        let regionPositionAsyncSelector = NSSelectorFromString(
+            "sendUserReportCategory:abuserId:objectId:regionName:positionX:positionY:positionZ:summary:details:screenshotId:completionHandler:"
+        )
+        if obj.responds(to: regionPositionAsyncSelector) {
+            let imp = obj.method(for: regionPositionAsyncSelector)
+            typealias UserReportRegionAsyncIMP = @convention(c) (
+                AnyObject,
+                Selector,
+                Int32,
+                AnyObject?,
+                AnyObject?,
+                NSString,
+                Float,
+                Float,
+                Float,
+                NSString,
+                NSString,
+                AnyObject?,
+                @escaping @convention(block) (AnyObject?, Error?) -> Void
+            ) -> Void
+            let function = unsafeBitCast(imp, to: UserReportRegionAsyncIMP.self)
+            return await awaitUserReportAsyncResult { completion in
+                function(
+                    obj,
+                    regionPositionAsyncSelector,
+                    categoryCode,
+                    abuserUuid,
+                    objectUuid,
+                    regionNS,
+                    posX,
+                    posY,
+                    posZ,
+                    summaryNS,
+                    detailsNS,
+                    screenshotUuid,
+                    completion
+                )
+            }
+        }
+
+        let compactAsyncSelector = NSSelectorFromString(
+            "submitUserReportCategory:abuserId:objectId:summary:details:screenshotId:completionHandler:"
+        )
+        if obj.responds(to: compactAsyncSelector) {
+            let imp = obj.method(for: compactAsyncSelector)
+            typealias UserReportCompactAsyncIMP = @convention(c) (
+                AnyObject,
+                Selector,
+                Int32,
+                AnyObject?,
+                AnyObject?,
+                NSString,
+                NSString,
+                AnyObject?,
+                @escaping @convention(block) (AnyObject?, Error?) -> Void
+            ) -> Void
+            let function = unsafeBitCast(imp, to: UserReportCompactAsyncIMP.self)
+            return await awaitUserReportAsyncResult { completion in
+                function(
+                    obj,
+                    compactAsyncSelector,
+                    categoryCode,
+                    abuserUuid,
+                    objectUuid,
+                    summaryNS,
+                    detailsNS,
+                    screenshotUuid,
+                    completion
+                )
+            }
+        }
+
+        for syncSelectorName in [
+            "sendUserReportCategory:abuserId:objectId:summary:details:screenshotId:",
+            "userReportCategory:abuserId:objectId:summary:details:screenshotId:",
+        ] {
+            let syncSelector = NSSelectorFromString(syncSelectorName)
+            guard obj.responds(to: syncSelector) else { continue }
+            let imp = obj.method(for: syncSelector)
+            var returnsBool = false
+            if let method = class_getInstanceMethod(type(of: obj), syncSelector) {
+                var returnTypeBuffer = [CChar](repeating: 0, count: 16)
+                method_getReturnType(method, &returnTypeBuffer, returnTypeBuffer.count)
+                let encoding = String(cString: returnTypeBuffer)
+                returnsBool = encoding.hasPrefix("B") || encoding.hasPrefix("c")
+            }
+            if returnsBool {
+                typealias UserReportSyncBoolIMP = @convention(c) (
+                    AnyObject,
+                    Selector,
+                    Int32,
+                    AnyObject?,
+                    AnyObject?,
+                    NSString,
+                    NSString,
+                    AnyObject?
+                ) -> ObjCBool
+                let function = unsafeBitCast(imp, to: UserReportSyncBoolIMP.self)
+                let ok = function(
+                    obj,
+                    syncSelector,
+                    categoryCode,
+                    abuserUuid,
+                    objectUuid,
+                    summaryNS,
+                    detailsNS,
+                    screenshotUuid
+                ).boolValue
+                return ok
+                    ? .submitted(message: AbuseReportValidator.submittedConfirmation)
+                    : .failed(reason: "The simulator rejected or failed to dispatch the abuse report.")
+            } else {
+                typealias UserReportSyncVoidIMP = @convention(c) (
+                    AnyObject,
+                    Selector,
+                    Int32,
+                    AnyObject?,
+                    AnyObject?,
+                    NSString,
+                    NSString,
+                    AnyObject?
+                ) -> Void
+                let function = unsafeBitCast(imp, to: UserReportSyncVoidIMP.self)
+                function(
+                    obj,
+                    syncSelector,
+                    categoryCode,
+                    abuserUuid,
+                    objectUuid,
+                    summaryNS,
+                    detailsNS,
+                    screenshotUuid
+                )
+                return .submitted(message: AbuseReportValidator.submittedConfirmation)
+            }
+        }
+
+        return .unsupported(reason: AbuseReportValidator.unsupportedNotice)
+    }
+
+    private nonisolated static func awaitUserReportAsyncResult(
+        invoke: (@escaping @convention(block) (AnyObject?, Error?) -> Void) -> Void
+    ) async -> AbuseReportSubmissionResult {
+        await withCheckedContinuation { continuation in
+            let lock = NSLock()
+            var resumed = false
+            let finish: (AbuseReportSubmissionResult) -> Void = { outcome in
+                lock.lock()
+                defer { lock.unlock() }
+                guard !resumed else { return }
+                resumed = true
+                continuation.resume(returning: outcome)
+            }
+            let completion: @convention(block) (AnyObject?, Error?) -> Void = { rawResult, error in
+                if let error {
+                    finish(.failed(reason: error.localizedDescription))
+                    return
+                }
+                if let boolNumber = rawResult as? NSNumber, !boolNumber.boolValue {
+                    finish(.failed(reason: "The simulator rejected or failed to dispatch the abuse report."))
+                    return
+                }
+                if let resultObj = rawResult as? NSObject,
+                   resultObj.responds(to: NSSelectorFromString("reason")),
+                   let reason = resultObj.value(forKey: "reason") as? String,
+                   !reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    finish(.failed(reason: reason))
+                    return
+                }
+                finish(.submitted(message: AbuseReportValidator.submittedConfirmation))
+            }
+            invoke(completion)
+        }
     }
 
     // MARK: - Dynamic Task Inventory & LSL Script Bridge Dispatch

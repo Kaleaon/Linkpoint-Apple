@@ -27,7 +27,28 @@ import SwiftUI
 struct LocalRegionView: View {
     @Environment(\.locale) private var locale
     @Environment(LocalRegionRuntime.self) private var runtime
-    @State private var shareable = false
+    @State private var shareable: Bool
+
+    init() {
+        _shareable = State(initialValue: LocalRegionSettings().shareable)
+    }
+
+    private var runToggleBinding: Binding<Bool> {
+        Binding(
+            get: { runtime.status.isHosting || runtime.status == .starting },
+            set: { shouldRun in
+                runtime.settings.enabled = shouldRun
+                if shouldRun {
+                    let targetShareable = shareable
+                    Task { @MainActor in
+                        await runtime.start(shareable: targetShareable)
+                    }
+                } else {
+                    runtime.stop()
+                }
+            }
+        )
+    }
 
     var body: some View {
         Form {
@@ -39,60 +60,47 @@ struct LocalRegionView: View {
                 Text(L10n.Shell.LocalRegion.yourLocalRegion.key)
                     .accessibilityAddTraits(.isHeader)
             } footer: {
-                if !runtime.isHostingAvailable {
+                if runtime.isHostingSupported {
+                    Text(L10n.Shell.LocalRegion.hostingRunsOnlyWhileThe.key)
+                        .linkpointFont(.footnote)
+                } else if runtime.status == .stopped {
                     Text(L10n.Shell.LocalRegion.onDeviceHostingArrivesIn.key)
                         .linkpointFont(.footnote)
-                } else {
-                    #if !os(macOS)
-                        Text(L10n.Shell.LocalRegion.hostingRunsOnlyWhileThe.key)
-                            .linkpointFont(.footnote)
-                    #endif
                 }
             }
 
             Section {
-                if !runtime.isHostingAvailable {
+                if runtime.isHostingSupported {
+                    AccessibleSwitchRow(
+                        title: L10n.Shell.LocalRegion.runLocalRegion.localized(in: locale),
+                        isOn: runToggleBinding,
+                        enabled: runtime.status != .starting,
+                        accessibilityIdentifier: "settings_local_region_toggle"
+                    )
+                    switch runtime.status {
+                    case .stopped:
+                        EmptyView()
+                    case .starting:
+                        AccessibleLoadingRow(AppLocalization.string("local_region.starting", locale: locale))
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    case .hosting:
+                        LabeledContent(L10n.Shell.Ui.localRegion.key, value: "Hosting")
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    case .failed(let message):
+                        UnavailableCapabilityRow(
+                            title: L10n.Shell.Ui.localRegionFailed.localized(in: locale),
+                            detail: message,
+                            systemImage: "exclamationmark.triangle",
+                            statusLabel: "Failed"
+                        )
+                    }
+                } else {
                     UnavailableCapabilityRow(
                         title: L10n.Shell.LocalRegion.runLocalRegion.localized(in: locale),
                         detail: "On-device hosting is not available on this platform.",
                         systemImage: "server.rack"
                     )
                     .accessibilityIdentifier("settings_local_region_toggle")
-                } else {
-                    switch runtime.status {
-                    case .starting:
-                        AccessibleLoadingRow(AppLocalization.string("local_region.starting", locale: locale))
-                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                            .accessibilityIdentifier("settings_local_region_toggle")
-                    case .stopped, .hosting, .failed:
-                        Toggle(
-                            L10n.Shell.LocalRegion.runLocalRegion.key,
-                            isOn: Binding(
-                                get: { runtime.status.isHosting },
-                                set: { shouldHost in
-                                    if shouldHost {
-                                        Task { @MainActor in
-                                            await runtime.start(shareable: shareable)
-                                        }
-                                    } else {
-                                        runtime.stop()
-                                    }
-                                }
-                            )
-                        )
-                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .accessibilityIdentifier("settings_local_region_toggle")
-
-                        if case .failed(let message) = runtime.status {
-                            UnavailableCapabilityRow(
-                                title: L10n.Shell.Ui.localRegionFailed.localized(in: locale),
-                                detail: message,
-                                systemImage: "exclamationmark.triangle",
-                                statusLabel: "Failed"
-                            )
-                            .accessibilityIdentifier("settings_local_region_error")
-                        }
-                    }
                 }
             } header: {
                 Text(L10n.Shell.LocalRegion.hosting.key)
@@ -109,11 +117,10 @@ struct LocalRegionView: View {
                 .accessibilityLabel(L10n.Shell.Ui.localRegionAccessMode.key)
                 .accessibilityIdentifier("settings_local_region_access")
                 .onChange(of: shareable) { _, newValue in
-                    let previous = runtime.settings.shareable
                     runtime.settings.shareable = newValue
-                    if previous != newValue, runtime.status.isHosting {
+                    if runtime.status.isHosting {
                         Task { @MainActor in
-                            await runtime.restart(shareable: newValue)
+                            await runtime.start(shareable: newValue)
                         }
                     }
                 }
