@@ -152,15 +152,30 @@ func isUpdateAvailable(
 }
 
 /// The installed build's marketing version: Info.plist
-/// CFBundleShortVersionString, the same source (and the same
-/// "2.0.0" fallback) as Diagnostics `appVersion`.
+/// CFBundleShortVersionString, validated through
+/// `VersionMetadataIntegrityPolicy` with its canonical fallback.
 func installedAppVersion() -> String {
-    Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.0.0"
+    if let raw = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+       VersionMetadataIntegrityPolicy.isWellFormedMarketingVersion(raw) {
+        return raw
+    }
+    return VersionMetadataIntegrityPolicy.fallbackShortVersion
 }
 
 /// The installed build number (CFBundleVersion): display only.
 /// It is NEVER compared — the App Store serves by marketing
 /// version (F76.3).
 func installedBuildNumber() -> String {
-    Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
+    if let raw = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String,
+       VersionMetadataIntegrityPolicy.isWellFormedBuildNumber(raw) {
+        return raw
+    }
+    return VersionMetadataIntegrityPolicy.fallbackBuildNumber
+}
+
+/// iOS enforces code signing in the OS; in-app self-install is disabled
+/// unless a future downloaded-code path flips `SignerGate.selfInstallPathExists`
+/// and routes payloads through `SignerGate.signaturesMatch(installed:candidate:)`.
+func supportsInAppSelfInstall() -> Bool {
+    SignerGate.selfInstallPathExists
 }
