@@ -1686,10 +1686,6 @@ struct ParcelDeedRequest: Equatable, Sendable {
 /// Request payload for abandoning an owned parcel.
 struct ParcelAbandonRequest: Equatable, Sendable {
     let parcelLocalId: Int
-
-    init(parcelLocalId: Int) {
-        self.parcelLocalId = parcelLocalId
-    }
 }
 
 /// Outcome returned by `ParcelAdminGateway` mutations.
