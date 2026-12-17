@@ -1,8 +1,8 @@
 #!/bin/sh
 # Pre-push hook: run full local CI parity checks (shebang-aware `bash -n` / `sh -n`,
-# conflict-marker checks, `python3 scripts/check-theme-typography.py`,
-# `python3 scripts/check-pbxproj-manifest.py`, `swift build`, and `swift test`)
-# matching .github/workflows/appetize.yml.
+# whitespace and conflict-marker checks, all static guardrails via
+# `sh scripts/run-static-guardrails.sh`, `swift build`, and `swift test`) via
+# `scripts/local-ci-check.sh`, matching .github/workflows/appetize.yml.
 set -eu
 if (set -o pipefail) 2>/dev/null; then
   set -o pipefail

@@ -211,51 +211,9 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-swiftpm-${{ steps.toolchain.outputs.swift_version }}-
 
-      - name: Lint localization catalogue and SwiftUI views
+      - name: Run static guardrails
         working-directory: Linkpoint-Apple
-        run: python3 scripts/lint_localization.py
-
-      - name: Audit accessible form control wrappers
-        working-directory: Linkpoint-Apple
-        run: sh scripts/check-accessible-controls.sh .
-
-      # Cycle 466 (Android PR #120): structural material freshness
-      # gate — every canonical materials/*.mat has a Metal bundle
-      # in Linkpoint/Materials, no orphan bundles, no duplicate
-      # .mat sources beside the bundles. Full recompile-and-diff
-      # gate runs via scripts/compile-materials.sh where matc
-      # 1.81.0 is available (see materials/README.md).
-      - name: Verify material bundle freshness (structural)
-        working-directory: Linkpoint-Apple
-        run: |
-          python3 - <<'PYEOF'
-          import pathlib, sys
-          src = sorted(p.stem for p in pathlib.Path("materials").glob("*.mat"))
-          bun = sorted(p.stem for p in pathlib.Path("Linkpoint/Materials").glob("*.filamat"))
-          dup = sorted(p.name for p in pathlib.Path("Linkpoint/Materials").glob("*.mat"))
-          dup += sorted(p.name for p in pathlib.Path("Linkpoint").glob("*.mat"))
-          ok = src == bun and len(src) == 20 and not dup
-          print(f"sources={len(src)} bundles={len(bun)} duplicates={dup}")
-          if not ok:
-              print(f"ERROR: stale material bundles src={src} bun={bun}", file=sys.stderr)
-              sys.exit(1)
-          PYEOF
-
-      - name: Verify Swift file reachability from LinkpointApp
-        working-directory: Linkpoint-Apple
-        run: python3 scripts/check-reachability.py
-
-      - name: Verify policy file reachability
-        working-directory: Linkpoint-Apple
-        run: python3 scripts/check-policy-reachability.py
-
-      - name: Verify Xcode project manifest parity
-        working-directory: Linkpoint-Apple
-        run: python3 scripts/check-pbxproj-manifest.py
-
-      - name: Verify SwiftUI theme and typography guardrail
-        working-directory: Linkpoint-Apple
-        run: python3 scripts/check-theme-typography.py
+        run: sh scripts/run-static-guardrails.sh
 
       - name: Run SwiftPM unit tests (LinkpointCore)
         working-directory: Linkpoint-Apple
