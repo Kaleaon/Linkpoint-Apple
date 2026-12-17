@@ -95,6 +95,29 @@ final class WorldCockpitTests: XCTestCase {
         XCTAssertFalse(state.toolsChipActive)
         state.toggleTool(.ao)
         XCTAssertFalse(state.toolsChipActive)
+        state.toggleTool(.places)
+        XCTAssertFalse(state.toolsChipActive)
+    }
+
+    func testPlacesToolTogglesAndSwitchesCleanly() {
+        var state = WorldCockpitState()
+        XCTAssertEqual(state.activeTool, .none)
+
+        state.toggleTool(.places)
+        XCTAssertEqual(state.activeTool, .places)
+        XCTAssertFalse(state.toolsChipActive)
+
+        state.toggleTool(.places)
+        XCTAssertEqual(state.activeTool, .none)
+
+        state.toggleTool(.places)
+        state.toggleTool(.quickPrefs)
+        XCTAssertEqual(state.activeTool, .quickPrefs)
+
+        state.toggleTool(.places)
+        XCTAssertEqual(state.activeTool, .places)
+        state.closeTool()
+        XCTAssertEqual(state.activeTool, .none)
     }
 
     func testToolsChipActiveWhenQuickTouchOn() {
