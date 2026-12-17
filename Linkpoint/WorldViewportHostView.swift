@@ -78,7 +78,7 @@ final class WorldViewportHostController {
 
     var isBlockingOverlayOpen: Bool {
         modalOverlaySurfaces.anyBlocking
-            || (cockpit.activeTool != .none && cockpit.activeTool != .eepEditor)
+            || (cockpit.activeTool != .none && cockpit.activeTool != .eepEditor && cockpit.activeTool != .places)
     }
 
     var showMinimapOverlay: Bool {
@@ -1114,6 +1114,15 @@ struct WorldViewportHostView: View {
                 .padding(.top, 8)
                 .padding(.horizontal, 8)
 
+                if !controller.cockpit.zenMode && controller.selectedPick == nil {
+                    LandmarkFavoritesBarView(
+                        onOpenPlaces: {
+                            controller.cockpit.activeTool = .places
+                        }
+                    )
+                    .padding(.horizontal, 8)
+                }
+
                 if !controller.cockpit.zenMode && renderingSettingsStore.renderBackendStatus.showFallbackBanner {
                     renderFallbackBanner
                         .padding(.horizontal, 10)
@@ -1130,6 +1139,7 @@ struct WorldViewportHostView: View {
                             cockpit: $controller.cockpit,
                             aoStore: clientAoStore,
                             aoAdapter: clientAoAdapter,
+                            worldInput: renderingSettingsStore.worldInputController,
                             isPickOpen: controller.selectedPick != nil,
                             bottomClearance: effectiveBottomClearance,
                             supportedItems: WorldToolsMenu.hostSupportedItems,
