@@ -21,6 +21,8 @@ struct SoundSettingsView: View {
     @State private var showingVoiceMixer = false
     @State private var previousSpatialStatus: HeadTrackedSpatialAudioPolicy.Status?
     @State private var spatialAnnouncementText: String?
+    @State private var newAllowedHostInput = ""
+    @State private var newBlockedHostInput = ""
 
     var body: some View {
         if embeddedInNavigationStack {
@@ -334,6 +336,107 @@ struct SoundSettingsView: View {
                 .linkpointPoliteStatus(
                     voiceStore.lastSpatialAudioAnnouncement?.text ?? spatialAnnouncementText
                 )
+            }
+
+            // Shared Media, autoplay, and per-host URL allowlist / blocklist
+            Section(L10n.Settings.sharedMedia.localized(in: locale)) {
+                AccessibleSwitchRow(
+                    title: L10n.Settings.sharedMedia.localized(in: locale),
+                    isOn: Binding(
+                        get: { voiceStore.soundAudioSettings.sharedMediaEnabled },
+                        set: { voiceStore.setSharedMediaEnabled($0) }
+                    ),
+                    accessibilityIdentifier: "sound_settings_shared_media_toggle"
+                )
+
+                AccessibleSwitchRow(
+                    title: L10n.Settings.autoplayMedia.localized(in: locale),
+                    isOn: Binding(
+                        get: { voiceStore.soundAudioSettings.autoplayMedia },
+                        set: { voiceStore.setAutoplayMedia($0) }
+                    ),
+                    enabled: voiceStore.soundAudioSettings.sharedMediaEnabled,
+                    accessibilityIdentifier: "sound_settings_autoplay_media_toggle"
+                )
+
+                AccessibleSwitchRow(
+                    title: "Require Trusted Media Domains",
+                    isOn: Binding(
+                        get: { voiceStore.soundAudioSettings.mediaFilterEnabled },
+                        set: { voiceStore.setMediaFilterEnabled($0) }
+                    ),
+                    accessibilityIdentifier: "sound_settings_media_filter_toggle"
+                )
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Allowed Media Domains")
+                        .linkpointFont(.subheadline, weight: .semibold)
+                    HStack(spacing: 8) {
+                        TextField("example.com or *.example.com", text: $newAllowedHostInput)
+                            #if os(iOS)
+                                .textInputAutocapitalization(.never)
+                            #endif
+                            .autocorrectionDisabled(true)
+                            .accessibilityIdentifier("sound_settings_media_allow_input")
+                        Button("Add") {
+                            voiceStore.addMediaAllowedHost(newAllowedHostInput)
+                            newAllowedHostInput = ""
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(
+                            SharedMediaHostMatcher.normalizePattern(newAllowedHostInput) == nil
+                        )
+                        .accessibilityIdentifier("sound_settings_media_allow_add_button")
+                    }
+                    ForEach(voiceStore.soundAudioSettings.mediaAllowedHosts, id: \.self) { host in
+                        HStack {
+                            Text(host)
+                                .linkpointFont(.footnote)
+                            Spacer()
+                            Button(L10n.Shell.Common.remove.key, role: .destructive) {
+                                voiceStore.removeMediaAllowedHost(host)
+                            }
+                            .buttonStyle(.borderless)
+                            .linkpointFont(.footnote)
+                        }
+                    }
+                }
+                .padding(.vertical, 4)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Blocked Media Domains")
+                        .linkpointFont(.subheadline, weight: .semibold)
+                    HStack(spacing: 8) {
+                        TextField("untrusted.example or *.ads.example", text: $newBlockedHostInput)
+                            #if os(iOS)
+                                .textInputAutocapitalization(.never)
+                            #endif
+                            .autocorrectionDisabled(true)
+                            .accessibilityIdentifier("sound_settings_media_block_input")
+                        Button("Add") {
+                            voiceStore.addMediaBlockedHost(newBlockedHostInput)
+                            newBlockedHostInput = ""
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(
+                            SharedMediaHostMatcher.normalizePattern(newBlockedHostInput) == nil
+                        )
+                        .accessibilityIdentifier("sound_settings_media_block_add_button")
+                    }
+                    ForEach(voiceStore.soundAudioSettings.mediaBlockedHosts, id: \.self) { host in
+                        HStack {
+                            Text(host)
+                                .linkpointFont(.footnote)
+                            Spacer()
+                            Button(L10n.Shell.Common.remove.key, role: .destructive) {
+                                voiceStore.removeMediaBlockedHost(host)
+                            }
+                            .buttonStyle(.borderless)
+                            .linkpointFont(.footnote)
+                        }
+                    }
+                }
+                .padding(.vertical, 4)
             }
 
             // Voice processing settings (persisted per account + mid-session track swap)

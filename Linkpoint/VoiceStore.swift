@@ -599,6 +599,52 @@ final class VoiceStore {
         applySpatialAudioStatus(nextStatus)
     }
 
+    func setSharedMediaEnabled(_ enabled: Bool) {
+        var next = soundAudioSettings
+        next.sharedMediaEnabled = enabled
+        updateSoundAudioSettings(next)
+    }
+
+    func setAutoplayMedia(_ enabled: Bool) {
+        var next = soundAudioSettings
+        next.autoplayMedia = enabled
+        updateSoundAudioSettings(next)
+    }
+
+    func setMediaFilterEnabled(_ enabled: Bool) {
+        var next = soundAudioSettings
+        next.mediaFilterEnabled = enabled
+        updateSoundAudioSettings(next)
+    }
+
+    func addMediaAllowedHost(_ rawHost: String) {
+        guard let normalized = SharedMediaHostMatcher.normalizePattern(rawHost) else { return }
+        var next = soundAudioSettings
+        next.mediaBlockedHosts.removeAll { $0 == normalized }
+        next.mediaAllowedHosts.append(normalized)
+        updateSoundAudioSettings(next)
+    }
+
+    func removeMediaAllowedHost(_ host: String) {
+        var next = soundAudioSettings
+        next.mediaAllowedHosts.removeAll { $0 == host }
+        updateSoundAudioSettings(next)
+    }
+
+    func addMediaBlockedHost(_ rawHost: String) {
+        guard let normalized = SharedMediaHostMatcher.normalizePattern(rawHost) else { return }
+        var next = soundAudioSettings
+        next.mediaAllowedHosts.removeAll { $0 == normalized }
+        next.mediaBlockedHosts.append(normalized)
+        updateSoundAudioSettings(next)
+    }
+
+    func removeMediaBlockedHost(_ host: String) {
+        var next = soundAudioSettings
+        next.mediaBlockedHosts.removeAll { $0 == host }
+        updateSoundAudioSettings(next)
+    }
+
     // MARK: - Parcel Audio Playback
 
     func applyParcelAudioState(_ next: ParcelAudioState) {
