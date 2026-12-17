@@ -1364,6 +1364,8 @@ private struct ReconnectRecoveryBannerView: View {
     @State private var mfaCode = ""
     @State private var hasSavedPassword = false
     @State private var isUnlockingSavedPassword = false
+    @State private var biometricUnlockFeedback: BiometricUnlockFeedback?
+    @FocusState private var isPasswordFieldFocused: Bool
     @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     private var reconnectGridKey: String {
@@ -1492,9 +1494,22 @@ private struct ReconnectRecoveryBannerView: View {
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
-                        .disabled(disconnected.isReconnecting || isUnlockingSavedPassword)
+                        .disabled(
+                            disconnected.isReconnecting
+                                || isUnlockingSavedPassword
+                                || biometricUnlockFeedback?.canRetry == false
+                        )
                         .accessibilityIdentifier("reconnect_biometric_unlock_button")
                         .accessibilityLabel(L10n.Shell.Login.unlockSavedPassword.localized(in: locale))
+                    }
+
+                    if let feedback = biometricUnlockFeedback {
+                        AccessibleStatusBanner(
+                            feedback.messageKey.localized(in: locale),
+                            role: feedback.bannerRole,
+                            font: .footnote
+                        )
+                        .accessibilityIdentifier("reconnect_biometric_unlock_feedback")
                     }
 
                     AccessibleLabeledSecureField(
@@ -1503,9 +1518,16 @@ private struct ReconnectRecoveryBannerView: View {
                         accessibilityIdentifier: "reconnect_password_field",
                         minHeight: minTouchTarget
                     )
+                    .focused($isPasswordFieldFocused)
                     .textContentType(.password)
                     .textFieldStyle(.roundedBorder)
                     .disabled(disconnected.isReconnecting)
+                    .onChange(of: password) { _, _ in
+                        biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+                            current: biometricUnlockFeedback,
+                            event: .manualPasswordEdit
+                        )
+                    }
                 }
 
                 if disconnected.needsMfa {
@@ -1531,6 +1553,10 @@ private struct ReconnectRecoveryBannerView: View {
 
                 HStack(spacing: 12) {
                     Button {
+                        biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+                            current: biometricUnlockFeedback,
+                            event: .loginOrReconnectSubmitted
+                        )
                         let enteredPassword = password.isEmpty ? nil : password
                         let enteredMfa = MfaHardeningPolicy.sanitizeMfaToken(mfaCode)
                         lifecycleStore.reconnectSession(password: enteredPassword, mfaToken: enteredMfa)
@@ -1581,6 +1607,10 @@ private struct ReconnectRecoveryBannerView: View {
             refreshSavedPasswordAvailability()
         }
         .onChange(of: disconnected.needsPassword) { _, needsPassword in
+            biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+                current: biometricUnlockFeedback,
+                event: .accountOrGridChanged
+            )
             if needsPassword {
                 password = ""
                 refreshSavedPasswordAvailability()
@@ -1589,6 +1619,7 @@ private struct ReconnectRecoveryBannerView: View {
         .onDisappear {
             password = ""
             mfaCode = ""
+            biometricUnlockFeedback = nil
         }
     }
 
@@ -1601,6 +1632,10 @@ private struct ReconnectRecoveryBannerView: View {
 
     private func unlockSavedPasswordAndReconnect() {
         guard !isUnlockingSavedPassword else { return }
+        biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+            current: biometricUnlockFeedback,
+            event: .unlockStarted
+        )
         isUnlockingSavedPassword = true
         let targetGridKey = reconnectGridKey
         let targetName = reconnectAccountName
@@ -1615,14 +1650,25 @@ private struct ReconnectRecoveryBannerView: View {
                 avatarName: targetName,
                 reason: reason
             )
+            guard reconnectGridKey == targetGridKey,
+                  reconnectAccountName.lowercased() == targetName.lowercased() else {
+                return
+            }
             switch outcome {
             case .unlocked(let unlockedPassword):
+                biometricUnlockFeedback = nil
                 let enteredMfa = MfaHardeningPolicy.sanitizeMfaToken(mfaCode)
                 lifecycleStore.reconnectSession(password: unlockedPassword, mfaToken: enteredMfa)
-            case .notFound:
-                hasSavedPassword = false
-            case .cancelled, .unavailable, .failed:
-                break
+            case .notFound, .cancelled, .unavailable, .failed:
+                if let feedback = BiometricUnlockFeedbackPolicy.feedback(for: outcome) {
+                    biometricUnlockFeedback = feedback
+                    if feedback.shouldClearSavedPasswordAvailability {
+                        hasSavedPassword = false
+                    }
+                    if feedback.shouldFocusPasswordField {
+                        isPasswordFieldFocused = true
+                    }
+                }
             }
         }
     }

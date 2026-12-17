@@ -265,11 +265,13 @@ final class ParcelAudioAndPhotoToolsTests: XCTestCase {
         XCTAssertFalse(commerceStore.contains("requires the linkpoint-base saveWornShape"))
 
         let packageManifest = try readRepoFile("Package.swift")
+        XCTAssertTrue(packageManifest.contains("\"ParcelAudioPlayerController.swift\""))
         XCTAssertFalse(packageManifest.contains("\"ParcelAudioStreamCoordinator.swift\""))
         XCTAssertFalse(packageManifest.contains("\"ParcelAudioStreamPolicy.swift\""))
 
         let pbxproj = try readRepoFile("Linkpoint/Linkpoint.xcodeproj/project.pbxproj")
         XCTAssertTrue(pbxproj.contains("ParcelAudioStreamPolicy.swift in Sources"))
+        XCTAssertTrue(pbxproj.contains("ParcelAudioPlayerController.swift in Sources"))
         XCTAssertFalse(pbxproj.contains("ParcelAudioStreamCoordinator.swift"))
         XCTAssertTrue(pbxproj.contains("ParcelAudioAndPhotoToolsTests.swift in Sources"))
     }
