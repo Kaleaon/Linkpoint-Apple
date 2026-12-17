@@ -680,6 +680,7 @@
 		A1B2C3D4E5F602DA /* InventoryShoppingToolsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602DB /* InventoryShoppingToolsTests.swift */; };
 		A1B2C3D4E5F602D4 /* SavedAccountProfilesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602D5 /* SavedAccountProfilesTests.swift */; };
 		A1B2C3D4E5F69002 /* CustomGridStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69003 /* CustomGridStoreTests.swift */; };
+		A1B2C3D4E5F6990100000003 /* OpenSimGridInfoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6990100000004 /* OpenSimGridInfoTests.swift */; };
 		A1B2C3D4E5F602D0 /* ChatLogStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602D1 /* ChatLogStoreTests.swift */; };
 		A1B2C3D4E5F602CA /* ClientAoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602CB /* ClientAoTests.swift */; };
 		A1B2C3D4E5F602B6 /* VirtualTouchJoystickTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602B7 /* VirtualTouchJoystickTests.swift */; };
@@ -735,6 +736,7 @@
 		A1B2C3D4E5F60256 /* RefractionSampler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60255 /* RefractionSampler.swift */; };
 		A1B2C3D4E5F60258 /* LoginProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60257 /* LoginProfile.swift */; };
 		A1B2C3D4E5F69000 /* CustomGridStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69001 /* CustomGridStore.swift */; };
+		A1B2C3D4E5F6990100000001 /* OpenSimGridInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6990100000002 /* OpenSimGridInfo.swift */; };
 		A1B2C3D4E5F60260 /* DiagnosticsSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60259 /* DiagnosticsSummary.swift */; };
 		A1B2C3D4E5F60262 /* ChatModernisation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60261 /* ChatModernisation.swift */; };
 		A1B2C3D4E5F60264 /* InventoryFavourites.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60263 /* InventoryFavourites.swift */; };
@@ -1570,6 +1572,7 @@
 		A1B2C3D4E5F602DB /* InventoryShoppingToolsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryShoppingToolsTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602D5 /* SavedAccountProfilesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedAccountProfilesTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F69003 /* CustomGridStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomGridStoreTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6990100000004 /* OpenSimGridInfoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenSimGridInfoTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602D1 /* ChatLogStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatLogStoreTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602CB /* ClientAoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientAoTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602B7 /* VirtualTouchJoystickTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VirtualTouchJoystickTests.swift; sourceTree = "<group>"; };
@@ -1625,6 +1628,7 @@
 		A1B2C3D4E5F60255 /* RefractionSampler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RefractionSampler.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60257 /* LoginProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginProfile.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F69001 /* CustomGridStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomGridStore.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6990100000002 /* OpenSimGridInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenSimGridInfo.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60259 /* DiagnosticsSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsSummary.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60261 /* ChatModernisation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatModernisation.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60263 /* InventoryFavourites.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryFavourites.swift; sourceTree = "<group>"; };
@@ -2184,6 +2188,7 @@
 				A1B2C3D4E5F60255 /* RefractionSampler.swift */,
 				A1B2C3D4E5F60257 /* LoginProfile.swift */,
 				A1B2C3D4E5F69001 /* CustomGridStore.swift */,
+				A1B2C3D4E5F6990100000002 /* OpenSimGridInfo.swift */,
 				A1B2C3D4E5F60259 /* DiagnosticsSummary.swift */,
 				A1B2C3D4E5F60261 /* ChatModernisation.swift */,
 				A1B2C3D4E5F60263 /* InventoryFavourites.swift */,
@@ -2645,6 +2650,7 @@
 				A1B2C3D4E5F602DB /* InventoryShoppingToolsTests.swift */,
 				A1B2C3D4E5F602D5 /* SavedAccountProfilesTests.swift */,
 				A1B2C3D4E5F69003 /* CustomGridStoreTests.swift */,
+				A1B2C3D4E5F6990100000004 /* OpenSimGridInfoTests.swift */,
 				A1B2C3D4E5F602D1 /* ChatLogStoreTests.swift */,
 				A1B2C3D4E5F602CB /* ClientAoTests.swift */,
 				A1B2C3D4E5F602B7 /* VirtualTouchJoystickTests.swift */,
@@ -3173,6 +3179,7 @@
 				A1B2C3D4E5F60256 /* RefractionSampler.swift in Sources */,
 				A1B2C3D4E5F60258 /* LoginProfile.swift in Sources */,
 				A1B2C3D4E5F69000 /* CustomGridStore.swift in Sources */,
+				A1B2C3D4E5F6990100000001 /* OpenSimGridInfo.swift in Sources */,
 				A1B2C3D4E5F60260 /* DiagnosticsSummary.swift in Sources */,
 				A1B2C3D4E5F60262 /* ChatModernisation.swift in Sources */,
 				A1B2C3D4E5F60264 /* InventoryFavourites.swift in Sources */,
@@ -3609,6 +3616,7 @@
 				A1B2C3D4E5F602DA /* InventoryShoppingToolsTests.swift in Sources */,
 				A1B2C3D4E5F602D4 /* SavedAccountProfilesTests.swift in Sources */,
 				A1B2C3D4E5F69002 /* CustomGridStoreTests.swift in Sources */,
+				A1B2C3D4E5F6990100000003 /* OpenSimGridInfoTests.swift in Sources */,
 				A1B2C3D4E5F602D0 /* ChatLogStoreTests.swift in Sources */,
 				A1B2C3D4E5F602CA /* ClientAoTests.swift in Sources */,
 				A1B2C3D4E5F602B6 /* VirtualTouchJoystickTests.swift in Sources */,

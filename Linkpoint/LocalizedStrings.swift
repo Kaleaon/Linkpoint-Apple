@@ -254,6 +254,10 @@ public enum LocalizedStrings {
         public static let avatarNameExample = L10nKey(rawValue: "login.avatar_name_example")
         public static let cancelAddingGrid = L10nKey(rawValue: "login.cancel_adding_grid")
         public static let deleteCustomGrid = L10nKey(rawValue: "login.delete_custom_grid")
+        public static let editCustomGrid = L10nKey(rawValue: "login.edit_custom_grid")
+        public static let fetchGridInfo = L10nKey(rawValue: "login.fetch_grid_info")
+        public static let fetchingGridInfo = L10nKey(rawValue: "login.fetching_grid_info")
+        public static let gridInfoLoaded = L10nKey(rawValue: "login.grid_info_loaded")
         public static let gridName = L10nKey(rawValue: "login.grid_name")
         public static let gridNamePlaceholder = L10nKey(rawValue: "login.grid_name_placeholder")
         public static let insecureHttpConfirm = L10nKey(rawValue: "login.insecure_http.confirm")
@@ -263,13 +267,15 @@ public enum LocalizedStrings {
         public static let loginUriPlaceholder = L10nKey(rawValue: "login.login_uri_placeholder")
         public static let openSettings = L10nKey(rawValue: "login.open_settings")
         public static let password = L10nKey(rawValue: "login.password")
+        public static let refreshCustomGrid = L10nKey(rawValue: "login.refresh_custom_grid")
+        public static let refreshingGridInfo = L10nKey(rawValue: "login.refreshing_grid_info")
         public static let removeProfile = L10nKey(rawValue: "login.remove_profile")
         public static let saveCustomGrid = L10nKey(rawValue: "login.save_custom_grid")
         public static let saveProfile = L10nKey(rawValue: "login.save_profile")
         public static let savedProfile = L10nKey(rawValue: "login.saved_profile")
         public static let selectSavedProfile = L10nKey(rawValue: "login.select_saved_profile")
         public static let toggleLogoAnimation = L10nKey(rawValue: "login.toggle_logo_animation")
-        public static let allKeys: [L10nKey] = [addCustomGrid, allowInsecureHttp, authenticatorCode, avatarName, avatarNameExample, cancelAddingGrid, deleteCustomGrid, gridName, gridNamePlaceholder, insecureHttpConfirm, insecureHttpMessage, insecureHttpTitle, loginUri, loginUriPlaceholder, openSettings, password, removeProfile, saveCustomGrid, saveProfile, savedProfile, selectSavedProfile, toggleLogoAnimation]
+        public static let allKeys: [L10nKey] = [addCustomGrid, allowInsecureHttp, authenticatorCode, avatarName, avatarNameExample, cancelAddingGrid, deleteCustomGrid, editCustomGrid, fetchGridInfo, fetchingGridInfo, gridInfoLoaded, gridName, gridNamePlaceholder, insecureHttpConfirm, insecureHttpMessage, insecureHttpTitle, loginUri, loginUriPlaceholder, openSettings, password, refreshCustomGrid, refreshingGridInfo, removeProfile, saveCustomGrid, saveProfile, savedProfile, selectSavedProfile, toggleLogoAnimation]
     }
 
     public enum Map {
