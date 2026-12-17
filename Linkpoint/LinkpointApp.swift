@@ -1264,6 +1264,10 @@ struct ContentView: View {
         // automatic post-crash prompts present across both login and
         // connected sessions without colliding with update alerts or sheets.
         .crashPromptGate(coordinator: lifecycleStore.launchModals)
+        // Root first-run welcome gate: lowest-priority launch modal shown on
+        // clean installs with zero saved profiles without blocking SLurls or
+        // auto-reconnect.
+        .firstRunWelcomeGate(coordinator: lifecycleStore.launchModals)
         // Non-conflicting root teleport overlay: surfaces teleport
         // progress across connected screens without fighting sheets.
         .teleportProgressOverlay()

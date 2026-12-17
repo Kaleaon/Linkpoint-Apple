@@ -480,6 +480,8 @@ struct WorldViewportHostView: View {
     @State private var showingOutfitLookbookSheet = false
     @State private var buildStudioTarget: BuildStudioTarget?
     @State private var suppressHudForSnapshotCapture = false
+    @State private var worldControlsOverlayDismissed = false
+    @State private var worldControlsOverlayCompleted = false
     @State private var worldDropTargeted = false
     #if canImport(UIKit)
         @State private var showingSnapshotPreviewSheet = false
@@ -513,6 +515,15 @@ struct WorldViewportHostView: View {
 
     private var isChatBarVisible: Bool {
         showChatBar && !controller.cockpit.zenMode && !suppressHudForSnapshotCapture
+    }
+
+    private var shouldShowWorldControlsOverlay: Bool {
+        WorldControlsOverlayPolicy.shouldShowOverlay(
+            hasCompletedOverlay: worldControlsOverlayCompleted,
+            zenMode: controller.cockpit.zenMode,
+            suppressHudForSnapshotCapture: suppressHudForSnapshotCapture,
+            isDismissedForSession: worldControlsOverlayDismissed
+        )
     }
 
     private var effectiveBottomClearance: CGFloat {
@@ -573,6 +584,14 @@ struct WorldViewportHostView: View {
             )
             onZenModeChanged?(controller.cockpit.zenMode)
             onWorldZenModeChanged?(controller.cockpit.zenMode)
+            worldControlsOverlayCompleted = lifecycleStore.hasCompletedWorldControlsOverlay()
+            if !worldControlsOverlayCompleted {
+                worldControlsOverlayDismissed = false
+            }
+        }
+        .onChange(of: lifecycleStore.worldControlsOverlayReplayToken) { _, _ in
+            worldControlsOverlayCompleted = lifecycleStore.hasCompletedWorldControlsOverlay()
+            worldControlsOverlayDismissed = false
         }
         .onDisappear {
             renderingSettingsStore.clearViewportPhotoToolActions()
@@ -1237,6 +1256,16 @@ struct WorldViewportHostView: View {
                         .padding(.bottom, 8)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+
+            if shouldShowWorldControlsOverlay {
+                WorldControlsOverlayView(
+                    bottomClearance: effectiveBottomClearance
+                ) {
+                    worldControlsOverlayDismissed = true
+                    worldControlsOverlayCompleted = true
+                    lifecycleStore.markWorldControlsOverlayCompleted()
                 }
             }
         }
