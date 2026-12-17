@@ -752,6 +752,15 @@ final class SessionLifecycleStore {
         onReconnectRequested?(password, mfaToken)
     }
 
+    /// G-689-1 (s1415): banner Retry for a recoverable session
+    /// notice. Same verb order as the c646 recovery banner: the
+    /// base retry verb first, reconnectSession as the fallback.
+    /// The notice itself stays up until reconnect clears it.
+    func retryViewerNotice() {
+        if requestBaseRecoveryRetry648() { return }
+        reconnectSession(password: nil, mfaToken: "")
+    }
+
     /// c648: equal snapshots do not rebuild observers.
     func applyBaseRecoverySnapshot648(
         _ snapshot: SessionRecoveryBaseBridge648.Snapshot

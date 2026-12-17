@@ -107,7 +107,10 @@ struct DockedNoticesPanelHost: View {
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                     } else {
-                        ViewerNoticeBannerView()
+                        ViewerNoticeBannerView(
+                            onRetry: { _ in lifecycleStore.retryViewerNotice() },
+                            onAcknowledgeToLogin: { _ in lifecycleStore.logout() }
+                        )
                     }
                 } header: {
                     Text(L10n.Shell.Docked.viewerNotices.key)

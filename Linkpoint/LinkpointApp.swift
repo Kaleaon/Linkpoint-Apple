@@ -2703,7 +2703,10 @@ struct DockedSessionHost: View {
     var body: some View {
         VStack(spacing: 0) {
             if !lifecycleStore.viewerNotices.isEmpty {
-                ViewerNoticeBannerView()
+                ViewerNoticeBannerView(
+                    onRetry: { _ in lifecycleStore.retryViewerNotice() },
+                    onAcknowledgeToLogin: { _ in lifecycleStore.logout() }
+                )
                     .padding(.horizontal)
                     .padding(.top, 8)
             }
