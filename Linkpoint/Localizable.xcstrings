@@ -94747,6 +94747,76 @@
         }
       }
     },
+    "shell.calendar.reminder_cancelled_undo_notice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reminder cancelled for {name}."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rappel annulé pour {name}."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name}のリマインダーをキャンセルしました。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recordatorio cancelado para {name}."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erinnerung für {name} abgebrochen."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Promemoria annullato per {name}."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lembrete cancelado para {name}."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Напоминание для «{name}» отменено."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name}의 알림이 취소되었습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已取消 {name} 的提醒。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم إلغاء التذكير للحدث {name}."
+          }
+        }
+      }
+    },
     "shell.calendar.reminder_minutes_before": {
       "localizations": {
         "ar": {
@@ -94887,6 +94957,146 @@
         }
       }
     },
+    "shell.calendar.reminder_notification_failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Event saved to Upcoming, but the notification could not be scheduled."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Événement enregistré dans À venir, mais la notification n’a pas pu être programmée."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "イベントは「今後のイベント」に保存されましたが、通知を予約できませんでした。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Evento guardado en Próximos, pero no se pudo programar la notificación."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Event unter „Anstehend“ gespeichert, aber die Benachrichtigung konnte nicht geplant werden."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Evento salvato in In programma, ma non è stato possibile programmare la notifica."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Evento salvo em Próximos, mas não foi possível agendar a notificação."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Событие сохранено в «Предстоящие», но запланировать уведомление не удалось."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이벤트가 예정 목록에 저장되었지만 알림을 예약하지 못했습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "活动已保存到即将到来列表，但无法安排通知。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم حفظ الحدث في الأحداث القادمة، لكن تعذر جدولة الإشعار."
+          }
+        }
+      }
+    },
+    "shell.calendar.reminder_saved_notifications_off": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Event saved to Upcoming, but notifications are off. Enable notifications in Settings to receive alerts."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Événement enregistré dans À venir, mais les notifications sont désactivées. Activez-les dans Réglages pour recevoir des alertes."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "イベントは「今後のイベント」に保存されましたが、通知がオフです。アラートを受け取るには設定で通知を有効にしてください。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Evento guardado en Próximos, pero las notificaciones están desactivadas. Actívalas en Ajustes para recibir alertas."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Event unter „Anstehend“ gespeichert, aber Benachrichtigungen sind deaktiviert. Aktiviere sie in den Einstellungen, um Hinweise zu erhalten."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Evento salvato in In programma, ma le notifiche sono disattivate. Abilitale nelle Impostazioni per ricevere gli avvisi."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Evento salvo em Próximos, mas as notificações estão desativadas. Ative-as em Ajustes para receber alertas."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Событие сохранено в «Предстоящие», но уведомления отключены. Включите их в Настройках, чтобы получать оповещения."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이벤트가 예정 목록에 저장되었지만 알림이 꺼져 있습니다. 알림을 받으려면 설정에서 알림을 활성화하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "活动已保存到即将到来列表，但通知已关闭。请在设置中开启通知以接收提醒。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم حفظ الحدث في الأحداث القادمة، لكن الإشعارات متوقفة. فعّل الإشعارات في الإعدادات لتلقي التنبيهات."
+          }
+        }
+      }
+    },
     "shell.calendar.reminder_scheduled": {
       "localizations": {
         "en": {
@@ -94953,6 +95163,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "تم ضبط تذكير الانتقال الفوري قبل البدء بـ {minutes} دقيقة."
+          }
+        }
+      }
+    },
+    "shell.calendar.reminder_select_lead_time_hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a reminder lead time above to schedule a notification."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez un délai de rappel ci-dessus pour programmer une notification."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通知を予約するには、上でリマインダーの事前時間を選択してください。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige un tiempo de antelación arriba para programar una notificación."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle oben eine Vorlaufzeit aus, um eine Benachrichtigung zu planen."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scegli sopra un anticipo per il promemoria per programmare una notifica."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escolha uma antecedência acima para agendar uma notificação."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите время напоминания выше, чтобы запланировать уведомление."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "알림을 예약하려면 위에서 사전 알림 시간을 선택하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在上方选择提前提醒时间以安排通知。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اختر وقت التذكير المسبق أعلاه لجدولة إشعار."
           }
         }
       }
@@ -95587,6 +95867,76 @@
         }
       }
     },
+    "shell.calendar.teleport_failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not start teleport for this event location."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de lancer la téléportation vers le lieu de cet événement."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このイベントの場所へのテレポートを開始できませんでした。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo iniciar el teletransporte a la ubicación de este evento."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teleport zum Ort dieses Events konnte nicht gestartet werden."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile avviare il teletrasporto verso la posizione di questo evento."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível iniciar o teleporte para o local deste evento."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось запустить телепорт к месту этого события."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 이벤트 위치로 텔레포트를 시작할 수 없습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法启动前往此活动地点的传送。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذر بدء الانتقال الفوري إلى موقع هذا الحدث."
+          }
+        }
+      }
+    },
     "shell.calendar.teleport_now": {
       "localizations": {
         "en": {
@@ -95723,6 +96073,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "الانتقال الفوري الآن إلى {name}"
+          }
+        }
+      }
+    },
+    "shell.calendar.undo_cancel_reminder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuler"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "元に戻す"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deshacer"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rückgängig"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annulla"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desfazer"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отменить"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "실행 취소"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "撤销"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تراجع"
           }
         }
       }

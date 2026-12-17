@@ -949,16 +949,6 @@ final class SessionBridge {
                 locale: locale
             )
         }
-        self.eventReminderStore.onReminderScheduled = { [weak self] reminder in
-            guard let self else { return }
-            let locale = self.renderingSettingsStore.appLocale
-            Task { @MainActor [weak self] in
-                _ = await self?.eventReminderNotificationCoordinator.scheduleNotification(
-                    for: reminder,
-                    locale: locale
-                )
-            }
-        }
         self.eventReminderStore.onReminderCancelled = { [weak self] reminderId in
             self?.eventReminderNotificationCoordinator.cancelNotification(for: reminderId)
         }
@@ -5415,6 +5405,22 @@ final class SessionBridge {
     }
 
     // MARK: - ChatDirectReplyPolicy (Inline Notification Reply & Reconnect)
+
+    /// Persists `reminder` in `eventReminderStore` and awaits local
+    /// notification scheduling through `eventReminderNotificationCoordinator`.
+    @discardableResult
+    func scheduleEventReminder(
+        _ reminder: ScheduledEventReminder,
+        now: Date = Date(),
+        locale: Locale? = nil
+    ) async -> EventReminderScheduleResult {
+        await eventReminderNotificationCoordinator.scheduleReminder(
+            reminder,
+            in: eventReminderStore,
+            now: now,
+            locale: locale ?? renderingSettingsStore.appLocale
+        )
+    }
 
     private func registerAllNotificationCategories() {
         #if canImport(UserNotifications)
