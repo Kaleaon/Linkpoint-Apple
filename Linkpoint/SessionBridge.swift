@@ -1342,6 +1342,37 @@ final class SessionBridge {
                 hasSession: self.session != nil
             )
         }
+        teleportStore.requestEstateCovenantHandler = { [weak self] parcelLocalId in
+            guard let self else { return .failed("Session unavailable.") }
+            return await self.parcelAdminGateway.requestEstateCovenant(
+                parcelLocalId: parcelLocalId,
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.buyParcelHandler = { [weak self] request, groups in
+            guard let self else { return .failed("Session unavailable.") }
+            return self.parcelAdminGateway.buyParcel(
+                request,
+                groups: groups,
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.deedParcelHandler = { [weak self] request, authority in
+            guard let self else { return .failed("Session unavailable.") }
+            return self.parcelAdminGateway.deedParcel(
+                request,
+                authority: authority,
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.abandonParcelHandler = { [weak self] request, authority in
+            guard let self else { return .failed("Session unavailable.") }
+            return self.parcelAdminGateway.abandonParcel(
+                request,
+                authority: authority,
+                hasSession: self.session != nil
+            )
+        }
         teleportStore.onRequestParcelAccessLists = { [weak self] localId in
             guard let self, let session = self.session else { return nil }
             let obj = session as NSObject
@@ -6978,6 +7009,7 @@ final class SessionBridge {
             return nil
         }
 
+        let parcelFlags = intProperty(["flags", "parcelFlags"])
         return ParcelSnapshot(
             localId: Int(parcel.localId),
             name: stringProperty(["name"]) ?? "",
@@ -6986,14 +7018,20 @@ final class SessionBridge {
             groupId: uuidProperty(["groupId", "groupID"]),
             isGroupOwned: boolProperty(["isGroupOwned", "groupOwned"]),
             area: intProperty(["areaSqm", "area"]),
-            flags: intProperty(["flags", "parcelFlags"]),
+            flags: parcelFlags,
             musicUrl: stringProperty(["musicUrl", "musicURL"]),
             mediaUrl: stringProperty(["mediaUrl", "mediaURL"]),
             maxPrims: intProperty(["maxPrims", "simWideMaxPrims"]),
             totalPrims: intProperty(["totalPrims", "simWideTotalPrims"]),
             salePrice: intProperty(["salePrice"]),
             revision: Int64(intProperty(["revision", "parcelPropertiesRevision"]) ?? 0),
-            estateOwnerId: uuidProperty(["estateOwnerId", "estateOwnerID"])
+            estateOwnerId: uuidProperty(["estateOwnerId", "estateOwnerID"]),
+            covenantId: uuidProperty(["covenantId", "covenantID", "estateCovenantId"]),
+            covenantText: stringProperty(["covenantText", "estateCovenantText", "covenant"]),
+            estateName: stringProperty(["estateName", "estate"]),
+            authorizedBuyerId: uuidProperty(["authorizedBuyerId", "authBuyerId", "saleBuyerId", "authorizedBuyerID"]),
+            saleIncludesObjects: boolProperty(["saleIncludesObjects", "forSaleObjects", "sellWithObjects"])
+                || (((parcelFlags ?? 0) & (1 << 16)) != 0)
         )
     }
 

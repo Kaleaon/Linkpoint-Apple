@@ -1604,6 +1604,94 @@ struct ParcelReturnObjectsRequest: Equatable, Sendable {
     }
 }
 
+/// Estate covenant payload returned by `ParcelAdminGateway.requestEstateCovenant`.
+struct ParcelCovenantReply: Equatable, Sendable {
+    let covenantId: UUID?
+    let covenantText: String
+    let estateName: String
+    let estateOwnerName: String?
+    let updatedTimestamp: Int64?
+
+    private static let zeroUUIDString = "00000000-0000-0000-0000-000000000000"
+
+    init(
+        covenantId: UUID? = nil,
+        covenantText: String = "",
+        estateName: String = "",
+        estateOwnerName: String? = nil,
+        updatedTimestamp: Int64? = nil
+    ) {
+        self.covenantId = covenantId
+        self.covenantText = covenantText
+        self.estateName = estateName
+        self.estateOwnerName = estateOwnerName
+        self.updatedTimestamp = updatedTimestamp
+    }
+
+    var requiresAcceptance: Bool {
+        covenantId.map { $0.uuidString != Self.zeroUUIDString } ?? false
+    }
+}
+
+/// Outcome returned by `ParcelAdminGateway.requestEstateCovenant`.
+enum ParcelCovenantGatewayOutcome: Equatable, Sendable {
+    case loaded(ParcelCovenantReply)
+    case unsupported(String)
+    case failed(String)
+}
+
+/// Request payload for buying a parcel personally or for an active group.
+struct ParcelBuyRequest: Equatable, Sendable {
+    let parcelLocalId: Int
+    let forGroup: Bool
+    let groupId: UUID?
+    let removeContribution: Bool
+    let parcelArea: Int
+    let parcelPrice: Int
+
+    init(
+        parcelLocalId: Int,
+        forGroup: Bool = false,
+        groupId: UUID? = nil,
+        removeContribution: Bool = false,
+        parcelArea: Int = 0,
+        parcelPrice: Int = 0
+    ) {
+        self.parcelLocalId = parcelLocalId
+        self.forGroup = forGroup
+        self.groupId = groupId
+        self.removeContribution = removeContribution
+        self.parcelArea = parcelArea
+        self.parcelPrice = parcelPrice
+    }
+}
+
+/// Request payload for deeding an owned parcel to a group.
+struct ParcelDeedRequest: Equatable, Sendable {
+    let parcelLocalId: Int
+    let groupId: UUID
+    let contributeWithDeed: Bool
+
+    init(
+        parcelLocalId: Int,
+        groupId: UUID,
+        contributeWithDeed: Bool = false
+    ) {
+        self.parcelLocalId = parcelLocalId
+        self.groupId = groupId
+        self.contributeWithDeed = contributeWithDeed
+    }
+}
+
+/// Request payload for abandoning an owned parcel.
+struct ParcelAbandonRequest: Equatable, Sendable {
+    let parcelLocalId: Int
+
+    init(parcelLocalId: Int) {
+        self.parcelLocalId = parcelLocalId
+    }
+}
+
 /// Outcome returned by `ParcelAdminGateway` mutations.
 enum ParcelAdminGatewayOutcome: Equatable, Sendable {
     case sent
@@ -1612,8 +1700,9 @@ enum ParcelAdminGatewayOutcome: Equatable, Sendable {
     case failed(String)
 }
 
-/// Protocol-typed gateway for live parcel administration mutations
-/// (`updateParcelProperties`, `updateParcelAccessList`, `returnParcelObjects`).
+/// Protocol-typed gateway for live parcel administration and land-transfer mutations
+/// (`updateParcelProperties`, `updateParcelAccessList`, `returnParcelObjects`,
+/// `requestEstateCovenant`, `buyParcel`, `deedParcel`, `abandonParcel`).
 protocol ParcelAdminGateway {
     var capabilityStatus: CapabilityAvailability { get }
 
@@ -1640,6 +1729,29 @@ protocol ParcelAdminGateway {
         isBanList: Bool,
         hasSession: Bool
     ) -> ParcelAdminGatewayOutcome
+
+    func requestEstateCovenant(
+        parcelLocalId: Int,
+        hasSession: Bool
+    ) async -> ParcelCovenantGatewayOutcome
+
+    func buyParcel(
+        _ request: ParcelBuyRequest,
+        groups: [ParcelAdminGroup],
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome
+
+    func deedParcel(
+        _ request: ParcelDeedRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome
+
+    func abandonParcel(
+        _ request: ParcelAbandonRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome
 }
 
 extension ParcelAdminGateway {
@@ -1653,6 +1765,62 @@ extension ParcelAdminGateway {
             return .failed("Not connected to grid")
         }
         return .unsupported("Parcel access-list requests are pending linkpoint-base support.")
+    }
+
+    func requestEstateCovenant(
+        parcelLocalId: Int,
+        hasSession: Bool
+    ) async -> ParcelCovenantGatewayOutcome {
+        _ = parcelLocalId
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Estate covenant requests are pending linkpoint-base support.")
+    }
+
+    func buyParcel(
+        _ request: ParcelBuyRequest,
+        groups: [ParcelAdminGroup],
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        if request.forGroup,
+           !ParcelAdminGatingPolicy.canBuyForGroup(groupId: request.groupId, groups: groups) {
+            return .notAuthorized
+        }
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Parcel purchase verbs are pending linkpoint-base support.")
+    }
+
+    func deedParcel(
+        _ request: ParcelDeedRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        _ = request
+        guard authority.canPerform(.deedToGroup) else {
+            return .notAuthorized
+        }
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Parcel deeding verbs are pending linkpoint-base support.")
+    }
+
+    func abandonParcel(
+        _ request: ParcelAbandonRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        _ = request
+        guard authority.canPerform(.abandonLand) else {
+            return .notAuthorized
+        }
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Parcel abandonment verbs are pending linkpoint-base support.")
     }
 }
 
@@ -1702,5 +1870,61 @@ struct PendingBaseParcelAdminGateway: ParcelAdminGateway {
             return .failed("Not connected to grid")
         }
         return .unsupported("Parcel object returns are pending linkpoint-base support.")
+    }
+
+    func requestEstateCovenant(
+        parcelLocalId: Int,
+        hasSession: Bool
+    ) async -> ParcelCovenantGatewayOutcome {
+        _ = parcelLocalId
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Estate covenant requests are pending linkpoint-base support.")
+    }
+
+    func buyParcel(
+        _ request: ParcelBuyRequest,
+        groups: [ParcelAdminGroup],
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        if request.forGroup,
+           !ParcelAdminGatingPolicy.canBuyForGroup(groupId: request.groupId, groups: groups) {
+            return .notAuthorized
+        }
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Parcel purchase verbs are pending linkpoint-base support.")
+    }
+
+    func deedParcel(
+        _ request: ParcelDeedRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        _ = request
+        guard authority.canPerform(.deedToGroup) else {
+            return .notAuthorized
+        }
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Parcel deeding verbs are pending linkpoint-base support.")
+    }
+
+    func abandonParcel(
+        _ request: ParcelAbandonRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        _ = request
+        guard authority.canPerform(.abandonLand) else {
+            return .notAuthorized
+        }
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Parcel abandonment verbs are pending linkpoint-base support.")
     }
 }

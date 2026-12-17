@@ -1,6 +1,6 @@
 {
   "entry": "Linkpoint/LinkpointApp.swift",
-  "max_deferred_files": 74,
+  "max_deferred_files": 73,
   "deferred_files": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -21,11 +21,6 @@
       "owner_wave": "wave-3-security-release",
       "reason_category": "ui_wiring_pending",
       "dependency": "Xcode release build manifest generation script"
-    },
-    "Linkpoint/BuyLandCovenantPurchaseErrorPolicy.swift": {
-      "owner_wave": "wave-3-commerce-land",
-      "reason_category": "ffi_blocked",
-      "dependency": "linkpoint-base U-67 parcel covenant fetch and Buy Land flow"
     },
     "Linkpoint/CheckedChipFlowErrorPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
