@@ -183,8 +183,6 @@ final class SessionBridge {
     private var reconnectToken655 = ReconnectAttemptToken655()
     /// Shared `AVAudioSession` coordinator owned by the app shell.
     private let audioSessionCoordinator = AvAudioSessionCoordinator()
-    /// Native `AVPlayer` parcel audio stream coordinator.
-    private let parcelAudioCoordinator = ParcelAudioStreamCoordinator()
     /// Native `AVAudioEngine` + `AVAudioEnvironmentNode` in-world 3D sound coordinator.
     private let inWorldSoundCoordinator = InWorldSoundCoordinator()
     /// Native `AVPlayer` parcel audio controller observing `TeleportStore.currentParcel`.
@@ -804,7 +802,6 @@ final class SessionBridge {
         }
         self.worldSoundEngine.applySoundAudioSettings(self.voiceStore.soundAudioSettings)
         self.voiceStore.applySpatialAudioStatus(self.worldSoundEngine.sceneController.spatialStatus)
-        self.parcelAudioCoordinator.applySoundAudioSettings(self.voiceStore.soundAudioSettings)
         self.inWorldSoundCoordinator.rawAssetProvider = { [weak self] soundId in
             guard let self else { return nil }
             let (capUrl, policy, fetchDisabled) = await MainActor.run {
@@ -856,9 +853,6 @@ final class SessionBridge {
                 self?.inWorldSoundCoordinator.handleAudioRouteChanged()
             }
         )
-        self.parcelAudioCoordinator.onStateChanged = { [weak self] state, enabled in
-            self?.voiceStore.applyParcelAudioState(state, enabled: enabled)
-        }
         self.parcelAudioPlayer.attach(
             teleportStore: teleportStore,
             endpointPolicyProvider: { [weak self] in
@@ -899,7 +893,6 @@ final class SessionBridge {
             self.inWorldAudioEngine.handleAudioInterruption(interrupted)
             self.spatialAudioEngine.setAudioInterrupted(interrupted)
             if interrupted {
-                self.parcelAudioCoordinator.setAudioInterrupted(true)
                 _ = self.voiceCoordinator.onAudioInterruption(true)
                 self.voiceStore.applyPushToTalkActive(false)
                 self.reconcileVoiceMicrophoneForAudioFocus(suspended: true)
@@ -917,14 +910,11 @@ final class SessionBridge {
         }
         #if os(iOS) || os(visionOS)
             // Forward CallKit / AVAudioSession activation changes synchronously to WebRTC's RTCAudioSession.
-            self.audioSessionCoordinator.onAudioSessionActivationChanged = { [weak self] active, audioSession in
+            self.audioSessionCoordinator.onAudioSessionActivationChanged = { active, audioSession in
                 if active {
                     IosWebRtcVoiceEngine.handleAudioSessionDidActivate(audioSession)
                 } else {
                     IosWebRtcVoiceEngine.handleAudioSessionDidDeactivate(audioSession)
-                }
-                Task { @MainActor [weak self] in
-                    self?.parcelAudioCoordinator.setVoiceActive(active)
                 }
             }
         #endif
@@ -952,16 +942,6 @@ final class SessionBridge {
                 for: snoozed,
                 locale: locale
             )
-        }
-        self.eventReminderStore.onReminderScheduled = { [weak self] reminder in
-            guard let self else { return }
-            let locale = self.renderingSettingsStore.appLocale
-            Task { @MainActor [weak self] in
-                _ = await self?.eventReminderNotificationCoordinator.scheduleNotification(
-                    for: reminder,
-                    locale: locale
-                )
-            }
         }
         self.eventReminderStore.onReminderCancelled = { [weak self] reminderId in
             self?.eventReminderNotificationCoordinator.cancelNotification(for: reminderId)
@@ -1351,6 +1331,37 @@ final class SessionBridge {
                 hasSession: self.session != nil
             )
         }
+        teleportStore.requestEstateCovenantHandler = { [weak self] parcelLocalId in
+            guard let self else { return .failed("Session unavailable.") }
+            return await self.parcelAdminGateway.requestEstateCovenant(
+                parcelLocalId: parcelLocalId,
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.buyParcelHandler = { [weak self] request, groups in
+            guard let self else { return .failed("Session unavailable.") }
+            return self.parcelAdminGateway.buyParcel(
+                request,
+                groups: groups,
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.deedParcelHandler = { [weak self] request, authority in
+            guard let self else { return .failed("Session unavailable.") }
+            return self.parcelAdminGateway.deedParcel(
+                request,
+                authority: authority,
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.abandonParcelHandler = { [weak self] request, authority in
+            guard let self else { return .failed("Session unavailable.") }
+            return self.parcelAdminGateway.abandonParcel(
+                request,
+                authority: authority,
+                hasSession: self.session != nil
+            )
+        }
         teleportStore.onRequestParcelAccessLists = { [weak self] localId in
             guard let self, let session = self.session else { return nil }
             let obj = session as NSObject
@@ -1591,16 +1602,12 @@ final class SessionBridge {
         }
         voiceStore.onApplySoundAudioSettings = { [weak self] settings in
             self?.voiceEngine?.applySoundAudioSettings(settings)
-            self?.parcelAudioCoordinator.applySoundAudioSettings(settings)
             self?.parcelAudioPlayer.applySoundAudioSettings(settings)
             self?.inWorldAudioEngine.applySoundAudioSettings(settings)
             self?.updateInWorldAudioListenerPose()
             self?.worldSoundEngine.applySoundAudioSettings(settings)
             self?.inWorldSoundCoordinator.applySoundAudioSettings(settings)
             self?.spatialAudioEngine.applySoundAudioSettings(settings)
-        }
-        voiceStore.onSetParcelAudioEnabled = { [weak self] enabled in
-            self?.parcelAudioCoordinator.setPlaybackEnabled(enabled)
         }
         voiceStore.onPlayParcelAudio = { [weak self] in
             self?.parcelAudioPlayer.play()
@@ -2112,6 +2119,37 @@ final class SessionBridge {
         commerceInventoryStore.onStopAllAnimations = { [weak self] in
             self?.session?.stopAllAnimations()
         }
+        commerceInventoryStore.onDispatchScriptWireMessage = { [weak self] message in
+            guard let self, let session = self.session,
+                  self.commerceInventoryStore.isConnected,
+                  message.viewerOutbound else {
+                return false
+            }
+            let sessionObj = session as NSObject
+            let candidateSelectors: [String]
+            switch message.lowNumber {
+            case ScriptWireIdPolicy.revokePermissions.lowNumber:
+                candidateSelectors = [
+                    "revokePermissions",
+                    "revokeAllScriptPermissions",
+                ]
+            case ScriptWireIdPolicy.forceScriptControlRelease.lowNumber:
+                candidateSelectors = [
+                    "forceScriptControlRelease",
+                    "releaseScriptControls",
+                ]
+            default:
+                candidateSelectors = []
+            }
+            for selectorName in candidateSelectors {
+                let selector = NSSelectorFromString(selectorName)
+                if sessionObj.responds(to: selector) {
+                    _ = sessionObj.perform(selector)
+                    return true
+                }
+            }
+            return false
+        }
         commerceInventoryStore.onCreateLandmark = { [weak self] name, description in
             guard let self, let session = self.session else { return false }
             let created = session.createLandmark(name: name, description: description)
@@ -2437,6 +2475,11 @@ final class SessionBridge {
                   self.currentSitPauseConnectionState() == .connected else { return }
             session.standUp()
             self.sitPauseHandoverExecutor.standUp()
+            if self.renderingSettingsStore.autoResetSkeletonAfterStandUp {
+                let trackedIds = self.renderingSettingsStore.avatarPoseCoordinator.trackedAvatarIds
+                self.cameraDirectorStore.resetAllSelfPoserOverrides(trackedAvatarIds: trackedIds)
+                self.renderingSettingsStore.resetSelfSkeleton()
+            }
         }
         commerceInventoryStore.onQueueTeleportPrompt = { [weak self] dest in
             self?.teleportStore.queueTeleportPrompt(dest)
@@ -2672,6 +2715,20 @@ final class SessionBridge {
             guard let self, let session = self.session,
                   let offer = self.latestCoreScriptDialogsById[dialog.id] else { return }
             session.declineOffer(offer: offer)
+        }
+        socialChatStore.onAnswerScriptPermission = { [weak self] prompt, answerBits, wireId in
+            guard ScriptWireIdPolicy.isValidAnswerWireId(wireId) else {
+                return .failed("Refused invalid ScriptAnswerYes wire ID (expected Low 132).")
+            }
+            guard let self, let session = self.session else {
+                return .failed("Not connected to simulator.")
+            }
+            return Self.sendScriptAnswerYes(
+                on: session,
+                prompt: prompt,
+                answerBits: answerBits,
+                wireId: wireId
+            )
         }
 
         // Camera & Director remembered account wiring
@@ -3461,7 +3518,6 @@ final class SessionBridge {
         clearReconnectContextAndBackgroundTask()
         // Deterministically cancel every Kotlin flow collector task immediately.
         flowSubscriptions.cancelAll()
-        parcelAudioCoordinator.stopAndRelease()
         inWorldAudioEngine.stopAllAndReset()
         clearCoreCaches()
 
@@ -3488,7 +3544,6 @@ final class SessionBridge {
         connectRetention653.clearForLogout()
         reconnectToken655.invalidate()
         flowSubscriptions.cancelAll()
-        parcelAudioCoordinator.stopAndRelease()
         inWorldAudioEngine.stopAllAndReset()
         inWorldSoundCoordinator.stopAll()
         stopVoiceSpatialTick()
@@ -3537,7 +3592,6 @@ final class SessionBridge {
             pausedByDataSaver: caps.pauseMeteredParcelAudio,
             reason: caps.pauseMeteredParcelAudio ? caps.triggerReason.shortTriggerLabel : nil
         )
-        parcelAudioCoordinator.setPausedByDataSaver(caps.pauseMeteredParcelAudio)
     }
 
     private func resetAllStoresForLogout() {
@@ -4779,7 +4833,6 @@ final class SessionBridge {
                 hasAudioBackgroundMode: hasActiveVoiceCall
             )
             parcelAudioPlayer.suspendForBackground()
-            parcelAudioCoordinator.setAudioInterrupted(true, shouldResume: true)
             if !hasActiveVoiceCall {
                 audioSessionCoordinator.endVoiceAudioSession()
             }
@@ -4795,7 +4848,6 @@ final class SessionBridge {
             inWorldAudioEngine.handleScenePhaseChanged(isForeground: true)
             audioSessionCoordinator.handleSceneDidBecomeActive()
             parcelAudioPlayer.resumeFromBackground()
-            parcelAudioCoordinator.setAudioInterrupted(false, shouldResume: true)
             spatialAudioEngine.resumeFromForeground()
             renderingSettingsStore.backgroundCacheEngine?.resume()
             let snapshot = backgroundController.consumeForegroundTransitionSnapshot()
@@ -5456,6 +5508,22 @@ final class SessionBridge {
 
     // MARK: - ChatDirectReplyPolicy (Inline Notification Reply & Reconnect)
 
+    /// Persists `reminder` in `eventReminderStore` and awaits local
+    /// notification scheduling through `eventReminderNotificationCoordinator`.
+    @discardableResult
+    func scheduleEventReminder(
+        _ reminder: ScheduledEventReminder,
+        now: Date = Date(),
+        locale: Locale? = nil
+    ) async -> EventReminderScheduleResult {
+        await eventReminderNotificationCoordinator.scheduleReminder(
+            reminder,
+            in: eventReminderStore,
+            now: now,
+            locale: locale ?? renderingSettingsStore.appLocale
+        )
+    }
+
     private func registerAllNotificationCategories() {
         #if canImport(UserNotifications)
             var categories: [UNNotificationCategory] = []
@@ -5818,7 +5886,7 @@ final class SessionBridge {
         commerceInventoryStore.cancelAppearanceSyncForLifecycleBoundary()
         commerceInventoryStore.cancelInFlightInventoryOperationsForLifecycleBoundary()
         renderingSettingsStore.handleHoverSyncDisconnectOrBackground()
-        parcelAudioCoordinator.stopAndRelease()
+        parcelAudioPlayer.stopAndResetForLogout()
         clearTemporaryBlacklist()
         renderingSettingsStore.handleMovementDisconnect()
         flowSubscriptions.cancelAll()
@@ -5999,6 +6067,7 @@ final class SessionBridge {
         // the shell auto-relogin feed keeps driving the banner.
         startBaseRecoveryCollector648(for: session)
         startWorldSoundCollectors(for: session)
+        startLiveNotificationProtocolCollectors(for: session)
 
         // 0. ConnectionState StateFlow (feeds foreground health checks & live disconnect-edge recovery)
         FlowBridge.collectStateFlow(
@@ -6015,7 +6084,7 @@ final class SessionBridge {
                 self.sitPauseHandoverExecutor.handleReconnectedToConnected()
             }
             if connectionState == linkpoint_base.ConnectionState.disconnected {
-                self.parcelAudioCoordinator.stopAndRelease()
+                self.parcelAudioPlayer.stopAndResetForLogout()
                 self.inWorldAudioEngine.stopAllAndReset()
                 self.worldSoundEngine.stopAllForDisconnect()
                 self.lifecycleStore.resetNotificationPresentation()
@@ -6250,12 +6319,10 @@ final class SessionBridge {
             guard let self, self.session === session else { return }
             guard let parcel else {
                 teleportStore?.applyParcelInfo(nil)
-                self.parcelAudioCoordinator.updateParcelMusicUrl(nil)
                 return
             }
             let snapshot = Self.mapParcelSnapshot(parcel)
             teleportStore?.applyParcelInfo(snapshot)
-            self.parcelAudioCoordinator.updateParcelMusicUrl(snapshot.musicUrl)
             let localId = Int(parcel.localId)
             guard VoiceParityPolicy.parcelPropertiesTriggersVoiceRefresh(localId: localId) else {
                 return
@@ -7045,6 +7112,7 @@ final class SessionBridge {
             return nil
         }
 
+        let parcelFlags = intProperty(["flags", "parcelFlags"])
         return ParcelSnapshot(
             localId: Int(parcel.localId),
             name: stringProperty(["name"]) ?? "",
@@ -7053,14 +7121,20 @@ final class SessionBridge {
             groupId: uuidProperty(["groupId", "groupID"]),
             isGroupOwned: boolProperty(["isGroupOwned", "groupOwned"]),
             area: intProperty(["areaSqm", "area"]),
-            flags: intProperty(["flags", "parcelFlags"]),
+            flags: parcelFlags,
             musicUrl: stringProperty(["musicUrl", "musicURL"]),
             mediaUrl: stringProperty(["mediaUrl", "mediaURL"]),
             maxPrims: intProperty(["maxPrims", "simWideMaxPrims"]),
             totalPrims: intProperty(["totalPrims", "simWideTotalPrims"]),
             salePrice: intProperty(["salePrice"]),
             revision: Int64(intProperty(["revision", "parcelPropertiesRevision"]) ?? 0),
-            estateOwnerId: uuidProperty(["estateOwnerId", "estateOwnerID"])
+            estateOwnerId: uuidProperty(["estateOwnerId", "estateOwnerID"]),
+            covenantId: uuidProperty(["covenantId", "covenantID", "estateCovenantId"]),
+            covenantText: stringProperty(["covenantText", "estateCovenantText", "covenant"]),
+            estateName: stringProperty(["estateName", "estate"]),
+            authorizedBuyerId: uuidProperty(["authorizedBuyerId", "authBuyerId", "saleBuyerId", "authorizedBuyerID"]),
+            saleIncludesObjects: boolProperty(["saleIncludesObjects", "forSaleObjects", "sellWithObjects"])
+                || (((parcelFlags ?? 0) & (1 << 16)) != 0)
         )
     }
 
@@ -7393,6 +7467,278 @@ final class SessionBridge {
         }
 
         return .invalidSale(reason: PendingBaseObjectCommerceGateway.pendingBaseNotice)
+    }
+
+    // MARK: - Live LoadURL (Low 194), IM_GOTO_URL (28), ScriptQuestion (Low 188) & ScriptAnswerYes (Low 132)
+
+    /// Dynamically subscribes to inbound `LoadURL` (`Low 194`), `IM_GOTO_URL` (`28`),
+    /// and `ScriptQuestion` (`Low 188`) flows when exposed by the active `linkpoint_base`
+    /// XCFramework. Older builds without these selectors fall back cleanly.
+    private func startLiveNotificationProtocolCollectors(for session: ViewerSession) {
+        let obj = session as NSObject
+
+        // 1. Inbound LoadURL (Low 194) and dedicated IM_GOTO_URL (28) flows
+        for selectorName in LinkpointBaseCapabilities.loadUrlEventSelectors {
+            guard obj.responds(to: NSSelectorFromString(selectorName)),
+                  let rawFlow = obj.value(forKey: selectorName)
+            else {
+                continue
+            }
+            if let stateFlow = rawFlow as? Kotlinx_coroutines_coreStateFlow {
+                FlowBridge.collectStateFlow(
+                    stateFlow,
+                    as: AnyObject.self,
+                    in: flowSubscriptions
+                ) { [weak self] payload in
+                    guard let self, self.session === session, let payload else { return }
+                    self.ingestLoadUrlPayload(payload)
+                }
+            } else if let sharedFlow = rawFlow as? Kotlinx_coroutines_coreSharedFlow {
+                FlowBridge.collectSharedFlow(
+                    sharedFlow,
+                    as: AnyObject.self,
+                    in: flowSubscriptions
+                ) { [weak self] payload in
+                    guard let self, self.session === session else { return }
+                    self.ingestLoadUrlPayload(payload)
+                }
+            }
+        }
+
+        // 2. Inbound IM_GOTO_URL (28) delivered over generic IM event streams
+        for selectorName in ["imEvents", "instantMessageEvents"] {
+            guard obj.responds(to: NSSelectorFromString(selectorName)),
+                  let sharedFlow = obj.value(forKey: selectorName) as? Kotlinx_coroutines_coreSharedFlow
+            else {
+                continue
+            }
+            FlowBridge.collectSharedFlow(
+                sharedFlow,
+                as: NSObject.self,
+                in: flowSubscriptions
+            ) { [weak self] payload in
+                guard let self, self.session === session else { return }
+                let dialog = Self.dynamicIntProperty(payload, keys: ["dialog", "imDialog"])
+                guard dialog == NotificationCenterPolicy.imGotoURL else { return }
+                self.routeInboundLoadUrlObject(payload, forceGotoUrl: true)
+            }
+        }
+
+        // 3. Inbound ScriptQuestion (Low 188) flows
+        for selectorName in LinkpointBaseCapabilities.scriptQuestionEventSelectors {
+            guard obj.responds(to: NSSelectorFromString(selectorName)),
+                  let rawFlow = obj.value(forKey: selectorName)
+            else {
+                continue
+            }
+            if let stateFlow = rawFlow as? Kotlinx_coroutines_coreStateFlow {
+                FlowBridge.collectStateFlow(
+                    stateFlow,
+                    as: AnyObject.self,
+                    in: flowSubscriptions
+                ) { [weak self] payload in
+                    guard let self, self.session === session, let payload else { return }
+                    self.ingestScriptQuestionPayload(payload)
+                }
+            } else if let sharedFlow = rawFlow as? Kotlinx_coroutines_coreSharedFlow {
+                FlowBridge.collectSharedFlow(
+                    sharedFlow,
+                    as: AnyObject.self,
+                    in: flowSubscriptions
+                ) { [weak self] payload in
+                    guard let self, self.session === session else { return }
+                    self.ingestScriptQuestionPayload(payload)
+                }
+            }
+        }
+    }
+
+    private func ingestLoadUrlPayload(_ payload: AnyObject) {
+        if let list = payload as? [NSObject] {
+            for item in list {
+                routeInboundLoadUrlObject(item, forceGotoUrl: false)
+            }
+        } else if let item = payload as? NSObject {
+            routeInboundLoadUrlObject(item, forceGotoUrl: false)
+        }
+    }
+
+    private func routeInboundLoadUrlObject(_ item: NSObject, forceGotoUrl: Bool) {
+        let objectName = Self.dynamicStringProperty(
+            item,
+            keys: ["objectName", "fromName", "senderName"]
+        ) ?? ""
+        let objectId = Self.dynamicUuidStringProperty(
+            item,
+            keys: ["objectId", "taskId", "fromId", "senderId"]
+        ) ?? NotificationCenterPolicy.nullUUIDString
+        let message = Self.dynamicStringProperty(
+            item,
+            keys: ["message", "prompt", "text"]
+        ) ?? ""
+        let dialog = Self.dynamicIntProperty(item, keys: ["dialog", "imDialog"])
+        let binaryBucket = Self.dynamicByteArrayProperty(
+            item,
+            keys: ["binaryBucket", "bucket", "payloadBytes"]
+        )
+        let directUrl = Self.dynamicStringProperty(item, keys: ["url", "targetUrl"]) ?? ""
+
+        if forceGotoUrl
+            || dialog == NotificationCenterPolicy.imGotoURL
+            || !binaryBucket.isEmpty
+            || directUrl.isEmpty {
+            socialChatStore.recordGotoUrlInstantMessage(
+                objectName: objectName,
+                objectId: objectId,
+                message: message,
+                binaryBucket: binaryBucket
+            )
+        } else {
+            socialChatStore.recordWebLink(
+                objectName: objectName,
+                objectId: objectId,
+                message: message,
+                url: directUrl
+            )
+        }
+    }
+
+    private func ingestScriptQuestionPayload(_ payload: AnyObject) {
+        if let list = payload as? [NSObject] {
+            for item in list {
+                routeInboundScriptQuestionObject(item)
+            }
+        } else if let item = payload as? NSObject {
+            routeInboundScriptQuestionObject(item)
+        }
+    }
+
+    private func routeInboundScriptQuestionObject(_ item: NSObject) {
+        guard let taskId = Self.dynamicUuidStringProperty(item, keys: ["taskId", "objectId"]),
+              let itemId = Self.dynamicUuidStringProperty(item, keys: ["itemId", "scriptId"]),
+              let questions = Self.dynamicIntProperty(
+                  item,
+                  keys: ["questions", "permissions", "permissionMask"]
+              )
+        else {
+            return
+        }
+        let objectName = Self.dynamicStringProperty(item, keys: ["objectName", "name"]) ?? ""
+        let objectOwner = Self.dynamicStringProperty(item, keys: ["objectOwner", "ownerName"]) ?? ""
+        let receivedAtMs = Self.dynamicInt64Property(
+            item,
+            keys: ["receivedAtMs", "timestampMs", "receivedAt"]
+        ) ?? Int64(Date().timeIntervalSince1970 * 1000)
+
+        socialChatStore.recordScriptPermission(
+            taskId: taskId,
+            itemId: itemId,
+            objectName: objectName,
+            objectOwner: objectOwner,
+            questions: questions,
+            receivedAtMs: receivedAtMs
+        )
+    }
+
+    /// Dispatches `ScriptAnswerYes` (`Low 132`, `0xFFFF0084`, 68-byte layout)
+    /// through `linkpoint_base` using runtime selector probing so older builds
+    /// fail honestly without crashing or silently granting locally.
+    private static func sendScriptAnswerYes(
+        on session: ViewerSession,
+        prompt: ScriptPermissionPrompt,
+        answerBits: Int,
+        wireId: UInt32
+    ) -> ScriptPermissionSendOutcome {
+        guard ScriptWireIdPolicy.isValidAnswerWireId(wireId) else {
+            return .failed("Invalid ScriptAnswerYes wire ID (expected Low 132).")
+        }
+        guard let coreTaskId = Uuid.companion.parse(text: prompt.taskId),
+              let coreItemId = Uuid.companion.parse(text: prompt.itemId)
+        else {
+            return .failed("Invalid task or item UUID for ScriptAnswerYes.")
+        }
+
+        let obj = session as NSObject
+        for selectorName in LinkpointBaseCapabilities.scriptAnswerYesSelectors {
+            let selector = NSSelectorFromString(selectorName)
+            guard obj.responds(to: selector) else { continue }
+            let imp = obj.method(for: selector)
+            var returnsBool = false
+            if let method = class_getInstanceMethod(type(of: obj), selector) {
+                var returnTypeBuffer = [CChar](repeating: 0, count: 16)
+                method_getReturnType(method, &returnTypeBuffer, returnTypeBuffer.count)
+                let encoding = String(cString: returnTypeBuffer)
+                returnsBool = encoding.hasPrefix("B") || encoding.hasPrefix("c")
+            }
+            if returnsBool {
+                typealias AnswerScriptBoolIMP = @convention(c) (
+                    AnyObject,
+                    Selector,
+                    AnyObject,
+                    AnyObject,
+                    Int32
+                ) -> ObjCBool
+                let function = unsafeBitCast(imp, to: AnswerScriptBoolIMP.self)
+                let sent = function(obj, selector, coreTaskId, coreItemId, Int32(answerBits)).boolValue
+                guard sent else {
+                    return .failed("Simulator rejected or failed to transmit ScriptAnswerYes.")
+                }
+            } else {
+                typealias AnswerScriptVoidIMP = @convention(c) (
+                    AnyObject,
+                    Selector,
+                    AnyObject,
+                    AnyObject,
+                    Int32
+                ) -> Void
+                let function = unsafeBitCast(imp, to: AnswerScriptVoidIMP.self)
+                function(obj, selector, coreTaskId, coreItemId, Int32(answerBits))
+            }
+            return .sent(wireId: wireId, answerBits: answerBits)
+        }
+
+        return .failed("Live script permission replies are not available in this linkpoint-base build yet.")
+    }
+
+    private static func dynamicUuidStringProperty(_ obj: NSObject, keys: [String]) -> String? {
+        for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+            guard let raw = obj.value(forKey: key) else { continue }
+            if let uuid = raw as? UUID {
+                return uuid.uuidString
+            }
+            if let str = raw as? String {
+                let trimmed = str.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { return trimmed }
+            }
+            let text = String(describing: raw).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !text.isEmpty { return text }
+        }
+        return nil
+    }
+
+    private static func dynamicInt64Property(_ obj: NSObject, keys: [String]) -> Int64? {
+        for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+            if let number = obj.value(forKey: key) as? NSNumber {
+                return number.int64Value
+            }
+        }
+        return nil
+    }
+
+    private static func dynamicByteArrayProperty(_ obj: NSObject, keys: [String]) -> [UInt8] {
+        for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+            guard let raw = obj.value(forKey: key) else { continue }
+            if let data = raw as? Data {
+                return Array(data)
+            }
+            if let kotlinBytes = raw as? KotlinByteArray {
+                return Array(Self.data(from: kotlinBytes))
+            }
+            if let numbers = raw as? [NSNumber] {
+                return numbers.map { $0.uint8Value }
+            }
+        }
+        return []
     }
 
     private static func probeBaseCapabilities(for session: ViewerSession) -> LinkpointBaseCapabilities {

@@ -391,6 +391,30 @@ final class DockedPanelWiringAuditTests: XCTestCase {
             appetizeWorkflow.contains("fetch-filament-ios.sh"),
             "appetize.yml must not call redundant fetch-filament-ios.sh"
         )
+
+        let releaseWorkflow = try String(
+            contentsOf: root.appendingPathComponent(".github/workflows/release.yml"),
+            encoding: .utf8
+        )
+        XCTAssertFalse(
+            releaseWorkflow.contains("fetch-filament-ios-xcframeworks.sh"),
+            "release.yml must not call redundant fetch-filament-ios-xcframeworks.sh"
+        )
+        XCTAssertFalse(
+            releaseWorkflow.contains("fetch-filament-ios.sh"),
+            "release.yml must not call redundant fetch-filament-ios.sh"
+        )
+
+        let retiredFilamentScripts = [
+            "scripts/fetch-filament-ios-xcframeworks.sh",
+            "scripts/fetch-filament-ios.sh",
+        ]
+        for script in retiredFilamentScripts {
+            XCTAssertFalse(
+                fm.fileExists(atPath: root.appendingPathComponent(script).path),
+                "Retired Filament fetch script \(script) must be removed"
+            )
+        }
     }
 
     func testWorldToolsAndModerationPanelsMountDedicatedViews() throws {
