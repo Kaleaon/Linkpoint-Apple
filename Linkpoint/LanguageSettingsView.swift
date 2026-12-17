@@ -95,6 +95,7 @@ struct LanguageSettingsView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
@@ -216,6 +217,22 @@ struct LanguageSettingsView: View {
                 .accessibilityLabel(L10n.Shell.Language.applyAccessibility.key)
             }
             .accessibilityIdentifier(settingsPanelPlan.panelIdentifier)
+
+            #if canImport(Translation)
+                if #available(iOS 17.4, macOS 14.4, visionOS 2.0, *) {
+                    Section {
+                        AccessibleSwitchRow(
+                            title: L10n.Settings.translateChat.localized(in: locale),
+                            isOn: Binding(
+                                get: { socialChatStore.translateIncomingChat },
+                                set: { socialChatStore.setTranslateIncomingChat($0) }
+                            ),
+                            summary: chatTranslationSummary
+                        )
+                        .accessibilityIdentifier("language_settings_translate_chat_toggle")
+                    }
+                }
+            #endif
 
             Section {
                 Text(
@@ -380,5 +397,12 @@ struct LanguageSettingsView: View {
         case .noSession:
             return L10n.Shell.Language.pushNoSession.localized(in: locale)
         }
+    }
+
+    private var chatTranslationSummary: String {
+        if #available(iOS 18.0, macOS 15.0, visionOS 2.0, *) {
+            return "Translates incoming nearby chat on-device using Apple Translation."
+        }
+        return "Shows an on-device Apple Translation action on incoming nearby chat messages."
     }
 }

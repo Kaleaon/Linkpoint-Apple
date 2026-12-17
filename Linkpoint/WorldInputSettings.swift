@@ -225,8 +225,7 @@ struct WorldInputSettingsView: View {
 
     /// A pending overwrite decision: the captured chord
     /// conflicts with another action's binding.
-    private struct WorldInputConflict: Identifiable {
-        var id: String { "\(action.rawValue)-\(slot)" }
+    private struct WorldInputConflict {
         var action: WorldAction
         var chord: WorldKeyChord
         var slot: Int
@@ -266,18 +265,37 @@ struct WorldInputSettingsView: View {
         .sheet(isPresented: $showingCapture) {
             captureSheet
         }
-        .alert(item: $conflict) { conflict in
-            Alert(
-                title: Text(L10n.Shell.Controls.bindingAlreadyInUse.key),
-                message: Text(AppLocalization.string("controls.conflict.overwrite_prompt", locale: locale, placeholders: ["chord": conflict.chord.displayLabel, "action": conflict.conflictingAction.label])),
-                primaryButton: .default(Text(L10n.Shell.Controls.overwrite.key)) {
-                    let next = config.withKeyBinding(
-                        action: conflict.action, chord: conflict.chord,
-                        slot: conflict.slot, replaceConflict: true
-                    )
-                    applyConfig(next)
-                },
-                secondaryButton: .cancel()
+        .alert(
+            L10n.Shell.Controls.bindingAlreadyInUse.key,
+            isPresented: Binding(
+                get: { conflict != nil },
+                set: { if !$0 { conflict = nil } }
+            ),
+            presenting: conflict
+        ) { pendingConflict in
+            Button(L10n.Shell.Controls.overwrite.key) {
+                let next = config.withKeyBinding(
+                    action: pendingConflict.action,
+                    chord: pendingConflict.chord,
+                    slot: pendingConflict.slot,
+                    replaceConflict: true
+                )
+                applyConfig(next)
+                conflict = nil
+            }
+            Button(L10n.Common.cancel.key, role: .cancel) {
+                conflict = nil
+            }
+        } message: { pendingConflict in
+            Text(
+                AppLocalization.string(
+                    "controls.conflict.overwrite_prompt",
+                    locale: locale,
+                    placeholders: [
+                        "chord": pendingConflict.chord.displayLabel,
+                        "action": pendingConflict.conflictingAction.label,
+                    ]
+                )
             )
         }
         .onChange(of: capture.captured) { _, captured in

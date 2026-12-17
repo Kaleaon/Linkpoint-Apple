@@ -58,6 +58,7 @@ struct LoginView: View {
     @State private var savePassword = false
     @State private var hasSavedPassword = false
     @State private var isUnlockingSavedPassword = false
+    @State private var biometricUnlockFeedback: BiometricUnlockFeedback?
     @State private var mfaCode = ""
     @State private var start = "last"
     /// Saved login profiles (O3 spec §6, mirror cycle 137):
@@ -86,11 +87,17 @@ struct LoginView: View {
     @State private var selectedDest: SlurlDestination?
     @State private var remember: Bool
     @State private var addingCustomGrid = false
+    @State private var editingCustomGridKey: String?
     @State private var customGrids: [CustomGridRecord]
     @State private var customGridName = ""
     @State private var customGridUri = ""
     @State private var customGridError: String?
+    @State private var customGridStatusMessage: String?
     @State private var customGridAllowInsecureHTTP = false
+    @State private var fetchingGridInfo = false
+    @State private var refreshingCustomGrid = false
+    @State private var stagedGridInfo: OpenSimGridInfo?
+    @State private var fetchedGridInfoInForm = false
     @State private var unresolvedSlurlNotice: UnresolvedSlurlNotice?
     @State private var pendingInsecureHTTPConfirmation: InsecureHTTPConfirmation?
     @State private var logoAnimationEnabled = true
@@ -237,6 +244,16 @@ struct LoginView: View {
         AccountCreationGate.isForgotPasswordAvailable(grid: grid)
     }
 
+    private var selectedCustomGridRecord: CustomGridRecord? {
+        guard CustomGridRecord.isCustomGridKey(grid.key) else { return nil }
+        return customGrids.first(where: { $0.key == grid.key })
+            ?? CustomGridStore.record(forKey: grid.key)
+    }
+
+    private var customGridAccountLinks: OpenSimAccountLinks.ResolvedLinks {
+        OpenSimAccountLinks.resolve(for: selectedCustomGridRecord)
+    }
+
     private var failureMessage: String? {
         if case .failed(let message) = lifecycleStore.state { return message }
         return nil
@@ -321,6 +338,9 @@ struct LoginView: View {
     }
 
     private func prefillCustomGridForm(forHost host: String) {
+        editingCustomGridKey = nil
+        stagedGridInfo = nil
+        fetchedGridInfoInForm = false
         if let prefill = SlurlGridResolver.prefillCustomGrid(forHost: host) {
             customGridName = prefill.label
             customGridUri = prefill.loginUrl
@@ -330,7 +350,128 @@ struct LoginView: View {
         }
         customGridAllowInsecureHTTP = false
         customGridError = nil
+        customGridStatusMessage = nil
         addingCustomGrid = true
+    }
+
+    private func resetCustomGridForm() {
+        addingCustomGrid = false
+        editingCustomGridKey = nil
+        customGridName = ""
+        customGridUri = ""
+        customGridError = nil
+        customGridStatusMessage = nil
+        customGridAllowInsecureHTTP = false
+        stagedGridInfo = nil
+        fetchedGridInfoInForm = false
+    }
+
+    private func openEditCustomGridForm() {
+        guard let record = selectedCustomGridRecord else { return }
+        editingCustomGridKey = record.key
+        customGridName = record.label
+        customGridUri = record.loginUrl
+        customGridAllowInsecureHTTP = record.allowInsecureHTTP
+        stagedGridInfo = OpenSimGridInfo(
+            gridName: record.label,
+            gridNick: record.gridNick,
+            loginUrl: record.loginUrl,
+            welcomeUrl: record.welcomeUrl,
+            economyUrl: record.economyUrl,
+            helpUrl: record.helpUrl,
+            registerUrl: record.registerUrl,
+            passwordUrl: record.passwordUrl
+        )
+        fetchedGridInfoInForm = false
+        customGridError = nil
+        customGridStatusMessage = nil
+        addingCustomGrid = true
+    }
+
+    private func fetchGridInfoForForm() {
+        let trimmedUri = customGridUri.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedUri.isEmpty, !fetchingGridInfo else { return }
+        fetchingGridInfo = true
+        customGridError = nil
+        customGridStatusMessage = nil
+        let allowHTTP = customGridAllowInsecureHTTP
+        Task {
+            do {
+                let result = try await OpenSimGridInfoClient.fetch(
+                    loginURL: trimmedUri,
+                    allowInsecureHTTP: allowHTTP
+                )
+                await MainActor.run {
+                    fetchingGridInfo = false
+                    if let resolvedName = result.resolvedGridName, !resolvedName.isEmpty {
+                        customGridName = resolvedName
+                    }
+                    customGridUri = result.resolvedLoginUrl
+                    stagedGridInfo = result.info
+                    fetchedGridInfoInForm = true
+                    customGridError = nil
+                    customGridStatusMessage = L10n.Login.gridInfoLoaded.localized(in: locale)
+                }
+            } catch is CancellationError {
+                await MainActor.run {
+                    fetchingGridInfo = false
+                }
+            } catch {
+                await MainActor.run {
+                    fetchingGridInfo = false
+                    customGridError = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    private func refreshSelectedCustomGrid() {
+        guard let record = selectedCustomGridRecord, !refreshingCustomGrid else { return }
+        refreshingCustomGrid = true
+        customGridError = nil
+        customGridStatusMessage = nil
+        Task {
+            do {
+                let result = try await OpenSimGridInfoClient.fetch(
+                    loginURL: record.loginUrl,
+                    allowInsecureHTTP: record.allowInsecureHTTP
+                )
+                await MainActor.run {
+                    refreshingCustomGrid = false
+                    let updatedLabel = result.resolvedGridName ?? record.label
+                    if let updated = CustomGridStore.upsert(
+                        label: updatedLabel,
+                        loginUrl: result.resolvedLoginUrl,
+                        allowInsecureHTTP: record.allowInsecureHTTP,
+                        gridNick: result.info.gridNick,
+                        welcomeUrl: result.info.welcomeUrl,
+                        registerUrl: result.info.registerUrl,
+                        passwordUrl: result.info.passwordUrl,
+                        helpUrl: result.info.helpUrl,
+                        economyUrl: result.info.economyUrl,
+                        preserveExistingMetadata: false,
+                        key: record.key
+                    ) {
+                        customGrids = CustomGridStore.load()
+                        selectGrid(linkpoint_base.Grid(
+                            key: updated.key,
+                            label: updated.label,
+                            loginUrl: updated.loginUrl
+                        ))
+                        customGridStatusMessage = L10n.Login.gridInfoLoaded.localized(in: locale)
+                    }
+                }
+            } catch is CancellationError {
+                await MainActor.run {
+                    refreshingCustomGrid = false
+                }
+            } catch {
+                await MainActor.run {
+                    refreshingCustomGrid = false
+                    customGridError = error.localizedDescription
+                }
+            }
+        }
     }
 
     private func saveCustomGridFromForm() {
@@ -348,21 +489,25 @@ struct LoginView: View {
         guard let record = CustomGridStore.upsert(
             label: trimmedName,
             loginUrl: trimmedUri,
-            allowInsecureHTTP: customGridAllowInsecureHTTP
+            allowInsecureHTTP: customGridAllowInsecureHTTP,
+            gridNick: stagedGridInfo?.gridNick,
+            welcomeUrl: stagedGridInfo?.welcomeUrl,
+            registerUrl: stagedGridInfo?.registerUrl,
+            passwordUrl: stagedGridInfo?.passwordUrl,
+            helpUrl: stagedGridInfo?.helpUrl,
+            economyUrl: stagedGridInfo?.economyUrl,
+            preserveExistingMetadata: !fetchedGridInfoInForm,
+            key: editingCustomGridKey
         ) else {
             return
         }
-        customGridError = nil
         customGrids = CustomGridStore.load()
         selectGrid(linkpoint_base.Grid(key: record.key, label: record.label, loginUrl: record.loginUrl))
         if let pendingNotice = unresolvedSlurlNotice {
             applyResolvedDestination(pendingNotice.destination, fromExternalLink: true)
             unresolvedSlurlNotice = nil
         }
-        customGridName = ""
-        customGridUri = ""
-        customGridAllowInsecureHTTP = false
-        addingCustomGrid = false
+        resetCustomGridForm()
 
         // Re-evaluate any pending custom start destination so saving a matching
         // custom grid immediately clears the warning and applies the target region.
@@ -371,11 +516,25 @@ struct LoginView: View {
         }
     }
 
-    private func deleteSelectedCustomGrid() {
+    private func requestDeleteSelectedCustomGrid() {
         let deletedKey = grid.key
+        let gridName = grid.label
+        guard CustomGridRecord.isCustomGridKey(deletedKey) else { return }
+        pendingDestructiveAction = PendingDestructiveAction.fromPolicy(
+            .deleteCustomGrid,
+            name: gridName,
+            cancelLabel: L10n.Common.cancel.localized(in: locale)
+        ) {
+            deleteCustomGrid(key: deletedKey)
+        }
+    }
+
+    private func deleteCustomGrid(key deletedKey: String) {
         guard CustomGridRecord.isCustomGridKey(deletedKey) else { return }
         customGrids = CustomGridStore.remove(key: deletedKey)
-        selectGrid(SessionBridge.builtInGrids[0])
+        if grid.key == deletedKey {
+            selectGrid(SessionBridge.builtInGrids[0])
+        }
     }
 
     private func confirmInsecureHTTPLogin() {
@@ -504,6 +663,11 @@ struct LoginView: View {
             .onChange(of: lifecycleStore.pendingLoginDestination, initial: true) { _, dest in
                 if let dest { applyPendingLoginDestination(dest) }
             }
+            .onChange(of: lifecycleStore.pendingAccountCreationRequest, initial: true) { _, requested in
+                if requested, lifecycleStore.consumeAccountCreationRequest() {
+                    joinSheetOpen = true
+                }
+            }
             // TPV compliance (mirror cycle 110): switching grids
             // reloads THAT grid's stored ToS acceptance — accepting
             // on one grid never accepts on another. Keyed on
@@ -523,6 +687,10 @@ struct LoginView: View {
                 if !isProgrammaticPasswordUpdate {
                     passwordEditedManually = !newPassword.isEmpty
                     unlockedAccountKey = nil
+                    biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+                        current: biometricUnlockFeedback,
+                        event: .manualPasswordEdit
+                    )
                 }
                 syncLoginDraftToHost()
             }
@@ -718,7 +886,7 @@ struct LoginView: View {
                 }
                 Divider()
                 Button(LocalizedStringKey("login.add_custom_grid")) {
-                    customGridError = nil
+                    resetCustomGridForm()
                     addingCustomGrid = true
                 }
             } label: {
@@ -736,24 +904,66 @@ struct LoginView: View {
             .accessibilityIdentifier("login_grid_picker")
 
             if CustomGridRecord.isCustomGridKey(grid.key) {
-                HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: grid.loginUrl)
                         .linkpointFont(12)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    Spacer()
-                    Button(role: .destructive) {
-                        deleteSelectedCustomGrid()
-                    } label: {
-                        Text(L10n.Login.deleteCustomGrid.key)
+                    HStack(spacing: 12) {
+                        Button {
+                            openEditCustomGridForm()
+                        } label: {
+                            Text(L10n.Login.editCustomGrid.key)
+                                .linkpointFont(13)
+                        }
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .disabled(working || refreshingCustomGrid)
+                        .accessibilityLabel(Text(L10n.Login.editCustomGrid.key))
+                        .accessibilityIdentifier("login_edit_custom_grid")
+
+                        Button {
+                            refreshSelectedCustomGrid()
+                        } label: {
+                            Text(
+                                refreshingCustomGrid
+                                    ? L10n.Login.refreshingGridInfo.key
+                                    : L10n.Login.refreshCustomGrid.key
+                            )
                             .linkpointFont(13)
+                        }
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .disabled(working || refreshingCustomGrid)
+                        .accessibilityLabel(Text(L10n.Login.refreshCustomGrid.key))
+                        .accessibilityIdentifier("login_refresh_custom_grid")
+
+                        Spacer()
+
+                        Button(role: .destructive) {
+                            requestDeleteSelectedCustomGrid()
+                        } label: {
+                            Text(L10n.Login.deleteCustomGrid.key)
+                                .linkpointFont(13)
+                        }
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .disabled(working || refreshingCustomGrid)
+                        .accessibilityLabel(Text(L10n.Login.deleteCustomGrid.key))
+                        .accessibilityHint(AppLocalization.string(.loginDeleteCustomGridHint, locale: locale))
+                        .accessibilityIdentifier("login_delete_custom_grid")
                     }
-                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    .disabled(working)
-                    .accessibilityLabel(Text(L10n.Login.deleteCustomGrid.key))
-                    .accessibilityHint(AppLocalization.string(.loginDeleteCustomGridHint, locale: locale))
-                    .accessibilityIdentifier("login_delete_custom_grid")
+                    if !addingCustomGrid, let customGridError {
+                        Text(customGridError)
+                            .linkpointFont(13)
+                            .foregroundStyle(.red)
+                            .linkpointPoliteStatus(customGridError)
+                            .accessibilityIdentifier("login_custom_grid_error")
+                    } else if !addingCustomGrid, let customGridStatusMessage {
+                        Text(customGridStatusMessage)
+                            .linkpointFont(13)
+                            .foregroundStyle(.secondary)
+                            .linkpointPoliteStatus(customGridStatusMessage)
+                            .accessibilityIdentifier("login_custom_grid_status")
+                    }
                 }
             }
 
@@ -773,7 +983,7 @@ struct LoginView: View {
                         )
                         .textInputAutocapitalization(.words)
                         .autocorrectionDisabled()
-                        .disabled(working)
+                        .disabled(working || fetchingGridInfo)
                         .padding(.horizontal, 12)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
@@ -789,22 +999,45 @@ struct LoginView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
-                        .disabled(working)
+                        .disabled(working || fetchingGridInfo)
                         .padding(.horizontal, 12)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                     }
+                    Button(
+                        fetchingGridInfo
+                            ? L10n.Login.fetchingGridInfo.key
+                            : L10n.Login.fetchGridInfo.key
+                    ) {
+                        fetchGridInfoForForm()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .disabled(
+                        working
+                            || fetchingGridInfo
+                            || customGridUri.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    )
+                    .accessibilityLabel(Text(L10n.Login.fetchGridInfo.key))
+                    .accessibilityIdentifier("login_fetch_grid_info")
                     if let customGridError {
                         Text(customGridError)
                             .linkpointFont(13)
                             .foregroundStyle(.red)
                             .linkpointPoliteStatus(customGridError)
                             .accessibilityIdentifier("login_custom_grid_error")
+                    } else if let customGridStatusMessage {
+                        Text(customGridStatusMessage)
+                            .linkpointFont(13)
+                            .foregroundStyle(.secondary)
+                            .linkpointPoliteStatus(customGridStatusMessage)
+                            .accessibilityIdentifier("login_custom_grid_status")
                     }
                     AccessibleSwitchRow(
                         title: L10n.Login.allowInsecureHttp.localized(in: locale),
                         isOn: $customGridAllowInsecureHTTP,
-                        enabled: !working,
+                        enabled: !working && !fetchingGridInfo,
                         accessibilityIdentifier: "login_custom_grid_allow_http"
                     )
                     HStack(spacing: 8) {
@@ -816,21 +1049,18 @@ struct LoginView: View {
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .disabled(
                             working
+                                || fetchingGridInfo
                                 || customGridName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                                 || customGridUri.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                         )
                         .accessibilityIdentifier("login_save_custom_grid")
                         Button(LocalizedStringKey("login.cancel_adding_grid"), role: .cancel) {
-                            addingCustomGrid = false
-                            customGridName = ""
-                            customGridUri = ""
-                            customGridError = nil
-                            customGridAllowInsecureHTTP = false
+                            resetCustomGridForm()
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.large)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .disabled(working)
+                        .disabled(working || fetchingGridInfo)
                         .accessibilityIdentifier("login_cancel_adding_grid")
                     }
                 }
@@ -1042,7 +1272,6 @@ struct LoginView: View {
                     }
                 }
                 .textContentType(.password)
-                .focusEffectDisabled()
                 .focused($focusedField, equals: .password)
                 .disabled(working)
                 .accessibilityHint(passwordHintKey.map { Text(LocalizedStringKey($0)) } ?? Text(verbatim: ""))
@@ -1052,29 +1281,9 @@ struct LoginView: View {
                         attemptLogin()
                     }
                 }
+                .focusEffectDisabled()
 
-                Button {
-                    let wasFocused = (focusedField == .password)
-                    passwordVisible.toggle()
-                    if wasFocused {
-                        focusedField = .password
-                    }
-                } label: {
-                    Image(systemName: passwordVisible ? "eye.slash" : "eye")
-                        .foregroundStyle(.secondary)
-                        .frame(
-                            minWidth: AccessibleControlsDefaults.minControlRowHeight,
-                            minHeight: AccessibleControlsDefaults.minControlRowHeight
-                        )
-                }
-                .buttonStyle(.plain)
-                .disabled(working)
-                .accessibilityLabel(
-                    passwordVisible
-                        ? L10n.Shell.Login.hidePassword.localized(in: locale)
-                        : L10n.Shell.Login.showPassword.localized(in: locale)
-                )
-                .accessibilityIdentifier("login_password_visibility_toggle")
+                passwordVisibilityToggleButton
             }
             .padding(.leading, 12)
             .padding(.trailing, 4)
@@ -1085,6 +1294,31 @@ struct LoginView: View {
                 shape: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
             )
         }
+    }
+
+    private var passwordVisibilityToggleButton: some View {
+        Button {
+            let wasFocused = (focusedField == .password)
+            passwordVisible.toggle()
+            if wasFocused {
+                focusedField = .password
+            }
+        } label: {
+            Image(systemName: passwordVisible ? "eye.slash" : "eye")
+                .foregroundStyle(.secondary)
+                .frame(
+                    minWidth: AccessibleControlsDefaults.minControlRowHeight,
+                    minHeight: AccessibleControlsDefaults.minControlRowHeight
+                )
+        }
+        .buttonStyle(.plain)
+        .disabled(working)
+        .accessibilityLabel(
+            passwordVisible
+                ? L10n.Shell.Login.hidePassword.localized(in: locale)
+                : L10n.Shell.Login.showPassword.localized(in: locale)
+        )
+        .accessibilityIdentifier("login_password_visibility_toggle")
     }
 
     @ViewBuilder
@@ -1137,39 +1371,45 @@ struct LoginView: View {
             }
         }
 
-        // LINKS row (U-64, mirror cycle 26): CREATE ACCOUNT
-        // + FORGOT PASSWORD?, visible ONLY on Linden system
-        // grids — the core JoinFlow gate
-        // (AccountCreationGate, remote main 0f915818). On
-        // OpenSim / custom grids the row does not exist:
-        // hidden, never greyed — a greyed button there would
-        // imply the viewer could create the account and
-        // refuses to. Changing the grid recomputes the gate
-        // at once. FORGOT PASSWORD? opens EXTERNALLY via
-        // openURL (`AccountCreationURLs.forgotPassword`,
-        // upgraded to HTTPS); it never opens in a floater
-        // or the WKWebView sheet. Both buttons are disabled while a login
-        // is in flight.
-        if createAccountAvailable || forgotPasswordAvailable {
+        // LINKS row: CREATE ACCOUNT + FORGOT PASSWORD?
+        // - Linden system grids continue to follow `AccountCreationGate`
+        //   (opening the Linden join sheet or Linden forgot-password URL).
+        // - Custom OpenSim grids show Create Account / Forgot Password only
+        //   when `/get_grid_info` provided a validated `registerUrl` or
+        //   `passwordUrl`, opening both externally via `openURL` (never in
+        //   the Linden WKWebView join sheet). When absent, buttons stay hidden.
+        let customRegisterURL = createAccountAvailable ? nil : customGridAccountLinks.registerURL
+        let customPasswordURL = forgotPasswordAvailable ? nil : customGridAccountLinks.passwordURL
+        let showCreateAccount = createAccountAvailable || customRegisterURL != nil
+        let showForgotPassword = forgotPasswordAvailable || customPasswordURL != nil
+        if showCreateAccount || showForgotPassword {
             HStack(spacing: 24) {
-                if createAccountAvailable {
+                if showCreateAccount {
                     Button(L10n.Shell.Login.createAccount.key) {
-                        joinSheetOpen = true
+                        if createAccountAvailable {
+                            joinSheetOpen = true
+                        } else if let customRegisterURL {
+                            openURL(customRegisterURL)
+                        }
                     }
                     .linkpointFont(15)
                     .fontWeight(.semibold)
                     .disabled(working)
-                    .frame(minHeight: 44)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .accessibilityIdentifier("create-account")
                 }
-                if forgotPasswordAvailable {
+                if showForgotPassword {
                     Button(L10n.Shell.Login.forgotPassword.key) {
-                        openURL(AccountCreationURLs.forgotPassword)
+                        if forgotPasswordAvailable {
+                            openURL(AccountCreationURLs.forgotPassword)
+                        } else if let customPasswordURL {
+                            openURL(customPasswordURL)
+                        }
                     }
                     .linkpointFont(15)
                     .fontWeight(.semibold)
                     .disabled(working)
-                    .frame(minHeight: 44)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .accessibilityIdentifier("forgot-password")
                 }
             }
@@ -1374,12 +1614,16 @@ struct LoginView: View {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.large)
-                        .disabled(working || isUnlockingSavedPassword)
+                        .disabled(
+                            working
+                                || isUnlockingSavedPassword
+                                || biometricUnlockFeedback?.canRetry == false
+                        )
                         .accessibilityIdentifier("login_biometric_unlock_button")
                     }
 
                     Button(role: .destructive) {
-                        clearSavedPasswordForCurrentAccount()
+                        requestClearSavedPasswordForCurrentAccount()
                     } label: {
                         Text(L10n.Shell.Login.clearSavedPassword.key)
                             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
@@ -1389,6 +1633,15 @@ struct LoginView: View {
                     .disabled(working || isUnlockingSavedPassword)
                     .accessibilityIdentifier("login_clear_saved_password")
                 }
+            }
+
+            if let feedback = biometricUnlockFeedback {
+                AccessibleStatusBanner(
+                    feedback.messageKey.localized(in: locale),
+                    role: feedback.bannerRole,
+                    font: .footnote
+                )
+                .accessibilityIdentifier("login_biometric_unlock_feedback")
             }
         }
 
@@ -1755,6 +2008,10 @@ struct LoginView: View {
             passwordEditedManually = false
             unlockedAccountKey = nil
             isProgrammaticPasswordUpdate = false
+            biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+                current: biometricUnlockFeedback,
+                event: .accountOrGridChanged
+            )
         }
         lastDraftAccountKey = currentKey
         refreshSavedPasswordState()
@@ -1775,11 +2032,29 @@ struct LoginView: View {
         )
     }
 
-    private func clearSavedPasswordForCurrentAccount() {
-        _ = lifecycleStore.clearSavedPassword(gridKey: grid.key, avatarName: name)
+    private func requestClearSavedPasswordForCurrentAccount() {
+        let targetGridKey = grid.key
+        let targetGridLabel = grid.label
+        let targetName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        pendingDestructiveAction = PendingDestructiveAction.fromPolicy(
+            .clearSavedPasswords,
+            name: targetName,
+            secondary: targetGridLabel,
+            cancelLabel: L10n.Common.cancel.localized(in: locale)
+        ) {
+            clearSavedPassword(gridKey: targetGridKey, avatarName: targetName)
+        }
+    }
+
+    private func clearSavedPassword(gridKey: String, avatarName: String) {
+        _ = lifecycleStore.clearSavedPassword(gridKey: gridKey, avatarName: avatarName)
         hasSavedPassword = false
         savePassword = false
         unlockedAccountKey = nil
+        biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+            current: biometricUnlockFeedback,
+            event: .clearedSavedPassword
+        )
         if !passwordEditedManually {
             isProgrammaticPasswordUpdate = true
             password = ""
@@ -1791,6 +2066,10 @@ struct LoginView: View {
         let targetGridKey = grid.key
         let targetName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !targetName.isEmpty, !isUnlockingSavedPassword else { return }
+        biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+            current: biometricUnlockFeedback,
+            event: .unlockStarted
+        )
         isUnlockingSavedPassword = true
         let reason = L10n.Shell.Login.biometricUnlockReason.formatted(
             in: locale,
@@ -1810,6 +2089,7 @@ struct LoginView: View {
             }
             switch outcome {
             case .unlocked(let unlockedPassword):
+                biometricUnlockFeedback = nil
                 isProgrammaticPasswordUpdate = true
                 password = unlockedPassword
                 passwordEditedManually = false
@@ -1820,22 +2100,32 @@ struct LoginView: View {
                 if canSubmitLogin {
                     attemptLogin()
                 }
-            case .notFound:
-                hasSavedPassword = false
-                savePassword = false
-            case .cancelled, .unavailable, .failed:
-                break
+            case .notFound, .cancelled, .unavailable, .failed:
+                if let feedback = BiometricUnlockFeedbackPolicy.feedback(for: outcome) {
+                    biometricUnlockFeedback = feedback
+                    if feedback.shouldClearSavedPasswordAvailability {
+                        hasSavedPassword = false
+                        savePassword = false
+                    }
+                    if feedback.shouldFocusPasswordField {
+                        focusedField = .password
+                    }
+                }
             }
         }
     }
 
     /// Apply a saved profile to the form (O3 spec §3): fills
-    /// avatar name, grid and start. When a biometric-protected
-    /// Keychain password exists for the selected profile, prompts
-    /// biometric unlock and submits login after unlock (still
-    /// respecting per-grid ToS and transport security).
+    /// avatar name, grid, and start location, and refreshes saved-password
+    /// controls without prompting biometrics or submitting login so the
+    /// user can edit start location, remove the profile, or explicitly
+    /// tap `login_biometric_unlock_button` when ready.
     private func applyProfile(_ profile: LoginProfile?) {
         selectedProfile = profile
+        biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+            current: biometricUnlockFeedback,
+            event: .accountOrGridChanged
+        )
         guard let profile else { return }
         mfaCode = ""
         let migrated = CustomGridStore.migrateLegacyCustomProfile(profile)
@@ -1857,9 +2147,6 @@ struct LoginView: View {
             start = "last"
         }
         refreshSavedPasswordState()
-        if hasSavedPassword {
-            unlockSavedPasswordAndSignIn()
-        }
     }
 
     /// SAVE PROFILE (O3 spec §3/§6): store the form's current
@@ -1911,11 +2198,19 @@ struct LoginView: View {
         if selectedProfile?.normalizedIdentity() == profile.normalizedIdentity() {
             selectedProfile = nil
         }
+        biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+            current: biometricUnlockFeedback,
+            event: .clearedSavedPassword
+        )
         refreshSavedPasswordState()
     }
 
     private func attemptLogin(allowInsecureHTTP: Bool? = nil) {
         guard canSubmitLogin else { return }
+        biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+            current: biometricUnlockFeedback,
+            event: .loginOrReconnectSubmitted
+        )
         let storedAllowHTTP = CustomGridStore.record(forKey: grid.key)?.allowInsecureHTTP ?? false
         let resolvedAllowHTTP = allowInsecureHTTP ?? storedAllowHTTP
         if case .rejectInsecureHTTP(let host, _) = LoginTransportSecurity.validateLoginURL(

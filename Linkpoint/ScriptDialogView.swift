@@ -41,17 +41,26 @@
 
 import SwiftUI
 
-/// The oldest unanswered script dialog (llDialog), or text box
+/// A targeted or oldest unanswered script dialog (llDialog), or text box
 /// (llTextBox) when the dialog asks for typed text.
 struct ScriptDialogView: View {
+    var targetDialogId: String?
     @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
     @State private var text = ""
     @State private var notice: String?
     @State private var noticeIsError = false
 
+    private var activeDialog: ScriptDialog? {
+        NotificationCenterPolicy.resolveTargetDialog(
+            in: socialChatStore.scriptDialogs,
+            targetId: targetDialogId,
+            id: \.id
+        )
+    }
+
     var body: some View {
-        if let dialog = socialChatStore.scriptDialogs.first {
+        if let dialog = activeDialog {
             NavigationStack {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
