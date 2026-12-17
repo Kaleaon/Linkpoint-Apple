@@ -86,6 +86,33 @@ final class WorldViewportHostController {
     /// dismiss only); writes are equality-suppressed.
     private(set) var isSnapshotPreviewPresented: Bool = false
     private(set) var isAvatarHealthPresented: Bool = false
+    var hudHoverLabels: [UnifiedHudPresentationPolicy.HoverLabel] = []
+    private var lastViewportSize = SIMD2<Float>(0, 0)
+
+    func updateViewportGeometry(size: CGSize, safeArea: EdgeInsets) {
+        let nextSize = SIMD2<Float>(Float(max(size.width, 0)), Float(max(size.height, 0)))
+        lastViewportSize = nextSize
+        engine?.hudSafeAreaInsets = WorldHudSafeAreaInsets(
+            top: Double(safeArea.top),
+            bottom: Double(safeArea.bottom),
+            leading: Double(safeArea.leading),
+            trailing: Double(safeArea.trailing)
+        )
+        refreshHudHoverLabels()
+    }
+
+    func refreshHudHoverLabels() {
+        guard let engine, lastViewportSize.x > 0, lastViewportSize.y > 0 else {
+            if !hudHoverLabels.isEmpty {
+                hudHoverLabels = []
+            }
+            return
+        }
+        let next = engine.projectedHudHoverLabels(viewportSize: lastViewportSize)
+        if hudHoverLabels != next {
+            hudHoverLabels = next
+        }
+    }
 
     var modalOverlaySurfaces: ModalOverlaySurfaces {
         var surfaces = ModalOverlaySurfaces()
@@ -209,9 +236,15 @@ final class WorldViewportHostController {
         self.focusController = focus
 
         let capability = RenderBackendProbe.detectMetalCapability()
+        let filamentAvailable = WorldRenderBackendResolver.supportsFilamentOnCurrentPlatform
+        let filamentUnavailableReason: String? = filamentAvailable
+            ? nil
+            : "Filament.xcframework does not bundle visionOS slices; windowed mode is running on native Reduced Metal."
         let selection = WorldRenderBackendResolver.resolve(
             requested: renderingStore.renderBackend,
-            capability: capability
+            capability: capability,
+            filamentAvailable: filamentAvailable,
+            unavailableReason: filamentUnavailableReason
         )
 
         let createdEngine: any WorldRenderEngine
@@ -269,7 +302,7 @@ final class WorldViewportHostController {
             }
         #else
             do {
-                createdEngine = try MetalWorldRenderEngine(requestedBackend: .metalReduced)
+                createdEngine = try MetalWorldRenderEngine(requestedBackend: selection.backend)
                 resolvedStatus = selection.status.withActiveEngine(.metalReduced)
             } catch {
                 let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
@@ -461,21 +494,23 @@ final class WorldViewportHostController {
                     terrainHeights: heights,
                     waterState: WorldWaterSurfaceState(settings: renderingStore.currentWaterFogSettings)
                 )
+            renderingStore.publishLiveSceneSnapshot(snapshot)
             engine.syncLiveScene(snapshot)
         } else if engine.hasLiveSceneSnapshot {
-            engine.syncLiveScene(
-                WorldLiveSceneSnapshot(
-                    isConnected: false,
-                    prims: [],
-                    wornHuds: [],
-                    terrainHeights: heights,
-                    waterState: WorldWaterSurfaceState(settings: renderingStore.currentWaterFogSettings)
-                )
+            let disconnectedSnapshot = WorldLiveSceneSnapshot(
+                isConnected: false,
+                prims: [],
+                wornHuds: [],
+                terrainHeights: heights,
+                waterState: WorldWaterSurfaceState(settings: renderingStore.currentWaterFogSettings)
             )
+            renderingStore.publishLiveSceneSnapshot(disconnectedSnapshot)
+            engine.syncLiveScene(disconnectedSnapshot)
         }
         bottomEnd.wornHuds = engine.hudLayout.wornHuds
         bottomEnd.displayedHudId = engine.hudLayout.displayedHudId
         bottomEnd.showAllHuds = engine.hudLayout.showAllHuds
+        refreshHudHoverLabels()
         renderingStore.noteViewportTelemetry(
             cameraEye: engine.cameraPose.eye,
             diagnostics: engine.diagnosticsSnapshot,
@@ -696,6 +731,10 @@ struct WorldViewportHostView: View {
     @State private var worldControlsOverlayDismissed = false
     @State private var worldControlsOverlayCompleted = false
     @State private var worldDropTargeted = false
+    @AppStorage(RenderStatsHudPolicy.defaultsKey)
+    private var showRenderStats: Bool = RenderStatsHudPolicy.defaultShowRenderStats
+    @AppStorage(RenderStatsHudPolicy.performanceMonitorDefaultsKey)
+    private var performanceMonitorEnabled: Bool = RenderStatsHudPolicy.defaultPerformanceMonitorEnabled
     #if canImport(UIKit)
         @State private var showingSnapshotPreviewSheet = false
         @State private var capturedSnapshotImage: UIImage?
@@ -754,12 +793,34 @@ struct WorldViewportHostView: View {
 
     private var hostLifecycle: some View {
         ZStack {
-            // 1. Live MetalKit 3D viewport + accessible WorldSurfaceView
+            // 1. Live MetalKit 3D viewport + shared transparent HUD overlay + accessible WorldSurfaceView
             viewportLayer
+
+            // 1b. Projected HUD llSetText hover labels inside safe-area bounds
+            if !suppressHudForSnapshotCapture && !controller.hudHoverLabels.isEmpty {
+                hudHoverLabelsLayer
+            }
 
             // 2. HUD overlays inside safe-area bounds (temporarily hidden when Hide HUD before capture is active)
             if !suppressHudForSnapshotCapture {
                 hudOverlayLayer
+            }
+        }
+        .background {
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear {
+                        controller.updateViewportGeometry(
+                            size: proxy.size,
+                            safeArea: proxy.safeAreaInsets
+                        )
+                    }
+                    .onChange(of: proxy.size) { _, newSize in
+                        controller.updateViewportGeometry(
+                            size: newSize,
+                            safeArea: proxy.safeAreaInsets
+                        )
+                    }
             }
         }
         .accessibilityIdentifier("world_viewport_host")
@@ -1170,6 +1231,7 @@ struct WorldViewportHostView: View {
                     MetalWorldViewportRepresentable(
                         engine: engine,
                         focusController: focus,
+                        suppressHudForSnapshot: suppressHudForSnapshotCapture,
                         onPickResult: { pick in
                             if let preset = controller.pendingRezPreset, let pick {
                                 rezPendingPreset(preset, at: pick.worldPosition)
@@ -1224,6 +1286,7 @@ struct WorldViewportHostView: View {
                     MetalWorldViewportRepresentable(
                         engine: engine,
                         focusController: focus,
+                        suppressHudForSnapshot: suppressHudForSnapshotCapture,
                         onPickResult: { pick in
                             if let preset = controller.pendingRezPreset, let pick {
                                 rezPendingPreset(preset, at: pick.worldPosition)
@@ -1352,6 +1415,28 @@ struct WorldViewportHostView: View {
     }
 
     @ViewBuilder
+    private var hudHoverLabelsLayer: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(controller.hudHoverLabels, id: \.localId) { label in
+                Text(label.text)
+                    .linkpointFont(.caption2)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(theme.scheme.scrim.color.opacity(0.68))
+                    )
+                    .position(x: CGFloat(label.screenX), y: CGFloat(label.screenY))
+                    .accessibilityHidden(true)
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityIdentifier("world_hud_hover_labels_layer")
+    }
+
+    @ViewBuilder
     private var hudOverlayLayer: some View {
         @Bindable var controller = controller
         ZStack {
@@ -1424,6 +1509,15 @@ struct WorldViewportHostView: View {
                         .padding(.horizontal, 10)
                 }
 
+                let statsHudSurface = RenderStatsHudSurface.resolve(
+                    perfMonitorEnabled: performanceMonitorEnabled,
+                    showRenderStats: showRenderStats
+                )
+                if !controller.cockpit.zenMode && statsHudSurface != .hidden {
+                    worldRenderStatsHudOverlay(surface: statsHudSurface)
+                        .padding(.horizontal, 10)
+                }
+
                 if !controller.cockpit.zenMode, let preset = controller.pendingRezPreset {
                     tapToRezBanner(for: preset)
                         .padding(.horizontal, 10)
@@ -1439,7 +1533,6 @@ struct WorldViewportHostView: View {
                         .padding(.horizontal, 10)
                         .accessibilityIdentifier("world_build_status_banner")
                 }
-
                 Spacer(minLength: 0)
             }
 
@@ -1464,6 +1557,17 @@ struct WorldViewportHostView: View {
                             },
                             onToggleQuickTouch: {
                                 controller.cockpit.quickTouchEnabled.toggle()
+                            },
+                            renderStatsVisible: showRenderStats || performanceMonitorEnabled,
+                            onToggleRenderStats: {
+                                var state = RenderStatsHudState(
+                                    showRenderStats: showRenderStats,
+                                    performanceMonitorEnabled: performanceMonitorEnabled
+                                )
+                                _ = state.tapStatsChip()
+                                showRenderStats = state.showRenderStats
+                                performanceMonitorEnabled = state.performanceMonitorEnabled
+                                _ = renderingSettingsStore.setShowRenderStats(state.showRenderStats)
                             }
                         )
                         Spacer(minLength: 0)
@@ -1696,6 +1800,85 @@ struct WorldViewportHostView: View {
                 pick: pick,
                 nearbyObjects: commerceInventoryStore.nearbyObjects()
             ).object
+        }
+    }
+
+    @ViewBuilder
+    private func worldRenderStatsHudOverlay(surface: RenderStatsHudSurface) -> some View {
+        TimelineView(.periodic(from: .now, by: 1.0)) { context in
+            let nowMs = Int64(context.date.timeIntervalSince1970 * 1_000.0)
+            let sceneSnap = renderingSettingsStore.sceneDiagnostics
+            let simSnap = renderingSettingsStore.simTelemetrySnapshot
+            let lastUpdateText = simSnap.flatMap {
+                formattedSimStatsLastUpdateText(updatedAtMs: $0.updatedAtMs, locale: locale)
+            }
+            let plan = SharedStateSimStatsPolicy.simStatsFreshnessPlan(
+                snapshot: simSnap,
+                nowMs: nowMs,
+                lastUpdateText: lastUpdateText
+            )
+            let isLive = plan.colourRole == .ok
+            let statusColor = isLive ? theme.extra.ok.color : theme.extra.mutedOnSurface.color
+            let valueColor = isLive ? theme.scheme.onSurface.color : theme.extra.mutedOnSurface.color
+            let localStrip = sceneSnap?.statsStrip
+                ?? "[\(renderingSettingsStore.renderBackend.shortLabel)] —"
+            let simCompact = RenderStatsHudPolicy.compactTelemetrySummary(
+                snapshot: simSnap,
+                nowMs: nowMs
+            )
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(statusColor)
+                        .frame(width: 7, height: 7)
+                        .accessibilityHidden(true)
+                    Text(localStrip)
+                        .linkpointMonospacedFont(.caption2, weight: .semibold)
+                        .foregroundStyle(theme.scheme.onSurface.color)
+                        .lineLimit(1)
+                }
+
+                Text(simCompact)
+                    .linkpointMonospacedFont(.caption2)
+                    .foregroundStyle(valueColor)
+                    .lineLimit(1)
+
+                if surface == .performanceMonitorOverlay {
+                    if let sceneSnap {
+                        Text(
+                            "Drawn \(sceneSnap.drawn)/\(sceneSnap.objectsInRegion)"
+                                + " · Culled \(sceneSnap.culled)"
+                                + " · Avatars \(sceneSnap.avatars)"
+                                + " · VRAM \(sceneSnap.vramUsedMb)MB"
+                        )
+                        .linkpointMonospacedFont(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    }
+                    Text(plan.statusLine)
+                        .linkpointFont(.caption2, weight: isLive ? .semibold : .regular)
+                        .foregroundStyle(statusColor)
+                        .lineLimit(2)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 10)
+                    .fill(
+                        reduceTransparency
+                            ? theme.scheme.surfaceContainerHigh.color
+                            : theme.scheme.surfaceContainerHigh.color.opacity(0.88)
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10)
+                    .stroke(theme.scheme.outlineVariant.color.opacity(0.5), lineWidth: 1)
+            )
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(localStrip). \(simCompact). \(plan.statusLine)")
+            .accessibilityIdentifier(RenderStatsHudPolicy.overlayIdentifier)
         }
     }
 
@@ -1978,15 +2161,21 @@ struct WorldViewportHostView: View {
     #if canImport(UIKit)
         @MainActor
         private func captureFrozenViewportFrame(hideHud: Bool) async -> UIImage? {
+            var suppressionToken: UnifiedHudPresentationPolicy.SuppressionToken?
             if hideHud {
+                suppressionToken = controller.engine?.suppressHudsTemporarilyForSnapshot()
                 suppressHudForSnapshotCapture = true
                 controller.engine?.setHudSuppressedForSnapshot(true)
                 try? await Task.sleep(for: .milliseconds(50))
             }
             defer {
                 if hideHud {
+                    if let suppressionToken {
+                        _ = controller.engine?.restoreHudsAfterSnapshot(suppressionToken)
+                    }
                     controller.engine?.setHudSuppressedForSnapshot(false)
                     suppressHudForSnapshotCapture = false
+                    controller.refreshHudHoverLabels()
                 }
             }
             return viewportCaptureAnchor.captureImage()
@@ -1994,15 +2183,21 @@ struct WorldViewportHostView: View {
     #elseif canImport(AppKit)
         @MainActor
         private func captureFrozenViewportFrame(hideHud: Bool) async -> NSImage? {
+            var suppressionToken: UnifiedHudPresentationPolicy.SuppressionToken?
             if hideHud {
+                suppressionToken = controller.engine?.suppressHudsTemporarilyForSnapshot()
                 suppressHudForSnapshotCapture = true
                 controller.engine?.setHudSuppressedForSnapshot(true)
                 try? await Task.sleep(for: .milliseconds(50))
             }
             defer {
                 if hideHud {
+                    if let suppressionToken {
+                        _ = controller.engine?.restoreHudsAfterSnapshot(suppressionToken)
+                    }
                     controller.engine?.setHudSuppressedForSnapshot(false)
                     suppressHudForSnapshotCapture = false
+                    controller.refreshHudHoverLabels()
                 }
             }
             return viewportCaptureAnchor.captureImage()

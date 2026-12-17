@@ -76,6 +76,16 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     /// Latest live scene diagnostics snapshot published by the active 3D viewport
     /// (`WorldViewportHostView` / `FilamentWorldRenderEngine`) via `SceneDiagnostics.buildSnapshot`.
     private(set) var sceneDiagnostics: SceneDiagnosticsSnapshot?
+    /// Latest live `SimStats (Low 140)` simulator and network telemetry snapshot (G-567-1).
+    private(set) var simTelemetrySnapshot: SharedStateSimStatsPolicy.SimTelemetrySnapshot?
+    /// Current C.17 freshness presentation plan for `simTelemetrySnapshot`.
+    private(set) var simStatsFreshnessPlan: SharedStateSimStatsPolicy.SimStatsFreshnessPlan =
+        SharedStateSimStatsPolicy.simStatsFreshnessPlan(
+            snapshot: nil,
+            nowMs: 0,
+            lastUpdateText: nil
+        )
+    @ObservationIgnored private var simTelemetryCoordinator = SimStatsTelemetryCoordinator()
     @ObservationIgnored private var latestViewportCameraEye: SIMD3<Float> = SIMD3<Float>(128, 128, 25)
     @ObservationIgnored private var selectedViewportObjectLocalId: Int64?
     @ObservationIgnored let adaptiveQualitySession = AdaptiveQualitySession()
@@ -113,10 +123,32 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored let waterPrimRenderer = WaterPrimRenderer()
     /// Provider wired by `SessionBridge` to capture a live `WorldLiveSceneSnapshot` from `session.scene.snapshot()`.
     @ObservationIgnored var liveSceneSnapshotProvider: (([Float]) -> WorldLiveSceneSnapshot?)?
+    /// Latest live 3D scene snapshot published by `SessionBridge` / `WorldViewportHostController`
+    /// and observed reactively by `VisionOsImmersiveWorldView` without a duplicate engine or polling timer.
+    private(set) var latestLiveSceneSnapshot: WorldLiveSceneSnapshot?
+    /// Monotonic revision incremented whenever `latestLiveSceneSnapshot` changes.
+    private(set) var liveSceneRevision: UInt64 = 0
+    /// Monotonic revision incremented whenever `waterFogSettings` changes.
+    private(set) var waterFogRevision: UInt64 = 0
 
-    /// Fetch the latest live scene snapshot (objects, worn HUDs, terrain heights, water state, water prims, animesh).
+    /// Publishes a live scene snapshot for shared observers (such as the visionOS
+    /// RealityKit immersive space), suppressing redundant invalidations when unchanged.
+    func publishLiveSceneSnapshot(_ snapshot: WorldLiveSceneSnapshot) {
+        if latestLiveSceneSnapshot == snapshot {
+            return
+        }
+        latestLiveSceneSnapshot = snapshot
+        liveSceneRevision &+= 1
+    }
+
+    /// Fetch the latest live scene snapshot (objects, worn HUDs, terrain heights, water state, water prims, animesh)
+    /// and publish it to shared scene observers.
     func fetchLiveSceneSnapshot(terrainHeights: [Float]) -> WorldLiveSceneSnapshot? {
-        liveSceneSnapshotProvider?(terrainHeights)
+        guard let snapshot = liveSceneSnapshotProvider?(terrainHeights) else {
+            return nil
+        }
+        publishLiveSceneSnapshot(snapshot)
+        return snapshot
     }
 
     @ObservationIgnored private(set) var filamentLightCount: Int = 0
@@ -978,6 +1010,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     /// Clear all region objects on region change or logout.
     func clearSceneStore() {
         sceneStore.clear()
+        clearSimTelemetry()
     }
 
     /// Record a live `SceneDiagnosticsSnapshot` produced by the Filament Metal renderer.
@@ -988,6 +1021,116 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     /// Clear live scene diagnostics on logout.
     func clearSceneDiagnostics() {
         sceneDiagnostics = nil
+    }
+
+    // MARK: - Live SimStats Telemetry (Low 140, G-567-1)
+
+    /// Updates the current region handle for `SimStats` matching and clears
+    /// stale simulator telemetry whenever the region changes.
+    func setSimTelemetryRegion(handle: Int64) {
+        if simTelemetryCoordinator.setCurrentRegion(handle: handle) {
+            simTelemetrySnapshot = nil
+            simStatsFreshnessPlan = SharedStateSimStatsPolicy.simStatsFreshnessPlan(
+                snapshot: nil,
+                nowMs: 0,
+                lastUpdateText: nil
+            )
+        }
+    }
+
+    /// Updates the current region coordinates for `SimStats` matching and clears
+    /// stale simulator telemetry whenever the region changes.
+    func setSimTelemetryRegion(regionX: UInt32, regionY: UInt32) {
+        if simTelemetryCoordinator.setCurrentRegion(regionX: regionX, regionY: regionY) {
+            simTelemetrySnapshot = nil
+            simStatsFreshnessPlan = SharedStateSimStatsPolicy.simStatsFreshnessPlan(
+                snapshot: nil,
+                nowMs: 0,
+                lastUpdateText: nil
+            )
+        }
+    }
+
+    /// Updates latest circuit RTT / counter baselines without emitting a new SimStats snapshot.
+    func updateCircuitTelemetryMetrics(
+        pingRttMs: Int64? = nil,
+        counters: SharedStateSimStatsPolicy.CircuitCounters? = nil
+    ) {
+        simTelemetryCoordinator.updateCircuitMetrics(
+            pingRttMs: pingRttMs,
+            counters: counters
+        )
+    }
+
+    /// Ingests a decoded or raw `SimStats (Low 140)` packet through
+    /// `SharedStateSimStatsPolicy.decodeSimStats`, `windowedPacketLossRatio`,
+    /// and `reduceTelemetry`, publishing the latest snapshot and freshness plan.
+    @discardableResult
+    func ingestSimStats(
+        regionWords: [UInt32],
+        statBlocks: [(id: UInt32, value: Double)],
+        declaredStatCount: Int,
+        pingRttMs: Int64? = nil,
+        circuitCounters: SharedStateSimStatsPolicy.CircuitCounters? = nil,
+        nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1_000.0),
+        sceneActive: Bool,
+        lastUpdateText: String? = nil
+    ) -> Result<
+        SharedStateSimStatsPolicy.SimTelemetrySnapshot,
+        SharedStateSimStatsPolicy.TelemetryRejection
+    >? {
+        let result = simTelemetryCoordinator.ingestPacket(
+            regionWords: regionWords,
+            statBlocks: statBlocks,
+            declaredStatCount: declaredStatCount,
+            pingRttMs: pingRttMs,
+            circuitCounters: circuitCounters,
+            nowMs: nowMs,
+            sceneActive: sceneActive
+        )
+        if case .success(let snapshot) = result {
+            simTelemetrySnapshot = snapshot
+            simStatsFreshnessPlan = SharedStateSimStatsPolicy.simStatsFreshnessPlan(
+                snapshot: snapshot,
+                nowMs: nowMs,
+                lastUpdateText: lastUpdateText
+            )
+        }
+        return result
+    }
+
+    /// Re-evaluates `simStatsFreshnessPlan` at `nowMs` (e.g. on 1 Hz UI ticks)
+    /// so aged readings transition from `.live` to `.stale`.
+    @discardableResult
+    func refreshSimStatsFreshness(
+        nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1_000.0),
+        lastUpdateText: String? = nil
+    ) -> SharedStateSimStatsPolicy.SimStatsFreshnessPlan {
+        let resolvedLastUpdate = lastUpdateText ?? simTelemetrySnapshot.flatMap {
+            formattedSimStatsLastUpdateText(updatedAtMs: $0.updatedAtMs)
+        }
+        let plan = SharedStateSimStatsPolicy.simStatsFreshnessPlan(
+            snapshot: simTelemetrySnapshot,
+            nowMs: nowMs,
+            lastUpdateText: resolvedLastUpdate
+        )
+        simStatsFreshnessPlan = plan
+        return plan
+    }
+
+    /// Clears live simulator telemetry immediately on region change or logout.
+    func clearSimTelemetry(resetRegion: Bool = false) {
+        if resetRegion {
+            simTelemetryCoordinator.resetForLogout()
+        } else {
+            simTelemetryCoordinator.clearTelemetry()
+        }
+        simTelemetrySnapshot = nil
+        simStatsFreshnessPlan = SharedStateSimStatsPolicy.simStatsFreshnessPlan(
+            snapshot: nil,
+            nowMs: 0,
+            lastUpdateText: nil
+        )
     }
 
     // MARK: - Streaming Cache
@@ -1492,7 +1635,10 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     /// Replace the region water fog/height settings the next
     /// `syncFilamentLights` binds (water fog/glint/underwater).
     func updateWaterSettings(_ settings: WaterFogSettings) {
-        waterFogSettings = settings
+        if waterFogSettings != settings {
+            waterFogSettings = settings
+            waterFogRevision &+= 1
+        }
     }
 
     func nearbyLightsFaded(
@@ -1845,19 +1991,26 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         }
         eepLocalPreview = payload
         let water = payload.water
-        waterFogSettings = WaterFogSettings(
+        let nextWater = WaterFogSettings(
             fogColor: [Double(water.fogR), Double(water.fogG), Double(water.fogB)],
             fogDensity: Double(water.waterFogDensity),
             fogMod: Double(water.underwaterFogMod),
             waterHeight: waterFogSettings.waterHeight,
             blurMultiplier: Double(water.blurMultiplier)
         )
+        if waterFogSettings != nextWater {
+            waterFogSettings = nextWater
+            waterFogRevision &+= 1
+        }
     }
 
     func clearEepLocalPreview() {
         eepLocalPreview = nil
         if let saved = preEepPreviewWaterFogSettings {
-            waterFogSettings = saved
+            if waterFogSettings != saved {
+                waterFogSettings = saved
+                waterFogRevision &+= 1
+            }
             preEepPreviewWaterFogSettings = nil
         }
     }
@@ -2463,6 +2616,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         sceneStore.clear()
         latestCameraPosition = SIMD3<Float>(128, 128, 22)
         sceneDiagnostics = nil
+        clearSimTelemetry(resetRegion: true)
         latestViewportCameraEye = SIMD3<Float>(128, 128, 25)
         selectedViewportObjectLocalId = nil
         cacheSessionGeneration &+= 1

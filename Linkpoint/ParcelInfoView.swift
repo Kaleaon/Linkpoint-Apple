@@ -17,6 +17,8 @@ struct ParcelInfoView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(ParcelAudioPlayerController.self) private var parcelAudioPlayer
+    @Environment(SharedMediaStore.self) private var sharedMediaStore
+    @Environment(VoiceStore.self) private var voiceStore
     @Environment(\.openURL) private var openURL
 
     @State private var draftName = ""
@@ -35,6 +37,9 @@ struct ParcelInfoView: View {
     @State private var refreshingCovenant = false
     @State private var pendingReturnKind: ParcelReturnKind?
     @State private var activeSafariMediaUrl: IdentifiableMediaUrl?
+    @State private var activeParcelVideo: ParcelVideoTarget?
+    @State private var activeParcelWebSnapshot: ObjectMediaSnapshot?
+    @State private var isParcelVideoMuted = false
     @State private var mediaErrorMessage: String?
 
     private var parcel: ParcelSnapshot? {
@@ -665,6 +670,46 @@ struct ParcelInfoView: View {
                 .padding()
             #endif
         }
+        .sheet(
+            item: $activeParcelVideo,
+            onDismiss: {
+                parcelAudioPlayer.setParcelVideoActive(false)
+            }
+        ) { target in
+            let settings = voiceStore.soundAudioSettings
+            let mediaState = parcelAudioPlayer.mediaAudioState
+            let effectiveVolume = ParcelVideoAudioPolicy.effectiveVolume(
+                settings: settings,
+                mediaState: mediaState,
+                isVideoMuted: isParcelVideoMuted
+            )
+            let isEffectivelyMuted = ParcelVideoAudioPolicy.isEffectivelyMuted(
+                settings: settings,
+                mediaState: mediaState,
+                isVideoMuted: isParcelVideoMuted
+            )
+            ParcelVideoPlayerSheetView(
+                target: target,
+                effectiveVolume: effectiveVolume,
+                isMuted: isEffectivelyMuted,
+                isMainMuted: settings.mainMuted,
+                onToggleMute: {
+                    isParcelVideoMuted.toggle()
+                },
+                onClose: {
+                    activeParcelVideo = nil
+                    parcelAudioPlayer.setParcelVideoActive(false)
+                }
+            )
+        }
+        .sheet(item: $activeParcelWebSnapshot) { snapshot in
+            SharedMediaSheetView(
+                snapshot: snapshot,
+                onDismiss: {
+                    activeParcelWebSnapshot = nil
+                }
+            )
+        }
     }
 
     @ViewBuilder
@@ -762,6 +807,12 @@ struct ParcelInfoView: View {
             mediaUrl,
             policy: lifecycleStore.endpointSecurityPolicy
         )
+        let isDirectVideo: Bool = {
+            if case .allowed(let url, _) = previewValidation {
+                return ParcelMediaContentKind.classify(url: url) == .directVideo
+            }
+            return false
+        }()
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(LocalizedStringKey("parcel.media"))
@@ -788,19 +839,84 @@ struct ParcelInfoView: View {
                     .accessibilityIdentifier("parcel_media_error_notice")
             }
 
-            Button {
-                openValidatedParcelMedia(mediaUrl)
-            } label: {
-                Label(L10n.Settings.openMedia.key, systemImage: "safari")
-                    .frame(maxWidth: .infinity, minHeight: 44)
+            HStack(spacing: 10) {
+                Button {
+                    openValidatedParcelMedia(mediaUrl)
+                } label: {
+                    if isDirectVideo {
+                        Label("Play Video", systemImage: "play.rectangle.fill")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    } else {
+                        Label(L10n.Settings.openMedia.key, systemImage: "globe")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("parcel_media_open_button")
+
+                Button {
+                    openValidatedParcelMediaInSafari(mediaUrl)
+                } label: {
+                    Label("Safari", systemImage: "safari")
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Open parcel media in Safari")
+                .accessibilityIdentifier("parcel_media_safari_button")
             }
-            .buttonStyle(.bordered)
-            .accessibilityIdentifier("parcel_media_open_button")
         }
         .padding(.vertical, 4)
     }
 
     private func openValidatedParcelMedia(_ rawUrl: String) {
+        let validation = ParcelMediaUrlValidation.validate(
+            rawUrl,
+            policy: lifecycleStore.endpointSecurityPolicy
+        )
+        switch validation {
+        case .allowed(let url, let host):
+            switch ParcelMediaContentKind.classify(url: url) {
+            case .directVideo:
+                let isBlockedHost = sharedMediaStore.preferences.blockedDomains.contains { pattern in
+                    SharedMediaDomainMatcher.matches(host: host, pattern: pattern)
+                }
+                if isBlockedHost {
+                    mediaErrorMessage = "Blocked media domain '\(host)' in Sound & Media settings."
+                    return
+                }
+                mediaErrorMessage = nil
+                parcelAudioPlayer.setParcelVideoActive(true)
+                activeParcelVideo = ParcelVideoTarget(
+                    title: parcel?.displayName ?? "Parcel Video",
+                    url: url,
+                    verifiedHost: host
+                )
+            case .webPage:
+                let webDecision = SharedMediaUrlValidator.validate(
+                    url.absoluteString,
+                    face: nil,
+                    endpointPolicy: lifecycleStore.endpointSecurityPolicy,
+                    preferences: sharedMediaStore.preferences
+                )
+                switch webDecision {
+                case .allowed(let validatedUrl, _):
+                    mediaErrorMessage = nil
+                    activeParcelWebSnapshot = ParcelMediaSnapshotBuilder.snapshot(
+                        title: parcel?.displayName ?? "Parcel Media",
+                        url: validatedUrl
+                    )
+                case .blocked(let reason):
+                    mediaErrorMessage = reason
+                }
+            }
+        case .blocked(let reason):
+            mediaErrorMessage = reason
+        case .empty:
+            mediaErrorMessage = "No parcel media URL is set for this parcel."
+        }
+    }
+
+    private func openValidatedParcelMediaInSafari(_ rawUrl: String) {
         let validation = ParcelMediaUrlValidation.validate(
             rawUrl,
             policy: lifecycleStore.endpointSecurityPolicy

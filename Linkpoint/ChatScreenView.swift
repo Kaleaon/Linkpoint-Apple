@@ -444,13 +444,16 @@ private struct LocalChatTranscriptView: View {
                     ForEach(lines) { line in
                         LocalChatRowView(
                             line: line,
-                            links: socialChatStore.parseInlineChatLinks(in: line.text),
+                            links: socialChatStore.parseInlineChatLinks(in: line.displayText),
                             linkLabelProvider: { span in
                                 viewerUriRouter.cachedEntityLabel(
                                     for: span,
                                     socialChatStore: socialChatStore,
                                     teleportStore: teleportStore
                                 )
+                            },
+                            isLinkLoadingProvider: { span in
+                                socialChatStore.isViewerUriLookupInFlight(for: span)
                             },
                             onTapLink: { span in handleInlineLink(span, for: line) }
                         )
@@ -599,6 +602,7 @@ private struct LocalChatRowView: View {
     let line: LocalChatEntry
     let links: [InlineChatLinkSpan]
     var linkLabelProvider: ((InlineChatLinkSpan) -> String?)?
+    var isLinkLoadingProvider: ((InlineChatLinkSpan) -> Bool)?
     let onTapLink: (InlineChatLinkSpan) -> Void
 
     private var senderDisplayName: String {
@@ -676,12 +680,33 @@ private struct LocalChatRowView: View {
                     timestampView
                 }
 
-                Text(line.displayText)
-                    .fontWeight(line.isMention ? .bold : .regular)
-                    .italic(line.isEmote)
-                    .padding(line.isMention ? 6 : 0)
-                    .background(line.isMention ? Color.accentColor.opacity(0.15) : Color.clear)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                Text(
+                    ChatInlineLinkFormatting.attributedMessage(
+                        line.displayText,
+                        spans: links,
+                        resolveLabel: { span in
+                            SharedLinkListView.displayLabel(
+                                for: span,
+                                resolvedName: linkLabelProvider?(span),
+                                isLoading: isLinkLoadingProvider?(span) ?? false
+                            )
+                        }
+                    )
+                )
+                .fontWeight(line.isMention ? .bold : .regular)
+                .italic(line.isEmote)
+                .padding(line.isMention ? 6 : 0)
+                .background(line.isMention ? Color.accentColor.opacity(0.15) : Color.clear)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .environment(\.openURL, OpenURLAction { url in
+                    guard let index = InlineChatLinkParser.spanIndex(forInternalLinkURL: url),
+                          links.indices.contains(index)
+                    else {
+                        return .handled
+                    }
+                    onTapLink(links[index])
+                    return .handled
+                })
 
                 #if canImport(Translation)
                     if !line.outgoing, socialChatStore.translateIncomingChat, !line.displayText.isEmpty {
@@ -713,12 +738,18 @@ private struct LocalChatRowView: View {
                     SharedLinkListView(
                         links: links,
                         labelProvider: linkLabelProvider,
+                        isLoadingProvider: isLinkLoadingProvider,
                         onTapLink: onTapLink
                     )
                 }
             }
         }
         .accessibilityElement(children: .contain)
+        .onAppear {
+            if !links.isEmpty {
+                socialChatStore.prepareViewerUriLookups(for: links)
+            }
+        }
     }
 
     private func openProfile(for line: LocalChatEntry) {

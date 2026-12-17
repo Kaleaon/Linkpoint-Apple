@@ -563,6 +563,12 @@ private struct ImThreadDetailView: View {
                         teleportStore: teleportStore
                     )
                 },
+                isLinkLoadingProvider: { span in
+                    socialChatStore.isViewerUriLookupInFlight(for: span)
+                },
+                onPrepareLinks: { spans in
+                    socialChatStore.prepareViewerUriLookups(for: spans)
+                },
                 onTapLink: { span, line in
                     viewerUriRouter.openInlineLink(
                         span,
