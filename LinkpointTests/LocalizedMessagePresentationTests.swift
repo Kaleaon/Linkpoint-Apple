@@ -2,8 +2,13 @@
 // the c686 staged spec — table completeness, alert preemption,
 // banner coalescing, transcript persistence, offer dismissal.
 
+import Foundation
 import XCTest
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 final class LocalizedMessagePresentationTests: XCTestCase {
     func testAllSevenFactoryKeysMapToOneSurface() {
