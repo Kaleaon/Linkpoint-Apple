@@ -1491,4 +1491,237 @@ final class WorldRenderEngineTests: XCTestCase {
         XCTAssertLessThan(lastVisibleCount, prims.count)
         XCTAssertGreaterThan(lastCulledCount, 0)
     }
+
+    // MARK: - Orthographic Multi-Prim HUD Math, Layout & Picking
+
+    func testHudSlotAnchorsCoverAllEightSecondLifeSlots() {
+        let aspect: Float = 2.0 // halfW = 1.0
+        XCTAssertEqual(WorldHudMath.slotAnchor(attachmentPoint: 31, aspect: aspect), SIMD3<Float>(0, 0, 0))
+        XCTAssertEqual(WorldHudMath.slotAnchor(attachmentPoint: 32, aspect: aspect), SIMD3<Float>(0, -1.0, 0.5))
+        XCTAssertEqual(WorldHudMath.slotAnchor(attachmentPoint: 33, aspect: aspect), SIMD3<Float>(0, 0, 0.5))
+        XCTAssertEqual(WorldHudMath.slotAnchor(attachmentPoint: 34, aspect: aspect), SIMD3<Float>(0, 1.0, 0.5))
+        XCTAssertEqual(WorldHudMath.slotAnchor(attachmentPoint: 35, aspect: aspect), SIMD3<Float>(0, 0, 0))
+        XCTAssertEqual(WorldHudMath.slotAnchor(attachmentPoint: 36, aspect: aspect), SIMD3<Float>(0, 1.0, -0.5))
+        XCTAssertEqual(WorldHudMath.slotAnchor(attachmentPoint: 37, aspect: aspect), SIMD3<Float>(0, 0, -0.5))
+        XCTAssertEqual(WorldHudMath.slotAnchor(attachmentPoint: 38, aspect: aspect), SIMD3<Float>(0, -1.0, -0.5))
+    }
+
+    func testHudLayoutStateShowAllHudsAndSnapshotSuppression() {
+        var layout = WorldHudLayoutState(
+            wornHuds: [
+                WorldHudRef(localId: 10, label: "AO HUD", attachmentPoint: 34),
+                WorldHudRef(localId: 20, label: "Dance HUD", attachmentPoint: 32),
+            ]
+        )
+        XCTAssertTrue(layout.visibleHudRootIds.isEmpty)
+        XCTAssertFalse(layout.hasVisibleHuds)
+
+        layout.selectHud(localId: 10)
+        XCTAssertEqual(layout.visibleHudRootIds, Set([10]))
+        XCTAssertFalse(layout.showAllHuds)
+
+        layout.setShowAllHuds(true)
+        XCTAssertTrue(layout.showAllHuds)
+        XCTAssertNil(layout.displayedHudId)
+        XCTAssertEqual(layout.visibleHudRootIds, Set([10, 20]))
+
+        layout.suppressedForSnapshot = true
+        XCTAssertTrue(layout.visibleHudRootIds.isEmpty)
+        XCTAssertFalse(layout.hasVisibleHuds)
+
+        layout.suppressedForSnapshot = false
+        XCTAssertEqual(layout.visibleHudRootIds, Set([10, 20]))
+
+        layout.selectHud(localId: 20)
+        XCTAssertFalse(layout.showAllHuds)
+        XCTAssertEqual(layout.visibleHudRootIds, Set([20]))
+
+        layout.selectHud(localId: nil)
+        XCTAssertTrue(layout.visibleHudRootIds.isEmpty)
+    }
+
+    func testHudRayPickerDistinguishesChildButtonsDepthOrderAndUvTransform() throws {
+        let viewport = SIMD2<Float>(800, 600)
+        let customAppearance = WorldPrimFaceAppearance(
+            faceIndex: 0,
+            textureId: nil,
+            color: SIMD4<Float>(1, 1, 1, 1),
+            repeatU: 2.0,
+            repeatV: 0.5,
+            offsetU: 0.25,
+            offsetV: -0.1,
+            rotation: 0
+        )
+        let rootPanel = WorldRenderPrim(
+            localId: 100,
+            name: "HUD Root",
+            position: SIMD3<Float>(0.05, 0, 0),
+            scale: SIMD3<Float>(0.02, 0.6, 0.4),
+            isScripted: true,
+            parentId: 0,
+            attachmentPoint: 35
+        )
+        let customFaces = Dictionary(uniqueKeysWithValues: (0 ..< 6).map { faceIdx in
+            (
+                faceIdx,
+                WorldPrimFaceAppearance(
+                    faceIndex: faceIdx,
+                    textureId: nil,
+                    color: SIMD4<Float>(1, 1, 1, 1),
+                    repeatU: customAppearance.repeatU,
+                    repeatV: customAppearance.repeatV,
+                    offsetU: customAppearance.offsetU,
+                    offsetV: customAppearance.offsetV,
+                    rotation: customAppearance.rotation
+                )
+            )
+        })
+        let frontButtonA = WorldRenderPrim(
+            localId: 101,
+            name: "Button A",
+            position: SIMD3<Float>(-0.02, 0.15, 0.05),
+            scale: SIMD3<Float>(0.02, 0.14, 0.12),
+            isScripted: true,
+            parentId: 100,
+            faceAppearances: customFaces,
+            attachmentPoint: 35
+        )
+        let backButtonB = WorldRenderPrim(
+            localId: 102,
+            name: "Button B Behind A",
+            position: SIMD3<Float>(0.08, 0.15, 0.05),
+            scale: SIMD3<Float>(0.02, 0.14, 0.12),
+            isScripted: true,
+            parentId: 100,
+            attachmentPoint: 35
+        )
+        let rightButtonC = WorldRenderPrim(
+            localId: 103,
+            name: "Button C",
+            position: SIMD3<Float>(-0.02, -0.15, -0.05),
+            scale: SIMD3<Float>(0.02, 0.14, 0.12),
+            isScripted: true,
+            parentId: 100,
+            attachmentPoint: 35
+        )
+        let hudPrims = [rootPanel, frontButtonA, backButtonB, rightButtonC]
+        var layout = WorldHudLayoutState(
+            wornHuds: [WorldHudRef(localId: 100, label: "HUD Root", attachmentPoint: 35)]
+        )
+        layout.selectHud(localId: 100)
+
+        let buttonAPoint = WorldHudMath.projectToViewport(
+            hudPoint: frontButtonA.position,
+            viewportSize: viewport,
+            layout: layout
+        )
+        let hitA = try XCTUnwrap(WorldHudRayPicker.pickHudPrim(
+            at: buttonAPoint,
+            viewportSize: viewport,
+            layout: layout,
+            hudPrims: hudPrims
+        ))
+        XCTAssertEqual(hitA.localId, 101)
+        XCTAssertTrue(hitA.isHudPrim)
+        XCTAssertGreaterThanOrEqual(hitA.st.x, 0)
+        XCTAssertLessThanOrEqual(hitA.st.x, 1)
+        XCTAssertGreaterThanOrEqual(hitA.st.y, 0)
+        XCTAssertLessThanOrEqual(hitA.st.y, 1)
+        let expectedUvA = WorldHudMath.applyFaceUvTransform(st: hitA.st, appearance: customAppearance)
+        XCTAssertEqual(hitA.uv.x, expectedUvA.x, accuracy: 1e-4)
+        XCTAssertEqual(hitA.uv.y, expectedUvA.y, accuracy: 1e-4)
+
+        let buttonCPoint = WorldHudMath.projectToViewport(
+            hudPoint: rightButtonC.position,
+            viewportSize: viewport,
+            layout: layout
+        )
+        let hitC = try XCTUnwrap(WorldHudRayPicker.pickHudPrim(
+            at: buttonCPoint,
+            viewportSize: viewport,
+            layout: layout,
+            hudPrims: hudPrims
+        ))
+        XCTAssertEqual(hitC.localId, 103)
+
+        // Scaling and panning keeps projected HUD coordinates aligned with ray picking.
+        layout.adjustScale(delta: 0.4)
+        layout.pan(deltaX: 0.3, deltaY: -0.2)
+        let transformedC = WorldHudMath.projectToViewport(
+            hudPoint: rightButtonC.position,
+            viewportSize: viewport,
+            layout: layout
+        )
+        let hitCAfterPan = try XCTUnwrap(WorldHudRayPicker.pickHudPrim(
+            at: transformedC,
+            viewportSize: viewport,
+            layout: layout,
+            hudPrims: hudPrims
+        ))
+        XCTAssertEqual(hitCAfterPan.localId, 103)
+    }
+
+    func testBaseWorldRenderEngineHudPickFallsThroughToWorldAndRespectsSnapshotSuppression() {
+        let engine = BaseWorldRenderEngine(backend: .metalReduced)
+        let worldPrim = WorldRenderPrim(
+            localId: 42,
+            name: "World Crate",
+            position: SIMD3<Float>(138, 128, engine.avatarPosition.z + WorldCameraMath.avatarEyeHeightMeters),
+            scale: SIMD3<Float>(2, 2, 2)
+        )
+        let hudRoot = WorldRenderPrim(
+            localId: 200,
+            name: "Center HUD",
+            position: SIMD3<Float>(0.02, 0, 0),
+            scale: SIMD3<Float>(0.02, 0.25, 0.25),
+            isScripted: true,
+            parentId: 0,
+            attachmentPoint: 35
+        )
+        let hudChild = WorldRenderPrim(
+            localId: 201,
+            name: "Center Button",
+            position: SIMD3<Float>(-0.02, 0, 0),
+            scale: SIMD3<Float>(0.02, 0.12, 0.12),
+            isScripted: true,
+            parentId: 200,
+            attachmentPoint: 35
+        )
+        engine.syncLiveScene(WorldLiveSceneSnapshot(
+            isConnected: true,
+            prims: [worldPrim],
+            wornHuds: [WorldHudRef(localId: 200, label: "Center HUD", attachmentPoint: 35)],
+            hudPrims: [hudRoot, hudChild]
+        ))
+        engine.cameraState.mode = .mouselook
+        engine.cameraState.yaw = 0
+        engine.cameraState.pitch = 0
+
+        let viewport = SIMD2<Float>(400, 300)
+        let center = SIMD2<Float>(200, 150)
+
+        // HUD hidden by default -> tap hits world prim.
+        let worldHit = engine.pickObject(at: center, viewportSize: viewport)
+        XCTAssertEqual(worldHit?.localId, 42)
+        XCTAssertEqual(worldHit?.isHudPrim, false)
+
+        // Focus HUD -> center tap hits front child prim.
+        engine.selectHud(localId: 200)
+        let hudHit = engine.pickObject(at: center, viewportSize: viewport)
+        XCTAssertEqual(hudHit?.localId, 201)
+        XCTAssertEqual(hudHit?.isHudPrim, true)
+
+        // Snapshot suppression hides HUD from picking as well -> hits world prim.
+        engine.setHudSuppressedForSnapshot(true)
+        let suppressedHit = engine.pickObject(at: center, viewportSize: viewport)
+        XCTAssertEqual(suppressedHit?.localId, 42)
+        XCTAssertEqual(suppressedHit?.isHudPrim, false)
+
+        // Re-enabling and switching to Show All HUDs restores HUD picking.
+        engine.setHudSuppressedForSnapshot(false)
+        engine.setShowAllHuds(true)
+        let showAllHit = engine.pickObject(at: center, viewportSize: viewport)
+        XCTAssertEqual(showAllHit?.localId, 201)
+        XCTAssertEqual(showAllHit?.isHudPrim, true)
+    }
 }

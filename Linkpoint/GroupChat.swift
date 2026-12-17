@@ -326,6 +326,9 @@ struct GroupMembership: Identifiable, Equatable {
         self.listInProfile = listInProfile
     }
 
+    /// Second Life `GP_NOTICES_SEND` group ability bit (`1 << 42`).
+    static let sendNoticesPowerBit: UInt64 = GroupNoticePowers.sendNotices
+
     /// True when `powers` includes `GP_NOTICES_SEND` (`1 << 42`).
     var canSendNotices: Bool {
         (powers & GroupNoticePowers.sendNotices) != 0

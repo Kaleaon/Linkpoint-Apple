@@ -41,6 +41,13 @@ public enum EventReminderLeadTime: Int, CaseIterable, Codable, Sendable, Identif
         if minutes >= 23 { return .thirtyMinutes }
         return .fifteenMinutes
     }
+
+    /// Maps an optional reminder lead time in minutes to the closest supported
+    /// lead-time option, returning `nil` when the user selected None.
+    public static func matching(minutes: Int?) -> EventReminderLeadTime? {
+        guard let minutes else { return nil }
+        return closest(to: minutes)
+    }
 }
 
 /// Origin surface that created a scheduled event reminder.
@@ -507,6 +514,24 @@ public final class EventReminderStore {
             onReminderScheduled?(reminder)
         }
         return reminder
+    }
+
+    /// Persists `reminder` and awaits local notification scheduling through
+    /// `coordinator`, returning the typed scheduling outcome without invoking
+    /// the fire-and-forget `onReminderScheduled` closure.
+    @discardableResult
+    public func schedule(
+        _ reminder: ScheduledEventReminder,
+        using coordinator: EventReminderNotificationCoordinator,
+        now: Date = Date(),
+        locale: Locale = .current
+    ) async -> EventReminderScheduleResult {
+        await coordinator.scheduleReminder(
+            reminder,
+            in: self,
+            now: now,
+            locale: locale
+        )
     }
 
     /// Removes a reminder by identifier, persists, and triggers `onReminderCancelled`.

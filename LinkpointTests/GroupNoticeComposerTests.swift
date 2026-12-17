@@ -354,9 +354,9 @@ final class GroupNoticeComposerTests: XCTestCase {
         var sentPayloads: [(UUID, String, String, UUID?)] = []
         var refreshedGroups: [UUID] = []
 
-        store.onSendGroupNotice = { gid, subject, body, itemId in
+        store.onSendGroupNotice = { gid, subject, body, itemId, completion in
             sentPayloads.append((gid, subject, body, itemId))
-            return true
+            completion(.success(()))
         }
         store.onRequestGroupNotices = { gid in
             refreshedGroups.append(gid)
@@ -374,7 +374,7 @@ final class GroupNoticeComposerTests: XCTestCase {
         ])
         XCTAssertFalse(store.canSendGroupNotice(groupId: groupId))
         XCTAssertEqual(
-            store.sendGroupNotice(groupId: groupId, subject: "Live Set", body: "Starts now"),
+            store.publishGroupNotice(groupId: groupId, subject: "Live Set", body: "Starts now"),
             .unsupported
         )
         XCTAssertTrue(sentPayloads.isEmpty)
@@ -396,7 +396,7 @@ final class GroupNoticeComposerTests: XCTestCase {
         ])
         XCTAssertFalse(store.canSendGroupNotice(groupId: groupId))
         XCTAssertEqual(
-            store.sendGroupNotice(groupId: groupId, subject: "Live Set", body: "Starts now"),
+            store.publishGroupNotice(groupId: groupId, subject: "Live Set", body: "Starts now"),
             .unauthorized
         )
         XCTAssertTrue(sentPayloads.isEmpty)
@@ -411,7 +411,7 @@ final class GroupNoticeComposerTests: XCTestCase {
             ),
         ])
         XCTAssertTrue(store.canSendGroupNotice(groupId: groupId))
-        if case .invalidInput = store.sendGroupNotice(groupId: groupId, subject: "   ", body: "Body") {
+        if case .invalidInput = store.publishGroupNotice(groupId: groupId, subject: "   ", body: "Body") {
             // Expected
         } else {
             XCTFail("Blank subject must return .invalidInput")
@@ -419,7 +419,7 @@ final class GroupNoticeComposerTests: XCTestCase {
         XCTAssertTrue(sentPayloads.isEmpty)
 
         // Valid notice with attachment dispatches and refreshes group notices.
-        let outcome = store.sendGroupNotice(
+        let outcome = store.publishGroupNotice(
             groupId: groupId,
             subject: "  Store Opening  ",
             body: "  Grab your gift!  ",
@@ -434,8 +434,13 @@ final class GroupNoticeComposerTests: XCTestCase {
         XCTAssertEqual(refreshedGroups, [groupId])
 
         // Bridge send failure returns .failed without refreshing.
-        store.onSendGroupNotice = { _, _, _, _ in false }
-        let failOutcome = store.sendGroupNotice(groupId: groupId, subject: "Retry", body: "")
+        struct BridgeSendError: LocalizedError {
+            var errorDescription: String? { "Bridge send failed." }
+        }
+        store.onSendGroupNotice = { _, _, _, _, completion in
+            completion(.failure(BridgeSendError()))
+        }
+        let failOutcome = store.publishGroupNotice(groupId: groupId, subject: "Retry", body: "")
         if case .failed = failOutcome {
             // Expected
         } else {
