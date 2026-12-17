@@ -713,6 +713,115 @@ enum AccessibleControlsDefaults {
     }
 }
 
+// MARK: - Status announcer tracker + conversation lifecycle (c695)
+
+/// Stateful status announcer (mirror cycle 695: pc
+/// ad2964e1..7150e879 PR #33 accessible status wrappers).
+/// iOS already had the pure live-region dedupe and the chat
+/// coalescer; the pc residue is the wrapper state contract:
+/// constructor/initial text is never announced, blank text
+/// resets so a later recurrence speaks again, consecutive
+/// identical polite text is suppressed, and an assertive
+/// error re-announces even when identical (blocking failures
+/// must not be swallowed by dedupe). iOS parameters: the
+/// payload queues behind VoiceOver speech when polite and
+/// posts immediately when assertive; nothing here takes
+/// VoiceOver focus (pc focus movement has no iOS analogue
+/// for a status label and is deliberately not translated).
+struct AccessibleStatusAnnouncementTracker: Equatable {
+    private(set) var lastAnnounced: String?
+
+    init(initialText: String? = nil) {
+        lastAnnounced = AccessibleControlsDefaults
+            .announcementPayload(initialText, priority: .polite)?.text
+    }
+
+    /// Feed the next status value. Returns the payload to
+    /// post, or nil when suppressed (blank, or a polite
+    /// repeat of the last announced text).
+    mutating func update(
+        _ text: String?,
+        priority: LinkpointAnnouncementPriority = .polite
+    ) -> AccessibilityAnnouncementPayload? {
+        guard let payload = AccessibleControlsDefaults
+            .announcementPayload(text, priority: priority)
+        else {
+            lastAnnounced = nil
+            return nil
+        }
+        if priority == .polite, payload.text == lastAnnounced {
+            return nil
+        }
+        lastAnnounced = payload.text
+        return payload
+    }
+
+    mutating func reset() {
+        lastAnnounced = nil
+    }
+}
+
+/// Which transcript an announcer is bound to (pc PR #33:
+/// separate IM, group, and torn-off IM announcers). iOS is
+/// single-window: one visible conversation at a time, so
+/// identity is kind + conversation id (nil for local chat).
+enum ConversationAnnouncerKind: Equatable {
+    case local
+    case im
+    case group
+}
+
+struct ConversationAnnouncerIdentity: Equatable {
+    let kind: ConversationAnnouncerKind
+    let conversationId: UUID?
+}
+
+/// What the host must do when the visible conversation
+/// changes. `replace`/`stop`: stop the old coalescer (its
+/// pending burst and timer die with it, never announced
+/// into the new conversation). `start`/`replace`: create a
+/// fresh coalescer whose first ingest baselines scrollback
+/// silently. `keep`: same conversation re-rendered; the
+/// existing baseline and pending burst are preserved.
+enum ConversationAnnouncerTransition: Equatable {
+    case keep
+    case start(ConversationAnnouncerIdentity)
+    case replace(
+        from: ConversationAnnouncerIdentity,
+        to: ConversationAnnouncerIdentity
+    )
+    case stop(ConversationAnnouncerIdentity)
+}
+
+struct ConversationAnnouncerLifecycle: Equatable {
+    private(set) var active: ConversationAnnouncerIdentity?
+
+    mutating func select(
+        _ identity: ConversationAnnouncerIdentity?
+    ) -> ConversationAnnouncerTransition {
+        switch (active, identity) {
+        case (nil, nil):
+            return .keep
+        case (nil, let next?):
+            active = next
+            return .start(next)
+        case (let current?, nil):
+            active = nil
+            return .stop(current)
+        case (let current?, let next?) where current == next:
+            return .keep
+        case (let current?, let next?):
+            active = next
+            return .replace(from: current, to: next)
+        }
+    }
+
+    /// Disconnect/logout: no announcer outlives the session.
+    mutating func sessionEnded() -> ConversationAnnouncerTransition {
+        select(nil)
+    }
+}
+
 // MARK: - Teleport milestones (the trunk's TELEPORT_MILESTONES)
 
 /// The four teleport milestone stages — the trunk's
@@ -1198,6 +1307,7 @@ struct AccessibleHoldOrToggleAction: Equatable {
     private struct LinkpointLiveRegionModifier: ViewModifier {
         let announcement: String?
         let priority: LinkpointAnnouncementPriority
+        var announceInitial = true
         @State private var lastAnnounced: String?
 
         private func emitIfNeeded(_ raw: String?) {
@@ -1217,7 +1327,16 @@ struct AccessibleHoldOrToggleAction: Equatable {
         func body(content: Content) -> some View {
             content
                 .onAppear {
-                    emitIfNeeded(announcement)
+                    if announceInitial {
+                        emitIfNeeded(announcement)
+                    } else {
+                        // pc status-wrapper contract (c695):
+                        // initial text seeds dedupe silently.
+                        lastAnnounced = AccessibleControlsDefaults
+                            .announcementPayload(
+                                announcement, priority: priority
+                            )?.text
+                    }
                 }
                 .onChange(of: announcement ?? "") { _, newValue in
                     emitIfNeeded(newValue)
@@ -1229,18 +1348,28 @@ struct AccessibleHoldOrToggleAction: Equatable {
         /// Polite VoiceOver live region (WCAG 2.2 SC 4.1.3) for
         /// non-urgent status, filter counts, validation feedback,
         /// and progress notices — the trunk's linkpointPoliteStatus.
-        func linkpointPoliteStatus(_ announcement: String? = nil) -> some View {
+        func linkpointPoliteStatus(
+            _ announcement: String? = nil,
+            announceInitial: Bool = true
+        ) -> some View {
             modifier(LinkpointLiveRegionModifier(
-                announcement: announcement, priority: .polite
+                announcement: announcement,
+                priority: .polite,
+                announceInitial: announceInitial
             ))
         }
 
         /// Assertive VoiceOver live region (WCAG 2.2 SC 4.1.3,
         /// 3.3.1) for urgent security prompts and failure alerts —
         /// the trunk's linkpointAssertiveAlert.
-        func linkpointAssertiveAlert(_ announcement: String? = nil) -> some View {
+        func linkpointAssertiveAlert(
+            _ announcement: String? = nil,
+            announceInitial: Bool = true
+        ) -> some View {
             modifier(LinkpointLiveRegionModifier(
-                announcement: announcement, priority: .assertive
+                announcement: announcement,
+                priority: .assertive,
+                announceInitial: announceInitial
             ))
         }
 
