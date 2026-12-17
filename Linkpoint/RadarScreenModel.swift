@@ -9,6 +9,24 @@
 import CoreGraphics
 import Foundation
 
+/// Saturating Double -> Int rounding for radar labels and hit-test
+/// coordinates. Marker positions/distances come from the grid and
+/// are not range-checked on the way in: a finite `1e30` distance
+/// passes the `isFinite` guards below and a NaN/inf coordinate
+/// reaches the hit-test conversion, and bare `Int(_:)` traps on
+/// all of those. In-range rounding is unchanged.
+enum RadarScreenIntPolicy {
+    static func rounded(_ value: Double) -> Int {
+        guard value.isFinite else {
+            if value.isNaN { return 0 }
+            return value > 0 ? Int.max : Int.min
+        }
+        if value >= Double(Int.max) { return Int.max }
+        if value <= Double(Int.min) { return Int.min }
+        return Int(value.rounded())
+    }
+}
+
 // MARK: - Resident row & canvas dot models
 
 /// One nearby resident shown on the radar scope and in the
@@ -77,7 +95,7 @@ struct RadarResident: Identifiable, Equatable {
         guard let distanceMetres, distanceMetres.isFinite, distanceMetres >= 0 else {
             return "—"
         }
-        return "\(Int(distanceMetres.rounded())) m"
+        return "\(RadarScreenIntPolicy.rounded(distanceMetres)) m"
     }
 
     /// 8-point compass direction when bearing is known.
@@ -108,7 +126,7 @@ struct RadarResident: Identifiable, Equatable {
             parts.append("Party")
         }
         if let distanceMetres, distanceMetres.isFinite, distanceMetres >= 0 {
-            let meters = Int(distanceMetres.rounded())
+            let meters = RadarScreenIntPolicy.rounded(distanceMetres)
             let unit = meters == 1 ? "meter" : "meters"
             parts.append("\(meters) \(unit)")
         } else {
@@ -389,9 +407,9 @@ enum RadarScreenModel {
             nearby.append(RadarNearbyAvatar(
                 id: key,
                 name: resident.name,
-                x: Int(resident.x.rounded()),
-                y: Int(resident.y.rounded()),
-                z: Int(resident.z.rounded())
+                x: RadarScreenIntPolicy.rounded(resident.x),
+                y: RadarScreenIntPolicy.rounded(resident.y),
+                z: RadarScreenIntPolicy.rounded(resident.z)
             ))
         }
         guard let hit = RadarMapGeometry.hitTestAvatarOnCanvas(
@@ -526,11 +544,17 @@ enum RadarScreenModel {
             guard let s = selfKnown else { return nil }
             let dx = marker.x - s.x
             let dy = marker.y - s.y
+            let computed: Double
             if s.z.isFinite {
                 let dz = marker.z - s.z
-                return hypot(hypot(dx, dy), dz)
+                computed = hypot(hypot(dx, dy), dz)
+            } else {
+                computed = hypot(dx, dy)
             }
-            return hypot(dx, dy)
+            // Extreme/NaN marker coordinates make the computed
+            // distance inf/NaN; that is unknown, not a number the
+            // summary may convert or sort by.
+            return computed.isFinite ? computed : nil
         }
 
         guard let nearest = avatars.min(
@@ -545,13 +569,19 @@ enum RadarScreenModel {
             guard let d = nearestDistance else {
                 return "Region radar: \(countLabel)"
             }
-            let meters = Int(d.rounded())
+            let meters = RadarScreenIntPolicy.rounded(d)
             return "Region radar: \(countLabel), nearest \(meters) \(meters == 1 ? "meter" : "meters")"
+        }
+        guard let nearestDistance else {
+            return "Region radar: \(countLabel)"
         }
         let dx = nearest.x - s.x
         let dy = nearest.y - s.y
-        let meters = Int((nearestDistance ?? hypot(dx, dy)).rounded())
+        let meters = RadarScreenIntPolicy.rounded(nearestDistance)
         let unit = meters == 1 ? "meter" : "meters"
+        guard dx.isFinite, dy.isFinite else {
+            return "Region radar: \(countLabel), nearest \(meters) \(unit)"
+        }
         if dx == 0 && dy == 0 {
             return "Region radar: \(countLabel), nearest \(meters) \(unit) at current position"
         }

@@ -447,4 +447,40 @@ final class RadarScreenTests: XCTestCase {
             "Region radar: 1 avatar nearby, nearest 14 meters"
         )
     }
+
+    func testExtremeDistancesAndCoordinatesDoNotTrap() {
+        let huge = RadarResident(marker: makeMarker(distance: 1e30))
+        XCTAssertEqual(huge.distanceText, "\(Int.max) m")
+        XCTAssertTrue(huge.accessibilityLabel.contains("\(Int.max) meters"))
+        let genuine = RadarResident(marker: makeMarker(distance: 18.4))
+        XCTAssertEqual(genuine.distanceText, "18 m")
+
+        let extreme = RadarResident(marker: makeMarker(x: 1e30, y: .nan, z: -.infinity))
+        XCTAssertNil(RadarScreenModel.hitTestResident(
+            tapX: 10, tapY: 10, canvasWidth: 256, canvasHeight: 256,
+            residents: [extreme]
+        ))
+
+        let unknownDistance = makeSnapshot(markers: [
+            makeMarker(x: .nan, distance: nil),
+        ])
+        XCTAssertEqual(
+            RadarScreenModel.spatialSummary(from: unknownDistance),
+            "Region radar: 1 avatar nearby"
+        )
+        let noBearing = makeSnapshot(markers: [
+            makeMarker(x: .nan, distance: 14),
+        ])
+        XCTAssertEqual(
+            RadarScreenModel.spatialSummary(from: noBearing),
+            "Region radar: 1 avatar nearby, nearest 14 meters"
+        )
+        let farSummary = makeSnapshot(markers: [
+            makeMarker(x: 1e30, y: 128, distance: 1e30),
+        ])
+        XCTAssertEqual(
+            RadarScreenModel.spatialSummary(from: farSummary),
+            "Region radar: 1 avatar nearby, nearest \(Int.max) meters East"
+        )
+    }
 }
