@@ -339,6 +339,25 @@ enum NetworkHandoverRecoveryPolicy {
 
     // MARK: - Persistent disconnect notice (ViewerHost/LoginScreen)
 
+    /// Catalog-resolved strings for the disconnect banner
+    /// (session 1450). Defaults are the exact English policy
+    /// strings, so the no-argument accessors below keep their
+    /// Android-parity behaviour; the login host passes
+    /// `L10n.Session.disconnect*` values for the user's
+    /// locale. Templates carry `{detail}` / `{region}`
+    /// placeholders substituted by the notice itself, which
+    /// keeps this policy free of any localization import.
+    struct DisconnectNoticeStrings: Equatable {
+        var defaultReason: String = "The simulator stopped responding"
+        var kickedTitle: String =
+            NetworkHandoverRecoveryPolicy.disconnectKickedTitle
+        var acknowledgeLabel: String =
+            NetworkHandoverRecoveryPolicy.disconnectAcknowledgeLabel
+        var reconnectLabel: String = "Reconnect"
+        var reconnectToRegionTemplate: String = "Reconnect to {region}"
+        var detailInRegionTemplate: String = "{detail} in {region}."
+    }
+
     struct DisconnectNotice: Equatable {
         var reason: String
         var regionName: String?
@@ -353,46 +372,80 @@ enum NetworkHandoverRecoveryPolicy {
         /// trailing period stripped then re-added once, region
         /// appended only if not already named (case-insensitive).
         func formattedDetail() -> String {
+            formattedDetail(strings: DisconnectNoticeStrings())
+        }
+
+        /// Localized form of `formattedDetail()`: same rules,
+        /// with the default reason and the region template
+        /// resolved by the host. A detail already ending in
+        /// the CJK full stop keeps it instead of gaining an
+        /// ASCII period, and the template never doubles it.
+        func formattedDetail(strings: DisconnectNoticeStrings) -> String {
             var clean = reason.trimmingCharacters(in: .whitespacesAndNewlines)
-            if clean.isEmpty { clean = "The simulator stopped responding" }
+            if clean.isEmpty {
+                clean = strings.defaultReason
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+            }
             while clean.hasSuffix(".") { clean.removeLast() }
             let region = regionName?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             if let region, !region.isEmpty,
                clean.range(of: region, options: .caseInsensitive) == nil {
-                return "\(clean) in \(region)."
+                var detail = clean
+                while detail.hasSuffix("。") { detail.removeLast() }
+                return strings.detailInRegionTemplate
+                    .replacingOccurrences(of: "{region}", with: region)
+                    .replacingOccurrences(of: "{detail}", with: detail)
             }
+            if clean.hasSuffix("。") { return clean }
             return "\(clean)."
         }
 
         var reconnectLabel: String {
+            localizedReconnectLabel(strings: DisconnectNoticeStrings())
+        }
+
+        func localizedReconnectLabel(
+            strings: DisconnectNoticeStrings
+        ) -> String {
             if let region = regionName,
                !region.trimmingCharacters(in: .whitespaces).isEmpty {
-                return "Reconnect to \(region)"
+                return strings.reconnectToRegionTemplate
+                    .replacingOccurrences(of: "{region}", with: region)
             }
-            return "Reconnect"
+            return strings.reconnectLabel
         }
 
         /// Kicked notices carry the kicked title ahead of the
         /// detail; ordinary drops keep the detail alone, as
         /// before.
         var bannerMessage: String {
+            localizedBannerMessage(strings: DisconnectNoticeStrings())
+        }
+
+        func localizedBannerMessage(
+            strings: DisconnectNoticeStrings
+        ) -> String {
             if kicked {
-                let title = NetworkHandoverRecoveryPolicy
-                    .disconnectKickedTitle
-                return "\(title). \(formattedDetail())"
+                return "\(strings.kickedTitle). "
+                    + formattedDetail(strings: strings)
             }
-            return formattedDetail()
+            return formattedDetail(strings: strings)
         }
 
         /// The banner's one prominent control: Acknowledge for
         /// a kick, Reconnect for an ordinary drop.
         var primaryBannerLabel: String {
+            localizedPrimaryBannerLabel(strings: DisconnectNoticeStrings())
+        }
+
+        func localizedPrimaryBannerLabel(
+            strings: DisconnectNoticeStrings
+        ) -> String {
             if kicked {
-                return NetworkHandoverRecoveryPolicy
-                    .disconnectAcknowledgeLabel
+                return strings.acknowledgeLabel
             }
-            return reconnectLabel
+            return localizedReconnectLabel(strings: strings)
         }
     }
 

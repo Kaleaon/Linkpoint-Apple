@@ -1434,9 +1434,26 @@ struct LoginView: View {
                     kicked: disconnectNotice.kicked,
                     hasRetainedChat: false
                 )
+            let noticeStrings = NetworkHandoverRecoveryPolicy
+                .DisconnectNoticeStrings(
+                    defaultReason: L10n.Session.disconnectedNoResponse
+                        .localized(in: locale),
+                    kickedTitle: L10n.Session.disconnectKickedTitle
+                        .localized(in: locale),
+                    acknowledgeLabel: L10n.Session.disconnectAcknowledge
+                        .localized(in: locale),
+                    reconnectLabel: L10n.Session.disconnectReconnect
+                        .localized(in: locale),
+                    reconnectToRegionTemplate: L10n.Session
+                        .disconnectReconnectToRegion.localized(in: locale),
+                    detailInRegionTemplate: L10n.Session
+                        .disconnectDetailInRegion.localized(in: locale)
+                )
             ActionErrorBanner(
-                message: disconnectNotice.bannerMessage,
-                retryLabel: disconnectNotice.primaryBannerLabel,
+                message: disconnectNotice
+                    .localizedBannerMessage(strings: noticeStrings),
+                retryLabel: disconnectNotice
+                    .localizedPrimaryBannerLabel(strings: noticeStrings),
                 onRetry: bannerActions.showAcknowledge
                     ? { lifecycleStore.dismissSessionDisconnectNotice() }
                     : (bannerActions.showReconnect && canSubmitLogin

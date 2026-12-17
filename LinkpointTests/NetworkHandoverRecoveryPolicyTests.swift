@@ -162,6 +162,53 @@ final class NetworkHandoverRecoveryPolicyTests: XCTestCase {
         XCTAssertEqual(kickedNotice.primaryBannerLabel, "Acknowledge")
     }
 
+    func testLocalizedDisconnectNoticeStrings() {
+        let strings = P.DisconnectNoticeStrings(
+            defaultReason: "Keine Antwort",
+            kickedTitle: "Du wurdest getrennt",
+            acknowledgeLabel: "Verstanden",
+            reconnectLabel: "Erneut verbinden",
+            reconnectToRegionTemplate: "Erneut mit {region} verbinden",
+            detailInRegionTemplate: "{detail} in {region}."
+        )
+        let dropped = P.DisconnectNotice(
+            reason: " ", regionName: "Ahern", timestampMs: 0
+        )
+        XCTAssertEqual(
+            dropped.localizedBannerMessage(strings: strings),
+            "Keine Antwort in Ahern."
+        )
+        XCTAssertEqual(
+            dropped.localizedPrimaryBannerLabel(strings: strings),
+            "Erneut mit Ahern verbinden"
+        )
+        let kicked = P.DisconnectNotice(
+            reason: "Kicked", regionName: nil,
+            timestampMs: 0, kicked: true
+        )
+        XCTAssertEqual(
+            kicked.localizedBannerMessage(strings: strings),
+            "Du wurdest getrennt. Kicked."
+        )
+        XCTAssertEqual(
+            kicked.localizedPrimaryBannerLabel(strings: strings),
+            "Verstanden"
+        )
+        // English defaults keep the exact policy strings.
+        XCTAssertEqual(
+            kicked.bannerMessage,
+            kicked.localizedBannerMessage(
+                strings: P.DisconnectNoticeStrings()
+            )
+        )
+        XCTAssertEqual(
+            dropped.primaryBannerLabel,
+            dropped.localizedPrimaryBannerLabel(
+                strings: P.DisconnectNoticeStrings()
+            )
+        )
+    }
+
     func testRedaction() {
         for key in ["seedCapability", "sessionId", "circuit_code",
                     "capabilityUrl", "password"] {

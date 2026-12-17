@@ -415,6 +415,11 @@ public enum LocalizedStrings {
     public enum Session {
         public static let capsUnreachable = L10nKey(rawValue: "session.caps.unreachable")
         public static let circuitNoAnswer = L10nKey(rawValue: "session.circuit.no_answer")
+        public static let disconnectAcknowledge = L10nKey(rawValue: "session.disconnect.acknowledge")
+        public static let disconnectDetailInRegion = L10nKey(rawValue: "session.disconnect.detail_in_region")
+        public static let disconnectKickedTitle = L10nKey(rawValue: "session.disconnect.kicked_title")
+        public static let disconnectReconnect = L10nKey(rawValue: "session.disconnect.reconnect")
+        public static let disconnectReconnectToRegion = L10nKey(rawValue: "session.disconnect.reconnect_to_region")
         public static let disconnectedBySimulator = L10nKey(rawValue: "session.disconnected.by_simulator")
         public static let disconnectedNoResponse = L10nKey(rawValue: "session.disconnected.no_response")
         public static let recoveryDismiss = L10nKey(rawValue: "session.recovery.dismiss")
@@ -437,7 +442,7 @@ public enum LocalizedStrings {
         public static let teleportStarted = L10nKey(rawValue: "session.teleport.started")
         public static let teleportTeleporting = L10nKey(rawValue: "session.teleport.teleporting")
         public static let teleportWithinRegion = L10nKey(rawValue: "session.teleport.within_region")
-        public static let allKeys: [L10nKey] = [capsUnreachable, circuitNoAnswer, disconnectedBySimulator, disconnectedNoResponse, recoveryDismiss, recoveryFailed, recoveryReconnecting, recoveryRecovered, recoveryRetry, recoveryWaitingBackground, recoveryWaitingNetwork, teleportArrived, teleportArriving, teleportArrivingProgress, teleportContacting, teleportContinuing, teleportDestination, teleportFailed, teleportRegionCrossFailed, teleportResolving, teleportRetrying, teleportStarted, teleportTeleporting, teleportWithinRegion]
+        public static let allKeys: [L10nKey] = [capsUnreachable, circuitNoAnswer, disconnectAcknowledge, disconnectDetailInRegion, disconnectKickedTitle, disconnectReconnect, disconnectReconnectToRegion, disconnectedBySimulator, disconnectedNoResponse, recoveryDismiss, recoveryFailed, recoveryReconnecting, recoveryRecovered, recoveryRetry, recoveryWaitingBackground, recoveryWaitingNetwork, teleportArrived, teleportArriving, teleportArrivingProgress, teleportContacting, teleportContinuing, teleportDestination, teleportFailed, teleportRegionCrossFailed, teleportResolving, teleportRetrying, teleportStarted, teleportTeleporting, teleportWithinRegion]
     }
 
     public enum Settings {
@@ -595,7 +600,7 @@ public enum LocalizedStrings {
 
     public enum Shell {}
 
-    /// All 389 core keys from `Localizable.xcstrings`.
+    /// All 394 core keys from `Localizable.xcstrings`.
     public static var coreKeys: [L10nKey] { [Camera.allKeys, Chat.allKeys, Chrome.allKeys, Common.allKeys, Diagnostics.allKeys, Friends.allKeys, Gesture.allKeys, GridConsole.allKeys, Group.allKeys, Groups.allKeys, Inventory.allKeys, Login.allKeys, Map.allKeys, MuteList.allKeys, Notices.allKeys, Objects.allKeys, OfflineGrid.allKeys, Outfits.allKeys, Parcel.allKeys, Profile.allKeys, Screen.allKeys, Search.allKeys, Session.allKeys, Settings.allKeys, Teleport.allKeys, Transactions.allKeys, World.allKeys].flatMap { $0 } }
 
     /// All shell-owned `shell.*` keys from `Localizable.xcstrings`.
