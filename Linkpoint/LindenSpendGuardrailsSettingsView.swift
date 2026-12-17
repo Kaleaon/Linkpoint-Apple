@@ -15,6 +15,7 @@ struct LindenSpendGuardrailsSettingsView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.linkpointTheme) private var theme
 
     @State private var dailyCapInput = ""
     @State private var singleThresholdInput = ""
@@ -64,10 +65,23 @@ struct LindenSpendGuardrailsSettingsView: View {
         Group {
             if embeddedInNavigationStack {
                 formContent
+                    .navigationTitle("Spend Guardrails")
+                    .navigationBarTitleDisplayMode(.inline)
             } else {
-                NavigationStack {
-                    formContent
-                }
+                formContent
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(L10n.Shell.Common.done.key) {
+                                dismiss()
+                            }
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("spend_guardrails_done_button")
+                        }
+                    }
+                    .linkpointSheetChrome(
+                        verbatimTitle: "Spend Guardrails",
+                        showsDismissButton: false
+                    )
             }
         }
         .onAppear {
@@ -90,19 +104,6 @@ struct LindenSpendGuardrailsSettingsView: View {
         }
         .linkpointFormSurface()
         .linkpointFont(.body)
-        .navigationTitle("Spend Guardrails")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if !embeddedInNavigationStack {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.Shell.Common.done.key) {
-                        dismiss()
-                    }
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("spend_guardrails_done_button")
-                }
-            }
-        }
         .accessibilityIdentifier("spend_guardrails_settings_view")
     }
 
@@ -134,7 +135,7 @@ struct LindenSpendGuardrailsSettingsView: View {
                             : "L$ \(ObjectBuySheetLogic.formatLinden(remaining))"
                     )
                     .linkpointFont(.headline)
-                    .foregroundStyle(exceeded ? Color.red : Color.primary)
+                    .foregroundStyle(exceeded ? theme.scheme.error.color : Color.primary)
                 } else {
                     Text("No daily cap set")
                         .linkpointFont(.subheadline)

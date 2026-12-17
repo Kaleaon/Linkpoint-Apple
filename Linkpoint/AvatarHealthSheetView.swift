@@ -45,173 +45,171 @@ struct AvatarHealthSheetView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                if !isConnected {
-                    Section {
-                        Label(
-                            "Offline — network recovery actions require an active region connection. Local skeleton reset remains available.",
-                            systemImage: "wifi.slash"
-                        )
+        List {
+            if !isConnected {
+                Section {
+                    Label(
+                        "Offline — network recovery actions require an active region connection. Local skeleton reset remains available.",
+                        systemImage: "wifi.slash"
+                    )
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("avatar_health_offline_notice")
+                }
+            }
+
+            if let statusMessage {
+                Section {
+                    Text(statusMessage)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("avatar_health_offline_notice")
-                    }
-                }
-
-                if let statusMessage {
-                    Section {
-                        Text(statusMessage)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                            .accessibilityIdentifier("avatar_health_status_message")
-                    } header: {
-                        Text("Status")
-                            .linkpointFont(.caption)
-                            .accessibilityAddTraits(.isHeader)
-                    }
-                }
-
-                Section {
-                    actionButton(
-                        title: "Stop All Animations",
-                        subtitle: "Stops active animations playing on your avatar.",
-                        systemImage: "stop.circle.fill",
-                        identifier: "avatar_health_stop_animations_button",
-                        isDisabled: !isConnected
-                    ) {
-                        runStopAllAnimations()
-                    }
-
-                    actionButton(
-                        title: "Stop Animations & Revoke Permissions",
-                        subtitle: "Stops animations and sends RevokePermissions and ForceScriptControlRelease.",
-                        systemImage: "hand.raised.slash.fill",
-                        identifier: "avatar_health_revoke_permissions_button",
-                        isDisabled: false
-                    ) {
-                        runRevokePermissions()
-                    }
+                        .accessibilityIdentifier("avatar_health_status_message")
                 } header: {
-                    Text("Animations & Scripts")
-                        .linkpointFont(.caption)
-                        .accessibilityAddTraits(.isHeader)
-                }
-
-                Section {
-                    Button {
-                        runResetSkeletonAndUndeform()
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "figure.stand")
-                                .accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(L10n.Outfits.resetSkeleton.key)
-                                    .linkpointFont(.body)
-                                Text("Clears poser overrides, resets joint offsets, stops animations, and re-skins your skeleton.")
-                                    .linkpointFont(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .frame(minHeight: minTouchTarget)
-                        .contentShape(Rectangle())
-                    }
-                    .accessibilityLabel(L10n.Outfits.resetSkeleton.key)
-                    .accessibilityIdentifier("avatar_health_reset_skeleton_button")
-                } header: {
-                    Text("Skeleton & Undeform")
-                        .linkpointFont(.caption)
-                        .accessibilityAddTraits(.isHeader)
-                }
-
-                Section {
-                    Button {
-                        Task { await runForceAppearanceRebake() }
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "sparkles")
-                                .accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Force Appearance Rebake")
-                                    .linkpointFont(.body)
-                                Text(rebakeSubtitle)
-                                    .linkpointFont(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer(minLength: 8)
-                            if isRebaking {
-                                ProgressView()
-                            }
-                        }
-                        .frame(minHeight: minTouchTarget)
-                        .contentShape(Rectangle())
-                    }
-                    .disabled(!canRebake)
-                    .accessibilityIdentifier("avatar_health_rebake_button")
-
-                    Button {
-                        Task { await runRefreshAttachments() }
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "arrow.triangle.2.circlepath")
-                                .accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Refresh Attachments")
-                                    .linkpointFont(.body)
-                                Text("Re-sync worn wearables and attachments (\(wornAttachmentCount) tracked).")
-                                    .linkpointFont(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer(minLength: 8)
-                            if isRefreshingAttachments {
-                                ProgressView()
-                            }
-                        }
-                        .frame(minHeight: minTouchTarget)
-                        .contentShape(Rectangle())
-                    }
-                    .disabled(!isConnected || isRefreshingAttachments)
-                    .accessibilityIdentifier("avatar_health_refresh_attachments_button")
-                } header: {
-                    Text("Appearance & Attachments")
-                        .linkpointFont(.caption)
-                        .accessibilityAddTraits(.isHeader)
-                }
-
-                Section {
-                    AccessibleSwitchRow(
-                        title: "Reset skeleton after standing up",
-                        isOn: Binding(
-                            get: { renderingSettingsStore.autoResetSkeletonAfterStandUp },
-                            set: { renderingSettingsStore.setAutoResetSkeletonAfterStandUp($0) }
-                        ),
-                        summary: "Automatically clears local deformations when standing from scripted furniture.",
-                        accessibilityIdentifier: "avatar_health_auto_reset_stand_toggle"
-                    )
-                } header: {
-                    Text("Preferences")
+                    Text("Status")
                         .linkpointFont(.caption)
                         .accessibilityAddTraits(.isHeader)
                 }
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .linkpointPoliteStatus(statusMessage)
-            .navigationTitle("Avatar Health")
-            #if os(iOS)
-                .navigationBarTitleDisplayMode(.inline)
-            #endif
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(L10n.Shell.Common.done.key) {
-                            dismiss()
-                        }
-                        .frame(minWidth: minTouchTarget, minHeight: minTouchTarget)
-                        .accessibilityIdentifier("avatar_health_done_button")
-                    }
+
+            Section {
+                actionButton(
+                    title: "Stop All Animations",
+                    subtitle: "Stops active animations playing on your avatar.",
+                    systemImage: "stop.circle.fill",
+                    identifier: "avatar_health_stop_animations_button",
+                    isDisabled: !isConnected
+                ) {
+                    runStopAllAnimations()
                 }
+
+                actionButton(
+                    title: "Stop Animations & Revoke Permissions",
+                    subtitle: "Stops animations and sends RevokePermissions and ForceScriptControlRelease.",
+                    systemImage: "hand.raised.slash.fill",
+                    identifier: "avatar_health_revoke_permissions_button",
+                    isDisabled: false
+                ) {
+                    runRevokePermissions()
+                }
+            } header: {
+                Text("Animations & Scripts")
+                    .linkpointFont(.caption)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
+                Button {
+                    runResetSkeletonAndUndeform()
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "figure.stand")
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L10n.Outfits.resetSkeleton.key)
+                                .linkpointFont(.body)
+                            Text("Clears poser overrides, resets joint offsets, stops animations, and re-skins your skeleton.")
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .frame(minHeight: minTouchTarget)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel(L10n.Outfits.resetSkeleton.key)
+                .accessibilityIdentifier("avatar_health_reset_skeleton_button")
+            } header: {
+                Text("Skeleton & Undeform")
+                    .linkpointFont(.caption)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
+                Button {
+                    Task { await runForceAppearanceRebake() }
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "sparkles")
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Force Appearance Rebake")
+                                .linkpointFont(.body)
+                            Text(rebakeSubtitle)
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 8)
+                        if isRebaking {
+                            ProgressView()
+                        }
+                    }
+                    .frame(minHeight: minTouchTarget)
+                    .contentShape(Rectangle())
+                }
+                .disabled(!canRebake)
+                .accessibilityIdentifier("avatar_health_rebake_button")
+
+                Button {
+                    Task { await runRefreshAttachments() }
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Refresh Attachments")
+                                .linkpointFont(.body)
+                            Text("Re-sync worn wearables and attachments (\(wornAttachmentCount) tracked).")
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 8)
+                        if isRefreshingAttachments {
+                            ProgressView()
+                        }
+                    }
+                    .frame(minHeight: minTouchTarget)
+                    .contentShape(Rectangle())
+                }
+                .disabled(!isConnected || isRefreshingAttachments)
+                .accessibilityIdentifier("avatar_health_refresh_attachments_button")
+            } header: {
+                Text("Appearance & Attachments")
+                    .linkpointFont(.caption)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
+                AccessibleSwitchRow(
+                    title: "Reset skeleton after standing up",
+                    isOn: Binding(
+                        get: { renderingSettingsStore.autoResetSkeletonAfterStandUp },
+                        set: { renderingSettingsStore.setAutoResetSkeletonAfterStandUp($0) }
+                    ),
+                    summary: "Automatically clears local deformations when standing from scripted furniture.",
+                    accessibilityIdentifier: "avatar_health_auto_reset_stand_toggle"
+                )
+            } header: {
+                Text("Preferences")
+                    .linkpointFont(.caption)
+                    .accessibilityAddTraits(.isHeader)
+            }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .linkpointPoliteStatus(statusMessage)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button(L10n.Shell.Common.done.key) {
+                    dismiss()
+                }
+                .frame(minWidth: minTouchTarget, minHeight: minTouchTarget)
+                .accessibilityIdentifier("avatar_health_done_button")
+            }
+        }
+        .linkpointSheetChrome(
+            verbatimTitle: "Avatar Health",
+            showsDismissButton: false
+        )
         .accessibilityIdentifier("avatar_health_sheet")
     }
 

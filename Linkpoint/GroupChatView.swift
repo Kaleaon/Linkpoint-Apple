@@ -219,6 +219,7 @@ private struct GroupConversationListView: View {
 /// row text, verbatim: `"${info.name}$snoozedTag — …"`).
 private struct GroupConversationRowView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     let conversation: GroupConversationRow
     let lastMessage: GroupChatEntry?
     let isActive: Bool
@@ -264,10 +265,10 @@ private struct GroupConversationRowView: View {
                     Text(L10n.Shell.Groups.activeBadge.key)
                         .linkpointFont(.caption)
                         .fontWeight(.bold)
-                        .foregroundStyle(Color.green)
+                        .foregroundStyle(theme.extra.ok.color)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(Color.green.opacity(0.18))
+                        .background(theme.extra.ok.color.opacity(0.18))
                         .clipShape(RoundedRectangle(cornerRadius: 6))
                         .accessibilityLabel(L10n.Shell.Groups.activeTagA11y.key)
                         .accessibilityIdentifier("group_active_tag_badge_\(conversation.id.uuidString)")
@@ -413,6 +414,7 @@ private struct GroupChatInviteRowView: View {
 /// (the trunk's LaunchedEffect(gid)); leaving closes the view.
 struct GroupSessionView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(TeleportStore.self) private var teleportStore
@@ -520,10 +522,10 @@ struct GroupSessionView: View {
                                 Text(L10n.Shell.Groups.activeBadge.key)
                                     .linkpointFont(.caption2)
                                     .fontWeight(.bold)
-                                    .foregroundStyle(Color.green)
+                                    .foregroundStyle(theme.extra.ok.color)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
-                                    .background(Color.green.opacity(0.18))
+                                    .background(theme.extra.ok.color.opacity(0.18))
                                     .clipShape(RoundedRectangle(cornerRadius: 6))
                                     .accessibilityLabel(L10n.Shell.Groups.activeTagA11y.key)
                             }
@@ -1067,6 +1069,7 @@ struct GroupNoticeComposerSheetView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
 
     let initialGroupId: UUID?
     var lockedGroupName: String?
@@ -1174,7 +1177,7 @@ struct GroupNoticeComposerSheetView: View {
                             .linkpointFont(.caption2)
                             .foregroundStyle(
                                 subjectByteCount > GroupNoticeComposerValidation.maxSubjectUtf8Bytes
-                                    ? Color.red
+                                    ? theme.scheme.error.color
                                     : Color.secondary
                             )
                     }
@@ -1197,7 +1200,7 @@ struct GroupNoticeComposerSheetView: View {
                             .linkpointFont(.caption2)
                             .foregroundStyle(
                                 bodyByteCount > GroupNoticeComposerValidation.maxBodyUtf8Bytes
-                                    ? Color.red
+                                    ? theme.scheme.error.color
                                     : Color.secondary
                             )
                     }

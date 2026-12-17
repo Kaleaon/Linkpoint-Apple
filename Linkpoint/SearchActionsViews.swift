@@ -24,6 +24,7 @@ import SwiftUI
 /// section, fee banner, Founder Profile / join / leave row.
 struct GridSearchGroupModalView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     let profile: SearchActionsPolicy.GroupModalProfile
     let isMember: Bool
     let needsFeeConfirmation: Bool
@@ -48,58 +49,57 @@ struct GridSearchGroupModalView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(alignment: .leading, spacing: 12) {
-                headerCard
-                if isLoadingGroupDetails {
-                    AccessibleLoadingStateView("Loading group details…")
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                } else {
-                    if let detailErrorMessage, !detailErrorMessage.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(detailErrorMessage)
-                                .linkpointFont(.footnote)
-                                .foregroundStyle(.secondary)
-                            if let onRetryDetails {
-                                Button(L10n.Common.retry.key, action: onRetryDetails)
-                                    .buttonStyle(.bordered)
-                                    .frame(minHeight: SearchActionsPolicy.actionMinHeightPt)
-                                    .accessibilityIdentifier("grid_search_group_retry")
-                            }
+        VStack(alignment: .leading, spacing: 12) {
+            headerCard
+            if isLoadingGroupDetails {
+                AccessibleLoadingStateView("Loading group details…")
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+            } else {
+                if let detailErrorMessage, !detailErrorMessage.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(detailErrorMessage)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                        if let onRetryDetails {
+                            Button(L10n.Common.retry.key, action: onRetryDetails)
+                                .buttonStyle(.bordered)
+                                .frame(minHeight: SearchActionsPolicy.actionMinHeightPt)
+                                .accessibilityIdentifier("grid_search_group_retry")
                         }
                     }
-                    charterSection
-                    if SearchActionsPolicy.feeBannerVisible(
-                        profile, isMember: isMember
-                    ) {
-                        feeBanner
-                    }
                 }
-                if let statusMessage, !statusMessage.isEmpty {
-                    Text(statusMessage)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel(L10n.Shell.Ui.status.formatted(in: locale, ["v1": "\(statusMessage)"]))
+                charterSection
+                if SearchActionsPolicy.feeBannerVisible(
+                    profile, isMember: isMember
+                ) {
+                    feeBanner
                 }
-                Spacer(minLength: 0)
-                actionRow
             }
-            .padding(16)
-            .linkpointScreenSurface()
-            .linkpointFont(.body)
-            .frame(maxHeight: SearchActionsPolicy
-                .groupModalScrollMaxHeightPt + 160)
-            .navigationTitle(SearchActionsPolicy.groupTitle(profile))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.close.key, action: onDismiss)
-                        .frame(minHeight: SearchActionsPolicy
-                            .actionMinHeightPt)
-                }
+            if let statusMessage, !statusMessage.isEmpty {
+                Text(statusMessage)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel(L10n.Shell.Ui.status.formatted(in: locale, ["v1": "\(statusMessage)"]))
+            }
+            Spacer(minLength: 0)
+            actionRow
+        }
+        .padding(16)
+        .linkpointFont(.body)
+        .frame(maxHeight: SearchActionsPolicy
+            .groupModalScrollMaxHeightPt + 160)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Common.close.key, action: onDismiss)
+                    .frame(minHeight: SearchActionsPolicy
+                        .actionMinHeightPt)
             }
         }
+        .linkpointSheetChrome(
+            verbatimTitle: SearchActionsPolicy.groupTitle(profile),
+            showsDismissButton: false
+        )
         .accessibilityIdentifier(SearchActionsPolicy.groupDialogTag)
     }
 
@@ -158,7 +158,7 @@ struct GridSearchGroupModalView: View {
                     SearchActionsPolicy.feeBannerTint(
                         needsFeeConfirmation: needsFeeConfirmation
                     )
-                        == .tertiary ? Color.orange : Color.accentColor
+                        == .tertiary ? theme.extra.warn.color : Color.accentColor
                 )
                 .accessibilityHidden(true)
             Text(SearchActionsPolicy.feeBannerText(
@@ -167,7 +167,7 @@ struct GridSearchGroupModalView: View {
             ))
             .linkpointFont(.subheadline)
             .foregroundStyle(needsFeeConfirmation
-                ? Color.orange : Color.secondary)
+                ? theme.extra.warn.color : Color.secondary)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)

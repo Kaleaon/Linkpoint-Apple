@@ -15,39 +15,32 @@ struct GridSearchView: View {
     @State private var activeInspector: GridSearchInspectorSelection?
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 12) {
-                tabPicker
-                searchBar
-                if let status = teleportStore.gridSearchStatusMessage, !status.isEmpty {
-                    Text(status)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16)
-                }
-                resultsContent
+        VStack(spacing: 12) {
+            tabPicker
+            searchBar
+            if let status = teleportStore.gridSearchStatusMessage, !status.isEmpty {
+                Text(status)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
             }
-            .padding(.top, 8)
-            .background(theme.scheme.background.color)
-            .navigationTitle(AppLocalization.string(.searchTitle, locale: locale))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(AppLocalization.string(.commonDone, locale: locale)) { dismiss() }
-                        .frame(minWidth: 44, minHeight: 44)
-                }
-            }
-            .sheet(item: $activeInspector) { selection in
-                GridSearchInspectorSheet(selection: selection)
-            }
-            .onAppear {
-                teleportStore.performGridSearch(tab: selectedTab, query: queryText)
-            }
-            .onChange(of: selectedTab) { _, nextTab in
-                teleportStore.performGridSearch(tab: nextTab, query: queryText)
-            }
+            resultsContent
         }
+        .padding(.top, 8)
+        .sheet(item: $activeInspector) { selection in
+            GridSearchInspectorSheet(selection: selection)
+        }
+        .onAppear {
+            teleportStore.performGridSearch(tab: selectedTab, query: queryText)
+        }
+        .onChange(of: selectedTab) { _, nextTab in
+            teleportStore.performGridSearch(tab: nextTab, query: queryText)
+        }
+        .linkpointSheetChrome(
+            verbatimTitle: AppLocalization.string(.searchTitle, locale: locale),
+            dismissLabel: L10n.Shell.Common.done
+        )
     }
 
     // MARK: - Tabs & search input
@@ -275,6 +268,7 @@ struct GridSearchView: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .linkpointFormSurface()
         }
     }
 
@@ -319,57 +313,51 @@ struct GridSearchInspectorSheet: View {
             case .group(let group):
                 groupModalView(hydratedGroup ?? group)
             case .place, .person, .event:
-                NavigationStack {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 16) {
-                            switch selection {
-                            case .place(let place):
-                                placeInspector(hydratedPlace ?? place)
-                            case .person(let person):
-                                personInspector(person)
-                            case .event(let event):
-                                eventInspector(hydratedEvent ?? event)
-                            case .group:
-                                EmptyView()
-                            }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        switch selection {
+                        case .place(let place):
+                            placeInspector(hydratedPlace ?? place)
+                        case .person(let person):
+                            personInspector(person)
+                        case .event(let event):
+                            eventInspector(hydratedEvent ?? event)
+                        case .group:
+                            EmptyView()
+                        }
 
-                            if let feedbackMessage {
-                                AccessibleStatusBanner(
-                                    feedbackMessage,
-                                    role: feedbackTone.bannerRole,
-                                    font: .footnote
+                        if let feedbackMessage {
+                            AccessibleStatusBanner(
+                                feedbackMessage,
+                                role: feedbackTone.bannerRole,
+                                font: .footnote
+                            )
+                            .accessibilityLabel(
+                                AppLocalization.string(
+                                    .commonStatusLabel,
+                                    locale: locale,
+                                    placeholders: ["status": feedbackMessage]
                                 )
+                            )
+                        } else if let detailStatus = teleportStore.inspectorDetailStatusMessage, !detailStatus.isEmpty {
+                            Text(detailStatus)
+                                .linkpointFont(.footnote)
+                                .foregroundStyle(.secondary)
                                 .accessibilityLabel(
                                     AppLocalization.string(
                                         .commonStatusLabel,
                                         locale: locale,
-                                        placeholders: ["status": feedbackMessage]
+                                        placeholders: ["status": detailStatus]
                                     )
                                 )
-                            } else if let detailStatus = teleportStore.inspectorDetailStatusMessage, !detailStatus.isEmpty {
-                                Text(detailStatus)
-                                    .linkpointFont(.footnote)
-                                    .foregroundStyle(.secondary)
-                                    .accessibilityLabel(
-                                        AppLocalization.string(
-                                            .commonStatusLabel,
-                                            locale: locale,
-                                            placeholders: ["status": detailStatus]
-                                        )
-                                    )
-                            }
-                        }
-                        .padding()
-                    }
-                    .navigationTitle(inspectorTitle)
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button(AppLocalization.string(.commonClose, locale: locale)) { dismiss() }
-                                .frame(minWidth: 44, minHeight: 44)
                         }
                     }
+                    .padding()
                 }
+                .linkpointSheetChrome(
+                    verbatimTitle: inspectorTitle,
+                    dismissLabel: L10n.Common.close
+                )
                 .accessibilityIdentifier(inspectorDialogTag)
                 .sheet(item: $calendarSavePayload) { payload in
                     NativeCalendarSaveSheet(payload: payload) { result in

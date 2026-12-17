@@ -367,133 +367,135 @@ struct WorldInputSettingsView: View {
     /// between the buttons; Enter/Space activate the
     /// focused button instead of capturing.
     private var captureSheet: some View {
-        NavigationStack {
-            VStack(alignment: .leading, spacing: 16) {
-                if let action = capture.action {
-                    let slotLabel = (capture.slot == 0 ? L10n.Shell.Typed.Controls.primary : L10n.Shell.Typed.Controls.alternate).localized(in: locale)
-                    Text(AppLocalization.string("controls.capture.press_key", locale: locale, placeholders: ["action": action.labelKey.localized(in: locale), "slot": slotLabel]))
-                        .linkpointFont(.headline)
-                        .linkpointHeading(.h2)
-                }
-                Text(L10n.Shell.Controls.pressEscToCancelOr.key)
-                    .linkpointFont(.callout)
-                    .foregroundStyle(.secondary)
-                if let captured = capture.captured {
-                    switch captured {
-                    case .keyboard(let chord):
-                        Text(AppLocalization.string("controls.capture.captured_value", locale: locale, placeholders: ["value": chord.displayLabel]))
-                            .linkpointFont(.callout)
-                    case .gamepad(let button):
-                        Text(AppLocalization.string("controls.capture.captured_value", locale: locale, placeholders: ["value": button.displayLabel]))
-                            .linkpointFont(.callout)
-                    }
-                }
-                HStack(spacing: 12) {
-                    Button(L10n.Shell.Controls.bindEsc.key) {
-                        bindExemptKey(.escape)
-                    }
-                    .buttonStyle(.bordered)
-                    .frame(minHeight: 48)
-                    .focusEffectDisabled()
-                    .focused($captureButtonFocus, equals: .bindEsc)
-                    .linkpointFocusRing(isFocused: captureButtonFocus == .bindEsc)
-                    .accessibilityHint(L10n.Shell.Ui.bindsEscapeToThisActionEscape.key)
-                    Button(L10n.Shell.Controls.bindTab.key) {
-                        bindExemptKey(.tab)
-                    }
-                    .buttonStyle(.bordered)
-                    .frame(minHeight: 48)
-                    .focusEffectDisabled()
-                    .focused($captureButtonFocus, equals: .bindTab)
-                    .linkpointFocusRing(isFocused: captureButtonFocus == .bindTab)
-                    .accessibilityHint(L10n.Shell.Ui.bindsTabToThisActionShift.key)
-                }
-                HStack(spacing: 12) {
-                    Button(L10n.Shell.Controls.clearBinding.key) {
-                        clearBinding()
-                    }
-                    .buttonStyle(.bordered)
-                    .frame(minHeight: 48)
-                    .focusEffectDisabled()
-                    .focused($captureButtonFocus, equals: .clearBinding)
-                    .linkpointFocusRing(isFocused: captureButtonFocus == .clearBinding)
-                    Button(L10n.Common.cancel.key) {
-                        cancelCapture()
-                    }
-                    .buttonStyle(.bordered)
-                    .frame(minHeight: 48)
-                    .focusEffectDisabled()
-                    .focused($captureButtonFocus, equals: .cancel)
-                    .linkpointFocusRing(isFocused: captureButtonFocus == .cancel)
-                }
-                Spacer()
-                Text(L10n.Shell.Controls.gamepadCaptureHasNoEsc.key)
-                    .linkpointFont(.caption)
-                    .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 16) {
+            if let action = capture.action {
+                let slotLabel = (capture.slot == 0 ? L10n.Shell.Typed.Controls.primary : L10n.Shell.Typed.Controls.alternate).localized(in: locale)
+                Text(AppLocalization.string("controls.capture.press_key", locale: locale, placeholders: ["action": action.labelKey.localized(in: locale), "slot": slotLabel]))
+                    .linkpointFont(.headline)
+                    .linkpointHeading(.h2)
             }
-            .padding()
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .background {
-                #if canImport(UIKit)
-                    if RebindDialogInputForwardingPolicy.needsKeyboardCaptureHost(presentation: .captureSheet) {
-                        WorldHardwareKeyCaptureView(controller: controller, captureOnly: true)
-                            .frame(width: 0, height: 0)
-                            .accessibilityHidden(true)
-                    }
-                #else
-                    // Native macOS has no UIKit key-capture responder;
-                    // the sheet's buttons still bind/cancel, and an
-                    // AppKit key monitor is the queued follow-up.
-                    Color.clear
+            Text(L10n.Shell.Controls.pressEscToCancelOr.key)
+                .linkpointFont(.callout)
+                .foregroundStyle(.secondary)
+            if let captured = capture.captured {
+                switch captured {
+                case .keyboard(let chord):
+                    Text(AppLocalization.string("controls.capture.captured_value", locale: locale, placeholders: ["value": chord.displayLabel]))
+                        .linkpointFont(.callout)
+                case .gamepad(let button):
+                    Text(AppLocalization.string("controls.capture.captured_value", locale: locale, placeholders: ["value": button.displayLabel]))
+                        .linkpointFont(.callout)
+                }
+            }
+            HStack(spacing: 12) {
+                Button(L10n.Shell.Controls.bindEsc.key) {
+                    bindExemptKey(.escape)
+                }
+                .buttonStyle(.bordered)
+                .frame(minHeight: 48)
+                .focusEffectDisabled()
+                .focused($captureButtonFocus, equals: .bindEsc)
+                .linkpointFocusRing(isFocused: captureButtonFocus == .bindEsc)
+                .accessibilityHint(L10n.Shell.Ui.bindsEscapeToThisActionEscape.key)
+                Button(L10n.Shell.Controls.bindTab.key) {
+                    bindExemptKey(.tab)
+                }
+                .buttonStyle(.bordered)
+                .frame(minHeight: 48)
+                .focusEffectDisabled()
+                .focused($captureButtonFocus, equals: .bindTab)
+                .linkpointFocusRing(isFocused: captureButtonFocus == .bindTab)
+                .accessibilityHint(L10n.Shell.Ui.bindsTabToThisActionShift.key)
+            }
+            HStack(spacing: 12) {
+                Button(L10n.Shell.Controls.clearBinding.key) {
+                    clearBinding()
+                }
+                .buttonStyle(.bordered)
+                .frame(minHeight: 48)
+                .focusEffectDisabled()
+                .focused($captureButtonFocus, equals: .clearBinding)
+                .linkpointFocusRing(isFocused: captureButtonFocus == .clearBinding)
+                Button(L10n.Common.cancel.key) {
+                    cancelCapture()
+                }
+                .buttonStyle(.bordered)
+                .frame(minHeight: 48)
+                .focusEffectDisabled()
+                .focused($captureButtonFocus, equals: .cancel)
+                .linkpointFocusRing(isFocused: captureButtonFocus == .cancel)
+            }
+            Spacer()
+            Text(L10n.Shell.Controls.gamepadCaptureHasNoEsc.key)
+                .linkpointFont(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding()
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .background {
+            #if canImport(UIKit)
+                if RebindDialogInputForwardingPolicy.needsKeyboardCaptureHost(presentation: .captureSheet) {
+                    WorldHardwareKeyCaptureView(controller: controller, captureOnly: true)
                         .frame(width: 0, height: 0)
                         .accessibilityHidden(true)
-                #endif
-            }
-            .navigationTitle(L10n.Shell.Ui.rebindKey.key)
-            .navigationBarTitleDisplayMode(.inline)
-            .onAppear {
-                guard RebindDialogInputForwardingPolicy.shouldInstall(
-                    presentation: .captureSheet,
-                    appActive: scenePhase == .active
-                ) else {
-                    return
                 }
-                let owner = nextCaptureOwnerToken
-                nextCaptureOwnerToken += 1
-                captureOwnerToken = owner
-                // The listener is cleared on disappear (and
-                // on Cancel), so the strong capture below is
-                // bounded by the sheet's lifetime.
-                let captureObject = capture
-                controller.captureListener = { input in
-                    Task { @MainActor in captureObject.receive(input) }
-                }
-                controller.captureCancelListener = {
-                    Task { @MainActor in captureObject.cancel() }
-                }
+            #else
+                // Native macOS has no UIKit key-capture responder;
+                // the sheet's buttons still bind/cancel, and an
+                // AppKit key monitor is the queued follow-up.
+                Color.clear
+                    .frame(width: 0, height: 0)
+                    .accessibilityHidden(true)
+            #endif
+        }
+        .navigationTitle(L10n.Shell.Ui.rebindKey.key)
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            guard RebindDialogInputForwardingPolicy.shouldInstall(
+                presentation: .captureSheet,
+                appActive: scenePhase == .active
+            ) else {
+                return
             }
-            .onDisappear {
-                if let owner = captureOwnerToken,
-                   RebindDialogInputForwardingPolicy.shouldClearListenerOnRestore(
-                       currentOwner: captureOwnerToken,
-                       restoringOwner: owner
-                   ) {
-                    controller.captureListener = nil
-                    controller.captureCancelListener = nil
-                    captureOwnerToken = nil
-                }
-                controller.captureDialogButtonFocused = false
-                capture.stop()
-                showingCapture = false
+            let owner = nextCaptureOwnerToken
+            nextCaptureOwnerToken += 1
+            captureOwnerToken = owner
+            // The listener is cleared on disappear (and
+            // on Cancel), so the strong capture below is
+            // bounded by the sheet's lifetime.
+            let captureObject = capture
+            controller.captureListener = { input in
+                Task { @MainActor in captureObject.receive(input) }
             }
-            .onChange(of: captureButtonFocus) { _, focused in
-                controller.captureDialogButtonFocused = focused != nil
-            }
-            .onChange(of: capture.cancelled) { _, cancelled in
-                if cancelled { showingCapture = false }
+            controller.captureCancelListener = {
+                Task { @MainActor in captureObject.cancel() }
             }
         }
+        .onDisappear {
+            if let owner = captureOwnerToken,
+               RebindDialogInputForwardingPolicy.shouldClearListenerOnRestore(
+                   currentOwner: captureOwnerToken,
+                   restoringOwner: owner
+               ) {
+                controller.captureListener = nil
+                controller.captureCancelListener = nil
+                captureOwnerToken = nil
+            }
+            controller.captureDialogButtonFocused = false
+            capture.stop()
+            showingCapture = false
+        }
+        .onChange(of: captureButtonFocus) { _, focused in
+            controller.captureDialogButtonFocused = focused != nil
+        }
+        .onChange(of: capture.cancelled) { _, cancelled in
+            if cancelled { showingCapture = false }
+        }
+        .linkpointSheetChrome(
+            title: L10n.Shell.Ui.rebindKey,
+            showsDismissButton: false
+        )
     }
 
     @ViewBuilder private var keyboardControllerSection: some View {

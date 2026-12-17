@@ -45,15 +45,12 @@ struct MessagesView: View {
 
     var body: some View {
         Group {
-            if embeddedInNavigationStack {
-                messagesContent
-            } else {
-                NavigationStack {
-                    messagesContent
-                        .navigationTitle(AppLocalization.string(.chatMessagesTitle, locale: locale))
-                        .navigationBarTitleDisplayMode(.inline)
-                }
-            }
+            messagesContent
+                .linkpointSheetChrome(
+                    verbatimTitle: AppLocalization.string(.chatMessagesTitle, locale: locale),
+                    embeddedInNavigationStack: embeddedInNavigationStack,
+                    showsDismissButton: false
+                )
         }
         .accessibilityIdentifier("messages_view")
         .onAppear {
@@ -432,6 +429,7 @@ private struct ImConversationListView: View {
             }
         }
         .listStyle(.plain)
+        .linkpointFormSurface()
         .accessibilityIdentifier("im_conversations_list")
         .refreshable {
             socialChatStore.refreshGroupChat()
@@ -797,73 +795,74 @@ private struct NewConferenceSheet: View {
     private var startLabel: String { "Start Conference" }
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    Text(verbatim: selectionSummary)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("new_conference_selection_summary")
-                }
-
-                if friends.isEmpty {
-                    Text(verbatim: emptyFriendsMessage)
-                        .linkpointFont(.body)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Section {
-                        ForEach(friends) { friend in
-                            let isSelected = selectedIds.contains(friend.id)
-                            let isDisabled = !isSelected && atCap
-                            Button {
-                                toggleSelection(friend.id)
-                            } label: {
-                                HStack(spacing: 12) {
-                                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                        .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
-                                        .accessibilityHidden(true)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(verbatim: friend.name)
-                                            .linkpointFont(.body)
-                                            .foregroundStyle(isDisabled ? .secondary : .primary)
-                                            .lineLimit(1)
-                                        if friend.online {
-                                            Text(L10n.Shell.Ui.online.key)
-                                                .linkpointFont(.caption)
-                                                .foregroundStyle(.secondary)
-                                        }
-                                    }
-                                    Spacer()
-                                }
-                                .contentShape(Rectangle())
-                                .frame(minHeight: 48)
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(isDisabled)
-                            .accessibilityIdentifier("conference_friend_row_\(friend.id.uuidString)")
-                            .accessibilityAddTraits(isSelected ? .isSelected : [])
-                        }
-                    }
-                }
+        List {
+            Section {
+                Text(verbatim: selectionSummary)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("new_conference_selection_summary")
             }
-            .listStyle(.insetGrouped)
-            .navigationTitle(sheetTitle)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.cancel.key) { dismiss() }
-                        .frame(minHeight: 48)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(startLabel) {
-                        onStart(selectedIds)
+
+            if friends.isEmpty {
+                Text(verbatim: emptyFriendsMessage)
+                    .linkpointFont(.body)
+                    .foregroundStyle(.secondary)
+            } else {
+                Section {
+                    ForEach(friends) { friend in
+                        let isSelected = selectedIds.contains(friend.id)
+                        let isDisabled = !isSelected && atCap
+                        Button {
+                            toggleSelection(friend.id)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(verbatim: friend.name)
+                                        .linkpointFont(.body)
+                                        .foregroundStyle(isDisabled ? .secondary : .primary)
+                                        .lineLimit(1)
+                                    if friend.online {
+                                        Text(L10n.Shell.Ui.online.key)
+                                            .linkpointFont(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                Spacer()
+                            }
+                            .contentShape(Rectangle())
+                            .frame(minHeight: 48)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isDisabled)
+                        .accessibilityIdentifier("conference_friend_row_\(friend.id.uuidString)")
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
-                    .disabled(!canStart)
-                    .frame(minHeight: 48)
-                    .accessibilityIdentifier("new_conference_start_button")
                 }
             }
         }
+        .listStyle(.insetGrouped)
+        .linkpointFormSurface()
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Common.cancel.key) { dismiss() }
+                    .frame(minHeight: 48)
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(startLabel) {
+                    onStart(selectedIds)
+                }
+                .disabled(!canStart)
+                .frame(minHeight: 48)
+                .accessibilityIdentifier("new_conference_start_button")
+            }
+        }
+        .linkpointSheetChrome(
+            verbatimTitle: sheetTitle,
+            showsDismissButton: false
+        )
     }
 
     private func toggleSelection(_ id: UUID) {

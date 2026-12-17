@@ -499,4 +499,40 @@ final class DestinationGuideTests: XCTestCase {
         loader.resume()
         XCTAssertFalse(loader.isPaused)
     }
+
+    func testExtremeFeedAndDirectoryValuesClampInsteadOfTrapping() throws {
+        // Server feed values are untrusted: 1e30 coordinates and
+        // visitor counts, "inf"/"nan" coordinate strings, and an
+        // infinite wire dwell all trapped in Int(rounded()).
+        let json = """
+        {"destinations": [{
+          "id": "extreme-1",
+          "name": "Extreme Venue",
+          "region": "Extreme",
+          "x": 1e30,
+          "y": "inf",
+          "z": "nan",
+          "visitor_count": 1e30
+        }]}
+        """
+        let parsed = try DestinationGuideFeedParser.parseFeedJSON(
+            Data(json.utf8), gridKey: "agni")
+        XCTAssertEqual(parsed.items.count, 1)
+        XCTAssertEqual(parsed.items[0].slurl, "secondlife://Extreme/255/255/25")
+        XCTAssertEqual(parsed.items[0].visitorCount, Int.max)
+
+        let mapped = DestinationGuideFeedParser.mapDirectoryPlaces(
+            [GridSearchPlaceResult(
+                id: "p-inf",
+                name: "Infinite Dwell",
+                simName: "Emerald",
+                globalX: 256_000 + 64,
+                globalY: 256_000 + 80,
+                globalZ: 22,
+                dwell: .infinity
+            )],
+            gridKey: "osgrid")
+        XCTAssertEqual(mapped.count, 1)
+        XCTAssertEqual(mapped[0].visitorCount, Int.max)
+    }
 }

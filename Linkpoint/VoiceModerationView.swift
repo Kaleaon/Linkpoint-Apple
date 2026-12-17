@@ -61,15 +61,15 @@ struct VoiceModerationView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.linkpointTheme) private var theme
 
     var body: some View {
-        if embeddedInNavigationStack {
-            content
-        } else {
-            NavigationStack {
-                content
-            }
-        }
+        content
+            .linkpointSheetChrome(
+                title: L10n.Shell.Connected.voiceModeration,
+                embeddedInNavigationStack: embeddedInNavigationStack,
+                showsDismissButton: false
+            )
     }
 
     private var content: some View {
@@ -133,7 +133,7 @@ struct VoiceModerationView: View {
                         voiceStore.isPushToTalkActive ? Color.accentColor : Color.secondary.opacity(0.18),
                         in: RoundedRectangle(cornerRadius: 10)
                     )
-                    .foregroundStyle(voiceStore.isPushToTalkActive ? Color.white : Color.primary)
+                    .foregroundStyle(voiceStore.isPushToTalkActive ? theme.scheme.onPrimary.color : Color.primary)
                     .accessibleHoldOrToggleAction(
                         isActive: voiceStore.isPushToTalkActive,
                         label: "Push to talk",

@@ -176,7 +176,7 @@ struct RadarScreenView: View {
         @State private var nearbySceneObjects: [TextModeObject] = []
         @State private var pulseActive = false
 
-        private static let waterColor = Color(red: 27 / 255, green: 58 / 255, blue: 92 / 255)
+        private static let waterColor = Color(red: 27 / 255, green: 58 / 255, blue: 92 / 255) // linkpoint-theme-opt-out: 2D radar/map water surface rendering tint
 
         private var resolvedLayout: LayoutPack {
             layout ?? theme.layout
@@ -595,7 +595,7 @@ struct RadarScreenView: View {
                                 // GraphicsContext.draw needs a Text, not some View,
                                 // so style with Text-returning modifiers here.
                                 let text = Text(badge)
-                                    .font(.system(size: 11)) // linkpoint-theme-opt-out: GraphicsContext.draw requires Text, not View
+                                    .font(.system(size: 11)) // linkpoint-theme-opt-out: Canvas GraphicsContext.draw requires a Text-returning font modifier
                                     .foregroundColor(theme.scheme.onSurface.color)
                                 context.draw(text, at: CGPoint(x: center.x + 14, y: center.y - 8), anchor: .leading)
                             }
@@ -1391,30 +1391,27 @@ struct RadarScreenView: View {
         @State private var feedbackMessage: String?
 
         var body: some View {
-            NavigationStack {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        headerSection
-                        if let feedbackMessage {
-                            Text(feedbackMessage)
-                                .linkpointFont(.footnote)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .accessibilityIdentifier("radar_action_feedback")
-                        }
-                        instantMessageSection
-                        actionButtonsSection
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    headerSection
+                    if let feedbackMessage {
+                        Text(feedbackMessage)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("radar_action_feedback")
                     }
-                    .padding()
+                    instantMessageSection
+                    actionButtonsSection
                 }
-                .navigationTitle(resident.displayName)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(L10n.Common.close.key, action: onClose)
-                    }
-                }
+                .padding()
             }
+            .linkpointSheetChrome(
+                title: resident.displayName,
+                dismissLabel: L10n.Common.close,
+                dismissPlacement: .cancellationAction,
+                onDismiss: onClose
+            )
             .presentationDetents([.medium, .large])
         }
 

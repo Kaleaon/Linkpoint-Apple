@@ -462,64 +462,61 @@ struct GamepadMappingDiagramView: View {
     /// button's previous owner; Unbound clears the button.
     private func rebindSheet(button: WorldGamepadButton) -> some View {
         let currentAction = config.actionForGamepadButton(button)
-        return NavigationStack {
-            List {
-                Section {
-                    if let currentAction {
-                        Text(AppLocalization.string("gamepad.bind.press_button_for_action", locale: locale, placeholders: ["action": currentAction.labelKey.localized(in: locale)]))
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text(AppLocalization.string("gamepad.bind.press_or_pick_action", locale: locale, placeholders: ["button": GamepadButtonCatalog.spec(for: button)?.fullName ?? button.displayLabel]))
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+        return List {
+            Section {
+                if let currentAction {
+                    Text(AppLocalization.string("gamepad.bind.press_button_for_action", locale: locale, placeholders: ["action": currentAction.labelKey.localized(in: locale)]))
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text(AppLocalization.string("gamepad.bind.press_or_pick_action", locale: locale, placeholders: ["button": GamepadButtonCatalog.spec(for: button)?.fullName ?? button.displayLabel]))
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
                 }
-                Section(L10n.Shell.Gamepad.unbind.key) {
-                    Button(L10n.Shell.Gamepad.unbound.key) {
-                        applyConfig(config.withGamepadButtonMapped(button, newAction: nil))
-                        rebindButton = nil
-                    }
-                    .frame(minHeight: 48)
-                    .accessibilityHint(L10n.Shell.Ui.removesTheBindingFrom.formatted(in: locale, ["v1": "\(GamepadButtonCatalog.spec(for: button)?.fullName ?? button.displayLabel)"]))
+            }
+            Section(L10n.Shell.Gamepad.unbind.key) {
+                Button(L10n.Shell.Gamepad.unbound.key) {
+                    applyConfig(config.withGamepadButtonMapped(button, newAction: nil))
+                    rebindButton = nil
                 }
-                ForEach([WorldActionCategory.movement, .camera, .interaction, .interface], id: \.self) { category in
-                    Section(category.labelKey.key) {
-                        ForEach(WorldAction.allCases.filter { $0.category == category }, id: \.self) { action in
-                            Button(action.labelKey.key) {
-                                applyConfig(config.withGamepadButtonMapped(button, newAction: action))
-                                rebindButton = nil
-                            }
-                            .frame(minHeight: 48)
-                            .accessibilityHint(L10n.Shell.Ui.bindsTo.formatted(in: locale, ["v1": "\(GamepadButtonCatalog.spec(for: button)?.fullName ?? button.displayLabel)", "v2": action.labelKey.localized(in: locale)]))
+                .frame(minHeight: 48)
+                .accessibilityHint(L10n.Shell.Ui.removesTheBindingFrom.formatted(in: locale, ["v1": "\(GamepadButtonCatalog.spec(for: button)?.fullName ?? button.displayLabel)"]))
+            }
+            ForEach([WorldActionCategory.movement, .camera, .interaction, .interface], id: \.self) { category in
+                Section(category.labelKey.key) {
+                    ForEach(WorldAction.allCases.filter { $0.category == category }, id: \.self) { action in
+                        Button(action.labelKey.key) {
+                            applyConfig(config.withGamepadButtonMapped(button, newAction: action))
+                            rebindButton = nil
                         }
+                        .frame(minHeight: 48)
+                        .accessibilityHint(L10n.Shell.Ui.bindsTo.formatted(in: locale, ["v1": "\(GamepadButtonCatalog.spec(for: button)?.fullName ?? button.displayLabel)", "v2": action.labelKey.localized(in: locale)]))
                     }
                 }
-            }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(L10n.Shell.Ui.bind.formatted(in: locale, ["v1": "\(GamepadButtonCatalog.spec(for: button)?.fullName ?? button.displayLabel)"]))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.cancel.key) { rebindButton = nil }
-                }
-            }
-            .onAppear {
-                controller.captureListener = { captured in
-                    guard case .gamepad(let physicalButton) = captured else { return }
-                    if let targetAction = config.actionForGamepadButton(button) {
-                        applyConfig(config.withGamepadButtonMapped(physicalButton, newAction: targetAction))
-                        rebindButton = nil
-                    } else {
-                        rebindButton = physicalButton
-                    }
-                }
-            }
-            .onDisappear {
-                controller.captureListener = nil
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .onAppear {
+            controller.captureListener = { captured in
+                guard case .gamepad(let physicalButton) = captured else { return }
+                if let targetAction = config.actionForGamepadButton(button) {
+                    applyConfig(config.withGamepadButtonMapped(physicalButton, newAction: targetAction))
+                    rebindButton = nil
+                } else {
+                    rebindButton = physicalButton
+                }
+            }
+        }
+        .onDisappear {
+            controller.captureListener = nil
+        }
+        .linkpointSheetChrome(
+            title: L10n.Shell.Ui.bind.formatted(in: locale, ["v1": "\(GamepadButtonCatalog.spec(for: button)?.fullName ?? button.displayLabel)"]),
+            dismissLabel: L10n.Common.cancel,
+            dismissPlacement: .cancellationAction,
+            onDismiss: { rebindButton = nil }
+        )
     }
 
     // MARK: - Helpers

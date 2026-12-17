@@ -18,6 +18,7 @@ enum PeopleSegment: String, CaseIterable, Identifiable {
 
 struct FriendsScreenView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     var embeddedInNavigationStack: Bool = true
     var showsNotificationBell: Bool = true
     @Environment(SocialChatStore.self) private var socialChatStore
@@ -43,28 +44,23 @@ struct FriendsScreenView: View {
     }
 
     var body: some View {
-        Group {
-            if embeddedInNavigationStack {
-                friendsContent
-            } else {
-                NavigationStack {
-                    friendsContent
-                        .navigationTitle(L10n.Shell.Ui.people.key)
-                        .navigationBarTitleDisplayMode(.inline)
-                }
-            }
-        }
-        .accessibilityIdentifier("friends_screen_view")
-        .onAppear {
-            refreshFeeds()
-        }
-        .task {
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(2))
-                guard !Task.isCancelled else { break }
+        friendsContent
+            .linkpointSheetChrome(
+                title: L10n.Shell.Ui.people,
+                embeddedInNavigationStack: embeddedInNavigationStack,
+                showsDismissButton: false
+            )
+            .accessibilityIdentifier("friends_screen_view")
+            .onAppear {
                 refreshFeeds()
             }
-        }
+            .task {
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(2))
+                    guard !Task.isCancelled else { break }
+                    refreshFeeds()
+                }
+            }
     }
 
     private var friendsContent: some View {
@@ -158,6 +154,7 @@ struct FriendsScreenView: View {
             }
         }
         .listStyle(.plain)
+        .linkpointFormSurface()
         .accessibilityIdentifier("friends_list")
         .refreshable {
             refreshFeeds()
@@ -172,7 +169,7 @@ struct FriendsScreenView: View {
             } label: {
                 HStack(spacing: 10) {
                     Circle()
-                        .fill(friend.online ? Color.green : Color.secondary.opacity(0.4))
+                        .fill(friend.online ? theme.extra.ok.color : Color.secondary.opacity(0.4))
                         .frame(width: 10, height: 10)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
@@ -184,7 +181,7 @@ struct FriendsScreenView: View {
                             .layoutPriority(1)
                         Text(friend.online ? "Online" : "Offline")
                             .linkpointFont(.caption)
-                            .foregroundStyle(friend.online ? Color.green : Color.secondary)
+                            .foregroundStyle(friend.online ? theme.extra.ok.color : Color.secondary)
                     }
                     Spacer()
                 }
@@ -239,6 +236,7 @@ struct FriendsScreenView: View {
             }
         }
         .listStyle(.plain)
+        .linkpointFormSurface()
         .accessibilityIdentifier("nearby_list")
         .refreshable {
             refreshFeeds()

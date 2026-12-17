@@ -217,18 +217,29 @@ enum AccessibleControlsDefaults {
     /// "75%" — `normalizedValue` is 0...1, like the trunk's
     /// PERCENT (which formats a normalized float, not a domain
     /// value).
+    /// Saturating rounded conversion for display formatters:
+    /// a persisted or server-supplied NaN/inf/extreme slider
+    /// value must not trap `Int(_:)` while VoiceOver reads it.
+    /// NaN reads as 0; finite in-range rounding is unchanged.
+    static func saturatingRoundedInt(_ value: Double) -> Int {
+        if value.isNaN { return 0 }
+        if value >= Double(Int.max) { return Int.max }
+        if value <= Double(Int.min) { return Int.min }
+        return Int(value.rounded())
+    }
+
     static func formatPercent(_ normalizedValue: Float) -> String {
-        "\(Int((normalizedValue * 100).rounded()))%"
+        "\(saturatingRoundedInt(Double(normalizedValue * 100)))%"
     }
 
     /// "15°" / "-28°".
     static func formatDegrees(_ degrees: Float) -> String {
-        "\(Int(degrees.rounded()))°"
+        "\(saturatingRoundedInt(Double(degrees)))°"
     }
 
     /// "256 MB".
     static func formatMegabytes(_ megabytes: Float) -> String {
-        "\(Int(megabytes.rounded())) MB"
+        "\(saturatingRoundedInt(Double(megabytes))) MB"
     }
 
     /// "64.0 mm" (en-US, one decimal — the trunk's Locale.US).
@@ -248,7 +259,7 @@ enum AccessibleControlsDefaults {
 
     /// "120000" — the raw integer, never grouped.
     static func formatInteger(_ value: Float) -> String {
-        "\(Int(value.rounded()))"
+        "\(saturatingRoundedInt(Double(value)))"
     }
 
     /// "1.5 s" (en-US, one decimal).
@@ -278,7 +289,7 @@ enum AccessibleControlsDefaults {
 
     /// Fixed-decimal en-US formatter (e.g. "0.500" for 3-decimal zoom).
     static func formatDecimal(_ value: Double, places: Int = 3) -> String {
-        let clampedPlaces = max(0, places)
+        let clampedPlaces = min(max(0, places), 9)
         return String(format: "%.\(clampedPlaces)f", locale: Locale(identifier: "en_US"), value)
     }
 
@@ -289,7 +300,7 @@ enum AccessibleControlsDefaults {
 
     /// "128 m" — whole rounded metres for draw distance sliders.
     static func formatWholeMeters(_ meters: Double) -> String {
-        "\(Int(meters.rounded())) m"
+        "\(saturatingRoundedInt(meters)) m"
     }
 
     /// "+0.25 m" / "-0.10 m" (en-US, two decimals, signed) for hover height.

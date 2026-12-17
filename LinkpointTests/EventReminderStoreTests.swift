@@ -530,4 +530,43 @@ final class EventReminderStoreTests: XCTestCase {
             EventReminderNotificationCoordinator.notificationIdentifier(for: reminder.id)
         )
     }
+
+    func testExtremePersistedValuesSaturateInsteadOfTrapping() {
+        // Synthesized Codable decoding bypasses the clamping
+        // initializer; pruneExpired() at store init must not trap
+        // on extreme stored duration/start/lead values.
+        let reminder = ScheduledEventReminder(
+            id: "event_extreme",
+            title: "Extreme",
+            startTimeUtcMs: Int64.max - 1_000,
+            durationMinutes: Int.max,
+            leadTimeMinutes: Int.max,
+            snoozeCount: Int.max,
+            source: .manual
+        )
+        XCTAssertEqual(reminder.endTimeUtcMs, Int64.max)
+        XCTAssertEqual(reminder.fireTimeUtcMs, -1_000)
+        XCTAssertFalse(reminder.isExpired(now: Date(timeIntervalSince1970: 0)))
+        XCTAssertTrue(reminder.countdownLabel(
+            now: Date(timeIntervalSince1970: 0),
+            locale: Locale(identifier: "en_US")).hasPrefix("In "))
+        XCTAssertEqual(reminder.snoozed().snoozeCount, Int.max)
+        XCTAssertEqual(
+            EventReminderStore.computeFireTimeUtcMs(
+                startTimeUtcMs: Int64.min,
+                leadTimeMinutes: Int.max,
+                nowUtcMs: Int64.max),
+            Int64.max)
+        // Ordinary values are unchanged.
+        let normal = ScheduledEventReminder(
+            id: "event_normal",
+            title: "Normal",
+            startTimeUtcMs: 1_700_000_000_000,
+            durationMinutes: 60,
+            leadTimeMinutes: 15,
+            source: .manual
+        )
+        XCTAssertEqual(normal.endTimeUtcMs, 1_700_003_600_000)
+        XCTAssertEqual(normal.fireTimeUtcMs, 1_699_999_100_000)
+    }
 }

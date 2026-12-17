@@ -204,6 +204,7 @@ struct CommerceConfirmationModifier: ViewModifier {
     var onDismissBlocked: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.linkpointTheme) private var theme
 
     func body(content: Content) -> some View {
         let dismissal = CommerceConfirmationPolicy.dismissal(
@@ -218,7 +219,7 @@ struct CommerceConfirmationModifier: ViewModifier {
             .interactiveDismissDisabled(!dismissal.allowsSwipeDismiss)
             .overlay(alignment: .top) {
                 Rectangle()
-                    .fill(Color.orange)
+                    .fill(theme.extra.warn.color)
                     .frame(height: borderHeight)
                     .accessibilityHidden(true)
                     .allowsHitTesting(false)

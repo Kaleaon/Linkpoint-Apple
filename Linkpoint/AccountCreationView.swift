@@ -352,29 +352,30 @@ struct AccountCreationSheetView: View {
     @State private var webState = ManagedWebSheetState()
 
     var body: some View {
-        NavigationStack {
-            ManagedWebSheetView(
-                title: L10n.Shell.Login.createAccount.localized(in: locale),
-                url: AccountCreationURLs.join,
-                interceptBridge: true,
-                failureMessage: L10n.Shell.Account.accountCreationCouldnTLoad.localized(in: locale),
-                loadingStatus: AppLocalization.string("account.creation.loading_status", locale: locale),
-                retryHint: AppLocalization.string("account.creation.retry_hint", locale: locale),
-                closeHint: AppLocalization.string("account.creation.close_hint", locale: locale),
-                onBridgeAction: handleBridgeAction,
-                onBlockedNavigation: {
-                    webState.handleErrorMessage(
-                        AppLocalization.string("account.creation.left_flow", locale: locale)
-                    )
-                },
-                onClose: onClose,
-                state: $webState
-            )
-            .sheet(item: $document) { document in
-                AccountCreationDocumentView(document: document)
-                    .linkpointScreenSurface()
-            }
+        ManagedWebSheetView(
+            title: L10n.Shell.Login.createAccount.localized(in: locale),
+            url: AccountCreationURLs.join,
+            interceptBridge: true,
+            failureMessage: L10n.Shell.Account.accountCreationCouldnTLoad.localized(in: locale),
+            loadingStatus: AppLocalization.string("account.creation.loading_status", locale: locale),
+            retryHint: AppLocalization.string("account.creation.retry_hint", locale: locale),
+            closeHint: AppLocalization.string("account.creation.close_hint", locale: locale),
+            onBridgeAction: handleBridgeAction,
+            onBlockedNavigation: {
+                webState.handleErrorMessage(
+                    AppLocalization.string("account.creation.left_flow", locale: locale)
+                )
+            },
+            onClose: onClose,
+            state: $webState
+        )
+        .sheet(item: $document) { document in
+            AccountCreationDocumentView(document: document)
         }
+        .linkpointSheetChrome(
+            title: L10n.Shell.Login.createAccount,
+            showsDismissButton: false
+        )
     }
 
     private func handleBridgeAction(_ action: AccountCreationAction) {
@@ -418,18 +419,20 @@ struct AccountCreationDocumentView: View {
     @State private var webState = ManagedWebSheetState()
 
     var body: some View {
-        NavigationStack {
-            ManagedWebSheetView(
-                title: document.title,
-                url: document.url,
-                interceptBridge: false,
-                failureMessage: L10n.Shell.Account.thisPageCouldnTLoad.localized(in: locale),
-                closeHint: AppLocalization.string("account.document.close_hint", locale: locale),
-                onBridgeAction: { _ in },
-                onBlockedNavigation: {},
-                onClose: { dismiss() },
-                state: $webState
-            )
-        }
+        ManagedWebSheetView(
+            title: document.title,
+            url: document.url,
+            interceptBridge: false,
+            failureMessage: L10n.Shell.Account.thisPageCouldnTLoad.localized(in: locale),
+            closeHint: AppLocalization.string("account.document.close_hint", locale: locale),
+            onBridgeAction: { _ in },
+            onBlockedNavigation: {},
+            onClose: { dismiss() },
+            state: $webState
+        )
+        .linkpointSheetChrome(
+            verbatimTitle: document.title,
+            showsDismissButton: false
+        )
     }
 }

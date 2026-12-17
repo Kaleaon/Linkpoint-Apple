@@ -88,42 +88,40 @@ struct AbuseReportSheetView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                if !isConnected || !supportsUserReport {
-                    availabilityNoticeSection
-                }
-
-                if let submissionResult {
-                    submissionResultSection(submissionResult)
-                }
-
-                categorySection
-                targetSection
-                locationSection
-                detailsSection
-                screenshotSection
-                submitSection
+        Form {
+            if !isConnected || !supportsUserReport {
+                availabilityNoticeSection
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle("Report Abuse")
-            #if os(iOS)
-                .navigationBarTitleDisplayMode(.inline)
-            #endif
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") {
-                            dismiss()
-                        }
-                        .frame(minHeight: 44)
-                        .accessibilityIdentifier("abuse_report_close_button")
-                    }
-                }
-                .task {
-                    await captureFrozenViewerFrameOnOpen()
-                }
+
+            if let submissionResult {
+                submissionResultSection(submissionResult)
+            }
+
+            categorySection
+            targetSection
+            locationSection
+            detailsSection
+            screenshotSection
+            submitSection
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Close") {
+                    dismiss()
+                }
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("abuse_report_close_button")
+            }
+        }
+        .task {
+            await captureFrozenViewerFrameOnOpen()
+        }
+        .linkpointSheetChrome(
+            verbatimTitle: "Report Abuse",
+            showsDismissButton: false
+        )
         .accessibilityIdentifier("abuse_report_sheet")
     }
 
@@ -278,8 +276,11 @@ struct AbuseReportSheetView: View {
 
     private var screenshotSection: some View {
         Section {
-            Toggle("Include viewer screenshot", isOn: $draft.includeScreenshot)
-                .accessibilityIdentifier("abuse_report_screenshot_toggle")
+            AccessibleSwitchRow(
+                title: "Include viewer screenshot",
+                isOn: $draft.includeScreenshot,
+                accessibilityId: "abuse_report_screenshot_toggle"
+            )
 
             #if canImport(UIKit)
                 if let image = frozenScreenshotImage {

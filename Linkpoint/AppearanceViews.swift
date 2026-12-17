@@ -131,7 +131,7 @@ struct AppearanceView: View {
         .linkpointSheetChrome(
             verbatimTitle: theme.header(L10n.Shell.Appearance.themeStudioTitle.localized(in: locale)),
             embeddedInNavigationStack: embeddedInNavigationStack,
-            onDismissRequest: handleDismissRequest
+            onDismiss: handleDismissRequest
         )
         .interactiveDismissDisabled(customThemeDraft.hasUnsavedEdits)
         .confirmationDialog(
