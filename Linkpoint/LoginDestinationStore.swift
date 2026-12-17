@@ -84,10 +84,35 @@ struct LoginRecentRegion: Equatable, Hashable, Identifiable {
     init(entry: TeleportHistoryEntry) {
         regionName = entry.regionName.trimmingCharacters(in: .whitespacesAndNewlines)
         regionHandle = entry.regionHandle
-        x = min(SlurlParser.maxXY, max(SlurlParser.minXY, Int(entry.x.rounded())))
-        y = min(SlurlParser.maxXY, max(SlurlParser.minXY, Int(entry.y.rounded())))
-        z = min(SlurlParser.maxZ, max(SlurlParser.minZ, Int(entry.z.rounded())))
+        x = LoginRecentRegion.clampedRoundedCoordinate(
+            entry.x, minimum: SlurlParser.minXY, maximum: SlurlParser.maxXY)
+        y = LoginRecentRegion.clampedRoundedCoordinate(
+            entry.y, minimum: SlurlParser.minXY, maximum: SlurlParser.maxXY)
+        z = LoginRecentRegion.clampedRoundedCoordinate(
+            entry.z, minimum: SlurlParser.minZ, maximum: SlurlParser.maxZ)
         timestampMs = entry.timestampMs
+    }
+
+    /// Session 1459: rounded coordinate clamped to
+    /// `minimum...maximum` without trapping. The
+    /// clamp used to sit outside `Int(value.rounded())`,
+    /// so a persisted recent-region coordinate that
+    /// was NaN, infinite, or out of Int range trapped
+    /// on login-menu load instead of failing open.
+    /// NaN reads as `minimum`; in-range rounding is
+    /// unchanged.
+    static func clampedRoundedCoordinate(
+        _ value: Float,
+        minimum: Int,
+        maximum: Int
+    ) -> Int {
+        guard value.isFinite else {
+            if value.isNaN { return minimum }
+            return value > 0 ? maximum : minimum
+        }
+        if value >= Float(maximum) { return maximum }
+        if value <= Float(minimum) { return minimum }
+        return Int(value.rounded())
     }
 
     var destination: SlurlDestination {
@@ -223,9 +248,12 @@ enum LoginDestinationStore {
             return loadRecentRegions(gridKey: gridKey, name: name, defaults: defaults)
         }
 
-        let clampedX = min(Float(SlurlParser.maxXY), max(Float(SlurlParser.minXY), x))
-        let clampedY = min(Float(SlurlParser.maxXY), max(Float(SlurlParser.minXY), y))
-        let clampedZ = min(Float(SlurlParser.maxZ), max(Float(SlurlParser.minZ), z))
+        let clampedX = clampedCoordinate(
+            x, minimum: SlurlParser.minXY, maximum: SlurlParser.maxXY)
+        let clampedY = clampedCoordinate(
+            y, minimum: SlurlParser.minXY, maximum: SlurlParser.maxXY)
+        let clampedZ = clampedCoordinate(
+            z, minimum: SlurlParser.minZ, maximum: SlurlParser.maxZ)
         let incoming = TeleportHistoryEntry(
             regionName: trimmedRegion,
             regionHandle: regionHandle,
@@ -257,6 +285,22 @@ enum LoginDestinationStore {
             defaults: defaults
         )
         return deduped.map(LoginRecentRegion.init(entry:))
+    }
+
+    /// Session 1459: Float clamp that never persists
+    /// NaN (`min`/`max` propagate it, and the stored
+    /// recent then trapped on decode). NaN reads as
+    /// `minimum`, infinities saturate.
+    private static func clampedCoordinate(
+        _ value: Float,
+        minimum: Int,
+        maximum: Int
+    ) -> Float {
+        guard value.isFinite else {
+            if value.isNaN { return Float(minimum) }
+            return value > 0 ? Float(maximum) : Float(minimum)
+        }
+        return min(Float(maximum), max(Float(minimum), value))
     }
 
     private static func deduplicateByRegion(
@@ -374,7 +418,22 @@ enum LoginDestinationStore {
     private static func normalizeFavorites(
         _ favorites: [LoginFavoriteLandmark]
     ) -> [LoginFavoriteLandmark] {
+        // Session 1459: rebuild through the clamping
+        // init — Codable's synthesized init bypasses
+        // it, so stored JSON could carry coordinates
+        // past the SLurl bounds (and untrimmed labels)
+        // straight into the login menu destination.
         let sorted = favorites
+            .map {
+                LoginFavoriteLandmark(
+                    label: $0.label,
+                    regionName: $0.regionName,
+                    x: $0.x,
+                    y: $0.y,
+                    z: $0.z,
+                    updatedAtMs: $0.updatedAtMs
+                )
+            }
             .filter { !$0.regionName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             .sorted { $0.updatedAtMs > $1.updatedAtMs }
         var seenLabels: Set<String> = []
