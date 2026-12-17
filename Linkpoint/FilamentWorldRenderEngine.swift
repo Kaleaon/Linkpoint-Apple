@@ -331,6 +331,14 @@
         private let camera: LPFilamentCamera
         private let sunEntity: LPFilamentEntity
 
+        // Dedicated orthographic HUD overlay scene, camera, and translucent view
+        private let hudScene: LPFilamentScene
+        private let hudView: LPFilamentView
+        private let hudCameraEntity: LPFilamentEntity
+        private let hudCamera: LPFilamentCamera
+        private var hudEntities: [Int64: FilamentPrimEntityRecord] = [:]
+        private var hudEntitiesDirty: Bool = false
+
         // Loaded v81 .filamat materials: all 13 core from init,
         // plus each optional as the post-first-frame pump stages
         // it (cycle 644; cycle 643 staged all 7 at init).
@@ -515,6 +523,65 @@
             self.camera = createdCamera
             self.sunEntity = createdBridge.createEntity()
 
+            // Create dedicated HUD Scene, Translucent View, and Orthographic Camera
+            guard let createdHudScene = createdBridge.createScene(),
+                  let createdHudView = createdBridge.createView() else {
+                createdBridge.destroyCamera(for: camEntity)
+                createdBridge.destroy(camEntity)
+                createdBridge.destroy(createdMainView)
+                createdBridge.destroy(createdScene)
+                for loaded in compiledMaterials.values { createdBridge.destroy(loaded) }
+                createdBridge.destroyEngine()
+                throw InitError.sceneCreationFailed
+            }
+            let createdHudCamEntity = createdBridge.createEntity()
+            guard let createdHudCamera = createdBridge.createCamera(for: createdHudCamEntity) else {
+                createdBridge.destroy(createdHudCamEntity)
+                createdBridge.destroy(createdHudView)
+                createdBridge.destroy(createdHudScene)
+                createdBridge.destroyCamera(for: camEntity)
+                createdBridge.destroy(camEntity)
+                createdBridge.destroy(createdMainView)
+                createdBridge.destroy(createdScene)
+                for loaded in compiledMaterials.values { createdBridge.destroy(loaded) }
+                createdBridge.destroyEngine()
+                throw InitError.sceneCreationFailed
+            }
+            self.hudScene = createdHudScene
+            self.hudView = createdHudView
+            self.hudCameraEntity = createdHudCamEntity
+            self.hudCamera = createdHudCamera
+
+            // Configure translucent orthographic HUD View with post-processing, shadows, bloom, and SSAO disabled
+            createdBridge.setScene(createdHudScene, on: createdHudView)
+            createdBridge.setCamera(createdHudCamera, on: createdHudView)
+            createdBridge.setBlendMode(.translucent, on: createdHudView)
+            createdBridge.setPostProcessingEnabled(false, on: createdHudView)
+            createdBridge.setShadowingEnabled(false, on: createdHudView)
+            createdBridge.setBloomEnabled(false, strength: 0.0, levels: 0, highlight: 0.0, on: createdHudView)
+            createdBridge.setAmbientOcclusionQuality(.off, on: createdHudView)
+            createdBridge.setScreenSpaceReflectionsEnabled(false, on: createdHudView)
+            createdBridge.setAntiAliasingMode(.none, on: createdHudView)
+            createdBridge.setDynamicResolutionEnabled(false, minScale: 1.0, maxScale: 1.0, on: createdHudView)
+            createdBridge.look(
+                atEye: simd_double3(
+                    Double(WorldHudMath.cameraEye.x),
+                    Double(WorldHudMath.cameraEye.y),
+                    Double(WorldHudMath.cameraEye.z)
+                ),
+                center: simd_double3(
+                    Double(WorldHudMath.cameraCenter.x),
+                    Double(WorldHudMath.cameraCenter.y),
+                    Double(WorldHudMath.cameraCenter.z)
+                ),
+                up: simd_double3(
+                    Double(WorldHudMath.cameraUp.x),
+                    Double(WorldHudMath.cameraUp.y),
+                    Double(WorldHudMath.cameraUp.z)
+                ),
+                on: createdHudCamera
+            )
+
             // Configure main View (layer 0 + water layer 1, shadows, LINEAR color grading, bloom)
             createdBridge.setScene(createdScene, on: createdMainView)
             createdBridge.setCamera(createdCamera, on: createdMainView)
@@ -539,6 +606,10 @@
             let whitePixel = Data([255, 255, 255, 255])
             guard let tex2D = createdBridge.create2DRGBA8Texture(withWidth: 1, height: 1, pixels: whitePixel, generateMipmaps: false),
                   let cubeWhite = createdBridge.createSolidWhiteCubemap() else {
+                createdBridge.destroyCamera(for: createdHudCamEntity)
+                createdBridge.destroy(createdHudCamEntity)
+                createdBridge.destroy(createdHudView)
+                createdBridge.destroy(createdHudScene)
                 createdBridge.destroyCamera(for: camEntity)
                 createdBridge.destroy(camEntity)
                 createdBridge.destroy(createdMainView)
@@ -611,6 +682,10 @@
                 }
                 createdBridge.destroy(tex2D)
                 createdBridge.destroy(cubeWhite)
+                createdBridge.destroyCamera(for: createdHudCamEntity)
+                createdBridge.destroy(createdHudCamEntity)
+                createdBridge.destroy(createdHudView)
+                createdBridge.destroy(createdHudScene)
                 createdBridge.destroyCamera(for: camEntity)
                 createdBridge.destroy(camEntity)
                 createdBridge.destroy(createdMainView)
@@ -697,6 +772,8 @@
             let h = max(Int((boundsSize.height * scale).rounded()), 1)
             viewportDrawableSize = CGSize(width: w, height: h)
             bridge.setViewportX(0, y: 0, width: UInt32(w), height: UInt32(h), on: mainView)
+            bridge.setViewportX(0, y: 0, width: UInt32(w), height: UInt32(h), on: hudView)
+            hudEntitiesDirty = true
             pipeline.resizeRefractionPass(viewportWidth: w, viewportHeight: h)
         }
 
@@ -776,6 +853,12 @@
                 destroyPrimEntityRecord(record)
             }
             primEntities.removeAll()
+
+            // Destroy HUD overlay entities before cached per-prim geometry buffers
+            for record in hudEntities.values {
+                destroyHudEntityRecord(record)
+            }
+            hudEntities.removeAll()
 
             // Destroy cached per-prim geometry buffers
             for entry in primMeshCache.values {
@@ -857,6 +940,11 @@
             }
             loadedMaterials.removeAll()
 
+            bridge.destroyCamera(for: hudCameraEntity)
+            bridge.destroy(hudCameraEntity)
+            bridge.destroy(hudView)
+            bridge.destroy(hudScene)
+
             bridge.destroyCamera(for: cameraEntity)
             bridge.destroy(cameraEntity)
             bridge.destroy(mainView)
@@ -872,6 +960,7 @@
             guard !isDestroyed else { return }
             pipeline.syncScenePrims(scenePrims)
             rebuildPrimEntities(from: scenePrims)
+            hudEntitiesDirty = true
         }
 
         override func syncLiveScene(_ snapshot: WorldLiveSceneSnapshot) {
@@ -886,6 +975,32 @@
             updateWaterHeight(snapshot.waterState.waterHeight)
             pipeline.syncScenePrims(scenePrims)
             rebuildPrimEntities(from: scenePrims)
+            hudEntitiesDirty = true
+        }
+
+        override func selectHud(localId: Int64?) {
+            super.selectHud(localId: localId)
+            hudEntitiesDirty = true
+        }
+
+        override func setShowAllHuds(_ show: Bool) {
+            super.setShowAllHuds(show)
+            hudEntitiesDirty = true
+        }
+
+        override func setHudSuppressedForSnapshot(_ suppressed: Bool) {
+            super.setHudSuppressedForSnapshot(suppressed)
+            hudEntitiesDirty = true
+        }
+
+        override func adjustHudScale(delta: Float) {
+            super.adjustHudScale(delta: delta)
+            hudEntitiesDirty = true
+        }
+
+        override func resetHudLayout() {
+            super.resetHudLayout()
+            hudEntitiesDirty = true
         }
 
         override func applyGraphicsSettings(_ snapshot: GraphicsQualitySnapshot) {
@@ -1086,6 +1201,12 @@
             // Refresh local self-avatar preview/poser buffers between frames
             syncCustomSelfAvatarBuffersIfNeeded()
 
+            // Rebuild orthographic HUD overlay entities on the main thread when dirty
+            if hudEntitiesDirty {
+                hudEntitiesDirty = false
+                rebuildHudEntities()
+            }
+
             // beginFrame gating: update and render only inside a successful beginFrame.
             guard bridge.beginFrame(with: activeSwapChain) else {
                 return
@@ -1171,6 +1292,21 @@
 
             // Render main View
             bridge.renderView(mainView)
+
+            // Render translucent orthographic HUD View immediately after main View
+            if hudLayout.hasVisibleHuds && !hudEntities.isEmpty {
+                let frustum = WorldHudMath.orthoFrustum(aspect: Float(aspect), layout: hudLayout)
+                bridge.setOrthographicProjectionLeft(
+                    Double(frustum.left),
+                    right: Double(frustum.right),
+                    bottom: Double(frustum.bottom),
+                    top: Double(frustum.top),
+                    near: Double(frustum.near),
+                    far: Double(frustum.far),
+                    on: hudCamera
+                )
+                bridge.renderView(hudView)
+            }
             hasRenderedFirstFrame = true
 
             // Update live SceneDiagnosticsSnapshot fields & FPS telemetry
@@ -1446,6 +1582,155 @@
                 bridge.destroy(ib)
             }
             releaseCachedMesh(for: record.meshKey)
+        }
+
+        private func destroyHudEntityRecord(_ record: FilamentPrimEntityRecord) {
+            for sub in record.submeshes {
+                bridge.remove(sub.entity, from: hudScene)
+                bridge.destroyRenderableComponent(on: sub.entity)
+                bridge.destroy(sub.entity)
+                bridge.destroy(sub.materialInstance)
+            }
+            for vb in record.ownedVertexBuffers {
+                bridge.destroy(vb)
+            }
+            for ib in record.ownedIndexBuffers {
+                bridge.destroy(ib)
+            }
+            releaseCachedMesh(for: record.meshKey)
+        }
+
+        private func rebuildHudEntities() {
+            guard !isDestroyed else { return }
+            let visiblePrims = WorldHudMath.visibleHudPrims(hudPrims: hudPrims, layout: hudLayout)
+            let incomingIds = Set(visiblePrims.map(\.localId))
+
+            for (existingId, record) in hudEntities where !incomingIds.contains(existingId) {
+                destroyHudEntityRecord(record)
+                hudEntities.removeValue(forKey: existingId)
+            }
+
+            guard !visiblePrims.isEmpty else { return }
+            let aspect = Float(max(viewportDrawableSize.width, 1.0) / max(viewportDrawableSize.height, 1.0))
+
+            for prim in visiblePrims {
+                let rev = prim.sculptAssetId.flatMap { meshSupply?.revision(for: $0) } ?? 0
+                let desiredKey = FilamentPrimGeometryCacheKey(prim: prim, sculptRevision: rev)
+                let mat4 = WorldHudMath.hudPrimModelMatrix(prim: prim, aspect: aspect)
+
+                if var existing = hudEntities[prim.localId],
+                   existing.meshKey == desiredKey {
+                    for idx in existing.submeshes.indices {
+                        let faceIdx = existing.submeshes[idx].faceIndex
+                        let appearance = prim.appearance(forFace: faceIdx)
+                        let tex = resolveGpuTexture(
+                            id: appearance.textureId,
+                            priorityTier: TexturePriorityTier.otherAvatarOrHud,
+                            distanceSq: 0
+                        )
+                        existing.submeshes[idx].textureId = appearance.textureId
+                        existing.submeshes[idx].boundTextureId = tex != nil ? appearance.textureId : nil
+                        bridge.setTransformMatrix(mat4, on: existing.submeshes[idx].entity)
+                        applyHudMaterialParameters(
+                            on: existing.submeshes[idx].materialInstance,
+                            appearance: appearance,
+                            texture: tex
+                        )
+                    }
+                    hudEntities[prim.localId] = existing
+                    continue
+                }
+
+                if let old = hudEntities.removeValue(forKey: prim.localId) {
+                    destroyHudEntityRecord(old)
+                }
+
+                let (meshKey, submeshes) = retainSubmeshes(for: prim)
+                var subRecords: [FilamentPrimSubmeshRecord] = []
+                subRecords.reserveCapacity(submeshes.count)
+
+                for sub in submeshes {
+                    let appearance = prim.appearance(forFace: sub.faceIndex)
+                    if appearance.color.w <= 0.01 || appearance.textureId == AvatarTextureSlots.imgInvisible {
+                        continue
+                    }
+                    guard let mat = loadedMaterials["prim_blend"] ?? loadedMaterials["prim"],
+                          let mi = bridge.createMaterialInstance(from: mat, name: "hud_\(prim.localId)_f\(sub.faceIndex)") else {
+                        continue
+                    }
+                    let tex = resolveGpuTexture(
+                        id: appearance.textureId,
+                        priorityTier: TexturePriorityTier.otherAvatarOrHud,
+                        distanceSq: 0
+                    )
+                    applyHudMaterialParameters(on: mi, appearance: appearance, texture: tex)
+
+                    let entity = bridge.createEntity()
+                    bridge.buildRenderable(
+                        on: entity,
+                        vertexBuffer: sub.vertexBuffer,
+                        indexBuffer: sub.indexBuffer,
+                        materialInstance: mi,
+                        boundsMin: sub.boundsMin,
+                        boundsMax: sub.boundsMax,
+                        layerMaskSelect: UInt8(WaterRenderLayers.defaultLayerMask),
+                        layerMaskValues: UInt8(WaterRenderLayers.defaultLayerMask),
+                        culling: false,
+                        castShadows: false,
+                        receiveShadows: false,
+                        boneCount: 0
+                    )
+                    bridge.setTransformMatrix(mat4, on: entity)
+                    bridge.add(entity, to: hudScene)
+
+                    subRecords.append(FilamentPrimSubmeshRecord(
+                        entity: entity,
+                        materialInstance: mi,
+                        faceIndex: sub.faceIndex,
+                        isSkinned: false,
+                        isUnlit: true,
+                        textureId: appearance.textureId,
+                        boundTextureId: tex != nil ? appearance.textureId : nil
+                    ))
+                }
+
+                hudEntities[prim.localId] = FilamentPrimEntityRecord(
+                    isAvatar: false,
+                    isFlyingRig: false,
+                    isCpuSkinned: false,
+                    appliedPoseRevision: 0,
+                    meshKey: meshKey,
+                    submeshes: subRecords,
+                    ownedVertexBuffers: [],
+                    ownedIndexBuffers: []
+                )
+            }
+        }
+
+        private func applyHudMaterialParameters(
+            on mi: LPFilamentMaterialInstance,
+            appearance: WorldPrimFaceAppearance,
+            texture: LPFilamentTexture?
+        ) {
+            bridge.setFloat4(appearance.color, forParameter: "uColor", on: mi)
+            bridge.setFloat4(
+                SIMD4<Float>(appearance.repeatU, appearance.repeatV, appearance.offsetU, appearance.offsetV),
+                forParameter: "uUvXform",
+                on: mi
+            )
+            bridge.setFloat(appearance.rotation, forParameter: "uRotation", on: mi)
+            bridge.setFloat(0.0, forParameter: "uGlow", on: mi)
+            bridge.setTexture(texture ?? whiteTexture2D, samplerMode: .repeatLinear, forParameter: "uTexture", on: mi)
+            bridge.setFloat(texture != nil ? 1.0 : 0.0, forParameter: "uUseTexture", on: mi)
+            bridge.setFloat3(SIMD3<Float>(0, 0, 1), forParameter: "uLightDir", on: mi)
+            bridge.setFloat3(SIMD3<Float>(1, 1, 1), forParameter: "uLightColor", on: mi)
+            bridge.setFloat3(SIMD3<Float>(1, 1, 1), forParameter: "uAmbientColor", on: mi)
+            bridge.setFloat(1.0, forParameter: "uFullbright", on: mi)
+            // Disable water fog on prim_blend HUD material instances.
+            bridge.setFloat3(SIMD3<Float>(0, 0, 0), forParameter: "uWaterFogColor", on: mi)
+            bridge.setFloat(0.0, forParameter: "uWaterFogDensity", on: mi)
+            bridge.setFloat(1.0, forParameter: "uWaterFogKS", on: mi)
+            bridge.setFloat(-1000.0, forParameter: "uWaterHeight", on: mi)
         }
 
         /// Re-skin active CPU-skinned rigged meshes when `poseRevision` advances and
@@ -2228,6 +2513,19 @@
                     primEntities[localId] = record
                 }
             }
+            for (localId, var record) in hudEntities {
+                var modified = false
+                for idx in record.submeshes.indices where record.submeshes[idx].textureId == textureId {
+                    let mi = record.submeshes[idx].materialInstance
+                    bridge.setTexture(texture, samplerMode: .repeatLinear, forParameter: "uTexture", on: mi)
+                    bridge.setFloat(flag, forParameter: "uUseTexture", on: mi)
+                    record.submeshes[idx].boundTextureId = enabled ? textureId : nil
+                    modified = true
+                }
+                if modified {
+                    hudEntities[localId] = record
+                }
+            }
         }
 
         private func evictAllGpuTexturesSafely() {
@@ -2247,6 +2545,19 @@
                 }
                 if modified {
                     primEntities[localId] = record
+                }
+            }
+            for (localId, var record) in hudEntities {
+                var modified = false
+                for idx in record.submeshes.indices where record.submeshes[idx].boundTextureId != nil {
+                    let mi = record.submeshes[idx].materialInstance
+                    bridge.setTexture(whiteTexture2D, samplerMode: .repeatLinear, forParameter: "uTexture", on: mi)
+                    bridge.setFloat(0.0, forParameter: "uUseTexture", on: mi)
+                    record.submeshes[idx].boundTextureId = nil
+                    modified = true
+                }
+                if modified {
+                    hudEntities[localId] = record
                 }
             }
             for tex in gpuTextures.values {
