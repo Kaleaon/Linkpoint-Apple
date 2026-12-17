@@ -134,6 +134,7 @@ struct ShapeStudioSheet: View {
     @State private var showingSaveAsAlert: Bool = false
     @State private var saveAsNameDraft: String = ""
     @State private var saveAsDescriptionDraft: String = ""
+    @State private var saveSwitchGuard = WearableSaveSwitchGuard()
 
     private let sliders: [ShapeSliderSpec] = ShapeSliderCatalog.canonicalSliders
     private let categories: [String] = BodyShapeEditorPolicy.shapeCategories
@@ -193,7 +194,7 @@ struct ShapeStudioSheet: View {
     }
 
     private var canSaveInPlace: Bool {
-        controlsEnabled && BodyShapeEditorPolicy.canSaveInPlace(
+        controlsEnabled && !saveSwitchGuard.isSaving && BodyShapeEditorPolicy.canSaveInPlace(
             hasUnsavedChanges: hasUnsavedChanges,
             canModifyWornShape: canModifyWornShape,
             saving: syncState.isActive
@@ -233,7 +234,7 @@ struct ShapeStudioSheet: View {
                     Button(L10n.Shell.ShapeStudio.reset.key) {
                         requestResetToNeutral()
                     }
-                    .disabled(syncState.isActive)
+                    .disabled(syncState.isActive || saveSwitchGuard.isSaving)
                     .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
                            minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
                     .accessibilityLabel(L10n.Shell.ShapeStudio.resetSlidersA11y.key)
@@ -248,6 +249,11 @@ struct ShapeStudioSheet: View {
             }
             .onDisappear {
                 commerceInventoryStore.clearLiveShapePreview()
+            }
+            .onChange(of: syncState) { _, newState in
+                var guardState = saveSwitchGuard
+                guardState.setSyncActive(newState.isActive)
+                saveSwitchGuard = guardState
             }
             .onChange(of: scenePhase) { _, newPhase in
                 if newPhase == .background {
@@ -350,6 +356,7 @@ struct ShapeStudioSheet: View {
                 selectedCategoryIndex = index
             }
             .buttonStyle(.borderedProminent)
+            .disabled(!saveSwitchGuard.canSwitchLayer)
             .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
                    minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
             .accessibilityLabel(L10n.Shell.ShapeStudio.categorySlidersA11y.formatted(in: locale, values: ["category": category]))
@@ -360,6 +367,7 @@ struct ShapeStudioSheet: View {
                 selectedCategoryIndex = index
             }
             .buttonStyle(.bordered)
+            .disabled(!saveSwitchGuard.canSwitchLayer)
             .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
                    minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
             .accessibilityLabel(L10n.Shell.ShapeStudio.categorySlidersA11y.formatted(in: locale, values: ["category": category]))
@@ -416,7 +424,7 @@ struct ShapeStudioSheet: View {
                     ShapeSliderRow(
                         spec: spec,
                         value: sliderBinding(for: spec),
-                        enabled: !syncState.isActive
+                        enabled: !syncState.isActive && saveSwitchGuard.canSwitchLayer
                     )
                 }
             }
@@ -453,7 +461,7 @@ struct ShapeStudioSheet: View {
                     .frame(maxWidth: .infinity, minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
             }
             .buttonStyle(.borderedProminent)
-            .disabled(!controlsEnabled)
+            .disabled(!controlsEnabled || saveSwitchGuard.isSaving)
             .accessibilityLabel(L10n.Shell.ShapeStudio.saveAsCopyA11y.key)
             .accessibilityIdentifier("shape_studio_save_as_button")
         } else {
@@ -464,7 +472,7 @@ struct ShapeStudioSheet: View {
                     .frame(maxWidth: .infinity, minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
             }
             .buttonStyle(.bordered)
-            .disabled(!controlsEnabled)
+            .disabled(!controlsEnabled || saveSwitchGuard.isSaving)
             .accessibilityLabel(L10n.Shell.ShapeStudio.saveAsCopyA11y.key)
             .accessibilityIdentifier("shape_studio_save_as_button")
         }
@@ -550,10 +558,39 @@ struct ShapeStudioSheet: View {
         }
     }
 
+    private func beginGuardedSave(
+        operation: WearableSaveOperation,
+        displayName: String
+    ) -> WearableSaveSnapshot? {
+        var guardState = saveSwitchGuard
+        let snapshot = guardState.beginSave(
+            operation: operation,
+            slot: 0,
+            itemID: nil,
+            displayName: displayName,
+            visualParams: visualParams
+        )
+        saveSwitchGuard = guardState
+        return snapshot
+    }
+
+    private func finishGuardedSave(
+        _ snapshot: WearableSaveSnapshot
+    ) -> WearableSaveSnapshot? {
+        var guardState = saveSwitchGuard
+        let finished = guardState.finishSave(generation: snapshot.generation)
+        saveSwitchGuard = guardState
+        return finished
+    }
+
     @discardableResult
     private func performSaveInPlace() async -> Bool {
+        guard let snapshot = beginGuardedSave(
+            operation: .saveInPlace,
+            displayName: wornShapeName ?? "Shape"
+        ) else { return false }
         let editedParams = ShapeSliderCatalog.wearableParameters(
-            from: visualParams,
+            from: snapshot.visualParams,
             sliders: sliders
         )
         let outcome = await commerceInventoryStore.saveEditedShape(
@@ -562,8 +599,9 @@ struct ShapeStudioSheet: View {
             existingAsset: parsedExistingAsset,
             existingFetchFailed: existingFetchFailed
         )
-        if case .success = outcome.result {
-            savedBaseline = visualParams
+        let finished = finishGuardedSave(snapshot)
+        if case .success = outcome.result, let finished {
+            savedBaseline = finished.visualParams
             return true
         }
         return false
@@ -584,8 +622,12 @@ struct ShapeStudioSheet: View {
     private func performSaveAs(rawName: String, rawDescription: String) async {
         let sanitizedName = BodyShapeEditorPolicy.sanitizeSaveAsName(rawName) ?? "Custom Shape"
         let sanitizedDesc = BodyShapeEditorPolicy.sanitizeSaveAsDescription(rawDescription)
+        guard let snapshot = beginGuardedSave(
+            operation: .saveAsCopy,
+            displayName: sanitizedName
+        ) else { return }
         let editedParams = ShapeSliderCatalog.wearableParameters(
-            from: visualParams,
+            from: snapshot.visualParams,
             sliders: sliders
         )
         let outcome = await commerceInventoryStore.saveEditedShape(
@@ -596,8 +638,9 @@ struct ShapeStudioSheet: View {
             existingAsset: parsedExistingAsset,
             existingFetchFailed: existingFetchFailed
         )
-        if case .success = outcome.result {
-            savedBaseline = visualParams
+        let finished = finishGuardedSave(snapshot)
+        if case .success = outcome.result, let finished {
+            savedBaseline = finished.visualParams
             existingFetchFailed = false
         }
     }

@@ -1,15 +1,14 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Mirror cycle 695: pc PR #33 accessible status wrappers +
 /// IM/group chat announcers, iOS translation.
 final class AccessibleStatusAnnouncer695Tests: XCTestCase {
-
     func testInitialTextNeverAnnouncedAndPoliteDedupes() {
         var tracker = AccessibleStatusAnnouncementTracker(
             initialText: "Initial placeholder"
