@@ -881,7 +881,6 @@
 		A1B2C3D4E5F60503 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60502 /* QuartzCore.framework */; };
 		A1B2C3D4E5F60521 /* SceneStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60520 /* SceneStore.swift */; };
 		A1B2C3D4E5F60523 /* FilamentWorldPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60522 /* FilamentWorldPipeline.swift */; };
-		A1B2C3D4E5F60525 /* IosTextureFetchSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60524 /* IosTextureFetchSource.swift */; };
 		A1B2C3D4E5F60547 /* FilamentMetalHostIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60546 /* FilamentMetalHostIntegrationTests.swift */; };
 		F18100000000000000000002 /* Filament.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = F18100000000000000000001 /* Filament.xcframework */; platformFilters = (ios, macos, ); };
 		F18100000000000000000005 /* FilamentMetalBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000004 /* FilamentMetalBridge.mm */; platformFilters = (ios, macos, ); };
@@ -1813,7 +1812,6 @@
 		A1B2C3D4E5F60502 /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
 		A1B2C3D4E5F60520 /* SceneStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60522 /* FilamentWorldPipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentWorldPipeline.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F60524 /* IosTextureFetchSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosTextureFetchSource.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60546 /* FilamentMetalHostIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentMetalHostIntegrationTests.swift; sourceTree = "<group>"; };
 		F18100000000000000000001 /* Filament.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/Filament.xcframework; sourceTree = "<group>"; };
 		F18100000000000000000003 /* FilamentMetalBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = FilamentMetalBridge.h; sourceTree = "<group>"; };
@@ -2418,7 +2416,6 @@
 				A1B2C3D4E5F60447 /* CoreVideo.framework */,
 				A1B2C3D4E5F60520 /* SceneStore.swift */,
 				A1B2C3D4E5F60522 /* FilamentWorldPipeline.swift */,
-				A1B2C3D4E5F60524 /* IosTextureFetchSource.swift */,
 				F18100000000000000000003 /* FilamentMetalBridge.h */,
 				F18100000000000000000004 /* FilamentMetalBridge.mm */,
 				B7D400000000000000000001 /* LinkpointVorbisDecoder.h */,
@@ -3435,7 +3432,6 @@
 				A1B2C3D4E5F6F920 /* LoginAttemptCoordinator.swift in Sources */,
 				A1B2C3D4E5F60521 /* SceneStore.swift in Sources */,
 				A1B2C3D4E5F60523 /* FilamentWorldPipeline.swift in Sources */,
-				A1B2C3D4E5F60525 /* IosTextureFetchSource.swift in Sources */,
 				F18100000000000000000005 /* FilamentMetalBridge.mm in Sources */,
 				B7D400000000000000000003 /* LinkpointVorbisDecoder.c in Sources */,
 				B7D400000000000000000005 /* OggVorbisDecoder.swift in Sources */,

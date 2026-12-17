@@ -80,7 +80,6 @@ let package = Package(
                 "Linkpoint-Bridging-Header.h",
                 "Localizable.xcstrings",
                 "Linkpoint.xcodeproj",
-                "IosTextureFetchSource.swift",
                 "AbuseReportSheetView.swift",
                 "AccessibilitySettingsView.swift",
                 "AccountCreation.swift",

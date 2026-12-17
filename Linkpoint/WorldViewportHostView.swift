@@ -71,9 +71,6 @@ final class WorldViewportHostController {
 
     @ObservationIgnored private(set) var engine: (any WorldRenderEngine)?
     @ObservationIgnored private(set) var focusController: WorldInputFocusController?
-    #if os(iOS) || os(macOS)
-        @ObservationIgnored private var fallbackTextureFetchSource: IosTextureFetchSource?
-    #endif
     @ObservationIgnored private weak var boundRenderingStore: RenderingSettingsStore?
     @ObservationIgnored private weak var boundTeleportStore: TeleportStore?
     @ObservationIgnored private weak var boundLifecycleStore: SessionLifecycleStore?
@@ -292,16 +289,7 @@ final class WorldViewportHostController {
         createdEngine.avatarYaw = renderingStore.movementBodyYaw
         createdEngine.hoverHeight = renderingStore.quickPrefsHoverHeight
         createdEngine.isFlying = renderingStore.quickPrefsIsFlying
-        #if os(iOS) || os(macOS)
-            let localTextureSource = IosTextureFetchSource(
-                maxDimension: renderingStore.effectiveMaxTextureDimension
-            )
-            localTextureSource.setPaused(false)
-            fallbackTextureFetchSource = localTextureSource
-            createdEngine.textureFetchSource = commerceStore.textureFetchSource
-        #else
-            createdEngine.textureFetchSource = commerceStore.textureFetchSource
-        #endif
+        createdEngine.textureFetchSource = commerceStore.textureFetchSource
         createdEngine.meshSupply = renderingStore.waterPrimMeshSupply
         createdEngine.applyGraphicsSettings(renderingStore.graphicsRenderPreferences.snapshot())
         if let baseEngine = createdEngine as? BaseWorldRenderEngine {
@@ -372,12 +360,6 @@ final class WorldViewportHostController {
         boundLifecycleStore = nil
         boundCommerceStore = nil
 
-        #if os(iOS) || os(macOS)
-            fallbackTextureFetchSource?.setPaused(true)
-            fallbackTextureFetchSource?.clearAll()
-            fallbackTextureFetchSource = nil
-        #endif
-
         engine?.tearDown()
         engine = nil
         initErrorMessage = nil
@@ -387,22 +369,13 @@ final class WorldViewportHostController {
     func handleScenePhase(_ phase: ScenePhase) {
         switch phase {
         case .active:
-            #if os(iOS) || os(macOS)
-                fallbackTextureFetchSource?.setPaused(false)
-            #endif
             engine?.resumeFromBackground()
             startSceneSyncTimer()
         case .inactive, .background:
             stopSceneSyncTimer()
-            #if os(iOS) || os(macOS)
-                fallbackTextureFetchSource?.setPaused(true)
-            #endif
             engine?.pauseForBackground()
         @unknown default:
             stopSceneSyncTimer()
-            #if os(iOS) || os(macOS)
-                fallbackTextureFetchSource?.setPaused(true)
-            #endif
             engine?.pauseForBackground()
         }
     }
