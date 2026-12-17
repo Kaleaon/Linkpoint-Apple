@@ -1,0 +1,95 @@
+import Foundation
+
+/// Structured UI and VoiceOver feedback for a `BiometricUnlockOutcome`.
+struct BiometricUnlockFeedback: Equatable {
+    /// Localized message key rendered inline and announced to VoiceOver.
+    let messageKey: L10nKey
+    /// VoiceOver live-region priority (`.assertive` for errors/unavailability, `.polite` for cancellation).
+    let announcementPriority: LinkpointAnnouncementPriority
+    /// Visual banner tone paired with the announcement priority.
+    let bannerRole: AccessibleStatusBannerRole
+    /// Whether the user can retry biometric unlock immediately (transient failure or cancellation).
+    let canRetry: Bool
+    /// Whether the saved password is missing from Keychain and the unlock button should be hidden.
+    let shouldClearSavedPasswordAvailability: Bool
+    /// Whether focus should move to the manual password field so the user can type their password.
+    let shouldFocusPasswordField: Bool
+}
+
+/// User or lifecycle events that invalidate a previously shown biometric unlock feedback message.
+enum BiometricUnlockFeedbackResetEvent: Equatable {
+    case manualPasswordEdit
+    case accountOrGridChanged
+    case clearedSavedPassword
+    case unlockStarted
+    case loginOrReconnectSubmitted
+}
+
+/// Shared policy mapping every `BiometricUnlockOutcome` case to localized inline feedback,
+/// VoiceOver announcement priority, retry eligibility, and manual password-focus behavior
+/// across both `LoginView` and `ReconnectRecoveryBannerView`.
+enum BiometricUnlockFeedbackPolicy {
+    /// Selecting a saved profile populates form fields and refreshes saved-password controls
+    /// without automatically triggering biometric unlock or submitting login.
+    static let autoUnlockOnProfileSelection = false
+
+    /// Maps a `BiometricUnlockOutcome` to user-facing feedback, or `nil` when unlock succeeded.
+    static func feedback(for outcome: BiometricUnlockOutcome) -> BiometricUnlockFeedback? {
+        switch outcome {
+        case .unlocked:
+            return nil
+        case .notFound:
+            return BiometricUnlockFeedback(
+                messageKey: L10n.Shell.Login.biometricUnlockNotFound,
+                announcementPriority: .assertive,
+                bannerRole: .error,
+                canRetry: false,
+                shouldClearSavedPasswordAvailability: true,
+                shouldFocusPasswordField: true
+            )
+        case .cancelled:
+            return BiometricUnlockFeedback(
+                messageKey: L10n.Shell.Login.biometricUnlockCancelled,
+                announcementPriority: .polite,
+                bannerRole: .status,
+                canRetry: true,
+                shouldClearSavedPasswordAvailability: false,
+                shouldFocusPasswordField: true
+            )
+        case .unavailable:
+            return BiometricUnlockFeedback(
+                messageKey: L10n.Shell.Login.biometricUnlockUnavailable,
+                announcementPriority: .assertive,
+                bannerRole: .error,
+                canRetry: false,
+                shouldClearSavedPasswordAvailability: false,
+                shouldFocusPasswordField: true
+            )
+        case .failed:
+            return BiometricUnlockFeedback(
+                messageKey: L10n.Shell.Login.biometricUnlockFailed,
+                announcementPriority: .assertive,
+                bannerRole: .error,
+                canRetry: true,
+                shouldClearSavedPasswordAvailability: false,
+                shouldFocusPasswordField: true
+            )
+        }
+    }
+
+    /// Clears stale biometric unlock feedback when the user edits the password,
+    /// switches accounts/grids, clears saved credentials, or starts a new unlock/login attempt.
+    static func reduce(
+        current: BiometricUnlockFeedback?,
+        event: BiometricUnlockFeedbackResetEvent
+    ) -> BiometricUnlockFeedback? {
+        switch event {
+        case .manualPasswordEdit,
+             .accountOrGridChanged,
+             .clearedSavedPassword,
+             .unlockStarted,
+             .loginOrReconnectSubmitted:
+            return nil
+        }
+    }
+}
