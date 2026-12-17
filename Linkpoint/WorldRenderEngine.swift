@@ -59,6 +59,218 @@ struct WorldPrimFaceAppearance: Equatable {
     }
 }
 
+/// Second Life `LLTextureAnim` parameters attached to a prim (including scripted HUDs).
+struct WorldPrimTextureAnim: Equatable {
+    static let modeAnimOn: UInt8 = 0x01
+    static let modeLoop: UInt8 = 0x02
+    static let modeReverse: UInt8 = 0x04
+    static let modePingPong: UInt8 = 0x08
+    static let modeSmooth: UInt8 = 0x10
+    static let modeRotate: UInt8 = 0x20
+    static let modeScale: UInt8 = 0x40
+    static let allFaces: Int = -1
+
+    var mode: UInt8
+    var face: Int
+    var sizeX: Int
+    var sizeY: Int
+    var start: Float
+    var length: Float
+    var rate: Float
+
+    init(
+        mode: UInt8 = 0,
+        face: Int = WorldPrimTextureAnim.allFaces,
+        sizeX: Int = 1,
+        sizeY: Int = 1,
+        start: Float = 0,
+        length: Float = 0,
+        rate: Float = 0
+    ) {
+        self.mode = mode
+        self.face = face
+        self.sizeX = sizeX
+        self.sizeY = sizeY
+        self.start = start
+        self.length = length
+        self.rate = rate
+    }
+
+    var isEnabled: Bool {
+        (mode & Self.modeAnimOn) != 0 && rate.isFinite && rate != 0
+    }
+
+    func appliesToFaces(availableFaces: [Int]) -> [Int] {
+        guard isEnabled else { return [] }
+        if face == Self.allFaces || face == 255 {
+            return availableFaces.isEmpty ? [0] : availableFaces
+        }
+        return face >= 0 ? [face] : []
+    }
+
+    /// Evaluate animated UV transform (repeat, offset, rotation) at `elapsedSeconds`.
+    func evaluateUvTransform(
+        base: WorldPrimFaceAppearance,
+        elapsedSeconds: Double
+    ) -> (repeatU: Float, repeatV: Float, offsetU: Float, offsetV: Float, rotation: Float) {
+        guard isEnabled, elapsedSeconds.isFinite, elapsedSeconds >= 0 else {
+            return (base.repeatU, base.repeatV, base.offsetU, base.offsetV, base.rotation)
+        }
+        let isLoop = (mode & Self.modeLoop) != 0
+        let isReverse = (mode & Self.modeReverse) != 0
+        let isPingPong = (mode & Self.modePingPong) != 0
+        let isSmooth = (mode & Self.modeSmooth) != 0
+        let isRotate = (mode & Self.modeRotate) != 0
+        let isScale = (mode & Self.modeScale) != 0
+
+        let safeStart = start.isFinite ? Double(start) : 0
+        let rawLen = length.isFinite ? Double(length) : 0
+        let safeRate = Double(rate)
+        let dirSign: Double = isReverse ? -1.0 : 1.0
+
+        var repeatU = base.repeatU
+        var repeatV = base.repeatV
+        var offsetU = base.offsetU
+        var offsetV = base.offsetV
+        var rotation = base.rotation
+
+        if isRotate {
+            let span = rawLen > 0 ? rawLen : (.pi * 2.0)
+            var angle = safeStart + elapsedSeconds * safeRate * dirSign
+            if isLoop, span > 0 {
+                angle = angle.truncatingRemainder(dividingBy: span)
+            }
+            rotation = Float(angle)
+            return (repeatU, repeatV, offsetU, offsetV, rotation)
+        }
+
+        if isScale {
+            let span = rawLen > 0 ? rawLen : 1.0
+            var progress = elapsedSeconds * abs(safeRate)
+            if isLoop {
+                progress = progress.truncatingRemainder(dividingBy: max(span, 1e-4))
+            } else {
+                progress = min(progress, span)
+            }
+            if isPingPong, span > 0 {
+                let cycle = (elapsedSeconds * abs(safeRate)).truncatingRemainder(dividingBy: span * 2.0)
+                progress = cycle <= span ? cycle : (span * 2.0 - cycle)
+            }
+            let scaleVal = max(Float(safeStart + progress * dirSign), 0.01)
+            repeatU = base.repeatU * scaleVal
+            repeatV = base.repeatV * scaleVal
+            return (repeatU, repeatV, offsetU, offsetV, rotation)
+        }
+
+        if isSmooth {
+            var slide = elapsedSeconds * safeRate * dirSign
+            if isPingPong {
+                let cycle = abs(slide).truncatingRemainder(dividingBy: 2.0)
+                slide = cycle <= 1.0 ? cycle : (2.0 - cycle)
+            } else if isLoop {
+                slide = slide.truncatingRemainder(dividingBy: 1.0)
+            } else {
+                slide = min(max(slide, -1.0), 1.0)
+            }
+            offsetU = base.offsetU + Float(slide)
+            return (repeatU, repeatV, offsetU, offsetV, rotation)
+        }
+
+        // Cel-frame animation across sizeX x sizeY grid
+        let cols = max(sizeX, 1)
+        let rows = max(sizeY, 1)
+        let totalCells = cols * rows
+        let frameCount = rawLen > 0 ? max(Int(rawLen.rounded()), 1) : totalCells
+        var step = Int(floor(elapsedSeconds * abs(safeRate)))
+        if isPingPong && frameCount > 1 {
+            let period = (frameCount - 1) * 2
+            let phase = step % period
+            step = phase < frameCount ? phase : (period - phase)
+        } else if isLoop {
+            step = step % frameCount
+        } else {
+            step = min(step, frameCount - 1)
+        }
+        let rawIndex = isReverse
+            ? (Int(safeStart) + frameCount - 1 - step)
+            : (Int(safeStart) + step)
+        let cellIndex = ((rawIndex % totalCells) + totalCells) % totalCells
+        let col = cellIndex % cols
+        let row = cellIndex / cols
+        let cellW = 1.0 / Float(cols)
+        let cellH = 1.0 / Float(rows)
+        repeatU = cellW
+        repeatV = cellH
+        offsetU = (Float(col) + 0.5) * cellW - 0.5
+        offsetV = 0.5 - (Float(row) + 0.5) * cellH
+        return (repeatU, repeatV, offsetU, offsetV, rotation)
+    }
+}
+
+/// Viewport safe-area insets (points) consumed by `UnifiedHudPresentationPolicy.edgePadding`.
+struct WorldHudSafeAreaInsets: Equatable {
+    var top: Double = 0
+    var bottom: Double = 0
+    var leading: Double = 0
+    var trailing: Double = 0
+
+    static let zero = WorldHudSafeAreaInsets()
+}
+
+/// Native Second Life HUD attachment slot (31...38) anchor coordinates in `UnifiedHudPresentationPolicy` space.
+enum WorldHudAnchorMap {
+    /// Returns `true` when `point` is one of the 8 Second Life HUD attachment slots (`31...38`).
+    static func isHudAttachmentPoint(_ point: Int) -> Bool {
+        (31 ... 38).contains(point)
+    }
+
+    /// Returns `(anchorY, anchorZ)` in `[-1, 1]` where +Y is left and +Z is up.
+    static func anchor(forAttachmentPoint point: Int) -> (anchorY: Double, anchorZ: Double) {
+        switch point {
+        case 31: (0, 0) // HUD Center 2
+        case 32: (-1, 1) // HUD Top Right
+        case 33: (0, 1) // HUD Top
+        case 34: (1, 1) // HUD Top Left
+        case 35: (0, 0) // HUD Center
+        case 36: (1, -1) // HUD Bottom Left
+        case 37: (0, -1) // HUD Bottom
+        case 38: (-1, -1) // HUD Bottom Right
+        default: (0, 0)
+        }
+    }
+}
+
+/// Per-HUD-linkset presentation plan derived from `UnifiedHudPresentationPolicy`.
+/// Shared by Filament, Reduced Metal, ray picking, VoiceOver nodes, and SwiftUI hovertext.
+struct WorldHudLinksetPlan: Equatable {
+    var hudId: Int64
+    var label: String
+    var attachmentPoint: Int
+    var anchorY: Double
+    var anchorZ: Double
+    var prims: [WorldRenderPrim]
+    var extents: UnifiedHudPresentationPolicy.Extents
+    /// Column-major 4x4 ortho view fit matrix from `UnifiedHudPresentationPolicy.fitMatrix`.
+    var fitMatrix: [Double]
+    var zOffset: Double
+    var userScale: Double
+    var offsetH: Double
+    var offsetV: Double
+    var paddingH: Double
+    var paddingTop: Double
+    var paddingBottom: Double
+
+    var fitMatrixFloat4x4: simd_float4x4 {
+        guard fitMatrix.count == 16 else { return matrix_identity_float4x4 }
+        return simd_float4x4(
+            SIMD4<Float>(Float(fitMatrix[0]), Float(fitMatrix[1]), Float(fitMatrix[2]), Float(fitMatrix[3])),
+            SIMD4<Float>(Float(fitMatrix[4]), Float(fitMatrix[5]), Float(fitMatrix[6]), Float(fitMatrix[7])),
+            SIMD4<Float>(Float(fitMatrix[8]), Float(fitMatrix[9]), Float(fitMatrix[10]), Float(fitMatrix[11])),
+            SIMD4<Float>(Float(fitMatrix[12]), Float(fitMatrix[13]), Float(fitMatrix[14]), Float(fitMatrix[15]))
+        )
+    }
+}
+
 /// Region water surface configuration derived from `WaterFogSettings`.
 struct WorldWaterSurfaceState: Equatable {
     var waterHeight: Float
@@ -232,6 +444,9 @@ struct WorldRenderPrim: Equatable, Identifiable {
     var hasSkin: Bool
     var isFlying: Bool
     var velocity: SIMD3<Float>
+    var hoverTextAlpha: Float
+    var textureAnim: WorldPrimTextureAnim?
+    var isHudAttachment: Bool
 
     var id: Int64 { localId }
 
@@ -258,7 +473,10 @@ struct WorldRenderPrim: Equatable, Identifiable {
         attachmentPoint: Int = 0,
         hasSkin: Bool = false,
         isFlying: Bool = false,
-        velocity: SIMD3<Float> = SIMD3<Float>(0, 0, 0)
+        velocity: SIMD3<Float> = SIMD3<Float>(0, 0, 0),
+        hoverTextAlpha: Float = 1.0,
+        textureAnim: WorldPrimTextureAnim? = nil,
+        isHudAttachment: Bool = false
     ) {
         self.localId = localId
         self.fullId = fullId
@@ -283,6 +501,10 @@ struct WorldRenderPrim: Equatable, Identifiable {
         self.hasSkin = hasSkin
         self.isFlying = isFlying
         self.velocity = velocity
+        self.hoverTextAlpha = hoverTextAlpha
+        self.textureAnim = textureAnim
+        self.isHudAttachment = isHudAttachment
+            || (!isAvatar && WorldHudAnchorMap.isHudAttachmentPoint(attachmentPoint))
     }
 
     /// Resolve texture appearance for a specific face index.
@@ -486,6 +708,9 @@ protocol WorldRenderEngine: AnyObject {
     var fovDegrees: Float { get set }
 
     var hudLayout: WorldHudLayoutState { get }
+    var hudVisibilityState: UnifiedHudPresentationPolicy.VisibilityState { get }
+    var hudSafeAreaInsets: WorldHudSafeAreaInsets { get set }
+    var stereoPreviewEnabled: Bool { get set }
     var skyConfig: WorldSkyConfig { get set }
     var scenePrims: [WorldRenderPrim] { get }
     var hasLiveSceneSnapshot: Bool { get }
@@ -533,6 +758,21 @@ protocol WorldRenderEngine: AnyObject {
     func resetHudLayout()
     /// Select a worn HUD by local id, or nil to hide.
     func selectHud(localId: Int64?)
+    /// Explicitly show or hide one worn HUD by local id.
+    func setHudVisible(localId: Int64, visible: Bool)
+    /// Build ordered back-to-front multi-prim HUD linkset presentation plans for `viewportSize`.
+    func hudLinksetPlans(viewportSize: SIMD2<Float>) -> [WorldHudLinksetPlan]
+    /// Project visible HUD hovertext labels inside the safe area using each HUD's `fitMatrix`.
+    func computeHudHoverLabels(viewportSize: SIMD2<Float>) -> [UnifiedHudPresentationPolicy.HoverLabel]
+    /// Temporarily hide all visible HUDs for snapshot capture, returning a generation-bound token.
+    func suppressHudsTemporarily() -> UnifiedHudPresentationPolicy.SuppressionToken
+    /// Restore HUDs from a temporary suppression token, filtering by still-worn and manually hidden HUDs.
+    @discardableResult
+    func restoreTemporaryHudSuppression(
+        _ token: UnifiedHudPresentationPolicy.SuppressionToken
+    ) -> UnifiedHudPresentationPolicy.RestoreOutcome
+    /// Invalidate any live temporary suppression token when the scene backgrounds.
+    func invalidateHudSuppressionForBackground()
 
     /// Advance avatar position/heading from the movement locomotion snapshot.
     func updateMovementStep(locomotion: MovementLocomotionState, dt: Float)
@@ -1942,7 +2182,7 @@ enum WorldSceneRayPicker {
         )
 
         var bestHit: (prim: WorldRenderPrim, hit: BoxHit)?
-        for prim in prims {
+        for prim in prims where !prim.isHudAttachment && (prim.isAvatar || !isHudAttachmentPoint(prim.attachmentPoint)) {
             let half = SIMD3<Float>(
                 max(prim.scale.x * 0.5, 0.2),
                 max(prim.scale.y * 0.5, 0.2),
@@ -1975,6 +2215,68 @@ enum WorldSceneRayPicker {
             st: best.hit.uv,
             worldPosition: pose.eye + rayDir * best.hit.t,
             distanceMeters: best.hit.t
+        )
+    }
+
+    /// Intersect an orthographic HUD-space ray (from `UnifiedHudPresentationPolicy.pickRay`)
+    /// against all prim OBBs in a HUD linkset, returning the closest hit with exact child
+    /// `localId`, SL face index `0...5`, and local `uv`/`st`.
+    static func pickHudPrim(
+        rayOrigin: UnifiedHudPresentationPolicy.Vec3,
+        rayDirection: UnifiedHudPresentationPolicy.Vec3,
+        prims: [WorldRenderPrim],
+        avatarPosition: SIMD3<Float>
+    ) -> WorldPickResult? {
+        guard rayOrigin.isFinite, rayDirection.isFinite else { return nil }
+        let origin = SIMD3<Float>(Float(rayOrigin.x), Float(rayOrigin.y), Float(rayOrigin.z))
+        let rawDir = SIMD3<Float>(Float(rayDirection.x), Float(rayDirection.y), Float(rayDirection.z))
+        let dirLen = simd_length(rawDir)
+        guard dirLen > 1e-6 else { return nil }
+        let dir = rawDir / dirLen
+
+        var bestHit: (prim: WorldRenderPrim, hit: BoxHit)?
+        for prim in prims {
+            guard prim.position.x.isFinite, prim.position.y.isFinite, prim.position.z.isFinite,
+                  prim.scale.x.isFinite, prim.scale.y.isFinite, prim.scale.z.isFinite else {
+                continue
+            }
+            let clampedPos = SIMD3<Float>(
+                Float(UnifiedHudPresentationPolicy.clampCoord(Double(prim.position.x))),
+                Float(UnifiedHudPresentationPolicy.clampCoord(Double(prim.position.y))),
+                Float(UnifiedHudPresentationPolicy.clampCoord(Double(prim.position.z)))
+            )
+            let half = SIMD3<Float>(
+                max(Float(UnifiedHudPresentationPolicy.clampScaleMagnitude(Double(prim.scale.x))) * 0.5, 1e-4),
+                max(Float(UnifiedHudPresentationPolicy.clampScaleMagnitude(Double(prim.scale.y))) * 0.5, 1e-4),
+                max(Float(UnifiedHudPresentationPolicy.clampScaleMagnitude(Double(prim.scale.z))) * 0.5, 1e-4)
+            )
+            let invRot = prim.rotation.inverse
+            let localOrigin = invRot.act(origin - clampedPos)
+            let localDir = invRot.act(dir)
+
+            if let boxHit = intersectAABB(origin: localOrigin, dir: localDir, halfExtents: half),
+               boxHit.t >= 0 {
+                if bestHit == nil || boxHit.t < bestHit!.hit.t {
+                    bestHit = (prim, boxHit)
+                }
+            }
+        }
+
+        guard let best = bestHit else { return nil }
+        return WorldPickResult(
+            localId: best.prim.localId,
+            fullId: best.prim.fullId,
+            label: best.prim.name,
+            isHudPrim: true,
+            isAvatar: false,
+            isScripted: best.prim.isScripted,
+            isAnimesh: false,
+            hoverText: best.prim.hoverText,
+            face: best.hit.face,
+            uv: best.hit.uv,
+            st: best.hit.uv,
+            worldPosition: avatarPosition,
+            distanceMeters: 0
         )
     }
 
@@ -2221,6 +2523,17 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     var fovDegrees: Float = 60.0
 
     private(set) var hudLayout = WorldHudLayoutState()
+    private(set) var hudVisibilityState = UnifiedHudPresentationPolicy.VisibilityState()
+    private var isHudTemporarilySuppressed = false
+    var hudSafeAreaInsets: WorldHudSafeAreaInsets = .zero {
+        didSet {
+            if oldValue != hudSafeAreaInsets {
+                onVirtualNodesInvalidated?()
+            }
+        }
+    }
+
+    var stereoPreviewEnabled: Bool = false
     var skyConfig = WorldSkyConfig()
     private(set) var scenePrims: [WorldRenderPrim] = WorldProceduralGeometry.starterRegionPrims()
     private(set) var hasLiveSceneSnapshot: Bool = false
@@ -2553,6 +2866,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
 
     func pauseForBackground() {
         isRunning = false
+        invalidateHudSuppressionForBackground()
         cameraState.clearSitCameraForSceneReconnect()
     }
 
@@ -2676,7 +2990,305 @@ class BaseWorldRenderEngine: WorldRenderEngine {
 
     func selectHud(localId: Int64?) {
         hudLayout.selectHud(localId: localId)
+        if let localId {
+            let uid = UInt64(bitPattern: localId)
+            isHudTemporarilySuppressed = false
+            hudVisibilityState.setVisible(uid, true)
+            hudVisibilityState.setActiveEdit(uid)
+        } else {
+            hudVisibilityState.setActiveEdit(nil)
+        }
         onVirtualNodesInvalidated?()
+    }
+
+    func setHudVisible(localId: Int64, visible: Bool) {
+        let uid = UInt64(bitPattern: localId)
+        isHudTemporarilySuppressed = false
+        hudVisibilityState.setVisible(uid, visible)
+        if !visible && hudLayout.displayedHudId == localId {
+            hudLayout.selectHud(localId: nil)
+        }
+        onVirtualNodesInvalidated?()
+    }
+
+    func suppressHudsTemporarily() -> UnifiedHudPresentationPolicy.SuppressionToken {
+        isHudTemporarilySuppressed = true
+        let token = hudVisibilityState.suppressAllTemporarily()
+        onVirtualNodesInvalidated?()
+        return token
+    }
+
+    @discardableResult
+    func restoreTemporaryHudSuppression(
+        _ token: UnifiedHudPresentationPolicy.SuppressionToken
+    ) -> UnifiedHudPresentationPolicy.RestoreOutcome {
+        isHudTemporarilySuppressed = false
+        let wornIds = Set(hudLayout.wornHuds.map { UInt64(bitPattern: $0.localId) })
+        let outcome = hudVisibilityState.restore(token, wornIds: wornIds)
+        if case .restored(_, let activeEdit) = outcome {
+            let restoredEdit = activeEdit.map { Int64(bitPattern: $0) }
+            if hudLayout.displayedHudId != restoredEdit {
+                hudLayout.selectHud(localId: restoredEdit)
+            }
+        }
+        onVirtualNodesInvalidated?()
+        return outcome
+    }
+
+    func invalidateHudSuppressionForBackground() {
+        isHudTemporarilySuppressed = false
+        hudVisibilityState.invalidateSuppressionForBackground()
+    }
+
+    /// Synchronize `hudVisibilityState` with the current worn HUD list without
+    /// invalidating an active temporary snapshot suppression token or marking
+    /// detached HUDs as manually hidden.
+    private func syncHudVisibility(wornHuds: [WorldHudRef]) {
+        guard !isHudTemporarilySuppressed else { return }
+        for hud in wornHuds {
+            let uid = UInt64(bitPattern: hud.localId)
+            if !hudVisibilityState.manuallyHiddenIds.contains(uid)
+                && !hudVisibilityState.visibleIds.contains(uid) {
+                hudVisibilityState.setVisible(uid, true)
+            }
+        }
+    }
+
+    /// Compute rotated AABB half-extents for a prim in HUD space.
+    private static func rotatedHudHalfExtents(for prim: WorldRenderPrim) -> UnifiedHudPresentationPolicy.Vec3 {
+        let hx = UnifiedHudPresentationPolicy.clampScaleMagnitude(Double(prim.scale.x)) * 0.5
+        let hy = UnifiedHudPresentationPolicy.clampScaleMagnitude(Double(prim.scale.y)) * 0.5
+        let hz = UnifiedHudPresentationPolicy.clampScaleMagnitude(Double(prim.scale.z)) * 0.5
+        let rotMat = simd_float3x3(prim.rotation)
+        let rx = abs(Double(rotMat.columns.0.x)) * hx
+            + abs(Double(rotMat.columns.1.x)) * hy
+            + abs(Double(rotMat.columns.2.x)) * hz
+        let ry = abs(Double(rotMat.columns.0.y)) * hx
+            + abs(Double(rotMat.columns.1.y)) * hy
+            + abs(Double(rotMat.columns.2.y)) * hz
+        let rz = abs(Double(rotMat.columns.0.z)) * hx
+            + abs(Double(rotMat.columns.1.z)) * hy
+            + abs(Double(rotMat.columns.2.z)) * hz
+        return UnifiedHudPresentationPolicy.Vec3(x: rx, y: ry, z: rz)
+    }
+
+    /// Resolve the HUD root `localId` for a HUD prim by walking `parentId` up to a worn HUD root.
+    private func hudRootLocalId(
+        for prim: WorldRenderPrim,
+        wornRootIds: Set<Int64>,
+        byId: [Int64: WorldRenderPrim]
+    ) -> Int64? {
+        if wornRootIds.contains(prim.localId) {
+            return prim.localId
+        }
+        var currentParent = prim.parentId
+        var hops = 0
+        while currentParent > 0 && hops < 16 {
+            if wornRootIds.contains(currentParent) {
+                return currentParent
+            }
+            guard let parent = byId[currentParent] else { break }
+            currentParent = parent.parentId
+            hops += 1
+        }
+        if prim.isHudAttachment || WorldHudAnchorMap.isHudAttachmentPoint(prim.attachmentPoint) {
+            return prim.localId
+        }
+        return nil
+    }
+
+    func hudLinksetPlans(viewportSize: SIMD2<Float>) -> [WorldHudLinksetPlan] {
+        guard viewportSize.x.isFinite, viewportSize.y.isFinite,
+              viewportSize.x > 0, viewportSize.y > 0 else {
+            return []
+        }
+        let visibleIds = hudVisibilityState.visibleIds
+        guard !visibleIds.isEmpty else { return [] }
+
+        let wornById = Dictionary(uniqueKeysWithValues: hudLayout.wornHuds.map { ($0.localId, $0) })
+        let wornRootIds = Set(wornById.keys)
+
+        // Group HUD prims by root HUD localId
+        var primsByHudRoot: [Int64: [WorldRenderPrim]] = [:]
+        for prim in scenePrims where !prim.isAvatar {
+            let isHud = prim.isHudAttachment
+                || WorldHudAnchorMap.isHudAttachmentPoint(prim.attachmentPoint)
+                || wornRootIds.contains(prim.localId)
+                || (prim.parentId > 0 && hudRootLocalId(for: prim, wornRootIds: wornRootIds, byId: primsByLocalId) != nil)
+            guard isHud else { continue }
+            guard let rootId = hudRootLocalId(for: prim, wornRootIds: wornRootIds, byId: primsByLocalId) else {
+                continue
+            }
+            primsByHudRoot[rootId, default: []].append(prim)
+        }
+
+        let vpW = Double(viewportSize.x)
+        let vpH = Double(viewportSize.y)
+        let aspect = max(vpW / vpH, 0.1)
+        let pad = UnifiedHudPresentationPolicy.edgePadding(
+            safeAreaTop: hudSafeAreaInsets.top,
+            safeAreaBottom: hudSafeAreaInsets.bottom,
+            safeAreaLeading: hudSafeAreaInsets.leading,
+            safeAreaTrailing: hudSafeAreaInsets.trailing,
+            viewportWidth: vpW,
+            viewportHeight: vpH
+        )
+
+        var plans: [WorldHudLinksetPlan] = []
+        plans.reserveCapacity(visibleIds.count)
+
+        for (layerIndex, visibleUid) in visibleIds.enumerated() {
+            let hudId = Int64(bitPattern: visibleUid)
+            let hudRef = wornById[hudId]
+            var linksetPrims = primsByHudRoot[hudId] ?? []
+            if linksetPrims.isEmpty, let hudRef {
+                // Fallback synthetic root card when a worn HUD has no prim records yet.
+                linksetPrims = [
+                    WorldRenderPrim(
+                        localId: hudRef.localId,
+                        name: hudRef.label,
+                        position: SIMD3<Float>(0, 0, 0),
+                        scale: SIMD3<Float>(0.02, 0.5, 0.5),
+                        color: SIMD4<Float>(1, 1, 1, 1),
+                        defaultTextureId: hudTextureIds[hudRef.localId],
+                        attachmentPoint: 35,
+                        isHudAttachment: true
+                    ),
+                ]
+            }
+            guard !linksetPrims.isEmpty else { continue }
+
+            let placements: [UnifiedHudPresentationPolicy.PrimPlacement] = linksetPrims.map { prim in
+                UnifiedHudPresentationPolicy.PrimPlacement(
+                    localId: UInt64(bitPattern: prim.localId),
+                    position: UnifiedHudPresentationPolicy.Vec3(
+                        x: Double(prim.position.x),
+                        y: Double(prim.position.y),
+                        z: Double(prim.position.z)
+                    ),
+                    scale: UnifiedHudPresentationPolicy.Vec3(
+                        x: Double(prim.scale.x),
+                        y: Double(prim.scale.y),
+                        z: Double(prim.scale.z)
+                    ),
+                    halfExtents: Self.rotatedHudHalfExtents(for: prim)
+                )
+            }
+            let extentsResult = UnifiedHudPresentationPolicy.extents(placements: placements)
+            guard let extents = extentsResult.extents else { continue }
+
+            let finitePrims = linksetPrims.filter {
+                $0.position.x.isFinite && $0.position.y.isFinite && $0.position.z.isFinite
+                    && $0.scale.x.isFinite && $0.scale.y.isFinite && $0.scale.z.isFinite
+            }
+            guard !finitePrims.isEmpty else { continue }
+
+            let rootPrim = finitePrims.first(where: { $0.localId == hudId }) ?? finitePrims[0]
+            let attachPoint = WorldHudAnchorMap.isHudAttachmentPoint(rootPrim.attachmentPoint)
+                ? rootPrim.attachmentPoint
+                : 35
+            let anchor = WorldHudAnchorMap.anchor(forAttachmentPoint: attachPoint)
+            let isActiveEdit = hudLayout.displayedHudId == hudId
+            let userScale = isActiveEdit ? Double(hudLayout.scale) : 1.0
+            let offsetH = isActiveEdit ? Double(-hudLayout.offsetX) : 0.0
+            let offsetV = isActiveEdit ? Double(-hudLayout.offsetY) : 0.0
+            let zOffset = Double(layerIndex) * UnifiedHudPresentationPolicy.layerZStep
+            let fit = UnifiedHudPresentationPolicy.fitMatrix(
+                extents: extents,
+                userScale: userScale,
+                offsetH: offsetH,
+                offsetV: offsetV,
+                anchorY: anchor.anchorY,
+                anchorZ: anchor.anchorZ,
+                aspect: aspect,
+                zOffset: zOffset,
+                maxDepth: UnifiedHudPresentationPolicy.layerZSlab,
+                paddingH: pad.horizontal,
+                paddingTop: pad.top,
+                paddingBottom: pad.bottom
+            )
+
+            plans.append(WorldHudLinksetPlan(
+                hudId: hudId,
+                label: hudRef?.label ?? rootPrim.name,
+                attachmentPoint: attachPoint,
+                anchorY: anchor.anchorY,
+                anchorZ: anchor.anchorZ,
+                prims: finitePrims,
+                extents: extents,
+                fitMatrix: fit,
+                zOffset: zOffset,
+                userScale: userScale,
+                offsetH: offsetH,
+                offsetV: offsetV,
+                paddingH: pad.horizontal,
+                paddingTop: pad.top,
+                paddingBottom: pad.bottom
+            ))
+        }
+
+        return plans
+    }
+
+    func computeHudHoverLabels(viewportSize: SIMD2<Float>) -> [UnifiedHudPresentationPolicy.HoverLabel] {
+        let plans = hudLinksetPlans(viewportSize: viewportSize)
+        guard !plans.isEmpty else { return [] }
+        let matrixByHud = Dictionary(
+            uniqueKeysWithValues: plans.map { (UInt64(bitPattern: $0.hudId), $0.fitMatrix) }
+        )
+        let hudOrder = plans.map { UInt64(bitPattern: $0.hudId) }
+        var hoverPrims: [UnifiedHudPresentationPolicy.HoverPrim] = []
+        for plan in plans {
+            let hudUid = UInt64(bitPattern: plan.hudId)
+            for prim in plan.prims {
+                guard let text = prim.hoverText, !text.isEmpty else { continue }
+                hoverPrims.append(UnifiedHudPresentationPolicy.HoverPrim(
+                    localId: UInt64(bitPattern: prim.localId),
+                    hudId: hudUid,
+                    position: UnifiedHudPresentationPolicy.Vec3(
+                        x: Double(prim.position.x),
+                        y: Double(prim.position.y),
+                        z: Double(prim.position.z)
+                    ),
+                    halfExtents: Self.rotatedHudHalfExtents(for: prim),
+                    text: text,
+                    textAlpha: Double(prim.hoverTextAlpha),
+                    isWaterMarker: WaterPrim.isWaterMarker(text)
+                ))
+            }
+        }
+        return UnifiedHudPresentationPolicy.hoverLabels(
+            prims: hoverPrims,
+            hudOrder: hudOrder,
+            matrixForHud: { matrixByHud[$0] },
+            viewportWidth: Double(viewportSize.x),
+            viewportHeight: Double(viewportSize.y),
+            safeAreaTop: hudSafeAreaInsets.top
+        )
+    }
+
+    /// Derive per-prim/per-face animated HUD texture steps using `UnifiedHudPresentationPolicy.texAnimSteps`.
+    func hudTexAnimSteps(
+        plans: [WorldHudLinksetPlan],
+        elapsedSeconds: Double
+    ) -> [UnifiedHudPresentationPolicy.TexAnimStep] {
+        var members: [UnifiedHudPresentationPolicy.TexAnimMember] = []
+        for plan in plans {
+            for prim in plan.prims {
+                guard let anim = prim.textureAnim, anim.isEnabled else { continue }
+                let explicitFaces = Array(prim.faceAppearances.keys).sorted()
+                let availableFaces = explicitFaces.isEmpty ? [0, 1, 2, 3, 4, 5] : explicitFaces
+                members.append(UnifiedHudPresentationPolicy.TexAnimMember(
+                    localId: UInt64(bitPattern: prim.localId),
+                    animEnabled: anim.isEnabled,
+                    appliesToFaces: anim.appliesToFaces(availableFaces: availableFaces)
+                ))
+            }
+        }
+        return UnifiedHudPresentationPolicy.texAnimSteps(
+            members: members,
+            elapsedSeconds: elapsedSeconds
+        )
     }
 
     func updateMovementStep(locomotion: MovementLocomotionState, dt: Float) {
@@ -2738,6 +3350,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
            !wornHuds.contains(where: { $0.localId == displayed }) {
             hudLayout.selectHud(localId: nil)
         }
+        syncHudVisibility(wornHuds: wornHuds)
         onVirtualNodesInvalidated?()
         onScenePrimsUpdated?(scenePrims)
     }
@@ -2775,6 +3388,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         if primsUpdated {
             rebuildSceneCaches()
         }
+        syncHudVisibility(wornHuds: snapshot.wornHuds)
         onVirtualNodesInvalidated?()
         onScenePrimsUpdated?(scenePrims)
     }
@@ -2785,27 +3399,39 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     }
 
     func pickObject(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> WorldPickResult? {
-        if let hud = hudLayout.displayedHud {
-            let center = hudLayout.projectHudPoint(
-                SIMD3<Float>(0, 0, 0),
-                viewportWidth: viewportSize.x,
-                viewportHeight: viewportSize.y
-            )
-            let halfExtent = min(viewportSize.x, viewportSize.y) * 0.28 * hudLayout.scale
-            if abs(point.x - center.x) <= halfExtent && abs(point.y - center.y) <= halfExtent {
-                let u = min(max((point.x - (center.x - halfExtent)) / max(halfExtent * 2.0, 1.0), 0), 1)
-                let v = min(max(1.0 - (point.y - (center.y - halfExtent)) / max(halfExtent * 2.0, 1.0), 0), 1)
-                return WorldPickResult(
-                    localId: hud.localId,
-                    label: hud.label,
-                    isHudPrim: true,
-                    isAvatar: false,
-                    face: 0,
-                    uv: SIMD2<Float>(u, v),
-                    st: SIMD2<Float>(u, v),
-                    worldPosition: avatarPosition,
-                    distanceMeters: 0
+        guard viewportSize.x > 0 && viewportSize.y > 0 else { return nil }
+        let plans = hudLinksetPlans(viewportSize: viewportSize)
+        let route = UnifiedHudPresentationPolicy.touchRoute(
+            stereoPreviewEnabled: stereoPreviewEnabled,
+            visibleHudCount: plans.count
+        )
+        if route == .hud {
+            let ndcX = Double((point.x / viewportSize.x) * 2.0 - 1.0)
+            let ndcY = Double(1.0 - (point.y / viewportSize.y) * 2.0)
+            let aspect = max(Double(viewportSize.x) / Double(viewportSize.y), 0.1)
+            for plan in plans.reversed() {
+                let ray = UnifiedHudPresentationPolicy.pickRay(
+                    ndcX: ndcX,
+                    ndcY: ndcY,
+                    extents: plan.extents,
+                    userScale: plan.userScale,
+                    offsetH: plan.offsetH,
+                    offsetV: plan.offsetV,
+                    anchorY: plan.anchorY,
+                    anchorZ: plan.anchorZ,
+                    aspect: aspect,
+                    paddingH: plan.paddingH,
+                    paddingTop: plan.paddingTop,
+                    paddingBottom: plan.paddingBottom
                 )
+                if let hit = WorldSceneRayPicker.pickHudPrim(
+                    rayOrigin: ray.origin,
+                    rayDirection: ray.direction,
+                    prims: plan.prims,
+                    avatarPosition: avatarPosition
+                ) {
+                    return hit
+                }
             }
         }
         return WorldSceneRayPicker.pickPrim(

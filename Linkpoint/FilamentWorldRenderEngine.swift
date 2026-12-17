@@ -331,6 +331,12 @@
         private let camera: LPFilamentCamera
         private let sunEntity: LPFilamentEntity
 
+        // Dedicated orthographic HUD scene graph objects (rendered after mainView in same frame)
+        private let hudScene: LPFilamentScene
+        private let hudView: LPFilamentView
+        private let hudCameraEntity: LPFilamentEntity
+        private let hudCamera: LPFilamentCamera
+
         // Loaded v81 .filamat materials: all 13 core from init,
         // plus each optional as the post-first-frame pump stages
         // it (cycle 644; cycle 643 staged all 7 at init).
@@ -387,6 +393,10 @@
 
         // Active dynamic entities
         private var primEntities: [Int64: FilamentPrimEntityRecord] = [:]
+        private var hudPrimEntities: [Int64: FilamentPrimEntityRecord] = [:]
+        private var hudTexAnimIsolatedInstances: [String: LPFilamentMaterialInstance] = [:]
+        private var hudAnimElapsedSeconds: Double = 0
+        private var viewportPointSize = CGSize(width: 1, height: 1)
         private var punctualLightEntities: [Int64: LPFilamentEntity] = [:]
         private var activeIndirectLight: LPFilamentIndirectLight?
 
@@ -514,6 +524,42 @@
             self.cameraEntity = camEntity
             self.camera = createdCamera
             self.sunEntity = createdBridge.createEntity()
+
+            // Dedicated HUD scene, translucent view, and orthographic camera
+            guard let createdHudScene = createdBridge.createScene(),
+                  let createdHudView = createdBridge.createView() else {
+                createdBridge.destroyCamera(for: camEntity)
+                createdBridge.destroy(camEntity)
+                createdBridge.destroy(createdMainView)
+                createdBridge.destroy(createdScene)
+                for loaded in compiledMaterials.values { createdBridge.destroy(loaded) }
+                createdBridge.destroyEngine()
+                throw InitError.sceneCreationFailed
+            }
+            let createdHudCamEntity = createdBridge.createEntity()
+            guard let createdHudCamera = createdBridge.createCamera(for: createdHudCamEntity) else {
+                createdBridge.destroy(createdHudView)
+                createdBridge.destroy(createdHudScene)
+                createdBridge.destroy(createdHudCamEntity)
+                createdBridge.destroyCamera(for: camEntity)
+                createdBridge.destroy(camEntity)
+                createdBridge.destroy(createdMainView)
+                createdBridge.destroy(createdScene)
+                for loaded in compiledMaterials.values { createdBridge.destroy(loaded) }
+                createdBridge.destroyEngine()
+                throw InitError.sceneCreationFailed
+            }
+            self.hudScene = createdHudScene
+            self.hudView = createdHudView
+            self.hudCameraEntity = createdHudCamEntity
+            self.hudCamera = createdHudCamera
+
+            createdBridge.setScene(createdHudScene, on: createdHudView)
+            createdBridge.setCamera(createdHudCamera, on: createdHudView)
+            createdBridge.setBlendMode(.translucent, on: createdHudView)
+            createdBridge.setPostProcessingEnabled(false, on: createdHudView)
+            createdBridge.setShadowingEnabled(false, on: createdHudView)
+            createdBridge.setVisibleLayersSelect(0xFF, values: 0xFF, on: createdHudView)
 
             // Configure main View (layer 0 + water layer 1, shadows, LINEAR color grading, bloom)
             createdBridge.setScene(createdScene, on: createdMainView)
@@ -695,8 +741,10 @@
         private func handleDrawableResize(boundsSize: CGSize, scale: CGFloat) {
             let w = max(Int((boundsSize.width * scale).rounded()), 1)
             let h = max(Int((boundsSize.height * scale).rounded()), 1)
+            viewportPointSize = CGSize(width: max(boundsSize.width, 1), height: max(boundsSize.height, 1))
             viewportDrawableSize = CGSize(width: w, height: h)
             bridge.setViewportX(0, y: 0, width: UInt32(w), height: UInt32(h), on: mainView)
+            bridge.setViewportX(0, y: 0, width: UInt32(w), height: UInt32(h), on: hudView)
             pipeline.resizeRefractionPass(viewportWidth: w, viewportHeight: h)
         }
 
@@ -777,6 +825,16 @@
             }
             primEntities.removeAll()
 
+            // Remove and destroy HUD entities and isolated animated material instances
+            for record in hudPrimEntities.values {
+                destroyHudPrimEntityRecord(record)
+            }
+            hudPrimEntities.removeAll()
+            for mi in hudTexAnimIsolatedInstances.values {
+                bridge.destroy(mi)
+            }
+            hudTexAnimIsolatedInstances.removeAll()
+
             // Destroy cached per-prim geometry buffers
             for entry in primMeshCache.values {
                 for sub in entry.submeshes where !sub.isFallbackCube {
@@ -856,6 +914,11 @@
                 bridge.destroy(mat)
             }
             loadedMaterials.removeAll()
+
+            bridge.destroyCamera(for: hudCameraEntity)
+            bridge.destroy(hudCameraEntity)
+            bridge.destroy(hudView)
+            bridge.destroy(hudScene)
 
             bridge.destroyCamera(for: cameraEntity)
             bridge.destroy(cameraEntity)
@@ -1171,6 +1234,34 @@
 
             // Render main View
             bridge.renderView(mainView)
+
+            // Update and render dedicated orthographic HUD View inside the same swapchain frame
+            hudAnimElapsedSeconds += dt
+            let hudViewportPts = SIMD2<Float>(
+                Float(max(viewportPointSize.width, 1)),
+                Float(max(viewportPointSize.height, 1))
+            )
+            syncHudSceneEntities(viewportSize: hudViewportPts, elapsedSeconds: hudAnimElapsedSeconds)
+            if !hudPrimEntities.isEmpty {
+                let hudAspect = max(Double(hudViewportPts.x) / max(Double(hudViewportPts.y), 1.0), 0.1)
+                bridge.setOrthoProjectionLeft(
+                    -hudAspect,
+                    right: hudAspect,
+                    bottom: -1.0,
+                    top: 1.0,
+                    near: -10.0,
+                    far: 10.0,
+                    on: hudCamera
+                )
+                bridge.look(
+                    atEye: simd_double3(0, 0, 1),
+                    center: simd_double3(0, 0, 0),
+                    up: simd_double3(0, 1, 0),
+                    on: hudCamera
+                )
+                bridge.renderView(hudView)
+            }
+
             hasRenderedFirstFrame = true
 
             // Update live SceneDiagnosticsSnapshot fields & FPS telemetry
@@ -1454,6 +1545,7 @@
             for prim in scenePrims {
                 guard prim.hasSkin,
                       !prim.isWaterPrim,
+                      !prim.isHudAttachment,
                       prim.isAvatar || !isHudAttachmentPoint(prim.attachmentPoint),
                       let existing = primEntities[prim.localId],
                       existing.isCpuSkinned,
@@ -1573,7 +1665,9 @@
         private func rebuildPrimEntities(from prims: [WorldRenderPrim]) {
             let pose = cameraPose
             // Exclude water prims and HUD attachments from the 3D world pass.
-            let activePrims = prims.filter { !$0.isWaterPrim && ($0.isAvatar || !isHudAttachmentPoint($0.attachmentPoint)) }
+            let activePrims = prims.filter {
+                !$0.isWaterPrim && !$0.isHudAttachment && ($0.isAvatar || !isHudAttachmentPoint($0.attachmentPoint))
+            }
             let primsById = Dictionary(uniqueKeysWithValues: activePrims.map { ($0.localId, $0) })
             let incomingIds = Set(activePrims.map(\.localId))
 
@@ -2055,6 +2149,243 @@
                     ownedVertexBuffers: [],
                     ownedIndexBuffers: []
                 )
+            }
+        }
+
+        // MARK: - Dedicated Orthographic HUD Scene Sync
+
+        private func destroyHudPrimEntityRecord(_ record: FilamentPrimEntityRecord) {
+            let isolatedSet = Set(hudTexAnimIsolatedInstances.values.map { ObjectIdentifier($0) })
+            for sub in record.submeshes {
+                bridge.remove(sub.entity, from: hudScene)
+                bridge.destroyRenderableComponent(on: sub.entity)
+                bridge.destroy(sub.entity)
+                if !isolatedSet.contains(ObjectIdentifier(sub.materialInstance)) {
+                    bridge.destroy(sub.materialInstance)
+                }
+            }
+            for vb in record.ownedVertexBuffers {
+                bridge.destroy(vb)
+            }
+            for ib in record.ownedIndexBuffers {
+                bridge.destroy(ib)
+            }
+            releaseCachedMesh(for: record.meshKey)
+        }
+
+        private func syncHudSceneEntities(viewportSize: SIMD2<Float>, elapsedSeconds: Double) {
+            let plans = hudLinksetPlans(viewportSize: viewportSize)
+            if plans.isEmpty {
+                if !hudPrimEntities.isEmpty {
+                    for record in hudPrimEntities.values {
+                        destroyHudPrimEntityRecord(record)
+                    }
+                    hudPrimEntities.removeAll()
+                }
+                if !hudTexAnimIsolatedInstances.isEmpty {
+                    for mi in hudTexAnimIsolatedInstances.values {
+                        bridge.destroy(mi)
+                    }
+                    hudTexAnimIsolatedInstances.removeAll()
+                }
+                return
+            }
+
+            let animSteps = hudTexAnimSteps(plans: plans, elapsedSeconds: elapsedSeconds)
+            var activeIsolationKeys = Set<String>()
+            var animStepByPrimFace: [String: UnifiedHudPresentationPolicy.TexAnimStep] = [:]
+            for step in animSteps {
+                activeIsolationKeys.insert(step.isolationKey)
+                animStepByPrimFace["\(step.localId)-\(step.faceIndex)"] = step
+            }
+
+            var incomingIds = Set<Int64>()
+            for plan in plans {
+                for prim in plan.prims {
+                    incomingIds.insert(prim.localId)
+                }
+            }
+
+            for (existingId, record) in hudPrimEntities where !incomingIds.contains(existingId) {
+                destroyHudPrimEntityRecord(record)
+                hudPrimEntities.removeValue(forKey: existingId)
+            }
+
+            guard let hudMat = loadedMaterials["prim"] else { return }
+
+            for plan in plans {
+                let fitMat = plan.fitMatrixFloat4x4
+                for prim in plan.prims {
+                    let rev = prim.sculptAssetId.flatMap { meshSupply?.revision(for: $0) } ?? 0
+                    let desiredKey = FilamentPrimGeometryCacheKey(prim: prim, sculptRevision: rev)
+                    let clampedPos = SIMD3<Float>(
+                        Float(UnifiedHudPresentationPolicy.clampCoord(Double(prim.position.x))),
+                        Float(UnifiedHudPresentationPolicy.clampCoord(Double(prim.position.y))),
+                        Float(UnifiedHudPresentationPolicy.clampCoord(Double(prim.position.z)))
+                    )
+                    let clampedScale = SIMD3<Float>(
+                        Float(UnifiedHudPresentationPolicy.clampScaleMagnitude(Double(prim.scale.x))),
+                        Float(UnifiedHudPresentationPolicy.clampScaleMagnitude(Double(prim.scale.y))),
+                        Float(UnifiedHudPresentationPolicy.clampScaleMagnitude(Double(prim.scale.z)))
+                    )
+                    let primWorldMat = WorldCameraMath.modelMatrix(
+                        position: clampedPos,
+                        rotation: prim.rotation,
+                        scale: clampedScale
+                    )
+                    let hudEntityMat = fitMat * primWorldMat
+
+                    let primUid = UInt64(bitPattern: prim.localId)
+                    let needsRebuild: Bool
+                    if let existing = hudPrimEntities[prim.localId], existing.meshKey == desiredKey {
+                        needsRebuild = existing.submeshes.contains { sub in
+                            let step = animStepByPrimFace["\(primUid)-\(sub.faceIndex)"]
+                            if let step, let isolated = hudTexAnimIsolatedInstances[step.isolationKey] {
+                                return ObjectIdentifier(sub.materialInstance) != ObjectIdentifier(isolated)
+                            }
+                            return step != nil
+                        }
+                    } else {
+                        needsRebuild = true
+                    }
+
+                    if !needsRebuild, var existing = hudPrimEntities[prim.localId] {
+                        for idx in existing.submeshes.indices {
+                            let faceIdx = existing.submeshes[idx].faceIndex
+                            var appearance = prim.appearance(forFace: faceIdx)
+                            appearance.fullbright = true
+                            if animStepByPrimFace["\(primUid)-\(faceIdx)"] != nil,
+                               let anim = prim.textureAnim {
+                                let xform = anim.evaluateUvTransform(
+                                    base: appearance,
+                                    elapsedSeconds: elapsedSeconds
+                                )
+                                appearance.repeatU = xform.repeatU
+                                appearance.repeatV = xform.repeatV
+                                appearance.offsetU = xform.offsetU
+                                appearance.offsetV = xform.offsetV
+                                appearance.rotation = xform.rotation
+                            }
+                            let tex = resolveGpuTexture(
+                                id: appearance.textureId,
+                                priorityTier: TexturePriorityTier.otherAvatarOrHud,
+                                distanceSq: 0
+                            )
+                            existing.submeshes[idx].textureId = appearance.textureId
+                            existing.submeshes[idx].boundTextureId = tex != nil ? appearance.textureId : nil
+                            bridge.setTransformMatrix(hudEntityMat, on: existing.submeshes[idx].entity)
+                            applyRigidMaterialParameters(
+                                on: existing.submeshes[idx].materialInstance,
+                                appearance: appearance,
+                                texture: tex,
+                                isUnlit: true
+                            )
+                        }
+                        hudPrimEntities[prim.localId] = existing
+                        continue
+                    }
+
+                    if let old = hudPrimEntities.removeValue(forKey: prim.localId) {
+                        destroyHudPrimEntityRecord(old)
+                    }
+
+                    let (meshKey, submeshes) = retainSubmeshes(for: prim)
+                    var subRecords: [FilamentPrimSubmeshRecord] = []
+                    subRecords.reserveCapacity(submeshes.count)
+
+                    for sub in submeshes {
+                        var appearance = prim.appearance(forFace: sub.faceIndex)
+                        appearance.fullbright = true
+                        let step = animStepByPrimFace["\(primUid)-\(sub.faceIndex)"]
+                        if step != nil, let anim = prim.textureAnim {
+                            let xform = anim.evaluateUvTransform(
+                                base: appearance,
+                                elapsedSeconds: elapsedSeconds
+                            )
+                            appearance.repeatU = xform.repeatU
+                            appearance.repeatV = xform.repeatV
+                            appearance.offsetU = xform.offsetU
+                            appearance.offsetV = xform.offsetV
+                            appearance.rotation = xform.rotation
+                        }
+
+                        let mi: LPFilamentMaterialInstance
+                        if let step {
+                            if let existingIsolated = hudTexAnimIsolatedInstances[step.isolationKey] {
+                                mi = existingIsolated
+                            } else if let created = bridge.createMaterialInstance(from: hudMat, name: step.isolationKey) {
+                                hudTexAnimIsolatedInstances[step.isolationKey] = created
+                                mi = created
+                            } else {
+                                continue
+                            }
+                        } else if let created = bridge.createMaterialInstance(
+                            from: hudMat,
+                            name: "hud_\(prim.localId)_f\(sub.faceIndex)"
+                        ) {
+                            mi = created
+                        } else {
+                            continue
+                        }
+
+                        let tex = resolveGpuTexture(
+                            id: appearance.textureId,
+                            priorityTier: TexturePriorityTier.otherAvatarOrHud,
+                            distanceSq: 0
+                        )
+                        applyRigidMaterialParameters(
+                            on: mi,
+                            appearance: appearance,
+                            texture: tex,
+                            isUnlit: true
+                        )
+
+                        let entity = bridge.createEntity()
+                        bridge.buildRenderable(
+                            on: entity,
+                            vertexBuffer: sub.vertexBuffer,
+                            indexBuffer: sub.indexBuffer,
+                            materialInstance: mi,
+                            boundsMin: sub.boundsMin,
+                            boundsMax: sub.boundsMax,
+                            layerMaskSelect: UInt8(WaterRenderLayers.defaultLayerMask),
+                            layerMaskValues: UInt8(WaterRenderLayers.defaultLayerMask),
+                            culling: false,
+                            castShadows: false,
+                            receiveShadows: false,
+                            boneCount: 0
+                        )
+                        bridge.setTransformMatrix(hudEntityMat, on: entity)
+                        bridge.add(entity, to: hudScene)
+
+                        subRecords.append(FilamentPrimSubmeshRecord(
+                            entity: entity,
+                            materialInstance: mi,
+                            faceIndex: sub.faceIndex,
+                            isSkinned: false,
+                            isUnlit: true,
+                            textureId: appearance.textureId,
+                            boundTextureId: tex != nil ? appearance.textureId : nil
+                        ))
+                    }
+
+                    hudPrimEntities[prim.localId] = FilamentPrimEntityRecord(
+                        isAvatar: false,
+                        isFlyingRig: false,
+                        isCpuSkinned: false,
+                        appliedPoseRevision: 0,
+                        meshKey: meshKey,
+                        submeshes: subRecords,
+                        ownedVertexBuffers: [],
+                        ownedIndexBuffers: []
+                    )
+                }
+            }
+
+            // Retire isolated animated material instances no longer referenced by active HUD steps.
+            for (key, mi) in hudTexAnimIsolatedInstances where !activeIsolationKeys.contains(key) {
+                bridge.destroy(mi)
+                hudTexAnimIsolatedInstances.removeValue(forKey: key)
             }
         }
 

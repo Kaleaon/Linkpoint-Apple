@@ -53,6 +53,9 @@ final class WorldViewportHostController {
     /// masked it). Low-frequency (sheet present/
     /// dismiss only); writes are equality-suppressed.
     private(set) var isSnapshotPreviewPresented: Bool = false
+    /// Projected `llSetText` labels for visible worn HUD prims, equality-suppressed.
+    private(set) var hudHoverLabels: [UnifiedHudPresentationPolicy.HoverLabel] = []
+    @ObservationIgnored private var viewportSizePoints: SIMD2<Float> = SIMD2<Float>(0, 0)
 
     var isBlockingOverlayOpen: Bool {
         (cockpit.activeTool != .none && cockpit.activeTool != .eepEditor)
@@ -268,6 +271,9 @@ final class WorldViewportHostController {
 
         engine?.tearDown()
         engine = nil
+        if !hudHoverLabels.isEmpty {
+            hudHoverLabels = []
+        }
         initErrorMessage = nil
         lifecycleState.resetForRetry()
     }
@@ -308,6 +314,7 @@ final class WorldViewportHostController {
             bottomEnd.wornHuds = engine.hudLayout.wornHuds
             bottomEnd.displayedHudId = engine.hudLayout.displayedHudId
             cockpit.cameraModeLabel = engine.cameraState.mode.label
+            refreshHudHoverLabels()
         }
         cockpit.isSeated = renderingStore.movementLocomotion.isSeated
         cockpit.aoEnabled = aoStore.profile.enabled
@@ -321,6 +328,27 @@ final class WorldViewportHostController {
             .totalRestrictionCount
         cockpit.rlvaCanSetEnvironment = commerceStore.rlvaRestrictions.canSetEnvironment()
         focusController?.overlayOpen = isBlockingOverlayOpen
+    }
+
+    func updateViewportGeometry(size: CGSize, safeAreaInsets: EdgeInsets) {
+        viewportSizePoints = SIMD2<Float>(Float(size.width), Float(size.height))
+        let insets = WorldHudSafeAreaInsets(
+            top: Double(safeAreaInsets.top),
+            bottom: Double(safeAreaInsets.bottom),
+            leading: Double(safeAreaInsets.leading),
+            trailing: Double(safeAreaInsets.trailing)
+        )
+        if let engine, engine.hudSafeAreaInsets != insets {
+            engine.hudSafeAreaInsets = insets
+        }
+        refreshHudHoverLabels()
+    }
+
+    func refreshHudHoverLabels() {
+        let next = engine?.computeHudHoverLabels(viewportSize: viewportSizePoints) ?? []
+        if hudHoverLabels != next {
+            hudHoverLabels = next
+        }
     }
 
     func setSnapshotPreviewPresented(_ presented: Bool) {
@@ -532,6 +560,9 @@ struct WorldViewportHostView: View {
         ZStack {
             // 1. Live MetalKit 3D viewport + accessible WorldSurfaceView
             viewportLayer
+
+            // 1b. Projected llSetText hover labels for worn HUD prims + safe-area sync
+            hudHoverLabelsOverlay
 
             // 2. HUD overlays inside safe-area bounds (temporarily hidden when Hide HUD before capture is active)
             if !suppressHudForSnapshotCapture {
@@ -860,12 +891,12 @@ struct WorldViewportHostView: View {
                             controller.handlePick(pick)
                         }
                     },
-                    onActivateHudPrim: { localId in
+                    onActivateHudPrim: { pick in
                         commerceInventoryStore.touchObject(
-                            localId: localId,
-                            face: 0,
-                            uv: (0.5, 0.5),
-                            st: (0.5, 0.5)
+                            localId: pick.localId,
+                            face: pick.face,
+                            uv: (pick.uv.x, pick.uv.y),
+                            st: (pick.st.x, pick.st.y)
                         )
                     }
                 )
@@ -954,6 +985,44 @@ struct WorldViewportHostView: View {
         }
         .environment(\.colorScheme, .dark)
         .accessibilityIdentifier("world_viewport_failed")
+    }
+
+    @ViewBuilder
+    private var hudHoverLabelsOverlay: some View {
+        GeometryReader { proxy in
+            let safeInsets = proxy.safeAreaInsets
+            let viewSize = proxy.size
+            ZStack {
+                if !suppressHudForSnapshotCapture {
+                    ForEach(controller.hudHoverLabels, id: \.localId) { label in
+                        Text(label.text)
+                            .linkpointFont(.caption, weight: .medium)
+                            .foregroundStyle(.white)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .background(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(Color.black.opacity(0.68))
+                            )
+                            .position(x: label.screenX, y: label.screenY)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .allowsHitTesting(false)
+            .onAppear {
+                controller.updateViewportGeometry(size: viewSize, safeAreaInsets: safeInsets)
+            }
+            .onChange(of: viewSize) { _, newSize in
+                controller.updateViewportGeometry(size: newSize, safeAreaInsets: safeInsets)
+            }
+            .onChange(of: safeInsets) { _, newInsets in
+                controller.updateViewportGeometry(size: viewSize, safeAreaInsets: newInsets)
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
     }
 
     @ViewBuilder
@@ -1511,13 +1580,19 @@ struct WorldViewportHostView: View {
     #if canImport(UIKit)
         @MainActor
         private func captureFrozenViewportFrame(hideHud: Bool) async -> UIImage? {
+            let hudSuppressionToken = hideHud ? controller.engine?.suppressHudsTemporarily() : nil
             if hideHud {
                 suppressHudForSnapshotCapture = true
+                controller.refreshHudHoverLabels()
                 try? await Task.sleep(for: .milliseconds(50))
             }
             defer {
                 if hideHud {
+                    if let hudSuppressionToken {
+                        _ = controller.engine?.restoreTemporaryHudSuppression(hudSuppressionToken)
+                    }
                     suppressHudForSnapshotCapture = false
+                    controller.refreshHudHoverLabels()
                 }
             }
             return viewportCaptureAnchor.captureImage()
@@ -1525,13 +1600,19 @@ struct WorldViewportHostView: View {
     #elseif canImport(AppKit)
         @MainActor
         private func captureFrozenViewportFrame(hideHud: Bool) async -> NSImage? {
+            let hudSuppressionToken = hideHud ? controller.engine?.suppressHudsTemporarily() : nil
             if hideHud {
                 suppressHudForSnapshotCapture = true
+                controller.refreshHudHoverLabels()
                 try? await Task.sleep(for: .milliseconds(50))
             }
             defer {
                 if hideHud {
+                    if let hudSuppressionToken {
+                        _ = controller.engine?.restoreTemporaryHudSuppression(hudSuppressionToken)
+                    }
                     suppressHudForSnapshotCapture = false
+                    controller.refreshHudHoverLabels()
                 }
             }
             return viewportCaptureAnchor.captureImage()

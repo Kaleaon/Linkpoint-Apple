@@ -62,12 +62,13 @@
         var uvFlags: SIMD4<Float>
     }
 
-    private struct MetalHudUniforms {
-        var rectNdc: SIMD4<Float> // (minX, minY, maxX, maxY) in NDC [-1, 1]
-        var fillColor: SIMD4<Float>
-        var borderColor: SIMD4<Float>
-        /// (hasTexture, 0, 0, 0)
-        var flags: SIMD4<Float>
+    private struct MetalHudPrimUniforms {
+        var orthoModelMatrix: simd_float4x4
+        var tintColor: SIMD4<Float>
+        /// (repeatU, repeatV, offsetU, offsetV)
+        var uvRepeatOffset: SIMD4<Float>
+        /// (rotationRad, hasTexture, 0, alphaCutoff)
+        var uvFlags: SIMD4<Float>
     }
 
     // MARK: - Inline Metal Shading Language Source
@@ -97,11 +98,11 @@
         float4 uvFlags;
     };
 
-    struct HudUniforms {
-        float4 rectNdc;
-        float4 fillColor;
-        float4 borderColor;
-        float4 flags;
+    struct HudPrimUniforms {
+        float4x4 orthoModelMatrix;
+        float4 tintColor;
+        float4 uvRepeatOffset;
+        float4 uvFlags;
     };
 
     struct LitVertexIn {
@@ -291,44 +292,44 @@
         return float4(finalCol, alpha);
     }
 
-    // --- 4. Worn HUD Overlay Pass (2D orthographic textured card + border) ---
+    // --- 4. Worn Multi-Prim HUD Overlay Pass (orthographic, per-face textures & UV transforms) ---
 
     struct HudVertexOut {
         float4 position [[position]];
+        float4 color;
         float2 uv;
     };
 
     vertex HudVertexOut hudOverlayVertexShader(
-        uint vid [[vertex_id]],
-        constant HudUniforms& hud [[buffer(0)]]
+        LitVertexIn in [[stage_in]],
+        constant HudPrimUniforms& hud [[buffer(1)]]
     ) {
-        float2 uvs[6] = {
-            float2(0.0, 0.0), float2(1.0, 0.0), float2(1.0, 1.0),
-            float2(0.0, 0.0), float2(1.0, 1.0), float2(0.0, 1.0)
-        };
-        float2 uv = uvs[vid];
-        float x = mix(hud.rectNdc.x, hud.rectNdc.z, uv.x);
-        float y = mix(hud.rectNdc.y, hud.rectNdc.w, uv.y);
         HudVertexOut out;
-        out.position = float4(x, y, 0.0, 1.0);
-        out.uv = uv;
+        out.position = hud.orthoModelMatrix * float4(in.position, 1.0);
+        out.color = in.color * hud.tintColor;
+        out.uv = in.uv;
         return out;
     }
 
     fragment float4 hudOverlayFragmentShader(
         HudVertexOut in [[stage_in]],
-        constant HudUniforms& hud [[buffer(0)]],
+        constant HudPrimUniforms& hud [[buffer(0)]],
         texture2d<float> hudTex [[texture(0)]],
         sampler hudSampler [[sampler(0)]]
     ) {
-        float edge = min(min(in.uv.x, 1.0 - in.uv.x), min(in.uv.y, 1.0 - in.uv.y));
-        float borderMask = 1.0 - smoothstep(0.015, 0.032, edge);
-        float4 fillCol = hud.fillColor;
-        if (hud.flags.x > 0.5) {
-            float2 sampleUv = float2(in.uv.x, 1.0 - in.uv.y);
-            fillCol = hudTex.sample(hudSampler, sampleUv);
+        float4 baseCol = in.color;
+        if (hud.uvFlags.y > 0.5) {
+            float2 centered = in.uv - float2(0.5, 0.5);
+            float c = cos(hud.uvFlags.x);
+            float s = sin(hud.uvFlags.x);
+            float2 rotated = float2(centered.x * c - centered.y * s, centered.x * s + centered.y * c) + float2(0.5, 0.5);
+            float2 uv = rotated * hud.uvRepeatOffset.xy + hud.uvRepeatOffset.zw;
+            baseCol *= hudTex.sample(hudSampler, uv);
         }
-        return mix(fillCol, hud.borderColor, borderMask);
+        if (hud.uvFlags.w > 0.0 && baseCol.a < hud.uvFlags.w) {
+            discard_fragment();
+        }
+        return baseCol;
     }
     """
 
@@ -676,10 +677,11 @@
                 throw InitError.pipelineCreationFailed("water: \(error.localizedDescription)")
             }
 
-            // 4. Worn HUD overlay pipeline (alpha-blended, textured)
+            // 4. Worn multi-prim HUD overlay pipeline (orthographic, alpha-blended, depth-tested)
             let hudDesc = MTLRenderPipelineDescriptor()
             hudDesc.vertexFunction = library.makeFunction(name: "hudOverlayVertexShader")
             hudDesc.fragmentFunction = library.makeFunction(name: "hudOverlayFragmentShader")
+            hudDesc.vertexDescriptor = vertexDescriptor
             hudDesc.colorAttachments[0].pixelFormat = colorFormat
             hudDesc.colorAttachments[0].isBlendingEnabled = true
             hudDesc.colorAttachments[0].rgbBlendOperation = .add
@@ -761,8 +763,8 @@
             self.waterDepthState = waterDepth
 
             let hudDepthDesc = MTLDepthStencilDescriptor()
-            hudDepthDesc.depthCompareFunction = .always
-            hudDepthDesc.isDepthWriteEnabled = false
+            hudDepthDesc.depthCompareFunction = .lessEqual
+            hudDepthDesc.isDepthWriteEnabled = true
             guard let hudDepth = device.makeDepthStencilState(descriptor: hudDepthDesc) else {
                 throw InitError.pipelineCreationFailed("hudDepth")
             }
@@ -1585,7 +1587,7 @@
                 // Marked water prims hide their opaque faces while remaining pickable in `scenePrims`.
                 if prim.isWaterPrim { continue }
                 // HUD attachments remain excluded from the 3D world pass.
-                if !prim.isAvatar && isHudAttachmentPoint(prim.attachmentPoint) { continue }
+                if !prim.isAvatar && (prim.isHudAttachment || isHudAttachmentPoint(prim.attachmentPoint)) { continue }
 
                 let distSq = candidate.distSq
                 let ownerAvatar = prim.parentId > 0 ? primsByLocalId[prim.parentId] : nil
@@ -1998,38 +2000,122 @@
                 )
             }
 
-            // 5. Worn HUD overlay pass (2D orthographic textured HUD face when a HUD is selected)
-            if let hud = hudLayout.displayedHud {
-                let vpW = Float(max(view.bounds.width, 1.0))
-                let vpH = Float(max(view.bounds.height, 1.0))
-                let topLeft = hudLayout.projectHudPoint(SIMD3<Float>(-0.5, 0.5, 0), viewportWidth: vpW, viewportHeight: vpH)
-                let bottomRight = hudLayout.projectHudPoint(SIMD3<Float>(0.5, -0.5, 0), viewportWidth: vpW, viewportHeight: vpH)
-                let ndcMinX = (topLeft.x / vpW) * 2.0 - 1.0
-                let ndcMaxX = (bottomRight.x / vpW) * 2.0 - 1.0
-                let ndcMaxY = 1.0 - (topLeft.y / vpH) * 2.0
-                let ndcMinY = 1.0 - (bottomRight.y / vpH) * 2.0
+            encoder.endEncoding()
 
-                let hudTex = resolveGpuTexture(
-                    id: hudTextureIds[hud.localId],
-                    priorityTier: TexturePriorityTier.otherAvatarOrHud,
-                    distanceSq: 0
-                )
-                var hudUniforms = MetalHudUniforms(
-                    rectNdc: SIMD4<Float>(ndcMinX, ndcMinY, ndcMaxX, ndcMaxY),
-                    fillColor: SIMD4<Float>(0.10, 0.14, 0.22, 0.78),
-                    borderColor: SIMD4<Float>(0.42, 0.74, 0.98, 0.95),
-                    flags: SIMD4<Float>(hudTex != nil ? 1.0 : 0.0, 0, 0, 0)
-                )
-                encoder.setRenderPipelineState(hudPipeline)
-                encoder.setDepthStencilState(hudDepthState)
-                encoder.setVertexBytes(&hudUniforms, length: MemoryLayout<MetalHudUniforms>.stride, index: 0)
-                encoder.setFragmentBytes(&hudUniforms, length: MemoryLayout<MetalHudUniforms>.stride, index: 0)
-                encoder.setFragmentTexture(hudTex ?? whiteTexture, index: 0)
-                encoder.setFragmentSamplerState(hudSampler, index: 0)
-                encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
+            // 5. Worn multi-prim HUD overlay pass (same swapchain drawable, cleared depth, orthographic fitMatrix)
+            let vpW = Float(max(view.bounds.width, 1.0))
+            let vpH = Float(max(view.bounds.height, 1.0))
+            let hudPlans = hudLinksetPlans(viewportSize: SIMD2<Float>(vpW, vpH))
+            if !hudPlans.isEmpty, let hudPassDesc = passDesc.copy() as? MTLRenderPassDescriptor {
+                hudPassDesc.colorAttachments[0].loadAction = .load
+                hudPassDesc.colorAttachments[0].storeAction = .store
+                hudPassDesc.depthAttachment.loadAction = .clear
+                hudPassDesc.depthAttachment.clearDepth = 1.0
+                hudPassDesc.depthAttachment.storeAction = .dontCare
+
+                if let hudEncoder = commandBuffer.makeRenderCommandEncoder(descriptor: hudPassDesc) {
+                    hudEncoder.setRenderPipelineState(hudPipeline)
+                    hudEncoder.setDepthStencilState(hudDepthState)
+                    hudEncoder.setCullMode(.none)
+
+                    let hudAspect = max(vpW / vpH, 0.1)
+                    let hudOrthoProj = simd_float4x4(
+                        SIMD4<Float>(1.0 / hudAspect, 0, 0, 0),
+                        SIMD4<Float>(0, 1.0, 0, 0),
+                        SIMD4<Float>(0, 0, -0.05, 0),
+                        SIMD4<Float>(0, 0, 0.5, 1.0)
+                    )
+                    let hudElapsed = max(Double(elapsedSeconds), 0)
+                    let animSteps = hudTexAnimSteps(plans: hudPlans, elapsedSeconds: hudElapsed)
+                    let animatedKeys = Set(animSteps.map { "\($0.localId)-\($0.faceIndex)" })
+
+                    for plan in hudPlans {
+                        let fitProj = hudOrthoProj * plan.fitMatrixFloat4x4
+                        // Sort prims back-to-front within the HUD linkset (+x is deeper away from wearer).
+                        let sortedPrims = plan.prims.sorted { $0.position.x > $1.position.x }
+                        for prim in sortedPrims {
+                            let clampedPos = SIMD3<Float>(
+                                Float(UnifiedHudPresentationPolicy.clampCoord(Double(prim.position.x))),
+                                Float(UnifiedHudPresentationPolicy.clampCoord(Double(prim.position.y))),
+                                Float(UnifiedHudPresentationPolicy.clampCoord(Double(prim.position.z)))
+                            )
+                            let clampedScale = SIMD3<Float>(
+                                Float(UnifiedHudPresentationPolicy.clampScaleMagnitude(Double(prim.scale.x))),
+                                Float(UnifiedHudPresentationPolicy.clampScaleMagnitude(Double(prim.scale.y))),
+                                Float(UnifiedHudPresentationPolicy.clampScaleMagnitude(Double(prim.scale.z)))
+                            )
+                            let primModel = WorldCameraMath.modelMatrix(
+                                position: clampedPos,
+                                rotation: prim.rotation,
+                                scale: clampedScale
+                            )
+                            let orthoModel = fitProj * primModel
+                            let submeshes = submeshesForPrim(prim)
+                            let primUid = UInt64(bitPattern: prim.localId)
+
+                            for sub in submeshes {
+                                var appearance = prim.appearance(forFace: sub.faceIndex)
+                                if animatedKeys.contains("\(primUid)-\(sub.faceIndex)"),
+                                   let anim = prim.textureAnim {
+                                    let xform = anim.evaluateUvTransform(
+                                        base: appearance,
+                                        elapsedSeconds: hudElapsed
+                                    )
+                                    appearance.repeatU = xform.repeatU
+                                    appearance.repeatV = xform.repeatV
+                                    appearance.offsetU = xform.offsetU
+                                    appearance.offsetV = xform.offsetV
+                                    appearance.rotation = xform.rotation
+                                }
+                                let hudTex = resolveGpuTexture(
+                                    id: appearance.textureId,
+                                    priorityTier: TexturePriorityTier.otherAvatarOrHud,
+                                    distanceSq: 0
+                                )
+                                var uniforms = MetalHudPrimUniforms(
+                                    orthoModelMatrix: orthoModel,
+                                    tintColor: appearance.color,
+                                    uvRepeatOffset: SIMD4<Float>(
+                                        appearance.repeatU,
+                                        appearance.repeatV,
+                                        appearance.offsetU,
+                                        appearance.offsetV
+                                    ),
+                                    uvFlags: SIMD4<Float>(
+                                        appearance.rotation,
+                                        hudTex != nil ? 1.0 : 0.0,
+                                        0.0,
+                                        0.0
+                                    )
+                                )
+                                hudEncoder.setVertexBuffer(sub.vertexBuffer, offset: 0, index: 0)
+                                hudEncoder.setVertexBytes(
+                                    &uniforms,
+                                    length: MemoryLayout<MetalHudPrimUniforms>.stride,
+                                    index: 1
+                                )
+                                hudEncoder.setFragmentBytes(
+                                    &uniforms,
+                                    length: MemoryLayout<MetalHudPrimUniforms>.stride,
+                                    index: 0
+                                )
+                                hudEncoder.setFragmentTexture(hudTex ?? whiteTexture, index: 0)
+                                hudEncoder.setFragmentSamplerState(linearSampler, index: 0)
+                                hudEncoder.drawIndexedPrimitives(
+                                    type: .triangle,
+                                    indexCount: sub.indexCount,
+                                    indexType: .uint32,
+                                    indexBuffer: sub.indexBuffer,
+                                    indexBufferOffset: 0
+                                )
+                            }
+                        }
+                    }
+
+                    hudEncoder.endEncoding()
+                }
             }
 
-            encoder.endEncoding()
             commandBuffer.present(drawable)
             inFlightGroup.enter()
             let ringSemaphore = inFlightSemaphore
@@ -2122,29 +2208,39 @@
         func buildVirtualNodes(for viewSize: CGSize) -> [WorldVirtualNode] {
             var nodes: [WorldVirtualNode] = []
 
-            // 1. Worn HUD nodes first (hit priority beats scene objects)
-            if let hud = hudLayout.displayedHud {
-                let layoutSnapshot = hudLayout
-                let placement = WorldHudA11yPlacement(
-                    localId: hud.localId,
-                    position: SIMD3<Float>(0, 0, 0),
-                    rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
-                    scale: SIMD3<Float>(0.5, 0.5, 0.05),
-                    knownName: hud.label,
-                    hoverText: nil
-                )
+            // 1. Worn HUD nodes first (hit priority beats scene objects; shared fitMatrix with render & pick)
+            let vpSize = SIMD2<Float>(Float(max(viewSize.width, 1)), Float(max(viewSize.height, 1)))
+            let hudPlans = hudLinksetPlans(viewportSize: vpSize)
+            let hudAspect = max(Double(viewSize.width) / max(Double(viewSize.height), 1.0), 0.1)
+            for plan in hudPlans.reversed() {
+                let fit = plan.fitMatrix
+                let placements: [WorldHudA11yPlacement] = plan.prims.map { prim in
+                    WorldHudA11yPlacement(
+                        localId: prim.localId,
+                        position: prim.position,
+                        rotation: prim.rotation,
+                        scale: prim.scale,
+                        knownName: prim.name,
+                        hoverText: prim.hoverText
+                    )
+                }
                 let hudNodes = WorldHudNodeBuilder.hudNodes(
-                    placements: [placement],
+                    placements: placements,
                     project: { hudPt in
-                        let p = layoutSnapshot.projectHudPoint(
-                            hudPt,
-                            viewportWidth: Float(viewSize.width),
-                            viewportHeight: Float(viewSize.height)
+                        let v = UnifiedHudPresentationPolicy.project(
+                            UnifiedHudPresentationPolicy.Vec3(
+                                x: Double(hudPt.x),
+                                y: Double(hudPt.y),
+                                z: Double(hudPt.z)
+                            ),
+                            matrix: fit
                         )
-                        return CGPoint(x: CGFloat(p.x), y: CGFloat(p.y))
+                        let px = ((v.x / hudAspect) + 1.0) * 0.5 * Double(viewSize.width)
+                        let py = (1.0 - v.y) * 0.5 * Double(viewSize.height)
+                        return CGPoint(x: CGFloat(px), y: CGFloat(py))
                     },
                     viewSize: viewSize,
-                    rootLabel: hud.label
+                    rootLabel: plan.label
                 )
                 nodes.append(contentsOf: hudNodes)
             }
@@ -2254,7 +2350,7 @@
             let engine: any WorldRenderEngine
             let focusController: WorldInputFocusController
             var onPickResult: (WorldPickResult?) -> Void
-            var onActivateHudPrim: (Int64) -> Void
+            var onActivateHudPrim: (WorldPickResult) -> Void
 
             func makeUIView(context: Context) -> MetalWorldViewportContainerView {
                 let container = MetalWorldViewportContainerView()
@@ -2295,7 +2391,7 @@
                     let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
                     let hit = engine.pickObject(at: SIMD2<Float>(Float(point.x), Float(point.y)), viewportSize: size)
                     if let hit, hit.isHudPrim {
-                        onActivateHudPrim(hit.localId)
+                        onActivateHudPrim(hit)
                         return true
                     }
                     onPickResult(hit)
@@ -2306,13 +2402,28 @@
                 }
                 surface.virtualNodeClickHandler = { [weak engine] node, size in
                     guard let engine else { return false }
+                    let pt = SIMD2<Float>(Float(node.center.x), Float(node.center.y))
+                    let vp = SIMD2<Float>(Float(size.width), Float(size.height))
                     if node.isHudPrim {
-                        onActivateHudPrim(node.localId)
+                        if let hit = engine.pickObject(at: pt, viewportSize: vp), hit.isHudPrim {
+                            onActivateHudPrim(hit)
+                        } else {
+                            let synthHud = WorldPickResult(
+                                localId: node.localId,
+                                label: node.label,
+                                isHudPrim: true,
+                                isAvatar: false,
+                                face: 0,
+                                uv: SIMD2<Float>(0.5, 0.5),
+                                st: SIMD2<Float>(0.5, 0.5),
+                                worldPosition: engine.avatarPosition,
+                                distanceMeters: 0
+                            )
+                            onActivateHudPrim(synthHud)
+                        }
                         return true
                     }
                     // Scene object activation (spec S6): try ray-pick at centre, else synthesise pick.
-                    let pt = SIMD2<Float>(Float(node.center.x), Float(node.center.y))
-                    let vp = SIMD2<Float>(Float(size.width), Float(size.height))
                     if let hit = engine.pickObject(at: pt, viewportSize: vp), hit.localId == node.localId {
                         onPickResult(hit)
                         return true
@@ -2413,7 +2524,7 @@
             let engine: any WorldRenderEngine
             let focusController: WorldInputFocusController
             var onPickResult: (WorldPickResult?) -> Void
-            var onActivateHudPrim: (Int64) -> Void
+            var onActivateHudPrim: (WorldPickResult) -> Void
 
             func makeNSView(context: Context) -> MetalWorldViewportContainerView {
                 let container = MetalWorldViewportContainerView(frame: .zero)
@@ -2454,7 +2565,7 @@
                     let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
                     let hit = engine.pickObject(at: SIMD2<Float>(Float(point.x), Float(point.y)), viewportSize: size)
                     if let hit, hit.isHudPrim {
-                        onActivateHudPrim(hit.localId)
+                        onActivateHudPrim(hit)
                         return true
                     }
                     onPickResult(hit)
@@ -2465,12 +2576,27 @@
                 }
                 surface.virtualNodeClickHandler = { [weak engine] node, size in
                     guard let engine else { return false }
-                    if node.isHudPrim {
-                        onActivateHudPrim(node.localId)
-                        return true
-                    }
                     let pt = SIMD2<Float>(Float(node.center.x), Float(node.center.y))
                     let vp = SIMD2<Float>(Float(size.width), Float(size.height))
+                    if node.isHudPrim {
+                        if let hit = engine.pickObject(at: pt, viewportSize: vp), hit.isHudPrim {
+                            onActivateHudPrim(hit)
+                        } else {
+                            let synthHud = WorldPickResult(
+                                localId: node.localId,
+                                label: node.label,
+                                isHudPrim: true,
+                                isAvatar: false,
+                                face: 0,
+                                uv: SIMD2<Float>(0.5, 0.5),
+                                st: SIMD2<Float>(0.5, 0.5),
+                                worldPosition: engine.avatarPosition,
+                                distanceMeters: 0
+                            )
+                            onActivateHudPrim(synthHud)
+                        }
+                        return true
+                    }
                     if let hit = engine.pickObject(at: pt, viewportSize: vp), hit.localId == node.localId {
                         onPickResult(hit)
                         return true

@@ -4,6 +4,9 @@
 
 import Foundation
 import XCTest
+#if canImport(simd)
+    import simd
+#endif
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
@@ -185,5 +188,264 @@ final class UnifiedHudPresentationPolicyTests: XCTestCase {
         XCTAssertEqual(P.touchRoute(stereoPreviewEnabled: true,
                                     visibleHudCount: 0,
                                     diagnosticPick: true), .hud)
+    }
+
+    func testBaseWorldRenderEngineMultiPrimHudLinksetPlansAndDistinctAnchors() {
+        let engine = BaseWorldRenderEngine()
+        let rootA = WorldRenderPrim(
+            localId: 1001,
+            name: "AO HUD",
+            position: SIMD3<Float>(0, 0, 0),
+            scale: SIMD3<Float>(0.05, 0.25, 0.20),
+            parentId: 0,
+            attachmentPoint: 32, // HUD Top Right
+            isHudAttachment: true
+        )
+        let childA = WorldRenderPrim(
+            localId: 1002,
+            name: "AO Button",
+            position: SIMD3<Float>(-0.04, 0.08, -0.04),
+            scale: SIMD3<Float>(0.02, 0.08, 0.06),
+            parentId: 1001,
+            faceAppearances: [
+                0: WorldPrimFaceAppearance(faceIndex: 0, textureId: UUID()),
+                4: WorldPrimFaceAppearance(faceIndex: 4, textureId: UUID()),
+            ],
+            attachmentPoint: 32,
+            isHudAttachment: true
+        )
+        let rootB = WorldRenderPrim(
+            localId: 2001,
+            name: "Radar HUD",
+            position: SIMD3<Float>(0, 0, 0),
+            scale: SIMD3<Float>(0.05, 0.20, 0.20),
+            parentId: 0,
+            attachmentPoint: 38, // HUD Bottom Right
+            isHudAttachment: true
+        )
+        let worldPrim = WorldRenderPrim(
+            localId: 3001,
+            name: "World Crate",
+            position: SIMD3<Float>(128, 128, 25),
+            scale: SIMD3<Float>(1, 1, 1),
+            isHudAttachment: false
+        )
+        let snapshot = WorldLiveSceneSnapshot(
+            isConnected: true,
+            prims: [rootA, childA, rootB, worldPrim],
+            wornHuds: [
+                WorldHudRef(localId: 1001, label: "AO HUD"),
+                WorldHudRef(localId: 2001, label: "Radar HUD"),
+            ]
+        )
+        engine.syncLiveScene(snapshot)
+
+        let plans = engine.hudLinksetPlans(viewportSize: SIMD2<Float>(800, 600))
+        XCTAssertEqual(plans.count, 2)
+        XCTAssertEqual(plans[0].hudId, 1001)
+        XCTAssertEqual(plans[0].prims.map(\.localId), [1001, 1002])
+        XCTAssertEqual(plans[0].anchorY, -1)
+        XCTAssertEqual(plans[0].anchorZ, 1)
+        XCTAssertEqual(plans[1].hudId, 2001)
+        XCTAssertEqual(plans[1].prims.map(\.localId), [2001])
+        XCTAssertEqual(plans[1].anchorY, -1)
+        XCTAssertEqual(plans[1].anchorZ, -1)
+        XCTAssertGreaterThan(plans[1].zOffset, plans[0].zOffset)
+    }
+
+    func testBaseWorldRenderEngineHudRayPickingReturnsExactChildLocalIdFaceUvSt() {
+        let engine = BaseWorldRenderEngine()
+        let root = WorldRenderPrim(
+            localId: 4001,
+            name: "Panel Root",
+            position: SIMD3<Float>(0.02, 0, 0),
+            scale: SIMD3<Float>(0.04, 0.40, 0.40),
+            parentId: 0,
+            attachmentPoint: 35, // HUD Center
+            isHudAttachment: true
+        )
+        let child = WorldRenderPrim(
+            localId: 4002,
+            name: "Action Button",
+            position: SIMD3<Float>(-0.06, 0.10, 0.08),
+            scale: SIMD3<Float>(0.04, 0.10, 0.10),
+            parentId: 4001,
+            attachmentPoint: 35,
+            isHudAttachment: true
+        )
+        let snapshot = WorldLiveSceneSnapshot(
+            isConnected: true,
+            prims: [root, child],
+            wornHuds: [WorldHudRef(localId: 4001, label: "Panel Root")]
+        )
+        engine.syncLiveScene(snapshot)
+
+        let viewport = SIMD2<Float>(800, 600)
+        let plans = engine.hudLinksetPlans(viewportSize: viewport)
+        XCTAssertEqual(plans.count, 1)
+        let projectedChild = P.project(
+            P.Vec3(x: Double(child.position.x), y: Double(child.position.y), z: Double(child.position.z)),
+            matrix: plans[0].fitMatrix
+        )
+        let aspect = Double(viewport.x) / Double(viewport.y)
+        let ndcX = projectedChild.x / aspect
+        let ndcY = projectedChild.y
+        let px = Float((ndcX + 1.0) * 0.5 * Double(viewport.x))
+        let py = Float((1.0 - ndcY) * 0.5 * Double(viewport.y))
+
+        let pick = engine.pickObject(at: SIMD2<Float>(px, py), viewportSize: viewport)
+        XCTAssertNotNil(pick)
+        XCTAssertTrue(pick?.isHudPrim == true)
+        XCTAssertEqual(pick?.localId, 4002)
+        XCTAssertGreaterThanOrEqual(pick?.uv.x ?? -1, 0)
+        XCTAssertLessThanOrEqual(pick?.uv.x ?? 2, 1)
+        XCTAssertGreaterThanOrEqual(pick?.st.y ?? -1, 0)
+        XCTAssertLessThanOrEqual(pick?.st.y ?? 2, 1)
+    }
+
+    func testBaseWorldRenderEngineStereoPreviewBlocksHudTouchAndFallsThroughToWorld() {
+        let engine = BaseWorldRenderEngine()
+        let camPose = engine.cameraPose
+        let camForward = simd_normalize(camPose.center - camPose.eye)
+        let worldTargetPos = camPose.eye + camForward * 5.0
+
+        let centerHud = WorldRenderPrim(
+            localId: 5001,
+            name: "Center HUD",
+            position: SIMD3<Float>(0, 0, 0),
+            scale: SIMD3<Float>(0.05, 0.5, 0.5),
+            parentId: 0,
+            attachmentPoint: 35,
+            isHudAttachment: true
+        )
+        let worldCrate = WorldRenderPrim(
+            localId: 5002,
+            name: "World Crate",
+            position: worldTargetPos,
+            scale: SIMD3<Float>(2.0, 2.0, 2.0),
+            isHudAttachment: false
+        )
+        engine.syncLiveScene(
+            WorldLiveSceneSnapshot(
+                isConnected: true,
+                prims: [centerHud, worldCrate],
+                wornHuds: [WorldHudRef(localId: 5001, label: "Center HUD")]
+            )
+        )
+
+        let viewport = SIMD2<Float>(800, 600)
+        let centerPoint = SIMD2<Float>(400, 300)
+        engine.stereoPreviewEnabled = false
+        let hudHit = engine.pickObject(at: centerPoint, viewportSize: viewport)
+        XCTAssertEqual(hudHit?.localId, 5001)
+        XCTAssertEqual(hudHit?.isHudPrim, true)
+
+        engine.stereoPreviewEnabled = true
+        let worldHit = engine.pickObject(at: centerPoint, viewportSize: viewport)
+        XCTAssertEqual(worldHit?.localId, 5002)
+        XCTAssertEqual(worldHit?.isHudPrim, false)
+    }
+
+    func testBaseWorldRenderEngineSafeAreaHoverLabelsAndTemporarySuppression() {
+        let engine = BaseWorldRenderEngine()
+        engine.hudSafeAreaInsets = WorldHudSafeAreaInsets(top: 47, bottom: 34, leading: 16, trailing: 16)
+
+        let hudA = WorldRenderPrim(
+            localId: 6001,
+            name: "Status HUD",
+            hoverText: "Ready",
+            position: SIMD3<Float>(0, 0, 0),
+            scale: SIMD3<Float>(0.05, 0.25, 0.25),
+            parentId: 0,
+            attachmentPoint: 35,
+            hoverTextAlpha: 1.0,
+            isHudAttachment: true
+        )
+        let hudB = WorldRenderPrim(
+            localId: 6002,
+            name: "Hidden HUD",
+            hoverText: "Hidden",
+            position: SIMD3<Float>(0, 0, 0),
+            scale: SIMD3<Float>(0.05, 0.20, 0.20),
+            parentId: 0,
+            attachmentPoint: 37,
+            hoverTextAlpha: 1.0,
+            isHudAttachment: true
+        )
+        engine.syncLiveScene(
+            WorldLiveSceneSnapshot(
+                isConnected: true,
+                prims: [hudA, hudB],
+                wornHuds: [
+                    WorldHudRef(localId: 6001, label: "Status HUD"),
+                    WorldHudRef(localId: 6002, label: "Hidden HUD"),
+                ]
+            )
+        )
+        engine.setHudVisible(localId: 6002, visible: false)
+
+        let phoneViewport = SIMD2<Float>(390, 844)
+        let labelsBefore = engine.computeHudHoverLabels(viewportSize: phoneViewport)
+        XCTAssertEqual(labelsBefore.map(\.localId), [6001])
+        XCTAssertEqual(labelsBefore.first?.text, "Ready")
+        XCTAssertGreaterThanOrEqual(labelsBefore.first?.screenY ?? 0, 47)
+
+        let token = engine.suppressHudsTemporarily()
+        XCTAssertTrue(engine.hudLinksetPlans(viewportSize: phoneViewport).isEmpty)
+        XCTAssertTrue(engine.computeHudHoverLabels(viewportSize: phoneViewport).isEmpty)
+
+        let outcome = engine.restoreTemporaryHudSuppression(token)
+        XCTAssertEqual(outcome, .restored(visibleIds: [6001], activeEditHudId: nil))
+        XCTAssertEqual(engine.hudLinksetPlans(viewportSize: phoneViewport).map(\.hudId), [6001])
+
+        let bgToken = engine.suppressHudsTemporarily()
+        engine.pauseForBackground()
+        XCTAssertEqual(engine.restoreTemporaryHudSuppression(bgToken), .stale)
+    }
+
+    func testBaseWorldRenderEngineAnimatedHudTextureStepsAndUvEvaluation() {
+        let engine = BaseWorldRenderEngine()
+        let anim = WorldPrimTextureAnim(
+            mode: WorldPrimTextureAnim.modeAnimOn | WorldPrimTextureAnim.modeSmooth | WorldPrimTextureAnim.modeLoop,
+            face: -1,
+            sizeX: 1,
+            sizeY: 1,
+            start: 0,
+            length: 1,
+            rate: 0.5
+        )
+        let animPrim = WorldRenderPrim(
+            localId: 7001,
+            name: "Ticker HUD",
+            position: SIMD3<Float>(0, 0, 0),
+            scale: SIMD3<Float>(0.04, 0.30, 0.10),
+            parentId: 0,
+            faceAppearances: [
+                0: WorldPrimFaceAppearance(faceIndex: 0, textureId: UUID()),
+                4: WorldPrimFaceAppearance(faceIndex: 4, textureId: UUID()),
+            ],
+            attachmentPoint: 35,
+            textureAnim: anim,
+            isHudAttachment: true
+        )
+        engine.syncLiveScene(
+            WorldLiveSceneSnapshot(
+                isConnected: true,
+                prims: [animPrim],
+                wornHuds: [WorldHudRef(localId: 7001, label: "Ticker HUD")]
+            )
+        )
+
+        let plans = engine.hudLinksetPlans(viewportSize: SIMD2<Float>(800, 600))
+        let steps = engine.hudTexAnimSteps(plans: plans, elapsedSeconds: 1.0)
+        XCTAssertEqual(steps.map(\.faceIndex), [0, 4])
+        XCTAssertEqual(steps[0].isolationKey, "hud-texanim-7001-0")
+        XCTAssertEqual(steps[1].isolationKey, "hud-texanim-7001-4")
+
+        let baseAppearance = WorldPrimFaceAppearance()
+        let uv0 = anim.evaluateUvTransform(base: baseAppearance, elapsedSeconds: 0.0)
+        let uv1 = anim.evaluateUvTransform(base: baseAppearance, elapsedSeconds: 1.0)
+        XCTAssertEqual(uv0.offsetU, 0.0, accuracy: 1e-5)
+        XCTAssertEqual(uv1.offsetU, 0.5, accuracy: 1e-5)
     }
 }

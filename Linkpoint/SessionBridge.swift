@@ -7752,13 +7752,21 @@ final class SessionBridge {
                 continue
             }
             let attachmentPoint = Int(obj.state)
+            let hudInfo = resolveHudAttachment(for: obj, session: session)
+            let isHud = !obj.isAvatar && isHudAttachmentPoint(hudInfo.attachmentPoint)
+            let effectiveAttachmentPoint = isHud ? hudInfo.attachmentPoint : attachmentPoint
             let hoverText: String? = obj.text
             let isSelfAvatar = obj.isAvatar && (selfAvatarLocalId == localId || (fullId != nil && fullId == selfAgentUuid))
 
-            // Resolve world transform via `session.scene.worldTransform(o:)`.
+            // Resolve world transform via `session.scene.worldTransform(o:)` for 3D scene objects,
+            // or HUD-linkset-space transform relative to the HUD root for worn HUDs.
             let worldPos: SIMD3<Float>
             let worldRot: simd_quatf
-            if let wt = session.scene.worldTransform(o: obj) {
+            if isHud {
+                let hudTransform = resolveHudTransform(for: obj, isHudRoot: hudInfo.isHudRoot, session: session)
+                worldPos = hudTransform.position
+                worldRot = hudTransform.rotation
+            } else if let wt = session.scene.worldTransform(o: obj) {
                 if let p = wt.first {
                     worldPos = SIMD3<Float>(p.x, p.y, p.z)
                 } else {
@@ -7774,7 +7782,6 @@ final class SessionBridge {
                 worldRot = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
             }
             let scale = SIMD3<Float>(obj.scale.x, obj.scale.y, obj.scale.z)
-            let isHud = !obj.isAvatar && isHudAttachmentPoint(attachmentPoint)
             if shouldIngestScene {
                 let cullSculptKind: SceneSculptKind
                 if let sculpt = obj.sculpt {
@@ -7788,7 +7795,7 @@ final class SessionBridge {
                     fullId: fullId ?? UUID(),
                     isAvatar: obj.isAvatar,
                     parentId: parentId > 0 ? parentId : nil,
-                    attachmentPoint: attachmentPoint > 0 ? attachmentPoint : nil,
+                    attachmentPoint: effectiveAttachmentPoint > 0 ? effectiveAttachmentPoint : nil,
                     isHud: isHud,
                     position: worldPos,
                     rotation: worldRot,
@@ -7800,24 +7807,25 @@ final class SessionBridge {
             // Resolve default & explicit face texture UUIDs (including BoM baked texture lookup).
             let (defaultTextureId, faceAppearances) = resolveFaceAppearances(for: obj, session: session)
 
-            // Worn HUD attachments on self avatar go into `wornHuds` + `hudTextureIds`.
-            if isHud && isAttachedToSelf(obj: obj, selfLocalId: selfAvatarLocalId, session: session) {
-                let hudLabel: String
-                if let text = hoverText, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    hudLabel = text
-                } else {
-                    hudLabel = "HUD \(localId)"
+            // Worn HUD attachments on self avatar: record root in `wornHuds` + `hudTextureIds`
+            // and fall through to preserve full `WorldRenderPrim` geometry for both root and child prims.
+            // Non-self HUD attachments (both roots and children) stay excluded from world and HUD passes.
+            if isHud {
+                guard isAttachedToSelf(obj: obj, selfLocalId: selfAvatarLocalId, session: session) else {
+                    continue
                 }
-                wornHuds.append(WorldHudRef(localId: localId, label: hudLabel))
-                if let face0Tex = faceAppearances[0]?.textureId ?? defaultTextureId {
-                    hudTextureIds[localId] = face0Tex
+                if hudInfo.isHudRoot {
+                    let hudLabel: String
+                    if let text = hoverText, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        hudLabel = text
+                    } else {
+                        hudLabel = "HUD \(localId)"
+                    }
+                    wornHuds.append(WorldHudRef(localId: localId, label: hudLabel))
+                    if let face0Tex = faceAppearances[0]?.textureId ?? defaultTextureId {
+                        hudTextureIds[localId] = face0Tex
+                    }
                 }
-                continue
-            }
-
-            // Skip non-self HUD attachments from world scene.
-            if !obj.isAvatar && isHudAttachmentPoint(attachmentPoint) {
-                continue
             }
 
             let sculptAssetId = obj.sculpt.flatMap { UUID(uuidString: "\($0.assetId)") }
@@ -7940,6 +7948,10 @@ final class SessionBridge {
                 baseColor = SIMD4<Float>(0.80, 0.78, 0.74, 1.0)
             }
 
+            let primParams = resolvePrimParams(obj)
+            let primTextureAnim = resolveTextureAnim(obj)
+            let hoverTextAlpha = resolveHoverTextAlpha(obj)
+
             prims.append(WorldRenderPrim(
                 localId: localId,
                 name: displayName,
@@ -7952,7 +7964,7 @@ final class SessionBridge {
                 isScripted: false,
                 fullId: fullId,
                 parentId: parentId,
-                primParams: PrimParams(),
+                primParams: primParams,
                 sculptAssetId: sculptAssetId,
                 sculptKind: sculptKind,
                 defaultTextureId: defaultTextureId,
@@ -7960,10 +7972,13 @@ final class SessionBridge {
                 isAnimesh: isAnimeshRoot,
                 isSelfAvatar: isSelfAvatar,
                 isWaterPrim: isWaterPrim,
-                attachmentPoint: attachmentPoint,
+                attachmentPoint: effectiveAttachmentPoint,
                 hasSkin: primHasSkin,
                 isFlying: primIsFlying,
-                velocity: primVelocity
+                velocity: primVelocity,
+                hoverTextAlpha: hoverTextAlpha,
+                textureAnim: primTextureAnim,
+                isHudAttachment: isHud
             ))
         }
 
@@ -7994,6 +8009,153 @@ final class SessionBridge {
             selfAvatarPosition: selfAvatarPosition,
             selfAvatarLocalId: selfAvatarLocalId
         )
+    }
+
+    private func resolveHudAttachment(
+        for obj: linkpoint_base.SimObject,
+        session: ViewerSession
+    ) -> (isHudRoot: Bool, attachmentPoint: Int) {
+        guard !obj.isAvatar else { return (false, 0) }
+        let ownPoint = Int(obj.state)
+        if isHudAttachmentPoint(ownPoint) {
+            return (true, ownPoint)
+        }
+        var currentParent = obj.parentId
+        var hops = 0
+        while currentParent != 0 && hops < 16 {
+            guard let parent = session.scene.get(localId: currentParent) else { break }
+            if parent.isAvatar { break }
+            let parentPoint = Int(parent.state)
+            if isHudAttachmentPoint(parentPoint) {
+                return (false, parentPoint)
+            }
+            currentParent = parent.parentId
+            hops += 1
+        }
+        return (false, 0)
+    }
+
+    private func resolveObjectRotation(_ obj: linkpoint_base.SimObject) -> simd_quatf {
+        guard obj.responds(to: NSSelectorFromString("rotation")),
+              let raw = obj.value(forKey: "rotation") as? NSObject else {
+            return simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+        }
+        let qx = (raw.responds(to: NSSelectorFromString("x")) ? (raw.value(forKey: "x") as? NSNumber)?.floatValue : nil) ?? 0
+        let qy = (raw.responds(to: NSSelectorFromString("y")) ? (raw.value(forKey: "y") as? NSNumber)?.floatValue : nil) ?? 0
+        let qz = (raw.responds(to: NSSelectorFromString("z")) ? (raw.value(forKey: "z") as? NSNumber)?.floatValue : nil) ?? 0
+        let qw = (raw.responds(to: NSSelectorFromString("w")) ? (raw.value(forKey: "w") as? NSNumber)?.floatValue : nil) ?? 1
+        return simd_quatf(ix: qx, iy: qy, iz: qz, r: qw)
+    }
+
+    private func resolveHudTransform(
+        for obj: linkpoint_base.SimObject,
+        isHudRoot: Bool,
+        session: ViewerSession
+    ) -> (position: SIMD3<Float>, rotation: simd_quatf) {
+        var pos = SIMD3<Float>(obj.position.x, obj.position.y, obj.position.z)
+        var rot = resolveObjectRotation(obj)
+        if isHudRoot {
+            return (pos, rot)
+        }
+        // Compose child prim transform up through its HUD root, stopping before the avatar.
+        var currentParent = obj.parentId
+        var hops = 0
+        while currentParent != 0 && hops < 16 {
+            guard let parent = session.scene.get(localId: currentParent), !parent.isAvatar else {
+                break
+            }
+            let parentPos = SIMD3<Float>(parent.position.x, parent.position.y, parent.position.z)
+            let parentRot = resolveObjectRotation(parent)
+            pos = parentPos + parentRot.act(pos)
+            rot = parentRot * rot
+            if isHudAttachmentPoint(Int(parent.state)) {
+                break
+            }
+            currentParent = parent.parentId
+            hops += 1
+        }
+        return (pos, rot)
+    }
+
+    private func resolvePrimParams(_ obj: linkpoint_base.SimObject) -> PrimParams {
+        var params = PrimParams()
+        guard obj.responds(to: NSSelectorFromString("primParams")),
+              let raw = obj.value(forKey: "primParams") as? NSObject else {
+            return params
+        }
+        func intVal(_ key: String, default fallback: Int) -> Int {
+            guard raw.responds(to: NSSelectorFromString(key)),
+                  let num = raw.value(forKey: key) as? NSNumber else { return fallback }
+            return num.intValue
+        }
+        func floatVal(_ key: String, default fallback: Float) -> Float {
+            guard raw.responds(to: NSSelectorFromString(key)),
+                  let num = raw.value(forKey: key) as? NSNumber else { return fallback }
+            return num.floatValue
+        }
+        params.pathCurve = intVal("pathCurve", default: params.pathCurve)
+        params.profileCurve = intVal("profileCurve", default: params.profileCurve)
+        params.pathBegin = floatVal("pathBegin", default: params.pathBegin)
+        params.pathEnd = floatVal("pathEnd", default: params.pathEnd)
+        params.pathScaleX = floatVal("pathScaleX", default: params.pathScaleX)
+        params.pathScaleY = floatVal("pathScaleY", default: params.pathScaleY)
+        params.shearX = floatVal("shearX", default: params.shearX)
+        params.shearY = floatVal("shearY", default: params.shearY)
+        params.twist = floatVal("twist", default: params.twist)
+        params.twistBegin = floatVal("twistBegin", default: params.twistBegin)
+        params.radiusOffset = floatVal("radiusOffset", default: params.radiusOffset)
+        params.taperX = floatVal("taperX", default: params.taperX)
+        params.taperY = floatVal("taperY", default: params.taperY)
+        params.revolutions = floatVal("revolutions", default: params.revolutions)
+        params.skew = floatVal("skew", default: params.skew)
+        params.profileBegin = floatVal("profileBegin", default: params.profileBegin)
+        params.profileEnd = floatVal("profileEnd", default: params.profileEnd)
+        params.profileHollow = floatVal("profileHollow", default: params.profileHollow)
+        return params
+    }
+
+    private func resolveTextureAnim(_ obj: linkpoint_base.SimObject) -> WorldPrimTextureAnim? {
+        guard obj.responds(to: NSSelectorFromString("textureAnim")),
+              let raw = obj.value(forKey: "textureAnim") as? NSObject else {
+            return nil
+        }
+        func intVal(_ key: String, default fallback: Int) -> Int {
+            guard raw.responds(to: NSSelectorFromString(key)),
+                  let num = raw.value(forKey: key) as? NSNumber else { return fallback }
+            return num.intValue
+        }
+        func floatVal(_ key: String, default fallback: Float) -> Float {
+            guard raw.responds(to: NSSelectorFromString(key)),
+                  let num = raw.value(forKey: key) as? NSNumber else { return fallback }
+            return num.floatValue
+        }
+        let mode = UInt8(clamping: intVal("mode", default: 0))
+        let face = intVal("face", default: WorldPrimTextureAnim.allFaces)
+        let sizeX = intVal("sizeX", default: 1)
+        let sizeY = intVal("sizeY", default: 1)
+        let start = floatVal("start", default: 0)
+        let length = floatVal("length", default: 0)
+        let rate = floatVal("rate", default: 0)
+        let anim = WorldPrimTextureAnim(
+            mode: mode,
+            face: face,
+            sizeX: sizeX,
+            sizeY: sizeY,
+            start: start,
+            length: length,
+            rate: rate
+        )
+        return anim.isEnabled ? anim : nil
+    }
+
+    private func resolveHoverTextAlpha(_ obj: linkpoint_base.SimObject) -> Float {
+        guard obj.responds(to: NSSelectorFromString("textColor")),
+              let raw = obj.value(forKey: "textColor") as? NSObject,
+              raw.responds(to: NSSelectorFromString("a")),
+              let alpha = raw.value(forKey: "a") as? NSNumber else {
+            return 1.0
+        }
+        return min(max(alpha.floatValue, 0), 1)
     }
 
     private func isAttachedToSelf(
@@ -8079,17 +8241,46 @@ final class SessionBridge {
             return uuid
         }
 
+        func extractFaceAppearance(
+            faceIndex: Int,
+            rawFace: AnyObject,
+            textureId: UUID?
+        ) -> WorldPrimFaceAppearance {
+            var color = SIMD4<Float>(1, 1, 1, 1)
+            if rawFace.responds(to: NSSelectorFromString("color")),
+               let rawColor = rawFace.value(forKey: "color") as? NSObject {
+                let r = (rawColor.responds(to: NSSelectorFromString("r")) ? (rawColor.value(forKey: "r") as? NSNumber)?.floatValue : nil) ?? 1
+                let g = (rawColor.responds(to: NSSelectorFromString("g")) ? (rawColor.value(forKey: "g") as? NSNumber)?.floatValue : nil) ?? 1
+                let b = (rawColor.responds(to: NSSelectorFromString("b")) ? (rawColor.value(forKey: "b") as? NSNumber)?.floatValue : nil) ?? 1
+                let a = (rawColor.responds(to: NSSelectorFromString("a")) ? (rawColor.value(forKey: "a") as? NSNumber)?.floatValue : nil) ?? 1
+                color = SIMD4<Float>(r, g, b, a)
+            }
+            let repeatU = (rawFace.responds(to: NSSelectorFromString("repeatU")) ? (rawFace.value(forKey: "repeatU") as? NSNumber)?.floatValue : nil) ?? 1
+            let repeatV = (rawFace.responds(to: NSSelectorFromString("repeatV")) ? (rawFace.value(forKey: "repeatV") as? NSNumber)?.floatValue : nil) ?? 1
+            let offsetU = (rawFace.responds(to: NSSelectorFromString("offsetU")) ? (rawFace.value(forKey: "offsetU") as? NSNumber)?.floatValue : nil) ?? 0
+            let offsetV = (rawFace.responds(to: NSSelectorFromString("offsetV")) ? (rawFace.value(forKey: "offsetV") as? NSNumber)?.floatValue : nil) ?? 0
+            let rotation = (rawFace.responds(to: NSSelectorFromString("rotation")) ? (rawFace.value(forKey: "rotation") as? NSNumber)?.floatValue : nil) ?? 0
+            let fullbright = (rawFace.responds(to: NSSelectorFromString("fullbright")) ? (rawFace.value(forKey: "fullbright") as? NSNumber)?.boolValue : nil) ?? false
+            return WorldPrimFaceAppearance(
+                faceIndex: faceIndex,
+                textureId: textureId,
+                color: color,
+                repeatU: repeatU,
+                repeatV: repeatV,
+                offsetU: offsetU,
+                offsetV: offsetV,
+                rotation: rotation,
+                fullbright: fullbright
+            )
+        }
+
         let defaultTex = validTextureUuid(textures.default_.textureId)
         var faces: [Int: WorldPrimFaceAppearance] = [:]
         for boxedIndex in textures.explicitFaces {
             let idx = Int(truncating: boxedIndex)
             let rawFace = textures.face(i: Int32(idx))
             let texId = validTextureUuid(rawFace.textureId) ?? defaultTex
-            faces[idx] = WorldPrimFaceAppearance(
-                faceIndex: idx,
-                textureId: texId,
-                color: SIMD4<Float>(1, 1, 1, 1)
-            )
+            faces[idx] = extractFaceAppearance(faceIndex: idx, rawFace: rawFace, textureId: texId)
         }
         return (defaultTex, faces)
     }
