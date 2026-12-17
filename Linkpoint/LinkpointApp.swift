@@ -2155,6 +2155,7 @@ enum SettingsDestination: String, Hashable, Identifiable, CaseIterable {
     case voiceModeration
     case privacy
     case paymentSecurity
+    case spendGuardrails
     case messageRules
     case savedAccounts
     case presence
@@ -2365,6 +2366,14 @@ struct UnifiedSettingsHubView: View {
                         systemImage: "faceid",
                         role: .controls,
                         destination: .paymentSecurity
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Spend guardrails",
+                        subtitle: "Daily L$ cap, single-payment limit & alerts",
+                        systemImage: "shield.lefthalf.filled",
+                        role: .controls,
+                        destination: .spendGuardrails,
+                        accessibilityId: "settings_destination_spendGuardrails"
                     ),
                     SettingsRowDescriptor(
                         title: "Message rules",
@@ -2627,6 +2636,8 @@ struct UnifiedSettingsHubView: View {
             RecordingConsentView(embeddedInNavigationStack: true)
         case .paymentSecurity:
             BiometricPaymentSettingsView(embeddedInNavigationStack: true)
+        case .spendGuardrails:
+            LindenSpendGuardrailsSettingsView(embeddedInNavigationStack: true)
         case .messageRules:
             OmnifilterSettingsView(embeddedInNavigationStack: true)
         case .savedAccounts:
@@ -3022,6 +3033,8 @@ private struct SessionToolSheetDestinationView: View {
             UpdateSettingsView(controller: lifecycleStore.updates)
         case .balance:
             BalanceAndPaymentsView()
+        case .spendGuardrails:
+            LindenSpendGuardrailsSettingsView(embeddedInNavigationStack: embeddedInNavigationStack)
         case .groups:
             GroupChatView()
         case .savedAccounts:
