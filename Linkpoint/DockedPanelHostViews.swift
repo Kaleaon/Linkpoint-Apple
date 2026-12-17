@@ -525,6 +525,64 @@ struct ObjectInteractionSheetView: View {
                             .frame(maxWidth: .infinity, minHeight: 48)
                         }
 
+                        HStack(spacing: 10) {
+                            Button {
+                                let accepted = commerceInventoryStore.deRezObjects(
+                                    localIds: [object.localId],
+                                    action: .take
+                                )
+                                actionFeedback = accepted
+                                    ? "Took \(objectTitle) into inventory."
+                                    : "Could not take \(objectTitle)."
+                            } label: {
+                                Label(L10n.Shell.BuildStudio.take.key, systemImage: "tray.and.arrow.down")
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityIdentifier("object_interaction_take_button")
+
+                            Button {
+                                let accepted = commerceInventoryStore.deRezObjects(
+                                    localIds: [object.localId],
+                                    action: .takeCopy
+                                )
+                                actionFeedback = accepted
+                                    ? "Took a copy of \(objectTitle) into inventory."
+                                    : "Could not take a copy of \(objectTitle)."
+                            } label: {
+                                Label(L10n.Shell.BuildStudio.takeCopy.key, systemImage: "doc.on.doc")
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityIdentifier("object_interaction_take_copy_button")
+                        }
+
+                        HStack(spacing: 10) {
+                            Button {
+                                let accepted = commerceInventoryStore.duplicateObjects(localIds: [object.localId])
+                                actionFeedback = accepted
+                                    ? "Duplicated \(objectTitle)."
+                                    : "Could not duplicate \(objectTitle)."
+                            } label: {
+                                Label(L10n.Shell.BuildStudio.duplicate.key, systemImage: "plus.square.on.square")
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityIdentifier("object_interaction_duplicate_button")
+
+                            Button {
+                                let accepted = commerceInventoryStore.delinkObjects(localIds: [object.localId])
+                                actionFeedback = accepted
+                                    ? "Unlinked \(objectTitle)."
+                                    : "Could not unlink \(objectTitle)."
+                            } label: {
+                                Label(L10n.Shell.BuildStudio.unlink.key, systemImage: "link.badge.plus")
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityIdentifier("object_interaction_unlink_button")
+                        }
+
                         Button(resolvedIsForSale
                             ? "Buy \(ObjectBuySheetLogic.priceFormatted(price: ObjectBuySheetLogic.clampedPrice(resolvedSalePrice)))…"
                             : L10n.Shell.Docked.purchasePreview.localized(in: locale)) {
@@ -2138,6 +2196,26 @@ struct DockedMaterialEditorPanelHost: View {
                     LabeledContent(L10n.Shell.Docked.compiledMetalMaterials.key, value: "\(MaterialBundlePolicy.catalog.count)")
                 } header: {
                     Text(L10n.Shell.Docked.materialPipeline.key)
+                        .accessibilityAddTraits(.isHeader)
+                }
+
+                Section {
+                    Button {
+                        selectedBuildTarget = BuildStudioTarget(
+                            localId: 0,
+                            objectId: nil,
+                            label: "New Prim",
+                            initialFaceIndex: -1,
+                            initialTab: .create
+                        )
+                    } label: {
+                        Label(L10n.Shell.BuildStudio.createNewPrim.key, systemImage: "plus.cube.fill")
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("material_editor_create_prim_button")
+                } header: {
+                    Text(L10n.Shell.Common.create.key)
                         .accessibilityAddTraits(.isHeader)
                 }
 

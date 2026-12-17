@@ -549,6 +549,19 @@ protocol WorldRenderEngine: AnyObject {
     func updateSelfShapePreview(visualParams: [UInt8]?)
     /// Ray-pick at a viewport point (top-left origin, points).
     func pickObject(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> WorldPickResult?
+    /// Active 3D transform gizmo state rendered in the viewport.
+    var gizmoState: WorldGizmoState { get set }
+    /// Ray-pick an interactive 3D gizmo handle at a viewport point.
+    func pickGizmoAxis(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> WorldGizmoAxis?
+    /// Apply an optimistic local transform to a scene prim while dragging a 3D gizmo.
+    func applyOptimisticPrimTransform(
+        localId: Int64,
+        position: SIMD3<Float>,
+        rotation: simd_quatf,
+        scale: SIMD3<Float>
+    )
+    /// Resolve a world-space terrain/parcel rez point from a viewport tap.
+    func pickTerrainPoint(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> SIMD3<Float>
 }
 
 // MARK: - Camera & Projection Math (Z-up SL world -> Metal clip space)
@@ -2222,6 +2235,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
 
     private(set) var hudLayout = WorldHudLayoutState()
     var skyConfig = WorldSkyConfig()
+    var gizmoState = WorldGizmoState()
     private(set) var scenePrims: [WorldRenderPrim] = WorldProceduralGeometry.starterRegionPrims()
     private(set) var hasLiveSceneSnapshot: Bool = false
     private(set) var terrainHeights: [Float] = []
@@ -3287,4 +3301,607 @@ protocol FilamentMetalViewportEngine: AnyObject {
 
     /// Snapshot of measured FPS, drawn object counts, and VRAM usage.
     func currentDiagnostics() -> WorldFrameDiagnostics
+}
+
+// MARK: - 3D Transform Gizmos (Move Arrows, Rotation Rings, Scale Handles)
+
+/// Active 3D viewport transform gizmo mode.
+enum WorldGizmoMode: String, CaseIterable, Identifiable, Equatable, Sendable {
+    case none
+    case move
+    case rotate
+    case scale
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .none: return "Off"
+        case .move: return "Move"
+        case .rotate: return "Rotate"
+        case .scale: return "Stretch"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .none: return "cursorarrow"
+        case .move: return "arrow.up.and.down.and.arrow.left.and.right"
+        case .rotate: return "rotate.3d"
+        case .scale: return "arrow.up.left.and.arrow.down.right"
+        }
+    }
+}
+
+/// Interactive handle axis on the 3D transform gizmo.
+enum WorldGizmoAxis: String, CaseIterable, Identifiable, Equatable, Sendable {
+    case x
+    case y
+    case z
+
+    var id: String { rawValue }
+
+    var unitVector: SIMD3<Float> {
+        switch self {
+        case .x: return SIMD3<Float>(1, 0, 0)
+        case .y: return SIMD3<Float>(0, 1, 0)
+        case .z: return SIMD3<Float>(0, 0, 1)
+        }
+    }
+
+    /// Standard RGB axis color (Red = X, Green = Y, Blue = Z).
+    var baseColor: SIMD4<Float> {
+        switch self {
+        case .x: return SIMD4<Float>(0.95, 0.24, 0.24, 1.0)
+        case .y: return SIMD4<Float>(0.22, 0.86, 0.34, 1.0)
+        case .z: return SIMD4<Float>(0.24, 0.54, 0.98, 1.0)
+        }
+    }
+
+    /// Bright yellow highlight color while an axis handle is dragged or hovered.
+    static let highlightColor = SIMD4<Float>(1.0, 0.88, 0.20, 1.0)
+}
+
+/// Grid, angle, and scale snapping settings for 3D gizmo drags.
+struct WorldGizmoSnapConfig: Equatable, Sendable {
+    var enabled: Bool = false
+    var gridStepMeters: Float = 0.25
+    var angleStepDegrees: Float = 15.0
+    var scaleStepMeters: Float = 0.10
+}
+
+/// Pure-Swift state describing the active 3D gizmo rendered in the world viewport.
+struct WorldGizmoState: Equatable, Sendable {
+    var mode: WorldGizmoMode = .none
+    var targetLocalId: Int64?
+    var selectedLocalIds: [Int64] = []
+    var editLinked: Bool = false
+    var anchorPosition: SIMD3<Float> = .zero
+    var anchorRotation: simd_quatf = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+    var anchorScale: SIMD3<Float> = SIMD3<Float>(0.5, 0.5, 0.5)
+    var activeAxis: WorldGizmoAxis?
+    var snap = WorldGizmoSnapConfig()
+
+    var isVisible: Bool {
+        mode != .none && (targetLocalId ?? 0) > 0
+    }
+}
+
+/// Pure-Swift procedural 3D gizmo mesh generator (Move arrows, Rotation rings, Scale handles).
+enum WorldGizmoGeometryBuilder {
+    /// Generates interleaved `WorldLitVertex` + triangle `UInt32` indices in world space
+    /// for the active gizmo mode, scaled proportionally to camera distance.
+    static func buildMesh(
+        for state: WorldGizmoState,
+        cameraEye: SIMD3<Float>
+    ) -> (vertices: [WorldLitVertex], indices: [UInt32]) {
+        guard state.isVisible else { return ([], []) }
+        let handleLength = WorldGizmoMath.gizmoScale(for: state.anchorPosition, cameraEye: cameraEye)
+        var vertices: [WorldLitVertex] = []
+        var indices: [UInt32] = []
+
+        switch state.mode {
+        case .none:
+            return ([], [])
+        case .move:
+            for axis in WorldGizmoAxis.allCases {
+                let color = state.activeAxis == axis ? WorldGizmoAxis.highlightColor : axis.baseColor
+                appendArrow(
+                    origin: state.anchorPosition,
+                    axis: axis.unitVector,
+                    length: handleLength,
+                    shaftRadius: handleLength * 0.045,
+                    coneRadius: handleLength * 0.13,
+                    coneLength: handleLength * 0.26,
+                    color: color,
+                    vertices: &vertices,
+                    indices: &indices
+                )
+            }
+        case .rotate:
+            for axis in WorldGizmoAxis.allCases {
+                let color = state.activeAxis == axis ? WorldGizmoAxis.highlightColor : axis.baseColor
+                appendRing(
+                    center: state.anchorPosition,
+                    normalAxis: axis.unitVector,
+                    majorRadius: handleLength * 0.85,
+                    tubeRadius: handleLength * 0.04,
+                    segments: 36,
+                    color: color,
+                    vertices: &vertices,
+                    indices: &indices
+                )
+            }
+        case .scale:
+            for axis in WorldGizmoAxis.allCases {
+                let color = state.activeAxis == axis ? WorldGizmoAxis.highlightColor : axis.baseColor
+                appendScaleHandle(
+                    origin: state.anchorPosition,
+                    axis: axis.unitVector,
+                    length: handleLength,
+                    shaftRadius: handleLength * 0.04,
+                    cubeHalfExtent: handleLength * 0.11,
+                    color: color,
+                    vertices: &vertices,
+                    indices: &indices
+                )
+            }
+        }
+        return (vertices, indices)
+    }
+
+    private static func orthonormalBasis(for axis: SIMD3<Float>) -> (SIMD3<Float>, SIMD3<Float>) {
+        let upHint = abs(axis.z) < 0.9 ? SIMD3<Float>(0, 0, 1) : SIMD3<Float>(1, 0, 0)
+        let u = simd_normalize(simd_cross(axis, upHint))
+        let v = simd_normalize(simd_cross(axis, u))
+        return (u, v)
+    }
+
+    private static func appendArrow(
+        origin: SIMD3<Float>,
+        axis: SIMD3<Float>,
+        length: Float,
+        shaftRadius: Float,
+        coneRadius: Float,
+        coneLength: Float,
+        color: SIMD4<Float>,
+        vertices: inout [WorldLitVertex],
+        indices: inout [UInt32]
+    ) {
+        let shaftLen = max(length - coneLength, length * 0.5)
+        let (u, v) = orthonormalBasis(for: axis)
+        let sides = 8
+
+        // Shaft cylinder
+        let baseStart = UInt32(vertices.count)
+        for i in 0 ..< sides {
+            let theta = Float(i) * (2.0 * .pi / Float(sides))
+            let radial = u * cos(theta) + v * sin(theta)
+            let p0 = origin + radial * shaftRadius
+            let p1 = origin + axis * shaftLen + radial * shaftRadius
+            vertices.append(WorldLitVertex(position: p0, normal: radial, color: color))
+            vertices.append(WorldLitVertex(position: p1, normal: radial, color: color))
+        }
+        for i in 0 ..< sides {
+            let next = (i + 1) % sides
+            let a = baseStart + UInt32(i * 2)
+            let b = a + 1
+            let c = baseStart + UInt32(next * 2)
+            let d = c + 1
+            indices.append(contentsOf: [a, b, c, c, b, d])
+        }
+
+        // Cone head
+        let coneBase = origin + axis * shaftLen
+        let tip = origin + axis * length
+        let tipIndex = UInt32(vertices.count)
+        vertices.append(WorldLitVertex(position: tip, normal: axis, color: color))
+        let ringStart = UInt32(vertices.count)
+        for i in 0 ..< sides {
+            let theta = Float(i) * (2.0 * .pi / Float(sides))
+            let radial = u * cos(theta) + v * sin(theta)
+            let p = coneBase + radial * coneRadius
+            vertices.append(WorldLitVertex(position: p, normal: simd_normalize(radial + axis * 0.4), color: color))
+        }
+        for i in 0 ..< sides {
+            let next = (i + 1) % sides
+            indices.append(contentsOf: [ringStart + UInt32(i), tipIndex, ringStart + UInt32(next)])
+        }
+    }
+
+    private static func appendScaleHandle(
+        origin: SIMD3<Float>,
+        axis: SIMD3<Float>,
+        length: Float,
+        shaftRadius: Float,
+        cubeHalfExtent: Float,
+        color: SIMD4<Float>,
+        vertices: inout [WorldLitVertex],
+        indices: inout [UInt32]
+    ) {
+        let shaftLen = max(length - cubeHalfExtent, length * 0.65)
+        let (u, v) = orthonormalBasis(for: axis)
+        let sides = 6
+
+        // Shaft
+        let baseStart = UInt32(vertices.count)
+        for i in 0 ..< sides {
+            let theta = Float(i) * (2.0 * .pi / Float(sides))
+            let radial = u * cos(theta) + v * sin(theta)
+            vertices.append(WorldLitVertex(position: origin + radial * shaftRadius, normal: radial, color: color))
+            vertices.append(WorldLitVertex(position: origin + axis * shaftLen + radial * shaftRadius, normal: radial, color: color))
+        }
+        for i in 0 ..< sides {
+            let next = (i + 1) % sides
+            let a = baseStart + UInt32(i * 2)
+            let b = a + 1
+            let c = baseStart + UInt32(next * 2)
+            let d = c + 1
+            indices.append(contentsOf: [a, b, c, c, b, d])
+        }
+
+        // Cube tip centered at origin + axis * length
+        let center = origin + axis * length
+        let h = cubeHalfExtent
+        let corners: [SIMD3<Float>] = [
+            center + (-u - v - axis) * h,
+            center + (u - v - axis) * h,
+            center + (u + v - axis) * h,
+            center + (-u + v - axis) * h,
+            center + (-u - v + axis) * h,
+            center + (u - v + axis) * h,
+            center + (u + v + axis) * h,
+            center + (-u + v + axis) * h,
+        ]
+        let cubeBase = UInt32(vertices.count)
+        for corner in corners {
+            let n = simd_normalize(corner - center)
+            vertices.append(WorldLitVertex(position: corner, normal: n, color: color))
+        }
+        let cubeTris: [UInt32] = [
+            0, 1, 2, 0, 2, 3,
+            4, 6, 5, 4, 7, 6,
+            0, 4, 5, 0, 5, 1,
+            2, 6, 7, 2, 7, 3,
+            0, 3, 7, 0, 7, 4,
+            1, 5, 6, 1, 6, 2,
+        ]
+        for idx in cubeTris {
+            indices.append(cubeBase + idx)
+        }
+    }
+
+    private static func appendRing(
+        center: SIMD3<Float>,
+        normalAxis: SIMD3<Float>,
+        majorRadius: Float,
+        tubeRadius: Float,
+        segments: Int,
+        color: SIMD4<Float>,
+        vertices: inout [WorldLitVertex],
+        indices: inout [UInt32]
+    ) {
+        let (u, v) = orthonormalBasis(for: normalAxis)
+        let ringBase = UInt32(vertices.count)
+        for i in 0 ..< segments {
+            let theta = Float(i) * (2.0 * .pi / Float(segments))
+            let radial = u * cos(theta) + v * sin(theta)
+            let inner = center + radial * (majorRadius - tubeRadius)
+            let outer = center + radial * (majorRadius + tubeRadius)
+            let top = center + radial * majorRadius + normalAxis * tubeRadius
+            vertices.append(WorldLitVertex(position: inner, normal: -radial, color: color))
+            vertices.append(WorldLitVertex(position: outer, normal: radial, color: color))
+            vertices.append(WorldLitVertex(position: top, normal: normalAxis, color: color))
+        }
+        for i in 0 ..< segments {
+            let next = (i + 1) % segments
+            let a = ringBase + UInt32(i * 3)
+            let b = ringBase + UInt32(next * 3)
+            indices.append(contentsOf: [
+                a, a + 1, b, b, a + 1, b + 1,
+                a + 1, a + 2, b + 1, b + 1, a + 2, b + 2,
+                a + 2, a, b + 2, b + 2, a, b,
+            ])
+        }
+    }
+}
+
+/// Pure-Swift 3D gizmo ray-casting, axis drag projection, and grid/angle/scale snapping math.
+enum WorldGizmoMath {
+    /// Computes a world-space handle length proportional to camera distance so gizmos stay easy to grab.
+    static func gizmoScale(for anchor: SIMD3<Float>, cameraEye: SIMD3<Float>) -> Float {
+        let dist = max(simd_length(anchor - cameraEye), 1.0)
+        return min(max(dist * 0.16, 0.45), 6.0)
+    }
+
+    /// Snaps `value` to the nearest multiple of `step` when `step > 0`.
+    static func snapValue(_ value: Float, step: Float) -> Float {
+        guard value.isFinite, step > 0, step.isFinite else { return value }
+        return round(value / step) * step
+    }
+
+    /// Computes a normalized world-space ray `(origin, direction)` from a viewport point (top-left origin).
+    static func screenRay(
+        at point: SIMD2<Float>,
+        viewportSize: SIMD2<Float>,
+        pose: WorldEngineCameraPose
+    ) -> (origin: SIMD3<Float>, direction: SIMD3<Float>)? {
+        guard viewportSize.x > 0, viewportSize.y > 0 else { return nil }
+        let ndcX = (point.x / viewportSize.x) * 2.0 - 1.0
+        let ndcY = 1.0 - (point.y / viewportSize.y) * 2.0
+        let fwd = simd_normalize(pose.center - pose.eye)
+        let right = simd_normalize(simd_cross(fwd, pose.up))
+        let camUp = simd_normalize(simd_cross(right, fwd))
+        let halfFov = min(max(pose.fovDegrees * 0.5, 5.0), 85.0) * (.pi / 180.0)
+        let tanHalf = tan(halfFov)
+        let aspect = max(viewportSize.x / viewportSize.y, 0.2)
+        let rightScale = ndcX * aspect * tanHalf
+        let upScale = ndcY * tanHalf
+        let rightOffset = right * rightScale
+        let upOffset = camUp * upScale
+        let rayDir = simd_normalize(fwd + rightOffset + upOffset)
+        return (pose.eye, rayDir)
+    }
+
+    /// Ray-casts a viewport point against the active 3D gizmo handles and returns the closest hit axis.
+    static func pickAxis(
+        at point: SIMD2<Float>,
+        viewportSize: SIMD2<Float>,
+        pose: WorldEngineCameraPose,
+        gizmoState: WorldGizmoState
+    ) -> WorldGizmoAxis? {
+        guard gizmoState.isVisible,
+              let ray = screenRay(at: point, viewportSize: viewportSize, pose: pose) else {
+            return nil
+        }
+
+        let handleLength = gizmoScale(for: gizmoState.anchorPosition, cameraEye: pose.eye)
+        let hitTolerance = handleLength * 0.20
+        var bestAxis: WorldGizmoAxis?
+        var bestDistance = Float.greatestFiniteMagnitude
+
+        switch gizmoState.mode {
+        case .none:
+            return nil
+        case .move, .scale:
+            for axis in WorldGizmoAxis.allCases {
+                let segStart = gizmoState.anchorPosition + axis.unitVector * (handleLength * 0.12)
+                let segEnd = gizmoState.anchorPosition + axis.unitVector * (handleLength * 1.08)
+                let dist = rayToSegmentDistance(
+                    rayOrigin: ray.origin,
+                    rayDir: ray.direction,
+                    segStart: segStart,
+                    segEnd: segEnd
+                )
+                if dist <= hitTolerance && dist < bestDistance {
+                    bestDistance = dist
+                    bestAxis = axis
+                }
+            }
+        case .rotate:
+            let ringRadius = handleLength * 0.85
+            for axis in WorldGizmoAxis.allCases {
+                guard let hit = intersectRayPlane(
+                    rayOrigin: ray.origin,
+                    rayDir: ray.direction,
+                    planePoint: gizmoState.anchorPosition,
+                    planeNormal: axis.unitVector
+                ) else { continue }
+                let radialDist = abs(simd_length(hit - gizmoState.anchorPosition) - ringRadius)
+                if radialDist <= hitTolerance && radialDist < bestDistance {
+                    bestDistance = radialDist
+                    bestAxis = axis
+                }
+            }
+        }
+        return bestAxis
+    }
+
+    /// Computes an updated clamped & optionally snapped `BuildStudioObjectTransform` from a gizmo drag.
+    static func computeDragTransform(
+        mode: WorldGizmoMode,
+        axis: WorldGizmoAxis,
+        startPoint: SIMD2<Float>,
+        currentPoint: SIMD2<Float>,
+        viewportSize: SIMD2<Float>,
+        pose: WorldEngineCameraPose,
+        initialTransform: BuildStudioObjectTransform,
+        snap: WorldGizmoSnapConfig
+    ) -> BuildStudioObjectTransform {
+        guard let startRay = screenRay(at: startPoint, viewportSize: viewportSize, pose: pose),
+              let currentRay = screenRay(at: currentPoint, viewportSize: viewportSize, pose: pose) else {
+            return initialTransform
+        }
+
+        let axisDir = axis.unitVector
+        let anchor = initialTransform.position
+
+        switch mode {
+        case .none:
+            return initialTransform
+        case .move:
+            let t0 = closestParamOnAxis(rayOrigin: startRay.origin, rayDir: startRay.direction, axisOrigin: anchor, axisDir: axisDir)
+            let t1 = closestParamOnAxis(rayOrigin: currentRay.origin, rayDir: currentRay.direction, axisOrigin: anchor, axisDir: axisDir)
+            var delta = t1 - t0
+            if snap.enabled {
+                delta = snapValue(delta, step: snap.gridStepMeters)
+            }
+            let nextPos = BuildStudioObjectTransform.clampPosition(anchor + axisDir * delta)
+            return BuildStudioObjectTransform(
+                position: nextPos,
+                rotationDegrees: initialTransform.rotationDegrees,
+                scale: initialTransform.scale
+            )
+        case .scale:
+            let t0 = closestParamOnAxis(rayOrigin: startRay.origin, rayDir: startRay.direction, axisOrigin: anchor, axisDir: axisDir)
+            let t1 = closestParamOnAxis(rayOrigin: currentRay.origin, rayDir: currentRay.direction, axisOrigin: anchor, axisDir: axisDir)
+            var delta = (t1 - t0) * 2.0
+            if snap.enabled {
+                delta = snapValue(delta, step: snap.scaleStepMeters)
+            }
+            var nextScale = initialTransform.scale
+            switch axis {
+            case .x: nextScale.x += delta
+            case .y: nextScale.y += delta
+            case .z: nextScale.z += delta
+            }
+            return BuildStudioObjectTransform(
+                position: initialTransform.position,
+                rotationDegrees: initialTransform.rotationDegrees,
+                scale: BuildStudioObjectTransform.clampScale(nextScale)
+            )
+        case .rotate:
+            let deltaDeg: Float
+            if let p0 = intersectRayPlane(rayOrigin: startRay.origin, rayDir: startRay.direction, planePoint: anchor, planeNormal: axisDir),
+               let p1 = intersectRayPlane(rayOrigin: currentRay.origin, rayDir: currentRay.direction, planePoint: anchor, planeNormal: axisDir) {
+                let v0 = p0 - anchor
+                let v1 = p1 - anchor
+                let len0 = simd_length(v0)
+                let len1 = simd_length(v1)
+                if len0 > 1e-4 && len1 > 1e-4 {
+                    let n0 = v0 / len0
+                    let n1 = v1 / len1
+                    let sinA = simd_dot(simd_cross(n0, n1), axisDir)
+                    let cosA = min(max(simd_dot(n0, n1), -1.0), 1.0)
+                    deltaDeg = atan2(sinA, cosA) * 180.0 / Float.pi
+                } else {
+                    deltaDeg = (currentPoint.x - startPoint.x) * 0.5
+                }
+            } else {
+                deltaDeg = (currentPoint.x - startPoint.x) * 0.5
+            }
+            let effectiveDeg = snap.enabled ? snapValue(deltaDeg, step: snap.angleStepDegrees) : deltaDeg
+            var nextRot = initialTransform.rotationDegrees
+            switch axis {
+            case .x: nextRot.x += effectiveDeg
+            case .y: nextRot.y += effectiveDeg
+            case .z: nextRot.z += effectiveDeg
+            }
+            return BuildStudioObjectTransform(
+                position: initialTransform.position,
+                rotationDegrees: BuildStudioObjectTransform.normalizeEulerDegrees(nextRot),
+                scale: initialTransform.scale
+            )
+        }
+    }
+
+    /// Resolves a parcel rez position by intersecting a screen tap ray with the horizontal ground plane.
+    static func pickTerrainPoint(
+        at point: SIMD2<Float>,
+        viewportSize: SIMD2<Float>,
+        pose: WorldEngineCameraPose,
+        terrainHeights: [Float],
+        fallbackPosition: SIMD3<Float>
+    ) -> SIMD3<Float> {
+        let groundZ = terrainHeights.isEmpty
+            ? fallbackPosition.z
+            : WorldProceduralGeometry.terrainHeight(
+                x: fallbackPosition.x,
+                y: fallbackPosition.y
+            )
+        guard let ray = screenRay(at: point, viewportSize: viewportSize, pose: pose),
+              let hit = intersectRayPlane(
+                  rayOrigin: ray.origin,
+                  rayDir: ray.direction,
+                  planePoint: SIMD3<Float>(fallbackPosition.x, fallbackPosition.y, groundZ),
+                  planeNormal: SIMD3<Float>(0, 0, 1)
+              ) else {
+            return BuildStudioObjectTransform.clampPosition(fallbackPosition)
+        }
+        let dist = simd_length(hit - pose.eye)
+        if dist > 64.0 || !dist.isFinite {
+            let clamped = pose.eye + ray.direction * 4.0
+            return BuildStudioObjectTransform.clampPosition(SIMD3<Float>(clamped.x, clamped.y, groundZ + 0.5))
+        }
+        return BuildStudioObjectTransform.clampPosition(SIMD3<Float>(hit.x, hit.y, groundZ + 0.5))
+    }
+
+    private static func intersectRayPlane(
+        rayOrigin: SIMD3<Float>,
+        rayDir: SIMD3<Float>,
+        planePoint: SIMD3<Float>,
+        planeNormal: SIMD3<Float>
+    ) -> SIMD3<Float>? {
+        let denom = simd_dot(rayDir, planeNormal)
+        guard abs(denom) > 1e-4 else { return nil }
+        let t = simd_dot(planePoint - rayOrigin, planeNormal) / denom
+        guard t > 0 else { return nil }
+        return rayOrigin + rayDir * t
+    }
+
+    private static func closestParamOnAxis(
+        rayOrigin: SIMD3<Float>,
+        rayDir: SIMD3<Float>,
+        axisOrigin: SIMD3<Float>,
+        axisDir: SIMD3<Float>
+    ) -> Float {
+        let w0 = axisOrigin - rayOrigin
+        let a = simd_dot(axisDir, axisDir)
+        let b = simd_dot(axisDir, rayDir)
+        let c = simd_dot(rayDir, rayDir)
+        let d = simd_dot(axisDir, w0)
+        let e = simd_dot(rayDir, w0)
+        let denom = a * c - b * b
+        guard abs(denom) > 1e-5 else { return 0 }
+        return (b * e - c * d) / denom
+    }
+
+    private static func rayToSegmentDistance(
+        rayOrigin: SIMD3<Float>,
+        rayDir: SIMD3<Float>,
+        segStart: SIMD3<Float>,
+        segEnd: SIMD3<Float>
+    ) -> Float {
+        let seg = segEnd - segStart
+        let segLenSq = simd_length_squared(seg)
+        guard segLenSq > 1e-6 else { return Float.greatestFiniteMagnitude }
+        let segDir = seg / sqrt(segLenSq)
+        let sRaw = closestParamOnAxis(rayOrigin: rayOrigin, rayDir: rayDir, axisOrigin: segStart, axisDir: segDir)
+        let sClamped = min(max(sRaw, 0), sqrt(segLenSq))
+        let closestOnSeg = segStart + segDir * sClamped
+        let tRay = max(simd_dot(closestOnSeg - rayOrigin, rayDir), 0)
+        let closestOnRay = rayOrigin + rayDir * tRay
+        return simd_length(closestOnSeg - closestOnRay)
+    }
+}
+
+extension BaseWorldRenderEngine {
+    func pickGizmoAxis(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> WorldGizmoAxis? {
+        WorldGizmoMath.pickAxis(
+            at: point,
+            viewportSize: viewportSize,
+            pose: cameraPose,
+            gizmoState: gizmoState
+        )
+    }
+
+    func applyOptimisticPrimTransform(
+        localId: Int64,
+        position: SIMD3<Float>,
+        rotation: simd_quatf,
+        scale: SIMD3<Float>
+    ) {
+        guard let idx = scenePrims.firstIndex(where: { $0.localId == localId }) else { return }
+        scenePrims[idx].position = position
+        scenePrims[idx].rotation = rotation
+        scenePrims[idx].scale = scale
+        if gizmoState.targetLocalId == localId {
+            gizmoState.anchorPosition = position
+            gizmoState.anchorRotation = rotation
+            gizmoState.anchorScale = scale
+        }
+        rebuildSceneCaches()
+        onScenePrimsUpdated?(scenePrims)
+    }
+
+    func pickTerrainPoint(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> SIMD3<Float> {
+        let fallback = avatarPosition + SIMD3<Float>(cos(avatarYaw) * 2.5, sin(avatarYaw) * 2.5, 0.5)
+        return WorldGizmoMath.pickTerrainPoint(
+            at: point,
+            viewportSize: viewportSize,
+            pose: cameraPose,
+            terrainHeights: terrainHeights,
+            fallbackPosition: fallback
+        )
+    }
 }

@@ -32,6 +32,15 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     public var objectImageWrite: Bool
     public var modifyMaterialParams: Bool
 
+    // Slice 5: Build Studio Prim Verbs
+    public var primCreate: Bool
+    public var primTransform: Bool
+    public var primShape: Bool
+    public var primFlags: Bool
+    public var primLink: Bool
+    public var primDuplicate: Bool
+    public var primDeRez: Bool
+
     // Directory & Inspector Teleports
     public var directoryParcelTeleport: Bool
 
@@ -55,6 +64,13 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         eepAssetUpload: Bool = false,
         objectImageWrite: Bool = false,
         modifyMaterialParams: Bool = false,
+        primCreate: Bool = false,
+        primTransform: Bool = false,
+        primShape: Bool = false,
+        primFlags: Bool = false,
+        primLink: Bool = false,
+        primDuplicate: Bool = false,
+        primDeRez: Bool = false,
         directoryParcelTeleport: Bool = false
     ) {
         self.objectProperties = objectProperties
@@ -73,6 +89,13 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         self.eepAssetUpload = eepAssetUpload
         self.objectImageWrite = objectImageWrite
         self.modifyMaterialParams = modifyMaterialParams
+        self.primCreate = primCreate
+        self.primTransform = primTransform
+        self.primShape = primShape
+        self.primFlags = primFlags
+        self.primLink = primLink
+        self.primDuplicate = primDuplicate
+        self.primDeRez = primDeRez
         self.directoryParcelTeleport = directoryParcelTeleport
     }
 
@@ -95,6 +118,13 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         eepAssetUpload: true,
         objectImageWrite: true,
         modifyMaterialParams: true,
+        primCreate: true,
+        primTransform: true,
+        primShape: true,
+        primFlags: true,
+        primLink: true,
+        primDuplicate: true,
+        primDeRez: true,
         directoryParcelTeleport: true
     )
 
@@ -108,6 +138,10 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
 
     public var supportsCreatorMaterialCommits: Bool {
         objectImageWrite || modifyMaterialParams
+    }
+
+    public var supportsPrimBuildVerbs: Bool {
+        primCreate || primTransform || primShape || primFlags || primLink || primDuplicate || primDeRez
     }
 
     /// Probes runtime selectors against a `ViewerSession` / `GroupInfo` pair.
@@ -177,6 +211,28 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
             modifyMaterialParams: hasAny([
                 "commitPbrMaterialBatchObjectId:sides:baseMaterialId:overrideGltfJson:completionHandler:",
                 "flushMaterialUpdatesWithCompletionHandler:",
+            ]),
+            primCreate: hasAny([
+                "createPrimPcode:material:pathCurve:profileCurve:pathBegin:pathEnd:pathScaleX:pathScaleY:profileBegin:profileEnd:profileHollow:rayEndX:rayEndY:rayEndZ:scaleX:scaleY:scaleZ:rotationX:rotationY:rotationZ:",
+            ]),
+            primTransform: hasAny([
+                "updateObjectTransformLocalId:typeMask:posX:posY:posZ:rotX:rotY:rotZ:scaleX:scaleY:scaleZ:",
+            ]),
+            primShape: hasAny([
+                "updateObjectShapeLocalId:pathCurve:profileCurve:pathBegin:pathEnd:pathScaleX:pathScaleY:pathShearX:pathShearY:pathTwist:pathTwistBegin:pathRadiusOffset:pathTaperX:pathTaperY:pathRevolutions:pathSkew:profileBegin:profileEnd:profileHollow:",
+            ]),
+            primFlags: hasAny([
+                "updateObjectFlagsLocalId:usePhysics:isTemporary:isPhantom:castsShadows:",
+            ]),
+            primLink: hasAny([
+                "linkObjectsLocalIds:",
+                "delinkObjectsLocalIds:",
+            ]),
+            primDuplicate: hasAny([
+                "duplicateObjectsLocalIds:offsetX:offsetY:offsetZ:duplicateFlags:",
+            ]),
+            primDeRez: hasAny([
+                "deRezObjectsLocalIds:destination:destinationFolderId:",
             ]),
             directoryParcelTeleport: hasAny([
                 "requestParcelInfoParcelId:completionHandler:",
