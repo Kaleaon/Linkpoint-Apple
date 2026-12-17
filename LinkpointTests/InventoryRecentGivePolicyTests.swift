@@ -182,4 +182,41 @@ final class InventoryRecentGivePolicyTests: XCTestCase {
                        .denied(.noTransferPermission))
         XCTAssertEqual(decide(trashed, to: other), .denied(.inTrash))
     }
+
+    func testReceivedViewModeAndInboxFilteringComposition() {
+        XCTAssertEqual(InventoryRecentViewMode.allCases, [.all, .recent, .received])
+
+        let inboxId = UUID(uuidString: "00000000-0000-0000-0000-000000000050")!
+        let dress = item("Zebra Dress", parent: inboxId, assetType: 5, created: Int32(now - 10))
+        let boots = item("Alpha Boots", parent: inboxId, assetType: 5, created: Int32(now - 50))
+        let crate = item("Beta Crate", parent: inboxId, assetType: 6, created: Int32(now - 5))
+        let state = InventorySnapshot(
+            rootId: root,
+            folders: [root: folder(root, "My Inventory", type: 8),
+                      trash: folder(trash, "Trash", type: 14),
+                      inboxId: folder(inboxId, "Received Items", type: 50)],
+            items: [inboxId: [dress, boots, crate]],
+            loaded: [root, trash]
+        )
+
+        XCTAssertEqual(InventoryTabsPolicy.receivedItemsFolderId(state), inboxId)
+        XCTAssertFalse(state.loaded.contains(inboxId))
+        XCTAssertEqual(InventoryRecentGivePolicy.unloadedFolderCount(state: state), 1)
+
+        let inboxEntries = InventoryTabsPolicy.resolveVisibleEntries(
+            state: state, currentFolderId: inboxId, query: "",
+            filter: InventoryFilterState(tab: .inbox)
+        )
+        let clothingAlphabetical = InventoryRecentGivePolicy.filterAndSort(
+            state: state, items: inboxEntries.items, selectedAssetTypes: [5],
+            sortOrder: .nameAscending
+        )
+        XCTAssertEqual(clothingAlphabetical.map(\.name), ["Alpha Boots", "Zebra Dress"])
+
+        let allNewest = InventoryRecentGivePolicy.filterAndSort(
+            state: state, items: inboxEntries.items, selectedAssetTypes: [],
+            sortOrder: .newestFirst
+        )
+        XCTAssertEqual(allNewest.map(\.name), ["Beta Crate", "Zebra Dress", "Alpha Boots"])
+    }
 }
