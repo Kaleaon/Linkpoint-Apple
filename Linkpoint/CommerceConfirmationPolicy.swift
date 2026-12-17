@@ -1,0 +1,193 @@
+import Foundation
+import SwiftUI
+
+// MARK: - Commerce confirmation, iOS (mirror cycle 700)
+//
+// Android PR #1474 (02915c14) introduced
+// ThemedCommerceConfirmationDialog for the four irreversible
+// Linden Dollar flows (BuyLand, SellLand, LindenPayment,
+// ObjectBuy): backdrop taps never dismiss
+// (dismissOnClickOutside=false), swipe-down on phone is
+// off, Back/Escape dismiss only when canDismiss, a 2dp
+// warning top border + warning header icon mark the
+// surface, widths adapt phone/tablet 440/desktop 460, and
+// CommerceLedgerBreakdownCard itemizes Amount / Current
+// Balance / Projected Balance with signed L$ formatting.
+//
+// iOS parameters, never an Android/macOS copy:
+// - Touch, single-window sheet: the swipe-down gesture is
+//   the backdrop-tap analogue, so the host disables
+//   interactive dismissal outright; leaving is an explicit
+//   Cancel/Close tap, and only while no purchase is in
+//   flight (canDismiss && !submitting). The existing
+//   ObjectBuy close button stayed live while submitting —
+//   that gap closes here.
+// - No desktop width: iOS has no 460pt desktop dialog;
+//   phone sheets stay full-width inside system safe-area
+//   insets (no copied 24dp margin), regular-width (iPad)
+//   content caps at the 440pt tablet measure. Unknown
+//   width resolves to the cap, as on Android.
+// - Warning chrome is the semantic system orange top
+//   border (2pt), decorative only: hidden from VoiceOver
+//   and hit-testing, no layout or lifecycle change.
+// - Ledger derivation is pure policy; the ObjectBuy sheet
+//   already renders balance/remaining, so the full
+//   three-row card (needs catalog keys in 11 locales) is
+//   queued, not faked with literals.
+
+/// Dismissal + ledger contract for irreversible L$ flows.
+enum CommerceConfirmationPolicy {
+    /// Warning top-border height, points (Android 2dp).
+    static let topWarningBorderHeight: Double = 2
+    /// Regular-width (iPad) content cap, points.
+    static let regularMaxWidth: Double = 440
+    /// Width at/above which the regular cap applies.
+    static let regularMinWidth: Double = 600
+
+    /// How a commerce confirmation may be left. Swipe and
+    /// backdrop dismissal are never allowed; explicit and
+    /// Escape dismissal require canDismiss and no purchase
+    /// in flight.
+    struct Dismissal: Equatable {
+        let allowsSwipeDismiss: Bool
+        let allowsBackdropDismiss: Bool
+        let allowsExplicitDismiss: Bool
+        let allowsEscapeDismiss: Bool
+    }
+
+    static func dismissal(
+        canDismiss: Bool = true,
+        submitting: Bool = false
+    ) -> Dismissal {
+        let explicit = canDismiss && !submitting
+        return Dismissal(
+            allowsSwipeDismiss: false,
+            allowsBackdropDismiss: false,
+            allowsExplicitDismiss: explicit,
+            allowsEscapeDismiss: explicit
+        )
+    }
+
+    /// Content width cap for a window width: nil on phone
+    /// (full-width sheet, system insets), 440 at regular
+    /// width, 440 when the width is unknown (<= 0).
+    static func contentMaxWidth(windowWidth: Double) -> Double? {
+        if windowWidth <= 0 || windowWidth >= regularMinWidth {
+            return regularMaxWidth
+        }
+        return nil
+    }
+
+    /// Signed L$ amount, preserving "-L$ X" for negative
+    /// balances (Android formatSignedLinden). Grouping is
+    /// injected so callers/tests own locale formatting.
+    static func formatSignedLinden(
+        _ amount: Int,
+        formatNumber: (Int) -> String = { "\($0)" }
+    ) -> String {
+        if amount < 0 {
+            return "-L$ \(formatNumber(-amount))"
+        }
+        return "L$ \(formatNumber(amount))"
+    }
+
+    /// One itemized ledger row (Amount / Current Balance /
+    /// Projected Balance, Android CommerceLedgerBreakdownCard).
+    struct LedgerRow: Equatable {
+        enum Kind: Equatable {
+            case amount
+            case currentBalance
+            case projectedBalance
+        }
+
+        let kind: Kind
+        let value: Int?
+        let formatted: String
+        let isError: Bool
+    }
+
+    /// Ledger rows for a purchase: amount (clamped at
+    /// zero), current balance (error when it cannot cover
+    /// a positive amount), projected balance (error when
+    /// negative). Unknown balance stays unknown, never
+    /// invented; its rows format as an em dash, matching
+    /// the existing ObjectBuy balance strip.
+    static func ledgerRows(
+        amount: Int,
+        currentBalance: Int?,
+        formatNumber: (Int) -> String = { "\($0)" }
+    ) -> [LedgerRow] {
+        let clampedAmount = max(amount, 0)
+        let projected = currentBalance.map { $0 - clampedAmount }
+        func row(
+            _ kind: LedgerRow.Kind,
+            _ value: Int?,
+            _ isError: Bool
+        ) -> LedgerRow {
+            LedgerRow(
+                kind: kind,
+                value: value,
+                formatted: value.map {
+                    formatSignedLinden($0, formatNumber: formatNumber)
+                } ?? "—",
+                isError: isError
+            )
+        }
+        return [
+            row(.amount, clampedAmount, false),
+            row(
+                .currentBalance,
+                currentBalance,
+                clampedAmount > 0
+                    && (currentBalance ?? clampedAmount) < clampedAmount
+            ),
+            row(.projectedBalance, projected, (projected ?? 0) < 0),
+        ]
+    }
+}
+
+/// Host modifier: explicit-dismissal-only commerce sheet
+/// with the warning top border. Swipe dismissal is always
+/// disabled; explicit controls stay the caller's, gated
+/// by `CommerceConfirmationPolicy.dismissal`.
+struct CommerceConfirmationModifier: ViewModifier {
+    let canDismiss: Bool
+    let submitting: Bool
+
+    func body(content: Content) -> some View {
+        let dismissal = CommerceConfirmationPolicy.dismissal(
+            canDismiss: canDismiss,
+            submitting: submitting
+        )
+        return content
+            .interactiveDismissDisabled(!dismissal.allowsSwipeDismiss)
+            .overlay(alignment: .top) {
+                Rectangle()
+                    .fill(Color.orange)
+                    .frame(
+                        height: CommerceConfirmationPolicy
+                            .topWarningBorderHeight
+                    )
+                    .accessibilityHidden(true)
+                    .allowsHitTesting(false)
+            }
+    }
+}
+
+extension View {
+    /// Applies the commerce-confirmation contract:
+    /// no swipe/backdrop dismissal, warning top border.
+    /// Gate explicit Cancel/Close controls with
+    /// `CommerceConfirmationPolicy.dismissal(...)`.
+    func linkpointCommerceConfirmation(
+        canDismiss: Bool = true,
+        submitting: Bool = false
+    ) -> some View {
+        modifier(
+            CommerceConfirmationModifier(
+                canDismiss: canDismiss,
+                submitting: submitting
+            )
+        )
+    }
+}

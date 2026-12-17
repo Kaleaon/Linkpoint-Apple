@@ -1,0 +1,148 @@
+import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
+@testable import Linkpoint
+#endif
+
+final class CommerceConfirmationPolicyTests: XCTestCase {
+
+    func testSwipeAndBackdropNeverDismiss() {
+        // Android PR #1474: dismissOnClickOutside=false,
+        // swipeDownOnPhone=false, in every state.
+        for canDismiss in [true, false] {
+            for submitting in [true, false] {
+                let dismissal = CommerceConfirmationPolicy.dismissal(
+                    canDismiss: canDismiss,
+                    submitting: submitting
+                )
+                XCTAssertFalse(dismissal.allowsSwipeDismiss)
+                XCTAssertFalse(dismissal.allowsBackdropDismiss)
+            }
+        }
+    }
+
+    func testExplicitDismissRequiresCanDismissAndIdle() {
+        XCTAssertTrue(
+            CommerceConfirmationPolicy.dismissal()
+                .allowsExplicitDismiss
+        )
+        XCTAssertFalse(
+            CommerceConfirmationPolicy.dismissal(canDismiss: false)
+                .allowsExplicitDismiss
+        )
+        XCTAssertFalse(
+            CommerceConfirmationPolicy.dismissal(submitting: true)
+                .allowsExplicitDismiss
+        )
+        XCTAssertFalse(
+            CommerceConfirmationPolicy.dismissal(
+                canDismiss: false,
+                submitting: true
+            ).allowsExplicitDismiss
+        )
+    }
+
+    func testEscapeDismissMatchesExplicit() {
+        // Android: dismissOnBackPress=canDismiss; Escape is
+        // the iOS hardware-keyboard analogue.
+        XCTAssertTrue(
+            CommerceConfirmationPolicy.dismissal()
+                .allowsEscapeDismiss
+        )
+        XCTAssertFalse(
+            CommerceConfirmationPolicy.dismissal(submitting: true)
+                .allowsEscapeDismiss
+        )
+    }
+
+    func testContentMaxWidthPhoneRegularAndUnknown() {
+        XCTAssertNil(
+            CommerceConfirmationPolicy.contentMaxWidth(windowWidth: 390)
+        )
+        XCTAssertNil(
+            CommerceConfirmationPolicy.contentMaxWidth(windowWidth: 599)
+        )
+        XCTAssertEqual(
+            CommerceConfirmationPolicy.contentMaxWidth(windowWidth: 600),
+            440
+        )
+        XCTAssertEqual(
+            CommerceConfirmationPolicy.contentMaxWidth(windowWidth: 1024),
+            440
+        )
+        XCTAssertEqual(
+            CommerceConfirmationPolicy.contentMaxWidth(windowWidth: 0),
+            440
+        )
+    }
+
+    func testFormatSignedLinden() {
+        XCTAssertEqual(
+            CommerceConfirmationPolicy.formatSignedLinden(250),
+            "L$ 250"
+        )
+        XCTAssertEqual(
+            CommerceConfirmationPolicy.formatSignedLinden(0),
+            "L$ 0"
+        )
+        XCTAssertEqual(
+            CommerceConfirmationPolicy.formatSignedLinden(-75),
+            "-L$ 75"
+        )
+        XCTAssertEqual(
+            CommerceConfirmationPolicy.formatSignedLinden(1234) {
+                "1,234"
+            },
+            "L$ 1,234"
+        )
+    }
+
+    func testLedgerRowsAffordable() {
+        let rows = CommerceConfirmationPolicy.ledgerRows(
+            amount: 250,
+            currentBalance: 1000
+        )
+        XCTAssertEqual(rows.map(\.kind), [
+            .amount, .currentBalance, .projectedBalance,
+        ])
+        XCTAssertEqual(rows.map(\.value), [250, 1000, 750])
+        XCTAssertEqual(rows.map(\.formatted), [
+            "L$ 250", "L$ 1000", "L$ 750",
+        ])
+        XCTAssertEqual(rows.map(\.isError), [false, false, false])
+    }
+
+    func testLedgerRowsUnaffordableFlagsBothBalances() {
+        let rows = CommerceConfirmationPolicy.ledgerRows(
+            amount: 250,
+            currentBalance: 100
+        )
+        XCTAssertEqual(rows.map(\.value), [250, 100, -150])
+        XCTAssertEqual(rows[2].formatted, "-L$ 150")
+        XCTAssertEqual(rows.map(\.isError), [false, true, true])
+    }
+
+    func testLedgerRowsUnknownBalanceStaysUnknown() {
+        let rows = CommerceConfirmationPolicy.ledgerRows(
+            amount: 250,
+            currentBalance: nil
+        )
+        XCTAssertEqual(rows.map(\.value), [250, nil, nil])
+        XCTAssertEqual(rows.map(\.formatted), ["L$ 250", "—", "—"])
+        XCTAssertEqual(rows.map(\.isError), [false, false, false])
+    }
+
+    func testLedgerRowsFreeAndNegativeAmountClamp() {
+        let free = CommerceConfirmationPolicy.ledgerRows(
+            amount: 0,
+            currentBalance: 0
+        )
+        XCTAssertEqual(free.map(\.isError), [false, false, false])
+        let clamped = CommerceConfirmationPolicy.ledgerRows(
+            amount: -50,
+            currentBalance: 100
+        )
+        XCTAssertEqual(clamped.map(\.value), [0, 100, 100])
+    }
+}

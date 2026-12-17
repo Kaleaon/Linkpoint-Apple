@@ -111,6 +111,7 @@ struct ObjectBuySheetView: View {
                         Image(systemName: "xmark")
                             .frame(minWidth: 44, minHeight: 44)
                     }
+                    .disabled(submitting)
                     .accessibilityLabel(L10n.Shell.Ui.closePurchasePreview.key)
                     .accessibilityIdentifier("object_buy_close")
                 }
@@ -118,6 +119,10 @@ struct ObjectBuySheetView: View {
         }
         .linkpointScreenSurface()
         .presentationDetents([.medium, .large])
+        .linkpointCommerceConfirmation(
+            canDismiss: !submitting,
+            submitting: submitting
+        )
         .accessibilityIdentifier("object_buy_sheet")
         .onAppear { onAppearRequest() }
         .onChange(of: balance) { _, newBalance in
