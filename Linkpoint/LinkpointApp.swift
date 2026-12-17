@@ -1266,6 +1266,10 @@ struct ContentView: View {
         // automatic post-crash prompts present across both login and
         // connected sessions without colliding with update alerts or sheets.
         .crashPromptGate(coordinator: lifecycleStore.launchModals)
+        // Root first-run welcome gate: lowest-priority launch modal shown on
+        // clean installs with zero saved profiles without blocking SLurls or
+        // auto-reconnect.
+        .firstRunWelcomeGate(coordinator: lifecycleStore.launchModals)
         // Non-conflicting root teleport overlay: surfaces teleport
         // progress across connected screens without fighting sheets.
         .teleportProgressOverlay()
@@ -1681,6 +1685,7 @@ private struct ReconnectingView: View {
 struct SessionShellContainer<Content: View>: View {
     let session: ConnectedSession
     @Environment(\.locale) private var locale
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(VoiceStore.self) private var voiceStore
@@ -1724,10 +1729,16 @@ struct SessionShellContainer<Content: View>: View {
         return socialChatStore.scriptDialogs.first?.id
     }
 
+    private var isSceneActive: Bool {
+        scenePhase == .active
+    }
+
     private var activeCautionPermissionPrompt: ScriptPermissionPrompt? {
-        GroupSnoozeNotificationFilter.shouldShowScriptCautionModal(
-            hasCautionPrompt: socialChatStore.firstCautionPermissionPrompt != nil
-        ) ? socialChatStore.firstCautionPermissionPrompt : nil
+        socialChatStore.activeCautionPermissionPrompt(sceneActive: isSceneActive)
+    }
+
+    private var activeStandardPermissionPrompt: ScriptPermissionPrompt? {
+        socialChatStore.activeStandardPermissionPrompt(sceneActive: isSceneActive)
     }
 
     var body: some View {
@@ -1777,6 +1788,32 @@ struct SessionShellContainer<Content: View>: View {
                     }
                     modalCoordinator.dismissIfActive {
                         if case .scriptDebitCaution = $0 { return true }
+                        return false
+                    }
+                }
+            }
+            .onChange(of: activeStandardPermissionPrompt, initial: true) { _, prompt in
+                if let prompt {
+                    modalCoordinator.dismissIfActive { modal in
+                        if case .scriptPermission(let active) = modal {
+                            return active.id != prompt.id
+                        }
+                        return false
+                    }
+                    modalCoordinator.removeQueuedPrompts { modal in
+                        if case .scriptPermission(let queued) = modal {
+                            return queued.id != prompt.id
+                        }
+                        return false
+                    }
+                    modalCoordinator.enqueuePrompt(.scriptPermission(prompt))
+                } else {
+                    modalCoordinator.removeQueuedPrompts {
+                        if case .scriptPermission = $0 { return true }
+                        return false
+                    }
+                    modalCoordinator.dismissIfActive {
+                        if case .scriptPermission = $0 { return true }
                         return false
                     }
                 }
@@ -1942,8 +1979,14 @@ struct SessionShellContainer<Content: View>: View {
                 socialChatStore.dismissProfile()
             }
         case .scriptDebitCaution(let prompt):
-            if socialChatStore.firstCautionPermissionPrompt?.id == prompt.id {
-                socialChatStore.answerScriptPermission(prompt, grant: false)
+            if isSceneActive,
+               socialChatStore.pendingScriptPermissions.contains(where: { $0.id == prompt.id }) {
+                socialChatStore.answerScriptPermission(prompt, grant: false, sceneActive: isSceneActive)
+            }
+        case .scriptPermission(let prompt):
+            if isSceneActive,
+               socialChatStore.pendingScriptPermissions.contains(where: { $0.id == prompt.id }) {
+                socialChatStore.answerScriptPermission(prompt, grant: false, sceneActive: isSceneActive)
             }
         case .lindenPayment(let target):
             if commerceInventoryStore.paymentTarget == target {
@@ -2044,6 +2087,8 @@ struct SessionShellContainer<Content: View>: View {
             UnavailableFeatureSheetView(notice: notice)
         case .scriptDebitCaution(let prompt):
             ScriptDebitCautionModalView(prompt: prompt)
+        case .scriptPermission(let prompt):
+            ScriptPermissionModalView(prompt: prompt)
         case .lindenPayment(let target):
             LindenPaymentView(
                 target: target,
@@ -2155,6 +2200,7 @@ enum SettingsDestination: String, Hashable, Identifiable, CaseIterable {
     case voiceModeration
     case privacy
     case paymentSecurity
+    case spendGuardrails
     case messageRules
     case savedAccounts
     case presence
@@ -2366,6 +2412,14 @@ struct UnifiedSettingsHubView: View {
                         systemImage: "faceid",
                         role: .controls,
                         destination: .paymentSecurity
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Spend guardrails",
+                        subtitle: "Daily L$ cap, single-payment limit & alerts",
+                        systemImage: "shield.lefthalf.filled",
+                        role: .controls,
+                        destination: .spendGuardrails,
+                        accessibilityId: "settings_destination_spendGuardrails"
                     ),
                     SettingsRowDescriptor(
                         title: "Message rules",
@@ -2633,6 +2687,8 @@ struct UnifiedSettingsHubView: View {
             RecordingConsentView(embeddedInNavigationStack: true)
         case .paymentSecurity:
             BiometricPaymentSettingsView(embeddedInNavigationStack: true)
+        case .spendGuardrails:
+            LindenSpendGuardrailsSettingsView(embeddedInNavigationStack: true)
         case .messageRules:
             OmnifilterSettingsView(embeddedInNavigationStack: true)
         case .savedAccounts:
@@ -3063,6 +3119,8 @@ private struct SessionToolSheetDestinationView: View {
             UpdateSettingsView(controller: lifecycleStore.updates)
         case .balance:
             BalanceAndPaymentsView()
+        case .spendGuardrails:
+            LindenSpendGuardrailsSettingsView(embeddedInNavigationStack: embeddedInNavigationStack)
         case .groups:
             GroupChatView()
         case .savedAccounts:
