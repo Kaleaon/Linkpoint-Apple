@@ -32,8 +32,6 @@ import Foundation
             let options: AVAudioSession.CategoryOptions
         }
 
-        private static let voiceFocusOwner = "webrtc-voice"
-
         private let lock = NSLock()
         private let focusCore = AudioFocusCoordinatorCore()
         private var savedState: SavedSessionState?

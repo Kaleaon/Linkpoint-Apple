@@ -86,6 +86,18 @@ struct CalendarEventDraft: Equatable, Sendable {
             && endDate > startDate
     }
 
+    var hasReminderLeadTime: Bool {
+        reminderMinutes != nil
+    }
+
+    var resolvedReminderLeadTime: EventReminderLeadTime? {
+        EventReminderLeadTime.matching(minutes: reminderMinutes)
+    }
+
+    var canScheduleReminder: Bool {
+        canExport && resolvedReminderLeadTime != nil
+    }
+
     func makeEvent(now: Date = Date()) -> GroupNoticeIcsEvent {
         let trimmedNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedLocation = location.trimmingCharacters(in: .whitespacesAndNewlines)

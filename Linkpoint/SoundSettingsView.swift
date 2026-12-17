@@ -13,7 +13,6 @@ import SwiftUI
 struct SoundSettingsView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(VoiceStore.self) private var voiceStore
-    @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SharedMediaStore.self) private var sharedMediaStore
     @Environment(NetworkDataSaverMonitor.self) private var dataSaverMonitor
@@ -162,7 +161,6 @@ struct SoundSettingsView: View {
                         get: { voiceStore.soundAudioSettings.parcelStreamEnabled },
                         set: { enabled in
                             voiceStore.setParcelStreamEnabled(enabled)
-                            voiceStore.setParcelAudioEnabled(enabled)
                         }
                     )
                 )
@@ -494,25 +492,24 @@ struct SoundSettingsView: View {
 
     private var parcelStreamStatusText: String {
         if isParcelAudioPausedForDataSaver {
-            return "Paused by Data Saver (\(dataSaverMonitor.triggerReason.shortTriggerLabel))"
+            let reason = parcelAudioPlayer.dataSaverPauseReason ?? dataSaverMonitor.triggerReason.shortTriggerLabel
+            return "Paused by Data Saver (\(reason))"
         }
-        if voiceStore.parcelAudioStreamState == .stopped,
-           ParcelAudioStreamURLValidator.validatedStreamURL(from: teleportStore.currentParcel?.musicUrl) == nil {
-            return "No parcel stream"
-        }
-        return voiceStore.parcelAudioStreamState.statusLabel
+        return parcelAudioPlayer.playbackState.statusLabel
     }
 
     private var parcelStreamStatusColor: Color {
         if isParcelAudioPausedForDataSaver {
             return .orange
         }
-        switch voiceStore.parcelAudioStreamState {
+        switch parcelAudioPlayer.playbackState {
         case .playing:
             return .green
-        case .error:
+        case .ducked:
+            return .orange
+        case .blocked, .failed:
             return .red
-        case .stopped, .buffering, .pausedForVoice, .pausedForInterruption:
+        case .idle, .stopped, .loading, .pausedByFocus:
             return .secondary
         }
     }
