@@ -616,6 +616,7 @@
 		C679679679679462 /* J2kSizValidationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C679679679679463 /* J2kSizValidationPolicyTests.swift */; };
 		C675675675675462 /* InventoryFindOriginalPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C675675675675463 /* InventoryFindOriginalPolicyTests.swift */; };
 		C677677677677464 /* InventorySharePickerPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C677677677677465 /* InventorySharePickerPolicyTests.swift */; };
+		D82040000000000000000001 /* GroupNoticeHistoryAndComposerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D82040000000000000000002 /* GroupNoticeHistoryAndComposerTests.swift */; };
 		C599599599599462 /* CanonicalCatalogOrderPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C599599599599463 /* CanonicalCatalogOrderPolicyTests.swift */; };
 		C600600600600462 /* CheckedChipFlowErrorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C600600600600463 /* CheckedChipFlowErrorPolicyTests.swift */; };
 		C601601601601462 /* OfflinePresenceOrderingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C601601601601463 /* OfflinePresenceOrderingPolicyTests.swift */; };
@@ -1537,6 +1538,7 @@
 		C679679679679463 /* J2kSizValidationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = J2kSizValidationPolicyTests.swift; sourceTree = "<group>"; };
 		C675675675675463 /* InventoryFindOriginalPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryFindOriginalPolicyTests.swift; sourceTree = "<group>"; };
 		C677677677677465 /* InventorySharePickerPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventorySharePickerPolicyTests.swift; sourceTree = "<group>"; };
+		D82040000000000000000002 /* GroupNoticeHistoryAndComposerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupNoticeHistoryAndComposerTests.swift; sourceTree = "<group>"; };
 		C599599599599463 /* CanonicalCatalogOrderPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanonicalCatalogOrderPolicyTests.swift; sourceTree = "<group>"; };
 		C600600600600463 /* CheckedChipFlowErrorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckedChipFlowErrorPolicyTests.swift; sourceTree = "<group>"; };
 		C601601601601463 /* OfflinePresenceOrderingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflinePresenceOrderingPolicyTests.swift; sourceTree = "<group>"; };
@@ -2645,6 +2647,7 @@
 				C679679679679463 /* J2kSizValidationPolicyTests.swift */,
 				C675675675675463 /* InventoryFindOriginalPolicyTests.swift */,
 				C677677677677465 /* InventorySharePickerPolicyTests.swift */,
+				D82040000000000000000002 /* GroupNoticeHistoryAndComposerTests.swift */,
 				C599599599599463 /* CanonicalCatalogOrderPolicyTests.swift */,
 				C600600600600463 /* CheckedChipFlowErrorPolicyTests.swift */,
 				C601601601601463 /* OfflinePresenceOrderingPolicyTests.swift */,
@@ -3640,6 +3643,7 @@
 				C679679679679462 /* J2kSizValidationPolicyTests.swift in Sources */,
 				C675675675675462 /* InventoryFindOriginalPolicyTests.swift in Sources */,
 				C677677677677464 /* InventorySharePickerPolicyTests.swift in Sources */,
+				D82040000000000000000001 /* GroupNoticeHistoryAndComposerTests.swift in Sources */,
 				C599599599599462 /* CanonicalCatalogOrderPolicyTests.swift in Sources */,
 				C600600600600462 /* CheckedChipFlowErrorPolicyTests.swift in Sources */,
 				C601601601601462 /* OfflinePresenceOrderingPolicyTests.swift in Sources */,
