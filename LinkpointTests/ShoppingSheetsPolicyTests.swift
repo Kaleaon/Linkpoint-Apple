@@ -83,6 +83,120 @@ final class ShoppingSheetsPolicyTests: XCTestCase {
                        "slider.horizontal.3")
     }
 
+    func testObjectBuySheetGuardrailGateSoftWarningHardBlockAndFreeItem() {
+        let nowMs: Int64 = 1_766_664_000_000
+        let objectId = UUID(uuidString: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")!
+        let priorSpend = PaymentNotice(
+            id: 1,
+            direction: .outgoing,
+            status: .confirmed,
+            targetId: objectId,
+            targetName: "Cyberpunk Vendor",
+            isResident: false,
+            ownerName: nil,
+            amount: 400,
+            description: "",
+            simulatorMessage: "",
+            balanceAfter: nil,
+            timestampMs: nowMs - 10_000
+        )
+
+        // Soft warning: confirm disabled until acknowledged.
+        let softConfig = LindenSpendGuardrailConfig(
+            dailyCapLinden: 500,
+            singlePaymentThresholdLinden: 200,
+            mode: .softWarning,
+            duplicateWindowSeconds: 60
+        )
+        let unackedSoft = ObjectBuySheetLogic.spendGuardrailGate(
+            price: 200,
+            objectId: objectId,
+            objectName: "Cyberpunk Vendor",
+            ledger: [priorSpend],
+            config: softConfig,
+            acknowledged: false,
+            nowMs: nowMs
+        )
+        XCTAssertFalse(unackedSoft.canSend)
+        XCTAssertTrue(unackedSoft.evaluation.requiresExplicitConfirmation)
+        XCTAssertFalse(unackedSoft.bannerMessages.isEmpty)
+        XCTAssertFalse(
+            ObjectBuySheetLogic.confirmEnabled(
+                submitting: false,
+                balance: 1_000,
+                price: 200,
+                guardrailGate: unackedSoft
+            )
+        )
+
+        let ackedSoft = ObjectBuySheetLogic.spendGuardrailGate(
+            price: 200,
+            objectId: objectId,
+            objectName: "Cyberpunk Vendor",
+            ledger: [priorSpend],
+            config: softConfig,
+            acknowledged: true,
+            nowMs: nowMs
+        )
+        XCTAssertTrue(ackedSoft.canSend)
+        XCTAssertTrue(
+            ObjectBuySheetLogic.confirmEnabled(
+                submitting: false,
+                balance: 1_000,
+                price: 200,
+                guardrailGate: ackedSoft
+            )
+        )
+
+        // Hard block: confirm stays disabled even if acknowledged is true.
+        let hardConfig = LindenSpendGuardrailConfig(
+            dailyCapLinden: 500,
+            singlePaymentThresholdLinden: 200,
+            mode: .hardBlock,
+            duplicateWindowSeconds: 60
+        )
+        let hardGate = ObjectBuySheetLogic.spendGuardrailGate(
+            price: 200,
+            objectId: objectId,
+            objectName: "Cyberpunk Vendor",
+            ledger: [priorSpend],
+            config: hardConfig,
+            acknowledged: true,
+            nowMs: nowMs
+        )
+        XCTAssertFalse(hardGate.canSend)
+        XCTAssertNotNil(hardGate.blockedMessage)
+        XCTAssertFalse(
+            ObjectBuySheetLogic.confirmEnabled(
+                submitting: false,
+                balance: 1_000,
+                price: 200,
+                guardrailGate: hardGate
+            )
+        )
+
+        // Free objects (L$0) never trip spend guardrails even in hard-block mode.
+        let freeGate = ObjectBuySheetLogic.spendGuardrailGate(
+            price: 0,
+            objectId: objectId,
+            objectName: "Free Gift",
+            ledger: [priorSpend],
+            config: hardConfig,
+            acknowledged: false,
+            nowMs: nowMs
+        )
+        XCTAssertTrue(freeGate.canSend)
+        XCTAssertTrue(freeGate.bannerMessages.isEmpty)
+        XCTAssertTrue(
+            ObjectBuySheetLogic.confirmEnabled(
+                submitting: false,
+                balance: 0,
+                price: 0,
+                guardrailGate: freeGate
+            )
+        )
+    }
+
     func testUnconfirmedRetainsBoxLocalId() {
         let state = UnpackProgressState.unconfirmed(
             itemName: "Starter Box", reason: "Kept in-world", boxLocalId: 12345
