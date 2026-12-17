@@ -51,6 +51,54 @@ enum StagedSoundClearPolicy {
     static let clearStagedSoundsAwaitsByDefault = true
     static let gridSwitchResetAwaitsByDefault = false
 
+    /// Staged decode files (`decodeViaAVAudioFile`) live in
+    /// the temporary directory under one name shape, owned
+    /// here so the staging host and the deletion sweep can
+    /// never drift apart (session 1453, G-694-1 host).
+    static let stagedFilePrefix = "linkpoint-snd-"
+    static let stagedFileSuffix = ".audio"
+
+    /// A staged file younger than this may belong to a
+    /// decode still running; only older orphans (a crash
+    /// or kill between staging and the defer-delete) are
+    /// swept.
+    static let stagedFileStaleAgeSeconds: TimeInterval = 3600
+
+    static func stagedFileName(id: UUID) -> String {
+        stagedFilePrefix + id.uuidString + stagedFileSuffix
+    }
+
+    /// Whether the staged-file sweep may delete `name`:
+    /// only this app's staged shape, never a file a live
+    /// decode still holds, never one whose age is unknown,
+    /// future-dated, or under the stale bound.
+    static func shouldDeleteStagedFile(
+        name: String,
+        modifiedAt: Date?,
+        now: Date,
+        inUseNames: Set<String>
+    ) -> Bool {
+        guard name.hasPrefix(stagedFilePrefix) else {
+            return false
+        }
+        guard name.hasSuffix(stagedFileSuffix) else {
+            return false
+        }
+        guard name.count
+            > stagedFilePrefix.count + stagedFileSuffix.count
+        else {
+            return false
+        }
+        guard !inUseNames.contains(name) else {
+            return false
+        }
+        guard let modifiedAt else {
+            return false
+        }
+        return now.timeIntervalSince(modifiedAt)
+            >= stagedFileStaleAgeSeconds
+    }
+
     static func execution(
         awaitCompletion: Bool,
         callerIsIOWorker: Bool

@@ -1,6 +1,6 @@
 {
   "entry": "Linkpoint/LinkpointApp.swift",
-  "max_deferred_files": 73,
+  "max_deferred_files": 64,
   "deferred_files": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -42,11 +42,6 @@
       "reason_category": "ffi_blocked",
       "dependency": "SwiftUI docked host (DockedPanelHostViews) consumes docked-viewport detent policy; DragGesture velocity, VoiceOver adjustable action, safe-area/keyboard geometry (cycle 569)"
     },
-    "Linkpoint/DynamicPrimEffects.swift": {
-      "owner_wave": "wave-3-rendering",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "Filament Metal prim particle/ribbon effect pass"
-    },
     "Linkpoint/EepSettingsPolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "reason_category": "ffi_blocked",
@@ -71,11 +66,6 @@
       "owner_wave": "wave-3-rendering",
       "reason_category": "ffi_blocked",
       "dependency": "Filament Metal texture upload color grading pass"
-    },
-    "Linkpoint/FilamentWorldPipeline.swift": {
-      "owner_wave": "wave-3-rendering",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "Phase 2 FilamentWorldRenderEngine background prep and SharedTextureStreamer pipeline (tested by FilamentMetalHostIntegrationTests)"
     },
     "Linkpoint/FlexiblePrimUpdatePolicy.swift": {
       "owner_wave": "wave-3-rendering",
@@ -127,11 +117,6 @@
       "reason_category": "ffi_blocked",
       "dependency": "linkpoint-base U-67 AISv3 inventory skeleton record parser"
     },
-    "Linkpoint/IosTextureFetchSource.swift": {
-      "owner_wave": "wave-3-rendering",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "Phase 2 FilamentWorldRenderEngine ImageIO J2K/RGBA texture fetch source used by FilamentWorldPipeline"
-    },
     "Linkpoint/LayeredTestStartupPolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "reason_category": "ffi_blocked",
@@ -182,11 +167,6 @@
       "reason_category": "ui_wiring_pending",
       "dependency": "Compact-width row migration audit contract"
     },
-    "Linkpoint/NotecardEmbeddedItemsPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ffi_blocked",
-      "dependency": "session bridge/commerce store fetch parsed notecard block, editor carries item-bound EditContext + preserved notice, save resolves supplied/load-existing fail-closed before UpdateNotecardAgentInventory upload (cycle 593)"
-    },
     "Linkpoint/OfflinePresenceOrderingPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "reason_category": "ui_wiring_pending",
@@ -196,11 +176,6 @@
       "owner_wave": "wave-3-rendering",
       "reason_category": "ui_wiring_pending",
       "dependency": "Parent-frame transform handling across SceneStore, CameraRig, and ViewerSession (cycle 541)"
-    },
-    "Linkpoint/PbrMaterialUnifyPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ffi_blocked",
-      "dependency": "Filament Metal host consumes PBR unify policy; canonical material load/warmup, lit-blend routing, Low Power/thermal conserve tier, scene-phase gate (cycle 570)"
     },
     "Linkpoint/PictureInPicturePolicy.swift": {
       "owner_wave": "wave-3-rendering",
@@ -226,16 +201,6 @@
       "owner_wave": "wave-3-shell-chrome",
       "reason_category": "ui_wiring_pending",
       "dependency": "Controller/keyboard key-rebind dialog input forwarding hook"
-    },
-    "Linkpoint/RefractionPerEye.swift": {
-      "owner_wave": "wave-3-water-rendering",
-      "reason_category": "ffi_blocked",
-      "dependency": "Filament Metal stereo/per-eye refraction buffer pass"
-    },
-    "Linkpoint/RefractionSampler.swift": {
-      "owner_wave": "wave-3-water-rendering",
-      "reason_category": "ffi_blocked",
-      "dependency": "Filament Metal refraction texture sampler binding"
     },
     "Linkpoint/RenderPipelineHygienePolicy.swift": {
       "owner_wave": "wave-3-rendering",
@@ -266,11 +231,6 @@
       "owner_wave": "wave-3-rendering",
       "reason_category": "ffi_blocked",
       "dependency": "Native Filament Metal dirty-object transform sync loop"
-    },
-    "Linkpoint/ScriptWireIdPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ffi_blocked",
-      "dependency": "base session bridge consumes pinned ScriptAnswerYes Low 132 / ScriptControlChange Low 189 wire IDs, body layouts and prompt/touch routing for script permissions and control capture (cycle 590)"
     },
     "Linkpoint/Sculpt.swift": {
       "owner_wave": "wave-3-rendering",
@@ -311,11 +271,6 @@
       "owner_wave": "wave-3-world-state",
       "reason_category": "ffi_blocked",
       "dependency": "base session bridge builds GrabSurfaceInfo from pinned SurfaceInfo wire order (UV/ST/FaceIndex/Position/Normal/Binormal), TE UV transform and pick surface frame for ObjectGrab/Update/DeGrab touch (cycle 592)"
-    },
-    "Linkpoint/TerrainProjectorShadowPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ffi_blocked",
-      "dependency": "Terrain registration/per-frame guarded projector shadow-map bind, Metal terrain.filamat rebuild and base shadow texture/matrix feed consume terrain projector shadow policy (cycle 576)"
     },
     "Linkpoint/ProjectorShadowMotionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
