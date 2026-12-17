@@ -2224,6 +2224,18 @@ final class SessionBridge {
             guard let self else { return [] }
             return await self.fetchLiveObjectMetadataBatch(objectIds: objectIds)
         }
+        commerceInventoryStore.onFetchObjectMedia = { [weak self] objectId, localId, objectName in
+            guard let self else { return nil }
+            let rawCapUrl = self.lifecycleStore.sessionCapabilities[ObjectMediaLlsdCodec.capabilityName]
+                ?? self.commerceInventoryStore.objectMediaCapabilityUrl
+            guard let rawCapUrl, !rawCapUrl.isEmpty else { return nil }
+            return await self.commerceInventoryStore.fetchObjectMediaViaCapability(
+                capabilityUrl: rawCapUrl,
+                objectId: objectId,
+                localId: localId,
+                objectName: objectName
+            )
+        }
         socialChatStore.onLocalDerenderChanged = { [weak self] snapshot in
             guard let self, let session = self.session else { return }
             let derenderedIds = snapshot.objectAndAvatarIds
