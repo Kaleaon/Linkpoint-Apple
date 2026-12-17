@@ -83,6 +83,7 @@ final class SocialChatStore {
     var supportsLiveNotificationProtocols: Bool {
         muteCapabilities.supportsLiveNotificationProtocols
     }
+
     /// Derived from runtime `linkpoint_base` capability probing (`ParcelInfoRequest` /
     /// `EventInfoRequest` directory inspector verbs).
     var supportsDirectoryParcelTeleport: Bool {
