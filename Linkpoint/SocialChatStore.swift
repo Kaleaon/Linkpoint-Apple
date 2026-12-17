@@ -81,6 +81,27 @@ final class SocialChatStore {
         muteCapabilities.directoryParcelTeleport
     }
 
+    /// Derived from runtime `linkpoint_base` capability probing (`sendGroupNotice`,
+    /// `requestGroupNotices`, and `setGroupAcceptNotices`).
+    var supportsSendGroupNotice: Bool {
+        muteCapabilities.sendGroupNotice
+    }
+
+    var supportsRequestGroupNotices: Bool {
+        muteCapabilities.requestGroupNotices
+    }
+
+    var supportsSetGroupAcceptNotices: Bool {
+        muteCapabilities.setGroupAcceptNotices
+    }
+
+    /// True only when the active bridge supports `sendGroupNotice` and the
+    /// resident's membership in `groupId` includes `GP_NOTICES_SEND`.
+    func canSendGroupNotice(groupId: UUID) -> Bool {
+        guard supportsSendGroupNotice else { return false }
+        return groupMemberships.first(where: { $0.id == groupId })?.canSendNotices == true
+    }
+
     // MARK: - Slice 3: Server Mute List & Local Asset Blacklist
 
     private(set) var muteList: [MuteEntry] = []
@@ -187,6 +208,9 @@ final class SocialChatStore {
     @ObservationIgnored var onSendGroupChat: ((UUID, String) -> Bool)?
     @ObservationIgnored var onLeaveGroupChat: ((UUID) -> Void)?
     @ObservationIgnored var onAnswerGroupNoticeAttachment: ((GroupNoticeRow, Bool) -> Void)?
+    @ObservationIgnored var onSendGroupNotice: ((UUID, String, String, UUID?) -> Bool)?
+    @ObservationIgnored var onRequestGroupNotices: ((UUID) -> Bool)?
+    @ObservationIgnored var onSetGroupAcceptNotices: ((UUID, Bool, Bool) -> Bool)?
     @ObservationIgnored var onAcceptPendingOffer: ((PendingOfferRow) -> Void)?
     @ObservationIgnored var onDeclinePendingOffer: ((PendingOfferRow) -> Void)?
     @ObservationIgnored var onAcceptGroupChatInvite: ((GroupChatInviteRow) -> Void)?
@@ -563,6 +587,72 @@ final class SocialChatStore {
 
     func answerGroupNoticeAttachment(notice: GroupNoticeRow, accept: Bool) {
         onAnswerGroupNoticeAttachment?(notice, accept)
+    }
+
+    /// Sends a group notice (dialog 32) after verifying bridge capability,
+    /// `GP_NOTICES_SEND` group power, and Second Life subject/body limits.
+    /// Fails closed when capability or permission is missing.
+    @discardableResult
+    func sendGroupNotice(
+        groupId: UUID,
+        subject: String,
+        body: String,
+        attachmentItemId: UUID? = nil
+    ) -> GroupNoticeSendOutcome {
+        guard supportsSendGroupNotice else {
+            return .unsupported
+        }
+        guard groupMemberships.first(where: { $0.id == groupId })?.canSendNotices == true else {
+            return .unauthorized
+        }
+        let validated: GroupNoticeComposerValidation.ValidatedDraft
+        switch GroupNoticeComposerValidation.validate(subject: subject, body: body) {
+        case .valid(let draft):
+            validated = draft
+        case .invalid(let reason):
+            return .invalidInput(reason)
+        }
+        guard let handler = onSendGroupNotice else {
+            return .unsupported
+        }
+        guard handler(groupId, validated.subject, validated.body, attachmentItemId) else {
+            return .failed("Unable to send group notice. Check your connection and try again.")
+        }
+        _ = requestGroupNotices(groupId: groupId)
+        return .sent
+    }
+
+    /// Requests the group's notice list from the grid when supported by the bridge.
+    @discardableResult
+    func requestGroupNotices(groupId: UUID) -> Bool {
+        guard supportsRequestGroupNotices, let handler = onRequestGroupNotices else {
+            return false
+        }
+        return handler(groupId)
+    }
+
+    /// Updates whether the resident receives notices for `groupId`, preserving
+    /// `listInProfile` and updating the local membership mirror on success.
+    @discardableResult
+    func setGroupAcceptNotices(groupId: UUID, acceptNotices: Bool) -> Bool {
+        guard supportsSetGroupAcceptNotices, let handler = onSetGroupAcceptNotices else {
+            return false
+        }
+        let listInProfile = groupMemberships.first(where: { $0.id == groupId })?.listInProfile ?? true
+        guard handler(groupId, acceptNotices, listInProfile) else {
+            return false
+        }
+        if let index = groupMemberships.firstIndex(where: { $0.id == groupId }) {
+            let current = groupMemberships[index]
+            groupMemberships[index] = GroupMembership(
+                id: current.id,
+                name: current.name,
+                acceptNotices: acceptNotices,
+                powers: current.powers,
+                listInProfile: current.listInProfile
+            )
+        }
+        return true
     }
 
     /// Records a resolved group name from `CommerceInventoryStore` callbacks

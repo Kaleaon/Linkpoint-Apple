@@ -35,6 +35,11 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     // Directory & Inspector Teleports
     public var directoryParcelTeleport: Bool
 
+    // Group Notices
+    public var sendGroupNotice: Bool
+    public var requestGroupNotices: Bool
+    public var setGroupAcceptNotices: Bool
+
     public init(
         objectProperties: Bool = false,
         taskInventory: Bool = false,
@@ -55,7 +60,10 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         eepAssetUpload: Bool = false,
         objectImageWrite: Bool = false,
         modifyMaterialParams: Bool = false,
-        directoryParcelTeleport: Bool = false
+        directoryParcelTeleport: Bool = false,
+        sendGroupNotice: Bool = false,
+        requestGroupNotices: Bool = false,
+        setGroupAcceptNotices: Bool = false
     ) {
         self.objectProperties = objectProperties
         self.taskInventory = taskInventory
@@ -74,6 +82,9 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         self.objectImageWrite = objectImageWrite
         self.modifyMaterialParams = modifyMaterialParams
         self.directoryParcelTeleport = directoryParcelTeleport
+        self.sendGroupNotice = sendGroupNotice
+        self.requestGroupNotices = requestGroupNotices
+        self.setGroupAcceptNotices = setGroupAcceptNotices
     }
 
     public static let none = LinkpointBaseCapabilities()
@@ -95,7 +106,10 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         eepAssetUpload: true,
         objectImageWrite: true,
         modifyMaterialParams: true,
-        directoryParcelTeleport: true
+        directoryParcelTeleport: true,
+        sendGroupNotice: true,
+        requestGroupNotices: true,
+        setGroupAcceptNotices: true
     )
 
     public var supportsSlice1Unpack: Bool {
@@ -181,6 +195,15 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
             directoryParcelTeleport: hasAny([
                 "requestParcelInfoParcelId:completionHandler:",
                 "requestEventInfoEventId:completionHandler:",
+            ]),
+            sendGroupNotice: hasAny([
+                "sendGroupNoticeGroupId:subject:body:attachmentItemId:",
+            ]),
+            requestGroupNotices: hasAny([
+                "requestGroupNoticesGroupId:",
+            ]),
+            setGroupAcceptNotices: hasAny([
+                "setGroupAcceptNoticesGroupId:acceptNotices:listInProfile:",
             ])
         )
     }

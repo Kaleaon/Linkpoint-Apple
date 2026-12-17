@@ -2431,6 +2431,54 @@ final class SessionBridge {
             guard let self, let session = self.session, let base = self.latestCoreNoticesById[notice.id] else { return }
             session.respondToGroupNoticeAttachment(notice: base, accept: accept)
         }
+        socialChatStore.onSendGroupNotice = { [weak self] groupId, subject, body, attachmentItemId in
+            guard let self,
+                  let session = self.session,
+                  self.socialChatStore.muteCapabilities.sendGroupNotice,
+                  let gid = Uuid.companion.parse(text: groupId.uuidString) else {
+                return false
+            }
+            let attachmentUuid: linkpoint_base.Uuid?
+            if let attachmentItemId {
+                guard let parsed = Uuid.companion.parse(text: attachmentItemId.uuidString) else {
+                    return false
+                }
+                attachmentUuid = parsed
+            } else {
+                attachmentUuid = nil
+            }
+            session.sendGroupNotice(
+                groupId: gid,
+                subject: subject,
+                body: body,
+                attachmentItemId: attachmentUuid
+            )
+            return true
+        }
+        socialChatStore.onRequestGroupNotices = { [weak self] groupId in
+            guard let self,
+                  let session = self.session,
+                  self.socialChatStore.muteCapabilities.requestGroupNotices,
+                  let gid = Uuid.companion.parse(text: groupId.uuidString) else {
+                return false
+            }
+            session.requestGroupNotices(groupId: gid)
+            return true
+        }
+        socialChatStore.onSetGroupAcceptNotices = { [weak self] groupId, acceptNotices, listInProfile in
+            guard let self,
+                  let session = self.session,
+                  self.socialChatStore.muteCapabilities.setGroupAcceptNotices,
+                  let gid = Uuid.companion.parse(text: groupId.uuidString) else {
+                return false
+            }
+            session.setGroupAcceptNotices(
+                groupId: gid,
+                acceptNotices: acceptNotices,
+                listInProfile: listInProfile
+            )
+            return true
+        }
         socialChatStore.onAcceptPendingOffer = { [weak self] offer in
             guard let self, let session = self.session, let base = self.latestCoreOffersById[offer.id.uuidString] else { return }
             session.acceptOffer(offer: base)
@@ -6340,7 +6388,8 @@ final class SessionBridge {
                     id: id,
                     name: info.name,
                     acceptNotices: info.acceptNotices,
-                    powers: powers
+                    powers: powers,
+                    listInProfile: info.listInProfile
                 )
             }
             socialChatStore?.applyGroupMemberships(rows)

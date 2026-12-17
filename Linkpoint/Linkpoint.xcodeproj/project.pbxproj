@@ -401,6 +401,7 @@
 		C473473473473462 /* InventoryTabsSharingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C473473473473463 /* InventoryTabsSharingPolicyTests.swift */; };
 		C474474474474462 /* HudSlotCoordinatorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C474474474474463 /* HudSlotCoordinatorPolicyTests.swift */; };
 		C475475475475462 /* BuildStudioAssetPickerPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C475475475475463 /* BuildStudioAssetPickerPolicyTests.swift */; };
+		B30900000000000000000001 /* GroupNoticeComposerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30900000000000000000002 /* GroupNoticeComposerTests.swift */; };
 		B30600000000000000000007 /* BuildStudioTextureLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30600000000000000000008 /* BuildStudioTextureLogicTests.swift */; };
 		B30600000000000000000013 /* BuildStudioLiveCommitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30600000000000000000014 /* BuildStudioLiveCommitTests.swift */; };
 		F10B00000000000000000007 /* OutfitLookbookStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10B00000000000000000008 /* OutfitLookbookStoreTests.swift */; };
@@ -1291,6 +1292,7 @@
 		C473473473473463 /* InventoryTabsSharingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryTabsSharingPolicyTests.swift; sourceTree = "<group>"; };
 		C474474474474463 /* HudSlotCoordinatorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudSlotCoordinatorPolicyTests.swift; sourceTree = "<group>"; };
 		C475475475475463 /* BuildStudioAssetPickerPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildStudioAssetPickerPolicyTests.swift; sourceTree = "<group>"; };
+		B30900000000000000000002 /* GroupNoticeComposerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupNoticeComposerTests.swift; sourceTree = "<group>"; };
 		B30600000000000000000008 /* BuildStudioTextureLogicTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildStudioTextureLogicTests.swift; sourceTree = "<group>"; };
 		B30600000000000000000014 /* BuildStudioLiveCommitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildStudioLiveCommitTests.swift; sourceTree = "<group>"; };
 		F10B00000000000000000008 /* OutfitLookbookStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutfitLookbookStoreTests.swift; sourceTree = "<group>"; };
@@ -2452,6 +2454,7 @@
 				C473473473473463 /* InventoryTabsSharingPolicyTests.swift */,
 				C474474474474463 /* HudSlotCoordinatorPolicyTests.swift */,
 				C475475475475463 /* BuildStudioAssetPickerPolicyTests.swift */,
+				B30900000000000000000002 /* GroupNoticeComposerTests.swift */,
 				B30600000000000000000008 /* BuildStudioTextureLogicTests.swift */,
 				B30600000000000000000014 /* BuildStudioLiveCommitTests.swift */,
 				F10B00000000000000000008 /* OutfitLookbookStoreTests.swift */,
@@ -3416,6 +3419,7 @@
 				C473473473473462 /* InventoryTabsSharingPolicyTests.swift in Sources */,
 				C474474474474462 /* HudSlotCoordinatorPolicyTests.swift in Sources */,
 				C475475475475462 /* BuildStudioAssetPickerPolicyTests.swift in Sources */,
+				B30900000000000000000001 /* GroupNoticeComposerTests.swift in Sources */,
 				B30600000000000000000007 /* BuildStudioTextureLogicTests.swift in Sources */,
 				B30600000000000000000013 /* BuildStudioLiveCommitTests.swift in Sources */,
 				F10B00000000000000000007 /* OutfitLookbookStoreTests.swift in Sources */,
