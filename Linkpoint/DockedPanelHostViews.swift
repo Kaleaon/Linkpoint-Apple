@@ -402,6 +402,53 @@ struct ObjectInteractionSheetView: View {
         return objectProperties?.description ?? ""
     }
 
+    private var resolvedOwnerId: UUID? {
+        saleMetadata?.ownerId ?? objectProperties?.ownerId ?? effectiveMetadata.ownerId
+    }
+
+    private var resolvedBaseMask: Int64 {
+        if let saleMetadata {
+            return saleMetadata.baseMask
+        }
+        if let properties = objectProperties {
+            return properties.baseMask
+        }
+        return effectiveMetadata.baseMask
+    }
+
+    private var resolvedOwnerMask: Int64 {
+        if let saleMetadata {
+            return saleMetadata.ownerMask
+        }
+        if let properties = objectProperties {
+            return properties.ownerMask
+        }
+        return effectiveMetadata.ownerMask
+    }
+
+    private var resolvedEveryoneMask: Int64 {
+        if let saleMetadata {
+            return saleMetadata.everyoneMask
+        }
+        if let properties = objectProperties {
+            return properties.everyoneMask
+        }
+        return effectiveMetadata.everyoneMask
+    }
+
+    private var takeEligibility: ObjectTakePolicy.Eligibility {
+        ObjectTakePolicy.evaluate(
+            isAvatar: object.isAvatar,
+            hasActiveSession: commerceInventoryStore.hasActiveSession,
+            capabilities: capabilities,
+            selfId: commerceInventoryStore.selfId,
+            ownerId: resolvedOwnerId,
+            baseMask: resolvedBaseMask,
+            ownerMask: resolvedOwnerMask,
+            everyoneMask: resolvedEveryoneMask
+        )
+    }
+
     private var resolvedOwnerLabel: String? {
         if let objectUUID {
             let target = PaymentTarget.objectTarget(
@@ -589,6 +636,59 @@ struct ObjectInteractionSheetView: View {
                         Text(L10n.Shell.Docked.payLindenPendingUuid.key)
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
+                    }
+
+                    if takeEligibility.canTake || takeEligibility.canTakeCopy {
+                        HStack(spacing: 10) {
+                            if takeEligibility.canTake {
+                                Button {
+                                    Task {
+                                        let taken = await commerceInventoryStore.takeObject(localId: object.localId)
+                                        if taken {
+                                            actionFeedback = L10n.Shell.Docked.tookName.formatted(
+                                                in: locale,
+                                                values: ["name": objectTitle]
+                                            )
+                                            dismiss()
+                                        } else {
+                                            actionFeedback = L10n.Shell.Docked.couldNotTakeName.formatted(
+                                                in: locale,
+                                                values: ["name": objectTitle]
+                                            )
+                                        }
+                                    }
+                                } label: {
+                                    Label(L10n.Shell.Docked.takeObject.key, systemImage: "tray.and.arrow.down")
+                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                }
+                                .buttonStyle(.bordered)
+                                .accessibilityIdentifier("object_interaction_take_button")
+                            }
+
+                            if takeEligibility.canTakeCopy {
+                                Button {
+                                    Task {
+                                        let copied = await commerceInventoryStore.takeObjectCopy(localId: object.localId)
+                                        if copied {
+                                            actionFeedback = L10n.Shell.Docked.tookCopyName.formatted(
+                                                in: locale,
+                                                values: ["name": objectTitle]
+                                            )
+                                        } else {
+                                            actionFeedback = L10n.Shell.Docked.couldNotTakeCopyName.formatted(
+                                                in: locale,
+                                                values: ["name": objectTitle]
+                                            )
+                                        }
+                                    }
+                                } label: {
+                                    Label(L10n.Shell.Docked.takeObjectCopy.key, systemImage: "doc.on.doc")
+                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                }
+                                .buttonStyle(.bordered)
+                                .accessibilityIdentifier("object_interaction_take_copy_button")
+                            }
+                        }
                     }
 
                     if !object.isAvatar && capabilities.deleteObject {

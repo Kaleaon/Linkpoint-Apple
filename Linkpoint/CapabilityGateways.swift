@@ -346,6 +346,37 @@ struct ObjectPropertiesSnapshot: Equatable, Sendable {
     let saleType: Int
     let saleTypeLabel: String
     let salePrice: Int
+    let baseMask: Int64
+    let ownerMask: Int64
+    let everyoneMask: Int64
+
+    init(
+        localId: Int64,
+        objectId: UUID?,
+        name: String,
+        description: String,
+        creatorId: UUID?,
+        ownerId: UUID?,
+        saleType: Int,
+        saleTypeLabel: String,
+        salePrice: Int,
+        baseMask: Int64 = 0,
+        ownerMask: Int64 = 0,
+        everyoneMask: Int64 = 0
+    ) {
+        self.localId = localId
+        self.objectId = objectId
+        self.name = name
+        self.description = description
+        self.creatorId = creatorId
+        self.ownerId = ownerId
+        self.saleType = saleType
+        self.saleTypeLabel = saleTypeLabel
+        self.salePrice = salePrice
+        self.baseMask = baseMask
+        self.ownerMask = ownerMask
+        self.everyoneMask = everyoneMask
+    }
 }
 
 /// Protocol-typed gateway for in-world object properties (`ObjectProperties` /

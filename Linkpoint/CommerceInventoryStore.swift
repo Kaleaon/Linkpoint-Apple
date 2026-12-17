@@ -529,6 +529,8 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onTaskInventoryItems: ((Int64) -> [TaskInventoryEntry]?)?
     @ObservationIgnored var onCopyTaskInventoryToFolder: ((Int64, UUID, UUID) -> Bool)?
     @ObservationIgnored var onDeleteObject: ((Int64, Bool) -> Bool)?
+    @ObservationIgnored var onTakeObject: ((Int64) -> Bool)?
+    @ObservationIgnored var onTakeObjectCopy: ((Int64) -> Bool)?
     @ObservationIgnored var onCreateNotecard: ((UUID, String, String) async throws -> InventoryItemInfo?)?
     @ObservationIgnored var onSaveNotecardText: ((UUID, String) async throws -> UUID?)?
     @ObservationIgnored var onGiveInventoryItem: ((UUID, UUID) async throws -> Bool)?
@@ -1495,6 +1497,33 @@ final class CommerceInventoryStore {
             taskInventoryByLocalId.removeValue(forKey: localId)
         }
         return deleted
+    }
+
+    /// Takes an owned in-world object back into agent inventory (`DeRezObject`,
+    /// destination `TAKE_INTO_AGENT_INVENTORY`), clearing cached local object
+    /// metadata and task inventory on success.
+    @discardableResult
+    func takeObject(localId: Int64) async -> Bool {
+        guard hasActiveSession, baseCapabilities.takeObject, let handler = onTakeObject else {
+            return false
+        }
+        let taken = handler(localId)
+        if taken {
+            objectPropertiesByLocalId.removeValue(forKey: localId)
+            taskInventoryByLocalId.removeValue(forKey: localId)
+        }
+        return taken
+    }
+
+    /// Takes a copy of an in-world object into agent inventory (`DeRezObject`,
+    /// destination `ACQUIRE_TO_AGENT_INVENTORY`), retaining cached local object
+    /// entries because the original remains in-world.
+    @discardableResult
+    func takeObjectCopy(localId: Int64) async -> Bool {
+        guard hasActiveSession, baseCapabilities.takeObjectCopy, let handler = onTakeObjectCopy else {
+            return false
+        }
+        return handler(localId)
     }
 
     func dismissUnpackProgress() {

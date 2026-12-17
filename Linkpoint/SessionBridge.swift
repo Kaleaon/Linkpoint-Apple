@@ -1786,7 +1786,10 @@ final class SessionBridge {
                     ownerId: UUID(uuidString: "\(props.ownerId)"),
                     groupId: UUID(uuidString: "\(props.groupId)"),
                     saleType: Int(props.saleType),
-                    salePrice: Int(props.salePrice)
+                    salePrice: Int(props.salePrice),
+                    baseMask: rawProps.baseMask,
+                    ownerMask: rawProps.ownerMask,
+                    everyoneMask: rawProps.everyoneMask
                 )
             } catch {
                 return nil
@@ -2268,6 +2271,22 @@ final class SessionBridge {
         commerceInventoryStore.onDeleteObject = { [weak self] localId, force in
             guard let session = self?.session else { return false }
             return session.deleteObject(localId: localId, force: force)
+        }
+        commerceInventoryStore.onTakeObject = { [weak self] localId in
+            guard let session = self?.session else { return false }
+            return Self.invokeSingleLocalIdBoolSelector(
+                on: session,
+                selectorName: "takeObjectLocalId:",
+                localId: localId
+            )
+        }
+        commerceInventoryStore.onTakeObjectCopy = { [weak self] localId in
+            guard let session = self?.session else { return false }
+            return Self.invokeSingleLocalIdBoolSelector(
+                on: session,
+                selectorName: "takeObjectCopyLocalId:",
+                localId: localId
+            )
         }
         commerceInventoryStore.onCreateNotecard = { [weak self] folderId, name, body in
             guard let session = self?.session,
@@ -7328,6 +7347,20 @@ final class SessionBridge {
         return .invalidSale(reason: PendingBaseObjectCommerceGateway.pendingBaseNotice)
     }
 
+    private nonisolated static func invokeSingleLocalIdBoolSelector(
+        on session: ViewerSession,
+        selectorName: String,
+        localId: Int64
+    ) -> Bool {
+        let obj = session as NSObject
+        let selector = NSSelectorFromString(selectorName)
+        guard obj.responds(to: selector) else { return false }
+        let imp = obj.method(for: selector)
+        typealias SingleLocalIdBoolIMP = @convention(c) (AnyObject, Selector, Int64) -> ObjCBool
+        let function = unsafeBitCast(imp, to: SingleLocalIdBoolIMP.self)
+        return function(obj, selector, localId).boolValue
+    }
+
     private static func probeBaseCapabilities(for session: ViewerSession) -> LinkpointBaseCapabilities {
         let obj = session as NSObject
         return LinkpointBaseCapabilities.probe(
@@ -7385,6 +7418,9 @@ final class SessionBridge {
         let creatorId = dynamicUuidProperty(nsProps, keys: ["creatorId", "creatorID"])
         let ownerId = UUID(uuidString: "\(props.ownerId)")
         let groupId = UUID(uuidString: "\(props.groupId)")
+        let baseMask = dynamicUInt64Property(nsProps, keys: ["baseMask"]).map(Int64.init(bitPattern:)) ?? 0
+        let ownerMask = dynamicUInt64Property(nsProps, keys: ["ownerMask"]).map(Int64.init(bitPattern:)) ?? 0
+        let everyoneMask = dynamicUInt64Property(nsProps, keys: ["everyoneMask"]).map(Int64.init(bitPattern:)) ?? 0
         return RawObjectProperties(
             fullId: fullId,
             name: props.name,
@@ -7393,7 +7429,10 @@ final class SessionBridge {
             ownerId: ownerId,
             groupId: groupId,
             saleType: Int(props.saleType),
-            salePrice: Int(props.salePrice)
+            salePrice: Int(props.salePrice),
+            baseMask: baseMask,
+            ownerMask: ownerMask,
+            everyoneMask: everyoneMask
         )
     }
 

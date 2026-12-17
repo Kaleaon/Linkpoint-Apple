@@ -39,6 +39,33 @@ struct ObjectSaleMetadata: Equatable {
     let groupId: UUID?
     let saleType: Int
     let salePrice: Int
+    let baseMask: Int64
+    let ownerMask: Int64
+    let everyoneMask: Int64
+
+    init(
+        objectId: UUID,
+        name: String,
+        description: String,
+        ownerId: UUID?,
+        groupId: UUID?,
+        saleType: Int,
+        salePrice: Int,
+        baseMask: Int64 = 0,
+        ownerMask: Int64 = 0,
+        everyoneMask: Int64 = 0
+    ) {
+        self.objectId = objectId
+        self.name = name
+        self.description = description
+        self.ownerId = ownerId
+        self.groupId = groupId
+        self.saleType = saleType
+        self.salePrice = salePrice
+        self.baseMask = baseMask
+        self.ownerMask = ownerMask
+        self.everyoneMask = everyoneMask
+    }
 
     var isForSale: Bool {
         ObjectBuySheetLogic.isForSale(saleType: saleType)
