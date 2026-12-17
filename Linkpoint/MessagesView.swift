@@ -381,7 +381,10 @@ private struct ImThreadDetailView: View {
                     placeholders: ["name": partnerName]
                 ),
                 fallbackSenderName: partnerName,
-                onOpenProfile: { line in openSenderProfile(for: line) }
+                onOpenProfile: { line in openSenderProfile(for: line) },
+                announcerIdentity: ConversationAnnouncerIdentity(
+                    kind: .im, conversationId: partnerId
+                )
             )
 
             if let typingText = socialChatStore.typingIndicatorText(for: partnerId, partnerName: partnerName) {

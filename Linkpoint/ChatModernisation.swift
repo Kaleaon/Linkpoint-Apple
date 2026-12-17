@@ -384,7 +384,10 @@ enum TornOffConversations {
                     ChatTranscriptView(
                         lines: lines,
                         emptyMessage: "No messages with \(partnerName) in this session yet.",
-                        onOpenProfile: { line in openSenderProfile(for: line) }
+                        onOpenProfile: { line in openSenderProfile(for: line) },
+                        announcerIdentity: ConversationAnnouncerIdentity(
+                            kind: .im, conversationId: partnerId
+                        )
                     )
                     if let typing = socialChatStore.typingIndicatorText(for: partnerId, partnerName: partnerName) {
                         HStack(spacing: 6) {

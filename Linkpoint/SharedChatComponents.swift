@@ -30,6 +30,16 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
     var transcriptAccessibilityIdentifier: String?
     var fallbackSenderName: String?
     var onOpenProfile: ((Entry) -> Void)?
+    /// G-695-1: when set, the visible transcript owns a
+    /// coalesced polite announcer bound to this identity
+    /// (IM partner / group). Nil keeps the transcript
+    /// silent, as before.
+    var announcerIdentity: ConversationAnnouncerIdentity?
+
+    @State private var coalescer = ChatAnnouncementCoalescer()
+    @State private var announceTask: Task<Void, Never>?
+    @State private var announcerLifecycle =
+        ConversationAnnouncerLifecycle()
 
     /// Returns `fromName` when non-empty, otherwise falls back to `fallback`.
     static func resolvedSenderName(_ fromName: String, fallback: String?) -> String {
@@ -46,11 +56,19 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
         ScrollViewReader { proxy in
             transcriptScrollView
                 .onAppear {
+                    bindAnnouncer()
                     if let last = lines.last {
                         proxy.scrollTo(last.id, anchor: .bottom)
                     }
                 }
+                .onDisappear {
+                    stopAnnouncer()
+                }
+                .onChange(of: announcerIdentity) { _, _ in
+                    bindAnnouncer()
+                }
                 .onChange(of: lines.last?.id) { _, lastId in
+                    ingestAndScheduleAnnouncement()
                     guard let lastId else { return }
                     AccessibilityMotion.withMotionSafeAnimation(
                         inApp: linkpointReduceMotion,
@@ -59,6 +77,59 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
                         proxy.scrollTo(lastId, anchor: .bottom)
                     }
                 }
+        }
+    }
+
+    /// Bind (or rebind) the announcer to the visible
+    /// conversation, mirroring the local-chat host:
+    /// start/replace drops any stale burst and
+    /// re-baselines scrollback silently; keep preserves
+    /// the pending burst.
+    private func bindAnnouncer() {
+        switch announcerLifecycle.select(announcerIdentity) {
+        case .start, .replace:
+            announceTask?.cancel()
+            announceTask = nil
+            coalescer.reset()
+        case .keep, .stop:
+            break
+        }
+        guard announcerIdentity != nil else { return }
+        _ = coalescer.ingest(lines.map(\.accessibleEntry))
+    }
+
+    /// No announcer outlives the visible transcript: the
+    /// pending burst is dropped, never announced into
+    /// the next conversation.
+    private func stopAnnouncer() {
+        announceTask?.cancel()
+        announceTask = nil
+        if case .stop = announcerLifecycle.sessionEnded() {
+            coalescer.reset()
+        }
+    }
+
+    private func ingestAndScheduleAnnouncement() {
+        guard announcerIdentity != nil else { return }
+        let added = coalescer.ingest(lines.map(\.accessibleEntry))
+        guard added || coalescer.hasPending else { return }
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        if let immediate = coalescer.flush(nowMs: nowMs, force: false) {
+            LinkpointAccessibilityAnnouncer.announcePolite(immediate)
+            return
+        }
+        let delayMs = coalescer.remainingDelayMs(nowMs: nowMs)
+        guard delayMs > 0 else { return }
+        announceTask?.cancel()
+        announceTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(delayMs))
+            guard !Task.isCancelled else { return }
+            let flushNowMs = Int64(Date().timeIntervalSince1970 * 1000)
+            if let text = coalescer.flush(
+                nowMs: flushNowMs, force: true
+            ) {
+                LinkpointAccessibilityAnnouncer.announcePolite(text)
+            }
         }
     }
 

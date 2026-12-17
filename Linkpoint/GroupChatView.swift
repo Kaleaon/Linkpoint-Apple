@@ -478,7 +478,10 @@ private struct GroupSessionView: View {
                     guard let targetId else { return }
                     let displayName = line.fromName.isEmpty ? "Resident" : line.fromName
                     socialChatStore.openProfile(id: targetId, name: displayName)
-                }
+                },
+                announcerIdentity: ConversationAnnouncerIdentity(
+                    kind: .group, conversationId: groupId
+                )
             )
             ChatMessageComposerView(
                 hint: "Message \(resolvedName)",

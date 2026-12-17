@@ -294,11 +294,30 @@ enum LocalChatPipeline {
 /// `GroupChatEntry`.
 protocol ChatTranscriptLine: Identifiable where ID == Int64 {
     var id: Int64 { get }
+    var fromId: UUID? { get }
     var fromName: String { get }
     var text: String { get }
     var outgoing: Bool { get }
     var timestampMs: Int64 { get }
     var isMention: Bool { get }
+}
+
+extension ChatTranscriptLine {
+    /// Projection for `ChatAnnouncementCoalescer`
+    /// (G-695-1): IM and group lines both announce as
+    /// incoming messages; chatType is the local-chat wire
+    /// byte and stays 0 here, never invented per line.
+    var accessibleEntry: AccessibleChatEntry {
+        AccessibleChatEntry(
+            id: id,
+            kind: .im,
+            fromName: fromName,
+            fromId: fromId,
+            text: text,
+            outgoing: outgoing,
+            chatType: 0
+        )
+    }
 }
 
 /// One line of a 1-to-1 IM conversation, built from a base

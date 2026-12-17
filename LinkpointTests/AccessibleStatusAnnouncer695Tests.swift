@@ -116,4 +116,62 @@ final class AccessibleStatusAnnouncer695Tests: XCTestCase {
         XCTAssertEqual(lifecycle.sessionEnded(), .stop(local))
         XCTAssertEqual(lifecycle.select(local), .start(local))
     }
+
+    func testImAndGroupLinesProjectToImAnnouncements() {
+        let sender = UUID()
+        let im = ImChatEntry(
+            id: 1,
+            partnerId: UUID(),
+            fromId: sender,
+            fromName: "Ada",
+            text: "hi",
+            outgoing: false,
+            timestampMs: 0,
+            offline: false,
+            history: false,
+            isMention: false
+        ).accessibleEntry
+        XCTAssertEqual(im.fromId, sender)
+        XCTAssertEqual(im.chatType, 0)
+        XCTAssertFalse(im.outgoing)
+        XCTAssertEqual(
+            AccessibleControlsDefaults
+                .formatCoalescedChatAnnouncement(entries: [im]),
+            "Incoming message from Ada: hi"
+        )
+        let group = GroupChatEntry(
+            id: 2,
+            groupId: UUID(),
+            fromId: sender,
+            fromName: "Ada",
+            text: "yo",
+            outgoing: false,
+            timestampMs: 0,
+            offline: false,
+            history: false,
+            isMention: false
+        ).accessibleEntry
+        XCTAssertEqual(group.fromId, sender)
+        XCTAssertEqual(
+            AccessibleControlsDefaults
+                .formatCoalescedChatAnnouncement(entries: [group]),
+            "Incoming message from Ada: yo"
+        )
+    }
+
+    func testImGroupIdentitySwitchReplacesAnnouncer() {
+        let im = ConversationAnnouncerIdentity(
+            kind: .im, conversationId: UUID()
+        )
+        let group = ConversationAnnouncerIdentity(
+            kind: .group, conversationId: UUID()
+        )
+        var lifecycle = ConversationAnnouncerLifecycle()
+        XCTAssertEqual(lifecycle.select(im), .start(im))
+        XCTAssertEqual(
+            lifecycle.select(group), .replace(from: im, to: group)
+        )
+        XCTAssertEqual(lifecycle.select(group), .keep)
+        XCTAssertEqual(lifecycle.sessionEnded(), .stop(group))
+    }
 }
