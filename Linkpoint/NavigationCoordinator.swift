@@ -109,6 +109,7 @@ final class NavigationCoordinator {
     var worldMapViewport = WorldMapViewport(centerGridX: 1000.5, centerGridY: 1000.5)
     private(set) var mapBlocks: [String: MapSearchTeleportPolicy.MapBlock] = [:]
     var selectedMapTap: MapTapResult?
+    private(set) var hasPendingWorldMapFocus = false
     private(set) var mapServerURL: String?
     let tileLoader: MapTileLoader
     let destinationGuideStore: DestinationGuideStore
@@ -233,6 +234,7 @@ final class NavigationCoordinator {
         pendingHistoryTransition = nil
         mapBlocks.removeAll()
         selectedMapTap = nil
+        hasPendingWorldMapFocus = false
         inspectorError = nil
         mapServerURL = nil
     }
@@ -558,6 +560,7 @@ final class NavigationCoordinator {
     }
 
     func centerWorldMapOnCurrentRegion() {
+        hasPendingWorldMapFocus = false
         guard let driver, driver.currentRegionHandle != 0 else { return }
         let grid = MinimapGeometry.regionGridXY(handle: driver.currentRegionHandle)
         let localX = (driver.currentPosition?.x ?? 128) / 256.0
@@ -567,6 +570,44 @@ final class NavigationCoordinator {
             centerGridY: Float(grid.y) + localY,
             tileSize: worldMapViewport.tileSize
         )
+    }
+
+    /// Centers on the current region unless an explicit `focusWorldMap` target
+    /// is pending (for example, Show on Map from a profile pick or classified).
+    func centerWorldMapOnCurrentRegionIfNeeded() {
+        if hasPendingWorldMapFocus {
+            hasPendingWorldMapFocus = false
+            return
+        }
+        centerWorldMapOnCurrentRegion()
+    }
+
+    /// Centers the World Map on the given directory coordinates and selects that
+    /// region pin so opening the World Map focuses directly on the destination.
+    func focusWorldMap(name: String, simName: String, coords: MapSearchTeleportPolicy.DirectoryCoords) {
+        guard coords.hasPosition else { return }
+        let localXFraction = coords.localX / 256.0
+        let localYFraction = coords.localY / 256.0
+        worldMapViewport = WorldMapViewport(
+            centerGridX: Float(coords.gridX) + localXFraction,
+            centerGridY: Float(coords.gridY) + localYFraction,
+            tileSize: worldMapViewport.tileSize
+        )
+        let trimmedSim = simName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let regionName = !trimmedSim.isEmpty
+            ? trimmedSim
+            : (!trimmedName.isEmpty ? trimmedName : "Region \(coords.gridX), \(coords.gridY)")
+        selectedMapTap = .onlineRegion(
+            gridX: coords.gridX,
+            gridY: coords.gridY,
+            localX: coords.localX,
+            localY: coords.localY,
+            regionName: regionName,
+            access: nil,
+            regionHandle: coords.regionHandle
+        )
+        hasPendingWorldMapFocus = true
     }
 
     func handleWorldMapTap(tapX: Float, tapY: Float, width: Float, height: Float) {

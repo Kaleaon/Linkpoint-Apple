@@ -233,7 +233,7 @@ struct WorldMapView: View {
         }
         .onAppear {
             navigation.setMapOrRadarVisible(true)
-            navigation.centerWorldMapOnCurrentRegion()
+            navigation.centerWorldMapOnCurrentRegionIfNeeded()
         }
         .onDisappear {
             navigation.setMapOrRadarVisible(false)

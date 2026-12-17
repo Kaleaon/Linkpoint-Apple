@@ -1157,6 +1157,50 @@ final class NavigationCoordinatorTests: XCTestCase {
         let bgRequests = await recorder.totalRequests
         XCTAssertEqual(bgRequests, 0)
     }
+
+    func testFocusWorldMapCentersViewportAndPreservesPendingFocus() {
+        let driver = MockNavigationDriver()
+        driver.currentRegionHandle = MapSearchTeleportPolicy.regionHandle(gridX: 1000, gridY: 1000)
+        driver.currentRegionName = "Home Region"
+        let coordinator = NavigationCoordinator(driver: driver)
+
+        let targetCoords = MapSearchTeleportPolicy.directoryCoords(
+            globalX: 1050.0 * 256.0 + 128.0,
+            globalY: 1060.0 * 256.0 + 64.0,
+            globalZ: 28.0,
+            flags: 0
+        )
+        coordinator.focusWorldMap(
+            name: "Featured Venue",
+            simName: "Skyline Plaza",
+            coords: targetCoords
+        )
+
+        XCTAssertTrue(coordinator.hasPendingWorldMapFocus)
+        XCTAssertEqual(coordinator.worldMapViewport.centerGridX, 1050.5, accuracy: 0.02)
+        XCTAssertEqual(coordinator.worldMapViewport.centerGridY, 1060.25, accuracy: 0.02)
+        if case .onlineRegion(let gx, let gy, let lx, let ly, let regionName, _, let handle) = coordinator.selectedMapTap {
+            XCTAssertEqual(gx, 1050)
+            XCTAssertEqual(gy, 1060)
+            XCTAssertEqual(lx, 128, accuracy: 0.5)
+            XCTAssertEqual(ly, 64, accuracy: 0.5)
+            XCTAssertEqual(regionName, "Skyline Plaza")
+            XCTAssertEqual(handle, targetCoords.regionHandle)
+        } else {
+            XCTFail("Expected onlineRegion selection after focusWorldMap")
+        }
+
+        // First onAppear preserves the pending focus instead of recentering on current region.
+        coordinator.centerWorldMapOnCurrentRegionIfNeeded()
+        XCTAssertFalse(coordinator.hasPendingWorldMapFocus)
+        XCTAssertEqual(coordinator.worldMapViewport.centerGridX, 1050.5, accuracy: 0.02)
+        XCTAssertEqual(coordinator.worldMapViewport.centerGridY, 1060.25, accuracy: 0.02)
+
+        // Subsequent onAppear recenters on current region normally.
+        coordinator.centerWorldMapOnCurrentRegionIfNeeded()
+        XCTAssertEqual(coordinator.worldMapViewport.centerGridX, 1000.5, accuracy: 0.02)
+        XCTAssertEqual(coordinator.worldMapViewport.centerGridY, 1000.5, accuracy: 0.02)
+    }
 }
 
 private actor TileFetchMetricsRecorder {
