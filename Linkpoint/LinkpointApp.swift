@@ -126,6 +126,7 @@ struct LinkpointApp: App {
     @State private var clientAoStore = ClientAoStore()
     @State private var clientAoAdapter = ClientAoSessionAdapter()
     @State private var automationCoordinator = AutomationCoordinator()
+    @State private var sharedMediaStore = SharedMediaStore()
     private var crtEffects = CrtEffectsPreference.shared
     @Environment(\.scenePhase) private var scenePhase
 
@@ -152,6 +153,7 @@ struct LinkpointApp: App {
                     .environment(clientAoStore)
                     .environment(clientAoAdapter)
                     .environment(automationCoordinator)
+                    .environment(sharedMediaStore)
                     .overlay(alignment: .bottom) {
                         if let banner = automationCoordinator.bannerState {
                             AutomationStatusBannerView(
@@ -233,6 +235,21 @@ struct LinkpointApp: App {
                             navigationCoordinator.resetForDisconnect()
                         }
                     }
+                    .onChange(of: bridge.lifecycleStore.lastGridKey) { _, nextGridKey in
+                        let key = nextGridKey ?? GridWebDataStorePolicy.defaultKey
+                        let actions = sharedMediaStore.gridSwitched(to: key)
+                        GridWebStoreWebKitExecutor.execute(actions)
+                    }
+                #if canImport(UIKit)
+                    .onReceive(
+                        NotificationCenter.default.publisher(
+                            for: UIApplication.didReceiveMemoryWarningNotification
+                        )
+                    ) { _ in
+                        let actions = sharedMediaStore.handleMemoryWarning()
+                        GridWebStoreWebKitExecutor.execute(actions)
+                    }
+                #endif
                     .onChange(of: bridge.teleportStore.minimapSnapshot?.regionHandle) { _, _ in
                         syncAutomationLocation()
                     }
@@ -350,6 +367,8 @@ struct LinkpointApp: App {
             navigationCoordinator.setForegroundActive(phase == .active)
             if phase == .background {
                 automationCoordinator.updateAppForeground(false)
+                let webActions = sharedMediaStore.handleSceneDidEnterBackground()
+                GridWebStoreWebKitExecutor.execute(webActions)
             } else if phase == .active {
                 automationCoordinator.updateAppForeground(true)
                 _ = bridge.eventReminderStore.pruneExpired()
