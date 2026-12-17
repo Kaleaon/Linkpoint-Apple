@@ -883,7 +883,20 @@ final class DestinationGuideStore {
                 maxResponseBytes: HttpResponseCapPolicy.maxGridMetadataBytes
             )
             guard !Task.isCancelled, loadGeneration == generation else { return }
-            let parsed = try DestinationGuideFeedParser.parseFeedJSON(data, gridKey: normalizedGrid)
+            let parsed: (items: [DestinationGuideItem], categories: [String])
+            do {
+                parsed = try DestinationGuideFeedParser.parseFeedJSON(data, gridKey: normalizedGrid)
+            } catch DestinationGuideFeedError.invalidJSON {
+                let htmlItems = DestinationGuideService.parseFeed(data: data).map { item in
+                    var tagged = item
+                    tagged.gridKey = normalizedGrid
+                    return tagged
+                }
+                guard !htmlItems.isEmpty else {
+                    throw DestinationGuideFeedError.invalidJSON
+                }
+                parsed = (items: htmlItems, categories: DestinationGuideCatalog.categories(for: htmlItems))
+            }
             let now = clock()
             cacheByGridKey[normalizedGrid] = CachedFeed(
                 items: parsed.items,

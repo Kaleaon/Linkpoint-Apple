@@ -3,6 +3,9 @@
 // AppContentDispatcher teleport history bindings.
 
 import XCTest
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
@@ -457,6 +460,254 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
         ]
         XCTAssertTrue(DestinationGuideCatalog.isSupported(gridKey: "osgrid", customCatalog: custom))
         XCTAssertEqual(DestinationGuideCatalog.destinations(forGridKey: "osgrid", customCatalog: custom), custom)
+    }
+
+    func testDestinationGuideServiceParsesLiveFeedAndValidatesThumbnailsAndSlurls() {
+        let json = """
+        {
+          "categories": [
+            {
+              "name": "Editor's Picks",
+              "destinations": [
+                {
+                  "id": "dest-1",
+                  "name": "Calas Galadhon",
+                  "summary": "Scenic botanical gardens and romantic trails.",
+                  "slurl": "https://maps.secondlife.com/secondlife/Calas%20Galadhon/128/128/25",
+                  "maturity": "Moderate",
+                  "thumbnail_url": "https://secondlife.com/images/calas.jpg",
+                  "traffic_count": 42
+                },
+                {
+                  "id": "dest-insecure-thumb",
+                  "name": "HTTP Thumb Park",
+                  "summary": "Entry with non-HTTPS thumbnail should drop only the thumbnail.",
+                  "slurl": "secondlife://Ahern/128/128/25",
+                  "thumbnail_url": "http://secondlife.com/images/insecure.jpg",
+                  "traffic_count": 7
+                },
+                {
+                  "id": "dest-private-thumb",
+                  "name": "Private IP Thumb Park",
+                  "summary": "Entry with loopback thumbnail should drop only the thumbnail.",
+                  "slurl": "secondlife://Morris/128/128/25",
+                  "thumbnail_url": "https://127.0.0.1/secret.png"
+                },
+                {
+                  "id": "dest-bad-slurl",
+                  "name": "Broken Venue",
+                  "summary": "Malformed SLurl must be dropped completely.",
+                  "slurl": "secondlife://Ahern//bad"
+                }
+              ]
+            },
+            {
+              "name": "Music",
+              "destinations": [
+                {
+                  "id": "dest-2",
+                  "name": "Fogbound Blues",
+                  "summary": "Live blues venue.",
+                  "slurl": "secondlife://Fogbound/100/120/24",
+                  "traffic": 19
+                }
+              ]
+            }
+          ]
+        }
+        """
+
+        let parsed = DestinationGuideService.parseFeed(data: Data(json.utf8))
+        XCTAssertEqual(parsed.count, 4)
+
+        XCTAssertEqual(parsed[0].id, "dest-1")
+        XCTAssertEqual(parsed[0].name, "Calas Galadhon")
+        XCTAssertEqual(parsed[0].category, "Editor's Picks")
+        XCTAssertEqual(parsed[0].maturity, "Moderate")
+        XCTAssertEqual(parsed[0].thumbnailURL, "https://secondlife.com/images/calas.jpg")
+        XCTAssertEqual(parsed[0].trafficCount, 42)
+        XCTAssertNotNil(parsed[0].parsedDestination)
+
+        XCTAssertEqual(parsed[1].id, "dest-insecure-thumb")
+        XCTAssertNil(parsed[1].thumbnailURL)
+        XCTAssertEqual(parsed[1].trafficCount, 7)
+
+        XCTAssertEqual(parsed[2].id, "dest-private-thumb")
+        XCTAssertNil(parsed[2].thumbnailURL)
+
+        XCTAssertEqual(parsed[3].id, "dest-2")
+        XCTAssertEqual(parsed[3].category, "Music")
+        XCTAssertEqual(parsed[3].trafficCount, 19)
+
+        // Direct thumbnail URL validation checks
+        XCTAssertNotNil(DestinationGuideService.validatedThumbnailURL("https://secondlife.com/thumb.png"))
+        XCTAssertNil(DestinationGuideService.validatedThumbnailURL("http://secondlife.com/thumb.png"))
+        XCTAssertNil(DestinationGuideService.validatedThumbnailURL("https://localhost/thumb.png"))
+        XCTAssertNil(DestinationGuideService.validatedThumbnailURL("https://192.168.1.10/thumb.png"))
+        XCTAssertNil(DestinationGuideService.validatedThumbnailURL("javascript:alert(1)"))
+    }
+
+    func testDestinationGuideCatalogFiltersByCategoryAndSearchQuery() {
+        let items = DestinationGuideCatalog.secondLifeCuratedDestinations
+
+        let all = DestinationGuideCatalog.filter(items, category: "All", query: "")
+        XCTAssertEqual(all.count, items.count)
+
+        let byName = DestinationGuideCatalog.filter(items, category: "All", query: "builders")
+        XCTAssertEqual(byName.map(\.id), ["sl-builders-brewery"])
+
+        let byCategoryText = DestinationGuideCatalog.filter(items, category: "All", query: "music")
+        XCTAssertEqual(byCategoryText.map(\.id), ["sl-london-city"])
+
+        let bySummary = DestinationGuideCatalog.filter(items, category: "Newcomer Friendly", query: "orientation")
+        XCTAssertEqual(bySummary.map(\.id), ["sl-welcome-hub", "sl-help-island"])
+
+        let noMatch = DestinationGuideCatalog.filter(items, category: "Social & Music", query: "sandbox")
+        XCTAssertTrue(noMatch.isEmpty)
+    }
+
+    func testDestinationGuideServiceCachesPerGridWithTTLAndForceRefresh() async {
+        final class MutableState: @unchecked Sendable {
+            var now = Date(timeIntervalSince1970: 1_700_000_000)
+            var fetchCount = 0
+        }
+        let state = MutableState()
+        let payload = Data(
+            """
+            [
+              {
+                "id": "live-1",
+                "name": "Live Hub",
+                "category": "Featured",
+                "summary": "Live destination entry",
+                "slurl": "secondlife://Welcome%20Hub/128/128/25",
+                "thumbnail_url": "https://secondlife.com/live.jpg",
+                "traffic_count": 33
+              }
+            ]
+            """.utf8
+        )
+
+        let service = DestinationGuideService(
+            cacheTTL: 60,
+            fetcher: { url in
+                state.fetchCount += 1
+                let response = HTTPURLResponse(
+                    url: url,
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: nil
+                )!
+                return (payload, response)
+            },
+            clock: { state.now }
+        )
+
+        let first = await service.fetchDestinations(forGridKey: "agni")
+        XCTAssertEqual(first.source, .live)
+        XCTAssertEqual(first.items.count, 1)
+        XCTAssertEqual(state.fetchCount, 1)
+
+        // Within TTL: served from cache without refetching
+        state.now = state.now.addingTimeInterval(30)
+        let cached = await service.fetchDestinations(forGridKey: "AGNI")
+        XCTAssertEqual(cached.source, .live)
+        XCTAssertEqual(state.fetchCount, 1)
+
+        // Different Second Life grid key (`aditi`) has its own cache bucket
+        let aditi = await service.fetchDestinations(forGridKey: "aditi")
+        XCTAssertEqual(aditi.source, .live)
+        XCTAssertEqual(state.fetchCount, 2)
+
+        // Force refresh bypasses TTL
+        let refreshed = await service.fetchDestinations(forGridKey: "agni", forceRefresh: true)
+        XCTAssertEqual(refreshed.source, .live)
+        XCTAssertEqual(state.fetchCount, 3)
+
+        // After TTL expiry, cache entry is refreshed
+        state.now = state.now.addingTimeInterval(61)
+        let expired = await service.fetchDestinations(forGridKey: "agni")
+        XCTAssertEqual(expired.source, .live)
+        XCTAssertEqual(state.fetchCount, 4)
+    }
+
+    func testDestinationGuideServiceFallsBackOfflineOnHttpAndDecodeErrors() async {
+        // 1. HTTP 503 error falls back to curated Second Life destinations
+        let httpErrorService = DestinationGuideService(
+            fetcher: { url in
+                let response = HTTPURLResponse(
+                    url: url,
+                    statusCode: 503,
+                    httpVersion: nil,
+                    headerFields: nil
+                )!
+                return (Data(), response)
+            }
+        )
+        let httpFallback = await httpErrorService.fetchDestinations(forGridKey: "agni")
+        XCTAssertEqual(httpFallback.source, .offlineFallback)
+        XCTAssertTrue(httpFallback.isOfflineFallback)
+        XCTAssertEqual(httpFallback.items, DestinationGuideCatalog.secondLifeCuratedDestinations)
+
+        // 2. Network transport error falls back to curated Second Life destinations
+        let transportErrorService = DestinationGuideService(
+            fetcher: { _ in
+                throw URLError(.notConnectedToInternet)
+            }
+        )
+        let transportFallback = await transportErrorService.fetchDestinations(forGridKey: "aditi")
+        XCTAssertEqual(transportFallback.source, .offlineFallback)
+        XCTAssertEqual(transportFallback.items, DestinationGuideCatalog.secondLifeCuratedDestinations)
+
+        // 3. Invalid payload / unparseable JSON falls back to curated Second Life destinations
+        let decodeErrorService = DestinationGuideService(
+            fetcher: { url in
+                let response = HTTPURLResponse(
+                    url: url,
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: nil
+                )!
+                return (Data("not valid json or slurls".utf8), response)
+            }
+        )
+        let decodeFallback = await decodeErrorService.fetchDestinations(forGridKey: "agni")
+        XCTAssertEqual(decodeFallback.source, .offlineFallback)
+        XCTAssertEqual(decodeFallback.items, DestinationGuideCatalog.secondLifeCuratedDestinations)
+
+        // 4. Non-Second Life grids never trigger network fetch or Second Life fallback
+        final class Counter: @unchecked Sendable { var calls = 0 }
+        let counter = Counter()
+        let isolatedService = DestinationGuideService(
+            fetcher: { url in
+                counter.calls += 1
+                let response = HTTPURLResponse(
+                    url: url,
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: nil
+                )!
+                return (Data(), response)
+            }
+        )
+        let osgrid = await isolatedService.fetchDestinations(forGridKey: "osgrid")
+        XCTAssertEqual(osgrid.source, .unavailable)
+        XCTAssertTrue(osgrid.items.isEmpty)
+        XCTAssertEqual(counter.calls, 0)
+
+        let custom = [
+            DestinationGuideItem(
+                id: "custom-1",
+                name: "Local Plaza",
+                category: "Welcome",
+                summary: "Custom grid hub",
+                slurl: "Local Plaza/128/128/25"
+            ),
+        ]
+        let customResult = await isolatedService.fetchDestinations(forGridKey: "osgrid", customCatalog: custom)
+        XCTAssertEqual(customResult.source, .custom)
+        XCTAssertEqual(customResult.items, custom)
+        XCTAssertEqual(counter.calls, 0)
     }
 
     // MARK: - Live Directory Wire Codecs

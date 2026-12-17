@@ -707,6 +707,12 @@ public struct DestinationGuideItem: Equatable, Identifiable, Sendable {
     public var regionName: String?
     public var gridKey: String?
 
+    /// Alias for `visitorCount` used by traffic-oriented Destination Guide feeds.
+    public var trafficCount: Int? {
+        get { visitorCount }
+        set { visitorCount = newValue }
+    }
+
     public init(
         id: String,
         name: String,
@@ -825,6 +831,11 @@ public enum DestinationGuideCatalog {
         return ordered
     }
 
+    /// Returns ordered, deduplicated category titles present in `items`.
+    public static func categories(in items: [DestinationGuideItem]) -> [String] {
+        categories(for: items)
+    }
+
     /// Filters destinations locally by category, allowed maturity set, and search query
     /// without issuing any network requests.
     public static func filter(
@@ -854,7 +865,24 @@ public enum DestinationGuideCatalog {
         }
     }
 
-    private static let secondLifeCuratedDestinations: [DestinationGuideItem] = [
+    /// Filters `items` by optional category (ignoring `"All"` or `nil`) and
+    /// case-insensitive substring `query` matching `name`, `category`, `summary`, or region.
+    public static func filter(
+        _ items: [DestinationGuideItem],
+        category: String? = nil,
+        query: String = ""
+    ) -> [DestinationGuideItem] {
+        let activeCategory: String = {
+            guard let category, !category.isEmpty else {
+                return allCategoriesKey
+            }
+            return category
+        }()
+        return filter(items: items, category: activeCategory, searchQuery: query)
+    }
+
+    /// Offline fallback catalog for Second Life grids (`agni` and `aditi`).
+    public static let secondLifeCuratedDestinations: [DestinationGuideItem] = [
         DestinationGuideItem(
             id: "sl-welcome-hub",
             name: "Second Life Welcome Hub",
