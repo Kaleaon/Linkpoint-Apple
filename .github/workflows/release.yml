@@ -36,6 +36,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -316,10 +318,22 @@ jobs:
         working-directory: Linkpoint-Apple
         run: |
           set -euo pipefail
-          shasum -a 256 "$IPA_PATH" > build-release/Linkpoint.ipa.sha256
+          IPA_DIR="$(dirname "$IPA_PATH")"
+          IPA_NAME="$(basename "$IPA_PATH")"
+          IPA_SHA_PATH="$PWD/build-release/Linkpoint.ipa.sha256"
+          ( cd "$IPA_DIR" && shasum -a 256 "$IPA_NAME" > "$IPA_SHA_PATH" && shasum -a 256 -c "$IPA_SHA_PATH" )
           if [ -d build-release/Linkpoint.xcarchive/dSYMs ]; then
             ( cd build-release/Linkpoint.xcarchive && zip -r -y ../Linkpoint-dSYMs.zip dSYMs >/dev/null )
+            ( cd build-release && shasum -a 256 Linkpoint-dSYMs.zip > Linkpoint-dSYMs.zip.sha256 && shasum -a 256 -c Linkpoint-dSYMs.zip.sha256 )
           fi
+          {
+            echo "ATTEST_SUBJECT_PATHS<<EOF"
+            echo "Linkpoint-Apple/${IPA_PATH}"
+            if [ -f "build-release/Linkpoint-dSYMs.zip" ]; then
+              echo "Linkpoint-Apple/build-release/Linkpoint-dSYMs.zip"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_ENV"
 
       - name: Upload release artifacts to workflow run
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -329,8 +343,14 @@ jobs:
             Linkpoint-Apple/build-release/export/*.ipa
             Linkpoint-Apple/build-release/Linkpoint.ipa.sha256
             Linkpoint-Apple/build-release/Linkpoint-dSYMs.zip
+            Linkpoint-Apple/build-release/Linkpoint-dSYMs.zip.sha256
           if-no-files-found: error
           retention-days: 30
+
+      - name: Attest iOS release build provenance
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
+        with:
+          subject-path: ${{ env.ATTEST_SUBJECT_PATHS }}
 
       - name: Publish GitHub Release
         working-directory: Linkpoint-Apple
@@ -342,7 +362,7 @@ jobs:
           set -euo pipefail
           ASSETS=("$IPA_PATH" "build-release/Linkpoint.ipa.sha256")
           if [ -f "build-release/Linkpoint-dSYMs.zip" ]; then
-            ASSETS+=("build-release/Linkpoint-dSYMs.zip")
+            ASSETS+=("build-release/Linkpoint-dSYMs.zip" "build-release/Linkpoint-dSYMs.zip.sha256")
           fi
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" "${ASSETS[@]}" --clobber
@@ -603,10 +623,20 @@ jobs:
             exit 1
           fi
           echo "MACOS_ASSET_PATH=$ASSET_PATH" >> "$GITHUB_ENV"
-          shasum -a 256 "$ASSET_PATH" > "${ASSET_PATH}.sha256"
+          ASSET_NAME="$(basename "$ASSET_PATH")"
+          ( cd build-release-macos && shasum -a 256 "$ASSET_NAME" > "${ASSET_NAME}.sha256" && shasum -a 256 -c "${ASSET_NAME}.sha256" )
           if [ -d build-release-macos/Linkpoint-macOS.xcarchive/dSYMs ]; then
             ( cd build-release-macos/Linkpoint-macOS.xcarchive && zip -r -y ../Linkpoint-macOS-dSYMs.zip dSYMs >/dev/null )
+            ( cd build-release-macos && shasum -a 256 Linkpoint-macOS-dSYMs.zip > Linkpoint-macOS-dSYMs.zip.sha256 && shasum -a 256 -c Linkpoint-macOS-dSYMs.zip.sha256 )
           fi
+          {
+            echo "ATTEST_SUBJECT_PATHS<<EOF"
+            echo "Linkpoint-Apple/${ASSET_PATH}"
+            if [ -f "build-release-macos/Linkpoint-macOS-dSYMs.zip" ]; then
+              echo "Linkpoint-Apple/build-release-macos/Linkpoint-macOS-dSYMs.zip"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_ENV"
 
       - name: Upload macOS release artifacts to workflow run
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -618,8 +648,14 @@ jobs:
             Linkpoint-Apple/build-release-macos/Linkpoint-macOS.zip
             Linkpoint-Apple/build-release-macos/Linkpoint-macOS.zip.sha256
             Linkpoint-Apple/build-release-macos/Linkpoint-macOS-dSYMs.zip
+            Linkpoint-Apple/build-release-macos/Linkpoint-macOS-dSYMs.zip.sha256
           if-no-files-found: error
           retention-days: 30
+
+      - name: Attest macOS release build provenance
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
+        with:
+          subject-path: ${{ env.ATTEST_SUBJECT_PATHS }}
 
       - name: Attach macOS assets to GitHub Release
         working-directory: Linkpoint-Apple
@@ -631,7 +667,7 @@ jobs:
           set -euo pipefail
           ASSETS=("$MACOS_ASSET_PATH" "${MACOS_ASSET_PATH}.sha256")
           if [ -f "build-release-macos/Linkpoint-macOS-dSYMs.zip" ]; then
-            ASSETS+=("build-release-macos/Linkpoint-macOS-dSYMs.zip")
+            ASSETS+=("build-release-macos/Linkpoint-macOS-dSYMs.zip" "build-release-macos/Linkpoint-macOS-dSYMs.zip.sha256")
           fi
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" "${ASSETS[@]}" --clobber
@@ -900,10 +936,19 @@ jobs:
           [ -n "$APP_BUNDLE" ] || { echo "::error::No .app bundle inside Linkpoint-visionOS.ipa"; exit 1; }
           codesign --verify --deep --strict --verbose=2 "$APP_BUNDLE"
           xcrun vtool -show-build "$APP_BUNDLE/Linkpoint" | grep -E "platform (XROS|11)"
-          shasum -a 256 build-release-visionos/Linkpoint-visionOS.ipa > build-release-visionos/Linkpoint-visionOS.ipa.sha256
+          ( cd build-release-visionos && shasum -a 256 Linkpoint-visionOS.ipa > Linkpoint-visionOS.ipa.sha256 && shasum -a 256 -c Linkpoint-visionOS.ipa.sha256 )
           if [ -d build-release-visionos/Linkpoint-visionOS.xcarchive/dSYMs ]; then
             ( cd build-release-visionos/Linkpoint-visionOS.xcarchive && zip -r -y ../Linkpoint-visionOS-dSYMs.zip dSYMs >/dev/null )
+            ( cd build-release-visionos && shasum -a 256 Linkpoint-visionOS-dSYMs.zip > Linkpoint-visionOS-dSYMs.zip.sha256 && shasum -a 256 -c Linkpoint-visionOS-dSYMs.zip.sha256 )
           fi
+          {
+            echo "ATTEST_SUBJECT_PATHS<<EOF"
+            echo "Linkpoint-Apple/build-release-visionos/Linkpoint-visionOS.ipa"
+            if [ -f "build-release-visionos/Linkpoint-visionOS-dSYMs.zip" ]; then
+              echo "Linkpoint-Apple/build-release-visionos/Linkpoint-visionOS-dSYMs.zip"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_ENV"
 
       - name: Upload signed visionOS IPA to TestFlight (optional)
         if: ${{ !inputs.skip_testflight }}
@@ -939,8 +984,14 @@ jobs:
             Linkpoint-Apple/build-release-visionos/Linkpoint-visionOS.ipa
             Linkpoint-Apple/build-release-visionos/Linkpoint-visionOS.ipa.sha256
             Linkpoint-Apple/build-release-visionos/Linkpoint-visionOS-dSYMs.zip
+            Linkpoint-Apple/build-release-visionos/Linkpoint-visionOS-dSYMs.zip.sha256
           if-no-files-found: error
           retention-days: 30
+
+      - name: Attest visionOS release build provenance
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
+        with:
+          subject-path: ${{ env.ATTEST_SUBJECT_PATHS }}
 
       - name: Attach visionOS assets to GitHub Release
         working-directory: Linkpoint-Apple
@@ -955,7 +1006,10 @@ jobs:
             "build-release-visionos/Linkpoint-visionOS.ipa.sha256"
           )
           if [ -f "build-release-visionos/Linkpoint-visionOS-dSYMs.zip" ]; then
-            ASSETS+=("build-release-visionos/Linkpoint-visionOS-dSYMs.zip")
+            ASSETS+=(
+              "build-release-visionos/Linkpoint-visionOS-dSYMs.zip"
+              "build-release-visionos/Linkpoint-visionOS-dSYMs.zip.sha256"
+            )
           fi
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" "${ASSETS[@]}" --clobber
