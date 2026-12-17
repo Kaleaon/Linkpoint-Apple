@@ -141,9 +141,6 @@ final class SessionBridge {
     private let audioSessionCoordinator = AvAudioSessionCoordinator()
     /// Native `AVPlayer` parcel audio controller observing `TeleportStore.currentParcel`.
     let parcelAudioPlayer: ParcelAudioPlayerController
-    /// In-app Shared Media & parcel video controller coordinating `ObjectMedia`
-    /// capability lookups, URL allowlists, and audio focus/mute state.
-    let sharedMediaController = SharedMediaController()
     /// Dual-path `AVAudioEngine` in-world 3D spatial audio engine (`.HRTFHQ` +
     /// software binaural / stereo fallback).
     private lazy var inWorldAudioEngine = InWorldAudioEngine(
@@ -853,20 +850,8 @@ final class SessionBridge {
             },
             soundSettings: voiceStore.soundAudioSettings
         )
-        self.sharedMediaController.attach(
-            parcelAudioPlayer: parcelAudioPlayer,
-            audioSessionCoordinator: audioSessionCoordinator,
-            objectMediaCapabilityProvider: { [weak self] in
-                self?.lifecycleStore.sessionCapabilities[ObjectMediaLlsdCodec.capabilityKey]
-            },
-            endpointPolicyProvider: { [weak self] in
-                self?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly
-            },
-            soundSettings: voiceStore.soundAudioSettings
-        )
         self.audioSessionCoordinator.onMediaAudioStateChanged = { [weak self] state, suspension in
             self?.parcelAudioPlayer.applyMediaAudioState(state, suspension: suspension)
-            self?.sharedMediaController.applyMediaAudioState(state)
         }
         self.audioSessionCoordinator.onInWorldAudioStateChanged = { [weak self] state, suspension in
             self?.inWorldAudioEngine.applyMediaAudioState(state, suspension: suspension)
@@ -1603,7 +1588,6 @@ final class SessionBridge {
         voiceStore.onApplySoundAudioSettings = { [weak self] settings in
             self?.voiceEngine?.applySoundAudioSettings(settings)
             self?.parcelAudioPlayer.applySoundAudioSettings(settings)
-            self?.sharedMediaController.applySoundAudioSettings(settings)
             self?.inWorldAudioEngine.applySoundAudioSettings(settings)
             self?.updateInWorldAudioListenerPose()
         }
@@ -4272,7 +4256,6 @@ final class SessionBridge {
         resetAllStoresForLogout()
         networkDataSaverMonitor.resetSessionOverridesForDisconnect()
         parcelAudioPlayer.stopAndResetForLogout()
-        sharedMediaController.resetForLogout()
         syncDataSaverPolicyToRuntime()
         audioSessionCoordinator.releaseAllAudioFocus()
         lifecycleStore.updateState(nextState)

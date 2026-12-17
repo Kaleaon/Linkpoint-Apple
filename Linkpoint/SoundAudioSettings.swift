@@ -42,11 +42,6 @@ struct SoundAudioSettings: Equatable {
     var uiSoundsOn: Bool
     var uiInteractionSoundsOn: Bool
     var headTrackedSpatialAudio: Bool
-    var sharedMediaEnabled: Bool
-    var autoplayMedia: Bool
-    var mediaFilterEnabled: Bool
-    var mediaAllowedHosts: [String]
-    var mediaBlockedHosts: [String]
 
     var headTrackedSpatialAudioEnabled: Bool {
         get { headTrackedSpatialAudio }
@@ -67,12 +62,7 @@ struct SoundAudioSettings: Equatable {
         headTrackedSpatialAudio: Bool = HeadTrackedSpatialAudioPolicy.preferenceDefault,
         ambientVolume: Float = 0.7,
         uiVolume: Float = 0.7,
-        effectsVolume: Float = 0.8,
-        sharedMediaEnabled: Bool = true,
-        autoplayMedia: Bool = false,
-        mediaFilterEnabled: Bool = false,
-        mediaAllowedHosts: [String] = [],
-        mediaBlockedHosts: [String] = []
+        effectsVolume: Float = 0.8
     ) {
         self.mainMuted = mainMuted
         self.mainVolume = mainVolume
@@ -88,11 +78,6 @@ struct SoundAudioSettings: Equatable {
         self.uiSoundsOn = uiSoundsOn
         self.uiInteractionSoundsOn = uiInteractionSoundsOn
         self.headTrackedSpatialAudio = headTrackedSpatialAudio
-        self.sharedMediaEnabled = sharedMediaEnabled
-        self.autoplayMedia = autoplayMedia
-        self.mediaFilterEnabled = mediaFilterEnabled
-        self.mediaAllowedHosts = mediaAllowedHosts
-        self.mediaBlockedHosts = mediaBlockedHosts
     }
 
     static let `default` = SoundAudioSettings(
@@ -109,12 +94,7 @@ struct SoundAudioSettings: Equatable {
         headTrackedSpatialAudio: HeadTrackedSpatialAudioPolicy.preferenceDefault,
         ambientVolume: 0.7,
         uiVolume: 0.7,
-        effectsVolume: 0.8,
-        sharedMediaEnabled: true,
-        autoplayMedia: false,
-        mediaFilterEnabled: false,
-        mediaAllowedHosts: [],
-        mediaBlockedHosts: []
+        effectsVolume: 0.8
     )
 
     func clamped() -> SoundAudioSettings {
@@ -132,12 +112,7 @@ struct SoundAudioSettings: Equatable {
             headTrackedSpatialAudio: headTrackedSpatialAudio,
             ambientVolume: Self.clampUnit(ambientVolume, fallback: Self.default.ambientVolume),
             uiVolume: Self.clampUnit(uiVolume, fallback: Self.default.uiVolume),
-            effectsVolume: Self.clampUnit(effectsVolume, fallback: Self.default.effectsVolume),
-            sharedMediaEnabled: sharedMediaEnabled,
-            autoplayMedia: autoplayMedia,
-            mediaFilterEnabled: mediaFilterEnabled,
-            mediaAllowedHosts: SharedMediaHostMatcher.normalizePatterns(mediaAllowedHosts),
-            mediaBlockedHosts: SharedMediaHostMatcher.normalizePatterns(mediaBlockedHosts)
+            effectsVolume: Self.clampUnit(effectsVolume, fallback: Self.default.effectsVolume)
         )
     }
 
@@ -242,11 +217,6 @@ enum SoundAudioSettingsStore {
         static let uiInteractionSoundsOn = "linkpoint.sound.uiInteractionSoundsOn"
         static let headTrackedSpatialAudio = HeadTrackedSpatialAudioPolicy.preferenceKey
         static let effectsVolume = "linkpoint.sound.effectsVolume"
-        static let sharedMediaEnabled = "linkpoint.sound.sharedMediaEnabled"
-        static let autoplayMedia = "linkpoint.sound.autoplayMedia"
-        static let mediaFilterEnabled = "linkpoint.sound.mediaFilterEnabled"
-        static let mediaAllowedHosts = "linkpoint.sound.mediaAllowedHosts"
-        static let mediaBlockedHosts = "linkpoint.sound.mediaBlockedHosts"
     }
 
     static func load(defaults: UserDefaults = .standard) -> SoundAudioSettings {
@@ -266,16 +236,6 @@ enum SoundAudioSettingsStore {
         let uiInteractionSoundsOn = defaults.object(forKey: Keys.uiInteractionSoundsOn) as? Bool ?? def.uiInteractionSoundsOn
         let headTrackedSpatialAudio = defaults.object(forKey: Keys.headTrackedSpatialAudio) as? Bool
             ?? def.headTrackedSpatialAudio
-        let sharedMediaEnabled = defaults.object(forKey: Keys.sharedMediaEnabled) as? Bool
-            ?? def.sharedMediaEnabled
-        let autoplayMedia = defaults.object(forKey: Keys.autoplayMedia) as? Bool
-            ?? def.autoplayMedia
-        let mediaFilterEnabled = defaults.object(forKey: Keys.mediaFilterEnabled) as? Bool
-            ?? def.mediaFilterEnabled
-        let mediaAllowedHosts = defaults.stringArray(forKey: Keys.mediaAllowedHosts)
-            ?? def.mediaAllowedHosts
-        let mediaBlockedHosts = defaults.stringArray(forKey: Keys.mediaBlockedHosts)
-            ?? def.mediaBlockedHosts
         return SoundAudioSettings(
             mainMuted: mainMuted,
             mainVolume: mainVolume,
@@ -290,12 +250,7 @@ enum SoundAudioSettingsStore {
             headTrackedSpatialAudio: headTrackedSpatialAudio,
             ambientVolume: ambientVolume,
             uiVolume: uiVolume,
-            effectsVolume: effectsVolume,
-            sharedMediaEnabled: sharedMediaEnabled,
-            autoplayMedia: autoplayMedia,
-            mediaFilterEnabled: mediaFilterEnabled,
-            mediaAllowedHosts: mediaAllowedHosts,
-            mediaBlockedHosts: mediaBlockedHosts
+            effectsVolume: effectsVolume
         ).clamped()
     }
 
@@ -315,10 +270,5 @@ enum SoundAudioSettingsStore {
         defaults.set(clamped.uiSoundsOn, forKey: Keys.uiSoundsOn)
         defaults.set(clamped.uiInteractionSoundsOn, forKey: Keys.uiInteractionSoundsOn)
         defaults.set(clamped.headTrackedSpatialAudio, forKey: Keys.headTrackedSpatialAudio)
-        defaults.set(clamped.sharedMediaEnabled, forKey: Keys.sharedMediaEnabled)
-        defaults.set(clamped.autoplayMedia, forKey: Keys.autoplayMedia)
-        defaults.set(clamped.mediaFilterEnabled, forKey: Keys.mediaFilterEnabled)
-        defaults.set(clamped.mediaAllowedHosts, forKey: Keys.mediaAllowedHosts)
-        defaults.set(clamped.mediaBlockedHosts, forKey: Keys.mediaBlockedHosts)
     }
 }

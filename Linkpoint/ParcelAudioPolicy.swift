@@ -66,70 +66,7 @@ enum ParcelStreamUrlValidation: Equatable, Sendable {
     }
 }
 
-/// Distinguishes parcel media URLs from Shared Media prim face URLs in
-/// validation error messages and policy decisions.
-public enum ParcelMediaUrlSource: Equatable, Hashable, Sendable {
-    case parcelMedia
-    case sharedMedia
-
-    var displayLabel: String {
-        switch self {
-        case .parcelMedia:
-            return "Parcel media"
-        case .sharedMedia:
-            return "Shared Media"
-        }
-    }
-}
-
-/// User-configured domain allowlist/blocklist filter applied to parcel media
-/// and Shared Media URLs after HTTPS and `EndpointSecurityPolicy` checks.
-public struct ParcelMediaHostFilter: Equatable, Hashable, Sendable {
-    public var filterEnabled: Bool
-    public var allowedHosts: [String]
-    public var blockedHosts: [String]
-    public var sessionAllowedHosts: Set<String>
-
-    public init(
-        filterEnabled: Bool = false,
-        allowedHosts: [String] = [],
-        blockedHosts: [String] = [],
-        sessionAllowedHosts: Set<String> = []
-    ) {
-        self.filterEnabled = filterEnabled
-        self.allowedHosts = SharedMediaHostMatcher.normalizePatterns(allowedHosts)
-        self.blockedHosts = SharedMediaHostMatcher.normalizePatterns(blockedHosts)
-        self.sessionAllowedHosts = Set(
-            sessionAllowedHosts.compactMap { SharedMediaHostMatcher.normalizePattern($0) }
-        )
-    }
-
-    public static let unrestricted = ParcelMediaHostFilter()
-
-    static func from(
-        settings: SoundAudioSettings,
-        sessionAllowedHosts: Set<String> = []
-    ) -> ParcelMediaHostFilter {
-        ParcelMediaHostFilter(
-            filterEnabled: settings.mediaFilterEnabled,
-            allowedHosts: settings.mediaAllowedHosts,
-            blockedHosts: settings.mediaBlockedHosts,
-            sessionAllowedHosts: sessionAllowedHosts
-        )
-    }
-}
-
-/// Detailed validation evaluation distinguishing hard security/blocklist
-/// rejections from untrusted domains that can prompt for one-time or domain approval.
-public enum ParcelMediaHostEvaluation: Equatable, Sendable {
-    case empty
-    case allowed(url: URL, host: String)
-    case requiresUserApproval(url: URL, host: String, reason: String)
-    case blocked(reason: String)
-}
-
-/// Validation outcome for `ParcelSnapshot.mediaUrl` and Shared Media face URLs
-/// before loading in `AVPlayerViewController`, `WKWebView`, or `SFSafariViewController`.
+/// Validation outcome for `ParcelSnapshot.mediaUrl` before presenting `SFSafariViewController`.
 enum ParcelMediaUrlValidation: Equatable, Sendable {
     case empty
     case allowed(url: URL, host: String)
@@ -142,39 +79,6 @@ enum ParcelMediaUrlValidation: Equatable, Sendable {
         _ rawUrl: String?,
         policy: EndpointSecurityPolicy
     ) -> ParcelMediaUrlValidation {
-        validate(rawUrl, policy: policy, hostFilter: .unrestricted, source: .parcelMedia)
-    }
-
-    /// Validates both parcel media URLs and Shared Media face URLs against HTTPS
-    /// requirements, embedded-credential bans, private-host blocks, and user
-    /// allowlist/blocklist patterns.
-    static func validate(
-        _ rawUrl: String?,
-        policy: EndpointSecurityPolicy,
-        hostFilter: ParcelMediaHostFilter,
-        source: ParcelMediaUrlSource = .parcelMedia
-    ) -> ParcelMediaUrlValidation {
-        switch evaluate(rawUrl, policy: policy, hostFilter: hostFilter, source: source) {
-        case .empty:
-            return .empty
-        case .allowed(let url, let host):
-            return .allowed(url: url, host: host)
-        case .requiresUserApproval(_, _, let reason):
-            return .blocked(reason: reason)
-        case .blocked(let reason):
-            return .blocked(reason: reason)
-        }
-    }
-
-    /// Evaluates a parcel media or Shared Media URL, distinguishing hard
-    /// security/blocklist errors from allowlist approval prompts.
-    static func evaluate(
-        _ rawUrl: String?,
-        policy: EndpointSecurityPolicy,
-        hostFilter: ParcelMediaHostFilter = .unrestricted,
-        source: ParcelMediaUrlSource = .parcelMedia
-    ) -> ParcelMediaHostEvaluation {
-        let label = source.displayLabel
         guard let trimmed = rawUrl?.trimmingCharacters(in: .whitespacesAndNewlines),
               !trimmed.isEmpty else {
             return .empty
@@ -183,50 +87,25 @@ enum ParcelMediaUrlValidation: Equatable, Sendable {
             if let components = URLComponents(string: trimmed) {
                 if components.user != nil || components.password != nil {
                     return .blocked(
-                        reason: "Blocked \(label.lowercased()) URL containing embedded credentials (userinfo)."
+                        reason: "Blocked parcel media URL containing embedded credentials (userinfo)."
                     )
                 }
                 if let scheme = components.scheme?.lowercased(), scheme != "https" {
                     return .blocked(
-                        reason: "\(label) requires HTTPS; blocked '\(scheme)://' URL."
+                        reason: "Parcel media requires HTTPS; blocked '\(scheme)://' URL."
                     )
                 }
             }
-            return .blocked(reason: "Blocked invalid \(label.lowercased()) URL. Only valid HTTPS URLs are allowed.")
+            return .blocked(reason: "Blocked invalid parcel media URL. Only valid HTTPS URLs are allowed.")
         }
-        let validated: URL
         do {
-            validated = try policy.validateUrl(sanitized)
+            let validated = try policy.validateUrl(sanitized)
+            return .allowed(url: validated, host: validated.host ?? "")
         } catch let error as EndpointBlockedError {
             return .blocked(reason: error.message)
         } catch {
             return .blocked(reason: error.localizedDescription)
         }
-
-        let host = EndpointSecurityPolicy.normalizedHost(validated.host ?? "")
-        guard !host.isEmpty else {
-            return .blocked(reason: "Blocked \(label.lowercased()) URL with missing host.")
-        }
-
-        if SharedMediaHostMatcher.host(host, matchesAny: hostFilter.blockedHosts) {
-            return .blocked(
-                reason: "Blocked \(label.lowercased()) host '\(host)' because it is on your media blocklist."
-            )
-        }
-
-        if hostFilter.filterEnabled {
-            let allowedByList = SharedMediaHostMatcher.host(host, matchesAny: hostFilter.allowedHosts)
-            let allowedForSession = hostFilter.sessionAllowedHosts.contains(host)
-            if !allowedByList && !allowedForSession {
-                return .requiresUserApproval(
-                    url: validated,
-                    host: host,
-                    reason: "\(label) host '\(host)' is not on your allowed media domains list."
-                )
-            }
-        }
-
-        return .allowed(url: validated, host: host)
     }
 }
 

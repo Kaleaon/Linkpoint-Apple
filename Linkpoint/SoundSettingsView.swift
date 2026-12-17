@@ -379,11 +379,8 @@ struct SoundSettingsView: View {
             AccessibleSwitchRow(
                 title: L10n.Settings.sharedMedia.localized(in: locale),
                 isOn: Binding(
-                    get: { sharedMediaStore.preferences.enabled && voiceStore.soundAudioSettings.sharedMediaEnabled },
-                    set: { enabled in
-                        sharedMediaStore.setEnabled(enabled)
-                        voiceStore.setSharedMediaEnabled(enabled)
-                    }
+                    get: { sharedMediaStore.preferences.enabled },
+                    set: { sharedMediaStore.setEnabled($0) }
                 )
             )
             .accessibilityIdentifier("sound_settings_shared_media_toggle")
@@ -391,24 +388,12 @@ struct SoundSettingsView: View {
             AccessibleSwitchRow(
                 title: L10n.Settings.autoplayMedia.localized(in: locale),
                 isOn: Binding(
-                    get: { sharedMediaStore.preferences.autoplayEnabled || voiceStore.soundAudioSettings.autoplayMedia },
-                    set: { autoplay in
-                        sharedMediaStore.setAutoplayEnabled(autoplay)
-                        voiceStore.setAutoplayMedia(autoplay)
-                    }
+                    get: { sharedMediaStore.preferences.autoplayEnabled },
+                    set: { sharedMediaStore.setAutoplayEnabled($0) }
                 ),
-                enabled: sharedMediaStore.preferences.enabled && voiceStore.soundAudioSettings.sharedMediaEnabled
+                enabled: sharedMediaStore.preferences.enabled
             )
             .accessibilityIdentifier("sound_settings_shared_media_autoplay_toggle")
-
-            AccessibleSwitchRow(
-                title: "Require Trusted Media Domains",
-                isOn: Binding(
-                    get: { voiceStore.soundAudioSettings.mediaFilterEnabled },
-                    set: { voiceStore.setMediaFilterEnabled($0) }
-                ),
-                accessibilityIdentifier: "sound_settings_media_filter_toggle"
-            )
 
             VStack(alignment: .leading, spacing: 8) {
                 AccessibleLabeledTextField(
@@ -418,9 +403,7 @@ struct SoundSettingsView: View {
                     accessibilityIdentifier: "sound_settings_shared_media_allow_input"
                 )
                 Button(L10n.Shell.SharedMedia.addAllowedDomain.key) {
-                    let candidate = newAllowedDomainInput
-                    if sharedMediaStore.addAllowedDomain(candidate) {
-                        voiceStore.addMediaAllowedHost(candidate)
+                    if sharedMediaStore.addAllowedDomain(newAllowedDomainInput) {
                         newAllowedDomainInput = ""
                         sharedMediaStatusMessage = "Added allowed Shared Media domain."
                     } else {
@@ -438,7 +421,6 @@ struct SoundSettingsView: View {
                         Spacer()
                         Button(L10n.Shell.Common.remove.key, role: .destructive) {
                             sharedMediaStore.removeAllowedDomain(pattern)
-                            voiceStore.removeMediaAllowedHost(pattern)
                         }
                         .buttonStyle(.bordered)
                         .frame(minHeight: 44)
@@ -455,9 +437,7 @@ struct SoundSettingsView: View {
                     accessibilityIdentifier: "sound_settings_shared_media_block_input"
                 )
                 Button(L10n.Shell.SharedMedia.addBlockedDomain.key) {
-                    let candidate = newBlockedDomainInput
-                    if sharedMediaStore.addBlockedDomain(candidate) {
-                        voiceStore.addMediaBlockedHost(candidate)
+                    if sharedMediaStore.addBlockedDomain(newBlockedDomainInput) {
                         newBlockedDomainInput = ""
                         sharedMediaStatusMessage = "Added blocked Shared Media domain."
                     } else {
@@ -475,7 +455,6 @@ struct SoundSettingsView: View {
                         Spacer()
                         Button(L10n.Shell.Common.remove.key, role: .destructive) {
                             sharedMediaStore.removeBlockedDomain(pattern)
-                            voiceStore.removeMediaBlockedHost(pattern)
                         }
                         .buttonStyle(.bordered)
                         .frame(minHeight: 44)

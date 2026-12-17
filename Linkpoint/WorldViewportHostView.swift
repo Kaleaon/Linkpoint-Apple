@@ -88,15 +88,14 @@ final class WorldViewportHostController {
     /// masked it). Low-frequency (sheet present/
     /// dismiss only); writes are equality-suppressed.
     private(set) var isSnapshotPreviewPresented: Bool = false
-    private(set) var isSharedMediaPresented: Bool = false
     private(set) var isAvatarHealthPresented: Bool = false
 
     var modalOverlaySurfaces: ModalOverlaySurfaces {
-        SharedMediaOverlayCoordinator.modalSurfaces(
-            hasSelectedPick: selectedPick != nil,
-            hasSharedMediaTarget: hudOverlayState.hasSharedMediaTarget || isSharedMediaPresented,
-            snapshotPreviewShown: isSnapshotPreviewPresented
-        )
+        var surfaces = ModalOverlaySurfaces()
+        surfaces.selectedPick = selectedPick != nil
+        surfaces.sharedMediaTarget = hudOverlayState.hasSharedMediaTarget
+        surfaces.snapshotPreviewShown = isSnapshotPreviewPresented
+        return surfaces
     }
 
     var isBlockingOverlayOpen: Bool {
@@ -115,20 +114,11 @@ final class WorldViewportHostController {
             camControlsExpanded: cockpit.activeTool == .camera,
             activeToolPresent: cockpit.activeTool != .none,
             pickPresent: selectedPick != nil,
-            sharedMediaPresent: hudOverlayState.hasSharedMediaTarget || isSharedMediaPresented
+            sharedMediaPresent: hudOverlayState.hasSharedMediaTarget
         )
         return WorldHudSlotArchitecture.showMinimap(
             zenMode: cockpit.zenMode,
             anySheetOrPickExpanded: expanded
-        )
-    }
-
-    var currentHudOverlayState: HudOverlayState {
-        let mappedTool: HudToolSlot? = cockpit.activeTool == .none ? nil : .toolsMenu
-        return SharedMediaOverlayCoordinator.overlayState(
-            activeTool: mappedTool,
-            hasSelectedPick: selectedPick != nil,
-            hasSharedMediaTarget: hudOverlayState.hasSharedMediaTarget || isSharedMediaPresented
         )
     }
 
@@ -142,16 +132,6 @@ final class WorldViewportHostController {
         sharedMediaTarget = nil
     }
 
-    func setSharedMediaPresented(_ presented: Bool) {
-        guard isSharedMediaPresented != presented else { return }
-        isSharedMediaPresented = presented
-        let blocking = isBlockingOverlayOpen
-        focusController?.overlayOpen = blocking
-        if !blocking {
-            focusController?.noteOverlayClosed()
-        }
-    }
-
     @discardableResult
     func dismissTopHudOverlay() -> Bool {
         guard let top = hudOverlayState.topOverlay else { return false }
@@ -159,7 +139,6 @@ final class WorldViewportHostController {
         switch top {
         case .sharedMedia:
             dismissSharedMedia()
-            setSharedMediaPresented(false)
         case .selectedPick:
             dismissPick()
         case .activeTool, .cameraControls:
@@ -170,46 +149,11 @@ final class WorldViewportHostController {
         return true
     }
 
-    /// Dismisses the highest-priority transient HUD overlay using
-    /// `HudOverlayState.dismissalOrder` (`.sharedMedia` before `.selectedPick`
-    /// and `.activeTool`). Returns `true` if an overlay was dismissed.
-    @discardableResult
-    func dismissTopOverlay(onDismissSharedMedia: () -> Void) -> Bool {
-        let state = currentHudOverlayState
-        guard let top = state.topOverlay else { return false }
-        hudOverlayState = state.dismissTopOverlay()
-        switch top {
-        case .sharedMedia:
-            dismissSharedMedia()
-            onDismissSharedMedia()
-            setSharedMediaPresented(false)
-        case .selectedPick:
-            dismissPick()
-        case .activeTool, .cameraControls:
-            cockpit.closeTool()
-        case .diagnosticPick, .hudEditLayout, .hoverPopover, .hudMenu:
-            cockpit.closeTool()
-        }
-        return true
-    }
-
     func resetOverlaysForZenMode() {
         hudOverlayState = hudOverlayState.resetForZenMode()
         dismissSharedMedia()
-        setSharedMediaPresented(false)
         cockpit.closeTool()
         dismissPick()
-        focusController?.textInputFocused = false
-    }
-
-    /// Enters Zen mode by resetting all transient overlays per `HudOverlayState.resetForZenMode()`.
-    func resetForZenMode(onDismissSharedMedia: () -> Void) {
-        hudOverlayState = currentHudOverlayState.resetForZenMode()
-        dismissSharedMedia()
-        cockpit.closeTool()
-        dismissPick()
-        onDismissSharedMedia()
-        setSharedMediaPresented(false)
         focusController?.textInputFocused = false
     }
 
@@ -746,10 +690,8 @@ struct WorldViewportHostView: View {
     @Environment(CameraDirectorStore.self) private var cameraDirectorStore
     @Environment(ClientAoStore.self) private var clientAoStore
     @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
-    @Environment(SharedMediaController.self) private var sharedMediaController
     @Environment(McpBridgeCoordinator.self) private var mcpCoordinator: McpBridgeCoordinator?
     @Environment(ShellCommandRouter.self) private var shellCommandRouter
-    @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
@@ -910,12 +852,8 @@ struct WorldViewportHostView: View {
         .onChange(of: lifecycleStore.sessionCapabilities) { _, _ in
             syncEepConnectionState()
         }
-        .onChange(of: teleportStore.currentParcel) { _, newParcel in
+        .onChange(of: teleportStore.currentParcel) { _, _ in
             syncEepConnectionState()
-            sharedMediaController.handleParcelChanged(newParcel)
-        }
-        .onChange(of: sharedMediaController.isAnyMediaPresented) { _, isPresented in
-            controller.setSharedMediaPresented(isPresented)
         }
         .onChange(of: socialChatStore.groupMemberships) { _, _ in
             syncEepConnectionState()
@@ -1138,57 +1076,6 @@ struct WorldViewportHostView: View {
                     }
                 )
             }
-            .sheet(
-                item: Binding(
-                    get: { sharedMediaController.activeParcelVideo },
-                    set: { if $0 == nil { sharedMediaController.dismissParcelVideo() } }
-                )
-            ) { videoTarget in
-                ParcelVideoPlayerSheetView(
-                    target: videoTarget,
-                    effectiveVolume: sharedMediaController.effectiveParcelVideoVolume,
-                    isMuted: voiceStore.soundAudioSettings.mainMuted || sharedMediaController.isParcelVideoMuted,
-                    isMainMuted: voiceStore.soundAudioSettings.mainMuted,
-                    onToggleMute: {
-                        sharedMediaController.toggleParcelVideoMuted()
-                    },
-                    onClose: {
-                        sharedMediaController.dismissParcelVideo()
-                    }
-                )
-                .linkpointScreenSurface()
-            }
-            .sheet(
-                item: Binding(
-                    get: { sharedMediaController.pendingApprovalPrompt },
-                    set: { if $0 == nil { sharedMediaController.dismissApprovalPrompt() } }
-                )
-            ) { prompt in
-                SharedMediaApprovalSheetView(
-                    prompt: prompt,
-                    onAllowOnce: {
-                        sharedMediaController.allowOnce(prompt)
-                    },
-                    onAllowDomain: {
-                        sharedMediaController.allowDomain(prompt, voiceStore: voiceStore)
-                    },
-                    onOpenExternally: {
-                        sharedMediaController.dismissApprovalPrompt()
-                        openURL(prompt.url)
-                    },
-                    onCancel: {
-                        sharedMediaController.dismissApprovalPrompt()
-                    }
-                )
-                .linkpointScreenSurface()
-            }
-            .onKeyPress(.escape) {
-                let dismissed = controller.dismissTopOverlay {
-                    sharedMediaController.dismissSharedMedia()
-                    sharedMediaController.dismissParcelVideo()
-                }
-                return dismissed ? .handled : .ignored
-            }
         #if canImport(UIKit) || canImport(AppKit)
             .onChange(of: showingSnapshotPreviewSheet) { _, isPresented in
                 controller.setSnapshotPreviewPresented(isPresented)
@@ -1333,20 +1220,6 @@ struct WorldViewportHostView: View {
                                 uv: (pick.uv.x, pick.uv.y),
                                 st: (pick.st.x, pick.st.y)
                             )
-                            if voiceStore.soundAudioSettings.sharedMediaEnabled,
-                               lifecycleStore.sessionCapabilities[ObjectMediaLlsdCodec.capabilityKey] != nil,
-                               let hudObject = commerceInventoryStore.nearbyObjects()
-                                   .first(where: { $0.localId == pick.localId }) {
-                                Task {
-                                    await sharedMediaController.openPrimFaceMedia(
-                                        objectId: hudObject.id,
-                                        localId: pick.localId,
-                                        faceIndex: pick.face,
-                                        title: hudObject.name.isEmpty ? "HUD Media" : hudObject.name,
-                                        fallbackToFirstFace: true
-                                    )
-                                }
-                            }
                         },
                         onGizmoTransformChanged: { localId, transform, isFinal in
                             controller.handleGizmoTransformChanged(
@@ -1401,20 +1274,6 @@ struct WorldViewportHostView: View {
                                 uv: (pick.uv.x, pick.uv.y),
                                 st: (pick.st.x, pick.st.y)
                             )
-                            if voiceStore.soundAudioSettings.sharedMediaEnabled,
-                               lifecycleStore.sessionCapabilities[ObjectMediaLlsdCodec.capabilityKey] != nil,
-                               let hudObject = commerceInventoryStore.nearbyObjects()
-                                   .first(where: { $0.localId == pick.localId }) {
-                                Task {
-                                    await sharedMediaController.openPrimFaceMedia(
-                                        objectId: hudObject.id,
-                                        localId: pick.localId,
-                                        faceIndex: pick.face,
-                                        title: hudObject.name.isEmpty ? "HUD Media" : hudObject.name,
-                                        fallbackToFirstFace: true
-                                    )
-                                }
-                            }
                         },
                         onGizmoTransformChanged: { localId, transform, isFinal in
                             controller.handleGizmoTransformChanged(
@@ -1570,10 +1429,7 @@ struct WorldViewportHostView: View {
                                     .soundAudioSettings
                             )
                             if controller.cockpit.zenMode {
-                                controller.resetForZenMode {
-                                    sharedMediaController.dismissSharedMedia()
-                                    sharedMediaController.dismissParcelVideo()
-                                }
+                                controller.resetOverlaysForZenMode()
                             }
                         }
                     )
@@ -1719,44 +1575,8 @@ struct WorldViewportHostView: View {
                 }
             }
 
-            // Docked Shared Media WKWebView sheet (`HudOverlaySlot.sharedMedia` /
-            // `WorldToolInsetSurface.sharedMediaSheet`), hidden in Zen mode.
-            if let sharedMediaTarget = sharedMediaController.activeSharedMedia, !controller.cockpit.zenMode {
-                let anySheetExpanded = SharedMediaOverlayCoordinator.anySheetOrPickExpanded(
-                    camControlsExpanded: false,
-                    activeToolPresent: controller.cockpit.activeTool != .none,
-                    pickPresent: controller.selectedPick != nil,
-                    sharedMediaPresent: true
-                )
-                if anySheetExpanded {
-                    VStack {
-                        Spacer(minLength: 0)
-                        SharedMediaSheetView(
-                            target: sharedMediaTarget,
-                            endpointPolicy: lifecycleStore.endpointSecurityPolicy,
-                            hostFilter: sharedMediaController.activeHostFilter,
-                            autoplayMedia: voiceStore.soundAudioSettings.autoplayMedia,
-                            isMuted: sharedMediaController.effectiveSharedMediaMuted,
-                            isMainMuted: voiceStore.soundAudioSettings.mainMuted,
-                            onToggleMute: {
-                                sharedMediaController.toggleSharedMediaMuted()
-                            },
-                            onClose: {
-                                sharedMediaController.dismissSharedMedia()
-                            }
-                        )
-                        .frame(maxWidth: 680, maxHeight: 480)
-                        .padding(.horizontal, 12)
-                        .padding(.bottom, effectiveBottomClearance + 12)
-                    }
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-            }
-
             // Selected object pick banner + 3D Gizmo toolbar (hides drawers while open)
-            if let pick = controller.selectedPick,
-               sharedMediaController.activeSharedMedia == nil,
-               !controller.cockpit.zenMode {
+            if let pick = controller.selectedPick, !controller.cockpit.zenMode {
                 VStack(spacing: 8) {
                     Spacer(minLength: 0)
                     if !pick.isAvatar && !pick.isHudPrim {
@@ -2568,34 +2388,6 @@ struct WorldViewportHostView: View {
                     .accessibilityLabel(L10n.Shell.Ui.inspectInBuildStudio.key)
                     .accessibilityIdentifier("world_pick_build_button")
                 }
-
-                if !resolved.isAvatar, let objectId = pick.fullId ?? resolved.object?.id {
-                    Button {
-                        Task {
-                            await sharedMediaController.openPrimFaceMedia(
-                                objectId: objectId,
-                                localId: pick.localId,
-                                faceIndex: pick.face,
-                                title: pick.label,
-                                fallbackToFirstFace: pick.isHudPrim
-                            )
-                        }
-                    } label: {
-                        Label(L10n.Settings.sharedMedia.key, systemImage: "globe")
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(!voiceStore.soundAudioSettings.sharedMediaEnabled || sharedMediaController.isLoadingObjectMedia)
-                    .accessibilityLabel("Open Shared Media on \(pick.label)")
-                    .accessibilityIdentifier("world_pick_shared_media_button")
-                }
-            }
-
-            if let mediaError = sharedMediaController.lastErrorMessage {
-                Text(mediaError)
-                    .linkpointFont(.footnote)
-                    .foregroundStyle(.orange)
-                    .accessibilityIdentifier("world_pick_shared_media_error")
             }
         }
         .padding(.horizontal, 12)
