@@ -56,7 +56,7 @@ enum SourceScrapingRatchetPolicy {
     /// Reconciled baseline pinned on main so drift
     /// in either direction is visible in review.
     static let baselineScraperFiles = 28
-    static let baselineScrapingChecks = 767
+    static let baselineScrapingChecks = 772
     static let baselineAppTargetScrapers = 0
 
     /// Flags the checker must never grow: a

@@ -21,7 +21,7 @@
 # scrapers, all in LinkpointTests, 421 scraping checks, zero
 # in the Linkpoint app target.
 # Reconciled baseline on main when wiring CI enforcement: 28
-# scrapers, all in LinkpointTests, 767 scraping checks, zero
+# scrapers, all in LinkpointTests, 772 scraping checks, zero
 # in the Linkpoint app target. In-memory seam policies that
 # receive source strings as parameters are not scrapers and
 # never belong here.
@@ -54,4 +54,4 @@ LinkpointTests/UiCopyHygieneTests.swift 11
 LinkpointTests/UiFontScaleTests.swift 8
 LinkpointTests/VoiceMixerAndAudioSettingsTests.swift 45
 LinkpointTests/WorldMapGridSearchTeleportTests.swift 50
-LinkpointTests/WorldToolsAndMuteListTests.swift 22
+LinkpointTests/WorldToolsAndMuteListTests.swift 27

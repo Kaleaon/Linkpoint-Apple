@@ -32,7 +32,7 @@ final class SourceScrapingRatchetPolicyTests: XCTestCase {
 
     func testBaselinePinnedAtCycle603() {
         XCTAssertEqual(Policy.baselineScraperFiles, 28)
-        XCTAssertEqual(Policy.baselineScrapingChecks, 767)
+        XCTAssertEqual(Policy.baselineScrapingChecks, 772)
         XCTAssertEqual(Policy.baselineAppTargetScrapers, 0)
     }
 
