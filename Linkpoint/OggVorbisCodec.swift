@@ -340,7 +340,8 @@ enum OggVorbisCodec {
         }
         let ratio = Double(fromRate) / Double(toRate)
         let expected = resampledFrameCount(
-            inputFrames: input.count, fromRate: fromRate, toRate: toRate, cap: maxOutputSamples)
+            inputFrames: input.count, fromRate: fromRate, toRate: toRate, cap: maxOutputSamples
+        )
         var output = [Float]()
         output.reserveCapacity(expected)
         let lastIdx = input.count - 1
@@ -374,7 +375,8 @@ enum OggVorbisCodec {
         }
         let ratio = Double(fromRate) / Double(toRate)
         let outputFrames = resampledFrameCount(
-            inputFrames: inputFrames, fromRate: fromRate, toRate: toRate, cap: maxOutputFrames)
+            inputFrames: inputFrames, fromRate: fromRate, toRate: toRate, cap: maxOutputFrames
+        )
         var output = [Float]()
         let reserve = outputFrames.multipliedReportingOverflow(by: channels)
         output.reserveCapacity(reserve.overflow ? outputFrames : reserve.partialValue)

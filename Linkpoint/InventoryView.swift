@@ -42,6 +42,9 @@ struct InventoryView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(ViewerUriRouter.self) private var viewerUriRouter
     @Environment(NavigationCoordinator.self) private var navigation
     @State private var path: [UUID] = []
     @State private var filterQuery = ""
@@ -637,6 +640,29 @@ struct InventoryView: View {
                         readingNotecard = nil
                         deferModalPresentation {
                             commerceInventoryStore.queueTeleportPrompt(dest)
+                        }
+                    },
+                    linkLabelProvider: { span in
+                        viewerUriRouter.cachedEntityLabel(
+                            for: span,
+                            socialChatStore: socialChatStore,
+                            teleportStore: teleportStore
+                        )
+                    },
+                    onTapLink: { span in
+                        let currentBody = notecardBody ?? ""
+                        let senderTitle = notecard.name
+                        readingNotecard = nil
+                        notecardEditContext = nil
+                        deferModalPresentation {
+                            viewerUriRouter.openInlineLink(
+                                span,
+                                senderName: senderTitle,
+                                body: currentBody,
+                                socialChatStore: socialChatStore,
+                                teleportStore: teleportStore,
+                                lifecycleStore: lifecycleStore
+                            )
                         }
                     },
                     onClose: {
@@ -2671,10 +2697,12 @@ private struct InventoryNotecardReaderView: View {
     let onRetry: () -> Void
     let onEdit: () -> Void
     let onOpenSlurl: (SlurlDestination) -> Void
+    var linkLabelProvider: ((InlineChatLinkSpan) -> String?)?
+    var onTapLink: ((InlineChatLinkSpan) -> Void)?
     let onClose: () -> Void
 
-    private var slurls: [SlurlDestination] {
-        NotecardParser.extractSlurls(bodyText ?? "")
+    private var extractedLinks: [InlineChatLinkSpan] {
+        NotecardParser.extractLinks(bodyText ?? "")
     }
 
     var body: some View {
@@ -2697,24 +2725,20 @@ private struct InventoryNotecardReaderView: View {
                     .linkpointFont(.body)
                     .foregroundStyle((bodyText ?? "").isEmpty ? .secondary : .primary)
                     .textSelection(.enabled)
-                    if !slurls.isEmpty {
+                    if !extractedLinks.isEmpty {
                         Divider()
                         AccessibleSectionHeader(L10n.Shell.Inventory.embeddedSlurlDestinations.localized(in: locale))
-                        ForEach(slurls, id: \.self) { dest in
-                            Button {
-                                onOpenSlurl(dest)
-                            } label: {
-                                Label(
-                                    L10n.Shell.InventoryExt.teleportDestinationLabel.formatted(
-                                        in: locale,
-                                        ["destination": dest.toDisplayLabel()]
-                                    ),
-                                    systemImage: "mappin.and.ellipse"
-                                )
+                        SharedLinkListView(
+                            links: extractedLinks,
+                            labelProvider: linkLabelProvider,
+                            onTapLink: { span in
+                                if let onTapLink {
+                                    onTapLink(span)
+                                } else if let dest = span.slurl {
+                                    onOpenSlurl(dest)
+                                }
                             }
-                            .buttonStyle(.bordered)
-                            .controlSize(.large)
-                        }
+                        )
                     }
                 }
             }

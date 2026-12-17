@@ -357,6 +357,8 @@ enum TornOffConversations {
         @Environment(\.locale) private var locale
         @Environment(SocialChatStore.self) private var socialChatStore
         @Environment(SessionLifecycleStore.self) private var lifecycleStore
+        @Environment(TeleportStore.self) private var teleportStore
+        @Environment(ViewerUriRouter.self) private var viewerUriRouter
         @Environment(\.dismiss) private var dismiss
 
         let partnerId: UUID
@@ -384,6 +386,23 @@ enum TornOffConversations {
                     lines: lines,
                     emptyMessage: "No messages with \(partnerName) in this session yet.",
                     onOpenProfile: { line in openSenderProfile(for: line) },
+                    linkLabelProvider: { span in
+                        viewerUriRouter.cachedEntityLabel(
+                            for: span,
+                            socialChatStore: socialChatStore,
+                            teleportStore: teleportStore
+                        )
+                    },
+                    onTapLink: { span, line in
+                        viewerUriRouter.openInlineLink(
+                            span,
+                            senderName: line.fromName.isEmpty ? partnerName : line.fromName,
+                            body: line.text,
+                            socialChatStore: socialChatStore,
+                            teleportStore: teleportStore,
+                            lifecycleStore: lifecycleStore
+                        )
+                    },
                     announcerIdentity: ConversationAnnouncerIdentity(
                         kind: .im, conversationId: partnerId
                     )

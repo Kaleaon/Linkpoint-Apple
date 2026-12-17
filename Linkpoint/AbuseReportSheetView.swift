@@ -1,0 +1,502 @@
+// AbuseReportSheetView.swift — Shared native SwiftUI Report Abuse composer
+// backed by `AbuseReportModel`, `SnapshotCaptureLogic` / `NewFileAgentInventoryClient`
+// zero-fee screenshot attachment, and `SocialChatStore` -> `SessionBridge` `UserReport` dispatch.
+
+import Foundation
+import SwiftUI
+#if canImport(UIKit)
+    import UIKit
+#endif
+
+@MainActor
+struct AbuseReportSheetView: View {
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(\.dismiss) private var dismiss
+
+    let prefill: AbuseReportPrefill
+    var onSubmitted: ((String) -> Void)?
+
+    @State private var draft: AbuseReportDraft
+    @State private var xText: String
+    @State private var yText: String
+    @State private var zText: String
+    @State private var screenshotState: AbuseReportScreenshotState = .idle
+    @State private var isSubmitting = false
+    @State private var submissionResult: AbuseReportSubmissionResult?
+    #if canImport(UIKit)
+        @State private var frozenScreenshotImage: UIImage?
+    #endif
+
+    init(
+        prefill: AbuseReportPrefill,
+        onSubmitted: ((String) -> Void)? = nil
+    ) {
+        self.prefill = prefill
+        self.onSubmitted = onSubmitted
+        let initialDraft = AbuseReportDraft(prefill: prefill)
+        _draft = State(initialValue: initialDraft)
+        if let coords = prefill.coordinates {
+            _xText = State(initialValue: "\(coords.roundedX)")
+            _yText = State(initialValue: "\(coords.roundedY)")
+            _zText = State(initialValue: "\(coords.roundedZ)")
+        } else {
+            _xText = State(initialValue: "\(SlurlParser.defaultX)")
+            _yText = State(initialValue: "\(SlurlParser.defaultY)")
+            _zText = State(initialValue: "\(SlurlParser.defaultZ)")
+        }
+    }
+
+    private var isConnected: Bool {
+        socialChatStore.isSessionConnected
+    }
+
+    private var supportsUserReport: Bool {
+        socialChatStore.supportsUserReport
+    }
+
+    private var resolvedCoordinates: AbuseReportCoordinates {
+        let parsedX = Double(xText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? Double(SlurlParser.defaultX)
+        let parsedY = Double(yText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? Double(SlurlParser.defaultY)
+        let parsedZ = Double(zText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? Double(SlurlParser.defaultZ)
+        return AbuseReportCoordinates(x: parsedX, y: parsedY, z: parsedZ)
+    }
+
+    private var effectiveDraft: AbuseReportDraft {
+        var copy = draft
+        copy.coordinates = resolvedCoordinates
+        return copy
+    }
+
+    private var formattedSlurl: String? {
+        AbuseReportSlurlFormatter.formatMapsSlurl(
+            regionName: draft.regionName,
+            coordinates: resolvedCoordinates
+        )
+    }
+
+    private var disabledReason: String? {
+        AbuseReportValidator.disabledReason(
+            draft: effectiveDraft,
+            isConnected: isConnected,
+            supportsUserReport: supportsUserReport
+        )
+    }
+
+    private var canSend: Bool {
+        !isSubmitting && disabledReason == nil
+    }
+
+    var body: some View {
+        Form {
+            if !isConnected || !supportsUserReport {
+                availabilityNoticeSection
+            }
+
+            if let submissionResult {
+                submissionResultSection(submissionResult)
+            }
+
+            categorySection
+            targetSection
+            locationSection
+            detailsSection
+            screenshotSection
+            submitSection
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Close") {
+                    dismiss()
+                }
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("abuse_report_close_button")
+            }
+        }
+        .task {
+            await captureFrozenViewerFrameOnOpen()
+        }
+        .linkpointSheetChrome(
+            title: "Report Abuse",
+            showsDismissButton: false
+        )
+        .accessibilityIdentifier("abuse_report_sheet")
+    }
+
+    private var availabilityNoticeSection: some View {
+        Section {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: isConnected ? "exclamationmark.triangle.fill" : "wifi.slash")
+                    .foregroundStyle(.orange)
+                    .accessibilityHidden(true)
+                Text(isConnected ? AbuseReportValidator.unsupportedNotice : AbuseReportValidator.offlineNotice)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityIdentifier("abuse_report_unavailable_notice")
+        }
+    }
+
+    private func submissionResultSection(_ result: AbuseReportSubmissionResult) -> some View {
+        Section {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: result.isSubmitted ? "checkmark.circle.fill" : "xmark.octagon.fill")
+                    .foregroundStyle(result.isSubmitted ? .green : .red)
+                    .accessibilityHidden(true)
+                Text(result.statusMessage)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(result.isSubmitted ? .primary : .red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityIdentifier("abuse_report_result_banner")
+        }
+    }
+
+    private var categorySection: some View {
+        Section {
+            Picker("Category", selection: $draft.category) {
+                Text("Select Category…")
+                    .tag(AbuseReportCategory?.none)
+                ForEach(AbuseReportCategory.allCases) { category in
+                    Text(category.displayName)
+                        .tag(Optional(category))
+                }
+            }
+            .accessibilityIdentifier("abuse_report_category_picker")
+        } header: {
+            Text("Abuse Category")
+                .accessibilityAddTraits(.isHeader)
+        } footer: {
+            Text("Required. Choose the Governance category that best matches the incident.")
+                .linkpointFont(.footnote)
+        }
+    }
+
+    private var targetSection: some View {
+        Section {
+            TextField("Abuser Name (optional)", text: $draft.abuserName)
+                .accessibilityIdentifier("abuse_report_abuser_name_field")
+            TextField("Abuser UUID (optional)", text: $draft.abuserIdText)
+            #if os(iOS)
+                .textInputAutocapitalization(.never)
+            #endif
+                .autocorrectionDisabled()
+                .accessibilityIdentifier("abuse_report_abuser_uuid_field")
+            TextField("Object Name (optional)", text: $draft.objectName)
+                .accessibilityIdentifier("abuse_report_object_name_field")
+            TextField("Object UUID (optional)", text: $draft.objectIdText)
+            #if os(iOS)
+                .textInputAutocapitalization(.never)
+            #endif
+                .autocorrectionDisabled()
+                .accessibilityIdentifier("abuse_report_object_uuid_field")
+        } header: {
+            Text("Subject")
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    private var locationSection: some View {
+        Section {
+            TextField("Region Name", text: $draft.regionName)
+                .accessibilityIdentifier("abuse_report_region_field")
+            HStack(spacing: 12) {
+                coordinateField(label: "X", text: $xText, id: "abuse_report_coord_x")
+                coordinateField(label: "Y", text: $yText, id: "abuse_report_coord_y")
+                coordinateField(label: "Z", text: $zText, id: "abuse_report_coord_z")
+            }
+            if let slurl = formattedSlurl {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("SLurl")
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(slurl)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .accessibilityIdentifier("abuse_report_slurl_value")
+                }
+                .padding(.vertical, 2)
+            }
+        } header: {
+            Text("Location")
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    private func coordinateField(label: String, text: Binding<String>, id: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label)
+                .linkpointFont(.caption)
+                .foregroundStyle(.secondary)
+            TextField(label, text: text)
+            #if os(iOS)
+                .keyboardType(.numberPad)
+            #endif
+                .accessibilityIdentifier(id)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var detailsSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 6) {
+                TextField("Brief summary (required)", text: $draft.summary)
+                    .onChange(of: draft.summary) { _, newValue in
+                        if newValue.count > AbuseReportValidator.maxSummaryLength {
+                            draft.summary = AbuseReportValidator.clamp(
+                                newValue,
+                                maxLength: AbuseReportValidator.maxSummaryLength
+                            )
+                        }
+                    }
+                    .accessibilityIdentifier("abuse_report_summary_field")
+                Text("\(draft.summary.count)/\(AbuseReportValidator.maxSummaryLength)")
+                    .linkpointFont(.caption2)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Details")
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+                TextEditor(text: $draft.details)
+                    .frame(minHeight: 110)
+                    .accessibilityIdentifier("abuse_report_details_editor")
+            }
+        } header: {
+            Text("Incident Description")
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    private var screenshotSection: some View {
+        Section {
+            AccessibleSwitchRow(
+                title: "Include viewer screenshot",
+                isOn: $draft.includeScreenshot,
+                accessibilityId: "abuse_report_screenshot_toggle"
+            )
+
+            #if canImport(UIKit)
+                if let image = frozenScreenshotImage {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxHeight: 180)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .accessibilityLabel("Frozen viewer screenshot captured for abuse report")
+                        .accessibilityIdentifier("abuse_report_screenshot_preview")
+                }
+            #endif
+
+            screenshotStatusRow
+
+            Button {
+                Task {
+                    await captureFrozenViewerFrameOnOpen(forceRecapture: true)
+                }
+            } label: {
+                Label("Retake Viewer Screenshot", systemImage: "camera")
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+            .buttonStyle(.bordered)
+            .disabled(isSubmitting || screenshotState == .capturing || screenshotState == .uploading)
+            .accessibilityIdentifier("abuse_report_retake_screenshot_button")
+        } header: {
+            Text("Viewer Screenshot")
+                .accessibilityAddTraits(.isHeader)
+        } footer: {
+            Text("The viewer frame is frozen when this sheet opens at L$0 upload cost so transient griefing can be captured.")
+                .linkpointFont(.footnote)
+        }
+    }
+
+    @ViewBuilder
+    private var screenshotStatusRow: some View {
+        switch screenshotState {
+        case .idle:
+            EmptyView()
+        case .capturing:
+            Text("Capturing frozen viewer frame…")
+                .linkpointFont(.footnote)
+                .foregroundStyle(.secondary)
+        case .ready:
+            Text("Viewer frame frozen (L$0 — no upload fee).")
+                .linkpointFont(.footnote)
+                .foregroundStyle(.secondary)
+        case .unavailable(let reason):
+            Text(reason)
+                .linkpointFont(.footnote)
+                .foregroundStyle(.secondary)
+        case .uploading:
+            Text("Encoding and uploading J2K screenshot attachment…")
+                .linkpointFont(.footnote)
+                .foregroundStyle(.secondary)
+        case .uploaded(let assetId):
+            Text("Screenshot attached (\(assetId.uuidString.lowercased())).")
+                .linkpointFont(.footnote)
+                .foregroundStyle(.secondary)
+        case .failed(let reason):
+            Text(reason)
+                .linkpointFont(.footnote)
+                .foregroundStyle(.red)
+        }
+    }
+
+    private var submitSection: some View {
+        Section {
+            if let reason = disabledReason {
+                Text(reason)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("abuse_report_disabled_reason")
+            }
+
+            Button(role: .destructive) {
+                Task {
+                    await submitReport()
+                }
+            } label: {
+                HStack {
+                    Spacer()
+                    if isSubmitting {
+                        ProgressView()
+                            .padding(.trailing, 6)
+                        Text("Sending Abuse Report…")
+                    } else {
+                        Label("Send Abuse Report", systemImage: "exclamationmark.shield.fill")
+                    }
+                    Spacer()
+                }
+                .frame(minHeight: 48)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(!canSend)
+            .accessibilityIdentifier("abuse_report_submit_button")
+        }
+    }
+
+    // MARK: - Frozen Frame Capture & Zero-Fee J2K Upload
+
+    private func captureFrozenViewerFrameOnOpen(forceRecapture: Bool = false) async {
+        #if canImport(UIKit)
+            if !forceRecapture && frozenScreenshotImage != nil {
+                return
+            }
+            screenshotState = .capturing
+            if let captureHandler = commerceInventoryStore.onCaptureViewportThumbnail,
+               let captured = await captureHandler() {
+                frozenScreenshotImage = captured
+                screenshotState = .ready
+                return
+            }
+            if let fallback = Self.captureActiveWindowImage() {
+                frozenScreenshotImage = fallback
+                screenshotState = .ready
+                return
+            }
+            draft.includeScreenshot = false
+            screenshotState = .unavailable("No active viewer frame was available to capture.")
+        #else
+            draft.includeScreenshot = false
+            screenshotState = .unavailable("Viewer screenshot capture is unavailable on this platform.")
+        #endif
+    }
+
+    #if canImport(UIKit)
+        private static func captureActiveWindowImage() -> UIImage? {
+            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            let keyWindow = scenes.flatMap(\.windows).first(where: \.isKeyWindow)
+                ?? scenes.flatMap(\.windows).first
+            guard let window = keyWindow,
+                  window.bounds.width > 0,
+                  window.bounds.height > 0 else {
+                return nil
+            }
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = window.traitCollection.displayScale > 0
+                ? window.traitCollection.displayScale
+                : 1.0
+            format.opaque = true
+            let renderer = UIGraphicsImageRenderer(size: window.bounds.size, format: format)
+            return renderer.image { _ in
+                window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
+            }
+        }
+    #endif
+
+    private func uploadFrozenScreenshotIfNeeded() async throws -> UUID? {
+        guard draft.includeScreenshot else { return nil }
+        #if canImport(UIKit)
+            guard let image = frozenScreenshotImage else { return nil }
+            guard commerceInventoryStore.uploadCapabilityUrl != nil else {
+                screenshotState = .unavailable("Region upload capability unavailable; sending report without screenshot.")
+                return nil
+            }
+            screenshotState = .uploading
+            let encoded = try await Task.detached(priority: .userInitiated) {
+                try SnapshotImageRenderer.encodeJ2kCodestream(
+                    source: image,
+                    resolution: .screen,
+                    framingMode: .fit
+                )
+            }.value
+
+            let quote = try await commerceInventoryStore.requestNewFileAgentInventoryQuote(
+                name: "Abuse Report Screenshot",
+                description: "Linkpoint Abuse Report evidence",
+                assetType: "texture",
+                inventoryType: "snapshot",
+                expectedUploadCost: 0
+            )
+            guard quote.uploadPrice == 0 else {
+                let message = "Region requested L$\(quote.uploadPrice) upload fee for screenshot; uncheck screenshot to submit without paying."
+                screenshotState = .failed(message)
+                throw NSError(
+                    domain: "AbuseReportScreenshot",
+                    code: 1,
+                    userInfo: [NSLocalizedDescriptionKey: message]
+                )
+            }
+            let completion = try await commerceInventoryStore.confirmNewFileAgentInventoryUpload(
+                quote: quote,
+                payload: encoded.bytes
+            )
+            screenshotState = .uploaded(completion.assetId)
+            return completion.assetId
+        #else
+            return nil
+        #endif
+    }
+
+    private func submitReport() async {
+        guard canSend else { return }
+        isSubmitting = true
+        submissionResult = nil
+        defer { isSubmitting = false }
+
+        var uploadedScreenshotId: UUID?
+        do {
+            uploadedScreenshotId = try await uploadFrozenScreenshotIfNeeded()
+        } catch {
+            submissionResult = .failed(reason: error.localizedDescription)
+            return
+        }
+
+        let result = await socialChatStore.submitAbuseReport(
+            effectiveDraft,
+            screenshotAssetId: uploadedScreenshotId
+        )
+        submissionResult = result
+        if result.isSubmitted {
+            onSubmitted?(result.statusMessage)
+            dismiss()
+        }
+    }
+}

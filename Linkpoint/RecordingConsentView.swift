@@ -62,6 +62,33 @@ struct RecordingConsentView: View {
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
+
+            Section("Login destinations") {
+                AccessibleSwitchRow(
+                    title: "Show favorites and recent regions at login",
+                    isOn: Binding(
+                        get: { voiceStore.showLoginDestinationsAtLogin },
+                        set: { voiceStore.setShowLoginDestinationsAtLogin($0) }
+                    ),
+                    summary: "Display cached favorite landmarks and recently visited regions in the Start at menu on the login screen."
+                )
+                .accessibilityIdentifier("privacy_show_login_destinations_toggle")
+
+                Button("Clear login destination history", role: .destructive) {
+                    voiceStore.clearLoginDestinationHistory()
+                }
+                .disabled(!voiceStore.hasLoginDestinationHistory)
+                .accessibilityIdentifier("privacy_clear_login_destinations")
+
+                if let clearedNotice = voiceStore.loginDestinationsClearedNotice {
+                    Text(clearedNotice)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .onAppear {
+            voiceStore.loadLoginDestinationPrivacy()
         }
         .linkpointFormSurface()
         .linkpointFont(.body)

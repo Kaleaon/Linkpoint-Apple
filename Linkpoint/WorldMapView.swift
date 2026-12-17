@@ -167,37 +167,6 @@ struct WorldMapView: View {
     @State private var zoomStartTileSize: Float?
     @State private var slurlInput = ""
 
-    /// Cartographic water fallback derived from the active theme's sky/scrim
-    /// tokens so tile-unavailable grids remain readable across all palettes.
-    private var waterRGB: LinkpointRGB {
-        ColorContrast.blend(
-            theme.extra.sky2,
-            theme.scheme.scrim,
-            fraction: theme.extra.isLight ? 0.55 : 0.35
-        )
-    }
-
-    /// High-contrast ink over `waterRGB` (WCAG AA >= 4.5:1).
-    private var mapOverlayInk: LinkpointRGB {
-        ColorContrast.bestOnColor(
-            container: waterRGB,
-            preferred: theme.scheme.onSurface,
-            alternate: theme.scheme.inverseOnSurface
-        )
-    }
-
-    private var mapBadgeBackground: Color {
-        theme.scheme.scrim.color.opacity(0.6)
-    }
-
-    private var mapBadgeForeground: Color {
-        ColorContrast.bestOnColor(
-            container: theme.scheme.scrim,
-            preferred: theme.scheme.onSurface,
-            alternate: theme.scheme.inverseOnSurface
-        ).color
-    }
-
     private var isGestureActive: Bool {
         dragStartViewport != nil || zoomStartTileSize != nil
     }
@@ -317,7 +286,7 @@ struct WorldMapView: View {
             let tileSize = CGFloat(viewport.tileSize)
 
             ZStack {
-                waterRGB.color
+                theme.mapCartographicPalette.waterRGB.color
                 tileGrid(viewport: viewport, render: render, tileSize: tileSize, width: width, height: height)
                 selfPin(viewport: viewport, width: width, height: height)
                 tapPin(viewport: viewport, width: width, height: height)
@@ -460,6 +429,7 @@ struct WorldMapView: View {
             worldX: Float(gx), worldY: Float(gy + 1), width: width, height: height
         )
         let block = navigation.mapBlocks["\(gx),\(gy)"]
+        let mapPalette = theme.mapCartographicPalette
         ZStack(alignment: .bottomLeading) {
             #if canImport(UIKit)
                 if let server = navigation.mapServerURL,
@@ -473,26 +443,26 @@ struct WorldMapView: View {
                 } else if block != nil {
                     theme.extra.info.color.opacity(0.35)
                 } else {
-                    waterRGB.color
+                    mapPalette.waterRGB.color
                 }
             #else
-                waterRGB.color
+                mapPalette.waterRGB.color
             #endif
 
             if let block, !block.name.isEmpty {
                 Text(block.name)
                     .linkpointFont(.caption2)
                     .lineLimit(1)
-                    .foregroundStyle(mapBadgeForeground)
+                    .foregroundStyle(mapPalette.badgeForeground.color)
                     .padding(.horizontal, 4)
                     .padding(.vertical, 2)
-                    .background(mapBadgeBackground, in: RoundedRectangle(cornerRadius: 4))
+                    .background(mapPalette.badgeBackground, in: RoundedRectangle(cornerRadius: 4))
                     .padding(3)
             }
         }
         .frame(width: tileSize, height: tileSize)
         .overlay {
-            Rectangle().stroke(mapOverlayInk.color.opacity(0.14), lineWidth: 0.5)
+            Rectangle().stroke(mapPalette.overlayInk.color.opacity(0.14), lineWidth: 0.5)
         }
         .position(
             x: CGFloat(origin.0) + tileSize / 2,
@@ -511,16 +481,13 @@ struct WorldMapView: View {
                 worldY: Float(grid.y) + Float(selfPos.y / 256.0),
                 width: width, height: height
             )
-            let pinFill = ColorContrast.ensureMinContrast(
-                fg: theme.extra.warn,
-                bg: waterRGB,
-                minRatio: ColorContrast.wcagAAChrome
-            ).color
+            let mapPalette = theme.mapCartographicPalette
+            let pinFill = mapPalette.waterChromeAccent(theme.extra.warn).color
             Circle()
                 .fill(pinFill)
                 .frame(width: 12, height: 12)
                 .overlay {
-                    Circle().stroke(mapOverlayInk.color, lineWidth: 2)
+                    Circle().stroke(mapPalette.overlayInk.color, lineWidth: 2)
                 }
                 .position(x: CGFloat(pos.0), y: CGFloat(pos.1))
                 .accessibilityHidden(true)
@@ -543,11 +510,7 @@ struct WorldMapView: View {
             let pos = viewport.gridToScreen(
                 worldX: point.0, worldY: point.1, width: width, height: height
             )
-            let pinStroke = ColorContrast.ensureMinContrast(
-                fg: theme.scheme.error,
-                bg: waterRGB,
-                minRatio: ColorContrast.wcagAAChrome
-            ).color
+            let pinStroke = theme.mapCartographicPalette.waterChromeAccent(theme.scheme.error).color
             Circle()
                 .stroke(pinStroke, lineWidth: 2.5)
                 .frame(width: 18, height: 18)

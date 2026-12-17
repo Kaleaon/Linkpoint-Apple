@@ -1527,6 +1527,51 @@ enum NotecardParser {
         return out
     }
 
+    /// Extracts distinct inline links (teleport SLURLs, web links, and
+    /// Viewer URIs) embedded inside notecard body text in first-seen order,
+    /// using the shared `InlineChatLinkParser`.
+    static func extractLinks(_ text: String) -> [InlineChatLinkSpan] {
+        var out: [InlineChatLinkSpan] = []
+        var seenDestinations: Set<SlurlDestination> = []
+        var seenViewerUris: Set<ViewerUri> = []
+        var seenWebUrls: Set<String> = []
+
+        for span in InlineChatLinkParser.parse(text) {
+            switch span.kind {
+            case .slurl:
+                if let dest = span.slurl {
+                    if seenDestinations.insert(dest).inserted {
+                        out.append(span)
+                    }
+                } else if seenWebUrls.insert(span.url).inserted {
+                    out.append(span)
+                }
+            case .viewerUri(let uri):
+                if seenViewerUris.insert(uri).inserted {
+                    out.append(span)
+                }
+            case .web:
+                if seenWebUrls.insert(span.url).inserted {
+                    out.append(span)
+                }
+            }
+        }
+        return out
+    }
+
+    /// Extracts distinct Viewer URIs (`secondlife:///app/...` and
+    /// `sl:///app/...`) embedded inside notecard body text in first-seen order.
+    static func extractViewerUris(_ text: String) -> [ViewerUri] {
+        var out: [ViewerUri] = []
+        var seen: Set<ViewerUri> = []
+        for span in InlineChatLinkParser.parse(text) {
+            if let uri = SlurlParser.parseViewerUri(span.url), seen.insert(uri).inserted {
+                out.append(uri)
+            }
+        }
+        return out
+    }
+
     /// Trims trailing '.', ',', ')' and ']' — the trunk's
     /// `trimEnd('.', ',', ')', ']')`, in order, repeatedly.
     private static func trimSlurlTail(_ value: String) -> String {

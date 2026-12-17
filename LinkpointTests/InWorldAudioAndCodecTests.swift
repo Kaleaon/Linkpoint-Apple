@@ -300,20 +300,25 @@ final class InWorldAudioAndCodecTests: XCTestCase {
         // Session 1456: Int(Double) trapped before the cap on
         // extreme ratios; counts now saturate at the cap.
         let mono = OggVorbisCodec.resampleMono(
-            [0.25, -0.25], fromRate: 1, toRate: Int.max, maxOutputSamples: 8)
+            [0.25, -0.25], fromRate: 1, toRate: Int.max, maxOutputSamples: 8
+        )
         XCTAssertEqual(mono.count, 8)
         XCTAssertEqual(mono.first, 0.25)
         let interleaved = OggVorbisCodec.resampleInterleaved(
             [0.5, -0.5, 0.25, -0.25], channels: 2, fromRate: 1,
-            toRate: Int.max, maxOutputFrames: 4)
+            toRate: Int.max, maxOutputFrames: 4
+        )
         XCTAssertEqual(interleaved.count, 8)
         let down = OggVorbisCodec.resampleMono(
-            [0.1, 0.2, 0.3], fromRate: Int.max, toRate: 1, maxOutputSamples: 8)
+            [0.1, 0.2, 0.3], fromRate: Int.max, toRate: 1, maxOutputSamples: 8
+        )
         XCTAssertEqual(down, [0.1])
         XCTAssertTrue(OggVorbisCodec.resampleMono(
-            [0.1], fromRate: 8_000, toRate: 44_100, maxOutputSamples: 0).isEmpty)
+            [0.1], fromRate: 8_000, toRate: 44_100, maxOutputSamples: 0
+        ).isEmpty)
         let halved = OggVorbisCodec.resampledFrameCount(
-            inputFrames: 44_100, fromRate: 44_100, toRate: 22_050, cap: 100_000)
+            inputFrames: 44_100, fromRate: 44_100, toRate: 22_050, cap: 100_000
+        )
         XCTAssertEqual(halved, 22_050)
     }
 
