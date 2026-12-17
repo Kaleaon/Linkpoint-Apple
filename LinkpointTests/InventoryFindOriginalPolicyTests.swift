@@ -65,8 +65,7 @@ final class InventoryFindOriginalPolicyTests: XCTestCase {
     func testDirectLinkResolvesWithNavigationPath() {
         let shirt = item(shirtId, parent: childId, type: 5)
         let link = item(linkId, parent: userId, type: 24, asset: shirtId)
-        let result = InventoryFindOriginalPolicy.resolve(
-            state: state(items: [shirt, link]), item: link)
+        let result = InventoryFindOriginalPolicy.resolve(state: state(items: [shirt, link]), item: link)
         XCTAssertEqual(result, .resolved(targetId: shirtId, isFolder: false,
                                          isLibrary: false,
                                          navigationPath: [userId, childId]))
@@ -76,128 +75,65 @@ final class InventoryFindOriginalPolicyTests: XCTestCase {
         let shirt = item(shirtId, parent: userId, type: 5)
         let inner = item(link2Id, parent: userId, type: 24, asset: shirtId)
         let outer = item(linkId, parent: userId, type: 24, asset: link2Id)
-        XCTAssertEqual(
-            InventoryFindOriginalPolicy.resolve(
-                state: state(items: [shirt, inner, outer]), item: outer),
-            .resolved(targetId: shirtId, isFolder: false, isLibrary: false,
-                      navigationPath: [userId]))
+        XCTAssertEqual(InventoryFindOriginalPolicy.resolve(state: state(items: [shirt, inner, outer]), item: outer), .resolved(targetId: shirtId, isFolder: false, isLibrary: false, navigationPath: [userId]))
         let folderLink = item(folderLinkId, parent: userId, type: 25,
                               asset: childId)
         let viaLink = item(linkId, parent: userId, type: 24,
                            asset: folderLinkId)
-        XCTAssertEqual(
-            InventoryFindOriginalPolicy.resolve(
-                state: state(items: [folderLink, viaLink]), item: viaLink),
-            .resolved(targetId: childId, isFolder: true, isLibrary: false,
-                      navigationPath: [userId]))
+        XCTAssertEqual(InventoryFindOriginalPolicy.resolve(state: state(items: [folderLink, viaLink]), item: viaLink), .resolved(targetId: childId, isFolder: true, isLibrary: false, navigationPath: [userId]))
     }
 
     func testFolderLinkToRootChildHasEmptyPath() {
         let folderLink = item(folderLinkId, parent: userId, type: 25,
                               asset: userId)
-        XCTAssertEqual(
-            InventoryFindOriginalPolicy.resolve(
-                state: state(items: [folderLink]), item: folderLink),
-            .resolved(targetId: userId, isFolder: true, isLibrary: false,
-                      navigationPath: []))
+        XCTAssertEqual(InventoryFindOriginalPolicy.resolve(state: state(items: [folderLink]), item: folderLink), .resolved(targetId: userId, isFolder: true, isLibrary: false, navigationPath: []))
     }
 
     func testMissingTargetNotYetLoadedThenBroken() {
         let link = item(linkId, parent: userId, type: 24, asset: missingId)
         let snap = state(items: [link], loaded: [rootId])
-        XCTAssertEqual(
-            InventoryFindOriginalPolicy.resolve(state: snap, item: link),
-            .notYetLoaded(targetId: missingId, isFolder: false))
-        XCTAssertEqual(
-            InventoryFindOriginalPolicy.resolve(
-                state: snap, item: link, isCrawlComplete: true),
-            .broken(targetId: missingId, isFolder: false))
+        XCTAssertEqual(InventoryFindOriginalPolicy.resolve(state: snap, item: link), .notYetLoaded(targetId: missingId, isFolder: false))
+        XCTAssertEqual(InventoryFindOriginalPolicy.resolve(state: snap, item: link, isCrawlComplete: true), .broken(targetId: missingId, isFolder: false))
         let folderLink = item(folderLinkId, parent: userId, type: 25,
                               asset: missingId)
         // Non-empty skeleton + incomplete crawl: notYetLoaded
         // (Android empty-skeleton defect not copied).
-        XCTAssertEqual(
-            InventoryFindOriginalPolicy.resolve(
-                state: state(items: [folderLink], loaded: [rootId]),
-                item: folderLink),
-            .notYetLoaded(targetId: missingId, isFolder: true))
+        XCTAssertEqual(InventoryFindOriginalPolicy.resolve(state: state(items: [folderLink], loaded: [rootId]), item: folderLink), .notYetLoaded(targetId: missingId, isFolder: true))
     }
 
     func testCycleSelfAndInvalidLinksAreBroken() {
         let a = item(linkId, parent: userId, type: 24, asset: link2Id)
         let b = item(link2Id, parent: userId, type: 24, asset: linkId)
-        let cyclic = InventoryFindOriginalPolicy.resolve(
-            state: state(items: [a, b], loaded: [rootId]), item: a)
+        let cyclic = InventoryFindOriginalPolicy.resolve(state: state(items: [a, b], loaded: [rootId]), item: a)
         if case .broken = cyclic {} else { XCTFail("cycle: \(cyclic)") }
         let selfLink = item(linkId, parent: userId, type: 24, asset: linkId)
-        XCTAssertEqual(
-            InventoryFindOriginalPolicy.resolve(
-                state: state(items: [selfLink], loaded: [rootId]),
-                item: selfLink),
-            .broken(targetId: linkId, isFolder: false))
+        XCTAssertEqual(InventoryFindOriginalPolicy.resolve(state: state(items: [selfLink], loaded: [rootId]), item: selfLink), .broken(targetId: linkId, isFolder: false))
         let nilLink = item(linkId, parent: userId, type: 24)
-        XCTAssertEqual(
-            InventoryFindOriginalPolicy.resolve(
-                state: state(items: [nilLink], loaded: [rootId]),
-                item: nilLink),
-            .broken(targetId: nil, isFolder: false))
+        XCTAssertEqual(InventoryFindOriginalPolicy.resolve(state: state(items: [nilLink], loaded: [rootId]), item: nilLink), .broken(targetId: nil, isFolder: false))
         let zeroLink = item(linkId, parent: userId, type: 25,
                             asset: InventoryFindOriginalPolicy.zeroUuid)
-        XCTAssertEqual(
-            InventoryFindOriginalPolicy.resolve(
-                state: state(items: [zeroLink], loaded: [rootId]),
-                item: zeroLink),
-            .broken(targetId: InventoryFindOriginalPolicy.zeroUuid,
-                    isFolder: true))
+        XCTAssertEqual(InventoryFindOriginalPolicy.resolve(state: state(items: [zeroLink], loaded: [rootId]), item: zeroLink), .broken(targetId: InventoryFindOriginalPolicy.zeroUuid, isFolder: true))
     }
 
     func testRevealByIdPlainLinkMissingAndZero() {
         let shirt = item(shirtId, parent: childId, type: 5)
         let link = item(linkId, parent: userId, type: 24, asset: shirtId)
         let snap = state(items: [shirt, link], loaded: [rootId])
-        XCTAssertEqual(
-            InventoryFindOriginalPolicy.resolveRevealTargetById(
-                state: snap, itemId: shirtId),
-            .resolved(targetId: shirtId, isFolder: false, isLibrary: false,
-                      navigationPath: [userId, childId]))
-        XCTAssertEqual(
-            InventoryFindOriginalPolicy.resolveRevealTargetById(
-                state: snap, itemId: linkId),
-            .resolved(targetId: shirtId, isFolder: false, isLibrary: false,
-                      navigationPath: [userId, childId]))
-        XCTAssertEqual(
-            InventoryFindOriginalPolicy.resolveRevealTargetById(
-                state: snap, itemId: missingId),
-            .notYetLoaded(targetId: missingId, isFolder: false))
-        XCTAssertEqual(
-            InventoryFindOriginalPolicy.resolveRevealTargetById(
-                state: snap, itemId: missingId, isCrawlComplete: true),
-            .broken(targetId: missingId, isFolder: false))
-        XCTAssertEqual(
-            InventoryFindOriginalPolicy.resolveRevealTargetById(
-                state: snap,
-                itemId: InventoryFindOriginalPolicy.zeroUuid),
-            .broken(targetId: InventoryFindOriginalPolicy.zeroUuid,
-                    isFolder: false))
+        XCTAssertEqual(InventoryFindOriginalPolicy.resolveRevealTargetById(state: snap, itemId: shirtId), .resolved(targetId: shirtId, isFolder: false, isLibrary: false, navigationPath: [userId, childId]))
+        XCTAssertEqual(InventoryFindOriginalPolicy.resolveRevealTargetById(state: snap, itemId: linkId), .resolved(targetId: shirtId, isFolder: false, isLibrary: false, navigationPath: [userId, childId]))
+        XCTAssertEqual(InventoryFindOriginalPolicy.resolveRevealTargetById(state: snap, itemId: missingId), .notYetLoaded(targetId: missingId, isFolder: false))
+        XCTAssertEqual(InventoryFindOriginalPolicy.resolveRevealTargetById(state: snap, itemId: missingId, isCrawlComplete: true), .broken(targetId: missingId, isFolder: false))
+        XCTAssertEqual(InventoryFindOriginalPolicy.resolveRevealTargetById(state: snap, itemId: InventoryFindOriginalPolicy.zeroUuid), .broken(targetId: InventoryFindOriginalPolicy.zeroUuid, isFolder: false))
     }
 
     func testLibraryFolderAndOwnerVerdicts() {
         let libItem = item(shirtId, parent: libraryChildId, type: 5)
         let link = item(linkId, parent: userId, type: 24, asset: shirtId)
-        XCTAssertEqual(
-            InventoryFindOriginalPolicy.resolve(
-                state: state(items: [libItem, link]), item: link,
-                libraryRootId: libraryRootId),
-            .resolved(targetId: shirtId, isFolder: false, isLibrary: true,
-                      navigationPath: [libraryChildId]))
+        XCTAssertEqual(InventoryFindOriginalPolicy.resolve(state: state(items: [libItem, link]), item: link, libraryRootId: libraryRootId), .resolved(targetId: shirtId, isFolder: false, isLibrary: true, navigationPath: [libraryChildId]))
         let orphan = item(shirtId, parent: missingId, type: 5,
                           owner: libraryRootId)
-        XCTAssertTrue(InventoryFindOriginalPolicy.isLibraryItem(
-            state: state(items: [orphan]), item: orphan,
-            libraryRootId: nil, libraryOwnerId: libraryRootId))
-        XCTAssertFalse(InventoryFindOriginalPolicy.isLibraryItem(
-            state: state(items: [orphan]), item: orphan,
-            libraryRootId: nil, libraryOwnerId: nil))
+        XCTAssertTrue(InventoryFindOriginalPolicy.isLibraryItem(state: state(items: [orphan]), item: orphan, libraryRootId: nil, libraryOwnerId: libraryRootId))
+        XCTAssertFalse(InventoryFindOriginalPolicy.isLibraryItem(state: state(items: [orphan]), item: orphan, libraryRootId: nil, libraryOwnerId: nil))
     }
 
     func testPresentationNavigateLibraryLoadingBroken() {

@@ -53,11 +53,9 @@ struct InventorySharePickerSheetView: View {
 
     private var visible: InventoryVisibleEntries {
         guard let activeFolderId else {
-            return InventoryVisibleEntries(
-                isGlobalSearch: false, folders: [], items: [])
+            return InventoryVisibleEntries(isGlobalSearch: false, folders: [], items: [])
         }
-        return InventorySharePickerPolicy.filterEntries(
-            state: snapshot, currentFolderId: activeFolderId, query: query)
+        return InventorySharePickerPolicy.filterEntries(state: snapshot, currentFolderId: activeFolderId, query: query)
     }
 
     var body: some View {
@@ -70,8 +68,7 @@ struct InventorySharePickerSheetView: View {
                     }
                 } else if let feedback {
                     Section {
-                        AccessibleStatusBanner(
-                            feedback, role: feedbackIsError ? .error : .status)
+                        AccessibleStatusBanner(feedback, role: feedbackIsError ? .error : .status)
                             .accessibilityIdentifier("inventory_share_picker_feedback_banner")
                     }
                 }
@@ -150,8 +147,7 @@ struct InventorySharePickerSheetView: View {
     }
 
     private func folderRow(_ folder: InventoryFolderInfo) -> some View {
-        let evaluation = InventorySharePickerPolicy.evaluateFolder(
-            state: snapshot, folder: folder)
+        let evaluation = InventorySharePickerPolicy.evaluateFolder(state: snapshot, folder: folder)
         return HStack(spacing: 8) {
             Button {
                 currentFolderId = folder.id
@@ -170,17 +166,13 @@ struct InventorySharePickerSheetView: View {
             }
             .buttonStyle(.bordered)
             .disabled(isSending)
-            .accessibilityLabel(
-                evaluation.canShare
-                    ? "Share folder \(folder.name) with \(recipientName)"
-                    : "Share folder \(folder.name): \(evaluation.blockedReason?.message ?? "")")
+            .accessibilityLabel(evaluation.canShare ? "Share folder \(folder.name) with \(recipientName)" : "Share folder \(folder.name): \(evaluation.blockedReason?.message ?? "")")
             .accessibilityIdentifier("inventory_share_picker_folder_\(folder.id.uuidString)")
         }
     }
 
     private func itemRow(_ item: InventoryItemInfo) -> some View {
-        let evaluation = InventorySharePickerPolicy.evaluateItem(
-            state: snapshot, item: item)
+        let evaluation = InventorySharePickerPolicy.evaluateItem(state: snapshot, item: item)
         return Button {
             shareItem(item, evaluation: evaluation)
         } label: {
@@ -211,11 +203,9 @@ struct InventorySharePickerSheetView: View {
         let evaluation: InventoryShareCandidateEvaluation
         switch target {
         case .folder(let folder):
-            evaluation = InventorySharePickerPolicy.evaluateFolder(
-                state: snapshot, folder: folder)
+            evaluation = InventorySharePickerPolicy.evaluateFolder(state: snapshot, folder: folder)
         case .item(let item):
-            evaluation = InventorySharePickerPolicy.evaluateItem(
-                state: snapshot, item: item)
+            evaluation = InventorySharePickerPolicy.evaluateItem(state: snapshot, item: item)
         }
         let blocked = guardMessage ?? evaluation.blockedReason?.message
         let message: String
@@ -275,11 +265,9 @@ struct InventorySharePickerSheetView: View {
         let evaluation: InventoryShareCandidateEvaluation
         switch target {
         case .folder(let folder):
-            evaluation = InventorySharePickerPolicy.evaluateFolder(
-                state: snapshot, folder: folder)
+            evaluation = InventorySharePickerPolicy.evaluateFolder(state: snapshot, folder: folder)
         case .item(let item):
-            evaluation = InventorySharePickerPolicy.evaluateItem(
-                state: snapshot, item: item)
+            evaluation = InventorySharePickerPolicy.evaluateItem(state: snapshot, item: item)
         }
         if let blocked = evaluation.blockedReason {
             feedback = blocked.message

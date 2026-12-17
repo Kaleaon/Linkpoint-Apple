@@ -47,15 +47,10 @@ final class InventorySharePickerPolicyTests: XCTestCase {
     func testCanOpenForRecipientBlocksDisconnectedNullAndSelf() {
         let selfId = UUID()
         let peerId = UUID()
-        XCTAssertTrue(InventorySharePickerPolicy.canOpenForRecipient(
-            isConnected: true, selfId: selfId, recipientId: peerId))
-        XCTAssertFalse(InventorySharePickerPolicy.canOpenForRecipient(
-            isConnected: false, selfId: selfId, recipientId: peerId))
-        XCTAssertFalse(InventorySharePickerPolicy.canOpenForRecipient(
-            isConnected: true, selfId: selfId, recipientId: selfId))
-        XCTAssertFalse(InventorySharePickerPolicy.canOpenForRecipient(
-            isConnected: true, selfId: selfId,
-            recipientId: InventorySnapshot.zeroUUID))
+        XCTAssertTrue(InventorySharePickerPolicy.canOpenForRecipient(isConnected: true, selfId: selfId, recipientId: peerId))
+        XCTAssertFalse(InventorySharePickerPolicy.canOpenForRecipient(isConnected: false, selfId: selfId, recipientId: peerId))
+        XCTAssertFalse(InventorySharePickerPolicy.canOpenForRecipient(isConnected: true, selfId: selfId, recipientId: selfId))
+        XCTAssertFalse(InventorySharePickerPolicy.canOpenForRecipient(isConnected: true, selfId: selfId, recipientId: InventorySnapshot.zeroUUID))
     }
 
     func testEvaluateItemEnforcesTransferLinkTrashCurrentOutfitLibraryAndNoCopy() {
@@ -65,12 +60,8 @@ final class InventorySharePickerPolicyTests: XCTestCase {
         let cof = folder(parentId: root.id, name: "Current Outfit", typeDefault: 46)
         let library = folder(parentId: nil, name: "Library", typeDefault: 8)
         let ok = item("Welcome Landmark", parentId: gifts.id)
-        let noCopy = item(
-            "Rare Sculpture", parentId: gifts.id,
-            ownerMask: InventoryPermissions.permTransfer)
-        let noTransfer = item(
-            "Personal HUD", parentId: gifts.id,
-            ownerMask: InventoryPermissions.permCopy | InventoryPermissions.permModify)
+        let noCopy = item("Rare Sculpture", parentId: gifts.id, ownerMask: InventoryPermissions.permTransfer)
+        let noTransfer = item("Personal HUD", parentId: gifts.id, ownerMask: InventoryPermissions.permCopy | InventoryPermissions.permModify)
         let link = item("Outfit Link", parentId: gifts.id, assetType: 24)
         let trashItem = item("Old Notecard", parentId: trash.id)
         let cofItem = item("Worn Jacket", parentId: cof.id)
@@ -97,21 +88,11 @@ final class InventorySharePickerPolicyTests: XCTestCase {
         XCTAssertTrue(noCopyEval.canShare)
         XCTAssertTrue(noCopyEval.requiresNoCopyConfirm)
 
-        XCTAssertEqual(
-            InventorySharePickerPolicy.evaluateItem(state: state, item: noTransfer)
-                .blockedReason, .notTransferable)
-        XCTAssertEqual(
-            InventorySharePickerPolicy.evaluateItem(state: state, item: link)
-                .blockedReason, .link)
-        XCTAssertEqual(
-            InventorySharePickerPolicy.evaluateItem(state: state, item: trashItem)
-                .blockedReason, .trashItem)
-        XCTAssertEqual(
-            InventorySharePickerPolicy.evaluateItem(state: state, item: cofItem)
-                .blockedReason, .currentOutfitItem)
-        XCTAssertEqual(
-            InventorySharePickerPolicy.evaluateItem(state: state, item: libraryItem)
-                .blockedReason, .libraryItem)
+        XCTAssertEqual(InventorySharePickerPolicy.evaluateItem(state: state, item: noTransfer) .blockedReason, .notTransferable)
+        XCTAssertEqual(InventorySharePickerPolicy.evaluateItem(state: state, item: link) .blockedReason, .link)
+        XCTAssertEqual(InventorySharePickerPolicy.evaluateItem(state: state, item: trashItem) .blockedReason, .trashItem)
+        XCTAssertEqual(InventorySharePickerPolicy.evaluateItem(state: state, item: cofItem) .blockedReason, .currentOutfitItem)
+        XCTAssertEqual(InventorySharePickerPolicy.evaluateItem(state: state, item: libraryItem) .blockedReason, .libraryItem)
     }
 
     func testEvaluateFolderDetectsUnloadedSubtreeNoCopyAndRestricted() {
@@ -123,12 +104,8 @@ final class InventorySharePickerPolicyTests: XCTestCase {
         let library = folder(parentId: nil, name: "Library", typeDefault: 8)
         let trash = folder(parentId: root.id, name: "Trash", typeDefault: 14)
         let cof = folder(parentId: root.id, name: "Current Outfit", typeDefault: 46)
-        let noCopy = item(
-            "Unique Token", parentId: clean.id,
-            ownerMask: InventoryPermissions.permTransfer)
-        let bound = item(
-            "Bound Item", parentId: restricted.id,
-            ownerMask: InventoryPermissions.permCopy)
+        let noCopy = item("Unique Token", parentId: clean.id, ownerMask: InventoryPermissions.permTransfer)
+        let bound = item("Bound Item", parentId: restricted.id, ownerMask: InventoryPermissions.permCopy)
         let all = [root, clean, unloadedParent, unloadedChild, restricted, library, trash, cof]
         let state = InventorySnapshot(
             rootId: root.id,
@@ -143,23 +120,15 @@ final class InventorySharePickerPolicyTests: XCTestCase {
         XCTAssertTrue(cleanEval.requiresNoCopyConfirm)
         XCTAssertFalse(cleanEval.hasUnloadedSubtree)
 
-        let unloadedEval = InventorySharePickerPolicy.evaluateFolder(
-            state: state, folder: unloadedParent)
+        let unloadedEval = InventorySharePickerPolicy.evaluateFolder(state: state, folder: unloadedParent)
         XCTAssertTrue(unloadedEval.canShare)
         XCTAssertTrue(unloadedEval.hasUnloadedSubtree)
 
-        XCTAssertEqual(
-            InventorySharePickerPolicy.evaluateFolder(state: state, folder: restricted)
-                .blockedReason, .folderContainsNonTransferable)
-        XCTAssertEqual(
-            InventorySharePickerPolicy.evaluateFolder(state: state, folder: library)
-                .blockedReason, .libraryFolder)
-        XCTAssertFalse(
-            InventorySharePickerPolicy.evaluateFolder(state: state, folder: trash).canShare)
-        XCTAssertFalse(
-            InventorySharePickerPolicy.evaluateFolder(state: state, folder: cof).canShare)
-        XCTAssertFalse(
-            InventorySharePickerPolicy.evaluateFolder(state: state, folder: root).canShare)
+        XCTAssertEqual(InventorySharePickerPolicy.evaluateFolder(state: state, folder: restricted) .blockedReason, .folderContainsNonTransferable)
+        XCTAssertEqual(InventorySharePickerPolicy.evaluateFolder(state: state, folder: library) .blockedReason, .libraryFolder)
+        XCTAssertFalse(InventorySharePickerPolicy.evaluateFolder(state: state, folder: trash).canShare)
+        XCTAssertFalse(InventorySharePickerPolicy.evaluateFolder(state: state, folder: cof).canShare)
+        XCTAssertFalse(InventorySharePickerPolicy.evaluateFolder(state: state, folder: root).canShare)
     }
 
     func testFilterEntriesBrowsesCurrentFolderAndSupportsGlobalSearch() {
@@ -176,19 +145,16 @@ final class InventorySharePickerPolicyTests: XCTestCase {
             loaded: [root.id, landmarks.id, notes.id]
         )
 
-        let browse = InventorySharePickerPolicy.filterEntries(
-            state: state, currentFolderId: root.id, query: "")
+        let browse = InventorySharePickerPolicy.filterEntries(state: state, currentFolderId: root.id, query: "")
         XCTAssertFalse(browse.isGlobalSearch)
         XCTAssertEqual(browse.folders.count, 2)
         XCTAssertTrue(browse.items.isEmpty)
 
-        let searchBeach = InventorySharePickerPolicy.filterEntries(
-            state: state, currentFolderId: root.id, query: "sunset")
+        let searchBeach = InventorySharePickerPolicy.filterEntries(state: state, currentFolderId: root.id, query: "sunset")
         XCTAssertTrue(searchBeach.isGlobalSearch)
         XCTAssertEqual(searchBeach.items, [beach])
 
-        let searchFolder = InventorySharePickerPolicy.filterEntries(
-            state: state, currentFolderId: root.id, query: "notecard")
+        let searchFolder = InventorySharePickerPolicy.filterEntries(state: state, currentFolderId: root.id, query: "notecard")
         XCTAssertTrue(searchFolder.isGlobalSearch)
         XCTAssertEqual(searchFolder.folders, [notes])
     }

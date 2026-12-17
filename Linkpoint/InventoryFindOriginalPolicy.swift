@@ -1,6 +1,7 @@
 import Foundation
 
 // MARK: - Find Original resolution (mirror cycle 675, iOS)
+
 //
 // Android PR #1086 (head 1b80152c, merge f32a5a38) added Find
 // Original for inventory links: `canFindOriginal` on every
@@ -105,12 +106,7 @@ enum InventoryFindOriginalPolicy {
                     navigationPath(state: state, to: $0,
                                    libraryRootId: libraryRootId)
                 } ?? []
-                return .resolved(
-                    targetId: targetId, isFolder: true,
-                    isLibrary: isLibraryFolder(state: state,
-                                               folderId: targetId,
-                                               libraryRootId: libraryRootId),
-                    navigationPath: path)
+                return .resolved(targetId: targetId, isFolder: true, isLibrary: isLibraryFolder(state: state, folderId: targetId, libraryRootId: libraryRootId), navigationPath: path)
             }
             let missingId = item.assetId
             if let missingId, missingId != zeroUuid, !crawlComplete {
@@ -127,14 +123,7 @@ enum InventoryFindOriginalPolicy {
                                isCrawlComplete: crawlComplete)
             }
             if resolved.id != item.id, !resolved.isLink {
-                return .resolved(
-                    targetId: resolved.id, isFolder: false,
-                    isLibrary: isLibraryItem(state: state, item: resolved,
-                                             libraryRootId: libraryRootId,
-                                             libraryOwnerId: libraryOwnerId),
-                    navigationPath: navigationPath(
-                        state: state, to: resolved.parentId,
-                        libraryRootId: libraryRootId))
+                return .resolved(targetId: resolved.id, isFolder: false, isLibrary: isLibraryItem(state: state, item: resolved, libraryRootId: libraryRootId, libraryOwnerId: libraryOwnerId), navigationPath: navigationPath(state: state, to: resolved.parentId, libraryRootId: libraryRootId))
             }
             let missingId = resolved.assetId
             let invalidOrCycle = missingId == nil
@@ -147,14 +136,7 @@ enum InventoryFindOriginalPolicy {
             return .notYetLoaded(targetId: missingId, isFolder: false)
         default:
             // Plain item (Outfits/worn reveal): reveal itself.
-            return .resolved(
-                targetId: state.linkTargetId(item), isFolder: false,
-                isLibrary: isLibraryItem(state: state, item: item,
-                                         libraryRootId: libraryRootId,
-                                         libraryOwnerId: libraryOwnerId),
-                navigationPath: navigationPath(
-                    state: state, to: item.parentId,
-                    libraryRootId: libraryRootId))
+            return .resolved(targetId: state.linkTargetId(item), isFolder: false, isLibrary: isLibraryItem(state: state, item: item, libraryRootId: libraryRootId, libraryOwnerId: libraryOwnerId), navigationPath: navigationPath(state: state, to: item.parentId, libraryRootId: libraryRootId))
         }
     }
 
