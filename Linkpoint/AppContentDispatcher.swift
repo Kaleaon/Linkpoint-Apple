@@ -297,6 +297,10 @@ struct RadarScreenView: View {
                     }
                 case .teleport:
                     radarTeleportModalContent
+                case .reportAbuse(let prefill):
+                    AbuseReportSheetView(prefill: prefill) { confirmation in
+                        statusBanner = confirmation
+                    }
                 }
             }
         }
@@ -1203,7 +1207,17 @@ struct RadarScreenView: View {
             case .freeze, .eject, .ban, .returnObjects:
                 statusBanner = "\(action.title()) \(resident.displayName)"
             case .report:
-                statusBanner = "\(RadarPolarScopeCopy.reportSubmittedPrefix.localized(in: locale)) \(resident.displayName)"
+                activeModal = .reportAbuse(AbuseReportPrefill(
+                    source: .radar,
+                    abuserName: resident.displayName,
+                    abuserId: uuid,
+                    regionName: teleportStore.minimapSnapshot?.regionName ?? "",
+                    coordinates: AbuseReportCoordinates(
+                        x: resident.x,
+                        y: resident.y,
+                        z: resident.z
+                    )
+                ))
             }
         }
 
@@ -1344,6 +1358,7 @@ struct RadarScreenView: View {
         case inspectObject(TextModeObject)
         case payment(PaymentTarget)
         case teleport
+        case reportAbuse(AbuseReportPrefill)
 
         var id: String {
             switch self {
@@ -1351,6 +1366,7 @@ struct RadarScreenView: View {
             case .inspectObject(let object): return "inspect-\(object.localId)"
             case .payment(let target): return "payment-\(target.id)"
             case .teleport: return "teleport"
+            case .reportAbuse(let prefill): return "report-abuse-\(prefill.id.uuidString)"
             }
         }
     }
