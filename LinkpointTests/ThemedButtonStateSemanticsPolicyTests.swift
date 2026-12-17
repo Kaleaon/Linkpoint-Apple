@@ -101,6 +101,24 @@ final class ThemedButtonStateSemanticsPolicyTests: XCTestCase {
         XCTAssertNil(unchosen?.accessibilityValue)
     }
 
+    func testIconActiveContainerFillOpacity() {
+        // G-690-1 rendering: tonal fill only while active, the
+        // outline carries the disabled dimming.
+        let active = ThemedIconButtonActiveContainer.make(checked: true)
+        XCTAssertEqual(active.fillOpacity, 0.14)
+        XCTAssertEqual(active.borderOpacity, 1.0)
+        let inactive = ThemedIconButtonActiveContainer.make(checked: false)
+        XCTAssertEqual(inactive.fillOpacity, 0)
+        XCTAssertEqual(inactive.borderOpacity, 0)
+        let disabled = ThemedIconButtonActiveContainer.make(
+            checked: true,
+            enabled: false
+        )
+        XCTAssertEqual(disabled.fillOpacity, 0.14)
+        XCTAssertEqual(disabled.borderOpacity, 0.38)
+        XCTAssertEqual(disabled.minimumTarget, 44)
+    }
+
     func testIconActiveContainerBorderAndTarget() {
         XCTAssertEqual(ThemedIconButtonActiveContainer.make(checked: true).borderOpacity, 1.0)
         XCTAssertEqual(

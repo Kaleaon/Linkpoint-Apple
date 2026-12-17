@@ -36,6 +36,13 @@ struct VoiceMixerView: View {
         )
     }
 
+    /// The mute toggle is disabled only in listen-only mode
+    /// without microphone permission; the active container
+    /// dims its outline in the same state.
+    private var microphoneToggleEnabled: Bool {
+        !(voiceStore.voiceListenOnly && voiceStore.voiceMicrophonePermissionDenied)
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -224,9 +231,16 @@ struct VoiceMixerView: View {
                     .linkpointFont(.subheadline, weight: .semibold)
                 }
                 .frame(minHeight: 44)
+                .themedIconButtonActiveContainer(
+                    .make(
+                        checked: !voiceStore.microphoneMuted,
+                        enabled: microphoneToggleEnabled
+                    ),
+                    tint: liveMicrophoneColor
+                )
             }
             .tint(voiceStore.microphoneMuted ? theme.scheme.onSurfaceVariant.color : liveMicrophoneColor)
-            .disabled(voiceStore.voiceListenOnly && voiceStore.voiceMicrophonePermissionDenied)
+            .disabled(!microphoneToggleEnabled)
             .accessibilityIdentifier("voice_mixer_mute_button")
 
             // Shared hold-to-talk control

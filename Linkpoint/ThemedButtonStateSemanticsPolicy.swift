@@ -105,6 +105,12 @@ struct ThemedIconButtonActiveContainer: Equatable {
     /// iOS minimum touch target, points.
     let minimumTarget: Double
 
+    /// Tonal fill strength while active; inactive is clear so
+    /// the container never paints over a plain icon button.
+    var fillOpacity: Double {
+        isActive ? 0.14 : 0
+    }
+
     static func make(
         checked: Bool? = nil,
         activeContainer: Bool? = nil,
@@ -146,6 +152,51 @@ struct ThemedIconButtonActiveContainer: Equatable {
                 traits.insert(.isSelected)
             }
             return traits
+        }
+    }
+
+    extension View {
+        /// Renders the active-container treatment: tonal fill +
+        /// outline at the policy opacities and the 44pt minimum
+        /// target, so icon-toggle state is never tint alone
+        /// (G-690-1; Android ThemedIconButton 46311940).
+        func themedIconButtonActiveContainer(
+            _ container: ThemedIconButtonActiveContainer,
+            tint: Color,
+            cornerRadius: CGFloat = 12
+        ) -> some View {
+            modifier(
+                ThemedIconButtonActiveContainerModifier(
+                    container: container,
+                    tint: tint,
+                    cornerRadius: cornerRadius
+                )
+            )
+        }
+    }
+
+    private struct ThemedIconButtonActiveContainerModifier: ViewModifier {
+        let container: ThemedIconButtonActiveContainer
+        let tint: Color
+        let cornerRadius: CGFloat
+
+        func body(content: Content) -> some View {
+            let shape = RoundedRectangle(
+                cornerRadius: cornerRadius,
+                style: .continuous
+            )
+            content
+                .frame(
+                    minWidth: container.minimumTarget,
+                    minHeight: container.minimumTarget
+                )
+                .background(tint.opacity(container.fillOpacity), in: shape)
+                .overlay {
+                    shape.strokeBorder(
+                        tint.opacity(container.borderOpacity),
+                        lineWidth: 1
+                    )
+                }
         }
     }
 
