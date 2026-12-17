@@ -135,6 +135,8 @@ struct ShapeStudioSheet: View {
     @State private var saveAsNameDraft: String = ""
     @State private var saveAsDescriptionDraft: String = ""
     @State private var saveSwitchGuard = WearableSaveSwitchGuard()
+    @State private var editHistory = EditHistoryStack<[UInt8]>()
+    @State private var isRestoringHistory: Bool = false
 
     private let sliders: [ShapeSliderSpec] = ShapeSliderCatalog.canonicalSliders
     private let categories: [String] = BodyShapeEditorPolicy.shapeCategories
@@ -160,14 +162,6 @@ struct ShapeStudioSheet: View {
 
     private var wornShapeName: String? {
         commerceInventoryStore.wornShapeInventoryItem()?.name ?? wornShape?.name
-    }
-
-    private var canonicalVisualParams: [UInt8] {
-        WearableCodecPolicy.ensureStandardParamArray(visualParams)
-    }
-
-    private var estimatedAvatarSize: AppearanceAvatarSize {
-        AppearanceWire148Policy.estimateAvatarSize(visualParams: canonicalVisualParams)
     }
 
     private var canModifyWornShape: Bool {
@@ -230,7 +224,31 @@ struct ShapeStudioSheet: View {
                     .accessibilityLabel(L10n.Shell.ShapeStudio.closeShapeStudioA11y.key)
                     .accessibilityIdentifier("shape_studio_done_button")
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button {
+                        performUndo()
+                    } label: {
+                        Image(systemName: "arrow.uturn.backward")
+                            .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
+                                   minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
+                    }
+                    .disabled(!editHistory.canUndo || syncState.isActive || saveSwitchGuard.isSaving)
+                    .accessibilityLabel("Undo")
+                    .accessibilityValue("\(editHistory.undoCount) steps available")
+                    .accessibilityIdentifier("shape_studio_undo_button")
+
+                    Button {
+                        performRedo()
+                    } label: {
+                        Image(systemName: "arrow.uturn.forward")
+                            .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
+                                   minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
+                    }
+                    .disabled(!editHistory.canRedo || syncState.isActive || saveSwitchGuard.isSaving)
+                    .accessibilityLabel("Redo")
+                    .accessibilityValue("\(editHistory.redoCount) steps available")
+                    .accessibilityIdentifier("shape_studio_redo_button")
+
                     Button(L10n.Shell.ShapeStudio.reset.key) {
                         requestResetToNeutral()
                     }
@@ -487,7 +505,11 @@ struct ShapeStudioSheet: View {
             },
             set: { newValue in
                 guard visualParams.indices.contains(spec.paramIndex) else { return }
+                let before = visualParams
                 visualParams[spec.paramIndex] = ShapeSliderCatalog.normalizedToByte(Double(newValue))
+                if !isRestoringHistory {
+                    editHistory.recordTransition(before: before, after: visualParams)
+                }
                 commerceInventoryStore.updateLiveShapePreview(visualParams: visualParams)
             }
         )
@@ -507,6 +529,8 @@ struct ShapeStudioSheet: View {
             let loadedBytes = ShapeSliderCatalog.visualParams(from: parsed, sliders: sliders)
             visualParams = loadedBytes
             savedBaseline = loadedBytes
+            editHistory.clear()
+            editHistory.push(loadedBytes)
             commerceInventoryStore.updateLiveShapePreview(visualParams: loadedBytes)
         } else {
             existingFetchFailed = true
@@ -538,9 +562,27 @@ struct ShapeStudioSheet: View {
             pendingLeaveAction = .resetNeutral
             showingUnsavedPrompt = true
         } else {
+            let before = visualParams
             visualParams = ShapeSliderCatalog.neutralVisualParams(sliders: sliders)
+            editHistory.recordTransition(before: before, after: visualParams)
             commerceInventoryStore.updateLiveShapePreview(visualParams: visualParams)
         }
+    }
+
+    private func performUndo() {
+        guard let restored = editHistory.undo() else { return }
+        isRestoringHistory = true
+        visualParams = restored
+        isRestoringHistory = false
+        commerceInventoryStore.updateLiveShapePreview(visualParams: restored)
+    }
+
+    private func performRedo() {
+        guard let restored = editHistory.redo() else { return }
+        isRestoringHistory = true
+        visualParams = restored
+        isRestoringHistory = false
+        commerceInventoryStore.updateLiveShapePreview(visualParams: restored)
     }
 
     private func applyPendingLeaveAction() {
@@ -548,7 +590,9 @@ struct ShapeStudioSheet: View {
         pendingLeaveAction = nil
         switch action {
         case .resetNeutral:
+            let before = visualParams
             visualParams = ShapeSliderCatalog.neutralVisualParams(sliders: sliders)
+            editHistory.recordTransition(before: before, after: visualParams)
             commerceInventoryStore.updateLiveShapePreview(visualParams: visualParams)
         case .switchTab:
             commerceInventoryStore.clearLiveShapePreview()

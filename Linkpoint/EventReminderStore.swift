@@ -8,6 +8,35 @@
 import Foundation
 import Observation
 
+/// Saturating millisecond arithmetic for persisted/server-supplied
+/// reminder fields: synthesized `Codable` decoding bypasses the
+/// clamping initializer, so extreme stored values must saturate
+/// instead of trapping in `pruneExpired()` at store init.
+private func saturatingAddMs(_ lhs: Int64, _ rhs: Int64) -> Int64 {
+    let result = lhs.addingReportingOverflow(rhs)
+    guard result.overflow else { return result.partialValue }
+    return rhs >= 0 ? Int64.max : Int64.min
+}
+
+private func saturatingSubtractMs(_ lhs: Int64, _ rhs: Int64) -> Int64 {
+    let result = lhs.subtractingReportingOverflow(rhs)
+    guard result.overflow else { return result.partialValue }
+    return rhs >= 0 ? Int64.min : Int64.max
+}
+
+private func saturatingMinutesToMs(_ minutes: Int) -> Int64 {
+    let result = Int64(minutes).multipliedReportingOverflow(by: 60_000)
+    guard result.overflow else { return result.partialValue }
+    return minutes >= 0 ? Int64.max : Int64.min
+}
+
+/// Rounds a server-supplied coordinate into `0...upper` before the
+/// `Int` conversion, which traps on NaN/infinity/out-of-range.
+private func clampedRoundedCoordinate(_ value: Double, upper: Double) -> Int {
+    guard !value.isNaN else { return 0 }
+    return Int(min(max(value.rounded(), 0), upper))
+}
+
 /// Supported lead times before an event starts.
 public enum EventReminderLeadTime: Int, CaseIterable, Codable, Sendable, Identifiable {
     case fifteenMinutes = 15
@@ -40,6 +69,13 @@ public enum EventReminderLeadTime: Int, CaseIterable, Codable, Sendable, Identif
         if minutes >= 45 { return .oneHour }
         if minutes >= 23 { return .thirtyMinutes }
         return .fifteenMinutes
+    }
+
+    /// Maps an optional reminder lead time in minutes to the closest supported
+    /// lead-time option, returning `nil` when the user selected None.
+    public static func matching(minutes: Int?) -> EventReminderLeadTime? {
+        guard let minutes else { return nil }
+        return closest(to: minutes)
     }
 }
 
@@ -169,7 +205,8 @@ public struct ScheduledEventReminder: Identifiable, Codable, Equatable, Sendable
         self.startTimeUtcMs = startTimeUtcMs
         self.durationMinutes = clampedDuration
         self.leadTimeMinutes = clampedLead
-        self.fireTimeUtcMs = fireTimeUtcMs ?? (startTimeUtcMs - Int64(clampedLead) * 60_000)
+        self.fireTimeUtcMs = fireTimeUtcMs ?? saturatingSubtractMs(
+            startTimeUtcMs, saturatingMinutesToMs(clampedLead))
         self.snoozeCount = max(snoozeCount, 0)
         self.source = source
     }
@@ -183,7 +220,8 @@ public struct ScheduledEventReminder: Identifiable, Codable, Equatable, Sendable
     }
 
     public var endTimeUtcMs: Int64 {
-        startTimeUtcMs + Int64(max(durationMinutes, 15)) * 60_000
+        saturatingAddMs(
+            startTimeUtcMs, saturatingMinutesToMs(max(durationMinutes, 15)))
     }
 
     public var endDate: Date {
@@ -222,8 +260,9 @@ public struct ScheduledEventReminder: Identifiable, Codable, Equatable, Sendable
         let clampedMinutes = max(byMinutes, 1)
         let nowMs = Int64((now.timeIntervalSince1970 * 1_000.0).rounded())
         var copy = self
-        copy.fireTimeUtcMs = nowMs + Int64(clampedMinutes) * 60_000
-        copy.snoozeCount += 1
+        copy.fireTimeUtcMs = saturatingAddMs(
+            nowMs, saturatingMinutesToMs(clampedMinutes))
+        copy.snoozeCount = snoozeCount == Int.max ? Int.max : snoozeCount + 1
         return copy
     }
 
@@ -233,7 +272,7 @@ public struct ScheduledEventReminder: Identifiable, Codable, Equatable, Sendable
         if endTimeUtcMs <= nowMs {
             return L10n.Shell.Calendar.countdownEnded.localized(in: locale)
         }
-        let deltaSec = (startTimeUtcMs - nowMs) / 1_000
+        let deltaSec = saturatingSubtractMs(startTimeUtcMs, nowMs) / 1_000
         if deltaSec < 0 {
             return L10n.Shell.Calendar.countdownInProgress.localized(in: locale)
         }
@@ -331,9 +370,15 @@ public struct ScheduledEventReminder: Identifiable, Codable, Equatable, Sendable
         let startMs = Int64((start.timeIntervalSince1970 * 1_000.0).rounded())
         let nowMs = Int64((now.timeIntervalSince1970 * 1_000.0).rounded())
         let coords = event.directoryCoords
-        let localX = coords.hasPosition ? Int(coords.localX.rounded()) : SlurlParser.defaultX
-        let localY = coords.hasPosition ? Int(coords.localY.rounded()) : SlurlParser.defaultY
-        let localZ = coords.hasPosition ? Int(coords.localZ.rounded()) : SlurlParser.defaultZ
+        let localX = coords.hasPosition
+            ? clampedRoundedCoordinate(Double(coords.localX), upper: 255)
+            : SlurlParser.defaultX
+        let localY = coords.hasPosition
+            ? clampedRoundedCoordinate(Double(coords.localY), upper: 255)
+            : SlurlParser.defaultY
+        let localZ = coords.hasPosition
+            ? clampedRoundedCoordinate(Double(coords.localZ), upper: 4095)
+            : SlurlParser.defaultZ
         let fireMs = EventReminderStore.computeFireTimeUtcMs(
             startTimeUtcMs: startMs,
             leadTimeMinutes: leadTime.minutes,
@@ -363,7 +408,11 @@ public struct ScheduledEventReminder: Identifiable, Codable, Equatable, Sendable
         let icsEvent = GroupIcs.event(for: notice, now: now)
         let startMs = Int64((icsEvent.start.timeIntervalSince1970 * 1_000.0).rounded())
         let nowMs = Int64((now.timeIntervalSince1970 * 1_000.0).rounded())
-        let durationMinutes = max(Int(icsEvent.end.timeIntervalSince(icsEvent.start) / 60.0), 15)
+        let rawDurationMinutes = icsEvent.end.timeIntervalSince(icsEvent.start) / 60.0
+        // Saturate before Int conversion: extreme ICS spans trap.
+        let durationMinutes = rawDurationMinutes.isFinite
+            ? max(Int(min(rawDurationMinutes, 9.0e18)), 15)
+            : 15
         let parsedLocation = icsEvent.location.flatMap { EventSlurlBuilder.parseRegionAndCoordinates(from: $0) }
         let fireMs = EventReminderStore.computeFireTimeUtcMs(
             startTimeUtcMs: startMs,
@@ -459,9 +508,9 @@ public final class EventReminderStore {
         leadTimeMinutes: Int,
         nowUtcMs: Int64
     ) -> Int64 {
-        let leadMs = Int64(max(leadTimeMinutes, 0)) * 60_000
-        let ideal = startTimeUtcMs - leadMs
-        return max(ideal, nowUtcMs + minimumLeadDelayMs)
+        let leadMs = saturatingMinutesToMs(max(leadTimeMinutes, 0))
+        let ideal = saturatingSubtractMs(startTimeUtcMs, leadMs)
+        return max(ideal, saturatingAddMs(nowUtcMs, minimumLeadDelayMs))
     }
 
     public func reminder(forId id: String) -> ScheduledEventReminder? {
@@ -507,6 +556,24 @@ public final class EventReminderStore {
             onReminderScheduled?(reminder)
         }
         return reminder
+    }
+
+    /// Persists `reminder` and awaits local notification scheduling through
+    /// `coordinator`, returning the typed scheduling outcome without invoking
+    /// the fire-and-forget `onReminderScheduled` closure.
+    @discardableResult
+    public func schedule(
+        _ reminder: ScheduledEventReminder,
+        using coordinator: EventReminderNotificationCoordinator,
+        now: Date = Date(),
+        locale: Locale = .current
+    ) async -> EventReminderScheduleResult {
+        await coordinator.scheduleReminder(
+            reminder,
+            in: self,
+            now: now,
+            locale: locale
+        )
     }
 
     /// Removes a reminder by identifier, persists, and triggers `onReminderCancelled`.

@@ -168,37 +168,6 @@ struct WorldMapView: View {
     @State private var zoomStartTileSize: Float?
     @State private var slurlInput = ""
 
-    /// Cartographic water fallback derived from the active theme's sky/scrim
-    /// tokens so tile-unavailable grids remain readable across all palettes.
-    private var waterRGB: LinkpointRGB {
-        ColorContrast.blend(
-            theme.extra.sky2,
-            theme.scheme.scrim,
-            fraction: theme.extra.isLight ? 0.55 : 0.35
-        )
-    }
-
-    /// High-contrast ink over `waterRGB` (WCAG AA >= 4.5:1).
-    private var mapOverlayInk: LinkpointRGB {
-        ColorContrast.bestOnColor(
-            container: waterRGB,
-            preferred: theme.scheme.onSurface,
-            alternate: theme.scheme.inverseOnSurface
-        )
-    }
-
-    private var mapBadgeBackground: Color {
-        theme.scheme.scrim.color.opacity(0.6)
-    }
-
-    private var mapBadgeForeground: Color {
-        ColorContrast.bestOnColor(
-            container: theme.scheme.scrim,
-            preferred: theme.scheme.onSurface,
-            alternate: theme.scheme.inverseOnSurface
-        ).color
-    }
-
     private var isGestureActive: Bool {
         dragStartViewport != nil || zoomStartTileSize != nil
     }
@@ -233,7 +202,7 @@ struct WorldMapView: View {
         }
         .onAppear {
             navigation.setMapOrRadarVisible(true)
-            navigation.centerWorldMapOnCurrentRegion()
+            navigation.centerWorldMapOnCurrentRegionIfNeeded()
         }
         .onDisappear {
             navigation.setMapOrRadarVisible(false)
@@ -318,7 +287,7 @@ struct WorldMapView: View {
             let tileSize = CGFloat(viewport.tileSize)
 
             ZStack {
-                waterRGB.color
+                theme.mapCartographicPalette.waterRGB.color
                 tileGrid(viewport: viewport, render: render, tileSize: tileSize, width: width, height: height)
                 selfPin(viewport: viewport, width: width, height: height)
                 tapPin(viewport: viewport, width: width, height: height)
@@ -461,6 +430,7 @@ struct WorldMapView: View {
             worldX: Float(gx), worldY: Float(gy + 1), width: width, height: height
         )
         let block = navigation.mapBlocks["\(gx),\(gy)"]
+        let mapPalette = theme.mapCartographicPalette
         ZStack(alignment: .bottomLeading) {
             #if canImport(UIKit)
                 if let server = navigation.mapServerURL,
@@ -474,26 +444,26 @@ struct WorldMapView: View {
                 } else if block != nil {
                     theme.extra.info.color.opacity(0.35)
                 } else {
-                    waterRGB.color
+                    mapPalette.waterRGB.color
                 }
             #else
-                waterRGB.color
+                mapPalette.waterRGB.color
             #endif
 
             if let block, !block.name.isEmpty {
                 Text(block.name)
                     .linkpointFont(.caption2)
                     .lineLimit(1)
-                    .foregroundStyle(mapBadgeForeground)
+                    .foregroundStyle(mapPalette.badgeForeground.color)
                     .padding(.horizontal, 4)
                     .padding(.vertical, 2)
-                    .background(mapBadgeBackground, in: RoundedRectangle(cornerRadius: 4))
+                    .background(mapPalette.badgeBackground, in: RoundedRectangle(cornerRadius: 4))
                     .padding(3)
             }
         }
         .frame(width: tileSize, height: tileSize)
         .overlay {
-            Rectangle().stroke(mapOverlayInk.color.opacity(0.14), lineWidth: 0.5)
+            Rectangle().stroke(mapPalette.overlayInk.color.opacity(0.14), lineWidth: 0.5)
         }
         .position(
             x: CGFloat(origin.0) + tileSize / 2,
@@ -512,16 +482,13 @@ struct WorldMapView: View {
                 worldY: Float(grid.y) + Float(selfPos.y / 256.0),
                 width: width, height: height
             )
-            let pinFill = ColorContrast.ensureMinContrast(
-                fg: theme.extra.warn,
-                bg: waterRGB,
-                minRatio: ColorContrast.wcagAAChrome
-            ).color
+            let mapPalette = theme.mapCartographicPalette
+            let pinFill = mapPalette.waterChromeAccent(theme.extra.warn).color
             Circle()
                 .fill(pinFill)
                 .frame(width: 12, height: 12)
                 .overlay {
-                    Circle().stroke(mapOverlayInk.color, lineWidth: 2)
+                    Circle().stroke(mapPalette.overlayInk.color, lineWidth: 2)
                 }
                 .position(x: CGFloat(pos.0), y: CGFloat(pos.1))
                 .accessibilityHidden(true)
@@ -544,11 +511,7 @@ struct WorldMapView: View {
             let pos = viewport.gridToScreen(
                 worldX: point.0, worldY: point.1, width: width, height: height
             )
-            let pinStroke = ColorContrast.ensureMinContrast(
-                fg: theme.scheme.error,
-                bg: waterRGB,
-                minRatio: ColorContrast.wcagAAChrome
-            ).color
+            let pinStroke = theme.mapCartographicPalette.waterChromeAccent(theme.scheme.error).color
             Circle()
                 .stroke(pinStroke, lineWidth: 2.5)
                 .frame(width: 18, height: 18)
@@ -867,210 +830,231 @@ struct TeleportRegionHealthBadge: View {
     }
 }
 
-/// Grid-aware Destination Guide inside `MapTabView`.
-/// Second Life destinations are fetched live on Second Life grids (`agni`/`aditi`)
-/// with an automatic offline fallback to `DestinationGuideCatalog.secondLifeCuratedDestinations`;
-/// OpenSim, Local Region, and custom grids show an honest empty state and never
-/// emit hardcoded Second Life URLs.
+/// Grid-aware live Destination Guide inside `MapTabView`.
+/// Second Life feeds and curated fallback destinations are shown only on Second Life
+/// grids (`agni`/`aditi`); OpenSim, Local Region, and custom grids load live grid-scoped
+/// directory places or configured grid feeds and never emit hardcoded Second Life URLs.
 struct MapDestinationGuideSectionView: View {
     @Environment(NavigationCoordinator.self) private var navigation
     @Environment(TeleportStore.self) private var teleportStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
 
     let gridKey: String
     var customCatalog: [DestinationGuideItem] = []
-    var service: DestinationGuideService = .shared
 
-    @State private var selectedCategory: String = "All"
-    @State private var searchQuery: String = ""
-    @State private var loadedDestinations: [DestinationGuideItem] = []
-    @State private var isLoading: Bool = false
-    @State private var isOfflineFallback: Bool = false
-    @State private var hasLoadedOnce: Bool = false
+    @State private var loadTask: Task<Void, Never>?
 
-    private var isSupported: Bool {
-        DestinationGuideCatalog.isSupported(gridKey: gridKey, customCatalog: customCatalog)
+    private var store: DestinationGuideStore {
+        navigation.destinationGuideStore
     }
 
-    private var reloadTaskID: String {
-        let customIDs = customCatalog.map(\.id).joined(separator: ",")
-        return "\(gridKey.lowercased())|\(customIDs)"
+    private var thumbnailLoader: DestinationThumbnailLoader {
+        navigation.destinationThumbnailLoader
     }
 
-    private var categories: [String] {
-        ["All"] + DestinationGuideCatalog.categories(in: loadedDestinations)
-    }
-
-    private var filteredDestinations: [DestinationGuideItem] {
-        DestinationGuideCatalog.filter(
-            loadedDestinations,
-            category: selectedCategory,
-            query: searchQuery
-        )
+    private var activeGridLoginURL: String? {
+        let trimmed = lifecycleStore.lastCustomGridUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 
     var body: some View {
-        Group {
-            if !isSupported {
-                unavailableView
-            } else if isLoading, !hasLoadedOnce {
-                AccessibleLoadingStateView(
-                    L10n.Shell.WorldMap.destinationGuideLoading.localized(in: locale)
-                )
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if loadedDestinations.isEmpty {
-                unavailableView
-            } else {
-                guideContentView
-            }
-        }
-        .task(id: reloadTaskID) {
-            selectedCategory = "All"
-            searchQuery = ""
-            await loadDestinations(forceRefresh: false)
-        }
-    }
-
-    private var unavailableView: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "sparkles")
-                .linkpointFont(.largeTitle)
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            Text(L10n.Shell.WorldMap.destinationGuideUnavailableTitle.key)
-                .linkpointFont(.headline)
-                .linkpointHeading(.h2)
-            Text(L10n.Shell.WorldMap.destinationGuideUnavailableDetail.key)
-                .linkpointFont(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 24)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding()
-        .accessibilityElement(children: .combine)
-    }
-
-    private var guideContentView: some View {
+        @Bindable var bindableStore = store
         VStack(spacing: 0) {
-            searchBar
-                .padding(.horizontal, 16)
-                .padding(.top, 10)
-                .padding(.bottom, 6)
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(categories, id: \.self) { category in
-                        categoryChip(category)
-                    }
-                }
-                .padding(.horizontal)
-                .padding(.vertical, 8)
-            }
-
-            if isOfflineFallback {
-                offlineFallbackBanner
-            }
-
+            searchAndFilterHeader(searchQuery: $bindableStore.searchQuery)
             Divider()
-
-            List {
-                if filteredDestinations.isEmpty {
-                    Text(L10n.Shell.WorldMap.destinationGuideNoMatches.key)
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        .padding(.vertical, 24)
-                } else {
-                    ForEach(filteredDestinations) { destination in
-                        destinationRow(destination)
-                    }
-                }
-            }
-            .listStyle(.insetGrouped)
-            .linkpointFormSurface()
-            .refreshable {
-                await loadDestinations(forceRefresh: true)
+            destinationContent
+        }
+        .onAppear {
+            thumbnailLoader.resume()
+            triggerLoad(forceRefresh: false)
+        }
+        .onChange(of: gridKey) { _, _ in
+            thumbnailLoader.cancelAllInFlight()
+            triggerLoad(forceRefresh: false)
+        }
+        .onDisappear {
+            cancelAllFetches()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active {
+                thumbnailLoader.resume()
+            } else {
+                cancelAllFetches()
             }
         }
     }
 
-    private var searchBar: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            AccessibleLabeledField(L10n.Shell.WorldMap.search.key) {
-                TextField(
-                    L10n.Shell.WorldMap.destinationGuideSearchPlaceholder.key,
-                    text: $searchQuery
+    // MARK: - Search & Filter Controls
+
+    private func searchAndFilterHeader(searchQuery: Binding<String>) -> some View {
+        VStack(spacing: 8) {
+            HStack(alignment: .bottom, spacing: 8) {
+                AccessibleLabeledTextField(
+                    L10n.Shell.WorldMap.destinationGuideSearchLabel.key,
+                    text: searchQuery,
+                    prompt: L10n.Shell.WorldMap.destinationGuideSearchPlaceholder.key,
+                    accessibilityLabel: L10n.Shell.WorldMap.destinationGuideSearchLabel.key
                 )
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.search)
-                .padding(.horizontal, 12)
-                .frame(minHeight: 44)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
-            }
 
-            if !searchQuery.isEmpty {
-                Button {
-                    searchQuery = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .frame(width: 44, height: 44)
+                if !store.searchQuery.isEmpty {
+                    Button {
+                        store.searchQuery = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.Shell.WorldMap.destinationGuideClearSearchA11y.key)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L10n.Common.clear.key)
+            }
+            .padding(.horizontal)
+            .padding(.top, 8)
+
+            if store.availableCategories.count > 1 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(store.availableCategories, id: \.self) { category in
+                            categoryChip(category)
+                        }
+                    }
+                    .padding(.horizontal)
+                }
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(DestinationGuideMaturity.allCases) { maturity in
+                        maturityChip(maturity)
+                    }
+                }
+                .padding(.horizontal)
+                .padding(.bottom, 8)
+            }
+
+            if let status = store.statusMessage, !status.isEmpty {
+                HStack(spacing: 8) {
+                    Image(systemName: "wifi.exclamationmark")
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    Text(status)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button(L10n.Common.retry.key) {
+                        triggerLoad(forceRefresh: true)
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minWidth: 44, minHeight: 44)
+                }
+                .padding(.horizontal)
+                .padding(.bottom, 8)
             }
         }
     }
 
-    private var offlineFallbackBanner: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "wifi.slash")
-                .linkpointFont(.footnote)
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            Text(L10n.Shell.WorldMap.destinationGuideOfflineBanner.key)
-                .linkpointFont(.footnote)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+    // MARK: - Content List & States
+
+    @ViewBuilder
+    private var destinationContent: some View {
+        if store.isLoading && store.items.isEmpty {
+            AccessibleLoadingStateView(
+                L10n.Shell.WorldMap.destinationGuideLoading.localized(in: locale)
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding()
+        } else if store.items.isEmpty {
+            VStack(spacing: 12) {
+                Image(systemName: "sparkles")
+                    .linkpointFont(.largeTitle)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                Text(L10n.Shell.WorldMap.destinationGuideUnavailableTitle.key)
+                    .linkpointFont(.headline)
+                    .linkpointHeading(.h2)
+                Text(L10n.Shell.WorldMap.destinationGuideUnavailableDetail.key)
+                    .linkpointFont(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24)
+                Button(L10n.Common.retry.key) {
+                    triggerLoad(forceRefresh: true)
+                }
+                .buttonStyle(.borderedProminent)
+                .frame(minWidth: 44, minHeight: 44)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding()
+        } else if store.filteredItems.isEmpty {
+            VStack(spacing: 12) {
+                Image(systemName: "magnifyingglass")
+                    .linkpointFont(.largeTitle)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                Text(L10n.Shell.WorldMap.destinationGuideNoMatchesTitle.key)
+                    .linkpointFont(.headline)
+                    .linkpointHeading(.h2)
+                Text(L10n.Shell.WorldMap.destinationGuideNoMatchesDetail.key)
+                    .linkpointFont(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding()
+        } else {
+            List(store.filteredItems) { destination in
+                destinationCard(destination)
+                    .padding(.vertical, 4)
+            }
+            .listStyle(.insetGrouped)
+            .linkpointFormSurface()
+            .refreshable {
+                await performLoad(forceRefresh: true)
+            }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 6)
-        .background(.quaternary.opacity(0.4))
-        .accessibilityElement(children: .combine)
     }
 
-    private func destinationRow(_ destination: DestinationGuideItem) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 10) {
-                destinationThumbnail(destination.thumbnailURL)
+    private func destinationCard(_ destination: DestinationGuideItem) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 12) {
+                destinationThumbnail(for: destination)
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(destination.name)
                         .linkpointFont(.headline)
+                    Text(destinationSubtitle(destination))
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
                     HStack(spacing: 6) {
-                        Text(destination.category)
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                        if let traffic = destination.trafficCount {
-                            Label(
-                                L10n.Shell.WorldMap.destinationGuideTraffic.formatted(
-                                    in: locale,
-                                    values: ["count": String(traffic)]
-                                ),
-                                systemImage: "person.2"
-                            )
+                        Text(maturityTitle(destination.maturityLevel))
                             .linkpointFont(.caption2)
-                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(.quaternary, in: Capsule())
+
+                        if let count = destination.visitorCount, count > 0 {
+                            Label("\(count)", systemImage: "person.2.fill")
+                                .linkpointFont(.caption2)
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(.quaternary, in: Capsule())
+                                .accessibilityLabel(
+                                    L10n.Shell.WorldMap.destinationGuideVisitorsA11y.formatted(
+                                        in: locale,
+                                        values: ["count": "\(count)"]
+                                    )
+                                )
                         }
                     }
                 }
-                Spacer()
-                Text(destination.maturity)
-                    .linkpointFont(.caption2)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(.quaternary, in: Capsule())
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             if !destination.summary.isEmpty {
@@ -1104,85 +1088,61 @@ struct MapDestinationGuideSectionView: View {
                 )
             }
         }
-        .padding(.vertical, 4)
     }
 
     @ViewBuilder
-    private func destinationThumbnail(_ url: URL?) -> some View {
-        if let url {
-            AsyncImage(url: url) { phase in
-                switch phase {
-                case let .success(image):
-                    image
+    private func destinationThumbnail(for destination: DestinationGuideItem) -> some View {
+        _ = thumbnailLoader.revision
+        ZStack {
+            RoundedRectangle(cornerRadius: 10)
+                .fill(.quaternary)
+            #if canImport(UIKit)
+                if let image = thumbnailLoader.cachedImage(for: destination.thumbnailURL) {
+                    Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
-                case .empty, .failure:
-                    thumbnailPlaceholder
-                @unknown default:
-                    thumbnailPlaceholder
+                } else {
+                    Image(systemName: "photo")
+                        .linkpointFont(.title3)
+                        .foregroundStyle(.secondary)
                 }
+            #else
+                Image(systemName: "photo")
+                    .linkpointFont(.title3)
+                    .foregroundStyle(.secondary)
+            #endif
+        }
+        .frame(width: 76, height: 76)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .accessibilityHidden(true)
+        .onAppear {
+            if scenePhase == .active {
+                thumbnailLoader.requestThumbnail(urlString: destination.thumbnailURL)
             }
-            .frame(width: 56, height: 56)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .accessibilityHidden(true)
-        } else {
-            thumbnailPlaceholder
-                .frame(width: 56, height: 56)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .accessibilityHidden(true)
         }
     }
 
-    private var thumbnailPlaceholder: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 8)
-                .fill(.quaternary)
-            Image(systemName: "sparkles")
-                .linkpointFont(.subheadline)
-                .foregroundStyle(.secondary)
+    private func destinationSubtitle(_ destination: DestinationGuideItem) -> String {
+        if let region = destination.resolvedRegionName,
+           !region.isEmpty,
+           region.caseInsensitiveCompare(destination.name) != .orderedSame {
+            return "\(destination.category) · \(region)"
         }
-    }
-
-    @MainActor
-    private func loadDestinations(forceRefresh: Bool) async {
-        guard isSupported else {
-            loadedDestinations = []
-            isOfflineFallback = false
-            isLoading = false
-            hasLoadedOnce = true
-            return
-        }
-        if !forceRefresh {
-            isLoading = true
-        }
-        let result = await service.fetchDestinations(
-            forGridKey: gridKey,
-            customCatalog: customCatalog,
-            forceRefresh: forceRefresh
-        )
-        guard !Task.isCancelled else { return }
-        loadedDestinations = result.items
-        isOfflineFallback = result.isOfflineFallback
-        if selectedCategory != "All",
-           !result.categories.contains(selectedCategory) {
-            selectedCategory = "All"
-        }
-        isLoading = false
-        hasLoadedOnce = true
+        return destination.category
     }
 
     @ViewBuilder
     private func categoryChip(_ category: String) -> some View {
-        let displayTitle = category == "All"
+        let displayTitle = category == DestinationGuideCatalog.allCategoriesKey
             ? L10n.Shell.WorldMap.categoryAll.localized(in: locale)
             : category
         let chipA11y = L10n.Shell.WorldMap.categoryA11y.formatted(
             in: locale,
             values: ["category": displayTitle]
         )
-        if selectedCategory == category {
+        if store.selectedCategory == category {
             Button(displayTitle) {
-                selectedCategory = category
+                store.selectedCategory = category
             }
             .buttonStyle(.borderedProminent)
             .frame(minHeight: 44)
@@ -1190,12 +1150,73 @@ struct MapDestinationGuideSectionView: View {
             .accessibilityAddTraits(.isSelected)
         } else {
             Button(displayTitle) {
-                selectedCategory = category
+                store.selectedCategory = category
             }
             .buttonStyle(.bordered)
             .frame(minHeight: 44)
             .accessibilityLabel(chipA11y)
         }
+    }
+
+    @ViewBuilder
+    private func maturityChip(_ maturity: DestinationGuideMaturity) -> some View {
+        let title = maturityTitle(maturity)
+        let chipA11y = L10n.Shell.WorldMap.destinationGuideMaturityA11y.formatted(
+            in: locale,
+            values: ["maturity": title]
+        )
+        let isSelected = store.selectedMaturities.contains(maturity)
+        if isSelected {
+            Button(title) {
+                store.toggleMaturity(maturity)
+            }
+            .buttonStyle(.borderedProminent)
+            .frame(minHeight: 44)
+            .accessibilityLabel(chipA11y)
+            .accessibilityAddTraits(.isSelected)
+        } else {
+            Button(title) {
+                store.toggleMaturity(maturity)
+            }
+            .buttonStyle(.bordered)
+            .frame(minHeight: 44)
+            .accessibilityLabel(chipA11y)
+        }
+    }
+
+    private func maturityTitle(_ maturity: DestinationGuideMaturity) -> String {
+        switch maturity {
+        case .general:
+            return L10n.Shell.WorldMap.destinationGuideMaturityGeneral.localized(in: locale)
+        case .moderate:
+            return L10n.Shell.WorldMap.destinationGuideMaturityModerate.localized(in: locale)
+        case .adult:
+            return L10n.Shell.WorldMap.destinationGuideMaturityAdult.localized(in: locale)
+        }
+    }
+
+    private func triggerLoad(forceRefresh: Bool) {
+        loadTask?.cancel()
+        loadTask = Task {
+            await performLoad(forceRefresh: forceRefresh)
+        }
+    }
+
+    private func performLoad(forceRefresh: Bool) async {
+        await store.load(
+            gridKey: gridKey,
+            customCatalog: customCatalog,
+            gridLoginURL: activeGridLoginURL,
+            directorySearchHandler: teleportStore.directorySearchHandler,
+            forceRefresh: forceRefresh
+        )
+    }
+
+    private func cancelAllFetches() {
+        loadTask?.cancel()
+        loadTask = nil
+        store.cancelPendingFetch()
+        thumbnailLoader.pauseAndCancelInFlight()
     }
 }
 

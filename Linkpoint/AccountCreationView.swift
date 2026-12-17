@@ -33,6 +33,28 @@ import WebKit
 /// SLapp bridge before navigation. No script injection from the
 /// shell, no cookie or storage access from the shell, no devtools —
 /// the `trusted_content` off posture from the official floater.
+private func makeIsolatedJoinWebConfiguration(interceptBridge: Bool) -> WKWebViewConfiguration {
+    let config = WKWebViewConfiguration()
+    let purpose: GridWebDataStorePolicy.Purpose = interceptBridge ? .accountCreation : .legalDocument
+    let mode = GridWebDataStorePolicy.mode(
+        osMajorVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion,
+        identifiedStoreAvailable: true
+    )
+    var registry = GridWebStoreRegistry(mode: mode)
+    let actions = registry.attach(
+        viewID: "account-creation-sheet",
+        gridKey: GridWebDataStorePolicy.defaultKey,
+        purpose: purpose
+    )
+    if actions.contains(where: {
+        if case .bindNonPersistent = $0 { return true }
+        return false
+    }) || !purpose.mayUseGridStore {
+        config.websiteDataStore = .nonPersistent()
+    }
+    return config
+}
+
 #if canImport(UIKit)
     struct JoinWebView: UIViewRepresentable {
         /// The URL to load. For the join sheet this is the JoinURL; for
@@ -56,7 +78,8 @@ import WebKit
         let onLoadSucceeded: () -> Void
 
         func makeUIView(context: Context) -> WKWebView {
-            let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+            let config = makeIsolatedJoinWebConfiguration(interceptBridge: interceptBridge)
+            let webView = WKWebView(frame: .zero, configuration: config)
             webView.navigationDelegate = context.coordinator
             webView.load(URLRequest(url: url))
             return webView
@@ -88,7 +111,8 @@ import WebKit
         let onLoadSucceeded: () -> Void
 
         func makeNSView(context: Context) -> WKWebView {
-            let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+            let config = makeIsolatedJoinWebConfiguration(interceptBridge: interceptBridge)
+            let webView = WKWebView(frame: .zero, configuration: config)
             webView.navigationDelegate = context.coordinator
             webView.load(URLRequest(url: url))
             return webView
@@ -315,7 +339,6 @@ struct ManagedWebSheetView: View {
 /// swipe-down, CLOSE, or a successful `join` prefill) | Failed
 /// (load error — RETRY + CLOSE, never a blank frame).
 struct AccountCreationSheetView: View {
-    @Environment(\.linkpointTheme) private var theme
     /// Called with the decoded credentials on a valid `join`
     /// handoff. The receiver writes them straight into the login
     /// form's fields — never logs them, never stores the password.
@@ -327,11 +350,6 @@ struct AccountCreationSheetView: View {
     @Environment(\.locale) private var locale
     @State private var document: AccountCreationDocument?
     @State private var webState = ManagedWebSheetState()
-
-    /// The honest line for a malformed handoff (Windows U-64 spec
-    /// §4.2). It never includes the URL or any segment of it.
-    private static let unusableReplyLine = "The account page sent a reply the viewer couldn't use."
-    private static let leftFlowLine = "This page tried to leave the account-creation flow."
 
     var body: some View {
         NavigationStack {

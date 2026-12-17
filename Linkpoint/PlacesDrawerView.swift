@@ -284,9 +284,9 @@ struct PlacesDrawerView: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 TextField("SLurl or Region/x/y/z", text: $slurlInput)
-                    #if canImport(UIKit)
-                        .textInputAutocapitalization(.never)
-                    #endif
+                #if canImport(UIKit)
+                    .textInputAutocapitalization(.never)
+                #endif
                     .autocorrectionDisabled()
                     .submitLabel(.go)
                     .focused($focusedField, equals: .slurl)
@@ -678,9 +678,9 @@ struct PlacesDrawerView: View {
 
             HStack(spacing: 6) {
                 TextField(TeleportHistoryDropdownPolicy.searchPlaceholder, text: $historyQuery)
-                    #if canImport(UIKit)
-                        .textInputAutocapitalization(.never)
-                    #endif
+                #if canImport(UIKit)
+                    .textInputAutocapitalization(.never)
+                #endif
                     .autocorrectionDisabled()
                     .focused($focusedField, equals: .historySearch)
                     .linkpointFont(.subheadline)
@@ -876,9 +876,9 @@ struct PlacesDrawerView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
                 TextField(GridSearchTab.places.placeholder, text: $searchQuery)
-                    #if canImport(UIKit)
-                        .textInputAutocapitalization(.never)
-                    #endif
+                #if canImport(UIKit)
+                    .textInputAutocapitalization(.never)
+                #endif
                     .autocorrectionDisabled()
                     .submitLabel(.search)
                     .focused($focusedField, equals: .directorySearch)

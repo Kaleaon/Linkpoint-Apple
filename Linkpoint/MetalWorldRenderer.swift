@@ -51,6 +51,10 @@
         var waterFogColor: SIMD4<Float>
         /// (waveDir1.x, waveDir1.y, waveDir2.x, waveDir2.y)
         var waterWaveDirs: SIMD4<Float>
+        /// Client-only studio light world position and radius (x, y, z, radiusMeters)
+        var studioLightPosAndRadius: SIMD4<Float>
+        /// Client-only studio light linear RGB and intensity (r, g, b, intensity; 0 disables)
+        var studioLightColorAndIntensity: SIMD4<Float>
     }
 
     private struct MetalModelUniforms {
@@ -60,14 +64,6 @@
         var uvRepeatOffset: SIMD4<Float>
         /// (rotationRad, hasTexture, fullbright, alphaCutoff)
         var uvFlags: SIMD4<Float>
-    }
-
-    private struct MetalHudUniforms {
-        var rectNdc: SIMD4<Float> // (minX, minY, maxX, maxY) in NDC [-1, 1]
-        var fillColor: SIMD4<Float>
-        var borderColor: SIMD4<Float>
-        /// (hasTexture, 0, 0, 0)
-        var flags: SIMD4<Float>
     }
 
     // MARK: - Inline Metal Shading Language Source
@@ -88,6 +84,8 @@
         float4 timeAndWater;
         float4 waterFogColor;
         float4 waterWaveDirs;
+        float4 studioLightPosAndRadius;
+        float4 studioLightColorAndIntensity;
     };
 
     struct ModelUniforms {
@@ -95,13 +93,6 @@
         float4 tintColor;
         float4 uvRepeatOffset;
         float4 uvFlags;
-    };
-
-    struct HudUniforms {
-        float4 rectNdc;
-        float4 fillColor;
-        float4 borderColor;
-        float4 flags;
     };
 
     struct LitVertexIn {
@@ -226,6 +217,20 @@
             float hemi = n.z * 0.5 + 0.5;
             float3 ambient = mix(frame.groundColor.rgb * 0.65, frame.horizonColor.rgb * 0.58, hemi);
             float3 diffuse = frame.sunColor.rgb * ndotl * 0.85;
+            if (frame.studioLightColorAndIntensity.w > 0.001) {
+                float3 toLight = frame.studioLightPosAndRadius.xyz - in.worldPos;
+                float lightDist = length(toLight);
+                float radius = max(frame.studioLightPosAndRadius.w, 0.5);
+                if (lightDist < radius) {
+                    float3 lightDir = toLight / max(lightDist, 1e-4);
+                    float ndotlStudio = max(dot(n, lightDir), 0.0);
+                    float normDist = clamp(lightDist / radius, 0.0, 1.0);
+                    float atten = (1.0 - normDist * normDist);
+                    atten = atten * atten;
+                    diffuse += frame.studioLightColorAndIntensity.rgb
+                        * (frame.studioLightColorAndIntensity.w * ndotlStudio * atten);
+                }
+            }
             lit = baseCol.rgb * (ambient + diffuse);
         }
 
@@ -290,46 +295,6 @@
         float alpha = clamp(mix(0.68, 0.94, fresnel) * in.color.a, 0.35, 0.96);
         return float4(finalCol, alpha);
     }
-
-    // --- 4. Worn HUD Overlay Pass (2D orthographic textured card + border) ---
-
-    struct HudVertexOut {
-        float4 position [[position]];
-        float2 uv;
-    };
-
-    vertex HudVertexOut hudOverlayVertexShader(
-        uint vid [[vertex_id]],
-        constant HudUniforms& hud [[buffer(0)]]
-    ) {
-        float2 uvs[6] = {
-            float2(0.0, 0.0), float2(1.0, 0.0), float2(1.0, 1.0),
-            float2(0.0, 0.0), float2(1.0, 1.0), float2(0.0, 1.0)
-        };
-        float2 uv = uvs[vid];
-        float x = mix(hud.rectNdc.x, hud.rectNdc.z, uv.x);
-        float y = mix(hud.rectNdc.y, hud.rectNdc.w, uv.y);
-        HudVertexOut out;
-        out.position = float4(x, y, 0.0, 1.0);
-        out.uv = uv;
-        return out;
-    }
-
-    fragment float4 hudOverlayFragmentShader(
-        HudVertexOut in [[stage_in]],
-        constant HudUniforms& hud [[buffer(0)]],
-        texture2d<float> hudTex [[texture(0)]],
-        sampler hudSampler [[sampler(0)]]
-    ) {
-        float edge = min(min(in.uv.x, 1.0 - in.uv.x), min(in.uv.y, 1.0 - in.uv.y));
-        float borderMask = 1.0 - smoothstep(0.015, 0.032, edge);
-        float4 fillCol = hud.fillColor;
-        if (hud.flags.x > 0.5) {
-            float2 sampleUv = float2(in.uv.x, 1.0 - in.uv.y);
-            fillCol = hudTex.sample(hudSampler, sampleUv);
-        }
-        return mix(fillCol, hud.borderColor, borderMask);
-    }
     """
 
     // MARK: - Native MetalKit World Render Engine
@@ -362,54 +327,6 @@
 
         func draw(in view: MTKView) {
             engine?.draw(in: view)
-        }
-    }
-
-    /// Cache key for per-prim GPU geometry (`PrimVolume` parameters or cached mesh/sculpt asset).
-    private struct PrimGeometryCacheKey: Hashable {
-        var sculptAssetId: UUID?
-        var sculptRevision: UInt64
-        var pathCurve: Int
-        var profileCurve: Int
-        var pathBegin: Float
-        var pathEnd: Float
-        var pathScaleX: Float
-        var pathScaleY: Float
-        var shearX: Float
-        var shearY: Float
-        var twist: Float
-        var twistBegin: Float
-        var radiusOffset: Float
-        var taperX: Float
-        var taperY: Float
-        var revolutions: Float
-        var skew: Float
-        var profileBegin: Float
-        var profileEnd: Float
-        var profileHollow: Float
-
-        init(prim: WorldRenderPrim, sculptRevision: UInt64 = 0) {
-            self.sculptAssetId = prim.sculptAssetId
-            self.sculptRevision = sculptRevision
-            let p = prim.primParams
-            self.pathCurve = p.pathCurve
-            self.profileCurve = p.profileCurve
-            self.pathBegin = p.pathBegin
-            self.pathEnd = p.pathEnd
-            self.pathScaleX = p.pathScaleX
-            self.pathScaleY = p.pathScaleY
-            self.shearX = p.shearX
-            self.shearY = p.shearY
-            self.twist = p.twist
-            self.twistBegin = p.twistBegin
-            self.radiusOffset = p.radiusOffset
-            self.taperX = p.taperX
-            self.taperY = p.taperY
-            self.revolutions = p.revolutions
-            self.skew = p.skew
-            self.profileBegin = p.profileBegin
-            self.profileEnd = p.profileEnd
-            self.profileHollow = p.profileHollow
         }
     }
 
@@ -483,20 +400,18 @@
         private let skyPipeline: MTLRenderPipelineState
         private let worldLitPipeline: MTLRenderPipelineState
         private let waterPipeline: MTLRenderPipelineState
-        private let hudPipeline: MTLRenderPipelineState
         private let skyDepthState: MTLDepthStencilState
         private let worldDepthState: MTLDepthStencilState
         private let waterDepthState: MTLDepthStencilState
-        private let hudDepthState: MTLDepthStencilState
+        private let gizmoDepthState: MTLDepthStencilState
         private let linearSampler: MTLSamplerState
-        private let hudSampler: MTLSamplerState
         private let whiteTexture: MTLTexture
 
         // Dynamic terrain heightfield buffers (rebuilt when `currentRegionTerrainHeights` updates)
         private var terrainVertexBuffer: MTLBuffer
         private var terrainIndexBuffer: MTLBuffer
         private var terrainIndexCount: Int
-        private var lastTerrainFingerprint: Int = 0
+        private var terrainFingerprint = WorldTerrainFingerprint()
 
         // Region water plane buffers (lifted to `waterState.waterHeight` via model matrix)
         private let regionWaterVertexBuffer: MTLBuffer
@@ -520,8 +435,10 @@
         private let cubeIndexCount: Int
 
         // Per-prim GPU geometry cache (`PrimVolume` + cached mesh/sculpt geometry)
-        private var primMeshCache: [PrimGeometryCacheKey: [MetalSubmeshBuffers]] = [:]
-        private static let maxCachedPrimMeshes = 256
+        private var primMeshCache = WorldPrimSubmeshCache<MetalSubmeshBuffers>(
+            maxEntries: WorldRenderSceneDefaults.maxCachedPrimMeshes,
+            evictionPolicy: .clearOnCap
+        )
 
         // Cached per-water-prim GPU vertex/index buffer pairs (synced in `syncLiveScene`, zero per-frame allocs)
         private var waterPrimBufferCache = WaterPrimBufferCache<MetalWaterPrimBuffers>()
@@ -536,14 +453,14 @@
         private var batchResources: [MetalBatchKey: MetalBatchResources] = [:]
         private var frameInstanceStaging: [MetalModelUniforms] = []
 
-        // Texture streaming & GPU upload cache (`SharedRenderResourcePool` + `SharedTextureStreamer`)
-        private let resourcePool = SharedRenderResourcePool(maxTexturePoolBytes: 48 * 1024 * 1024)
-        // Cycle-525 budget + single monotonic nanoClock (G-525-1):
-        // gates pumpAndUploadTextures by count/bytes/time/scene.
-        private let textureUploadCoordinator = TextureUploadFrameCoordinator()
-        private var gpuTextures: [UUID: MTLTexture] = [:]
-        private static let maxResidentGpuTextures = 192
-        private static let maxGpuTextureUploadsPerFrame = 4
+        // Texture streaming & GPU upload cache (`SharedRenderResourcePool` + `TextureUploadFrameCoordinator`)
+        private let textureUploadDriver = WorldTextureUploadDriver<MTLTexture>()
+
+        var sharedMetalDevice: MTLDevice { device }
+
+        func sharedGpuTexture(for id: UUID) -> MTLTexture? {
+            textureUploadDriver.gpuTextures[id]
+        }
 
         private weak var mtkView: MTKView?
         #if canImport(UIKit)
@@ -552,7 +469,7 @@
             private var displayTimer: Timer?
         #endif
         private lazy var viewportProxy = MetalViewportProxy(engine: self)
-        private var deferredDrainWorkItem: DispatchWorkItem?
+        private let lifecycleHelper = WorldRenderLifecycleHelper()
         private let inFlightGroup = DispatchGroup()
         private let startUptimeNs: UInt64 = DispatchTime.now().uptimeNanoseconds
 
@@ -571,11 +488,12 @@
                     token.layer = nil
                 },
                 scheduleDeferredDrain: { [weak self] delayMs in
-                    self?.scheduleDeferredSwapChainDrain(delayMs: delayMs)
+                    self?.lifecycleHelper.scheduleDeferredSwapChainDrain(delayMs: delayMs) { [weak self] in
+                        _ = self?.swapChainPolicy.drainPending()
+                    }
                 },
                 cancelDeferredDrain: { [weak self] in
-                    self?.deferredDrainWorkItem?.cancel()
-                    self?.deferredDrainWorkItem = nil
+                    self?.lifecycleHelper.cancelDeferredSwapChainDrain()
                 }
             )
         }()
@@ -585,7 +503,6 @@
         private var lastFrameNs: Int64 = 0
         private var fpsWindowStartNs: Int64 = 0
         private var fpsFrameCount: Int = 0
-        private var lifecycleObservers: [NSObjectProtocol] = []
 
         init(requestedBackend: RenderBackend = .metalReduced) throws {
             guard let device = MTLCreateSystemDefaultDevice() else {
@@ -676,25 +593,6 @@
                 throw InitError.pipelineCreationFailed("water: \(error.localizedDescription)")
             }
 
-            // 4. Worn HUD overlay pipeline (alpha-blended, textured)
-            let hudDesc = MTLRenderPipelineDescriptor()
-            hudDesc.vertexFunction = library.makeFunction(name: "hudOverlayVertexShader")
-            hudDesc.fragmentFunction = library.makeFunction(name: "hudOverlayFragmentShader")
-            hudDesc.colorAttachments[0].pixelFormat = colorFormat
-            hudDesc.colorAttachments[0].isBlendingEnabled = true
-            hudDesc.colorAttachments[0].rgbBlendOperation = .add
-            hudDesc.colorAttachments[0].alphaBlendOperation = .add
-            hudDesc.colorAttachments[0].sourceRGBBlendFactor = .sourceAlpha
-            hudDesc.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
-            hudDesc.colorAttachments[0].sourceAlphaBlendFactor = .one
-            hudDesc.colorAttachments[0].destinationAlphaBlendFactor = .oneMinusSourceAlpha
-            hudDesc.depthAttachmentPixelFormat = depthFormat
-            do {
-                self.hudPipeline = try device.makeRenderPipelineState(descriptor: hudDesc)
-            } catch {
-                throw InitError.pipelineCreationFailed("hud: \(error.localizedDescription)")
-            }
-
             // Samplers & 1x1 white fallback texture
             let linearSampDesc = MTLSamplerDescriptor()
             linearSampDesc.minFilter = .linear
@@ -705,16 +603,6 @@
                 throw InitError.pipelineCreationFailed("linearSampler")
             }
             self.linearSampler = linearSamp
-
-            let hudSampDesc = MTLSamplerDescriptor()
-            hudSampDesc.minFilter = .linear
-            hudSampDesc.magFilter = .linear
-            hudSampDesc.sAddressMode = .clampToEdge
-            hudSampDesc.tAddressMode = .clampToEdge
-            guard let hudSamp = device.makeSamplerState(descriptor: hudSampDesc) else {
-                throw InitError.pipelineCreationFailed("hudSampler")
-            }
-            self.hudSampler = hudSamp
 
             let whiteTexDesc = MTLTextureDescriptor.texture2DDescriptor(
                 pixelFormat: .rgba8Unorm,
@@ -760,13 +648,13 @@
             }
             self.waterDepthState = waterDepth
 
-            let hudDepthDesc = MTLDepthStencilDescriptor()
-            hudDepthDesc.depthCompareFunction = .always
-            hudDepthDesc.isDepthWriteEnabled = false
-            guard let hudDepth = device.makeDepthStencilState(descriptor: hudDepthDesc) else {
-                throw InitError.pipelineCreationFailed("hudDepth")
+            let gizmoDepthDesc = MTLDepthStencilDescriptor()
+            gizmoDepthDesc.depthCompareFunction = .always
+            gizmoDepthDesc.isDepthWriteEnabled = false
+            guard let gizmoDepth = device.makeDepthStencilState(descriptor: gizmoDepthDesc) else {
+                throw InitError.pipelineCreationFailed("gizmoDepth")
             }
-            self.hudDepthState = hudDepth
+            self.gizmoDepthState = gizmoDepth
 
             // Initial terrain GPU buffers (dynamically replaced on live `currentRegionTerrainHeights`)
             let terrain = WorldProceduralGeometry.buildTerrainMesh()
@@ -879,12 +767,20 @@
             self.cubeIndexBuffer = cib
             self.cubeIndexCount = cube.indices.count
 
-            super.init(backend: requestedBackend)
-            installLifecycleObservers()
+            super.init(backend: requestedBackend, resourcePool: textureUploadDriver.resourcePool)
+            lifecycleHelper.installObservers(
+                appKitPreset: .resignHideAndActive,
+                onPause: { [weak self] in
+                    self?.pauseForBackground()
+                },
+                onResume: { [weak self] in
+                    self?.resumeFromBackground()
+                }
+            )
         }
 
         deinit {
-            removeLifecycleObservers()
+            lifecycleHelper.removeObservers()
             tearDown()
         }
 
@@ -974,7 +870,7 @@
             // suspends so no Metal command buffers are ever submitted in background.
             stopDisplayLink()
             _ = swapChainPolicy.onSurfaceDestroyed()
-            textureUploadCoordinator.budget.isSceneActive = false
+            textureUploadDriver.isSceneActive = false
             super.pauseForBackground()
         }
 
@@ -985,7 +881,7 @@
                 _ = swapChainPolicy.onSurfaceCreated { MetalSwapChainToken(layer: layer) }
             }
             started = true
-            textureUploadCoordinator.budget.isSceneActive = true
+            textureUploadDriver.isSceneActive = true
             super.resumeFromBackground()
             startDisplayLink()
         }
@@ -1014,7 +910,7 @@
             stopDisplayLink()
             _ = swapChainPolicy.onSurfaceDestroyed()
             swapChainPolicy.destroyAll()
-            primMeshCache.removeAll()
+            primMeshCache.clear()
             skinnedMeshCache.removeAll()
             waterPrimBufferCache.clear()
             instanceRingBuffers = Array(repeating: nil, count: Self.maxInFlightFrames)
@@ -1024,11 +920,10 @@
             batchResources.removeAll()
             frameInstanceStaging.removeAll()
             sceneCullIndex.clear()
-            gpuTextures.removeAll()
-            resourcePool.clear()
+            textureUploadDriver.tearDown()
             mtkView?.delegate = nil
             mtkView = nil
-            removeLifecycleObservers()
+            lifecycleHelper.removeObservers()
             super.tearDown()
         }
 
@@ -1111,87 +1006,63 @@
         }
 
         private func rebuildTerrainBuffersIfNeeded(heights: [Float], waterHeight: Float) {
-            var hasher = Hasher()
-            hasher.combine(heights.count)
-            hasher.combine(waterHeight.bitPattern)
-            let strideStep = max(heights.count / 32, 1)
-            var i = 0
-            while i < heights.count {
-                hasher.combine(heights[i].bitPattern)
-                i += strideStep
+            terrainFingerprint.rebuildIfNeeded(
+                heights: heights,
+                waterHeight: waterHeight,
+                maxCellsPerSide: backend == .metalReduced ? 48 : 96
+            ) { mesh in
+                guard let tvb = device.makeBuffer(
+                          bytes: mesh.vertices,
+                          length: MemoryLayout<WorldLitVertex>.stride * mesh.vertices.count,
+                          options: .storageModeShared
+                      ),
+                      let tib = device.makeBuffer(
+                          bytes: mesh.indices,
+                          length: MemoryLayout<UInt32>.stride * mesh.indices.count,
+                          options: .storageModeShared
+                      ) else {
+                    return false
+                }
+                terrainVertexBuffer = tvb
+                terrainIndexBuffer = tib
+                terrainIndexCount = mesh.indices.count
+                return true
             }
-            let fingerprint = hasher.finalize()
-            guard fingerprint != lastTerrainFingerprint else { return }
-
-            guard let mesh = WorldProceduralGeometry.buildHeightfieldTerrainMesh(
-                      heights: heights,
-                      waterHeight: waterHeight,
-                      maxCellsPerSide: backend == .metalReduced ? 48 : 96
-                  ),
-                  let tvb = device.makeBuffer(
-                      bytes: mesh.vertices,
-                      length: MemoryLayout<WorldLitVertex>.stride * mesh.vertices.count,
-                      options: .storageModeShared
-                  ),
-                  let tib = device.makeBuffer(
-                      bytes: mesh.indices,
-                      length: MemoryLayout<UInt32>.stride * mesh.indices.count,
-                      options: .storageModeShared
-                  ) else {
-                return
-            }
-            terrainVertexBuffer = tvb
-            terrainIndexBuffer = tib
-            terrainIndexCount = mesh.indices.count
-            lastTerrainFingerprint = fingerprint
         }
 
         private func submeshesForPrim(_ prim: WorldRenderPrim) -> [MetalSubmeshBuffers] {
-            let rev = prim.sculptAssetId.flatMap { meshSupply?.revision(for: $0) } ?? 0
-            let key = PrimGeometryCacheKey(prim: prim, sculptRevision: rev)
-            if let cached = primMeshCache[key] {
-                return cached
-            }
-
-            let built = WorldPrimGeometryBuilder.buildSubmeshes(for: prim, meshSupply: meshSupply)
-            var gpuSubmeshes: [MetalSubmeshBuffers] = []
-            gpuSubmeshes.reserveCapacity(built.count)
-            for sub in built {
-                guard !sub.vertices.isEmpty, !sub.indices.isEmpty,
-                      let vb = device.makeBuffer(
-                          bytes: sub.vertices,
-                          length: MemoryLayout<WorldLitVertex>.stride * sub.vertices.count,
-                          options: .storageModeShared
-                      ),
-                      let ib = device.makeBuffer(
-                          bytes: sub.indices,
-                          length: MemoryLayout<UInt32>.stride * sub.indices.count,
-                          options: .storageModeShared
-                      ) else {
-                    continue
+            primMeshCache.retainOrBuild(
+                for: prim,
+                meshSupply: meshSupply,
+                makeSubmesh: { sub in
+                    guard let vb = device.makeBuffer(
+                              bytes: sub.vertices,
+                              length: MemoryLayout<WorldLitVertex>.stride * sub.vertices.count,
+                              options: .storageModeShared
+                          ),
+                          let ib = device.makeBuffer(
+                              bytes: sub.indices,
+                              length: MemoryLayout<UInt32>.stride * sub.indices.count,
+                              options: .storageModeShared
+                          ) else {
+                        return nil
+                    }
+                    return MetalSubmeshBuffers(
+                        faceIndex: sub.faceIndex,
+                        vertexBuffer: vb,
+                        indexBuffer: ib,
+                        indexCount: sub.indices.count
+                    )
+                },
+                makeFallback: {
+                    MetalSubmeshBuffers(
+                        faceIndex: 0,
+                        vertexBuffer: cubeVertexBuffer,
+                        indexBuffer: cubeIndexBuffer,
+                        indexCount: cubeIndexCount
+                    )
                 }
-                gpuSubmeshes.append(MetalSubmeshBuffers(
-                    faceIndex: sub.faceIndex,
-                    vertexBuffer: vb,
-                    indexBuffer: ib,
-                    indexCount: sub.indices.count
-                ))
-            }
-
-            if gpuSubmeshes.isEmpty {
-                gpuSubmeshes.append(MetalSubmeshBuffers(
-                    faceIndex: 0,
-                    vertexBuffer: cubeVertexBuffer,
-                    indexBuffer: cubeIndexBuffer,
-                    indexCount: cubeIndexCount
-                ))
-            }
-
-            if primMeshCache.count >= Self.maxCachedPrimMeshes {
-                primMeshCache.removeAll(keepingCapacity: true)
-            }
-            primMeshCache[key] = gpuSubmeshes
-            return gpuSubmeshes
+            ).submeshes
         }
 
         /// CPU-skin a rigged mesh body, attachment, or animesh into a reused
@@ -1360,56 +1231,24 @@
             priorityTier: Int,
             distanceSq: Float
         ) -> MTLTexture? {
-            guard let id else { return nil }
-            if let existing = gpuTextures[id] {
-                return existing
-            }
-            if let fetcher = textureFetchSource {
-                _ = resourcePool.textureStreamer.requestStreamAsync(
-                    fetcher: fetcher,
-                    id: id,
-                    priorityTier: priorityTier,
-                    distanceSq: distanceSq,
-                    targetMaxDimension: backend == .metalReduced ? 512 : 1024,
-                    prepareTopDownSlab: true,
-                    enqueueGpuUploadIfPooled: true
-                )
-            }
-            return nil
+            textureUploadDriver.resolveTexture(
+                id: id,
+                fetcher: textureFetchSource,
+                priorityTier: priorityTier,
+                distanceSq: distanceSq,
+                targetMaxDimension: backend == .metalReduced ? 512 : 1024
+            )
         }
 
         private func pumpAndUploadTextures() {
-            guard started, !destroyed, let fetcher = textureFetchSource else { return }
-            textureUploadCoordinator.beginFrameBudget()
-            _ = resourcePool.textureStreamer.pumpAsyncStreams(fetcher: fetcher)
-            _ = resourcePool.textureStreamer.drainReadyForGpu(
-                maxItems: Self.maxGpuTextureUploadsPerFrame,
-                shouldContinue: { [weak self] in
+            textureUploadDriver.pumpAndUpload(
+                fetcher: textureFetchSource,
+                canContinue: { [weak self] in
                     guard let self else { return false }
                     return self.started && !self.destroyed
                 },
-                consumer: { [weak self] req, entry in
-                    guard let self, self.started, !self.destroyed else { return false }
-                    let width = entry.data.width
-                    let height = entry.data.height
-                    guard width > 0, height > 0 else { return true }
-                    guard let rgba = entry.metalTopDownLevel0 ?? entry.data.levels.first,
-                          rgba.count >= width * height * 4 else {
-                        return true
-                    }
-                    // G-525-1: budget admission (count/bytes/time/scene).
-                    // Deferred items requeue intact for the next frame,
-                    // whose first upload is always admitted.
-                    let pixels = Int64(width).multipliedReportingOverflow(by: Int64(height))
-                    let byteProduct = pixels.partialValue.multipliedReportingOverflow(by: 4)
-                    let estimatedBytes: Int64 =
-                        (pixels.overflow || byteProduct.overflow) ? .max : byteProduct.partialValue
-                    guard self.textureUploadCoordinator
-                        .canAcceptForegroundUpload(estimatedBytes: estimatedBytes) else {
-                        self.textureUploadCoordinator.budget.markDeferred()
-                        self.resourcePool.textureStreamer.requeueReadyForGpu(req)
-                        return false
-                    }
+                createTexture: { [weak self] width, height, rgba in
+                    guard let self else { return nil }
                     let desc = MTLTextureDescriptor.texture2DDescriptor(
                         pixelFormat: .rgba8Unorm,
                         width: width,
@@ -1418,7 +1257,7 @@
                     )
                     desc.usage = [.shaderRead]
                     guard let tex = self.device.makeTexture(descriptor: desc) else {
-                        return true
+                        return nil
                     }
                     rgba.withUnsafeBytes { rawBuf in
                         guard let base = rawBuf.baseAddress else { return }
@@ -1429,12 +1268,7 @@
                             bytesPerRow: width * 4
                         )
                     }
-                    if self.gpuTextures.count >= Self.maxResidentGpuTextures {
-                        self.gpuTextures.removeAll(keepingCapacity: true)
-                    }
-                    self.gpuTextures[req.id] = tex
-                    self.textureUploadCoordinator.budget.recordUpload(estimatedBytes: estimatedBytes)
-                    return true
+                    return tex
                 }
             )
         }
@@ -1551,6 +1385,31 @@
             let invViewProj = simd_inverse(viewProj)
             let elapsedSeconds = Float(Double(DispatchTime.now().uptimeNanoseconds &- startUptimeNs) / 1_000_000_000.0)
 
+            let studioLightSpec = studioLightState.resolveLightSpec(
+                avatarPosition: avatarPosition,
+                avatarYaw: avatarYaw,
+                cameraPose: pose
+            )
+            let studioLightPosAndRadius: SIMD4<Float>
+            let studioLightColorAndIntensity: SIMD4<Float>
+            if let studioLightSpec {
+                studioLightPosAndRadius = SIMD4<Float>(
+                    Float(studioLightSpec.position[0]),
+                    Float(studioLightSpec.position[1]),
+                    Float(studioLightSpec.position[2]),
+                    Float(max(studioLightSpec.radius, 0.5))
+                )
+                studioLightColorAndIntensity = SIMD4<Float>(
+                    Float(studioLightSpec.colorR),
+                    Float(studioLightSpec.colorG),
+                    Float(studioLightSpec.colorB),
+                    Float(studioLightState.clampedIntensity)
+                )
+            } else {
+                studioLightPosAndRadius = SIMD4<Float>(0, 0, 0, 1)
+                studioLightColorAndIntensity = SIMD4<Float>(0, 0, 0, 0)
+            }
+
             var frameUniforms = MetalFrameUniforms(
                 viewProjection: viewProj,
                 invViewProjection: invViewProj,
@@ -1562,7 +1421,9 @@
                 groundColor: skyConfig.groundColor,
                 timeAndWater: SIMD4<Float>(elapsedSeconds, waterState.waterHeight, waterState.fogDensity, 0.5),
                 waterFogColor: SIMD4<Float>(waterState.fogColor.x, waterState.fogColor.y, waterState.fogColor.z, 0.4),
-                waterWaveDirs: SIMD4<Float>(waterState.waveDir1.x, waterState.waveDir1.y, waterState.waveDir2.x, waterState.waveDir2.y)
+                waterWaveDirs: SIMD4<Float>(waterState.waveDir1.x, waterState.waveDir1.y, waterState.waveDir2.x, waterState.waveDir2.y),
+                studioLightPosAndRadius: studioLightPosAndRadius,
+                studioLightColorAndIntensity: studioLightColorAndIntensity
             )
 
             // 1. Sky dome pass (drawn first, depth write off)
@@ -1631,21 +1492,12 @@
                     let useCustomSelfRig = prim.isSelfAvatar
                         && hasCustomSelfAvatarRig
                         && !customSelfAvatarSubmeshes.isEmpty
-                    let avatarScaleFactor: Float = (prim.isSelfAvatar && selfShapePreviewVisualParams != nil)
-                        ? 1.0
-                        : PoseRiggedUnifyPolicy.fallbackPoseScaleZ(
-                            isAnimesh: decision.isAnimesh,
-                            scaleZ: max(decision.fallbackScaleZ, 0.5)
-                        ) / 1.8
-                    let rigBasePos = SIMD3<Float>(
-                        anchorPrim.position.x,
-                        anchorPrim.position.y,
-                        anchorPrim.position.z - (anchorPrim.scale.z * 0.5)
-                    )
-                    let rigModelMatrix = WorldCameraMath.modelMatrix(
-                        position: rigBasePos,
-                        rotation: anchorPrim.rotation,
-                        scale: SIMD3<Float>(avatarScaleFactor, avatarScaleFactor, avatarScaleFactor)
+                    let rigBasePos = WorldCameraMath.avatarRigBasePosition(for: anchorPrim)
+                    let rigModelMatrix = WorldCameraMath.avatarRigModelMatrix(
+                        for: anchorPrim,
+                        fallbackScaleZ: decision.fallbackScaleZ,
+                        isAnimesh: decision.isAnimesh,
+                        useUnscaledSelfPreview: prim.isSelfAvatar && selfShapePreviewVisualParams != nil
                     )
 
                     if prim.hasSkin {
@@ -1998,37 +1850,49 @@
                 )
             }
 
-            // 5. Worn HUD overlay pass (2D orthographic textured HUD face when a HUD is selected)
-            if let hud = hudLayout.displayedHud {
-                let vpW = Float(max(view.bounds.width, 1.0))
-                let vpH = Float(max(view.bounds.height, 1.0))
-                let topLeft = hudLayout.projectHudPoint(SIMD3<Float>(-0.5, 0.5, 0), viewportWidth: vpW, viewportHeight: vpH)
-                let bottomRight = hudLayout.projectHudPoint(SIMD3<Float>(0.5, -0.5, 0), viewportWidth: vpW, viewportHeight: vpH)
-                let ndcMinX = (topLeft.x / vpW) * 2.0 - 1.0
-                let ndcMaxX = (bottomRight.x / vpW) * 2.0 - 1.0
-                let ndcMaxY = 1.0 - (topLeft.y / vpH) * 2.0
-                let ndcMinY = 1.0 - (bottomRight.y / vpH) * 2.0
-
-                let hudTex = resolveGpuTexture(
-                    id: hudTextureIds[hud.localId],
-                    priorityTier: TexturePriorityTier.otherAvatarOrHud,
-                    distanceSq: 0
+            // 4b. Interactive 3D Build Studio gizmo pass (always-on-top colored move/rotate/scale handles)
+            if gizmoState.isVisible {
+                let (gizmoVerts, gizmoIndices) = WorldGizmoGeometryBuilder.buildMesh(
+                    for: gizmoState,
+                    cameraEye: pose.eye
                 )
-                var hudUniforms = MetalHudUniforms(
-                    rectNdc: SIMD4<Float>(ndcMinX, ndcMinY, ndcMaxX, ndcMaxY),
-                    fillColor: SIMD4<Float>(0.10, 0.14, 0.22, 0.78),
-                    borderColor: SIMD4<Float>(0.42, 0.74, 0.98, 0.95),
-                    flags: SIMD4<Float>(hudTex != nil ? 1.0 : 0.0, 0, 0, 0)
-                )
-                encoder.setRenderPipelineState(hudPipeline)
-                encoder.setDepthStencilState(hudDepthState)
-                encoder.setVertexBytes(&hudUniforms, length: MemoryLayout<MetalHudUniforms>.stride, index: 0)
-                encoder.setFragmentBytes(&hudUniforms, length: MemoryLayout<MetalHudUniforms>.stride, index: 0)
-                encoder.setFragmentTexture(hudTex ?? whiteTexture, index: 0)
-                encoder.setFragmentSamplerState(hudSampler, index: 0)
-                encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
+                if !gizmoVerts.isEmpty,
+                   !gizmoIndices.isEmpty,
+                   let vBuf = device.makeBuffer(
+                       bytes: gizmoVerts,
+                       length: MemoryLayout<WorldLitVertex>.stride * gizmoVerts.count,
+                       options: .storageModeShared
+                   ),
+                   let iBuf = device.makeBuffer(
+                       bytes: gizmoIndices,
+                       length: MemoryLayout<UInt32>.stride * gizmoIndices.count,
+                       options: .storageModeShared
+                   ) {
+                    var gizmoModel = MetalModelUniforms(
+                        modelMatrix: matrix_identity_float4x4,
+                        tintColor: SIMD4<Float>(1, 1, 1, 1),
+                        uvRepeatOffset: SIMD4<Float>(1, 1, 0, 0),
+                        uvFlags: SIMD4<Float>(0, 0, 1, 0)
+                    )
+                    encoder.setRenderPipelineState(worldLitPipeline)
+                    encoder.setDepthStencilState(gizmoDepthState)
+                    encoder.setCullMode(.none)
+                    encoder.setVertexBuffer(vBuf, offset: 0, index: 0)
+                    encoder.setVertexBytes(&frameUniforms, length: MemoryLayout<MetalFrameUniforms>.stride, index: 1)
+                    encoder.setVertexBytes(&gizmoModel, length: MemoryLayout<MetalModelUniforms>.stride, index: 2)
+                    encoder.setFragmentBytes(&frameUniforms, length: MemoryLayout<MetalFrameUniforms>.stride, index: 0)
+                    encoder.setFragmentBytes(&gizmoModel, length: MemoryLayout<MetalModelUniforms>.stride, index: 1)
+                    encoder.setFragmentTexture(whiteTexture, index: 0)
+                    encoder.setFragmentSamplerState(linearSampler, index: 0)
+                    encoder.drawIndexedPrimitives(
+                        type: .triangle,
+                        indexCount: gizmoIndices.count,
+                        indexType: .uint32,
+                        indexBuffer: iBuf,
+                        indexBufferOffset: 0
+                    )
+                }
             }
-
             encoder.endEncoding()
             commandBuffer.present(drawable)
             inFlightGroup.enter()
@@ -2039,81 +1903,6 @@
             }
             commandBuffer.commit()
         }
-
-        // MARK: - Deferred Drain & App Lifecycle Observers
-
-        private func scheduleDeferredSwapChainDrain(delayMs: Int64) {
-            deferredDrainWorkItem?.cancel()
-            let item = DispatchWorkItem { [weak self] in
-                _ = self?.swapChainPolicy.drainPending()
-            }
-            deferredDrainWorkItem = item
-            DispatchQueue.main.asyncAfter(
-                deadline: .now() + .milliseconds(Int(delayMs)),
-                execute: item
-            )
-        }
-
-        private func installLifecycleObservers() {
-            let nc = NotificationCenter.default
-            #if canImport(UIKit)
-                lifecycleObservers = [
-                    nc.addObserver(
-                        forName: UIApplication.willResignActiveNotification,
-                        object: nil,
-                        queue: .main
-                    ) { [weak self] _ in
-                        self?.pauseForBackground()
-                    },
-                    nc.addObserver(
-                        forName: UIApplication.didEnterBackgroundNotification,
-                        object: nil,
-                        queue: .main
-                    ) { [weak self] _ in
-                        self?.pauseForBackground()
-                    },
-                    nc.addObserver(
-                        forName: UIApplication.didBecomeActiveNotification,
-                        object: nil,
-                        queue: .main
-                    ) { [weak self] _ in
-                        self?.resumeFromBackground()
-                    },
-                ]
-            #elseif canImport(AppKit)
-                lifecycleObservers = [
-                    nc.addObserver(
-                        forName: NSApplication.willResignActiveNotification,
-                        object: nil,
-                        queue: .main
-                    ) { [weak self] _ in
-                        self?.pauseForBackground()
-                    },
-                    nc.addObserver(
-                        forName: NSApplication.didHideNotification,
-                        object: nil,
-                        queue: .main
-                    ) { [weak self] _ in
-                        self?.pauseForBackground()
-                    },
-                    nc.addObserver(
-                        forName: NSApplication.didBecomeActiveNotification,
-                        object: nil,
-                        queue: .main
-                    ) { [weak self] _ in
-                        self?.resumeFromBackground()
-                    },
-                ]
-            #endif
-        }
-
-        private func removeLifecycleObservers() {
-            let nc = NotificationCenter.default
-            for obs in lifecycleObservers {
-                nc.removeObserver(obs)
-            }
-            lifecycleObservers = []
-        }
     }
 
     // MARK: - Shared Accessibility Virtual Node Projection (any WorldRenderEngine)
@@ -2122,34 +1911,43 @@
         func buildVirtualNodes(for viewSize: CGSize) -> [WorldVirtualNode] {
             var nodes: [WorldVirtualNode] = []
 
-            // 1. Worn HUD nodes first (hit priority beats scene objects)
-            if let hud = hudLayout.displayedHud {
-                let layoutSnapshot = hudLayout
-                let placement = WorldHudA11yPlacement(
-                    localId: hud.localId,
-                    position: SIMD3<Float>(0, 0, 0),
-                    rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
-                    scale: SIMD3<Float>(0.5, 0.5, 0.05),
-                    knownName: hud.label,
-                    hoverText: nil
-                )
+            // 1. Worn HUD nodes first (hit priority beats scene objects), projected via UnifiedHudPresentationPolicy.fitMatrix
+            let vpSize = SIMD2<Float>(Float(max(viewSize.width, 1)), Float(max(viewSize.height, 1)))
+            let aspect = max(Double(vpSize.x / vpSize.y), 0.1)
+            let hudPlans = visibleHudRenderPlans(viewportSize: vpSize, elapsedSeconds: 0)
+            for plan in hudPlans.reversed() {
+                let placements = plan.linkset.prims.map { prim in
+                    WorldHudA11yPlacement(
+                        localId: prim.localId,
+                        position: prim.position,
+                        rotation: prim.rotation,
+                        scale: prim.scale,
+                        knownName: prim.name,
+                        hoverText: prim.hoverText
+                    )
+                }
                 let hudNodes = WorldHudNodeBuilder.hudNodes(
-                    placements: [placement],
+                    placements: placements,
                     project: { hudPt in
-                        let p = layoutSnapshot.projectHudPoint(
-                            hudPt,
-                            viewportWidth: Float(viewSize.width),
-                            viewportHeight: Float(viewSize.height)
+                        let v = UnifiedHudPresentationPolicy.project(
+                            UnifiedHudPresentationPolicy.Vec3(
+                                x: Double(hudPt.x),
+                                y: Double(hudPt.y),
+                                z: Double(hudPt.z)
+                            ),
+                            matrix: plan.fitMatrix
                         )
-                        return CGPoint(x: CGFloat(p.x), y: CGFloat(p.y))
+                        let px = ((v.x / aspect) + 1.0) * 0.5 * Double(vpSize.x)
+                        let py = (1.0 - v.y) * 0.5 * Double(vpSize.y)
+                        return CGPoint(x: CGFloat(px), y: CGFloat(py))
                     },
                     viewSize: viewSize,
-                    rootLabel: hud.label
+                    rootLabel: plan.linkset.label
                 )
                 nodes.append(contentsOf: hudNodes)
             }
 
-            // 2. Nearby interactive scene nodes (sorted by squared distance ascending)
+            // 2. Nearby interactive scene nodes (sorted by squared distance ascending, excluding HUD prims)
             let pose = cameraPose
             let a11yPose = WorldCameraPose(
                 eye: pose.eye,
@@ -2157,7 +1955,9 @@
                 up: pose.up,
                 fovDegrees: pose.fovDegrees
             )
+            let hudMemberIds = Set(hudLinksets.flatMap { $0.prims.map(\.localId) })
             let candidates: [WorldSceneA11yCandidate] = scenePrims
+                .filter { !hudMemberIds.contains($0.localId) && ($0.isAvatar || !isHudAttachmentPoint($0.attachmentPoint)) }
                 .map { prim in
                     let d = prim.position - pose.eye
                     let distSq = simd_dot(d, d)
@@ -2193,14 +1993,17 @@
 
     #if canImport(UIKit)
         /// Composite `UIView` hosting either a `FilamentMetalLayerView` (for
-        /// `FilamentWorldRenderEngine` on iOS) or an `MTKView` (for `MetalWorldRenderEngine`)
-        /// underneath the accessible `WorldSurfaceView` for touch drags, pinches, and VoiceOver.
+        /// `FilamentWorldRenderEngine` on iOS) or an `MTKView` (for `MetalWorldRenderEngine`),
+        /// a shared transparent `hudOverlayView` (`MTKView`) above both world backends, and
+        /// the accessible `WorldSurfaceView` on top for touch drags, pinches, and VoiceOver.
         final class MetalWorldViewportContainerView: UIView {
             let mtkView = MTKView()
             #if os(iOS)
                 let filamentLayerView = FilamentMetalLayerView()
             #endif
+            let hudOverlayView = MTKView()
             let surfaceView = WorldSurfaceView()
+            private(set) var hudOverlayRenderer: MetalHudOverlayRenderer?
 
             override init(frame: CGRect) {
                 super.init(frame: frame)
@@ -2220,6 +2023,16 @@
                 mtkView.isHidden = true
                 addSubview(mtkView)
 
+                hudOverlayView.frame = bounds
+                hudOverlayView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                hudOverlayView.isOpaque = false
+                hudOverlayView.backgroundColor = .clear
+                hudOverlayView.layer.isOpaque = false
+                hudOverlayView.isUserInteractionEnabled = false
+                hudOverlayView.isHidden = true
+                hudOverlayView.isPaused = true
+                addSubview(hudOverlayView)
+
                 surfaceView.frame = bounds
                 surfaceView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
                 surfaceView.backgroundColor = .clear
@@ -2233,19 +2046,47 @@
             }
 
             func attachEngine(_ engine: any WorldRenderEngine) {
+                let overlayDevice: MTLDevice?
                 #if os(iOS)
                     if let filamentEngine = engine as? FilamentWorldRenderEngine {
                         mtkView.isHidden = true
                         filamentLayerView.isHidden = false
                         filamentEngine.attach(to: filamentLayerView)
-                        return
+                        overlayDevice = MTLCreateSystemDefaultDevice()
+                    } else {
+                        filamentLayerView.isHidden = true
+                        if let metalEngine = engine as? MetalWorldRenderEngine {
+                            mtkView.isHidden = false
+                            metalEngine.attach(to: mtkView)
+                            overlayDevice = metalEngine.sharedMetalDevice
+                        } else {
+                            overlayDevice = MTLCreateSystemDefaultDevice()
+                        }
                     }
-                    filamentLayerView.isHidden = true
+                #else
+                    if let metalEngine = engine as? MetalWorldRenderEngine {
+                        mtkView.isHidden = false
+                        metalEngine.attach(to: mtkView)
+                        overlayDevice = metalEngine.sharedMetalDevice
+                    } else {
+                        overlayDevice = MTLCreateSystemDefaultDevice()
+                    }
                 #endif
-                if let metalEngine = engine as? MetalWorldRenderEngine {
-                    mtkView.isHidden = false
-                    metalEngine.attach(to: mtkView)
+
+                if let device = overlayDevice {
+                    let renderer = hudOverlayRenderer ?? MetalHudOverlayRenderer(device: device)
+                    hudOverlayRenderer = renderer
+                    renderer?.attach(to: hudOverlayView, engine: engine)
                 }
+            }
+
+            func setHudSuppressedForSnapshot(_ suppressed: Bool) {
+                hudOverlayRenderer?.setSuppressedForSnapshot(suppressed)
+            }
+
+            func tearDownHudOverlay() {
+                hudOverlayRenderer?.tearDown()
+                hudOverlayRenderer = nil
             }
         }
 
@@ -2253,14 +2094,27 @@
         struct MetalWorldViewportRepresentable: UIViewRepresentable {
             let engine: any WorldRenderEngine
             let focusController: WorldInputFocusController
+            var suppressHudForSnapshot: Bool = false
             var onPickResult: (WorldPickResult?) -> Void
-            var onActivateHudPrim: (Int64) -> Void
+            var onActivateHudPrim: (WorldPickResult) -> Void
+            var onGizmoTransformChanged: ((_ localId: Int64, _ transform: BuildStudioObjectTransform, _ isFinal: Bool) -> Void)?
+            var onTerrainTap: ((_ worldPosition: SIMD3<Float>) -> Bool)?
+
+            final class GizmoDragSession {
+                var axis: WorldGizmoAxis?
+                var localId: Int64 = 0
+                var startPoint: SIMD2<Float> = .zero
+                var initialTransform: BuildStudioObjectTransform?
+                var latestTransform: BuildStudioObjectTransform?
+            }
 
             func makeUIView(context: Context) -> MetalWorldViewportContainerView {
                 let container = MetalWorldViewportContainerView()
                 container.attachEngine(engine)
+                container.setHudSuppressedForSnapshot(suppressHudForSnapshot)
 
                 let surface = container.surfaceView
+                let dragSession = GizmoDragSession()
                 if let baseEngine = engine as? BaseWorldRenderEngine {
                     baseEngine.onVirtualNodesInvalidated = { [weak surface] in
                         DispatchQueue.main.async {
@@ -2284,6 +2138,67 @@
                         focusController?.noteWindowFocusChanged(focused)
                     }
                 }
+                surface.onWorldDragBegan = { [weak engine, weak surface] point in
+                    guard let engine, let surface, engine.gizmoState.isVisible,
+                          let targetId = engine.gizmoState.targetLocalId else {
+                        return false
+                    }
+                    let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
+                    let pt = SIMD2<Float>(Float(point.x), Float(point.y))
+                    guard let axis = engine.pickGizmoAxis(at: pt, viewportSize: size) else {
+                        return false
+                    }
+                    dragSession.axis = axis
+                    dragSession.localId = targetId
+                    dragSession.startPoint = pt
+                    let initial = BuildStudioObjectTransform(
+                        position: engine.gizmoState.anchorPosition,
+                        rotation: engine.gizmoState.anchorRotation,
+                        scale: engine.gizmoState.anchorScale
+                    )
+                    dragSession.initialTransform = initial
+                    dragSession.latestTransform = initial
+                    engine.gizmoState.activeAxis = axis
+                    return true
+                }
+                surface.onWorldDragMoved = { [weak engine, weak surface] point, _, _ in
+                    guard let engine, let surface,
+                          let axis = dragSession.axis,
+                          let initial = dragSession.initialTransform else {
+                        return
+                    }
+                    let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
+                    let pt = SIMD2<Float>(Float(point.x), Float(point.y))
+                    let next = WorldGizmoMath.computeDragTransform(
+                        mode: engine.gizmoState.mode,
+                        axis: axis,
+                        startPoint: dragSession.startPoint,
+                        currentPoint: pt,
+                        viewportSize: size,
+                        pose: engine.cameraPose,
+                        initialTransform: initial,
+                        snap: engine.gizmoState.snap
+                    )
+                    dragSession.latestTransform = next
+                    engine.applyOptimisticPrimTransform(
+                        localId: dragSession.localId,
+                        position: next.position,
+                        rotation: next.quaternion,
+                        scale: next.scale
+                    )
+                    onGizmoTransformChanged?(dragSession.localId, next, false)
+                }
+                surface.onWorldDragEnded = { [weak engine] in
+                    let finalTransform = dragSession.latestTransform
+                    let targetId = dragSession.localId
+                    dragSession.axis = nil
+                    dragSession.initialTransform = nil
+                    dragSession.latestTransform = nil
+                    engine?.gizmoState.activeAxis = nil
+                    if let finalTransform, targetId > 0 {
+                        onGizmoTransformChanged?(targetId, finalTransform, true)
+                    }
+                }
                 surface.onWorldDragDelta = { [weak engine] dx, dy in
                     engine?.handleWorldDrag(deltaX: Float(dx), deltaY: Float(dy))
                 }
@@ -2293,9 +2208,16 @@
                 surface.onSurfaceTap = { [weak engine, weak surface] point in
                     guard let engine, let surface else { return false }
                     let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
-                    let hit = engine.pickObject(at: SIMD2<Float>(Float(point.x), Float(point.y)), viewportSize: size)
+                    let pt = SIMD2<Float>(Float(point.x), Float(point.y))
+                    if let onTerrainTap {
+                        let worldPos = engine.pickTerrainPoint(at: pt, viewportSize: size)
+                        if onTerrainTap(worldPos) {
+                            return true
+                        }
+                    }
+                    let hit = engine.pickObject(at: pt, viewportSize: size)
                     if let hit, hit.isHudPrim {
-                        onActivateHudPrim(hit.localId)
+                        onActivateHudPrim(hit)
                         return true
                     }
                     onPickResult(hit)
@@ -2306,13 +2228,36 @@
                 }
                 surface.virtualNodeClickHandler = { [weak engine] node, size in
                     guard let engine else { return false }
+                    let pt = SIMD2<Float>(Float(node.center.x), Float(node.center.y))
+                    let vp = SIMD2<Float>(Float(size.width), Float(size.height))
                     if node.isHudPrim {
-                        onActivateHudPrim(node.localId)
+                        if let hit = engine.pickObject(at: pt, viewportSize: vp), hit.isHudPrim {
+                            onActivateHudPrim(hit)
+                            return true
+                        }
+                        let prim = engine.hudLinksets
+                            .flatMap(\.prims)
+                            .first { $0.localId == node.localId }
+                            ?? engine.hudPrims.first { $0.localId == node.localId }
+                        let synthHud = WorldPickResult(
+                            localId: node.localId,
+                            fullId: prim?.fullId,
+                            label: prim?.name ?? node.label,
+                            isHudPrim: true,
+                            isAvatar: false,
+                            isScripted: prim?.isScripted ?? true,
+                            isAnimesh: false,
+                            hoverText: prim?.hoverText,
+                            face: 0,
+                            uv: SIMD2<Float>(0.5, 0.5),
+                            st: SIMD2<Float>(0.5, 0.5),
+                            worldPosition: prim?.position ?? .zero,
+                            distanceMeters: 0
+                        )
+                        onActivateHudPrim(synthHud)
                         return true
                     }
                     // Scene object activation (spec S6): try ray-pick at centre, else synthesise pick.
-                    let pt = SIMD2<Float>(Float(node.center.x), Float(node.center.y))
-                    let vp = SIMD2<Float>(Float(size.width), Float(size.height))
                     if let hit = engine.pickObject(at: pt, viewportSize: vp), hit.localId == node.localId {
                         onPickResult(hit)
                         return true
@@ -2341,11 +2286,14 @@
             }
 
             func updateUIView(_ uiView: MetalWorldViewportContainerView, context: Context) {
-                // Keep surface callbacks and layout synced; engine owns rendering state.
-                _ = uiView
+                uiView.setHudSuppressedForSnapshot(suppressHudForSnapshot)
             }
 
             static func dismantleUIView(_ uiView: MetalWorldViewportContainerView, coordinator: ()) {
+                uiView.tearDownHudOverlay()
+                uiView.surfaceView.onWorldDragBegan = nil
+                uiView.surfaceView.onWorldDragMoved = nil
+                uiView.surfaceView.onWorldDragEnded = nil
                 uiView.surfaceView.onWorldDragDelta = nil
                 uiView.surfaceView.onPinchScale = nil
                 uiView.surfaceView.onSurfaceTap = nil
@@ -2355,14 +2303,17 @@
         }
     #elseif canImport(AppKit)
         /// Composite `NSView` hosting either a `FilamentMetalLayerView` (for
-        /// `FilamentWorldRenderEngine` on macOS) or an `MTKView` (for `MetalWorldRenderEngine`)
-        /// underneath the accessible `WorldSurfaceView` for mouse drags, scroll/pinch zoom, and VoiceOver.
+        /// `FilamentWorldRenderEngine` on macOS) or an `MTKView` (for `MetalWorldRenderEngine`),
+        /// a shared transparent `hudOverlayView` (`MTKView`) above both world backends, and
+        /// the accessible `WorldSurfaceView` on top for mouse drags, scroll/pinch zoom, and VoiceOver.
         final class MetalWorldViewportContainerView: NSView {
             let mtkView = MTKView()
             #if os(macOS)
                 let filamentLayerView = FilamentMetalLayerView()
             #endif
+            let hudOverlayView = MTKView()
             let surfaceView = WorldSurfaceView()
+            private(set) var hudOverlayRenderer: MetalHudOverlayRenderer?
 
             override init(frame frameRect: NSRect) {
                 super.init(frame: frameRect)
@@ -2381,6 +2332,15 @@
                 mtkView.isHidden = true
                 addSubview(mtkView)
 
+                hudOverlayView.frame = bounds
+                hudOverlayView.autoresizingMask = [.width, .height]
+                hudOverlayView.wantsLayer = true
+                hudOverlayView.layer?.isOpaque = false
+                hudOverlayView.layer?.backgroundColor = NSColor.clear.cgColor
+                hudOverlayView.isHidden = true
+                hudOverlayView.isPaused = true
+                addSubview(hudOverlayView)
+
                 surfaceView.frame = bounds
                 surfaceView.autoresizingMask = [.width, .height]
                 addSubview(surfaceView)
@@ -2392,19 +2352,47 @@
             }
 
             func attachEngine(_ engine: any WorldRenderEngine) {
+                let overlayDevice: MTLDevice?
                 #if os(macOS)
                     if let filamentEngine = engine as? FilamentWorldRenderEngine {
                         mtkView.isHidden = true
                         filamentLayerView.isHidden = false
                         filamentEngine.attach(to: filamentLayerView)
-                        return
+                        overlayDevice = MTLCreateSystemDefaultDevice()
+                    } else {
+                        filamentLayerView.isHidden = true
+                        if let metalEngine = engine as? MetalWorldRenderEngine {
+                            mtkView.isHidden = false
+                            metalEngine.attach(to: mtkView)
+                            overlayDevice = metalEngine.sharedMetalDevice
+                        } else {
+                            overlayDevice = MTLCreateSystemDefaultDevice()
+                        }
                     }
-                    filamentLayerView.isHidden = true
+                #else
+                    if let metalEngine = engine as? MetalWorldRenderEngine {
+                        mtkView.isHidden = false
+                        metalEngine.attach(to: mtkView)
+                        overlayDevice = metalEngine.sharedMetalDevice
+                    } else {
+                        overlayDevice = MTLCreateSystemDefaultDevice()
+                    }
                 #endif
-                if let metalEngine = engine as? MetalWorldRenderEngine {
-                    mtkView.isHidden = false
-                    metalEngine.attach(to: mtkView)
+
+                if let device = overlayDevice {
+                    let renderer = hudOverlayRenderer ?? MetalHudOverlayRenderer(device: device)
+                    hudOverlayRenderer = renderer
+                    renderer?.attach(to: hudOverlayView, engine: engine)
                 }
+            }
+
+            func setHudSuppressedForSnapshot(_ suppressed: Bool) {
+                hudOverlayRenderer?.setSuppressedForSnapshot(suppressed)
+            }
+
+            func tearDownHudOverlay() {
+                hudOverlayRenderer?.tearDown()
+                hudOverlayRenderer = nil
             }
         }
 
@@ -2412,15 +2400,28 @@
         struct MetalWorldViewportRepresentable: NSViewRepresentable {
             let engine: any WorldRenderEngine
             let focusController: WorldInputFocusController
+            var suppressHudForSnapshot: Bool = false
             var onPickResult: (WorldPickResult?) -> Void
-            var onActivateHudPrim: (Int64) -> Void
+            var onActivateHudPrim: (WorldPickResult) -> Void
+            var onGizmoTransformChanged: ((_ localId: Int64, _ transform: BuildStudioObjectTransform, _ isFinal: Bool) -> Void)?
+            var onTerrainTap: ((_ worldPosition: SIMD3<Float>) -> Bool)?
             var onSecondaryPick: ((_ pick: WorldPickResult, _ point: CGPoint, _ sourceView: NSView) -> Void)?
+
+            final class GizmoDragSession {
+                var axis: WorldGizmoAxis?
+                var localId: Int64 = 0
+                var startPoint: SIMD2<Float> = .zero
+                var initialTransform: BuildStudioObjectTransform?
+                var latestTransform: BuildStudioObjectTransform?
+            }
 
             func makeNSView(context: Context) -> MetalWorldViewportContainerView {
                 let container = MetalWorldViewportContainerView(frame: .zero)
                 container.attachEngine(engine)
+                container.setHudSuppressedForSnapshot(suppressHudForSnapshot)
 
                 let surface = container.surfaceView
+                let dragSession = GizmoDragSession()
                 if let baseEngine = engine as? BaseWorldRenderEngine {
                     baseEngine.onVirtualNodesInvalidated = { [weak surface] in
                         DispatchQueue.main.async {
@@ -2444,6 +2445,67 @@
                         focusController?.noteWindowFocusChanged(focused)
                     }
                 }
+                surface.onWorldDragBegan = { [weak engine, weak surface] point in
+                    guard let engine, let surface, engine.gizmoState.isVisible,
+                          let targetId = engine.gizmoState.targetLocalId else {
+                        return false
+                    }
+                    let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
+                    let pt = SIMD2<Float>(Float(point.x), Float(point.y))
+                    guard let axis = engine.pickGizmoAxis(at: pt, viewportSize: size) else {
+                        return false
+                    }
+                    dragSession.axis = axis
+                    dragSession.localId = targetId
+                    dragSession.startPoint = pt
+                    let initial = BuildStudioObjectTransform(
+                        position: engine.gizmoState.anchorPosition,
+                        rotation: engine.gizmoState.anchorRotation,
+                        scale: engine.gizmoState.anchorScale
+                    )
+                    dragSession.initialTransform = initial
+                    dragSession.latestTransform = initial
+                    engine.gizmoState.activeAxis = axis
+                    return true
+                }
+                surface.onWorldDragMoved = { [weak engine, weak surface] point, _, _ in
+                    guard let engine, let surface,
+                          let axis = dragSession.axis,
+                          let initial = dragSession.initialTransform else {
+                        return
+                    }
+                    let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
+                    let pt = SIMD2<Float>(Float(point.x), Float(point.y))
+                    let next = WorldGizmoMath.computeDragTransform(
+                        mode: engine.gizmoState.mode,
+                        axis: axis,
+                        startPoint: dragSession.startPoint,
+                        currentPoint: pt,
+                        viewportSize: size,
+                        pose: engine.cameraPose,
+                        initialTransform: initial,
+                        snap: engine.gizmoState.snap
+                    )
+                    dragSession.latestTransform = next
+                    engine.applyOptimisticPrimTransform(
+                        localId: dragSession.localId,
+                        position: next.position,
+                        rotation: next.quaternion,
+                        scale: next.scale
+                    )
+                    onGizmoTransformChanged?(dragSession.localId, next, false)
+                }
+                surface.onWorldDragEnded = { [weak engine] in
+                    let finalTransform = dragSession.latestTransform
+                    let targetId = dragSession.localId
+                    dragSession.axis = nil
+                    dragSession.initialTransform = nil
+                    dragSession.latestTransform = nil
+                    engine?.gizmoState.activeAxis = nil
+                    if let finalTransform, targetId > 0 {
+                        onGizmoTransformChanged?(targetId, finalTransform, true)
+                    }
+                }
                 surface.onWorldDragDelta = { [weak engine] dx, dy in
                     engine?.handleWorldDrag(deltaX: Float(dx), deltaY: Float(dy))
                 }
@@ -2459,9 +2521,16 @@
                 surface.onSurfaceTap = { [weak engine, weak surface] point in
                     guard let engine, let surface else { return false }
                     let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
-                    let hit = engine.pickObject(at: SIMD2<Float>(Float(point.x), Float(point.y)), viewportSize: size)
+                    let pt = SIMD2<Float>(Float(point.x), Float(point.y))
+                    if let onTerrainTap {
+                        let worldPos = engine.pickTerrainPoint(at: pt, viewportSize: size)
+                        if onTerrainTap(worldPos) {
+                            return true
+                        }
+                    }
+                    let hit = engine.pickObject(at: pt, viewportSize: size)
                     if let hit, hit.isHudPrim {
-                        onActivateHudPrim(hit.localId)
+                        onActivateHudPrim(hit)
                         return true
                     }
                     onPickResult(hit)
@@ -2487,12 +2556,35 @@
                 }
                 surface.virtualNodeClickHandler = { [weak engine] node, size in
                     guard let engine else { return false }
-                    if node.isHudPrim {
-                        onActivateHudPrim(node.localId)
-                        return true
-                    }
                     let pt = SIMD2<Float>(Float(node.center.x), Float(node.center.y))
                     let vp = SIMD2<Float>(Float(size.width), Float(size.height))
+                    if node.isHudPrim {
+                        if let hit = engine.pickObject(at: pt, viewportSize: vp), hit.isHudPrim {
+                            onActivateHudPrim(hit)
+                            return true
+                        }
+                        let prim = engine.hudLinksets
+                            .flatMap(\.prims)
+                            .first { $0.localId == node.localId }
+                            ?? engine.hudPrims.first { $0.localId == node.localId }
+                        let synthHud = WorldPickResult(
+                            localId: node.localId,
+                            fullId: prim?.fullId,
+                            label: prim?.name ?? node.label,
+                            isHudPrim: true,
+                            isAvatar: false,
+                            isScripted: prim?.isScripted ?? true,
+                            isAnimesh: false,
+                            hoverText: prim?.hoverText,
+                            face: 0,
+                            uv: SIMD2<Float>(0.5, 0.5),
+                            st: SIMD2<Float>(0.5, 0.5),
+                            worldPosition: prim?.position ?? .zero,
+                            distanceMeters: 0
+                        )
+                        onActivateHudPrim(synthHud)
+                        return true
+                    }
                     if let hit = engine.pickObject(at: pt, viewportSize: vp), hit.localId == node.localId {
                         onPickResult(hit)
                         return true
@@ -2521,13 +2613,17 @@
             }
 
             func updateNSView(_ nsView: MetalWorldViewportContainerView, context: Context) {
-                _ = nsView
+                nsView.setHudSuppressedForSnapshot(suppressHudForSnapshot)
             }
 
             static func dismantleNSView(_ nsView: MetalWorldViewportContainerView, coordinator: ()) {
+                nsView.tearDownHudOverlay()
                 nsView.surfaceView.onViewportTouchDown = nil
                 nsView.surfaceView.onViewportFocusChanged = nil
                 nsView.surfaceView.onWindowFocusStateChanged = nil
+                nsView.surfaceView.onWorldDragBegan = nil
+                nsView.surfaceView.onWorldDragMoved = nil
+                nsView.surfaceView.onWorldDragEnded = nil
                 nsView.surfaceView.onWorldDragDelta = nil
                 nsView.surfaceView.onCameraOrbitDelta = nil
                 nsView.surfaceView.onCameraPanDelta = nil

@@ -1338,3 +1338,252 @@ enum SharedStateSimStatsPolicy {
         )
     }
 }
+
+// MARK: - Live SimStats Telemetry Coordinator (G-567-1)
+
+/// Stateful pure-Swift coordinator that decodes `SimStats (Low 140)` packets,
+/// computes windowed circuit packet loss deltas, enforces current-region match,
+/// 1 Hz emit throttling, and `sceneActive` gating via `SharedStateSimStatsPolicy`.
+struct SimStatsTelemetryCoordinator: Equatable {
+    private(set) var currentRegionX: UInt32?
+    private(set) var currentRegionY: UInt32?
+    private(set) var lastCircuitCounters: SharedStateSimStatsPolicy.CircuitCounters?
+    private(set) var lastEmitAtMs: Int64 = 0
+    private(set) var latestSnapshot: SharedStateSimStatsPolicy.SimTelemetrySnapshot?
+    private(set) var latestPingRttMs: Int64?
+
+    static func regionCoordinates(fromHandle handle: Int64) -> (regionX: UInt32, regionY: UInt32) {
+        let bits = UInt64(bitPattern: handle)
+        let regionX = UInt32(truncatingIfNeeded: bits >> 32)
+        let regionY = UInt32(truncatingIfNeeded: bits & 0xFFFF_FFFF)
+        return (regionX, regionY)
+    }
+
+    /// Updates the current region coordinates. When moving to a different region,
+    /// immediately clears prior region telemetry and re-baselines packet counters.
+    @discardableResult
+    mutating func setCurrentRegion(regionX: UInt32, regionY: UInt32) -> Bool {
+        let changed = currentRegionX != regionX || currentRegionY != regionY
+        if changed {
+            clearTelemetry()
+        }
+        currentRegionX = regionX
+        currentRegionY = regionY
+        return changed
+    }
+
+    @discardableResult
+    mutating func setCurrentRegion(handle: Int64) -> Bool {
+        let coords = Self.regionCoordinates(fromHandle: handle)
+        return setCurrentRegion(regionX: coords.regionX, regionY: coords.regionY)
+    }
+
+    mutating func updateCircuitMetrics(
+        pingRttMs: Int64? = nil,
+        counters: SharedStateSimStatsPolicy.CircuitCounters? = nil
+    ) {
+        if let pingRttMs, pingRttMs >= 0 {
+            latestPingRttMs = pingRttMs
+        }
+        if let counters {
+            if lastCircuitCounters == nil {
+                lastCircuitCounters = counters
+            }
+        }
+    }
+
+    mutating func clearTelemetry() {
+        lastCircuitCounters = nil
+        lastEmitAtMs = 0
+        latestSnapshot = nil
+        latestPingRttMs = nil
+    }
+
+    mutating func resetForLogout() {
+        currentRegionX = nil
+        currentRegionY = nil
+        clearTelemetry()
+    }
+
+    /// Decodes a `SimStats (Low 140)` packet and reduces it into the latest
+    /// `SimTelemetrySnapshot`. Returns `nil` when the region block is short or
+    /// no current region is active.
+    mutating func ingestPacket(
+        regionWords: [UInt32],
+        statBlocks: [(id: UInt32, value: Double)],
+        declaredStatCount: Int,
+        pingRttMs: Int64? = nil,
+        circuitCounters: SharedStateSimStatsPolicy.CircuitCounters? = nil,
+        nowMs: Int64,
+        sceneActive: Bool
+    ) -> Result<
+        SharedStateSimStatsPolicy.SimTelemetrySnapshot,
+        SharedStateSimStatsPolicy.TelemetryRejection
+    >? {
+        guard let packet = SharedStateSimStatsPolicy.decodeSimStats(
+            regionWords: regionWords,
+            statBlocks: statBlocks,
+            declaredStatCount: declaredStatCount
+        ) else {
+            return nil
+        }
+        return ingestDecodedPacket(
+            packet,
+            pingRttMs: pingRttMs,
+            circuitCounters: circuitCounters,
+            nowMs: nowMs,
+            sceneActive: sceneActive
+        )
+    }
+
+    mutating func ingestDecodedPacket(
+        _ packet: SharedStateSimStatsPolicy.SimStatsPacket,
+        pingRttMs: Int64? = nil,
+        circuitCounters: SharedStateSimStatsPolicy.CircuitCounters? = nil,
+        nowMs: Int64,
+        sceneActive: Bool
+    ) -> Result<
+        SharedStateSimStatsPolicy.SimTelemetrySnapshot,
+        SharedStateSimStatsPolicy.TelemetryRejection
+    >? {
+        guard let currentRegionX, let currentRegionY else {
+            return nil
+        }
+        let effectivePing = pingRttMs ?? latestPingRttMs
+        if let pingRttMs, pingRttMs >= 0 {
+            latestPingRttMs = pingRttMs
+        }
+        let lossRatio: Double?
+        if let circuitCounters {
+            lossRatio = SharedStateSimStatsPolicy.windowedPacketLossRatio(
+                previous: lastCircuitCounters,
+                current: circuitCounters
+            )
+        } else {
+            lossRatio = nil
+        }
+        let result = SharedStateSimStatsPolicy.reduceTelemetry(
+            packet: packet,
+            currentRegionX: currentRegionX,
+            currentRegionY: currentRegionY,
+            previous: latestSnapshot,
+            lastEmitAtMs: lastEmitAtMs,
+            nowMs: nowMs,
+            pingRttMs: effectivePing,
+            packetLossRatio: lossRatio,
+            sceneActive: sceneActive
+        )
+        if case .success(let snapshot) = result {
+            latestSnapshot = snapshot
+            lastEmitAtMs = nowMs
+            if let circuitCounters {
+                lastCircuitCounters = circuitCounters
+            }
+        }
+        return result
+    }
+
+    func freshnessPlan(
+        nowMs: Int64,
+        lastUpdateText: String? = nil
+    ) -> SharedStateSimStatsPolicy.SimStatsFreshnessPlan {
+        SharedStateSimStatsPolicy.simStatsFreshnessPlan(
+            snapshot: latestSnapshot,
+            nowMs: nowMs,
+            lastUpdateText: lastUpdateText
+        )
+    }
+}
+
+// MARK: - Diagnostics Summary Formatting (LinkpointCore + DiagnosticsSummaryView)
+
+/// Formats a snapshot's `updatedAtMs` epoch millisecond timestamp into a locale-aware
+/// time string for `SimStatsFreshnessPlan.lastUpdateText`.
+func formattedSimStatsLastUpdateText(
+    updatedAtMs: Int64,
+    locale: Locale = .current
+) -> String? {
+    guard updatedAtMs > 0 else { return nil }
+    let formatter = DateFormatter()
+    formatter.locale = locale
+    formatter.dateStyle = .none
+    formatter.timeStyle = .medium
+    return formatter.string(
+        from: Date(timeIntervalSince1970: Double(updatedAtMs) / 1_000.0)
+    )
+}
+
+/// The Diagnostics surface's lines: everything shown is a real value read from
+/// the running app, including live or stale `SimStats (Low 140)` telemetry.
+func diagnosticsSummaryLines(
+    version: String,
+    gridKey: String,
+    regionName: String,
+    pendingReports: Int,
+    pendingCrashes: Int,
+    cacheLimitMb: Int,
+    logLineCount: Int,
+    logCapacity: Int,
+    simTelemetry: SharedStateSimStatsPolicy.SimTelemetrySnapshot? = nil,
+    simTelemetryNowMs: Int64 = 0,
+    simTelemetryLastUpdateText: String? = nil
+) -> [String] {
+    let simStatsLine: String
+    if let simTelemetry, simTelemetry.updatedAtMs > 0 {
+        let formatted = SharedStateSimStatsPolicy.formatSnapshotWithFreshness(
+            snapshot: simTelemetry,
+            regionName: regionName,
+            nowMs: simTelemetryNowMs,
+            lastUpdateText: simTelemetryLastUpdateText
+        )
+        simStatsLine = "Simulator statistics: \(formatted)"
+    } else {
+        let plan = SharedStateSimStatsPolicy.simStatsFreshnessPlan(
+            snapshot: nil,
+            nowMs: simTelemetryNowMs,
+            lastUpdateText: nil
+        )
+        simStatsLine = "Simulator statistics: \(plan.statusLine)"
+    }
+    return [
+        "Linkpoint iOS v\(version) — Diagnostics",
+        "Grid: \(gridKey)",
+        "Region: \(regionName.isEmpty ? "not connected" : regionName)",
+        "Queued bug reports: \(pendingReports) (crash reports: \(pendingCrashes))",
+        "Asset cache limit: \(cacheLimitMb) MB",
+        "Log: in-memory buffer (\(logLineCount) / \(logCapacity) lines)",
+        simStatsLine,
+        "3D renderer: Filament on Metal.",
+    ]
+}
+
+/// Joins diagnostics summary lines and scrubs any sensitive tokens
+/// via `ReportRedactor` before clipboard copy or share-sheet export.
+func diagnosticsSummaryExportText(lines: [String]) -> String {
+    ReportRedactor.redact(lines.joined(separator: "\n"))
+}
+
+/// Formats a standalone live/stale `SimTelemetrySnapshot` with C.17 freshness
+/// and scrubs it through `ReportRedactor` for one-tap clipboard copy.
+func diagnosticsTelemetrySnapshotExportText(
+    snapshot: SharedStateSimStatsPolicy.SimTelemetrySnapshot?,
+    regionName: String,
+    nowMs: Int64,
+    lastUpdateText: String? = nil
+) -> String {
+    guard let snapshot, snapshot.updatedAtMs > 0 else {
+        let plan = SharedStateSimStatsPolicy.simStatsFreshnessPlan(
+            snapshot: nil,
+            nowMs: nowMs,
+            lastUpdateText: nil
+        )
+        return ReportRedactor.redact(plan.statusLine)
+    }
+    let formatted = SharedStateSimStatsPolicy.formatSnapshotWithFreshness(
+        snapshot: snapshot,
+        regionName: regionName,
+        nowMs: nowMs,
+        lastUpdateText: lastUpdateText
+    )
+    return ReportRedactor.redact(formatted)
+}

@@ -13,7 +13,7 @@ import Observation
 /// excludes that app-only file from LinkpointCore while this
 /// file is included, and the ungated sendChatLine (s1338)
 /// references this type in the SwiftPM/macOS build.
-enum ChatComposerOutcome {
+enum ChatComposerOutcome: Equatable {
     /// The line went on the wire as chat — clear the field.
     case sent
     /// A CmdLine word consumed the line; the report is a local
@@ -21,11 +21,24 @@ enum ChatComposerOutcome {
     case consumed
     /// A `/lua` macro line ran — clear the field.
     case macro
+    /// A navigation or radar slash command ran locally in
+    /// `NavigationCoordinator` — clear the field and surface the notice.
+    case navigationHandled(notice: String?)
+    /// A navigation or radar slash command could not execute (for example,
+    /// target resident not nearby or no active region) — clear the field
+    /// and surface the notice without sending public chat.
+    case navigationNotice(String)
     /// No live session (or a transport error) — the text stays for
     /// retry.
     case notConnected
     /// Blank after trim — nothing happened.
     case empty
+}
+
+/// Result of sending an outbound `ScriptAnswerYes` (`Low 132`) reply to the simulator.
+public enum ScriptPermissionSendOutcome: Equatable, Sendable {
+    case sent(wireId: UInt32, answerBits: Int)
+    case failed(String)
 }
 
 @MainActor
@@ -38,15 +51,32 @@ final class SocialChatStore {
     // MARK: - Group Chat / Notices / Invites / Offers (mirror cycle 82)
 
     private(set) var groupMemberships: [GroupMembership] = []
+    private(set) var activeGroupId: UUID?
     private(set) var groupChatSessions: [GroupChatSessionRow] = []
     private(set) var groupNotices: [GroupNoticeRow] = []
+    private(set) var groupNoticeSummariesByGroup: [UUID: [GroupNoticeSummaryRow]] = [:]
+    private(set) var loadingNoticeListGroupIds: Set<UUID> = []
+    private(set) var loadingNoticeDetailIds: Set<UUID> = []
+    private(set) var sendingNoticeGroupIds: Set<UUID> = []
+    private(set) var noticeStatusByGroup: [UUID: GroupNoticeStatusFeedback] = [:]
+    private(set) var globalNoticeStatus: GroupNoticeStatusFeedback?
     private(set) var groupChatInvites: [GroupChatInviteRow] = []
     private(set) var pendingOffers: [PendingOfferRow] = []
     private(set) var groupChatEntries: [GroupChatEntry] = []
     private(set) var groupTarget: GroupTarget?
+    private(set) var conferenceTarget: GroupTarget?
     private(set) var groupSnoozes: [UUID: Int64] = [:]
     private(set) var resolvedGroupNames: [UUID: String] = [:]
+    private(set) var cachedViewerUriAgentNames: [UUID: String] = [:]
+    private(set) var inFlightViewerUriAgentLookups: Set<UUID> = []
+    @ObservationIgnored private var completedViewerUriAgentLookups: Set<UUID> = []
     var pendingPaidOfferConfirmation: PendingOfferRow?
+
+    // MARK: - Chat Translation & Active Gesture Triggers
+
+    static let translateIncomingChatDefaultsKey = "linkpoint.chat.translate_incoming_chat"
+    private(set) var translateIncomingChat: Bool = false
+    private(set) var gestureTriggers: [LocalChatGestureTrigger] = []
 
     // MARK: - Chat Modernisation (mirror cycle 139)
 
@@ -71,14 +101,48 @@ final class SocialChatStore {
 
     // MARK: - Wave 2: Capability Gates & Chat Link/Unread State
 
-    /// `linkpoint-base` does not yet export live `LoadURL` / `ScriptQuestion`
-    /// notification wire codecs (U-67). Local persistence and drawer state
-    /// remain live while wire replies stay explicitly capability-gated.
-    let supportsLiveNotificationProtocols = false
+    /// Derived from runtime `linkpoint_base` capability probing for live
+    /// `LoadURL` (`Low 194`) / `IM_GOTO_URL` (`28`) and `ScriptQuestion`
+    /// (`Low 188`) / `ScriptAnswerYes` (`Low 132`) codecs.
+    var supportsLiveNotificationProtocols: Bool {
+        muteCapabilities.supportsLiveNotificationProtocols
+    }
+
     /// Derived from runtime `linkpoint_base` capability probing (`ParcelInfoRequest` /
     /// `EventInfoRequest` directory inspector verbs).
     var supportsDirectoryParcelTeleport: Bool {
         muteCapabilities.directoryParcelTeleport
+    }
+
+    /// Derived from runtime `linkpoint_base` capability probing (`sendGroupNotice`,
+    /// `requestGroupNotices`, and `setGroupAcceptNotices`).
+    var supportsSendGroupNotice: Bool {
+        muteCapabilities.sendGroupNotice
+    }
+
+    var supportsRequestGroupNotices: Bool {
+        muteCapabilities.requestGroupNotices
+    }
+
+    var supportsSetGroupAcceptNotices: Bool {
+        muteCapabilities.setGroupAcceptNotices
+    }
+
+    /// True only when the active bridge supports `sendGroupNotice` and the
+    /// resident's membership in `groupId` includes `GP_NOTICES_SEND`.
+    func canPublishGroupNotice(groupId: UUID) -> Bool {
+        guard supportsSendGroupNotice else { return false }
+        return groupMemberships.first(where: { $0.id == groupId })?.canSendNotices == true
+    }
+
+    /// Derived from runtime `linkpoint_base` capability probing (`UserReport` abuse report verb).
+    var supportsUserReport: Bool {
+        muteCapabilities.userReport
+    }
+
+    /// True only when connected to a live session and `linkpoint_base` exposes `UserReport`.
+    var canSubmitAbuseReport: Bool {
+        hasActiveSession && supportsUserReport
     }
 
     // MARK: - Slice 3: Server Mute List & Local Asset Blacklist
@@ -103,8 +167,9 @@ final class SocialChatStore {
     var showingNotificationDrawer: Bool = false
     private(set) var pendingSettingsScrollTarget = NotificationsConnectionSettingsPolicy.ScrollTargetRequest(key: nil)
     private(set) var openSettingsRequestCount: Int = 0
-    var pendingWebLinkModal: NotificationRecord?
     private(set) var pendingScriptPermissions: [ScriptPermissionPrompt] = []
+    private(set) var scriptPermissionErrorMessage: String?
+    private(set) var scriptPermissionAuditLog: [String] = []
     private(set) var groupUnreadCounts: [UUID: Int] = [:]
     private(set) var mutedResidents: [MutedResidentRecord] = []
     private(set) var lastSocialActionMessage: String?
@@ -112,9 +177,11 @@ final class SocialChatStore {
     var notificationsDoNotDisturb: Bool { notificationDoNotDisturb }
 
     @ObservationIgnored private let muteStore: ResidentMuteStore
+    @ObservationIgnored private let preferencesDefaults: UserDefaults
     @ObservationIgnored private var pendingTeleportRequests: [PendingOfferRow] = []
     @ObservationIgnored var socialActionsGateway: any SocialActionsGateway = PendingBaseSocialActionsGateway()
     @ObservationIgnored var onSetVoicePeerMuted: ((UUID, Bool) -> Void)?
+    @ObservationIgnored var onLiveWebLinkNotification: ((NotificationRecord) -> Void)?
 
     @ObservationIgnored private let presenceAutoReplyPolicy = PresenceAutoReplyPolicy()
     @ObservationIgnored private var lastAutoReplyChatId: Int64 = Int64.min
@@ -123,6 +190,7 @@ final class SocialChatStore {
     @ObservationIgnored private var notificationNextId: Int64 = 1
     @ObservationIgnored private var recordedOfferNotificationIds: Set<String> = []
     @ObservationIgnored private var recordedDialogNotificationIds: Set<String> = []
+    @ObservationIgnored private var answeredNoticeAttachments: [UUID: GroupNoticeAttachmentState] = [:]
     @ObservationIgnored private var signedInAgentId: UUID?
     @ObservationIgnored private var signedInDisplayName: String?
 
@@ -184,9 +252,16 @@ final class SocialChatStore {
 
     // Session action callbacks (wired by SessionBridge)
     @ObservationIgnored var onOpenGroupChat: ((UUID) -> Void)?
+    @ObservationIgnored var onStartConferenceIm: (([UUID], String?) -> UUID?)?
     @ObservationIgnored var onSendGroupChat: ((UUID, String) -> Bool)?
     @ObservationIgnored var onLeaveGroupChat: ((UUID) -> Void)?
+    @ObservationIgnored var onRequestGroupNotices: ((UUID) -> Bool)?
+    @ObservationIgnored var onRequestGroupNotice: ((UUID) -> Bool)?
+    @ObservationIgnored var onActivateGroupTag: ((UUID, @escaping @MainActor (Result<Bool, Error>) -> Void) -> Void)?
+    @ObservationIgnored var onLeaveGroup: ((UUID, @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
+    @ObservationIgnored var onSendGroupNotice: ((UUID, String, String, UUID?, @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
     @ObservationIgnored var onAnswerGroupNoticeAttachment: ((GroupNoticeRow, Bool) -> Void)?
+    @ObservationIgnored var onSetGroupAcceptNotices: ((UUID, Bool, Bool) -> Bool)?
     @ObservationIgnored var onAcceptPendingOffer: ((PendingOfferRow) -> Void)?
     @ObservationIgnored var onDeclinePendingOffer: ((PendingOfferRow) -> Void)?
     @ObservationIgnored var onAcceptGroupChatInvite: ((GroupChatInviteRow) -> Void)?
@@ -205,9 +280,15 @@ final class SocialChatStore {
     @ObservationIgnored var onAddMuteEntry: ((MuteEntry) async -> Bool)?
     @ObservationIgnored var onRemoveMuteEntry: ((MuteEntry) async -> Bool)?
     @ObservationIgnored var onLocalDerenderChanged: ((AssetBlacklistSnapshot) -> Void)?
+    @ObservationIgnored var onSubmitAbuseReport: ((AbuseReportSubmission) async -> AbuseReportSubmissionResult)?
+    // Live ScriptQuestion -> ScriptAnswerYes (Low 132) outbound hook (wired by SessionBridge)
+    @ObservationIgnored var onAnswerScriptPermission: ((ScriptPermissionPrompt, Int, UInt32) -> ScriptPermissionSendOutcome)?
     // s1338: ungated from canImport(UIKit) — no UIKit API; macOS
     // WorldChatBar calls sendChatLine (Appetize 49656100983).
     @ObservationIgnored var onSendChatLine: ((String, LocalChatSpeechRange, Int, @escaping (ChatComposerOutcome) -> Void) -> Void)?
+    /// Channel-0 navigation and radar slash-command hook (wired by `LinkpointApp`
+    /// to `NavigationCoordinator.handleChatLine(_:range:)`).
+    @ObservationIgnored var onHandleNavigationChatLine: ((String, RadarChatRange) -> NavigationSlashOutcome?)?
     #if !SWIFT_PACKAGE
         @ObservationIgnored var onApplyOmnifilterSettings: ((OmnifilterPreferences) -> Void)?
         @ObservationIgnored var onApplyCmdLineSettings: ((CmdLinePreferences) -> Void)?
@@ -229,6 +310,8 @@ final class SocialChatStore {
     ) {
         self.chatLogStore = chatLogStore
         self.muteStore = ResidentMuteStore(defaults: muteDefaults)
+        self.preferencesDefaults = muteDefaults
+        self.translateIncomingChat = muteDefaults.bool(forKey: Self.translateIncomingChatDefaultsKey)
         let storedPresence = PresenceStore.load()
         self.presenceConfig = PresenceConfig(
             status: .online,
@@ -303,11 +386,39 @@ final class SocialChatStore {
     }
 
     func applyGroupNotices(_ rows: [GroupNoticeRow]) {
-        groupNotices = rows
-        for notice in rows where resolvedGroupNames[notice.groupId] == nil {
-            if let clean = GroupInviteNameResolver.sanitizedGroupName(notice.groupName) {
+        let updatedRows = rows.map { row -> GroupNoticeRow in
+            guard let localState = answeredNoticeAttachments[row.id] else {
+                return row
+            }
+            var copy = row
+            copy.attachmentState = localState
+            return copy
+        }
+        groupNotices = updatedRows
+        for notice in updatedRows {
+            loadingNoticeDetailIds.remove(notice.id)
+            if resolvedGroupNames[notice.groupId] == nil,
+               let clean = GroupInviteNameResolver.sanitizedGroupName(notice.groupName) {
                 resolvedGroupNames[notice.groupId] = clean
             }
+        }
+    }
+
+    func applyGroupNoticeSummaries(_ summariesByGroup: [UUID: [GroupNoticeSummaryRow]]) {
+        groupNoticeSummariesByGroup = summariesByGroup
+        for (groupId, summaries) in summariesByGroup {
+            loadingNoticeListGroupIds.remove(groupId)
+            if noticeStatusByGroup[groupId]?.isError == true {
+                noticeStatusByGroup[groupId] = nil
+            }
+            for summary in summaries where resolvedGroupNames[groupId] == nil {
+                if let clean = GroupInviteNameResolver.sanitizedGroupName(summary.groupName) {
+                    resolvedGroupNames[groupId] = clean
+                }
+            }
+        }
+        if globalNoticeStatus?.isError == true {
+            globalNoticeStatus = nil
         }
     }
 
@@ -338,7 +449,13 @@ final class SocialChatStore {
     }
 
     func applyLocalChatEntries(_ rows: [LocalChatEntry]) {
-        localChatEntries = muteStore.filterLocalChat(rows)
+        let filtered = muteStore.filterLocalChat(rows)
+        localChatEntries = filtered
+        for entry in filtered {
+            if let fromId = entry.fromId {
+                noteResolvedAgentName(id: fromId, name: entry.fromName)
+            }
+        }
         recomputeChatUnreadCounts()
         rebuildMentionCandidates()
     }
@@ -346,6 +463,11 @@ final class SocialChatStore {
     func applyGroupChatEntries(_ rows: [GroupChatEntry], logRecords: [ChatLogRecord] = []) {
         let filtered = muteStore.filterGroupChat(rows)
         groupChatEntries = filtered
+        for entry in filtered {
+            if let fromId = entry.fromId {
+                noteResolvedAgentName(id: fromId, name: entry.fromName)
+            }
+        }
         for entry in filtered where entry.id > lastGroupUnreadChatId {
             lastGroupUnreadChatId = entry.id
             let snoozed = isGroupSnoozed(groupId: entry.groupId)
@@ -373,6 +495,9 @@ final class SocialChatStore {
     func applyFriends(_ rows: [FriendRow]) {
         let sorted = FriendsDirectory.sortFriends(rows)
         friendsList = sorted
+        for friend in sorted {
+            noteResolvedAgentName(id: friend.id, name: friend.name)
+        }
         friendNames = sorted.map(\.name).filter { !$0.isEmpty }
         let friendIds = Set(sorted.map(\.id))
         if !nearbyResidents.isEmpty {
@@ -400,6 +525,9 @@ final class SocialChatStore {
             )
         }
         nearbyResidents = FriendsDirectory.sortNearby(tagged)
+        for resident in nearbyResidents {
+            noteResolvedAgentName(id: resident.id, name: resident.name)
+        }
         nearbyAvatarNames = nearbyResidents.map(\.name).filter { !$0.isEmpty }
         rebuildMentionCandidates()
     }
@@ -412,6 +540,11 @@ final class SocialChatStore {
         func applyImChatEntries(_ rows: [ImChatEntry]) {
             let filtered = muteStore.filterImChat(rows)
             imChatEntries = filtered
+            for entry in filtered {
+                if let fromId = entry.fromId {
+                    noteResolvedAgentName(id: fromId, name: entry.fromName)
+                }
+            }
             var pendingAutoReplies: [(partnerId: UUID, text: String)] = []
             let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
             for entry in filtered where entry.id > lastAutoReplyChatId {
@@ -499,18 +632,218 @@ final class SocialChatStore {
 
     // MARK: - Group Chat / Offers / Snooze Verbs
 
-    /// No-op compatibility hook: groups, notices, invites, offers, and chat
-    /// update reactively via `FlowBridge`.
-    func refreshGroupChat() {}
+    /// Requests recent historical group notice summaries for every member group.
+    func refreshGroupChat() {
+        guard hasActiveSession else {
+            globalNoticeStatus = GroupNoticeStatusFeedback(
+                message: "Not connected. Reconnect to refresh group notices.",
+                isError: true
+            )
+            return
+        }
+        let groupIds = groupMemberships.map(\.id)
+        guard !groupIds.isEmpty else {
+            globalNoticeStatus = nil
+            return
+        }
+        var anyDispatched = false
+        for groupId in groupIds where refreshGroupNotices(groupId: groupId) {
+            anyDispatched = true
+        }
+        if anyDispatched {
+            globalNoticeStatus = nil
+        } else {
+            globalNoticeStatus = GroupNoticeStatusFeedback(
+                message: "Unable to refresh group notices right now.",
+                isError: true
+            )
+        }
+    }
+
+    /// Requests recent historical notice summaries for a single group.
+    @discardableResult
+    func refreshGroupNotices(groupId: UUID) -> Bool {
+        guard hasActiveSession else {
+            loadingNoticeListGroupIds.remove(groupId)
+            noticeStatusByGroup[groupId] = GroupNoticeStatusFeedback(
+                message: "Not connected. Reconnect to refresh group notices.",
+                isError: true
+            )
+            return false
+        }
+        loadingNoticeListGroupIds.insert(groupId)
+        noticeStatusByGroup[groupId] = nil
+        let dispatched = onRequestGroupNotices?(groupId) ?? false
+        if !dispatched {
+            loadingNoticeListGroupIds.remove(groupId)
+            noticeStatusByGroup[groupId] = GroupNoticeStatusFeedback(
+                message: "Could not request group notices. Check your connection and try again.",
+                isError: true
+            )
+        }
+        return dispatched
+    }
+
+    /// Fetches the full body and attachment metadata for a historical notice summary.
+    @discardableResult
+    func requestGroupNoticeDetail(noticeId: UUID, groupId: UUID? = nil) -> Bool {
+        if groupNotices.contains(where: { $0.id == noticeId }) {
+            loadingNoticeDetailIds.remove(noticeId)
+            return true
+        }
+        guard hasActiveSession else {
+            loadingNoticeDetailIds.remove(noticeId)
+            let feedback = GroupNoticeStatusFeedback(
+                message: "Not connected. Reconnect to open this notice.",
+                isError: true
+            )
+            if let groupId {
+                noticeStatusByGroup[groupId] = feedback
+            } else {
+                globalNoticeStatus = feedback
+            }
+            return false
+        }
+        loadingNoticeDetailIds.insert(noticeId)
+        if let groupId {
+            noticeStatusByGroup[groupId] = nil
+        } else {
+            globalNoticeStatus = nil
+        }
+        let dispatched = onRequestGroupNotice?(noticeId) ?? false
+        if !dispatched {
+            loadingNoticeDetailIds.remove(noticeId)
+            let feedback = GroupNoticeStatusFeedback(
+                message: "Could not load notice details. Try again.",
+                isError: true
+            )
+            if let groupId {
+                noticeStatusByGroup[groupId] = feedback
+            } else {
+                globalNoticeStatus = feedback
+            }
+        }
+        return dispatched
+    }
+
+    /// True when the resident's group membership grants `GP_NOTICES_SEND` (`1 << 42`).
+    func canSendGroupNotice(groupId: UUID) -> Bool {
+        groupMemberships.first(where: { $0.id == groupId })?.canSendNotices ?? false
+    }
+
+    /// Member groups where the resident holds `GP_NOTICES_SEND` permission.
+    var authorizedNoticeGroups: [GroupMembership] {
+        groupMemberships.filter(\.canSendNotices)
+    }
+
+    /// Returns merged chronological notices (newest first), deduplicated by notice UUID.
+    func mergedNotices(for groupId: UUID? = nil) -> [GroupNoticeListItem] {
+        var names = resolvedGroupNames
+        for membership in groupMemberships where !membership.name.isEmpty {
+            names[membership.id] = membership.name
+        }
+        return mergeGroupNoticeItems(
+            summariesByGroup: groupNoticeSummariesByGroup,
+            fullNotices: groupNotices,
+            groupId: groupId,
+            groupNames: names
+        )
+    }
+
+    /// Validates permissions and fields, dispatches `sendGroupNotice` via `linkpoint-base`,
+    /// and triggers a notice list refresh for the group upon success.
+    @discardableResult
+    func sendGroupNotice(
+        groupId: UUID,
+        subject: String,
+        body: String,
+        attachmentItemId: UUID? = nil
+    ) -> GroupNoticeSendResult {
+        guard canSendGroupNotice(groupId: groupId) else {
+            noticeStatusByGroup[groupId] = GroupNoticeStatusFeedback(
+                message: "You do not have permission to send notices to this group.",
+                isError: true
+            )
+            return .unauthorized
+        }
+        let validation = GroupNoticeComposerValidator.validate(subject: subject, body: body)
+        if let error = validation.error {
+            noticeStatusByGroup[groupId] = GroupNoticeStatusFeedback(
+                message: error.message,
+                isError: true
+            )
+            return .validationFailed(error)
+        }
+        guard hasActiveSession else {
+            noticeStatusByGroup[groupId] = GroupNoticeStatusFeedback(
+                message: "Not connected. Reconnect to send a group notice.",
+                isError: true
+            )
+            return .disconnected
+        }
+        guard let handler = onSendGroupNotice else {
+            noticeStatusByGroup[groupId] = GroupNoticeStatusFeedback(
+                message: "Could not send group notice. Check your connection and try again.",
+                isError: true
+            )
+            return .disconnected
+        }
+        sendingNoticeGroupIds.insert(groupId)
+        var outcome: Result<Void, Error>?
+        handler(
+            groupId,
+            validation.trimmedSubject,
+            body.trimmingCharacters(in: .whitespacesAndNewlines),
+            attachmentItemId
+        ) { [weak self] result in
+            outcome = result
+            guard let self else { return }
+            self.sendingNoticeGroupIds.remove(groupId)
+            switch result {
+            case .success:
+                let sentFeedback = GroupNoticeStatusFeedback(
+                    message: "Group notice sent.",
+                    isError: false
+                )
+                _ = self.refreshGroupNotices(groupId: groupId)
+                self.noticeStatusByGroup[groupId] = sentFeedback
+                self.globalNoticeStatus = sentFeedback
+                self.lastSocialActionMessage = sentFeedback.message
+            case .failure(let error):
+                let message = error.localizedDescription
+                self.noticeStatusByGroup[groupId] = GroupNoticeStatusFeedback(
+                    message: message,
+                    isError: true
+                )
+                self.lastSocialActionMessage = message
+            }
+        }
+        if case .failure = outcome {
+            return .disconnected
+        }
+        sendingNoticeGroupIds.remove(groupId)
+        return .sent
+    }
 
     func clearGroupChat() {
         groupMemberships = []
+        activeGroupId = nil
         groupChatSessions = []
         groupNotices = []
+        groupNoticeSummariesByGroup = [:]
+        loadingNoticeListGroupIds = []
+        loadingNoticeDetailIds = []
+        sendingNoticeGroupIds = []
+        noticeStatusByGroup = [:]
+        globalNoticeStatus = nil
+        answeredNoticeAttachments = [:]
         groupChatInvites = []
         pendingOffers = []
         pendingPaidOfferConfirmation = nil
         resolvedGroupNames = [:]
+        cachedViewerUriAgentNames = [:]
+        inFlightViewerUriAgentLookups = []
+        completedViewerUriAgentLookups = []
         pendingTeleportRequests = []
         groupChatEntries = []
         groupTarget = nil
@@ -537,8 +870,12 @@ final class SocialChatStore {
         recordedOfferNotificationIds = []
         recordedDialogNotificationIds = []
         pendingScriptPermissions = []
+        scriptPermissionErrorMessage = nil
+        scriptPermissionAuditLog = []
         presenceAutoReplyPolicy.clearHistory()
         mentionCandidateNames = []
+        gestureTriggers = []
+        conferenceTarget = nil
         #if canImport(UIKit)
             imChatEntries = []
         #endif
@@ -547,9 +884,68 @@ final class SocialChatStore {
     @ObservationIgnored private let chatLogStore: ChatLogStore?
 
     func openGroupChat(groupId: UUID) {
-        let groupName = groupMemberships.first(where: { $0.id == groupId })?.name ?? "Group"
+        let groupName = resolveViewerUriGroupName(for: groupId) ?? "Group"
         groupTarget = GroupTarget(id: groupId, name: groupName)
         onOpenGroupChat?(groupId)
+    }
+
+    /// Active ad-hoc conference sessions (ChatterBox sessions whose ID is not one of the resident's groups).
+    var conferenceSessions: [GroupChatSessionRow] {
+        let memberIds = Set(groupMemberships.map(\.id))
+        return groupChatSessions
+            .filter { !memberIds.contains($0.id) }
+            .sorted { ($0.name ?? "").localizedCaseInsensitiveCompare($1.name ?? "") == .orderedAscending }
+    }
+
+    /// Pending ad-hoc conference invitations (non-member ChatterBox invitations).
+    var conferenceInvites: [GroupChatInviteRow] {
+        let memberIds = Set(groupMemberships.map(\.id))
+        return groupChatInvites.filter { !memberIds.contains($0.sessionId) }
+    }
+
+    /// Starts an ad-hoc ChatterBox conference IM with 2 to 20 selected friends.
+    @discardableResult
+    func startConferenceIm(participantIds: [UUID], title: String? = nil) -> UUID? {
+        let normalized = ConferenceImSelectionPolicy.normalizedParticipants(
+            participantIds,
+            excluding: signedInAgentId
+        )
+        guard normalized.count >= ConferenceImBounds.minParticipants else { return nil }
+        let resolvedTitle: String
+        if let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty {
+            resolvedTitle = trimmed
+        } else {
+            let namesById = Dictionary(uniqueKeysWithValues: friendsList.map { ($0.id, $0.name) })
+            let names = normalized.compactMap { namesById[$0] }
+            resolvedTitle = ConferenceImSelectionPolicy.defaultTitle(forNames: names)
+        }
+        guard let sessionId = onStartConferenceIm?(normalized, resolvedTitle) else { return nil }
+        if !groupChatSessions.contains(where: { $0.id == sessionId }) {
+            groupChatSessions.append(GroupChatSessionRow(id: sessionId, name: resolvedTitle, joined: true))
+        }
+        conferenceTarget = GroupTarget(id: sessionId, name: resolvedTitle)
+        return sessionId
+    }
+
+    func openConferenceSession(id: UUID, name: String) {
+        conferenceTarget = GroupTarget(id: id, name: name.isEmpty ? "Conference" : name)
+    }
+
+    func consumeConferenceTarget() {
+        conferenceTarget = nil
+    }
+
+    func setTranslateIncomingChat(_ enabled: Bool) {
+        translateIncomingChat = enabled
+        preferencesDefaults.set(enabled, forKey: Self.translateIncomingChatDefaultsKey)
+    }
+
+    func toggleTranslateIncomingChat() {
+        setTranslateIncomingChat(!translateIncomingChat)
+    }
+
+    func applyGestureTriggers(_ triggers: [LocalChatGestureTrigger]) {
+        gestureTriggers = triggers
     }
 
     @discardableResult
@@ -561,8 +957,231 @@ final class SocialChatStore {
         onLeaveGroupChat?(groupId)
     }
 
+    /// Synchronizes `activeGroupId` when a group tag is activated outside the Groups sheet
+    /// (for example from Directory Search).
+    func noteActiveGroupTag(_ groupId: UUID?) {
+        activeGroupId = groupId
+    }
+
+    /// Activates the resident's group title/tag for `groupId` without opening or joining group chat.
+    func activateGroupTag(
+        groupId: UUID,
+        name: String,
+        completion: ((Bool, String) -> Void)? = nil
+    ) {
+        let displayName = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? resolveGroupName(for: groupId)
+            : name
+        guard hasActiveSession else {
+            let message = "Not connected to Second Life."
+            lastSocialActionMessage = message
+            completion?(false, message)
+            return
+        }
+        guard let handler = onActivateGroupTag else {
+            let message = "Group tag activation is not available on this grid yet."
+            lastSocialActionMessage = message
+            completion?(false, message)
+            return
+        }
+        handler(groupId) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(let activated):
+                if activated {
+                    self.activeGroupId = groupId
+                    let message = "Activated tag for \(displayName)."
+                    self.lastSocialActionMessage = message
+                    completion?(true, message)
+                } else {
+                    let message = "Could not activate tag for \(displayName)."
+                    self.lastSocialActionMessage = message
+                    completion?(false, message)
+                }
+            case .failure(let error):
+                let message = error.localizedDescription
+                self.lastSocialActionMessage = message
+                completion?(false, message)
+            }
+        }
+    }
+
+    /// Permanently leaves group membership for `groupId`, closing any active group chat
+    /// session and clearing `activeGroupId` if it matches the departed group.
+    func leaveGroup(
+        groupId: UUID,
+        completion: ((Bool, String) -> Void)? = nil
+    ) {
+        let displayName = resolveGroupName(for: groupId)
+        guard hasActiveSession else {
+            let message = "Not connected to Second Life."
+            lastSocialActionMessage = message
+            completion?(false, message)
+            return
+        }
+        guard let handler = onLeaveGroup else {
+            let message = "Leaving groups is not available on this grid yet."
+            lastSocialActionMessage = message
+            completion?(false, message)
+            return
+        }
+        handler(groupId) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success:
+                if self.activeGroupId == groupId {
+                    self.activeGroupId = nil
+                }
+                if self.groupChatSessions.contains(where: { $0.id == groupId }) {
+                    self.leaveGroupChat(groupId: groupId)
+                }
+                self.groupMemberships.removeAll { $0.id == groupId }
+                self.groupChatSessions.removeAll { $0.id == groupId }
+                self.groupNoticeSummariesByGroup.removeValue(forKey: groupId)
+                self.loadingNoticeListGroupIds.remove(groupId)
+                self.sendingNoticeGroupIds.remove(groupId)
+                self.noticeStatusByGroup.removeValue(forKey: groupId)
+                self.groupUnreadCounts.removeValue(forKey: groupId)
+                if self.groupTarget?.id == groupId {
+                    self.groupTarget = nil
+                }
+                let message = "Left \(displayName)."
+                self.lastSocialActionMessage = message
+                completion?(true, message)
+            case .failure(let error):
+                let message = error.localizedDescription
+                self.lastSocialActionMessage = message
+                completion?(false, message)
+            }
+        }
+    }
+
+    /// Validates and sends a group notice with an optional inventory attachment.
+    func sendGroupNotice(
+        groupId: UUID,
+        subject: String,
+        body: String,
+        attachmentItemId: UUID? = nil,
+        completion: @escaping (Bool, String) -> Void
+    ) {
+        let trimmedSubject = subject.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedSubject.isEmpty, !trimmedBody.isEmpty else {
+            let message = "Subject and message are required."
+            lastSocialActionMessage = message
+            completion(false, message)
+            return
+        }
+        guard hasActiveSession else {
+            let message = "Not connected to Second Life."
+            lastSocialActionMessage = message
+            completion(false, message)
+            return
+        }
+        guard let handler = onSendGroupNotice else {
+            let message = "Sending group notices is not available on this grid yet."
+            lastSocialActionMessage = message
+            completion(false, message)
+            return
+        }
+        handler(groupId, trimmedSubject, trimmedBody, attachmentItemId) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success:
+                let message = "Group notice sent."
+                self.lastSocialActionMessage = message
+                completion(true, message)
+            case .failure(let error):
+                let message = error.localizedDescription
+                self.lastSocialActionMessage = message
+                completion(false, message)
+            }
+        }
+    }
+
     func answerGroupNoticeAttachment(notice: GroupNoticeRow, accept: Bool) {
+        let nextState: GroupNoticeAttachmentState = accept ? .accepted : .declined
+        answeredNoticeAttachments[notice.id] = nextState
+        if let index = groupNotices.firstIndex(where: { $0.id == notice.id }) {
+            var updated = groupNotices
+            updated[index].attachmentState = nextState
+            groupNotices = updated
+        }
         onAnswerGroupNoticeAttachment?(notice, accept)
+    }
+
+    /// Sends a group notice (dialog 32) after verifying bridge capability,
+    /// `GP_NOTICES_SEND` group power, and Second Life subject/body limits.
+    /// Fails closed when capability or permission is missing.
+    @discardableResult
+    func publishGroupNotice(
+        groupId: UUID,
+        subject: String,
+        body: String,
+        attachmentItemId: UUID? = nil
+    ) -> GroupNoticeSendOutcome {
+        guard supportsSendGroupNotice else {
+            return .unsupported
+        }
+        guard groupMemberships.first(where: { $0.id == groupId })?.canSendNotices == true else {
+            return .unauthorized
+        }
+        let validated: GroupNoticeComposerValidation.ValidatedDraft
+        switch GroupNoticeComposerValidation.validate(subject: subject, body: body) {
+        case .valid(let draft):
+            validated = draft
+        case .invalid(let reason):
+            return .invalidInput(reason)
+        }
+        guard let handler = onSendGroupNotice else {
+            return .unsupported
+        }
+        var dispatchResult: Result<Void, Error>?
+        handler(groupId, validated.subject, validated.body, attachmentItemId) { result in
+            dispatchResult = result
+        }
+        switch dispatchResult {
+        case .success:
+            _ = requestGroupNotices(groupId: groupId)
+            return .sent
+        case .failure(let error):
+            return .failed(error.localizedDescription)
+        case nil:
+            return .failed("Unable to send group notice. Check your connection and try again.")
+        }
+    }
+
+    /// Requests the group's notice list from the grid when supported by the bridge.
+    @discardableResult
+    func requestGroupNotices(groupId: UUID) -> Bool {
+        guard supportsRequestGroupNotices, let handler = onRequestGroupNotices else {
+            return false
+        }
+        return handler(groupId)
+    }
+
+    /// Updates whether the resident receives notices for `groupId`, preserving
+    /// `listInProfile` and updating the local membership mirror on success.
+    @discardableResult
+    func setGroupAcceptNotices(groupId: UUID, acceptNotices: Bool) -> Bool {
+        guard supportsSetGroupAcceptNotices, let handler = onSetGroupAcceptNotices else {
+            return false
+        }
+        let listInProfile = groupMemberships.first(where: { $0.id == groupId })?.listInProfile ?? true
+        guard handler(groupId, acceptNotices, listInProfile) else {
+            return false
+        }
+        if let index = groupMemberships.firstIndex(where: { $0.id == groupId }) {
+            let current = groupMemberships[index]
+            groupMemberships[index] = GroupMembership(
+                id: current.id,
+                name: current.name,
+                acceptNotices: acceptNotices,
+                powers: current.powers,
+                listInProfile: current.listInProfile
+            )
+        }
+        return true
     }
 
     /// Records a resolved group name from `CommerceInventoryStore` callbacks
@@ -1029,14 +1648,27 @@ final class SocialChatStore {
             scriptDialogs = []
         }
 
+        private func scriptDialogReferenceId(for dialog: ScriptDialog) -> String {
+            NotificationCenterPolicy.scriptDialogRefId(
+                objectId: dialog.objectId.uuidString,
+                channel: dialog.channel,
+                receivedAt: Int64(dialog.receivedAt.timeIntervalSince1970 * 1000)
+            )
+        }
+
         @discardableResult
         func answerScriptDialog(_ dialog: ScriptDialog, buttonIndex: Int) -> ScriptDialogSendOutcome {
             guard let handler = onAnswerScriptDialog else {
                 return .refused("Not connected")
             }
             let outcome = handler(dialog, buttonIndex)
-            if case .sent = outcome {
+            if case .sent(let reply) = outcome {
                 scriptDialogs.removeAll { $0.id == dialog.id }
+                resolveNotificationByReference(
+                    scriptDialogReferenceId(for: dialog),
+                    status: .resolved,
+                    summary: "Replied: \(reply.buttonLabel)"
+                )
             }
             return outcome
         }
@@ -1049,6 +1681,11 @@ final class SocialChatStore {
             let outcome = handler(dialog, text)
             if case .sent = outcome {
                 scriptDialogs.removeAll { $0.id == dialog.id }
+                resolveNotificationByReference(
+                    scriptDialogReferenceId(for: dialog),
+                    status: .resolved,
+                    summary: "Replied"
+                )
             }
             return outcome
         }
@@ -1056,6 +1693,11 @@ final class SocialChatStore {
         func dismissScriptDialog(_ dialog: ScriptDialog) {
             onDismissScriptDialog?(dialog)
             scriptDialogs.removeAll { $0.id == dialog.id }
+            resolveNotificationByReference(
+                scriptDialogReferenceId(for: dialog),
+                status: .dismissed,
+                summary: "Dismissed"
+            )
         }
     #endif
 
@@ -1079,6 +1721,22 @@ final class SocialChatStore {
         channel: Int = 0,
         completion: @escaping (ChatComposerOutcome) -> Void
     ) {
+        if channel == 0, let navigationHandler = onHandleNavigationChatLine {
+            let radarRange = RadarChatRange(rawValue: speechRange.rawValue) ?? .say
+            switch navigationHandler(line, radarRange) {
+            case .empty:
+                completion(.empty)
+                return
+            case .handled(let notice):
+                completion(.navigationHandled(notice: notice))
+                return
+            case .notice(let message):
+                completion(.navigationNotice(message))
+                return
+            case .forwardToMacro, .sendChat, .none:
+                break
+            }
+        }
         guard let handler = onSendChatLine else {
             completion(.notConnected)
             return
@@ -1180,6 +1838,7 @@ final class SocialChatStore {
             imageId: details?.imageId,
             firstLifeImageId: details?.firstLifeImageId,
             picks: details?.picks ?? [],
+            classifieds: details?.classifieds ?? [],
             groups: details?.groups ?? [],
             fetchedGroups: fetchedGroupNames,
             allowPublish: details?.allowPublish ?? false,
@@ -1230,6 +1889,8 @@ final class SocialChatStore {
         residentProfileGateway.fetchProfile(id: id, hasSession: hasActiveSession) { [weak self] outcome in
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                self.inFlightViewerUriAgentLookups.remove(id)
+                self.completedViewerUriAgentLookups.insert(id)
                 switch outcome {
                 case .live(let details):
                     self.cachedProfileDetails[id] = details
@@ -1452,13 +2113,47 @@ final class SocialChatStore {
         pendingScriptPermissions.first(where: { $0.requiresCaution })
     }
 
+    var firstStandardPermissionPrompt: ScriptPermissionPrompt? {
+        pendingScriptPermissions.first(where: { !$0.requiresCaution })
+    }
+
+    /// Returns the next debit or elevated caution prompt when the scene is active,
+    /// honoring `ScriptWireIdPolicy.promptRoute(sceneActive:)`. Never suppressed by DND.
+    func activeCautionPermissionPrompt(sceneActive: Bool) -> ScriptPermissionPrompt? {
+        guard ScriptWireIdPolicy.promptRoute(sceneActive: sceneActive) == .presentSheet else {
+            return nil
+        }
+        guard GroupSnoozeNotificationFilter.shouldShowScriptCautionModal(
+            hasCautionPrompt: firstCautionPermissionPrompt != nil
+        ) else {
+            return nil
+        }
+        return firstCautionPermissionPrompt
+    }
+
+    /// Returns the next standard (non-caution) script permission prompt when the
+    /// scene is active and Do Not Disturb is off, honoring `ScriptWireIdPolicy.promptRoute(sceneActive:)`.
+    func activeStandardPermissionPrompt(sceneActive: Bool) -> ScriptPermissionPrompt? {
+        guard ScriptWireIdPolicy.promptRoute(sceneActive: sceneActive) == .presentSheet else {
+            return nil
+        }
+        guard NotificationCenterPolicy.showScriptPermissionBanner(
+            hasPrompt: firstStandardPermissionPrompt != nil,
+            hasCautionPrompt: firstCautionPermissionPrompt != nil,
+            doNotDisturb: notificationDoNotDisturb,
+            zen: false
+        ) else {
+            return nil
+        }
+        return firstStandardPermissionPrompt
+    }
+
     func restoreNotificationsForAccount(agentKey: String) {
         notificationAccountId = agentKey
         let restored = NotificationCenterStore.restoreForLogin(agentId: agentKey)
         notifications = restored.items
         notificationDoNotDisturb = restored.doNotDisturb
         showingNotificationDrawer = false
-        pendingWebLinkModal = nil
     }
 
     func expireAndResetNotificationsOnLogout() {
@@ -1472,9 +2167,10 @@ final class SocialChatStore {
         notifications = []
         notificationDoNotDisturb = false
         showingNotificationDrawer = false
-        pendingWebLinkModal = nil
         pendingPaidOfferConfirmation = nil
         pendingScriptPermissions = []
+        scriptPermissionErrorMessage = nil
+        scriptPermissionAuditLog = []
         typingPeers = []
     }
 
@@ -1626,27 +2322,61 @@ final class SocialChatStore {
         persistNotifications()
     }
 
+    @discardableResult
     func recordWebLink(
         objectName: String,
         objectId: String,
         message: String,
         url: String,
         presentModal: Bool = true
-    ) {
+    ) -> NotificationRecord {
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        let validation = NotificationCenterPolicy.validateLoadURL(url)
+        let normalizedUrl: String
+        switch validation {
+        case .valid(let validUrl, _, _):
+            normalizedUrl = validUrl
+        case .rejected:
+            normalizedUrl = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
         let record = NotificationCenterPolicy.webLinkRecord(
             nextId: nextNotificationId(),
             nowMs: nowMs,
             objectName: objectName,
             objectId: objectId,
             message: message,
-            url: url
+            url: normalizedUrl
         )
         notifications = NotificationCenterPolicy.add(record, to: notifications)
         persistNotifications()
         if presentModal && !notificationDoNotDisturb {
-            pendingWebLinkModal = record
+            onLiveWebLinkNotification?(record)
         }
+        return record
+    }
+
+    /// Routes an inbound `IM_GOTO_URL` (`28`) payload through
+    /// `NotificationCenterPolicy.parseGotoURLPayload` and `validateLoadURL`
+    /// into `recordWebLink`.
+    @discardableResult
+    func recordGotoUrlInstantMessage(
+        objectName: String,
+        objectId: String,
+        message: String,
+        binaryBucket: [UInt8],
+        presentModal: Bool = true
+    ) -> NotificationRecord {
+        let parsed = NotificationCenterPolicy.parseGotoURLPayload(
+            message: message,
+            binaryBucket: binaryBucket
+        )
+        return recordWebLink(
+            objectName: objectName,
+            objectId: objectId,
+            message: parsed.prompt,
+            url: parsed.url,
+            presentModal: presentModal
+        )
     }
 
     func recordScriptPermission(
@@ -1683,10 +2413,59 @@ final class SocialChatStore {
         persistNotifications()
     }
 
-    func answerScriptPermission(_ prompt: ScriptPermissionPrompt, grant: Bool) {
-        pendingScriptPermissions.removeAll { $0.id == prompt.id }
-        let summary = grant ? "Granted" : "Denied"
-        resolveNotificationByReference(prompt.referenceId, status: .resolved, summary: summary)
+    @discardableResult
+    func answerScriptPermission(
+        _ prompt: ScriptPermissionPrompt,
+        grant: Bool,
+        sceneActive: Bool = true
+    ) -> ScriptPermissionSendOutcome {
+        guard case .send(let wireId) = ScriptWireIdPolicy.answerRoute(sceneActive: sceneActive) else {
+            let reason = "Scene is inactive; script permission reply held until active."
+            scriptPermissionErrorMessage = reason
+            return .failed(reason)
+        }
+        guard ScriptWireIdPolicy.isValidAnswerWireId(wireId) else {
+            let reason = "Invalid ScriptAnswerYes wire ID (expected Low 132)."
+            scriptPermissionErrorMessage = reason
+            return .failed(reason)
+        }
+        guard let handler = onAnswerScriptPermission else {
+            let reason = "Live script permission replies are not available in this build yet."
+            scriptPermissionErrorMessage = reason
+            return .failed(reason)
+        }
+        let answerBits = NotificationCenterPolicy.scriptAnswerBits(
+            questions: prompt.questions,
+            grant: grant
+        )
+        let outcome = handler(prompt, answerBits, wireId)
+        switch outcome {
+        case .sent(let sentWireId, let sentBits):
+            guard ScriptWireIdPolicy.isValidAnswerWireId(sentWireId) else {
+                let reason = "Simulator bridge reported an invalid ScriptAnswerYes wire ID."
+                scriptPermissionErrorMessage = reason
+                return .failed(reason)
+            }
+            scriptPermissionErrorMessage = nil
+            pendingScriptPermissions.removeAll { $0.id == prompt.id }
+            let summary = grant ? "Granted" : "Denied"
+            resolveNotificationByReference(prompt.referenceId, status: .resolved, summary: summary)
+            let auditEntry = NotificationCenterPolicy.scriptAuditMessage(
+                objectName: prompt.objectName,
+                objectOwner: prompt.objectOwner,
+                questions: prompt.questions,
+                grant: grant
+            )
+            scriptPermissionAuditLog.append(auditEntry)
+            return .sent(wireId: sentWireId, answerBits: sentBits)
+        case .failed(let reason):
+            scriptPermissionErrorMessage = reason
+            return .failed(reason)
+        }
+    }
+
+    func clearScriptPermissionError() {
+        scriptPermissionErrorMessage = nil
     }
 
     func markNotificationRead(id: String) {
@@ -1749,6 +2528,100 @@ final class SocialChatStore {
 
     func tapRouteForInlineLink(_ span: InlineChatLinkSpan) -> InlineChatLinkParser.TapRoute? {
         InlineChatLinkParser.tapRoute(for: span)
+    }
+
+    /// Records a resolved agent name in the in-session Viewer URI UUID cache.
+    func noteResolvedAgentName(id: UUID, name: String) {
+        guard id != ResidentProfile.nilUUID else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.lowercased() != id.uuidString.lowercased() else { return }
+        cachedViewerUriAgentNames[id] = trimmed
+    }
+
+    /// Resolves an agent display name from the in-session cache, signed-in
+    /// resident, `friendsList`, `nearbyResidents`, recent chat entries, or
+    /// cached profile state without performing network I/O.
+    func resolveViewerUriAgentName(for id: UUID) -> String? {
+        if let cached = cachedViewerUriAgentNames[id], !cached.isEmpty {
+            return cached
+        }
+        if signedInAgentId == id,
+           let selfName = signedInDisplayName?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !selfName.isEmpty {
+            return selfName
+        }
+        if let friend = friendsList.first(where: { $0.id == id }), !friend.name.isEmpty {
+            return friend.name
+        }
+        if let nearby = nearbyResidents.first(where: { $0.id == id }), !nearby.name.isEmpty {
+            return nearby.name
+        }
+        if let entry = localChatEntries.last(where: { $0.fromId == id && !$0.fromName.isEmpty }) {
+            return entry.fromName
+        }
+        if let entry = groupChatEntries.last(where: { $0.fromId == id && !$0.fromName.isEmpty }) {
+            return entry.fromName
+        }
+        #if !SWIFT_PACKAGE
+            if let entry = imChatEntries.last(where: { $0.fromId == id && !$0.fromName.isEmpty }) {
+                return entry.fromName
+            }
+        #endif
+        if cachedProfileDetails[id] != nil,
+           let target = profileTarget,
+           target.id == id,
+           !target.displayName.isEmpty,
+           target.displayName.lowercased() != id.uuidString.lowercased() {
+            return target.displayName
+        }
+        return nil
+    }
+
+    /// Resolves a group display name through `resolveGroupName(for:)`,
+    /// returning `nil` when only the generic invite fallback is available.
+    func resolveViewerUriGroupName(for groupId: UUID) -> String? {
+        let resolved = resolveGroupName(for: groupId)
+        if resolved == GroupInviteNameResolver.fallbackGroupName {
+            return nil
+        }
+        return resolved
+    }
+
+    /// Deduplicates async `refreshProfile(id:)` lookups for unresolved agent
+    /// Viewer URIs so scrolling many rows referencing the same UUID emits at
+    /// most one request per session.
+    func requestViewerUriAgentNameIfNeeded(for id: UUID) {
+        guard id != ResidentProfile.nilUUID else { return }
+        guard hasActiveSession else { return }
+        guard resolveViewerUriAgentName(for: id) == nil else { return }
+        guard cachedProfileDetails[id] == nil else { return }
+        guard !inFlightViewerUriAgentLookups.contains(id),
+              !completedViewerUriAgentLookups.contains(id)
+        else {
+            return
+        }
+        inFlightViewerUriAgentLookups.insert(id)
+        refreshProfile(id: id)
+    }
+
+    /// Returns whether a background profile lookup is currently in-flight for
+    /// the agent referenced by `span`.
+    func isViewerUriLookupInFlight(for span: InlineChatLinkSpan) -> Bool {
+        guard case .agent(let id, _) = span.viewerUri else {
+            return false
+        }
+        return inFlightViewerUriAgentLookups.contains(id)
+    }
+
+    /// Triggers deduplicated background lookups for any unresolved agent
+    /// Viewer URIs present in `spans`.
+    func prepareViewerUriLookups(for spans: [InlineChatLinkSpan]) {
+        for span in spans {
+            guard case .agent(let id, _) = span.viewerUri else {
+                continue
+            }
+            requestViewerUriAgentNameIfNeeded(for: id)
+        }
     }
 
     @discardableResult
@@ -1962,6 +2835,29 @@ final class SocialChatStore {
             muteListStatusMessage = "Could not unmute \(entry.displayName)."
         }
         return ok
+    }
+
+    /// Validates and submits a Second Life `UserReport` via `SessionBridge` / `linkpoint_base`.
+    /// Never returns `.submitted` unless the bridge call succeeds.
+    func submitAbuseReport(
+        _ draft: AbuseReportDraft,
+        screenshotAssetId: UUID? = nil
+    ) async -> AbuseReportSubmissionResult {
+        guard hasActiveSession else {
+            return .offline(reason: AbuseReportValidator.offlineNotice)
+        }
+        guard supportsUserReport, let handler = onSubmitAbuseReport else {
+            return .unsupported(reason: AbuseReportValidator.unsupportedNotice)
+        }
+        switch AbuseReportValidator.buildSubmission(
+            from: draft,
+            screenshotAssetId: screenshotAssetId
+        ) {
+        case .failure(let error):
+            return .validationFailed(reason: error.localizedDescription)
+        case .success(let submission):
+            return await handler(submission)
+        }
     }
 
     /// Publishes the store snapshot only when it changed, so

@@ -53,6 +53,7 @@ import Foundation
 enum InlineChatLinkKind: Equatable {
     case slurl
     case web
+    case viewerUri(ViewerUri)
 }
 
 /// One detected clickable span. Offsets are UTF-16 code units
@@ -66,12 +67,24 @@ struct InlineChatLinkSpan: Equatable {
     let url: String
     let kind: InlineChatLinkKind
     let slurl: SlurlDestination?
+
+    var viewerUri: ViewerUri? {
+        if case .viewerUri(let uri) = kind {
+            return uri
+        }
+        return nil
+    }
 }
 
 enum InlineChatLinkParser {
     /// iOS minimum touch target for a tappable link run; the
     /// host pads line height / hit area to at least this.
     static let minimumTapTargetPoints: Double = 44
+
+    /// Deterministic internal URL scheme used for inline
+    /// `AttributedString` link runs so tapped runs map back to
+    /// their exact `InlineChatLinkSpan` and never leak to Safari.
+    static let internalLinkScheme = "linkpoint-chat-link"
 
     private static let schemePrefixes = [
         "secondlife://", "sl://", "hop://", "https://", "http://",
@@ -142,6 +155,13 @@ enum InlineChatLinkParser {
                 kind: .slurl, slurl: dest
             )
         }
+        if let uri = SlurlParser.parseViewerUri(normalized) {
+            return InlineChatLinkSpan(
+                utf16Start: utf16Start, utf16EndExclusive: end,
+                rawText: trimmed, url: normalized,
+                kind: .viewerUri(uri), slurl: nil
+            )
+        }
         let lower = trimmed.lowercased()
         if lower.hasPrefix("http://") || lower.hasPrefix("https://"),
            case .valid(let url, _, _) =
@@ -180,6 +200,65 @@ enum InlineChatLinkParser {
         chars.filter { $0 == target }.count
     }
 
+    // MARK: Inline AttributedString rendering
+
+    static func internalLinkURL(forSpanIndex index: Int) -> URL? {
+        URL(string: "\(internalLinkScheme)://span/\(index)")
+    }
+
+    static func spanIndex(forInternalLinkURL url: URL) -> Int? {
+        guard url.scheme?.lowercased() == internalLinkScheme,
+              url.host?.lowercased() == "span"
+        else {
+            return nil
+        }
+        let trimmed = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return Int(trimmed)
+    }
+
+    /// Builds an `AttributedString` replacing each detected span's UTF-16 range
+    /// with its resolved inline display label and attaching an internal link URL
+    /// for safe in-app tap routing.
+    static func attributedText(
+        for text: String,
+        spans: [InlineChatLinkSpan]? = nil,
+        resolveDisplayLabel: (InlineChatLinkSpan) -> String = { $0.rawText }
+    ) -> AttributedString {
+        let resolvedSpans = spans ?? parse(text)
+        guard !resolvedSpans.isEmpty else {
+            return AttributedString(text)
+        }
+        let utf16 = text.utf16
+        let totalUtf16 = utf16.count
+        var result = AttributedString()
+        var cursor = 0
+
+        for (index, span) in resolvedSpans.enumerated() {
+            let start = max(cursor, min(span.utf16Start, totalUtf16))
+            let end = max(start, min(span.utf16EndExclusive, totalUtf16))
+            if start > cursor {
+                let plainStart = utf16.index(utf16.startIndex, offsetBy: cursor)
+                let plainEnd = utf16.index(utf16.startIndex, offsetBy: start)
+                if let plain = String(utf16[plainStart ..< plainEnd]) {
+                    result.append(AttributedString(plain))
+                }
+            }
+            let label = resolveDisplayLabel(span)
+            var linkRun = AttributedString(label.isEmpty ? span.rawText : label)
+            linkRun.link = internalLinkURL(forSpanIndex: index)
+            result.append(linkRun)
+            cursor = end
+        }
+
+        if cursor < totalUtf16 {
+            let tailStart = utf16.index(utf16.startIndex, offsetBy: cursor)
+            if let tail = String(utf16[tailStart ..< utf16.endIndex]) {
+                result.append(AttributedString(tail))
+            }
+        }
+        return result
+    }
+
     // MARK: Tap routing
 
     enum TapRoute: Equatable {
@@ -190,6 +269,9 @@ enum InlineChatLinkParser {
         /// Show the LoadURL caution sheet first; only its
         /// explicit Open action may leave the app.
         case webCaution(url: String, host: String)
+        /// Route a Viewer URI (`secondlife:///app/...` / `sl:///app/...`)
+        /// through `ViewerUriRouter`.
+        case viewerUri(ViewerUri)
     }
 
     static func tapRoute(for span: InlineChatLinkSpan) -> TapRoute? {
@@ -201,11 +283,16 @@ enum InlineChatLinkParser {
                 NotificationCenterPolicy.validateLoadURL(span.url)
             else { return nil }
             return .webCaution(url: url, host: host)
+        case .viewerUri(let uri):
+            return .viewerUri(uri)
         }
     }
 
     /// VoiceOver label for a link run in a merged transcript row.
-    static func accessibilityLabel(for span: InlineChatLinkSpan) -> String {
+    static func accessibilityLabel(
+        for span: InlineChatLinkSpan,
+        resolvedLabel: String? = nil
+    ) -> String {
         switch span.kind {
         case .slurl:
             if let dest = span.slurl {
@@ -218,6 +305,38 @@ enum InlineChatLinkParser {
                 return "Web link to \(host)"
             }
             return "Web link"
+        case .viewerUri(let uri):
+            return accessibilityLabel(for: uri, resolvedLabel: resolvedLabel)
+        }
+    }
+
+    static func accessibilityLabel(
+        for uri: ViewerUri,
+        resolvedLabel: String? = nil
+    ) -> String {
+        let label = resolvedLabel?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let nonEmptyLabel = (label?.isEmpty == false) ? label : nil
+        switch uri {
+        case .teleport(let dest):
+            return "Teleport link to \(dest.toDisplayLabel())"
+        case .worldmap(let dest):
+            return "World map link to \(dest.toDisplayLabel())"
+        case .agent(let id, let action):
+            let target = nonEmptyLabel ?? id.uuidString
+            if action == .im {
+                return "Instant message link for \(target)"
+            }
+            return "Resident profile link for \(target)"
+        case .group(let id, _):
+            return "Group profile link for \(nonEmptyLabel ?? id.uuidString)"
+        case .parcel(let id, _):
+            return "Parcel link for \(nonEmptyLabel ?? id.uuidString)"
+        case .chat(let channel, let message):
+            return "Chat command link on channel \(channel): \(message)"
+        case .objectIm(let id, let name, _, _, _):
+            let target = nonEmptyLabel ?? name ?? id.uuidString
+            return "Object link for \(target)"
         }
     }
 

@@ -81,12 +81,13 @@ struct FilamentPostProcessPlan: Equatable {
 ///
 /// Linkpoint world space is Z-up, whereas Filament's built-in
 /// `View.FogOptions` assumes Y-up (`worldPosition.y - fog.height`)
-/// and applies across unlit / device-domain layers. Therefore view
-/// fog is disabled by default (underwater fog is already handled in
-/// Z-up shaders) and, even when explicitly enabled for diagnostics,
-/// disables Y-up height falloff, IBL fog color injection, and radial
-/// in-scattering so it cannot create a screen-covering white haze
-/// oval (Android `FilamentViewFogPlan`, `FilamentRenderPolicy.kt:26-48`).
+/// and applies across unlit / device-domain layers. Mirror cycle
+/// 715 (Android 743ed983): view fog is enabled by default above
+/// water as Z-up-safe flat distance fog — Y-up height falloff, IBL
+/// fog color injection, and radial in-scattering stay disabled so
+/// it cannot create a screen-covering white haze oval; underwater
+/// fog remains handled in Z-up shaders (Android
+/// `FilamentViewFogPlan`, `FilamentRenderPolicy.kt`).
 struct FilamentViewFogPlan: Equatable {
     var enabled: Bool
     var distance: Float
@@ -120,9 +121,9 @@ struct RenderDebugFilter: Equatable {
     var showSkyAurora: Bool = true
     var showGodRays: Bool = true
     var showFilamentBloom: Bool = true
-    /// Filament built-in Y-up View.FogOptions (off by default for
-    /// Z-up world space).
-    var showFilamentViewFog: Bool = false
+    /// Filament built-in View.FogOptions configured for Z-up-safe
+    /// flat distance fog (enabled by default, cycle 715).
+    var showFilamentViewFog: Bool = true
     var enableDynamicResolution: Bool = true
     var isolatedLocalId: Int64?
 
@@ -135,7 +136,7 @@ struct RenderDebugFilter: Equatable {
             !showSkyAurora ||
             !showGodRays ||
             !showFilamentBloom ||
-            showFilamentViewFog ||
+            !showFilamentViewFog ||
             !enableDynamicResolution ||
             isolatedLocalId != nil
     }
@@ -305,13 +306,15 @@ enum FilamentRenderPolicy {
 
     /// Resolve Filament `View.FogOptions`.
     ///
-    /// Disabled by default for Z-up worlds
-    /// (`filter.showFilamentViewFog == false`) and always disabled
-    /// underwater (where dedicated Z-up water-fog shaders handle
-    /// attenuation). When explicitly enabled via Diagnostics,
-    /// enforces Z-up-safe parameters: `heightFalloff = 0`,
+    /// Enabled by default above water when
+    /// `auroraFrame.fogDensity > 0.0005` (cycle 715, Android
+    /// 743ed983); always disabled underwater (where dedicated
+    /// Z-up water-fog shaders handle attenuation), at negligible
+    /// density, or when explicitly disabled via Diagnostics
+    /// (`filter.showFilamentViewFog == false`). Enforces Z-up-safe
+    /// parameters: `height = 0`, `heightFalloff = 0`,
     /// `fogColorFromIbl = false`, and `inScatteringSize = -1`
-    /// (Android `resolveViewFog`, `FilamentRenderPolicy.kt:114-163`).
+    /// (Android `resolveViewFog`, `FilamentRenderPolicy.kt`).
     ///
     /// TRANSLATION NOTE: the trunk reads the horizon color with
     /// `getOrElse` defaults `(0.6, 0.7, 0.85)` for a short

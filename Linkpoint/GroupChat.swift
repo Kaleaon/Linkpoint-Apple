@@ -103,6 +103,55 @@ enum GroupChatBounds {
     static let maxGroupChatPerSession = 500
 }
 
+/// Bounds and pure participant-validation helpers for ad-hoc ChatterBox
+/// conference IMs (Firestorm / Second Life cap: 2 to 20 invited residents).
+enum ConferenceImBounds {
+    static let minParticipants = 2
+    static let maxParticipants = 20
+}
+
+enum ConferenceImSelectionPolicy {
+    /// Deduplicates participant IDs in selection order, excludes `selfId`, and
+    /// clamps to `ConferenceImBounds.maxParticipants` (20).
+    static func normalizedParticipants(
+        _ participantIds: [UUID],
+        excluding selfId: UUID? = nil
+    ) -> [UUID] {
+        var seen: Set<UUID> = []
+        var result: [UUID] = []
+        for id in participantIds {
+            if let selfId, id == selfId { continue }
+            guard seen.insert(id).inserted else { continue }
+            result.append(id)
+            if result.count >= ConferenceImBounds.maxParticipants {
+                break
+            }
+        }
+        return result
+    }
+
+    static func canStart(
+        participantIds: [UUID],
+        excluding selfId: UUID? = nil
+    ) -> Bool {
+        let count = normalizedParticipants(participantIds, excluding: selfId).count
+        return count >= ConferenceImBounds.minParticipants
+            && count <= ConferenceImBounds.maxParticipants
+    }
+
+    static func defaultTitle(forNames names: [String]) -> String {
+        let cleaned = names
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        guard !cleaned.isEmpty else { return "Conference" }
+        if cleaned.count <= 2 {
+            return cleaned.joined(separator: ", ")
+        }
+        let head = cleaned.prefix(2).joined(separator: ", ")
+        return "\(head) +\(cleaned.count - 2)"
+    }
+}
+
 // MARK: - Shell models (mirrors of the base rows)
 
 /// One line of a group chat session, built from a base `ChatEntry`
@@ -174,6 +223,322 @@ struct GroupNoticeRow: Identifiable, Equatable, Sendable {
     var attachmentState: GroupNoticeAttachmentState
 }
 
+/// One historical group notice summary from `session.groupStore.noticeLists`
+/// (`GroupNoticesListReply`, Low 59). The full body and attachment item name
+/// are fetched on demand via `requestGroupNotice(noticeId:)`.
+struct GroupNoticeSummaryRow: Identifiable, Equatable, Sendable {
+    let id: UUID
+    let groupId: UUID
+    let groupName: String
+    let fromName: String
+    let subject: String
+    let timestampMs: Int64
+    let hasAttachment: Bool
+    let attachmentAssetType: Int?
+}
+
+/// Unified chronological row for the group notices panel, deduplicated by
+/// notice UUID so live notices and fetched historical notices never render
+/// duplicates. Full notices take precedence over summaries with the same UUID.
+enum GroupNoticeListItem: Identifiable, Equatable, Sendable {
+    case full(GroupNoticeRow)
+    case summary(GroupNoticeSummaryRow)
+
+    var id: UUID {
+        switch self {
+        case .full(let row): return row.id
+        case .summary(let row): return row.id
+        }
+    }
+
+    var groupId: UUID {
+        switch self {
+        case .full(let row): return row.groupId
+        case .summary(let row): return row.groupId
+        }
+    }
+
+    var groupName: String {
+        switch self {
+        case .full(let row): return row.groupName
+        case .summary(let row): return row.groupName
+        }
+    }
+
+    var fromName: String {
+        switch self {
+        case .full(let row): return row.fromName
+        case .summary(let row): return row.fromName
+        }
+    }
+
+    var subject: String {
+        switch self {
+        case .full(let row): return row.subject
+        case .summary(let row): return row.subject
+        }
+    }
+
+    var timestampMs: Int64 {
+        switch self {
+        case .full(let row): return row.timestampMs
+        case .summary(let row): return row.timestampMs
+        }
+    }
+
+    var hasAttachment: Bool {
+        switch self {
+        case .full(let row): return row.hasAttachment
+        case .summary(let row): return row.hasAttachment
+        }
+    }
+
+    var attachmentAssetType: Int? {
+        switch self {
+        case .full(let row): return row.attachmentAssetType
+        case .summary(let row): return row.attachmentAssetType
+        }
+    }
+
+    var fullNotice: GroupNoticeRow? {
+        if case .full(let row) = self { return row }
+        return nil
+    }
+
+    var summaryNotice: GroupNoticeSummaryRow? {
+        if case .summary(let row) = self { return row }
+        return nil
+    }
+}
+
+/// Inline status feedback for notice list fetches and notice sends.
+struct GroupNoticeStatusFeedback: Equatable, Sendable {
+    let message: String
+    let isError: Bool
+}
+
+/// Selected inventory attachment for composing a new group notice.
+struct GroupNoticeAttachmentSelection: Identifiable, Equatable, Sendable {
+    let id: UUID
+    let name: String
+    let assetType: Int
+}
+
+/// Validation errors for composing a group notice.
+enum GroupNoticeComposerValidationError: Equatable, Sendable {
+    case emptySubject
+    case bodyTooLong(currentCount: Int, maxLength: Int)
+
+    var message: String {
+        switch self {
+        case .emptySubject:
+            return "Enter a subject before sending the notice."
+        case .bodyTooLong(let currentCount, let maxLength):
+            return "Notice message is \(currentCount) characters (maximum \(maxLength))."
+        }
+    }
+}
+
+/// Validation result for the group notice composer.
+struct GroupNoticeComposerValidationResult: Equatable, Sendable {
+    let isValid: Bool
+    let trimmedSubject: String
+    let bodyCharacterCount: Int
+    let remainingBodyCharacters: Int
+    let error: GroupNoticeComposerValidationError?
+}
+
+/// Pure-Swift validator for the group notice composer matching Firestorm's
+/// Groups - Notices tab rules (non-empty subject, 512-character body limit).
+enum GroupNoticeComposerValidator {
+    static let maxBodyLength = 512
+
+    static func validate(subject: String, body: String) -> GroupNoticeComposerValidationResult {
+        let trimmedSubject = subject.trimmingCharacters(in: .whitespacesAndNewlines)
+        let bodyCount = body.count
+        let remaining = maxBodyLength - bodyCount
+
+        if trimmedSubject.isEmpty {
+            return GroupNoticeComposerValidationResult(
+                isValid: false,
+                trimmedSubject: trimmedSubject,
+                bodyCharacterCount: bodyCount,
+                remainingBodyCharacters: remaining,
+                error: .emptySubject
+            )
+        }
+        if bodyCount > maxBodyLength {
+            return GroupNoticeComposerValidationResult(
+                isValid: false,
+                trimmedSubject: trimmedSubject,
+                bodyCharacterCount: bodyCount,
+                remainingBodyCharacters: remaining,
+                error: .bodyTooLong(currentCount: bodyCount, maxLength: maxBodyLength)
+            )
+        }
+        return GroupNoticeComposerValidationResult(
+            isValid: true,
+            trimmedSubject: trimmedSubject,
+            bodyCharacterCount: bodyCount,
+            remainingBodyCharacters: remaining,
+            error: nil
+        )
+    }
+}
+
+/// Outcome of a `SocialChatStore.sendGroupNotice(...)` call.
+enum GroupNoticeSendResult: Equatable, Sendable {
+    case sent
+    case unauthorized
+    case validationFailed(GroupNoticeComposerValidationError)
+    case disconnected
+}
+
+/// Pure-Swift helper for picking a single optional transferable inventory
+/// item to attach to a group notice (landmarks, objects, notecards, textures,
+/// and other transferable inventory items).
+enum GroupNoticeAttachmentPickerLogic {
+    static func defaultFolderId(in snapshot: InventorySnapshot) -> UUID? {
+        snapshot.rootId
+    }
+
+    static func filterEntries(
+        in snapshot: InventorySnapshot,
+        currentFolderId: UUID,
+        query: String
+    ) -> InventoryVisibleEntries {
+        InventorySharePickerPolicy.filterEntries(
+            state: snapshot,
+            currentFolderId: currentFolderId,
+            query: query
+        )
+    }
+
+    static func evaluateItem(
+        in snapshot: InventorySnapshot,
+        item: InventoryItemInfo
+    ) -> InventoryShareCandidateEvaluation {
+        InventorySharePickerPolicy.evaluateItem(state: snapshot, item: item)
+    }
+
+    static func canAttach(
+        in snapshot: InventorySnapshot,
+        item: InventoryItemInfo
+    ) -> Bool {
+        evaluateItem(in: snapshot, item: item).canShare
+    }
+
+    static func selection(
+        for item: InventoryItemInfo
+    ) -> GroupNoticeAttachmentSelection {
+        let displayName = item.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? assetTypeLabel(for: item.assetType)
+            : item.name
+        return GroupNoticeAttachmentSelection(
+            id: item.id,
+            name: displayName,
+            assetType: item.assetType
+        )
+    }
+}
+
+/// Merges historical notice summaries from `noticeLists` with full notice rows
+/// from `groupNotices`, deduplicated by notice UUID (full notices win over
+/// summaries) and sorted newest first.
+func mergeGroupNoticeItems(
+    summariesByGroup: [UUID: [GroupNoticeSummaryRow]],
+    fullNotices: [GroupNoticeRow],
+    groupId: UUID? = nil,
+    groupNames: [UUID: String] = [:]
+) -> [GroupNoticeListItem] {
+    var byId: [UUID: GroupNoticeListItem] = [:]
+
+    if let groupId {
+        for summary in summariesByGroup[groupId] ?? [] {
+            let resolvedName = resolveNoticeGroupName(
+                groupId: summary.groupId,
+                fallback: summary.groupName,
+                groupNames: groupNames
+            )
+            let normalized = GroupNoticeSummaryRow(
+                id: summary.id,
+                groupId: summary.groupId,
+                groupName: resolvedName,
+                fromName: summary.fromName,
+                subject: summary.subject,
+                timestampMs: summary.timestampMs,
+                hasAttachment: summary.hasAttachment,
+                attachmentAssetType: summary.attachmentAssetType
+            )
+            byId[summary.id] = .summary(normalized)
+        }
+    } else {
+        for (_, summaries) in summariesByGroup {
+            for summary in summaries {
+                let resolvedName = resolveNoticeGroupName(
+                    groupId: summary.groupId,
+                    fallback: summary.groupName,
+                    groupNames: groupNames
+                )
+                let normalized = GroupNoticeSummaryRow(
+                    id: summary.id,
+                    groupId: summary.groupId,
+                    groupName: resolvedName,
+                    fromName: summary.fromName,
+                    subject: summary.subject,
+                    timestampMs: summary.timestampMs,
+                    hasAttachment: summary.hasAttachment,
+                    attachmentAssetType: summary.attachmentAssetType
+                )
+                byId[summary.id] = .summary(normalized)
+            }
+        }
+    }
+
+    for notice in fullNotices {
+        if let groupId, notice.groupId != groupId {
+            continue
+        }
+        let resolvedName = resolveNoticeGroupName(
+            groupId: notice.groupId,
+            fallback: notice.groupName,
+            groupNames: groupNames
+        )
+        let normalized = GroupNoticeRow(
+            id: notice.id,
+            groupId: notice.groupId,
+            groupName: resolvedName,
+            fromName: notice.fromName,
+            subject: notice.subject,
+            body: notice.body,
+            timestampMs: notice.timestampMs,
+            hasAttachment: notice.hasAttachment,
+            attachmentAssetType: notice.attachmentAssetType,
+            attachmentName: notice.attachmentName,
+            attachmentState: notice.attachmentState
+        )
+        byId[notice.id] = .full(normalized)
+    }
+
+    return byId.values.sorted { lhs, rhs in
+        if lhs.timestampMs != rhs.timestampMs {
+            return lhs.timestampMs > rhs.timestampMs
+        }
+        return lhs.id.uuidString > rhs.id.uuidString
+    }
+}
+
+private func resolveNoticeGroupName(
+    groupId: UUID,
+    fallback: String,
+    groupNames: [UUID: String]
+) -> String {
+    if let resolved = groupNames[groupId], !resolved.isEmpty, resolved != "—" {
+        return resolved
+    }
+    return fallback.isEmpty ? "—" : fallback
+}
+
 /// One unanswered chat-session invitation, from
 /// `groupStore.invites`. A group session's invite has a sessionId
 /// that is one of our groups; a conference invite's is not.
@@ -187,24 +552,160 @@ struct GroupChatInviteRow: Identifiable, Equatable {
     let voice: Bool
 }
 
+/// Second Life group power bits (`roles_constants.h`) governing group notice
+/// sending and receiving.
+enum GroupNoticePowers {
+    /// `GP_NOTICES_SEND` (`0x1ULL << 42`): Send group notices.
+    static let sendNotices: UInt64 = 1 << 42
+    /// `GP_NOTICES_RECEIVE` (`0x1ULL << 43`): Receive notices and view notice history.
+    static let receiveNotices: UInt64 = 1 << 43
+}
+
+/// Outcome of attempting to send a group notice from `SocialChatStore`.
+enum GroupNoticeSendOutcome: Equatable, Sendable {
+    case sent
+    case invalidInput(String)
+    case unauthorized
+    case unsupported
+    case failed(String)
+}
+
+/// Pure-Swift validation rules for composing Second Life group notices
+/// (dialog 32 `subject|body` wire limits from `panel_group_notices.xml`).
+enum GroupNoticeComposerValidation {
+    /// Maximum UTF-8 byte length for a group notice subject (`max_length_bytes="63"`).
+    static let maxSubjectUtf8Bytes = 63
+    /// Maximum UTF-8 byte length for a group notice message body (`max_length="511"`).
+    static let maxBodyUtf8Bytes = 511
+
+    struct ValidatedDraft: Equatable, Sendable {
+        let subject: String
+        let body: String
+    }
+
+    enum ValidationResult: Equatable, Sendable {
+        case valid(ValidatedDraft)
+        case invalid(String)
+    }
+
+    static func subjectUtf8ByteCount(_ subject: String) -> Int {
+        subject.trimmingCharacters(in: .whitespacesAndNewlines).utf8.count
+    }
+
+    static func bodyUtf8ByteCount(_ body: String) -> Int {
+        body.trimmingCharacters(in: .whitespacesAndNewlines).utf8.count
+    }
+
+    static func validate(subject: String, body: String) -> ValidationResult {
+        let trimmedSubject = subject.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedSubject.isEmpty else {
+            return .invalid("Enter a subject before sending the notice.")
+        }
+        if trimmedSubject.utf8.count > maxSubjectUtf8Bytes {
+            return .invalid("Notice subject must be \(maxSubjectUtf8Bytes) bytes or fewer.")
+        }
+        let trimmedBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmedBody.utf8.count > maxBodyUtf8Bytes {
+            return .invalid("Notice message must be \(maxBodyUtf8Bytes) bytes or fewer.")
+        }
+        return .valid(ValidatedDraft(subject: trimmedSubject, body: trimmedBody))
+    }
+}
+
+/// Eligibility rules for attaching an inventory item to a Second Life group
+/// notice, matching `LLGiveInventory::isInventoryGroupGiveAcceptable` and
+/// `LLGroupDropTarget::handleDragAndDrop` (`llpanelgroupnotices.cpp`).
+enum GroupNoticeAttachmentEligibility {
+    /// Asset types accepted as group notice attachments in Second Life.
+    static let allowedAssetTypes: Set<Int> = [
+        0, // Texture
+        1, // Sound
+        2, // Calling Card
+        3, // Landmark
+        5, // Clothing
+        6, // Object
+        7, // Notecard
+        10, // LSL Script
+        13, // Body Part
+        20, // Animation
+        21, // Gesture
+        49, // Mesh
+        56, // Settings
+        57, // Material
+    ]
+
+    /// Required permission bits on the owner's effective mask (`ownerMask & baseMask`).
+    static let requiredPermissionsMask: UInt32 =
+        InventoryPermissions.permCopy | InventoryPermissions.permTransfer
+
+    /// Returns true when `item` is a directly attachable inventory item whose
+    /// owner and base permission masks both allow copy and transfer.
+    static func isEligible(_ item: InventoryItemInfo) -> Bool {
+        guard !item.isLink, allowedAssetTypes.contains(item.assetType) else {
+            return false
+        }
+        let effectiveMask = item.effectiveAllowedMask()
+        return (effectiveMask & requiredPermissionsMask) == requiredPermissionsMask
+    }
+
+    /// Display word for an attachable item's Second Life asset type.
+    static func typeLabel(for assetType: Int) -> String {
+        assetTypeLabel(for: assetType)
+    }
+
+    /// Resolves `item` (unwrapping loaded `AT_LINK` items) and verifies it is
+    /// not in Trash and meets copy+transfer notice attachment rules.
+    static func resolveEligibleItem(
+        in snapshot: InventorySnapshot,
+        item: InventoryItemInfo
+    ) -> InventoryItemInfo? {
+        guard !snapshot.isItemInTrash(item) else { return nil }
+        let resolved = snapshot.resolveLinkedItem(item)
+        guard !snapshot.isItemInTrash(resolved) else { return nil }
+        guard isEligible(resolved) else { return nil }
+        return resolved
+    }
+}
+
 /// One group from the membership list (`session.groups`).
 struct GroupMembership: Identifiable, Equatable {
     let id: UUID
     let name: String
     let acceptNotices: Bool
-    /// `AgentGroupDataUpdate` / `GroupInfo` group power bitmask (`ParcelGroupPowers`).
+    /// `AgentGroupDataUpdate` / `GroupInfo` group power bitmask (`ParcelGroupPowers` / `GroupNoticePowers`).
     let powers: UInt64
+    /// Whether this group is listed in the resident's profile (`GroupInfo.listInProfile`).
+    let listInProfile: Bool
 
     init(
         id: UUID,
         name: String,
         acceptNotices: Bool,
-        powers: UInt64 = 0
+        powers: UInt64 = 0,
+        listInProfile: Bool = true
     ) {
         self.id = id
         self.name = name
         self.acceptNotices = acceptNotices
         self.powers = powers
+        self.listInProfile = listInProfile
+    }
+
+    /// Second Life `GP_NOTICES_SEND` group ability bit (`1 << 42`).
+    static let sendNoticesPowerBit: UInt64 = GroupNoticePowers.sendNotices
+
+    /// Alias for `sendNoticesPowerBit` (`GP_NOTICES_SEND`, `1 << 42`).
+    static let sendNoticesPowerMask: UInt64 = sendNoticesPowerBit
+
+    /// True when the resident's group role includes the Second Life
+    /// `GP_NOTICES_SEND` ability (`1 << 42`).
+    var canSendNotices: Bool {
+        (powers & GroupNoticePowers.sendNotices) != 0
+    }
+
+    /// True when `powers` includes `GP_NOTICES_RECEIVE` (`1 << 43`).
+    var canReceiveNotices: Bool {
+        (powers & GroupNoticePowers.receiveNotices) != 0
     }
 
     /// Projection consumed by `ParcelAdminGatingPolicy`.
@@ -279,7 +780,8 @@ func mergeGroupConversations(
     memberships: [GroupMembership],
     activeSessionIds: [UUID],
     chatSessionIds: [UUID],
-    notices: [GroupNoticeRow]
+    notices: [GroupNoticeRow],
+    sessionNames: [UUID: String] = [:]
 ) -> [GroupConversationRow] {
     var rows: [GroupConversationRow] = []
     var seen: Set<UUID> = []
@@ -290,7 +792,10 @@ func mergeGroupConversations(
     for extraId in activeSessionIds + chatSessionIds + notices.map(\.groupId) {
         guard !seen.contains(extraId) else { continue }
         seen.insert(extraId)
-        let fallbackName = notices.first(where: { $0.groupId == extraId })?.groupName ?? "—"
+        let sessionName = sessionNames[extraId]?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fallbackName = (sessionName?.isEmpty == false ? sessionName : nil)
+            ?? notices.first(where: { $0.groupId == extraId })?.groupName
+            ?? "—"
         rows.append(GroupConversationRow(id: extraId, name: fallbackName, isMember: false))
     }
     return rows

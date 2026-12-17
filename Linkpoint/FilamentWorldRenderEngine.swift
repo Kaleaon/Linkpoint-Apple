@@ -212,53 +212,6 @@
 
     // MARK: - Per-Prim Geometry Cache Types
 
-    private struct FilamentPrimGeometryCacheKey: Hashable {
-        var sculptAssetId: UUID?
-        var sculptRevision: UInt64
-        var pathCurve: Int
-        var profileCurve: Int
-        var pathBegin: Float
-        var pathEnd: Float
-        var pathScaleX: Float
-        var pathScaleY: Float
-        var shearX: Float
-        var shearY: Float
-        var twist: Float
-        var twistBegin: Float
-        var radiusOffset: Float
-        var taperX: Float
-        var taperY: Float
-        var revolutions: Float
-        var skew: Float
-        var profileBegin: Float
-        var profileEnd: Float
-        var profileHollow: Float
-
-        init(prim: WorldRenderPrim, sculptRevision: UInt64 = 0) {
-            self.sculptAssetId = prim.sculptAssetId
-            self.sculptRevision = sculptRevision
-            let p = prim.primParams
-            self.pathCurve = p.pathCurve
-            self.profileCurve = p.profileCurve
-            self.pathBegin = p.pathBegin
-            self.pathEnd = p.pathEnd
-            self.pathScaleX = p.pathScaleX
-            self.pathScaleY = p.pathScaleY
-            self.shearX = p.shearX
-            self.shearY = p.shearY
-            self.twist = p.twist
-            self.twistBegin = p.twistBegin
-            self.radiusOffset = p.radiusOffset
-            self.taperX = p.taperX
-            self.taperY = p.taperY
-            self.revolutions = p.revolutions
-            self.skew = p.skew
-            self.profileBegin = p.profileBegin
-            self.profileEnd = p.profileEnd
-            self.profileHollow = p.profileHollow
-        }
-    }
-
     private struct FilamentSubmeshBuffers {
         let faceIndex: Int
         let vertexBuffer: LPFilamentVertexBuffer
@@ -266,11 +219,6 @@
         let boundsMin: SIMD3<Float>
         let boundsMax: SIMD3<Float>
         let isFallbackCube: Bool
-    }
-
-    private struct FilamentCachedMeshEntry {
-        let submeshes: [FilamentSubmeshBuffers]
-        var refCount: Int
     }
 
     private struct FilamentPrimSubmeshRecord {
@@ -289,7 +237,7 @@
         let isCpuSkinned: Bool
         var appliedPoseRevision: Int64
         var customSelfRigRevision: UInt64 = 0
-        let meshKey: FilamentPrimGeometryCacheKey?
+        let meshKey: PrimGeometryCacheKey?
         var submeshes: [FilamentPrimSubmeshRecord]
         var ownedVertexBuffers: [LPFilamentVertexBuffer]
         var ownedIndexBuffers: [LPFilamentIndexBuffer]
@@ -331,6 +279,14 @@
         private let camera: LPFilamentCamera
         private let sunEntity: LPFilamentEntity
 
+        // Dedicated orthographic HUD overlay scene, camera, and translucent view
+        private let hudScene: LPFilamentScene
+        private let hudView: LPFilamentView
+        private let hudCameraEntity: LPFilamentEntity
+        private let hudCamera: LPFilamentCamera
+        private var hudEntities: [Int64: FilamentPrimEntityRecord] = [:]
+        private var hudEntitiesDirty: Bool = false
+
         // Loaded v81 .filamat materials: all 13 core from init,
         // plus each optional as the post-first-frame pump stages
         // it (cycle 644; cycle 643 staged all 7 at init).
@@ -354,7 +310,7 @@
         private var terrainVertexBuffer: LPFilamentVertexBuffer
         private var terrainIndexBuffer: LPFilamentIndexBuffer
         private let terrainEntity: LPFilamentEntity
-        private var lastTerrainFingerprint: Int = 0
+        private var terrainFingerprint = WorldTerrainFingerprint()
 
         // Shared procedural GPU geometry & placeholders
         private let cubeVertexBuffer: LPFilamentVertexBuffer
@@ -375,32 +331,32 @@
         private let whiteCubemap: LPFilamentTexture
 
         // Per-prim GPU geometry cache (ref-counted so buffers are never freed while bound)
-        private var primMeshCache: [FilamentPrimGeometryCacheKey: FilamentCachedMeshEntry] = [:]
-        private static let maxCachedPrimMeshes = 256
+        private var primMeshCache = WorldPrimSubmeshCache<FilamentSubmeshBuffers>(
+            maxEntries: WorldRenderSceneDefaults.maxCachedPrimMeshes,
+            evictionPolicy: .refCounted
+        )
 
         // Texture streaming & GPU upload cache (`SharedRenderResourcePool` + `TextureUploadFrameCoordinator`)
-        private let resourcePool = SharedRenderResourcePool(maxTexturePoolBytes: 48 * 1024 * 1024)
-        private let textureUploadCoordinator = TextureUploadFrameCoordinator()
-        private var gpuTextures: [UUID: LPFilamentTexture] = [:]
-        private static let maxResidentGpuTextures = 192
-        private static let maxGpuTextureUploadsPerFrame = 4
+        private let textureUploadDriver = WorldTextureUploadDriver<LPFilamentTexture>()
 
         // Active dynamic entities
         private var primEntities: [Int64: FilamentPrimEntityRecord] = [:]
         private var punctualLightEntities: [Int64: LPFilamentEntity] = [:]
+        private var appliedPunctualLightSpecs: [Int64: FilamentLightSpec] = [:]
         private var activeIndirectLight: LPFilamentIndirectLight?
 
-        // Frame pipeline coordinator (9 rendering modules + BackgroundFramePrepWorker)
+        // Frame pipeline coordinator (9 rendering modules + BackgroundFramePrepWorker + FilamentWorldPipeline)
         private let pipeline: FilamentFramePipelineCoordinator
+        private let worldPipeline: FilamentWorldPipeline
         private lazy var reflectionsEngine = makeReflectionsEngine()
         private lazy var refractionPassEngine = makeRefractionPassEngine()
+        private var flexibleElapsedSeconds: Float = 0
 
         // SwapChain lifecycle & display link
         private weak var metalLayerView: FilamentMetalLayerView?
         private var displayLink: CADisplayLink?
         private lazy var displayLinkProxy = FilamentDisplayLinkProxy(engine: self)
-        private var deferredDrainWorkItem: DispatchWorkItem?
-        private var lifecycleObservers: [NSObjectProtocol] = []
+        private let lifecycleHelper = WorldRenderLifecycleHelper()
         private var isDestroyed = false
         private var isForegroundActive = true
         private var lastFrameTimestampNs: Int64 = 0
@@ -421,11 +377,12 @@
                     self?.bridge.destroy(chain)
                 },
                 scheduleDeferredDrain: { [weak self] delayMs in
-                    self?.scheduleDeferredSwapChainDrain(delayMs: delayMs)
+                    self?.lifecycleHelper.scheduleDeferredSwapChainDrain(delayMs: delayMs) { [weak self] in
+                        _ = self?.swapChainPolicy.drainPending()
+                    }
                 },
                 cancelDeferredDrain: { [weak self] in
-                    self?.deferredDrainWorkItem?.cancel()
-                    self?.deferredDrainWorkItem = nil
+                    self?.lifecycleHelper.cancelDeferredSwapChainDrain()
                 },
                 surfaceDestroyFlushTimeoutNs: SwapChainLifecycle.surfaceDestroyFlushTimeoutNs,
                 probeFlushTimeoutNs: SwapChainLifecycle.probeFlushTimeoutNs,
@@ -515,6 +472,65 @@
             self.camera = createdCamera
             self.sunEntity = createdBridge.createEntity()
 
+            // Create dedicated HUD Scene, Translucent View, and Orthographic Camera
+            guard let createdHudScene = createdBridge.createScene(),
+                  let createdHudView = createdBridge.createView() else {
+                createdBridge.destroyCamera(for: camEntity)
+                createdBridge.destroy(camEntity)
+                createdBridge.destroy(createdMainView)
+                createdBridge.destroy(createdScene)
+                for loaded in compiledMaterials.values { createdBridge.destroy(loaded) }
+                createdBridge.destroyEngine()
+                throw InitError.sceneCreationFailed
+            }
+            let createdHudCamEntity = createdBridge.createEntity()
+            guard let createdHudCamera = createdBridge.createCamera(for: createdHudCamEntity) else {
+                createdBridge.destroy(createdHudCamEntity)
+                createdBridge.destroy(createdHudView)
+                createdBridge.destroy(createdHudScene)
+                createdBridge.destroyCamera(for: camEntity)
+                createdBridge.destroy(camEntity)
+                createdBridge.destroy(createdMainView)
+                createdBridge.destroy(createdScene)
+                for loaded in compiledMaterials.values { createdBridge.destroy(loaded) }
+                createdBridge.destroyEngine()
+                throw InitError.sceneCreationFailed
+            }
+            self.hudScene = createdHudScene
+            self.hudView = createdHudView
+            self.hudCameraEntity = createdHudCamEntity
+            self.hudCamera = createdHudCamera
+
+            // Configure translucent orthographic HUD View with post-processing, shadows, bloom, and SSAO disabled
+            createdBridge.setScene(createdHudScene, on: createdHudView)
+            createdBridge.setCamera(createdHudCamera, on: createdHudView)
+            createdBridge.setBlendMode(.translucent, on: createdHudView)
+            createdBridge.setPostProcessingEnabled(false, on: createdHudView)
+            createdBridge.setShadowingEnabled(false, on: createdHudView)
+            createdBridge.setBloomEnabled(false, strength: 0.0, levels: 0, highlight: 0.0, on: createdHudView)
+            createdBridge.setAmbientOcclusionQuality(.off, on: createdHudView)
+            createdBridge.setScreenSpaceReflectionsEnabled(false, on: createdHudView)
+            createdBridge.setAntiAliasingMode(.none, on: createdHudView)
+            createdBridge.setDynamicResolutionEnabled(false, minScale: 1.0, maxScale: 1.0, on: createdHudView)
+            createdBridge.look(
+                atEye: simd_double3(
+                    Double(WorldHudMath.cameraEye.x),
+                    Double(WorldHudMath.cameraEye.y),
+                    Double(WorldHudMath.cameraEye.z)
+                ),
+                center: simd_double3(
+                    Double(WorldHudMath.cameraCenter.x),
+                    Double(WorldHudMath.cameraCenter.y),
+                    Double(WorldHudMath.cameraCenter.z)
+                ),
+                up: simd_double3(
+                    Double(WorldHudMath.cameraUp.x),
+                    Double(WorldHudMath.cameraUp.y),
+                    Double(WorldHudMath.cameraUp.z)
+                ),
+                on: createdHudCamera
+            )
+
             // Configure main View (layer 0 + water layer 1, shadows, LINEAR color grading, bloom)
             createdBridge.setScene(createdScene, on: createdMainView)
             createdBridge.setCamera(createdCamera, on: createdMainView)
@@ -539,6 +555,10 @@
             let whitePixel = Data([255, 255, 255, 255])
             guard let tex2D = createdBridge.create2DRGBA8Texture(withWidth: 1, height: 1, pixels: whitePixel, generateMipmaps: false),
                   let cubeWhite = createdBridge.createSolidWhiteCubemap() else {
+                createdBridge.destroyCamera(for: createdHudCamEntity)
+                createdBridge.destroy(createdHudCamEntity)
+                createdBridge.destroy(createdHudView)
+                createdBridge.destroy(createdHudScene)
                 createdBridge.destroyCamera(for: camEntity)
                 createdBridge.destroy(camEntity)
                 createdBridge.destroy(createdMainView)
@@ -611,6 +631,10 @@
                 }
                 createdBridge.destroy(tex2D)
                 createdBridge.destroy(cubeWhite)
+                createdBridge.destroyCamera(for: createdHudCamEntity)
+                createdBridge.destroy(createdHudCamEntity)
+                createdBridge.destroy(createdHudView)
+                createdBridge.destroy(createdHudScene)
                 createdBridge.destroyCamera(for: camEntity)
                 createdBridge.destroy(camEntity)
                 createdBridge.destroy(createdMainView)
@@ -639,9 +663,16 @@
             if let initialFlatSkybox {
                 createdBridge.setSkybox(initialFlatSkybox, on: createdScene)
             }
-            self.pipeline = FilamentFramePipelineCoordinator(initialSkybox: initialFlatSkybox)
+            let framePipeline = FilamentFramePipelineCoordinator(initialSkybox: initialFlatSkybox)
+            self.pipeline = framePipeline
+            self.worldPipeline = FilamentWorldPipeline(
+                sceneStore: framePipeline.cullIndex,
+                backend: .metal,
+                framePrepWorker: framePipeline.prepWorker,
+                resourcePool: textureUploadDriver.resourcePool
+            )
 
-            super.init(backend: .metal)
+            super.init(backend: .metal, resourcePool: textureUploadDriver.resourcePool)
 
             // 6. Initialize shared material instances, scene entities, refraction pass, and sun light
             setupSharedSceneEntities()
@@ -649,7 +680,15 @@
             pipeline.installRefractionPass(engine: refractionPassEngine, scene: createdScene, camera: createdCamera)
             pipeline.syncScenePrims(scenePrims)
             rebuildPrimEntities(from: scenePrims)
-            installLifecycleObservers()
+            lifecycleHelper.installObservers(
+                appKitPreset: .hideUnhideAndActive,
+                onPause: { [weak self] in
+                    self?.pauseForBackground()
+                },
+                onResume: { [weak self] in
+                    self?.resumeFromBackground()
+                }
+            )
         }
 
         deinit {
@@ -697,7 +736,35 @@
             let h = max(Int((boundsSize.height * scale).rounded()), 1)
             viewportDrawableSize = CGSize(width: w, height: h)
             bridge.setViewportX(0, y: 0, width: UInt32(w), height: UInt32(h), on: mainView)
-            pipeline.resizeRefractionPass(viewportWidth: w, viewportHeight: h)
+            bridge.setViewportX(0, y: 0, width: UInt32(w), height: UInt32(h), on: hudView)
+            hudEntitiesDirty = true
+            pipeline.resizeRefractionPass(viewportWidth: w, viewportHeight: h) { [weak self] textureObj in
+                self?.bindWaterRefractionMap(textureObj)
+            }
+        }
+
+        private func bindWaterRefractionMap(_ textureObj: AnyObject?) {
+            guard !isDestroyed, let waterMi = sharedInstances["water"] else { return }
+            let samplerMode: LPFilamentSamplerMode = RefractionMapSampler.wrapMode == .clampToEdge
+                ? .clampLinear
+                : .repeatLinear
+            if let tex = textureObj as? LPFilamentTexture {
+                bridge.setTexture(
+                    tex,
+                    samplerMode: samplerMode,
+                    forParameter: RefractionMapSampler.uniformName,
+                    on: waterMi
+                )
+                bridge.setFloat(1.0, forParameter: "uUseRefraction", on: waterMi)
+            } else {
+                bridge.setTexture(
+                    whiteTexture2D,
+                    samplerMode: samplerMode,
+                    forParameter: RefractionMapSampler.uniformName,
+                    on: waterMi
+                )
+                bridge.setFloat(0.0, forParameter: "uUseRefraction", on: waterMi)
+            }
         }
 
         // MARK: - WorldRenderEngine Lifecycle
@@ -705,8 +772,9 @@
         override func start() {
             guard !isDestroyed else { return }
             super.start()
-            textureUploadCoordinator.budget.isSceneActive = isForegroundActive
+            textureUploadDriver.isSceneActive = isForegroundActive
             if isForegroundActive {
+                worldPipeline.resumeFromBackground()
                 if let layerView = metalLayerView, swapChainPolicy.windowSwapChain == nil {
                     _ = swapChainPolicy.onSurfaceCreated { [bridge, metalLayer = layerView.metalLayer] in
                         bridge.createSwapChain(with: metalLayer)
@@ -719,7 +787,8 @@
 
         override func pauseForBackground() {
             isForegroundActive = false
-            textureUploadCoordinator.budget.isSceneActive = false
+            textureUploadDriver.isSceneActive = false
+            worldPipeline.pauseForBackground()
             super.pauseForBackground()
             stopDisplayLink()
             // Retire window swapchain within 1.2 s budget before iOS suspends.
@@ -729,7 +798,8 @@
         override func resumeFromBackground() {
             guard !isDestroyed else { return }
             isForegroundActive = true
-            textureUploadCoordinator.budget.isSceneActive = true
+            textureUploadDriver.isSceneActive = true
+            worldPipeline.resumeFromBackground()
             super.resumeFromBackground()
             if let layerView = metalLayerView {
                 _ = swapChainPolicy.onSurfaceCreated { [bridge, metalLayer = layerView.metalLayer] in
@@ -745,20 +815,20 @@
             isDestroyed = true
             isForegroundActive = false
             optionalStagingQueue.cancel()
-            textureUploadCoordinator.budget.isSceneActive = false
+            textureUploadDriver.isSceneActive = false
+            worldPipeline.shutdown()
             super.tearDown()
 
             stopDisplayLink()
-            removeLifecycleObservers()
-            deferredDrainWorkItem?.cancel()
-            deferredDrainWorkItem = nil
+            lifecycleHelper.removeObservers()
+            lifecycleHelper.cancelDeferredSwapChainDrain()
 
             // Unbind water env/refraction maps BEFORE ReflectionsManager destroys cubemap
             // (WaterMaterialDriverPolicy.unbindBeforeUninstall).
             if let waterMi = sharedInstances["water"] {
                 bridge.setTexture(whiteCubemap, samplerMode: .repeatLinear, forParameter: "uEnvironmentMap", on: waterMi)
                 bridge.setFloat(0, forParameter: "uUseEnvironmentMap", on: waterMi)
-                bridge.setTexture(whiteTexture2D, samplerMode: .clampLinear, forParameter: "uRefractionMap", on: waterMi)
+                bridge.setTexture(whiteTexture2D, samplerMode: .clampLinear, forParameter: RefractionMapSampler.uniformName, on: waterMi)
                 bridge.setFloat(0, forParameter: "uUseRefraction", on: waterMi)
             }
 
@@ -777,21 +847,23 @@
             }
             primEntities.removeAll()
 
-            // Destroy cached per-prim geometry buffers
-            for entry in primMeshCache.values {
-                for sub in entry.submeshes where !sub.isFallbackCube {
-                    bridge.destroy(sub.vertexBuffer)
-                    bridge.destroy(sub.indexBuffer)
-                }
+            // Destroy HUD overlay entities before cached per-prim geometry buffers
+            for record in hudEntities.values {
+                destroyHudEntityRecord(record)
             }
-            primMeshCache.removeAll()
+            hudEntities.removeAll()
+
+            // Destroy cached per-prim geometry buffers
+            primMeshCache.clear { [bridge] sub in
+                guard !sub.isFallbackCube else { return }
+                bridge.destroy(sub.vertexBuffer)
+                bridge.destroy(sub.indexBuffer)
+            }
 
             // Destroy streamed 2D GPU textures
-            for tex in gpuTextures.values {
+            textureUploadDriver.tearDown { [bridge] tex in
                 bridge.destroy(tex)
             }
-            gpuTextures.removeAll()
-            resourcePool.clear()
 
             for entity in punctualLightEntities.values {
                 bridge.remove(entity, from: scene)
@@ -799,6 +871,7 @@
                 bridge.destroy(entity)
             }
             punctualLightEntities.removeAll()
+            appliedPunctualLightSpecs.removeAll()
 
             for entity in [terrainEntity, waterEntity, weatherEntity] {
                 bridge.remove(entity, from: scene)
@@ -857,6 +930,11 @@
             }
             loadedMaterials.removeAll()
 
+            bridge.destroyCamera(for: hudCameraEntity)
+            bridge.destroy(hudCameraEntity)
+            bridge.destroy(hudView)
+            bridge.destroy(hudScene)
+
             bridge.destroyCamera(for: cameraEntity)
             bridge.destroy(cameraEntity)
             bridge.destroy(mainView)
@@ -872,6 +950,7 @@
             guard !isDestroyed else { return }
             pipeline.syncScenePrims(scenePrims)
             rebuildPrimEntities(from: scenePrims)
+            hudEntitiesDirty = true
         }
 
         override func syncLiveScene(_ snapshot: WorldLiveSceneSnapshot) {
@@ -886,6 +965,32 @@
             updateWaterHeight(snapshot.waterState.waterHeight)
             pipeline.syncScenePrims(scenePrims)
             rebuildPrimEntities(from: scenePrims)
+            hudEntitiesDirty = true
+        }
+
+        override func selectHud(localId: Int64?) {
+            super.selectHud(localId: localId)
+            hudEntitiesDirty = true
+        }
+
+        override func setShowAllHuds(_ show: Bool) {
+            super.setShowAllHuds(show)
+            hudEntitiesDirty = true
+        }
+
+        override func setHudSuppressedForSnapshot(_ suppressed: Bool) {
+            super.setHudSuppressedForSnapshot(suppressed)
+            hudEntitiesDirty = true
+        }
+
+        override func adjustHudScale(delta: Float) {
+            super.adjustHudScale(delta: delta)
+            hudEntitiesDirty = true
+        }
+
+        override func resetHudLayout() {
+            super.resetHudLayout()
+            hudEntitiesDirty = true
         }
 
         override func applyGraphicsSettings(_ snapshot: GraphicsQualitySnapshot) {
@@ -930,6 +1035,24 @@
             case .msaa4x: aaMode = .msaa4x
             }
             bridge.setAntiAliasingMode(aaMode, on: mainView)
+            applyDepthOfFieldToView()
+        }
+
+        override func onCinematicLookDidChange() {
+            super.onCinematicLookDidChange()
+            applyDepthOfFieldToView()
+        }
+
+        private func applyDepthOfFieldToView() {
+            guard !isDestroyed else { return }
+            recomputeEffectiveDepthOfField()
+            bridge.setDepthOfFieldEnabled(
+                effectiveDepthOfFieldEnabled,
+                cocScale: Float(cinematicLook.circleOfConfusion),
+                focusDistance: Float(cinematicLook.focusDistanceMeters),
+                on: mainView,
+                camera: camera
+            )
         }
 
         // MARK: - Frame Loop
@@ -955,25 +1078,85 @@
             displayLink = nil
         }
 
+        private func currentPbrThermalState() -> PbrMaterialUnifyPolicy.ThermalState {
+            switch ProcessInfo.processInfo.thermalState {
+            case .nominal: return .nominal
+            case .fair: return .fair
+            case .serious: return .serious
+            case .critical: return .critical
+            @unknown default: return .nominal
+            }
+        }
+
+        private func currentPbrScenePhase() -> PbrMaterialUnifyPolicy.ScenePhase {
+            isForegroundActive ? .active : .background
+        }
+
+        private func isConserveThermalOrPowerActive() -> Bool {
+            !PbrMaterialUnifyPolicy.allowLitBlend(
+                lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled,
+                thermalState: currentPbrThermalState()
+            )
+        }
+
+        private func resolveCanonicalPrimMaterial(
+            appearance: WorldPrimFaceAppearance
+        ) -> (material: LPFilamentMaterial, isUnlit: Bool)? {
+            let allowLitBlend = !isConserveThermalOrPowerActive()
+            let alpha = Double(appearance.color.w)
+            let alphaMode: PbrAlphaMode = alpha < 0.99 ? .blend : .opaque
+            let routingInput = PbrMaterialUnifyPolicy.FaceRoutingInput(
+                fullbright: appearance.fullbright,
+                alphaMode: alphaMode,
+                blendedPool: alpha < 0.99,
+                faceAlpha: alpha,
+                glow: 0.0
+            )
+            let core: PbrCoreMaterial
+            switch PbrMaterialUnifyPolicy.litVariant(routingInput, allowLitBlend: allowLitBlend) {
+            case .success(let variant):
+                core = variant.coreMaterial
+            case .failure:
+                core = appearance.fullbright ? .prim : .primLit
+            }
+            if let mat = loadedMaterials[core.rawValue] {
+                return (mat, !core.isLit)
+            }
+            if core == .primLitBlend, let blendFallback = loadedMaterials[PbrCoreMaterial.primBlend.rawValue] {
+                return (blendFallback, true)
+            }
+            if let fallback = loadedMaterials[PbrCoreMaterial.primLit.rawValue] ?? loadedMaterials[PbrCoreMaterial.prim.rawValue] {
+                return (fallback, loadedMaterials[PbrCoreMaterial.primLit.rawValue] == nil)
+            }
+            return nil
+        }
+
         /// Deferred optional-material staging (cycle 644): after
         /// the first rendered frame, each display-link tick
         /// stages at most `FrameCompileBudget.defaultFrameBudget`
         /// (2) optionals in catalog order, between frames on the
         /// main thread — the only thread that touches the
-        /// Filament bridge. Backgrounding stops the display link
-        /// and teardown cancels the queue, so staging halts with
-        /// the lifecycle; failures record and never retry.
-        /// Attach upgrades: weather_precip installs its shared
-        /// instance/renderable, a skinned variant rebuilds prim
-        /// entities so avatars leave the prim_lit fallback.
+        /// Filament bridge. Enforces `PbrMaterialUnifyPolicy`:
+        /// pauses warmup when `scenePhase` leaves `.active` and
+        /// skips retired `*_skinned` bundles so static and
+        /// GPU-skinned faces share the canonical core materials.
         private func pumpOptionalMaterialStaging() {
-            guard !optionalStagingQueue.isComplete,
+            let lifecyclePlan = PbrMaterialUnifyPolicy.lifecyclePlan(
+                phase: currentPbrScenePhase(),
+                memoryWarning: false
+            )
+            guard lifecyclePlan.mayWarmUp,
+                  !optionalStagingQueue.isComplete,
                   OptionalMaterialStagingQueue.shouldStage(
                       hasRenderedFirstFrame: hasRenderedFirstFrame,
                       isForegroundActive: isForegroundActive,
                       isDestroyed: isDestroyed
                   ) else { return }
-            let batch = optionalStagingQueue.nextBatch()
+            let rawBatch = optionalStagingQueue.nextBatch()
+            let batch = rawBatch.filter { name in
+                !PbrMaterialUnifyPolicy.retiredMaterialNames.contains(name)
+            }
+            guard !batch.isEmpty else { return }
             let bundle = materialBundle
             let summary = StagedOptionalMaterialRunner.runSynchronously(
                 names: batch,
@@ -995,11 +1178,6 @@
             )
             if summary.attached.contains("weather_precip") {
                 installWeatherMaterialIfNeeded()
-            }
-            if summary.attached.contains(where: {
-                StagedMaterialCatalog.skinnedNames.contains($0)
-            }) {
-                rebuildPrimEntities(from: scenePrims)
             }
         }
 
@@ -1074,6 +1252,7 @@
             let nowNs = Int64(link.timestamp * 1_000_000_000.0)
             let dt = SwapChainFrameGate.windowFrameDt(lastFrameNs: lastFrameTimestampNs, frameNs: nowNs)
             lastFrameTimestampNs = nowNs
+            flexibleElapsedSeconds += max(dt, 0)
 
             // Pump bounded streamed 2D texture uploads on the main/Filament thread
             pumpAndUploadTextures()
@@ -1085,6 +1264,12 @@
 
             // Refresh local self-avatar preview/poser buffers between frames
             syncCustomSelfAvatarBuffersIfNeeded()
+
+            // Rebuild orthographic HUD overlay entities on the main thread when dirty
+            if hudEntitiesDirty {
+                hudEntitiesDirty = false
+                rebuildHudEntities()
+            }
 
             // beginFrame gating: update and render only inside a successful beginFrame.
             guard bridge.beginFrame(with: activeSwapChain) else {
@@ -1120,13 +1305,15 @@
             stepAvatarPoses(dt: Float(dt), cameraPosition: pose.eye)
             reskinActiveRiggedEntitiesIfNeeded(cameraPosition: pose.eye)
 
+            let mergedLights = effectivePunctualLights(worldLights: punctualLights)
+
             // Execute the 9-module frame pipeline coordinator
             let step = pipeline.stepFrame(
                 dt: dt,
                 sceneIsActive: isForegroundActive,
                 cameraPose: pose,
                 skyConfig: skyConfig,
-                punctualLights: punctualLights,
+                punctualLights: mergedLights,
                 reflectionsEngine: reflectionsEngine,
                 reflectionsFormatSupported: bridge.isR11G11B10FCubemapSupported(),
                 hasWaterRenderableInstance: true,
@@ -1171,6 +1358,21 @@
 
             // Render main View
             bridge.renderView(mainView)
+
+            // Render translucent orthographic HUD View immediately after main View
+            if hudLayout.hasVisibleHuds && !hudEntities.isEmpty {
+                let frustum = WorldHudMath.orthoFrustum(aspect: Float(aspect), layout: hudLayout)
+                bridge.setOrthographicProjectionLeft(
+                    Double(frustum.left),
+                    right: Double(frustum.right),
+                    bottom: Double(frustum.bottom),
+                    top: Double(frustum.top),
+                    near: Double(frustum.near),
+                    far: Double(frustum.far),
+                    on: hudCamera
+                )
+                bridge.renderView(hudView)
+            }
             hasRenderedFirstFrame = true
 
             // Update live SceneDiagnosticsSnapshot fields & FPS telemetry
@@ -1220,7 +1422,12 @@
                 bridge.setTexture(whiteTexture2D, samplerMode: .repeatLinear, forParameter: "uNormalMap", on: waterMi)
                 bridge.setTexture(whiteTexture2D, samplerMode: .repeatLinear, forParameter: "uNormalMap2", on: waterMi)
                 bridge.setTexture(whiteCubemap, samplerMode: .repeatLinear, forParameter: "uEnvironmentMap", on: waterMi)
-                bridge.setTexture(whiteTexture2D, samplerMode: .clampLinear, forParameter: "uRefractionMap", on: waterMi)
+                bridge.setTexture(
+                    whiteTexture2D,
+                    samplerMode: .clampLinear,
+                    forParameter: RefractionMapSampler.uniformName,
+                    on: waterMi
+                )
                 bridge.setFloat3(SIMD3<Float>(0, 0, 1), forParameter: "uLightDir", on: underwaterMi)
                 bridge.setFloat(0.0, forParameter: "uVolumetric", on: underwaterMi)
 
@@ -1305,9 +1512,54 @@
             bridge.setFloat3(skyConfig.sunColor, forParameter: "uLightColor", on: terrainMi)
             bridge.setFloat3(SIMD3<Float>(0.35, 0.38, 0.44), forParameter: "uAmbientColor", on: terrainMi)
             bridge.setFloat(16.0, forParameter: "uTileScale", on: terrainMi)
-            bridge.setFloat(1.0, forParameter: "uProjShadow", on: terrainMi)
-            bridge.setFloat(0.0, forParameter: "uUseProjShadowMap", on: terrainMi)
-            bridge.setTexture(whiteTexture2D, samplerMode: .clampLinear, forParameter: "uProjShadowMap", on: terrainMi)
+            applyTerrainProjectorShadowPlan(on: terrainMi, isRegistration: true)
+        }
+
+        private func applyTerrainProjectorShadowPlan(
+            on terrainMi: LPFilamentMaterialInstance,
+            isRegistration: Bool,
+            shadowTexture: LPFilamentTexture? = nil,
+            lightSpaceMatrix: [Float]? = nil
+        ) {
+            guard let terrainMat = loadedMaterials["terrain"] else { return }
+            let declared = Set(
+                TerrainProjectorShadowPolicy.allParameters.filter { terrainMat.hasParameter($0) }
+            )
+            let plan: TerrainProjectorShadowPolicy.Plan
+            if isRegistration {
+                plan = TerrainProjectorShadowPolicy.registrationPlan(declaredParameters: declared)
+            } else {
+                let thermalState = currentPbrThermalState()
+                let thermalSeriousOrWorse = (thermalState == .serious || thermalState == .critical)
+                plan = TerrainProjectorShadowPolicy.plan(
+                    TerrainProjectorShadowPolicy.Inputs(
+                        declaredParameters: declared,
+                        shadowTextureAvailable: shadowTexture != nil,
+                        lightSpaceMatrix: lightSpaceMatrix,
+                        sceneActive: isForegroundActive,
+                        lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled,
+                        thermalSeriousOrWorse: thermalSeriousOrWorse
+                    )
+                )
+            }
+            for binding in plan.bindings {
+                switch binding {
+                case .float(let name, let value):
+                    bridge.setFloat(value, forParameter: name, on: terrainMi)
+                case .matrix(let name, let values):
+                    guard values.count == 16 else { continue }
+                    let mat = simd_float4x4(
+                        SIMD4<Float>(values[0], values[1], values[2], values[3]),
+                        SIMD4<Float>(values[4], values[5], values[6], values[7]),
+                        SIMD4<Float>(values[8], values[9], values[10], values[11]),
+                        SIMD4<Float>(values[12], values[13], values[14], values[15])
+                    )
+                    bridge.setMat4(mat, forParameter: name, on: terrainMi)
+                case .texture(let name, let role):
+                    let tex = (role == .shadowMap ? shadowTexture : nil) ?? whiteTexture2D
+                    bridge.setTexture(tex, samplerMode: .clampLinear, forParameter: name, on: terrainMi)
+                }
+            }
         }
 
         private func updateWaterHeight(_ waterHeight: Float) {
@@ -1318,118 +1570,85 @@
         }
 
         private func rebuildTerrainBuffersIfNeeded(heights: [Float], waterHeight: Float) {
-            var hasher = Hasher()
-            hasher.combine(heights.count)
-            hasher.combine(waterHeight.bitPattern)
-            let strideStep = max(heights.count / 32, 1)
-            var i = 0
-            while i < heights.count {
-                hasher.combine(heights[i].bitPattern)
-                i += strideStep
-            }
-            let fingerprint = hasher.finalize()
-            guard fingerprint != lastTerrainFingerprint else { return }
-
-            guard let mesh = WorldProceduralGeometry.buildHeightfieldTerrainMesh(
-                      heights: heights,
-                      waterHeight: waterHeight,
-                      maxCellsPerSide: 64
-                  ),
-                  let newVB = Self.uploadRigidVertices(mesh.vertices, bridge: bridge),
-                  let newIB = Self.uploadIndices(mesh.indices, bridge: bridge),
-                  let terrainMi = sharedInstances["terrain"] else {
-                return
-            }
-
-            let (bMin, bMax) = Self.computeBounds(for: mesh.vertices)
-            bridge.remove(terrainEntity, from: scene)
-            bridge.destroyRenderableComponent(on: terrainEntity)
-            bridge.destroy(terrainVertexBuffer)
-            bridge.destroy(terrainIndexBuffer)
-
-            terrainVertexBuffer = newVB
-            terrainIndexBuffer = newIB
-            lastTerrainFingerprint = fingerprint
-
-            bridge.buildRenderable(
-                on: terrainEntity,
-                vertexBuffer: terrainVertexBuffer,
-                indexBuffer: terrainIndexBuffer,
-                materialInstance: terrainMi,
-                boundsMin: bMin,
-                boundsMax: bMax,
-                layerMaskSelect: UInt8(WaterRenderLayers.defaultLayerMask),
-                layerMaskValues: UInt8(WaterRenderLayers.defaultLayerMask),
-                culling: true,
-                castShadows: true,
-                receiveShadows: true,
-                boneCount: 0
-            )
-            bridge.add(terrainEntity, to: scene)
-        }
-
-        private func retainSubmeshes(for prim: WorldRenderPrim) -> (key: FilamentPrimGeometryCacheKey, submeshes: [FilamentSubmeshBuffers]) {
-            let rev = prim.sculptAssetId.flatMap { meshSupply?.revision(for: $0) } ?? 0
-            let key = FilamentPrimGeometryCacheKey(prim: prim, sculptRevision: rev)
-            if var cached = primMeshCache[key] {
-                cached.refCount += 1
-                primMeshCache[key] = cached
-                return (key, cached.submeshes)
-            }
-
-            let built = WorldPrimGeometryBuilder.buildSubmeshes(for: prim, meshSupply: meshSupply)
-            var gpuSubmeshes: [FilamentSubmeshBuffers] = []
-            gpuSubmeshes.reserveCapacity(built.count)
-            for sub in built {
-                guard !sub.vertices.isEmpty, !sub.indices.isEmpty,
-                      let vb = Self.uploadRigidVertices(sub.vertices, bridge: bridge),
-                      let ib = Self.uploadIndices(sub.indices, bridge: bridge) else {
-                    continue
+            terrainFingerprint.rebuildIfNeeded(
+                heights: heights,
+                waterHeight: waterHeight,
+                maxCellsPerSide: 64
+            ) { mesh in
+                guard let newVB = Self.uploadRigidVertices(mesh.vertices, bridge: bridge),
+                      let newIB = Self.uploadIndices(mesh.indices, bridge: bridge),
+                      let terrainMi = sharedInstances["terrain"] else {
+                    return false
                 }
-                let (bMin, bMax) = Self.computeBounds(for: sub.vertices)
-                gpuSubmeshes.append(FilamentSubmeshBuffers(
-                    faceIndex: sub.faceIndex,
-                    vertexBuffer: vb,
-                    indexBuffer: ib,
+
+                let (bMin, bMax) = Self.computeBounds(for: mesh.vertices)
+                bridge.remove(terrainEntity, from: scene)
+                bridge.destroyRenderableComponent(on: terrainEntity)
+                bridge.destroy(terrainVertexBuffer)
+                bridge.destroy(terrainIndexBuffer)
+
+                terrainVertexBuffer = newVB
+                terrainIndexBuffer = newIB
+
+                bridge.buildRenderable(
+                    on: terrainEntity,
+                    vertexBuffer: terrainVertexBuffer,
+                    indexBuffer: terrainIndexBuffer,
+                    materialInstance: terrainMi,
                     boundsMin: bMin,
                     boundsMax: bMax,
-                    isFallbackCube: false
-                ))
+                    layerMaskSelect: UInt8(WaterRenderLayers.defaultLayerMask),
+                    layerMaskValues: UInt8(WaterRenderLayers.defaultLayerMask),
+                    culling: true,
+                    castShadows: true,
+                    receiveShadows: true,
+                    boneCount: 0
+                )
+                bridge.add(terrainEntity, to: scene)
+                return true
             }
-
-            if gpuSubmeshes.isEmpty {
-                gpuSubmeshes.append(FilamentSubmeshBuffers(
-                    faceIndex: 0,
-                    vertexBuffer: cubeVertexBuffer,
-                    indexBuffer: cubeIndexBuffer,
-                    boundsMin: SIMD3<Float>(-0.5, -0.5, -0.5),
-                    boundsMax: SIMD3<Float>(0.5, 0.5, 0.5),
-                    isFallbackCube: true
-                ))
-            }
-
-            evictUnreferencedCachedMeshesIfNeeded()
-            primMeshCache[key] = FilamentCachedMeshEntry(submeshes: gpuSubmeshes, refCount: 1)
-            return (key, gpuSubmeshes)
         }
 
-        private func releaseCachedMesh(for key: FilamentPrimGeometryCacheKey?) {
-            guard let key, var entry = primMeshCache[key] else { return }
-            entry.refCount = max(entry.refCount - 1, 0)
-            primMeshCache[key] = entry
-        }
-
-        private func evictUnreferencedCachedMeshesIfNeeded() {
-            guard primMeshCache.count >= Self.maxCachedPrimMeshes else { return }
-            let unreferencedKeys = primMeshCache.compactMap { $0.value.refCount == 0 ? $0.key : nil }
-            for key in unreferencedKeys {
-                if let entry = primMeshCache.removeValue(forKey: key) {
-                    for sub in entry.submeshes where !sub.isFallbackCube {
-                        bridge.destroy(sub.vertexBuffer)
-                        bridge.destroy(sub.indexBuffer)
+        private func retainSubmeshes(for prim: WorldRenderPrim) -> (key: PrimGeometryCacheKey, submeshes: [FilamentSubmeshBuffers]) {
+            primMeshCache.retainOrBuild(
+                for: prim,
+                meshSupply: meshSupply,
+                timeSeconds: flexibleElapsedSeconds,
+                makeSubmesh: { sub in
+                    guard let vb = Self.uploadRigidVertices(sub.vertices, bridge: bridge),
+                          let ib = Self.uploadIndices(sub.indices, bridge: bridge) else {
+                        return nil
                     }
+                    let (bMin, bMax) = Self.computeBounds(for: sub.vertices)
+                    return FilamentSubmeshBuffers(
+                        faceIndex: sub.faceIndex,
+                        vertexBuffer: vb,
+                        indexBuffer: ib,
+                        boundsMin: bMin,
+                        boundsMax: bMax,
+                        isFallbackCube: false
+                    )
+                },
+                makeFallback: {
+                    FilamentSubmeshBuffers(
+                        faceIndex: 0,
+                        vertexBuffer: cubeVertexBuffer,
+                        indexBuffer: cubeIndexBuffer,
+                        boundsMin: SIMD3<Float>(-0.5, -0.5, -0.5),
+                        boundsMax: SIMD3<Float>(0.5, 0.5, 0.5),
+                        isFallbackCube: true
+                    )
+                },
+                onEvict: { [bridge] sub in
+                    guard !sub.isFallbackCube else { return }
+                    bridge.destroy(sub.vertexBuffer)
+                    bridge.destroy(sub.indexBuffer)
                 }
-            }
+            )
+        }
+
+        private func releaseCachedMesh(for key: PrimGeometryCacheKey?) {
+            primMeshCache.release(key: key)
         }
 
         private func destroyPrimEntityRecord(_ record: FilamentPrimEntityRecord) {
@@ -1446,6 +1665,155 @@
                 bridge.destroy(ib)
             }
             releaseCachedMesh(for: record.meshKey)
+        }
+
+        private func destroyHudEntityRecord(_ record: FilamentPrimEntityRecord) {
+            for sub in record.submeshes {
+                bridge.remove(sub.entity, from: hudScene)
+                bridge.destroyRenderableComponent(on: sub.entity)
+                bridge.destroy(sub.entity)
+                bridge.destroy(sub.materialInstance)
+            }
+            for vb in record.ownedVertexBuffers {
+                bridge.destroy(vb)
+            }
+            for ib in record.ownedIndexBuffers {
+                bridge.destroy(ib)
+            }
+            releaseCachedMesh(for: record.meshKey)
+        }
+
+        private func rebuildHudEntities() {
+            guard !isDestroyed else { return }
+            let visiblePrims = WorldHudMath.visibleHudPrims(hudPrims: hudPrims, layout: hudLayout)
+            let incomingIds = Set(visiblePrims.map(\.localId))
+
+            for (existingId, record) in hudEntities where !incomingIds.contains(existingId) {
+                destroyHudEntityRecord(record)
+                hudEntities.removeValue(forKey: existingId)
+            }
+
+            guard !visiblePrims.isEmpty else { return }
+            let aspect = Float(max(viewportDrawableSize.width, 1.0) / max(viewportDrawableSize.height, 1.0))
+
+            for prim in visiblePrims {
+                let rev = prim.sculptAssetId.flatMap { meshSupply?.revision(for: $0) } ?? 0
+                let desiredKey = PrimGeometryCacheKey(prim: prim, sculptRevision: rev)
+                let mat4 = WorldHudMath.hudPrimModelMatrix(prim: prim, aspect: aspect)
+
+                if var existing = hudEntities[prim.localId],
+                   existing.meshKey == desiredKey {
+                    for idx in existing.submeshes.indices {
+                        let faceIdx = existing.submeshes[idx].faceIndex
+                        let appearance = prim.appearance(forFace: faceIdx)
+                        let tex = resolveGpuTexture(
+                            id: appearance.textureId,
+                            priorityTier: TexturePriorityTier.otherAvatarOrHud,
+                            distanceSq: 0
+                        )
+                        existing.submeshes[idx].textureId = appearance.textureId
+                        existing.submeshes[idx].boundTextureId = tex != nil ? appearance.textureId : nil
+                        bridge.setTransformMatrix(mat4, on: existing.submeshes[idx].entity)
+                        applyHudMaterialParameters(
+                            on: existing.submeshes[idx].materialInstance,
+                            appearance: appearance,
+                            texture: tex
+                        )
+                    }
+                    hudEntities[prim.localId] = existing
+                    continue
+                }
+
+                if let old = hudEntities.removeValue(forKey: prim.localId) {
+                    destroyHudEntityRecord(old)
+                }
+
+                let (meshKey, submeshes) = retainSubmeshes(for: prim)
+                var subRecords: [FilamentPrimSubmeshRecord] = []
+                subRecords.reserveCapacity(submeshes.count)
+
+                for sub in submeshes {
+                    let appearance = prim.appearance(forFace: sub.faceIndex)
+                    if appearance.color.w <= 0.01 || appearance.textureId == AvatarTextureSlots.imgInvisible {
+                        continue
+                    }
+                    guard let mat = loadedMaterials["prim_blend"] ?? loadedMaterials["prim"],
+                          let mi = bridge.createMaterialInstance(from: mat, name: "hud_\(prim.localId)_f\(sub.faceIndex)") else {
+                        continue
+                    }
+                    let tex = resolveGpuTexture(
+                        id: appearance.textureId,
+                        priorityTier: TexturePriorityTier.otherAvatarOrHud,
+                        distanceSq: 0
+                    )
+                    applyHudMaterialParameters(on: mi, appearance: appearance, texture: tex)
+
+                    let entity = bridge.createEntity()
+                    bridge.buildRenderable(
+                        on: entity,
+                        vertexBuffer: sub.vertexBuffer,
+                        indexBuffer: sub.indexBuffer,
+                        materialInstance: mi,
+                        boundsMin: sub.boundsMin,
+                        boundsMax: sub.boundsMax,
+                        layerMaskSelect: UInt8(WaterRenderLayers.defaultLayerMask),
+                        layerMaskValues: UInt8(WaterRenderLayers.defaultLayerMask),
+                        culling: false,
+                        castShadows: false,
+                        receiveShadows: false,
+                        boneCount: 0
+                    )
+                    bridge.setTransformMatrix(mat4, on: entity)
+                    bridge.add(entity, to: hudScene)
+
+                    subRecords.append(FilamentPrimSubmeshRecord(
+                        entity: entity,
+                        materialInstance: mi,
+                        faceIndex: sub.faceIndex,
+                        isSkinned: false,
+                        isUnlit: true,
+                        textureId: appearance.textureId,
+                        boundTextureId: tex != nil ? appearance.textureId : nil
+                    ))
+                }
+
+                hudEntities[prim.localId] = FilamentPrimEntityRecord(
+                    isAvatar: false,
+                    isFlyingRig: false,
+                    isCpuSkinned: false,
+                    appliedPoseRevision: 0,
+                    meshKey: meshKey,
+                    submeshes: subRecords,
+                    ownedVertexBuffers: [],
+                    ownedIndexBuffers: []
+                )
+            }
+        }
+
+        private func applyHudMaterialParameters(
+            on mi: LPFilamentMaterialInstance,
+            appearance: WorldPrimFaceAppearance,
+            texture: LPFilamentTexture?
+        ) {
+            bridge.setFloat4(appearance.color, forParameter: "uColor", on: mi)
+            bridge.setFloat4(
+                SIMD4<Float>(appearance.repeatU, appearance.repeatV, appearance.offsetU, appearance.offsetV),
+                forParameter: "uUvXform",
+                on: mi
+            )
+            bridge.setFloat(appearance.rotation, forParameter: "uRotation", on: mi)
+            bridge.setFloat(0.0, forParameter: "uGlow", on: mi)
+            bridge.setTexture(texture ?? whiteTexture2D, samplerMode: .repeatLinear, forParameter: "uTexture", on: mi)
+            bridge.setFloat(texture != nil ? 1.0 : 0.0, forParameter: "uUseTexture", on: mi)
+            bridge.setFloat3(SIMD3<Float>(0, 0, 1), forParameter: "uLightDir", on: mi)
+            bridge.setFloat3(SIMD3<Float>(1, 1, 1), forParameter: "uLightColor", on: mi)
+            bridge.setFloat3(SIMD3<Float>(1, 1, 1), forParameter: "uAmbientColor", on: mi)
+            bridge.setFloat(1.0, forParameter: "uFullbright", on: mi)
+            // Disable water fog on prim_blend HUD material instances.
+            bridge.setFloat3(SIMD3<Float>(0, 0, 0), forParameter: "uWaterFogColor", on: mi)
+            bridge.setFloat(0.0, forParameter: "uWaterFogDensity", on: mi)
+            bridge.setFloat(1.0, forParameter: "uWaterFogKS", on: mi)
+            bridge.setFloat(-1000.0, forParameter: "uWaterHeight", on: mi)
         }
 
         /// Re-skin active CPU-skinned rigged meshes when `poseRevision` advances and
@@ -1623,15 +1991,11 @@
                             continue
                         }
                         let rev = meshSupply?.revision(for: assetId) ?? 0
-                        let desiredKey = FilamentPrimGeometryCacheKey(prim: prim, sculptRevision: rev)
+                        let desiredKey = PrimGeometryCacheKey(prim: prim, sculptRevision: rev)
                         let skinMat = decision.isAnimesh
                             ? modelMatrix(for: prim)
                             : WorldCameraMath.modelMatrix(
-                                position: SIMD3<Float>(
-                                    anchorPrim.position.x,
-                                    anchorPrim.position.y,
-                                    anchorPrim.position.z - (anchorPrim.scale.z * 0.5)
-                                ),
+                                position: WorldCameraMath.avatarRigBasePosition(for: anchorPrim),
                                 rotation: anchorPrim.rotation,
                                 scale: SIMD3<Float>(1, 1, 1)
                             )
@@ -1699,14 +2063,13 @@
                                 continue
                             }
                             let appearance = prim.appearance(forFace: sub.faceIndex)
-                            let useUnlit = appearance.fullbright
-                            let matKey = useUnlit ? "prim" : "prim_lit"
-                            guard let mat = loadedMaterials[matKey] ?? loadedMaterials["prim"],
-                                  let mi = bridge.createMaterialInstance(from: mat, name: "skinned_\(prim.localId)_f\(sub.faceIndex)") else {
+                            guard let resolved = resolveCanonicalPrimMaterial(appearance: appearance),
+                                  let mi = bridge.createMaterialInstance(from: resolved.material, name: "skinned_\(prim.localId)_f\(sub.faceIndex)") else {
                                 bridge.destroy(vb)
                                 bridge.destroy(ib)
                                 continue
                             }
+                            let useUnlit = resolved.isUnlit
                             let tex = resolveGpuTexture(
                                 id: appearance.textureId,
                                 priorityTier: priorityTier,
@@ -1770,10 +2133,11 @@
                     }
 
                     // Classic per-channel avatar rig (head 8, upper 9, lower 10, eyes 11, skirt 19, hair 20)
-                    let avatarMat = avatarModelMatrix(
+                    let avatarMat = WorldCameraMath.avatarRigModelMatrix(
                         for: anchorPrim,
                         fallbackScaleZ: decision.fallbackScaleZ,
-                        isAnimesh: decision.isAnimesh
+                        isAnimesh: decision.isAnimesh,
+                        useUnscaledSelfPreview: anchorPrim.isSelfAvatar && selfShapePreviewVisualParams != nil
                     )
                     let useCustomSelfRig = prim.isSelfAvatar
                         && hasCustomSelfAvatarRig
@@ -1845,10 +2209,18 @@
                         destroyPrimEntityRecord(old)
                     }
 
-                    let isSkinnedMat = (loadedMaterials["prim_lit_skinned"] != nil)
-                    guard let mat = loadedMaterials["prim_lit_skinned"] ?? loadedMaterials["prim_lit"] ?? loadedMaterials["prim"] else {
+                    // PbrMaterialUnifyPolicy: static and GPU-skinned faces share the
+                    // canonical core materials (`prim_lit` / `prim`) without loading
+                    // retired `*_skinned` bundles.
+                    let canonicalAvatarMat = loadedMaterials[PbrCoreMaterial.primLit.rawValue]
+                        ?? loadedMaterials[PbrCoreMaterial.prim.rawValue]
+                    guard let mat = canonicalAvatarMat else {
                         continue
                     }
+                    let isSkinnedMat = false
+                    let avatarSkinMetallic = Float(
+                        PbrMaterialUnifyPolicy.avatarSkinMetallic(hasPbrMaterial: false, resolvedMetallic: 0)
+                    )
 
                     var subRecords: [FilamentPrimSubmeshRecord] = []
                     subRecords.reserveCapacity(visibleChannels.count)
@@ -1887,7 +2259,8 @@
                                 on: mi,
                                 appearance: tintedAppearance,
                                 texture: tex,
-                                isUnlit: loadedMaterials["prim_lit"] == nil
+                                isUnlit: loadedMaterials[PbrCoreMaterial.primLit.rawValue] == nil,
+                                metallic: avatarSkinMetallic
                             )
                         }
 
@@ -1945,7 +2318,7 @@
 
                 // Rigid prim / mesh / sculpt / non-HUD rigid attachment with per-face submeshes
                 let rev = prim.sculptAssetId.flatMap { meshSupply?.revision(for: $0) } ?? 0
-                let desiredKey = FilamentPrimGeometryCacheKey(prim: prim, sculptRevision: rev)
+                let desiredKey = PrimGeometryCacheKey(prim: prim, sculptRevision: rev)
                 let mat4: simd_float4x4
                 if isRigidAttachment, let ownerAvatar {
                     let ownerFlying = ownerAvatar.isSelfAvatar
@@ -1998,12 +2371,11 @@
 
                 for sub in submeshes {
                     let appearance = prim.appearance(forFace: sub.faceIndex)
-                    let useUnlit = appearance.fullbright
-                    let matKey = useUnlit ? "prim" : "prim_lit"
-                    guard let mat = loadedMaterials[matKey] ?? loadedMaterials["prim"],
-                          let mi = bridge.createMaterialInstance(from: mat, name: "prim_\(prim.localId)_f\(sub.faceIndex)") else {
+                    guard let resolved = resolveCanonicalPrimMaterial(appearance: appearance),
+                          let mi = bridge.createMaterialInstance(from: resolved.material, name: "prim_\(prim.localId)_f\(sub.faceIndex)") else {
                         continue
                     }
+                    let useUnlit = resolved.isUnlit
                     let tex = resolveGpuTexture(
                         id: appearance.textureId,
                         priorityTier: priorityTier,
@@ -2062,7 +2434,8 @@
             on mi: LPFilamentMaterialInstance,
             appearance: WorldPrimFaceAppearance,
             texture: LPFilamentTexture?,
-            isUnlit: Bool
+            isUnlit: Bool,
+            metallic: Float = 0.0
         ) {
             bridge.setFloat4(appearance.color, forParameter: "uColor", on: mi)
             bridge.setFloat4(
@@ -2082,7 +2455,7 @@
                 bridge.setFloat(appearance.fullbright ? 1.0 : 0.0, forParameter: "uFullbright", on: mi)
             } else {
                 bridge.setFloat(0.85, forParameter: "uRoughness", on: mi)
-                bridge.setFloat(0.0, forParameter: "uMetallic", on: mi)
+                bridge.setFloat(metallic, forParameter: "uMetallic", on: mi)
                 bridge.setFloat3(SIMD3<Float>(0, 0, 0), forParameter: "uEmissive", on: mi)
                 bridge.setFloat4(SIMD4<Float>(1, 1, 0, 0), forParameter: "uKhrXform", on: mi)
                 bridge.setFloat(0.0, forParameter: "uKhrRotation", on: mi)
@@ -2118,82 +2491,47 @@
             bridge.setTexture(whiteTexture2D, samplerMode: .repeatLinear, forParameter: "emissiveMap", on: mi)
         }
 
-        // MARK: - Streamed 2D Texture Uploads (`SharedRenderResourcePool` + `TextureUploadFrameCoordinator`)
+        // MARK: - Streamed 2D Texture Uploads (`WorldTextureUploadDriver`)
 
         private func resolveGpuTexture(
             id: UUID?,
             priorityTier: Int,
             distanceSq: Float
         ) -> LPFilamentTexture? {
-            guard let id else { return nil }
-            if let existing = gpuTextures[id] {
-                return existing
-            }
-            if let fetcher = textureFetchSource {
-                _ = resourcePool.textureStreamer.requestStreamAsync(
-                    fetcher: fetcher,
-                    id: id,
-                    priorityTier: priorityTier,
-                    distanceSq: distanceSq,
-                    targetMaxDimension: 1024,
-                    prepareTopDownSlab: true,
-                    enqueueGpuUploadIfPooled: true
-                )
-            }
-            return nil
+            textureUploadDriver.resolveTexture(
+                id: id,
+                fetcher: textureFetchSource,
+                priorityTier: priorityTier,
+                distanceSq: distanceSq,
+                targetMaxDimension: 1024
+            )
         }
 
         private func pumpAndUploadTextures() {
-            guard isRunning, isForegroundActive, !isDestroyed, let fetcher = textureFetchSource else { return }
-            textureUploadCoordinator.beginFrameBudget()
-            _ = resourcePool.textureStreamer.pumpAsyncStreams(fetcher: fetcher)
-            _ = resourcePool.textureStreamer.drainReadyForGpu(
-                maxItems: Self.maxGpuTextureUploadsPerFrame,
-                shouldContinue: { [weak self] in
+            textureUploadDriver.pumpAndUpload(
+                fetcher: textureFetchSource,
+                canContinue: { [weak self] in
                     guard let self else { return false }
                     return self.isRunning && self.isForegroundActive && !self.isDestroyed
                 },
-                consumer: { [weak self] req, entry in
-                    guard let self, self.isRunning, self.isForegroundActive, !self.isDestroyed else { return false }
-                    let width = entry.data.width
-                    let height = entry.data.height
-                    guard width > 0, height > 0 else { return true }
-                    guard let rgba = entry.metalTopDownLevel0 ?? entry.data.levels.first,
-                          rgba.count >= width * height * 4 else {
-                        return true
-                    }
-
-                    let pixels = Int64(width).multipliedReportingOverflow(by: Int64(height))
-                    let byteProduct = pixels.partialValue.multipliedReportingOverflow(by: 4)
-                    let estimatedBytes: Int64 =
-                        (pixels.overflow || byteProduct.overflow) ? .max : byteProduct.partialValue
-                    guard self.textureUploadCoordinator
-                        .canAcceptForegroundUpload(estimatedBytes: estimatedBytes) else {
-                        self.textureUploadCoordinator.budget.markDeferred()
-                        self.resourcePool.textureStreamer.requeueReadyForGpu(req)
-                        return false
-                    }
-
-                    guard let tex = self.bridge.create2DRGBA8Texture(
+                createTexture: { [weak self] width, height, rgba in
+                    self?.bridge.create2DRGBA8Texture(
                         withWidth: UInt32(width),
                         height: UInt32(height),
                         pixels: rgba,
                         generateMipmaps: true
-                    ) else {
-                        return true
-                    }
-
-                    if self.gpuTextures.count >= Self.maxResidentGpuTextures {
-                        self.evictAllGpuTexturesSafely()
-                    }
-                    if let previous = self.gpuTextures.removeValue(forKey: req.id) {
-                        self.rebindTextureReferences(for: req.id, to: self.whiteTexture2D, enabled: false)
-                        self.bridge.destroy(previous)
-                    }
-                    self.gpuTextures[req.id] = tex
-                    self.rebindTextureReferences(for: req.id, to: tex, enabled: true)
-                    self.textureUploadCoordinator.budget.recordUpload(estimatedBytes: estimatedBytes)
-                    return true
+                    )
+                },
+                onEvictAll: { [weak self] evictedTextures in
+                    self?.evictAllGpuTexturesSafely(evictedTextures)
+                },
+                onReplacePrevious: { [weak self] id, previous in
+                    guard let self else { return }
+                    self.rebindTextureReferences(for: id, to: self.whiteTexture2D, enabled: false)
+                    self.bridge.destroy(previous)
+                },
+                onInstalled: { [weak self] id, tex in
+                    self?.rebindTextureReferences(for: id, to: tex, enabled: true)
                 }
             )
         }
@@ -2228,9 +2566,22 @@
                     primEntities[localId] = record
                 }
             }
+            for (localId, var record) in hudEntities {
+                var modified = false
+                for idx in record.submeshes.indices where record.submeshes[idx].textureId == textureId {
+                    let mi = record.submeshes[idx].materialInstance
+                    bridge.setTexture(texture, samplerMode: .repeatLinear, forParameter: "uTexture", on: mi)
+                    bridge.setFloat(flag, forParameter: "uUseTexture", on: mi)
+                    record.submeshes[idx].boundTextureId = enabled ? textureId : nil
+                    modified = true
+                }
+                if modified {
+                    hudEntities[localId] = record
+                }
+            }
         }
 
-        private func evictAllGpuTexturesSafely() {
+        private func evictAllGpuTexturesSafely(_ textures: [UUID: LPFilamentTexture]) {
             for (localId, var record) in primEntities {
                 var modified = false
                 for idx in record.submeshes.indices where record.submeshes[idx].boundTextureId != nil {
@@ -2249,10 +2600,22 @@
                     primEntities[localId] = record
                 }
             }
-            for tex in gpuTextures.values {
+            for (localId, var record) in hudEntities {
+                var modified = false
+                for idx in record.submeshes.indices where record.submeshes[idx].boundTextureId != nil {
+                    let mi = record.submeshes[idx].materialInstance
+                    bridge.setTexture(whiteTexture2D, samplerMode: .repeatLinear, forParameter: "uTexture", on: mi)
+                    bridge.setFloat(0.0, forParameter: "uUseTexture", on: mi)
+                    record.submeshes[idx].boundTextureId = nil
+                    modified = true
+                }
+                if modified {
+                    hudEntities[localId] = record
+                }
+            }
+            for tex in textures.values {
                 bridge.destroy(tex)
             }
-            gpuTextures.removeAll(keepingCapacity: true)
         }
 
         private func applyWaterDriver(step: FilamentFrameStepOutput, pose: WorldEngineCameraPose) {
@@ -2277,12 +2640,22 @@
                 break
             case .bindTexture(let flag):
                 if let refrTex = pipeline.refractionPass?.texture as? LPFilamentTexture {
-                    // WaterMaterialDriverPolicy: refraction ALWAYS clampLinearSampler.
-                    bridge.setTexture(refrTex, samplerMode: .clampLinear, forParameter: "uRefractionMap", on: waterMi)
+                    // RefractionMapSampler + WaterMaterialDriverPolicy: LINEAR min/mag, CLAMP_TO_EDGE.
+                    bridge.setTexture(
+                        refrTex,
+                        samplerMode: .clampLinear,
+                        forParameter: RefractionMapSampler.uniformName,
+                        on: waterMi
+                    )
                     bridge.setFloat(flag, forParameter: "uUseRefraction", on: waterMi)
                 }
             case .bindWhitePlaceholder(let flag):
-                bridge.setTexture(whiteTexture2D, samplerMode: .clampLinear, forParameter: "uRefractionMap", on: waterMi)
+                bridge.setTexture(
+                    whiteTexture2D,
+                    samplerMode: .clampLinear,
+                    forParameter: RefractionMapSampler.uniformName,
+                    on: waterMi
+                )
                 bridge.setFloat(flag, forParameter: "uUseRefraction", on: waterMi)
             }
 
@@ -2312,17 +2685,28 @@
             if let terrainMi = sharedInstances["terrain"] {
                 bridge.setFloat3(skyConfig.sunDirection * 500.0 + SIMD3<Float>(128, 128, 128), forParameter: "uLightPos", on: terrainMi)
                 bridge.setFloat3(skyConfig.sunColor, forParameter: "uLightColor", on: terrainMi)
+                applyTerrainProjectorShadowPlan(on: terrainMi, isRegistration: false)
             }
 
-            let activeIds = Set(punctualLights.map(\.localId))
+            let mergedLights = effectivePunctualLights(worldLights: punctualLights)
+            let activeIds = Set(mergedLights.map(\.localId))
             for (id, entity) in punctualLightEntities where !activeIds.contains(id) {
                 bridge.remove(entity, from: scene)
                 bridge.destroyLightComponent(on: entity)
                 bridge.destroy(entity)
                 punctualLightEntities.removeValue(forKey: id)
+                appliedPunctualLightSpecs.removeValue(forKey: id)
             }
 
-            for spec in punctualLights where punctualLightEntities[spec.localId] == nil {
+            for spec in mergedLights {
+                let needsBuild = punctualLightEntities[spec.localId] == nil
+                let specChanged = appliedPunctualLightSpecs[spec.localId] != spec
+                guard needsBuild || specChanged else { continue }
+                if let existing = punctualLightEntities.removeValue(forKey: spec.localId) {
+                    bridge.remove(existing, from: scene)
+                    bridge.destroyLightComponent(on: existing)
+                    bridge.destroy(existing)
+                }
                 let entity = bridge.createEntity()
                 let castsShadow = step.spotShadowWinners.contains(spec.localId)
                 let dir = spec.direction ?? [0, 0, -1]
@@ -2340,6 +2724,102 @@
                 )
                 bridge.add(entity, to: scene)
                 punctualLightEntities[spec.localId] = entity
+                appliedPunctualLightSpecs[spec.localId] = spec
+            }
+        }
+
+        /// Synchronize punctual light actions with active client-only studio light overrides
+        /// merged locally without sending object edits to the region server.
+        func syncLights(
+            actions: [FilamentLightSyncAction],
+            sunShadow: SunShadowOptions?,
+            sunShadowsEnabled: Bool
+        ) {
+            guard !isDestroyed else { return }
+            let studioSpec = studioLightState.resolveLightSpec(
+                avatarPosition: avatarPosition,
+                avatarYaw: avatarYaw,
+                cameraPose: cameraPose
+            )
+            let previouslyActive = punctualLightEntities[StudioLightState.studioLightLocalId] != nil
+            let worldLightCount = punctualLightEntities.keys.filter { $0 != StudioLightState.studioLightLocalId }.count
+            let mergedActions = StudioLightState.mergeSyncActions(
+                worldActions: actions,
+                studioLight: studioSpec,
+                previouslyActive: previouslyActive,
+                activeWorldLightCount: worldLightCount,
+                maxCount: maxSyncedLights
+            )
+            for action in mergedActions {
+                switch action {
+                case .destroy(let localId):
+                    if let entity = punctualLightEntities.removeValue(forKey: localId) {
+                        bridge.remove(entity, from: scene)
+                        bridge.destroyLightComponent(on: entity)
+                        bridge.destroy(entity)
+                    }
+                    appliedPunctualLightSpecs.removeValue(forKey: localId)
+                case .create(let spec, let visibility, let castsShadow):
+                    if let existing = punctualLightEntities.removeValue(forKey: spec.localId) {
+                        bridge.remove(existing, from: scene)
+                        bridge.destroyLightComponent(on: existing)
+                        bridge.destroy(existing)
+                    }
+                    let entity = bridge.createEntity()
+                    let dir = spec.direction ?? [0, 0, -1]
+                    bridge.buildPunctualLight(
+                        on: entity,
+                        type: spec.isSpot ? .spot : .point,
+                        position: SIMD3<Float>(Float(spec.position[0]), Float(spec.position[1]), Float(spec.position[2])),
+                        direction: SIMD3<Float>(Float(dir[0]), Float(dir[1]), Float(dir[2])),
+                        color: SIMD3<Float>(Float(spec.colorR), Float(spec.colorG), Float(spec.colorB)),
+                        intensity: Float(spec.intensityCandela * visibility),
+                        falloff: Float(max(spec.falloff, 0.5)),
+                        innerCone: Float(spec.spotInner),
+                        outerCone: Float(spec.spotOuter),
+                        castShadows: castsShadow
+                    )
+                    bridge.add(entity, to: scene)
+                    punctualLightEntities[spec.localId] = entity
+                    appliedPunctualLightSpecs[spec.localId] = spec
+                case .reissue(let spec, let visibility):
+                    if let existing = punctualLightEntities.removeValue(forKey: spec.localId) {
+                        bridge.remove(existing, from: scene)
+                        bridge.destroyLightComponent(on: existing)
+                        bridge.destroy(existing)
+                    }
+                    let entity = bridge.createEntity()
+                    let dir = spec.direction ?? [0, 0, -1]
+                    bridge.buildPunctualLight(
+                        on: entity,
+                        type: spec.isSpot ? .spot : .point,
+                        position: SIMD3<Float>(Float(spec.position[0]), Float(spec.position[1]), Float(spec.position[2])),
+                        direction: SIMD3<Float>(Float(dir[0]), Float(dir[1]), Float(dir[2])),
+                        color: SIMD3<Float>(Float(spec.colorR), Float(spec.colorG), Float(spec.colorB)),
+                        intensity: Float(spec.intensityCandela * visibility),
+                        falloff: Float(max(spec.falloff, 0.5)),
+                        innerCone: Float(spec.spotInner),
+                        outerCone: Float(spec.spotOuter),
+                        castShadows: false
+                    )
+                    bridge.add(entity, to: scene)
+                    punctualLightEntities[spec.localId] = entity
+                    appliedPunctualLightSpecs[spec.localId] = spec
+                case .intensityOnly(let localId, let intensityCandela):
+                    if let entity = punctualLightEntities[localId],
+                       let spec = appliedPunctualLightSpecs[localId] {
+                        let dir = spec.direction ?? [0, 0, -1]
+                        bridge.updateLightIntensity(
+                            Float(intensityCandela),
+                            direction: SIMD3<Float>(Float(dir[0]), Float(dir[1]), Float(dir[2])),
+                            color: SIMD3<Float>(Float(spec.colorR), Float(spec.colorG), Float(spec.colorB)),
+                            on: entity
+                        )
+                    }
+                }
+            }
+            if sunShadowsEnabled, let sunShadow {
+                bridge.setShadowingEnabled(sunShadow.mapSize > 0, on: mainView)
             }
         }
 
@@ -2494,54 +2974,6 @@
             )
         }
 
-        // MARK: - Deferred Drain & App Lifecycle Observers
-
-        private func scheduleDeferredSwapChainDrain(delayMs: Int64) {
-            deferredDrainWorkItem?.cancel()
-            let item = DispatchWorkItem { [weak self] in
-                _ = self?.swapChainPolicy.drainPending()
-            }
-            deferredDrainWorkItem = item
-            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(Int(delayMs)), execute: item)
-        }
-
-        private func installLifecycleObservers() {
-            let nc = NotificationCenter.default
-            #if canImport(UIKit)
-                lifecycleObservers = [
-                    nc.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
-                        self?.pauseForBackground()
-                    },
-                    nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-                        self?.pauseForBackground()
-                    },
-                    nc.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-                        self?.resumeFromBackground()
-                    },
-                ]
-            #elseif canImport(AppKit)
-                lifecycleObservers = [
-                    nc.addObserver(forName: NSApplication.didHideNotification, object: nil, queue: .main) { [weak self] _ in
-                        self?.pauseForBackground()
-                    },
-                    nc.addObserver(forName: NSApplication.didUnhideNotification, object: nil, queue: .main) { [weak self] _ in
-                        self?.resumeFromBackground()
-                    },
-                    nc.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-                        self?.resumeFromBackground()
-                    },
-                ]
-            #endif
-        }
-
-        private func removeLifecycleObservers() {
-            let nc = NotificationCenter.default
-            for obs in lifecycleObservers {
-                nc.removeObserver(obs)
-            }
-            lifecycleObservers = []
-        }
-
         // MARK: - Procedural Mesh Packing Helpers
 
         private func modelMatrix(for prim: WorldRenderPrim) -> simd_float4x4 {
@@ -2550,29 +2982,6 @@
             var mat = simd_mul(rot, scale)
             mat.columns.3 = SIMD4<Float>(prim.position.x, prim.position.y, prim.position.z, 1.0)
             return mat
-        }
-
-        private func avatarModelMatrix(
-            for prim: WorldRenderPrim,
-            fallbackScaleZ: Float? = nil,
-            isAnimesh: Bool? = nil
-        ) -> simd_float4x4 {
-            let scaleFactor: Float = (prim.isSelfAvatar && selfShapePreviewVisualParams != nil)
-                ? 1.0
-                : PoseRiggedUnifyPolicy.fallbackPoseScaleZ(
-                    isAnimesh: isAnimesh ?? prim.isAnimesh,
-                    scaleZ: max(fallbackScaleZ ?? prim.scale.z, 0.5)
-                ) / 1.8
-            let rigBasePos = SIMD3<Float>(
-                prim.position.x,
-                prim.position.y,
-                prim.position.z - (prim.scale.z * 0.5)
-            )
-            return WorldCameraMath.modelMatrix(
-                position: rigBasePos,
-                rotation: prim.rotation,
-                scale: SIMD3<Float>(scaleFactor, scaleFactor, scaleFactor)
-            )
         }
 
         private static func computeBounds(for vertices: [WorldLitVertex]) -> (SIMD3<Float>, SIMD3<Float>) {

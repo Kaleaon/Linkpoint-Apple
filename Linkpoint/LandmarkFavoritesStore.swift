@@ -87,7 +87,12 @@ final class LandmarkFavoritesStore {
     }
 
     /// Pins `landmarkId` to the end of the favorites list if not already pinned.
+    /// No-op while unbound (logged out / between grids): an unbound pin could
+    /// never persist (`persistPinnedIds` needs a grid key), so accepting it
+    /// in memory only showed a favorite that vanished on the next bind
+    /// (mirror cycle 714).
     func pin(_ landmarkId: String) {
+        guard activeGridKey != nil else { return }
         guard let normalized = Self.normalizedLandmarkId(landmarkId) else { return }
         guard !pinnedLandmarkIds.contains(normalized) else { return }
         pinnedLandmarkIds.append(normalized)
@@ -96,6 +101,7 @@ final class LandmarkFavoritesStore {
 
     /// Removes `landmarkId` from the favorites list.
     func unpin(_ landmarkId: String) {
+        guard activeGridKey != nil else { return }
         guard let normalized = Self.normalizedLandmarkId(landmarkId) else { return }
         let before = pinnedLandmarkIds.count
         pinnedLandmarkIds.removeAll { $0 == normalized }
@@ -117,6 +123,7 @@ final class LandmarkFavoritesStore {
 
     /// Reorders pinned landmarks using SwiftUI `IndexSet` move semantics.
     func reorder(fromOffsets source: IndexSet, toOffset destination: Int) {
+        guard activeGridKey != nil else { return }
         guard !source.isEmpty else { return }
         let validSource = source.filter { $0 >= 0 && $0 < pinnedLandmarkIds.count }
         guard !validSource.isEmpty else { return }
@@ -136,6 +143,7 @@ final class LandmarkFavoritesStore {
 
     /// Moves `landmarkId` to `targetIndex` (clamped to valid bounds).
     func move(landmarkId: String, toIndex targetIndex: Int) {
+        guard activeGridKey != nil else { return }
         guard let normalized = Self.normalizedLandmarkId(landmarkId),
               let currentIndex = pinnedLandmarkIds.firstIndex(of: normalized) else { return }
         let clampedTarget = max(0, min(targetIndex, pinnedLandmarkIds.count - 1))
@@ -165,6 +173,7 @@ final class LandmarkFavoritesStore {
 
     /// Removes pinned IDs that no longer exist in `validLandmarkIds`.
     func pruneOrphans(validLandmarkIds: Set<String>) {
+        guard activeGridKey != nil else { return }
         let normalizedValid = Set(validLandmarkIds.compactMap(Self.normalizedLandmarkId))
         let filtered = pinnedLandmarkIds.filter { normalizedValid.contains($0) }
         guard filtered != pinnedLandmarkIds else { return }

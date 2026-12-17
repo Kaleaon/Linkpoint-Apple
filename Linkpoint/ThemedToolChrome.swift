@@ -682,6 +682,10 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
         ThemedToolChromeGeometry.panelCornerRadii(navChrome: pack.navChrome, pack: pack)
     }
 
+    private var panelChromeStyle: PanelChromeStyle {
+        ShellChromePanelPolicy.panelChromeStyle(navChrome: pack.navChrome)
+    }
+
     var body: some View {
         let shape = radii.shape()
         Group {
@@ -790,13 +794,14 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
         HStack(spacing: 4) {
             headerActionControls(tint: tint)
             if let onClose {
+                let minTarget = max(48, CGFloat(panelChromeStyle.closeTouchTarget))
                 Button(action: onClose) {
                     Image(systemName: "xmark")
-                        .linkpointFont(18)
+                        .linkpointFont(CGFloat(panelChromeStyle.closeIconSize ?? 18))
                         .foregroundStyle(tint)
                 }
-                .frame(minWidth: 48, minHeight: 48)
-                .accessibilityIdentifier(closeTestTag ?? "tool_panel_close")
+                .frame(minWidth: minTarget, minHeight: minTarget)
+                .accessibilityIdentifier(closeTestTag ?? PanelChromeStyle.closeIdentifier)
                 .accessibilityLabel(L10n.Shell.Ui.close.formatted(in: locale, ["v1": "\(title)"]))
             }
         }
@@ -1216,6 +1221,7 @@ extension ThemedToolPanel where HeaderActions == EmptyView {
 /// borders, and corner radii.
 struct ThemedHudChipLabel: View {
     var label: String
+    var subtitle: String?
     var systemImage: String?
     var active: Bool = false
     var accentSlot: LinkpointTheme.LinkpointAccent = .primary
@@ -1249,12 +1255,20 @@ struct ThemedHudChipLabel: View {
                     .linkpointFont(16)
                     .foregroundStyle(colors.foreground.color)
             }
-            Text(displayLabel)
-                .linkpointFont(.callout)
-                .fontWeight(active || pack.navChrome == .lcarsSplitFrame ? .bold : .semibold)
-                .tracking(pack.uppercaseHeaders ? 0.9 : 0)
-                .foregroundStyle(colors.foreground.color)
-                .lineLimit(1)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(displayLabel)
+                    .linkpointFont(.callout)
+                    .fontWeight(active || pack.navChrome == .lcarsSplitFrame ? .bold : .semibold)
+                    .tracking(pack.uppercaseHeaders ? 0.9 : 0)
+                    .foregroundStyle(colors.foreground.color)
+                    .lineLimit(1)
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .linkpointFont(.caption2)
+                        .foregroundStyle(colors.foreground.color.opacity(0.8))
+                        .lineLimit(1)
+                }
+            }
             if let badge = badgePlan,
                SplitCockpitHeaderPolicy.chipHasTrailingBadge(badge),
                let badgeLabel = badge.label {
@@ -1308,6 +1322,7 @@ struct ThemedHudChipLabel: View {
 /// SELECTION_TICK through `rememberHapticPerformer`).
 struct ThemedHudChip: View {
     var label: String
+    var subtitle: String?
     var systemImage: String?
     var active: Bool = false
     var accentSlot: LinkpointTheme.LinkpointAccent = .primary
@@ -1337,6 +1352,7 @@ struct ThemedHudChip: View {
         } label: {
             ThemedHudChipLabel(
                 label: label,
+                subtitle: subtitle,
                 systemImage: systemImage,
                 active: isActive,
                 accentSlot: accentSlot,

@@ -524,7 +524,7 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
         XCTAssertEqual(parsed[0].name, "Calas Galadhon")
         XCTAssertEqual(parsed[0].category, "Editor's Picks")
         XCTAssertEqual(parsed[0].maturity, "Moderate")
-        XCTAssertEqual(parsed[0].thumbnailURL, URL(string: "https://secondlife.com/images/calas.jpg"))
+        XCTAssertEqual(parsed[0].thumbnailURL, "https://secondlife.com/images/calas.jpg")
         XCTAssertEqual(parsed[0].trafficCount, 42)
         XCTAssertNotNil(parsed[0].parsedDestination)
 

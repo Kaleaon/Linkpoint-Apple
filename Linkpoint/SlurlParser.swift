@@ -96,6 +96,48 @@ struct SlurlDestination: Equatable, Hashable {
     }
 }
 
+/// Parsed Viewer URI (`secondlife:///app/...` or `sl:///app/...`) covering
+/// teleport, worldmap, agent, group, parcel, chat, and objectim namespaces.
+enum ViewerUri: Equatable, Hashable, Sendable {
+    enum AgentAction: String, Equatable, Hashable, Sendable {
+        case about
+        case inspect
+        case im
+        case completename
+        case displayname
+        case username
+        case mention
+        case pay
+        case offerteleport
+        case requestfriend
+    }
+
+    enum GroupAction: String, Equatable, Hashable, Sendable {
+        case about
+        case inspect
+        case show
+    }
+
+    enum ParcelAction: String, Equatable, Hashable, Sendable {
+        case about
+        case inspect
+    }
+
+    case teleport(SlurlDestination)
+    case worldmap(SlurlDestination)
+    case agent(id: UUID, action: AgentAction)
+    case group(id: UUID, action: GroupAction)
+    case parcel(id: UUID, action: ParcelAction)
+    case chat(channel: Int32, message: String)
+    case objectIm(
+        id: UUID,
+        name: String?,
+        ownerId: UUID?,
+        groupOwned: Bool,
+        slurl: String?
+    )
+}
+
 /// Pure-Swift SLurl and coordinate string parser, mirroring
 /// `SlurlParser` (SlurlParser.kt:32-262, 9fc18230).
 enum SlurlParser {
@@ -161,6 +203,205 @@ enum SlurlParser {
             return parseWebMapScheme(String(stripped.dropFirst("http://".count)))
         }
         return nil
+    }
+
+    /// Parses Second Life Viewer URIs under `secondlife:///app/` or
+    /// `sl:///app/` for `teleport`, `worldmap`, `agent`, `group`,
+    /// `parcel`, `chat`, and `objectim` namespaces. Rejects malformed
+    /// UUIDs, unknown namespaces, invalid actions, and malformed
+    /// percent-encoding.
+    static func parseViewerUri(_ rawUrl: String) -> ViewerUri? {
+        let trimmed = rawUrl.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty { return nil }
+
+        // Strip fragment (#...) while keeping query (?...) for objectim metadata.
+        let withoutFragment: String
+        if let hashIndex = trimmed.firstIndex(of: "#") {
+            withoutFragment = String(trimmed[..<hashIndex])
+        } else {
+            withoutFragment = trimmed
+        }
+
+        let lower = withoutFragment.lowercased()
+        let body: String
+        if lower.hasPrefix("secondlife://") {
+            body = String(withoutFragment.dropFirst("secondlife://".count))
+        } else if lower.hasPrefix("sl://") {
+            body = String(withoutFragment.dropFirst("sl://".count))
+        } else {
+            return nil
+        }
+
+        let pathPart: String
+        let queryPart: String?
+        if let queryIndex = body.firstIndex(of: "?") {
+            pathPart = String(body[..<queryIndex])
+            queryPart = String(body[body.index(after: queryIndex)...])
+        } else {
+            pathPart = body
+            queryPart = nil
+        }
+
+        let normalizedApp = pathPart.drop(while: { $0 == "/" })
+        guard normalizedApp.lowercased().hasPrefix("app/") else { return nil }
+        let afterApp = normalizedApp.dropFirst("app/".count)
+        guard !afterApp.isEmpty else { return nil }
+
+        let namespaceEnd = afterApp.firstIndex(of: "/") ?? afterApp.endIndex
+        let namespace = String(afterApp[..<namespaceEnd]).lowercased()
+        guard namespaceEnd < afterApp.endIndex else { return nil }
+        let remainder = String(afterApp[afterApp.index(after: namespaceEnd)...])
+
+        switch namespace {
+        case "teleport":
+            let clean = remainder.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            if clean.isEmpty { return nil }
+            guard let dest = parseRegionSegments(
+                clean.split(separator: "/", omittingEmptySubsequences: false).map(String.init),
+                gridHost: nil
+            ) else { return nil }
+            return .teleport(dest)
+
+        case "worldmap":
+            let clean = remainder.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            if clean.isEmpty { return nil }
+            guard let dest = parseRegionSegments(
+                clean.split(separator: "/", omittingEmptySubsequences: false).map(String.init),
+                gridHost: nil
+            ) else { return nil }
+            return .worldmap(dest)
+
+        case "agent":
+            return parseAgentViewerUri(remainder)
+
+        case "group":
+            return parseGroupViewerUri(remainder)
+
+        case "parcel":
+            return parseParcelViewerUri(remainder)
+
+        case "chat":
+            return parseChatViewerUri(remainder)
+
+        case "objectim":
+            return parseObjectImViewerUri(remainder, query: queryPart)
+
+        default:
+            return nil
+        }
+    }
+
+    private static func parseAgentViewerUri(_ remainder: String) -> ViewerUri? {
+        let clean = remainder.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if clean.isEmpty { return nil }
+        let segments = clean.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard segments.count == 1 || segments.count == 2,
+              let id = parseStrictUuid(segments[0]) else { return nil }
+        if segments.count == 1 {
+            return .agent(id: id, action: .about)
+        }
+        guard let action = ViewerUri.AgentAction(rawValue: segments[1].lowercased()) else {
+            return nil
+        }
+        return .agent(id: id, action: action)
+    }
+
+    private static func parseGroupViewerUri(_ remainder: String) -> ViewerUri? {
+        let clean = remainder.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if clean.isEmpty { return nil }
+        let segments = clean.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard segments.count == 1 || segments.count == 2,
+              let id = parseStrictUuid(segments[0]) else { return nil }
+        if segments.count == 1 {
+            return .group(id: id, action: .about)
+        }
+        guard let action = ViewerUri.GroupAction(rawValue: segments[1].lowercased()) else {
+            return nil
+        }
+        return .group(id: id, action: action)
+    }
+
+    private static func parseParcelViewerUri(_ remainder: String) -> ViewerUri? {
+        let clean = remainder.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if clean.isEmpty { return nil }
+        let segments = clean.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard segments.count == 1 || segments.count == 2,
+              let id = parseStrictUuid(segments[0]) else { return nil }
+        if segments.count == 1 {
+            return .parcel(id: id, action: .about)
+        }
+        guard let action = ViewerUri.ParcelAction(rawValue: segments[1].lowercased()) else {
+            return nil
+        }
+        return .parcel(id: id, action: action)
+    }
+
+    private static func parseChatViewerUri(_ remainder: String) -> ViewerUri? {
+        guard let slash = remainder.firstIndex(of: "/"),
+              slash != remainder.startIndex,
+              remainder.index(after: slash) != remainder.endIndex else { return nil }
+        let channelToken = String(remainder[..<slash])
+        guard let channel = Int32(channelToken) else { return nil }
+        let rawMessage = String(remainder[remainder.index(after: slash)...])
+        guard !rawMessage.isEmpty,
+              let decoded = decodePercentUtf8(rawMessage),
+              !decoded.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return nil
+        }
+        return .chat(channel: channel, message: decoded)
+    }
+
+    private static func parseObjectImViewerUri(_ remainder: String, query: String?) -> ViewerUri? {
+        let clean = remainder.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if clean.isEmpty { return nil }
+        let segments = clean.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard segments.count == 1, let id = parseStrictUuid(segments[0]) else { return nil }
+
+        var name: String?
+        var ownerId: UUID?
+        var groupOwned = false
+        var slurl: String?
+
+        if let query, !query.isEmpty {
+            for pair in query.split(separator: "&", omittingEmptySubsequences: true) {
+                let parts = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+                let key = String(parts[0]).lowercased()
+                let rawValue = parts.count > 1 ? String(parts[1]) : ""
+                guard let decodedValue = decodePercentUtf8(rawValue) else { return nil }
+                switch key {
+                case "name":
+                    let trimmed = decodedValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmed.isEmpty { name = trimmed }
+                case "owner":
+                    let trimmed = decodedValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmed.isEmpty {
+                        guard let parsedOwner = parseStrictUuid(trimmed) else { return nil }
+                        ownerId = parsedOwner
+                    }
+                case "groupowned":
+                    let normalized = decodedValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                    groupOwned = (normalized == "true" || normalized == "1")
+                case "slurl":
+                    let trimmed = decodedValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmed.isEmpty { slurl = trimmed }
+                default:
+                    break
+                }
+            }
+        }
+
+        return .objectIm(
+            id: id,
+            name: name,
+            ownerId: ownerId,
+            groupOwned: groupOwned,
+            slurl: slurl
+        )
+    }
+
+    private static func parseStrictUuid(_ token: String) -> UUID? {
+        guard token.count == 36 else { return nil }
+        return UUID(uuidString: token)
     }
 
     /// Parses any SLurl link supported by `parseUrl`,

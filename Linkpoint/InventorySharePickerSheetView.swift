@@ -117,7 +117,7 @@ struct InventorySharePickerSheetView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(L10n.Common.close.key) { dismiss() }
-                        .frame(minHeight: 44)
+                        .frame(minHeight: CGFloat(InventoryGiveConsolidationPolicy.minimumTouchTargetPoints))
                         .accessibilityIdentifier("inventory_share_picker_close")
                 }
                 ToolbarItem(placement: .primaryAction) {
@@ -125,14 +125,32 @@ struct InventorySharePickerSheetView: View {
                         refreshCurrentFolder()
                     } label: {
                         Image(systemName: "arrow.clockwise")
-                            .frame(minWidth: 44, minHeight: 44)
+                            .frame(
+                                minWidth: CGFloat(InventoryGiveConsolidationPolicy.minimumTouchTargetPoints),
+                                minHeight: CGFloat(InventoryGiveConsolidationPolicy.minimumTouchTargetPoints)
+                            )
                     }
                     .accessibilityLabel(L10n.Shell.InventoryExt.refreshFolder.key)
                     .accessibilityIdentifier("inventory_share_picker_refresh")
                 }
             }
-            .alert(item: $pendingTarget) { target in
-                confirmAlert(target)
+            .alert(
+                confirmAlertTitle,
+                isPresented: Binding(
+                    get: { pendingTarget != nil },
+                    set: { if !$0 { pendingTarget = nil } }
+                ),
+                presenting: pendingTarget
+            ) { target in
+                Button(L10n.Shell.Common.share.key) {
+                    pendingTarget = nil
+                    dispatch(target)
+                }
+                Button(L10n.Common.cancel.key, role: .cancel) {
+                    pendingTarget = nil
+                }
+            } message: { target in
+                Text(confirmAlertMessage(for: target))
             }
             .task(id: activeFolderId) {
                 if let activeFolderId, !snapshot.loaded.contains(activeFolderId) {
@@ -199,35 +217,34 @@ struct InventorySharePickerSheetView: View {
         .accessibilityIdentifier("inventory_share_picker_item_\(item.id.uuidString)")
     }
 
-    private func confirmAlert(_ target: InventoryTarget) -> Alert {
-        let evaluation: InventoryShareCandidateEvaluation
+    private var confirmAlertTitle: String {
+        guard let pendingTarget else { return "Share inventory?" }
+        return evaluateTarget(pendingTarget).requiresNoCopyConfirm
+            ? "Share no-copy item?" : "Share inventory?"
+    }
+
+    private func evaluateTarget(_ target: InventoryTarget) -> InventoryShareCandidateEvaluation {
         switch target {
         case .folder(let folder):
-            evaluation = InventorySharePickerPolicy.evaluateFolder(state: snapshot, folder: folder)
+            return InventorySharePickerPolicy.evaluateFolder(state: snapshot, folder: folder)
         case .item(let item):
-            evaluation = InventorySharePickerPolicy.evaluateItem(state: snapshot, item: item)
+            return InventorySharePickerPolicy.evaluateItem(state: snapshot, item: item)
         }
+    }
+
+    private func confirmAlertMessage(for target: InventoryTarget) -> String {
+        let evaluation = evaluateTarget(target)
         let blocked = guardMessage ?? evaluation.blockedReason?.message
-        let message: String
         if isVerifyingSubtree {
-            message = "Verifying subfolders before sharing…"
+            return "Verifying subfolders before sharing…"
         } else if let blocked {
-            message = blocked
+            return blocked
         } else if evaluation.requiresNoCopyConfirm {
-            message = "\(target.name) is no-copy. Sharing it with "
+            return "\(target.name) is no-copy. Sharing it with "
                 + "\(recipientName) gives away your only copy."
         } else {
-            message = "Share \(target.name) with \(recipientName)?"
+            return "Share \(target.name) with \(recipientName)?"
         }
-        return Alert(
-            title: Text(evaluation.requiresNoCopyConfirm
-                ? "Share no-copy item?" : "Share inventory?"),
-            message: Text(message),
-            primaryButton: .default(Text(L10n.Shell.Common.share.key)) {
-                dispatch(target)
-            },
-            secondaryButton: .cancel()
-        )
     }
 
     private func shareItem(
@@ -273,6 +290,34 @@ struct InventorySharePickerSheetView: View {
             feedback = blocked.message
             feedbackIsError = true
             return
+        }
+        if case .item(let item) = target {
+            let offerRequest = InventoryGiveOfferRequest(
+                entryPoint: .shareInventoryItem,
+                isConnected: lifecycleStore.hasLiveSession,
+                hasCircuit: lifecycleStore.hasLiveSession,
+                itemId: item.id,
+                assetType: item.assetType,
+                itemName: item.name,
+                isLink: item.isLink,
+                canOwnerTransfer: item.canOwnerTransfer,
+                canOwnerCopy: item.canOwnerCopy,
+                inTrash: evaluation.blockedReason == .inTrash,
+                recipientId: recipientId,
+                recipientName: recipientName,
+                selfId: lifecycleStore.selfId,
+                loginFullName: lifecycleStore.signedInDisplayName,
+                selfName: lifecycleStore.signedInDisplayName,
+                transactionId: UUID()
+            )
+            switch InventoryGiveConsolidationPolicy.plan(offerRequest) {
+            case .send:
+                break
+            case .denied, .removedEntryPoint:
+                feedback = "This item cannot be shared right now."
+                feedbackIsError = true
+                return
+            }
         }
         isSending = true
         store.shareInventoryTarget(target, recipientId: recipientId) { error in

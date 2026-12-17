@@ -305,8 +305,8 @@ public actor DestinationGuideService {
             summary: summary,
             slurl: slurl,
             maturity: maturity,
-            thumbnailURL: thumbnailURL,
-            trafficCount: trafficCount
+            thumbnailURL: thumbnailURL?.absoluteString,
+            visitorCount: trafficCount
         )
     }
 

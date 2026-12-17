@@ -69,3 +69,78 @@ final class CinematicLookPolicyTests: XCTestCase {
         XCTAssertTrue(s.resolve().isActive)
     }
 }
+
+final class ColorGradingDirtyKeyPolicyTests: XCTestCase {
+    private func key(
+        exposure: Double = 0,
+        quality: ColorGradingLutQuality = .ultra,
+        gamut: Bool = true
+    ) -> ColorGradingBuildKey {
+        ColorGradingBuildKey(
+            toneMapperRawValue: "NEUTRAL", exposureEv: exposure,
+            contrast: 1, saturation: 1, temperature: 0, tint: 0,
+            shadowsBalance: 0, midtonesBalance: 0,
+            highlightsBalance: 0, lutQuality: quality,
+            wideColorGamutEnabled: gamut)
+    }
+
+    func testExactKeyDrivesRebuild() {
+        XCTAssertTrue(ColorGradingDirtyKeyPolicy
+            .shouldRebuildGrading(applied: nil, next: key()))
+        XCTAssertFalse(ColorGradingDirtyKeyPolicy
+            .shouldRebuildGrading(applied: key(), next: key()))
+        XCTAssertTrue(ColorGradingDirtyKeyPolicy
+            .shouldRebuildGrading(applied: key(),
+                                  next: key(exposure: 0.1)))
+    }
+
+    func testQualityAndGamutAreNotGradingInputs() {
+        let applied = key()
+        let qualityOnly = key(quality: .high)
+        let gamutOnly = key(gamut: false)
+        XCTAssertTrue(applied.hasSameGradingInputs(as: qualityOnly))
+        XCTAssertTrue(applied.hasSameGradingInputs(as: gamutOnly))
+        XCTAssertFalse(ColorGradingDirtyKeyPolicy
+            .gradingInputsChanged(applied: applied, next: qualityOnly))
+        XCTAssertTrue(ColorGradingDirtyKeyPolicy
+            .shouldRebuildGrading(applied: applied, next: qualityOnly))
+        XCTAssertTrue(ColorGradingDirtyKeyPolicy
+            .gradingInputsChanged(applied: applied,
+                                  next: key(exposure: 0.1)))
+        XCTAssertTrue(ColorGradingDirtyKeyPolicy
+            .gradingInputsChanged(applied: nil, next: applied))
+    }
+
+    func testUltraPromotionWaitsForSettleWindow() {
+        let resolve = ColorGradingDirtyKeyPolicy
+            .resolveInteractiveLutQuality
+        // First frame and no recorded change build at ULTRA.
+        XCTAssertEqual(resolve(.ultra, false, 1_000, 900,
+                               ColorGradingDirtyKeyPolicy
+                                   .ultraSettleWindowNanos), .ultra)
+        XCTAssertEqual(resolve(.ultra, true, 1_000, nil,
+                               ColorGradingDirtyKeyPolicy
+                                   .ultraSettleWindowNanos), .ultra)
+        // Inside the window an interactive drag caps at HIGH;
+        // at/past it, and on a backwards clock, ULTRA promotes.
+        XCTAssertEqual(resolve(.ultra, true, 1_000_000_000,
+                               900_000_000,
+                               ColorGradingDirtyKeyPolicy
+                                   .ultraSettleWindowNanos), .high)
+        XCTAssertEqual(resolve(.ultra, true, 1_100_000_000,
+                               900_000_000,
+                               ColorGradingDirtyKeyPolicy
+                                   .ultraSettleWindowNanos), .ultra)
+        XCTAssertEqual(resolve(.ultra, true, 800_000_000,
+                               900_000_000,
+                               ColorGradingDirtyKeyPolicy
+                                   .ultraSettleWindowNanos), .ultra)
+        // MEDIUM/HIGH are never promoted.
+        XCTAssertEqual(resolve(.medium, true, 9_000_000_000, 0,
+                               ColorGradingDirtyKeyPolicy
+                                   .ultraSettleWindowNanos), .medium)
+        XCTAssertEqual(resolve(.high, true, 9_000_000_000, 0,
+                               ColorGradingDirtyKeyPolicy
+                                   .ultraSettleWindowNanos), .high)
+    }
+}
