@@ -18,8 +18,65 @@
             )
         }
 
+        private var rlvaEnabledBinding: Binding<Bool> {
+            Binding(
+                get: { commerceInventoryStore.rlvaRestrictions.enabled },
+                set: { commerceInventoryStore.setRlvaEnabled($0) }
+            )
+        }
+
         var body: some View {
             List {
+                Section {
+                    HStack(alignment: .center, spacing: 12) {
+                        Image(systemName: snapshot.enabled ? "lock.shield.fill" : "lock.open")
+                            .foregroundStyle(snapshot.enabled ? .orange : .secondary)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(
+                                snapshot.enabled
+                                    ? L10n.Shell.Common.enabled.localized(in: locale)
+                                    : L10n.Shell.Common.disabled.localized(in: locale)
+                            )
+                            .linkpointFont(.headline)
+                            .accessibilityIdentifier("rlva_audit_live_status_header")
+                            Text(L10n.Shell.Rlva.enableRlvaDescription.key)
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 4)
+
+                    AccessibleSwitchRow(
+                        title: L10n.Shell.Rlva.enableRlva.localized(in: locale),
+                        isOn: rlvaEnabledBinding,
+                        accessibilityIdentifier: "rlva_audit_enable_toggle"
+                    )
+
+                    Button(role: .destructive) {
+                        commerceInventoryStore.clearAllRlvaRestrictions()
+                    } label: {
+                        Label(L10n.Shell.Rlva.emergencyClearAll.key, systemImage: "xmark.shield.fill")
+                            .linkpointFont(.body)
+                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    }
+                    .accessibilityIdentifier("rlva_audit_emergency_clear_button")
+
+                    if snapshot.enabled {
+                        Button(role: .destructive) {
+                            commerceInventoryStore.setRlvaEnabled(false)
+                        } label: {
+                            Label(L10n.Shell.Rlva.disableAndClear.key, systemImage: "power")
+                                .linkpointFont(.body)
+                                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                        }
+                        .accessibilityIdentifier("rlva_audit_disable_and_clear_button")
+                    }
+                } header: {
+                    Text(L10n.Shell.Rlva.controls.key)
+                        .accessibilityAddTraits(.isHeader)
+                }
+
                 Section {
                     LabeledContent(
                         L10n.Shell.Rlva.rlvaStatus.key,

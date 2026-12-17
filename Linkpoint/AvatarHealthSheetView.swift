@@ -1,0 +1,329 @@
+// AvatarHealthSheetView.swift — Unified Avatar Health modal sheet
+// (Firestorm parity: Stop Animations, Stop Animations & Revoke Permissions,
+// Reset Skeleton & Undeform, Force Appearance Rebake, Refresh Attachments,
+// plus optional automatic local skeleton reset after standing up).
+//
+// Excluded from SwiftPM `LinkpointCore` in `Package.swift` because it uses
+// UIKit-gated accessibility modifiers (`.linkpointPoliteStatus`). Registered
+// in `Linkpoint/Linkpoint.xcodeproj/project.pbxproj`.
+
+import SwiftUI
+
+/// Modal sheet mounted through `DockedWorldTool.avatarHealth` (`hostKind == .modalSheet`),
+/// `WorldToolsMenu`, `OutfitsView`, and `SessionToolSheet.avatarHealth`.
+struct AvatarHealthSheetView: View {
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(CameraDirectorStore.self) private var cameraDirectorStore
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
+
+    @State private var statusMessage: String?
+    @State private var isRebaking = false
+    @State private var isRefreshingAttachments = false
+    @State private var lastSyncedAttachmentCount: Int?
+
+    private let minTouchTarget: CGFloat = 44
+
+    private var isConnected: Bool {
+        commerceInventoryStore.isConnected
+    }
+
+    private var wearablesController: WearablesController {
+        commerceInventoryStore.wearablesController
+    }
+
+    private var canRebake: Bool {
+        isConnected
+            && !isRebaking
+            && SsaShapeSaveBakePolicy.rebakeEnabled(state: commerceInventoryStore.appearanceSyncState)
+    }
+
+    private var wornAttachmentCount: Int {
+        lastSyncedAttachmentCount
+            ?? wearablesController.wornAttachments(in: commerceInventoryStore.inventorySnapshot).count
+    }
+
+    var body: some View {
+        List {
+            if !isConnected {
+                Section {
+                    Label(
+                        "Offline — network recovery actions require an active region connection. Local skeleton reset remains available.",
+                        systemImage: "wifi.slash"
+                    )
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("avatar_health_offline_notice")
+                }
+            }
+
+            if let statusMessage {
+                Section {
+                    Text(statusMessage)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("avatar_health_status_message")
+                } header: {
+                    Text("Status")
+                        .linkpointFont(.caption)
+                        .accessibilityAddTraits(.isHeader)
+                }
+            }
+
+            Section {
+                actionButton(
+                    title: "Stop All Animations",
+                    subtitle: "Stops active animations playing on your avatar.",
+                    systemImage: "stop.circle.fill",
+                    identifier: "avatar_health_stop_animations_button",
+                    isDisabled: !isConnected
+                ) {
+                    runStopAllAnimations()
+                }
+
+                actionButton(
+                    title: "Stop Animations & Revoke Permissions",
+                    subtitle: "Stops animations and sends RevokePermissions and ForceScriptControlRelease.",
+                    systemImage: "hand.raised.slash.fill",
+                    identifier: "avatar_health_revoke_permissions_button",
+                    isDisabled: false
+                ) {
+                    runRevokePermissions()
+                }
+            } header: {
+                Text("Animations & Scripts")
+                    .linkpointFont(.caption)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
+                Button {
+                    runResetSkeletonAndUndeform()
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "figure.stand")
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L10n.Outfits.resetSkeleton.key)
+                                .linkpointFont(.body)
+                            Text("Clears poser overrides, resets joint offsets, stops animations, and re-skins your skeleton.")
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .frame(minHeight: minTouchTarget)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel(L10n.Outfits.resetSkeleton.key)
+                .accessibilityIdentifier("avatar_health_reset_skeleton_button")
+            } header: {
+                Text("Skeleton & Undeform")
+                    .linkpointFont(.caption)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
+                Button {
+                    Task { await runForceAppearanceRebake() }
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "sparkles")
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Force Appearance Rebake")
+                                .linkpointFont(.body)
+                            Text(rebakeSubtitle)
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 8)
+                        if isRebaking {
+                            ProgressView()
+                        }
+                    }
+                    .frame(minHeight: minTouchTarget)
+                    .contentShape(Rectangle())
+                }
+                .disabled(!canRebake)
+                .accessibilityIdentifier("avatar_health_rebake_button")
+
+                Button {
+                    Task { await runRefreshAttachments() }
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Refresh Attachments")
+                                .linkpointFont(.body)
+                            Text("Re-sync worn wearables and attachments (\(wornAttachmentCount) tracked).")
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 8)
+                        if isRefreshingAttachments {
+                            ProgressView()
+                        }
+                    }
+                    .frame(minHeight: minTouchTarget)
+                    .contentShape(Rectangle())
+                }
+                .disabled(!isConnected || isRefreshingAttachments)
+                .accessibilityIdentifier("avatar_health_refresh_attachments_button")
+            } header: {
+                Text("Appearance & Attachments")
+                    .linkpointFont(.caption)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
+                AccessibleSwitchRow(
+                    title: "Reset skeleton after standing up",
+                    isOn: Binding(
+                        get: { renderingSettingsStore.autoResetSkeletonAfterStandUp },
+                        set: { renderingSettingsStore.setAutoResetSkeletonAfterStandUp($0) }
+                    ),
+                    summary: "Automatically clears local deformations when standing from scripted furniture.",
+                    accessibilityIdentifier: "avatar_health_auto_reset_stand_toggle"
+                )
+            } header: {
+                Text("Preferences")
+                    .linkpointFont(.caption)
+                    .accessibilityAddTraits(.isHeader)
+            }
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .linkpointPoliteStatus(statusMessage)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button(L10n.Shell.Common.done.key) {
+                    dismiss()
+                }
+                .frame(minWidth: minTouchTarget, minHeight: minTouchTarget)
+                .accessibilityIdentifier("avatar_health_done_button")
+            }
+        }
+        .linkpointSheetChrome(
+            title: "Avatar Health",
+            showsDismissButton: false
+        )
+        .accessibilityIdentifier("avatar_health_sheet")
+    }
+
+    private var rebakeSubtitle: String {
+        if !isConnected {
+            return "Connect to a region to request a server appearance rebake."
+        }
+        if isRebaking {
+            return "Requesting appearance rebake…"
+        }
+        if !SsaShapeSaveBakePolicy.rebakeEnabled(state: commerceInventoryStore.appearanceSyncState) {
+            return "Appearance sync is currently in progress."
+        }
+        return "Requests a fresh server-side appearance bake."
+    }
+
+    @ViewBuilder
+    private func actionButton(
+        title: String,
+        subtitle: String,
+        systemImage: String,
+        identifier: String,
+        isDisabled: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: systemImage)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .linkpointFont(.body)
+                    Text(subtitle)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: minTouchTarget)
+            .contentShape(Rectangle())
+        }
+        .disabled(isDisabled)
+        .accessibilityIdentifier(identifier)
+    }
+
+    private func runStopAllAnimations() {
+        guard isConnected else {
+            statusMessage = "Offline — connect to a region to stop server animations."
+            return
+        }
+        commerceInventoryStore.stopAllAnimations()
+        statusMessage = L10n.Shell.Docked.stoppedAllAnimations.localized(in: locale)
+    }
+
+    private func runRevokePermissions() {
+        switch commerceInventoryStore.stopAnimationsAndRevokePermissions() {
+        case .sent:
+            statusMessage = "Stopped animations, revoked script permissions, and released script controls."
+        case .offline:
+            statusMessage = "Offline — connect to a region to revoke script permissions and release controls."
+        case .transportUnavailable(let stoppedAnimations):
+            if stoppedAnimations {
+                statusMessage = "Stopped active animations. Script permission revocation transport is unavailable on this session."
+            } else {
+                statusMessage = "Script permission revocation transport is unavailable on this session."
+            }
+        }
+    }
+
+    private func runResetSkeletonAndUndeform() {
+        let trackedIds = renderingSettingsStore.avatarPoseCoordinator.trackedAvatarIds
+        cameraDirectorStore.resetAllSelfPoserOverrides(trackedAvatarIds: trackedIds)
+        renderingSettingsStore.resetSelfSkeleton()
+        if isConnected {
+            commerceInventoryStore.stopAllAnimations()
+            statusMessage = "Reset avatar skeleton, stopped animations, and queued local re-skin."
+        } else {
+            statusMessage = "Reset local avatar skeleton and cleared poser overrides."
+        }
+    }
+
+    @MainActor
+    private func runForceAppearanceRebake() async {
+        guard canRebake else { return }
+        isRebaking = true
+        statusMessage = "Requesting appearance rebake…"
+        defer { isRebaking = false }
+
+        let resultState = await commerceInventoryStore.requestManualRebake()
+        switch resultState {
+        case .succeeded(let message):
+            statusMessage = message
+        case .baking(let message), .uploading(let message):
+            statusMessage = message
+        case .failed(let message, _, _):
+            statusMessage = "Appearance rebake failed: \(message)"
+        case .idle:
+            statusMessage = "Appearance rebake requested."
+        }
+    }
+
+    @MainActor
+    private func runRefreshAttachments() async {
+        guard isConnected, !isRefreshingAttachments else { return }
+        isRefreshingAttachments = true
+        statusMessage = "Refreshing wearables and attachments…"
+        defer { isRefreshingAttachments = false }
+
+        _ = await wearablesController.requestWearablesIfNeeded()
+        await wearablesController.refreshOutfitsInventory()
+        let attachments = wearablesController.wornAttachments(
+            in: commerceInventoryStore.inventorySnapshot
+        )
+        lastSyncedAttachmentCount = attachments.count
+        statusMessage = "Refreshed attachments (\(attachments.count) worn)."
+    }
+}

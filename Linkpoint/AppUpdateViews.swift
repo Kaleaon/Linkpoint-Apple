@@ -138,7 +138,7 @@ struct AppUpdateGateModifier: ViewModifier {
                 switch modal {
                 case .updateAvailable, .updateFailed:
                     return true
-                case .crashReport:
+                case .crashReport, .firstRunWelcome:
                     return false
                 }
             }

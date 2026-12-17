@@ -21,6 +21,7 @@ struct VoiceMixerView: View {
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.linkpointSheetPresentationContext) private var sheetPresentationContext
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     @Environment(\.linkpointHighContrast) private var highContrast
@@ -67,7 +68,11 @@ struct VoiceMixerView: View {
         }
         .linkpointSheetChrome(
             title: AppLocalization.string(.voiceMixerTitle, locale: locale),
-            dismissLabel: AppLocalization.string(.commonDone, locale: locale)
+            dismissLabel: AppLocalization.string(.commonDone, locale: locale),
+            showsDismissButton: SheetChromeModifier.shouldShowDismissButton(
+                override: nil,
+                environment: sheetPresentationContext
+            )
         )
     }
 

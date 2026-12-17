@@ -1,0 +1,141 @@
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+index 402a83d..a5a4104 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+@@ -428,6 +428,14 @@ class ViewerSession(
+     val gestureFetcher: app.linkpoint.core.scene.GestureFetcher =
+         app.linkpoint.core.scene.GestureFetcher(http, scope, { _capabilities.value["ViewerAsset"] }, { !_textModeSettings.value.noAssetFetch })
+ 
++    /** Active inventory gesture item IDs tracked by this session. */
++    private val _activeGestureIds = MutableStateFlow<Set<Uuid>>(emptySet())
++    val activeGestureIds: StateFlow<Set<Uuid>> = _activeGestureIds
++
++    /** Parsed trigger/replacement metadata for active or loaded inventory gestures. */
++    private val _activeGestureTriggers = MutableStateFlow<List<ActiveGestureTrigger>>(emptyList())
++    val activeGestureTriggers: StateFlow<List<ActiveGestureTrigger>> = _activeGestureTriggers
++
+     /** Outbound ModifyMaterialParams writes (U-29, design §6 step 7): queued updates flushed as one LLSD array per POST. */
+     val materialWriter: app.linkpoint.core.scene.MaterialWriter =
+         app.linkpoint.core.scene.MaterialWriter(http, { _capabilities.value["ModifyMaterialParams"] }, { scope.launch { flushMaterialUpdates() } })
+@@ -853,7 +861,7 @@ class ViewerSession(
+         errorRecoveryManager.clearActiveError()
+         _recoveryState.value = SessionRecoveryState(isOnline = networkMonitor.isOnline.value)
+         _state.value = ConnectionState.CONNECTING
+-        _chat.value = emptyList(); _filterLog.value = emptyList(); drawDistanceOverrideMeters = null; bandwidthKbps = defaultBandwidthKbps(); _region.value = null; _balance.value = null; scene.clear(); particleScene.clear(); grassScene.clear(); heightmap.clear(); appearances.clear(); attachments.clear(); animesh.clear(); macros.clear(); animationPlayer.clear(); poser.clear(); legacyPoseAnimation = null; animationAssets.clear(); materialFetcher.clear(); meshFetcher.clear(); gestureFetcher.clear(); ownAnimations.clear(); materialWriter.clear(); _materialUpdatesPending.value = 0; _materialFlushNeeded.value = false; unknownStreamingMethodsSeen = 0; ownAppearance.onDisconnected(); gameControl.clear(); _gameControlEnabled.value = false; _gameControlActions.value = GameControlActions(); _cameraState.value = app.linkpoint.core.scene.CameraPresetSettings.DEFAULT_STATE; directorMachine.reset(); _directorTrack.value = null; _directorState.value = app.linkpoint.core.scene.DirectorPlaybackState.IDLE; directorTicker?.cancel(); directorTicker = null
++        _chat.value = emptyList(); _filterLog.value = emptyList(); drawDistanceOverrideMeters = null; bandwidthKbps = defaultBandwidthKbps(); _region.value = null; _balance.value = null; scene.clear(); particleScene.clear(); grassScene.clear(); heightmap.clear(); appearances.clear(); attachments.clear(); animesh.clear(); macros.clear(); animationPlayer.clear(); poser.clear(); legacyPoseAnimation = null; animationAssets.clear(); materialFetcher.clear(); meshFetcher.clear(); gestureFetcher.clear(); _activeGestureIds.value = emptySet(); _activeGestureTriggers.value = emptyList(); ownAnimations.clear(); materialWriter.clear(); _materialUpdatesPending.value = 0; _materialFlushNeeded.value = false; unknownStreamingMethodsSeen = 0; ownAppearance.onDisconnected(); gameControl.clear(); _gameControlEnabled.value = false; _gameControlActions.value = GameControlActions(); _cameraState.value = app.linkpoint.core.scene.CameraPresetSettings.DEFAULT_STATE; directorMachine.reset(); _directorTrack.value = null; _directorState.value = app.linkpoint.core.scene.DirectorPlaybackState.IDLE; directorTicker?.cancel(); directorTicker = null
+         cancelComplexityWorker()
+         _avatarComplexity.value = emptyMap(); _controlAvatarComplexity.value = emptyMap(); _reportedComplexity.value = emptyMap(); _renderInfoRegion.value = null; avatarRenderTimes.clear()
+         _groups.value = emptyList(); groupStore.clear(); muteStore.clear(); nameStore.clear(); directoryStore.clear(); conversationStore.clear(); chatHistoryStore.clear(); chatHistoryRefreshJobs.values.forEach { it.cancel() }; chatHistoryRefreshJobs.clear(); transactionHistory.clear(); profileStore.clear(); propertiesStore.clear(); derenderStore.clear(); _activeConversation.value = null; requestedNames.clear(); requestedProperties.clear(); xfer.clear(); _parcel.value = null; _offers.value = emptyList()
+@@ -3383,6 +3391,7 @@ class ViewerSession(
+             _notices.tryEmit(ViewerNotice.Error(t(StringKeys.GESTURE_NO_ASSET)))
+             return false
+         }
++        cacheGestureTriggerMetadata(itemId, assetId)
+         return playGestureAsset(assetId)
+     }
+ 
+@@ -3404,12 +3413,47 @@ class ViewerSession(
+                 return false
+             }
+             circuit!!.send(Messages.activateGestures(agentId, sessionId, listOf(itemId to assetId)))
++            _activeGestureIds.value = _activeGestureIds.value + itemId
++            cacheGestureTriggerMetadata(itemId, assetId)
+         } else {
+             circuit!!.send(Messages.deactivateGestures(agentId, sessionId, listOf(itemId)))
++            _activeGestureIds.value = _activeGestureIds.value - itemId
++            _activeGestureTriggers.value = _activeGestureTriggers.value.filterNot { it.itemId == itemId }
+         }
+         return true
+     }
+ 
++    /**
++     * Scans loaded inventory gestures (asset type 21) and asynchronously
++     * populates [activeGestureTriggers] with any non-blank trigger/replaceWith
++     * metadata when asset fetch is allowed. Never blocks chat sending.
++     */
++    fun refreshActiveGestureTriggers() {
++        if (!::sessionId.isInitialized || _textModeSettings.value.noAssetFetch) return
++        val items = _inventory.value.items.values.flatten().filter { it.assetType == 21 }
++        for (item in items) {
++            val assetId = item.assetId ?: continue
++            cacheGestureTriggerMetadata(item.id, assetId)
++        }
++    }
++
++    private fun cacheGestureTriggerMetadata(itemId: Uuid, assetId: Uuid) {
++        val deferred = gestureFetcher.request(assetId) ?: return
++        scope.launch {
++            val gesture = runCatching { deferred.await().getOrNull() }.getOrNull() ?: return@launch
++            val trigger = gesture.trigger.trim()
++            if (trigger.isEmpty()) return@launch
++            val entry = ActiveGestureTrigger(
++                itemId = itemId,
++                assetId = assetId,
++                trigger = trigger,
++                replaceWith = gesture.replaceWith.trim(),
++            )
++            val current = _activeGestureTriggers.value.filterNot { it.itemId == itemId }
++            _activeGestureTriggers.value = current + entry
++        }
++    }
++
+     /**
+      * Plays a gesture by its asset id (U-60): fetches the v2 asset and
+      * plays it in the session scope. Returns false when the fetch cannot
+@@ -4857,6 +4901,40 @@ class ViewerSession(
+         circuit!!.send(groupChatIm(groupId, "", ImDialog.SESSION_GROUP_START, ByteArray(0)))
+     }
+ 
++    /**
++     * Start an ad-hoc ChatterBox conference IM session with 2 to 20 participants
++     * (ImDialog.SESSION_CARDLESS_START = 16). Packs each participant UUID as 16
++     * big-endian bytes into the IM binary bucket, registers the session in
++     * [groupStore], and returns the generated conference session UUID (or null
++     * when fewer than 2 distinct non-self participants were supplied).
++     */
++    fun startConferenceIm(participantIds: List<Uuid>, title: String? = null): Uuid? {
++        requireConnected()
++        val distinct = participantIds.filter { it != agentId }.distinct().take(20)
++        if (distinct.size < 2) return null
++        val conferenceId = Uuid.random()
++        val bucket = ByteArray(distinct.size * 16)
++        for (i in distinct.indices) {
++            val u = distinct[i]
++            val off = i * 16
++            for (b in 0 until 8) {
++                bucket[off + b] = ((u.mostSignificantBits ushr ((7 - b) * 8)) and 0xFFL).toByte()
++                bucket[off + 8 + b] = ((u.leastSignificantBits ushr ((7 - b) * 8)) and 0xFFL).toByte()
++            }
++        }
++        val sessionName = title?.trim()?.takeIf { it.isNotEmpty() } ?: "Conference"
++        groupStore.noteSession(conferenceId, sessionName)
++        circuit!!.send(
++            Messages.instantMessage(
++                agentId, sessionId, login!!.fullName, distinct.first(), "",
++                dialog = ImDialog.SESSION_CARDLESS_START,
++                sessionIdForIm = conferenceId,
++                binaryBucket = bucket,
++            )
++        )
++        return conferenceId
++    }
++
+     /** Send text into a group's chat session (it must be open; see [openGroupChat]). */
+     fun sendGroupChat(groupId: Uuid, text: String) {
+         requireConnected()
+@@ -8193,3 +8271,15 @@ class ViewerSession(
+         }
+     }
+ }
++
++/**
++ * Parsed chat-trigger metadata for an inventory gesture asset (asset type 21).
++ * Exposed via [ViewerSession.activeGestureTriggers] for shell-side step-4
++ * composer expansion and playback.
++ */
++data class ActiveGestureTrigger(
++    val itemId: Uuid,
++    val assetId: Uuid,
++    val trigger: String,
++    val replaceWith: String,
++)

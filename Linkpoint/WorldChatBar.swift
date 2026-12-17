@@ -254,6 +254,16 @@
                     statusMessage = "Macro ran — see the Automation console for the result."
                     isInputFocused = false
                     onMessageSent()
+                case .navigationHandled(let notice):
+                    draftText = ""
+                    statusMessage = notice ?? "Command ran."
+                    isInputFocused = false
+                    onMessageSent()
+                case .navigationNotice(let message):
+                    draftText = ""
+                    statusMessage = message
+                    isInputFocused = false
+                    onMessageSent()
                 case .notConnected:
                     statusMessage = "Not connected to Second Life."
                 case .empty:

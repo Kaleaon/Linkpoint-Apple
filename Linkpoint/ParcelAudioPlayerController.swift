@@ -151,8 +151,9 @@ final class ParcelAudioPlayerController {
 
     /// Handles `TeleportStore.currentParcel` updates across parcel crossings.
     func handleParcelChanged(_ parcel: ParcelSnapshot?) {
-        let rawUrl = parcel?.musicUrl?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let normalizedRaw = (rawUrl?.isEmpty == false) ? rawUrl : nil
+        let normalizedRaw = ParcelAudioStreamURLValidator.hasNonEmptyRawURL(parcel?.musicUrl)
+            ? parcel?.musicUrl?.trimmingCharacters(in: .whitespacesAndNewlines)
+            : nil
         currentParcelUrl = normalizedRaw
 
         let validation = ParcelStreamUrlValidation.validate(

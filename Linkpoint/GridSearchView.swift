@@ -290,10 +290,12 @@ struct GridSearchInspectorSheet: View {
     @Environment(EventReminderNotificationCoordinator.self) private var reminderNotifications
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.scenePhase) private var scenePhase
 
     let selection: GridSearchInspectorSelection
 
     @State private var feedbackMessage: String?
+    @State private var feedbackTone: EventReminderFeedbackTone = .status
     @State private var needsFeeConfirmation = false
     @State private var joinedGroupIds: Set<UUID> = []
     @State private var calendarSavePayload: EventCalendarPayload?
@@ -325,16 +327,18 @@ struct GridSearchInspectorSheet: View {
                         }
 
                         if let feedbackMessage {
-                            Text(feedbackMessage)
-                                .linkpointFont(.footnote)
-                                .foregroundStyle(.secondary)
-                                .accessibilityLabel(
-                                    AppLocalization.string(
-                                        .commonStatusLabel,
-                                        locale: locale,
-                                        placeholders: ["status": feedbackMessage]
-                                    )
+                            AccessibleStatusBanner(
+                                feedbackMessage,
+                                role: feedbackTone.bannerRole,
+                                font: .footnote
+                            )
+                            .accessibilityLabel(
+                                AppLocalization.string(
+                                    .commonStatusLabel,
+                                    locale: locale,
+                                    placeholders: ["status": feedbackMessage]
                                 )
+                            )
                         } else if let detailStatus = teleportStore.inspectorDetailStatusMessage, !detailStatus.isEmpty {
                             Text(detailStatus)
                                 .linkpointFont(.footnote)
@@ -359,6 +363,7 @@ struct GridSearchInspectorSheet: View {
                     NativeCalendarSaveSheet(payload: payload) { result in
                         if result == .saved {
                             feedbackMessage = L10n.Shell.Calendar.calendarSaved.localized(in: locale)
+                            feedbackTone = .status
                         }
                     }
                 }
@@ -369,6 +374,15 @@ struct GridSearchInspectorSheet: View {
         }
         .task(id: selection.id) {
             hydrateSelectedDetailsIfNeeded(forceRefresh: false)
+            if case .event = selection {
+                _ = await reminderNotifications.refreshAuthorizationStatus()
+            }
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            guard newPhase == .active, case .event = selection else { return }
+            Task {
+                _ = await reminderNotifications.refreshAuthorizationStatus()
+            }
         }
     }
 
@@ -728,11 +742,16 @@ struct GridSearchInspectorSheet: View {
                             event,
                             leadTime: leadTime
                         )
-                        eventReminderStore.schedule(reminder)
-                        feedbackMessage = L10n.Shell.Calendar.reminderScheduled.formatted(
-                            in: locale,
-                            values: ["minutes": "\(leadTime.minutes)"]
-                        )
+                        Task {
+                            let result = await reminderNotifications.scheduleReminder(
+                                reminder,
+                                in: eventReminderStore,
+                                locale: locale
+                            )
+                            let feedback = result.feedback(locale: locale)
+                            feedbackMessage = feedback.message
+                            feedbackTone = feedback.tone
+                        }
                     }
                 }
                 if hasReminder {
@@ -743,13 +762,10 @@ struct GridSearchInspectorSheet: View {
             }
 
             if reminderNotifications.authorizationState == .denied {
-                Label(
-                    L10n.Shell.Calendar.notificationsDeniedNotice.localized(in: locale),
-                    systemImage: "bell.slash"
+                EventReminderNotificationsDeniedBanner(
+                    accessibilityIdentifier: "grid_search_event_notifications_denied",
+                    settingsButtonIdentifier: "grid_search_event_notifications_settings"
                 )
-                .linkpointFont(.footnote)
-                .foregroundStyle(.secondary)
-                .accessibilityIdentifier("grid_search_event_notifications_denied")
             }
         }
     }

@@ -359,7 +359,88 @@ struct OutfitLookbookSheetView: View {
             ScrollView {
                 LazyVGrid(columns: gridColumns, spacing: 10) {
                     ForEach(visibleEntries) { entry in
-                        lookbookCard(for: entry)
+                        OutfitLookbookCardView(
+                            entry: entry,
+                            lookbookStore: lookbookStore,
+                            onSelect: nil,
+                            onTogglePin: {
+                                lookbookStore.togglePin(entry.id)
+                            },
+                            pinAccessibilityIdentifier: "outfit_lookbook_pin_\(entry.id.uuidString.lowercased())",
+                            footer: {
+                                HStack(spacing: 6) {
+                                    Button {
+                                        Task {
+                                            let ok = await wearables.wearOutfitFolder(entry.folder, replace: true)
+                                            if ok {
+                                                statusBanner = "Wearing \(entry.folder.name)"
+                                            }
+                                        }
+                                    } label: {
+                                        Text(L10n.Shell.Outfits.wear.key)
+                                            .linkpointFont(.subheadline, weight: .semibold)
+                                            .foregroundStyle(theme.scheme.onPrimary.color)
+                                            .frame(maxWidth: .infinity, minHeight: 48)
+                                            .background(
+                                                RoundedRectangle(cornerRadius: 8)
+                                                    .fill(theme.scheme.primary.color)
+                                            )
+                                    }
+                                    .buttonStyle(.plain)
+                                    .disabled(wearables.isBusy)
+                                    .accessibilityLabel(L10n.Shell.Outfits.wearA11y.formatted(in: locale, values: ["name": entry.folder.name]))
+                                    .accessibilityHint(L10n.Shell.Outfits.wearHintA11y.formatted(in: locale, values: ["name": entry.folder.name]))
+
+                                    Button {
+                                        Task {
+                                            let ok = await wearables.wearOutfitFolder(entry.folder, replace: false)
+                                            if ok {
+                                                statusBanner = "Added \(entry.folder.name)"
+                                            }
+                                        }
+                                    } label: {
+                                        Text(L10n.Shell.Common.add.key)
+                                            .linkpointFont(.subheadline, weight: .semibold)
+                                            .foregroundStyle(theme.scheme.onSecondaryContainer.color)
+                                            .frame(maxWidth: .infinity, minHeight: 48)
+                                            .background(
+                                                RoundedRectangle(cornerRadius: 8)
+                                                    .fill(theme.scheme.secondaryContainer.color)
+                                            )
+                                    }
+                                    .buttonStyle(.plain)
+                                    .disabled(wearables.isBusy)
+                                    .accessibilityLabel(L10n.Shell.Outfits.addToOutfitA11y.formatted(in: locale, values: ["name": entry.folder.name]))
+                                }
+                            },
+                            contextMenuContent: {
+                                Button {
+                                    Task { _ = await wearables.wearOutfitFolder(entry.folder, replace: true) }
+                                } label: {
+                                    Label(L10n.Shell.Outfits.wearReplace.key, systemImage: "tshirt.fill")
+                                }
+
+                                Button {
+                                    Task { _ = await wearables.wearOutfitFolder(entry.folder, replace: false) }
+                                } label: {
+                                    Label(L10n.Shell.Outfits.addToOutfit.key, systemImage: "plus.circle")
+                                }
+
+                                Button {
+                                    lookbookStore.togglePin(entry.id)
+                                } label: {
+                                    Label(entry.isPinned ? "Unpin" : "Pin to Top", systemImage: entry.isPinned ? "pin.slash" : "pin.fill")
+                                }
+
+                                if canCaptureThumbnail {
+                                    Button {
+                                        refreshThumbnail(for: entry.folder)
+                                    } label: {
+                                        Label(L10n.Shell.Outfits.refreshThumbnail.key, systemImage: "camera.fill")
+                                    }
+                                }
+                            }
+                        )
                     }
                 }
                 .padding(12)
@@ -385,198 +466,6 @@ struct OutfitLookbookSheetView: View {
             return "Pin your favorite looks to keep them at the top of the Lookbook."
         }
         return "Tap Save As to snapshot your current outfit into My Outfits."
-    }
-
-    // MARK: - Lookbook Card (2-column 4:3 Portrait)
-
-    private func lookbookCard(for entry: OutfitLookbookEntry) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ZStack(alignment: .topTrailing) {
-                thumbnailSurface(for: entry)
-                    .aspectRatio(3.0 / 4.0, contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-
-                HStack(spacing: 4) {
-                    if entry.isActive {
-                        Text(L10n.Shell.Common.active.key)
-                            .linkpointFont(.caption2, weight: .semibold)
-                            .foregroundStyle(theme.scheme.onPrimary.color)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(
-                                Capsule()
-                                    .fill(theme.scheme.primary.color)
-                            )
-                            .accessibilityLabel(L10n.Shell.Outfits.currentlyActiveOutfitA11y.key)
-                    }
-
-                    Spacer(minLength: 4)
-
-                    Button {
-                        lookbookStore.togglePin(entry.id)
-                    } label: {
-                        Image(systemName: entry.isPinned ? "pin.fill" : "pin")
-                            .linkpointFont(.subheadline, weight: .semibold)
-                            .foregroundStyle(
-                                entry.isPinned
-                                    ? theme.scheme.primary.color
-                                    : theme.scheme.onSurface.color
-                            )
-                            .frame(minWidth: 48, minHeight: 48)
-                            .background(
-                                Circle()
-                                    .fill(theme.scheme.surface.color.opacity(0.86))
-                                    .frame(width: 34, height: 34)
-                            )
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(entry.isPinned ? "Unpin \(entry.folder.name)" : "Pin \(entry.folder.name)")
-                    .accessibilityIdentifier("outfit_lookbook_pin_\(entry.id.uuidString.lowercased())")
-                }
-                .padding(4)
-            }
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(entry.folder.name)
-                    .linkpointFont(.subheadline, weight: .semibold)
-                    .foregroundStyle(theme.scheme.onSurface.color)
-                    .lineLimit(1)
-
-                Text(
-                    entry.itemCount == 1
-                        ? L10n.Shell.Outfits.itemCountOne.localized(in: locale)
-                        : L10n.Shell.Outfits.itemCountMany.formatted(in: locale, values: ["count": "\(entry.itemCount)"])
-                )
-                .linkpointFont(.caption)
-                .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                .lineLimit(1)
-            }
-            .padding(.horizontal, 4)
-
-            HStack(spacing: 6) {
-                Button {
-                    Task {
-                        let ok = await wearables.wearOutfitFolder(entry.folder, replace: true)
-                        if ok {
-                            statusBanner = "Wearing \(entry.folder.name)"
-                        }
-                    }
-                } label: {
-                    Text(L10n.Shell.Outfits.wear.key)
-                        .linkpointFont(.subheadline, weight: .semibold)
-                        .foregroundStyle(theme.scheme.onPrimary.color)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(theme.scheme.primary.color)
-                        )
-                }
-                .buttonStyle(.plain)
-                .disabled(wearables.isBusy)
-                .accessibilityLabel(L10n.Shell.Outfits.wearA11y.formatted(in: locale, values: ["name": entry.folder.name]))
-                .accessibilityHint(L10n.Shell.Outfits.wearHintA11y.formatted(in: locale, values: ["name": entry.folder.name]))
-
-                Button {
-                    Task {
-                        let ok = await wearables.wearOutfitFolder(entry.folder, replace: false)
-                        if ok {
-                            statusBanner = "Added \(entry.folder.name)"
-                        }
-                    }
-                } label: {
-                    Text(L10n.Shell.Common.add.key)
-                        .linkpointFont(.subheadline, weight: .semibold)
-                        .foregroundStyle(theme.scheme.onSecondaryContainer.color)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(theme.scheme.secondaryContainer.color)
-                        )
-                }
-                .buttonStyle(.plain)
-                .disabled(wearables.isBusy)
-                .accessibilityLabel(L10n.Shell.Outfits.addToOutfitA11y.formatted(in: locale, values: ["name": entry.folder.name]))
-            }
-        }
-        .padding(8)
-        .linkpointCardSurface(cornerRadius: 12)
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(
-                    entry.isActive
-                        ? theme.scheme.primary.color
-                        : theme.scheme.outlineVariant.color.opacity(0.45),
-                    lineWidth: entry.isActive ? 2 : 1
-                )
-        )
-        .contextMenu {
-            Button {
-                Task { _ = await wearables.wearOutfitFolder(entry.folder, replace: true) }
-            } label: {
-                Label(L10n.Shell.Outfits.wearReplace.key, systemImage: "tshirt.fill")
-            }
-
-            Button {
-                Task { _ = await wearables.wearOutfitFolder(entry.folder, replace: false) }
-            } label: {
-                Label(L10n.Shell.Outfits.addToOutfit.key, systemImage: "plus.circle")
-            }
-
-            Button {
-                lookbookStore.togglePin(entry.id)
-            } label: {
-                Label(entry.isPinned ? "Unpin" : "Pin to Top", systemImage: entry.isPinned ? "pin.slash" : "pin.fill")
-            }
-
-            if canCaptureThumbnail {
-                Button {
-                    refreshThumbnail(for: entry.folder)
-                } label: {
-                    Label(L10n.Shell.Outfits.refreshThumbnail.key, systemImage: "camera.fill")
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func thumbnailSurface(for entry: OutfitLookbookEntry) -> some View {
-        #if canImport(UIKit)
-            if let image = lookbookStore.thumbnailImage(for: entry.id) {
-                Color.clear
-                    .overlay {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFill()
-                    }
-                    .clipped()
-                    .accessibilityLabel(L10n.Shell.Outfits.thumbnailForA11y.formatted(in: locale, values: ["name": entry.folder.name]))
-            } else {
-                fallbackThumbnail(for: entry)
-            }
-        #else
-            fallbackThumbnail(for: entry)
-        #endif
-    }
-
-    private func fallbackThumbnail(for entry: OutfitLookbookEntry) -> some View {
-        ZStack {
-            theme.scheme.surfaceContainerHigh.color
-            VStack(spacing: 6) {
-                Image(systemName: "hanger")
-                    .linkpointFont(.title2)
-                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                Text("\(entry.itemCount)")
-                    .linkpointFont(.caption, weight: .semibold)
-                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-            }
-        }
-        .accessibilityLabel(
-            L10n.Shell.Outfits.thumbnailPlaceholderA11y.formatted(
-                in: locale,
-                values: ["name": entry.folder.name, "count": "\(entry.itemCount)"]
-            )
-        )
     }
 
     // MARK: - Save As & Thumbnail Capture

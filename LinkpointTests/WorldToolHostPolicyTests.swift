@@ -17,7 +17,7 @@ final class WorldToolHostPolicyTests: XCTestCase {
         ]
         let modal: Set<WorldTool> = [
             .toolsMenu, .quickPrefs, .ao, .voiceMixer,
-            .rlvaAudit, .lovenseControl,
+            .rlvaAudit, .lovenseControl, .avatarHealth,
         ]
         XCTAssertEqual(WorldTool.none.presentationMode, .none)
         for tool in docked {

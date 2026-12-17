@@ -104,6 +104,7 @@ struct BuildStudioSheetView: View {
     var onApplyLegacyTexture: ((_ localId: Int64, _ faceIndex: Int, _ textureEntry: TextureEntry) -> Bool)?
     var onCommitPbrBatch: ((_ objectId: UUID?, _ sides: [Int], _ nextState: BuildStudioPbrEditorState) async throws -> Bool)?
 
+    @State private var workingState: BuildStudioWorkingState
     @State private var selectedMode: BuildStudioTextureMode = .legacy
     @State private var selectedFaceIndex: Int
     @State private var status: BuildStudioStatus?
@@ -143,13 +144,17 @@ struct BuildStudioSheetView: View {
         self.onApplyLegacyTexture = onApplyLegacyTexture
         self.onCommitPbrBatch = onCommitPbrBatch
 
+        let initialWorkingState = BuildStudioWorkingState(
+            initialTextureEntry: target.initialTextureEntry,
+            initialMaterialIds: target.initialMaterialIds,
+            faceCount: target.faceCount
+        )
+        _workingState = State(initialValue: initialWorkingState)
+
         let clampedInitialFace = target.initialFaceIndex >= target.faceCount ? -1 : target.initialFaceIndex
         _selectedFaceIndex = State(initialValue: clampedInitialFace)
 
-        let baseTextureEntry = target.initialTextureEntry ?? Self.defaultTextureEntry()
-        let initialFace = clampedInitialFace < 0
-            ? baseTextureEntry.defaultFace
-            : baseTextureEntry.face(clampedInitialFace)
+        let initialFace = initialWorkingState.legacyFace(for: clampedInitialFace)
 
         _legacyTextureUuidText = State(initialValue: initialFace.textureId.uuidString.lowercased())
         _repeatU = State(initialValue: String(format: "%.2f", initialFace.repeatU))
@@ -160,17 +165,9 @@ struct BuildStudioSheetView: View {
         _glow = State(initialValue: initialFace.glow)
         _fullbright = State(initialValue: initialFace.fullbright)
 
-        let inspectionFace = BuildStudioTextureLogic.resolveInspectionFaceIndex(
-            faceIndex: clampedInitialFace,
-            materialIds: target.initialMaterialIds,
-            faceCount: target.faceCount
-        )
-        let initialBaseMaterial = BuildStudioTextureLogic.resolveFaceMaterialId(
-            materialIds: target.initialMaterialIds,
-            faceIndex: inspectionFace
-        )
-        _pbrEditorState = State(initialValue: BuildStudioPbrEditorState(baseMaterialId: initialBaseMaterial))
-        _baseMaterialUuidText = State(initialValue: initialBaseMaterial?.uuidString.lowercased() ?? "")
+        let initialPbrState = initialWorkingState.pbrState(for: clampedInitialFace)
+        _pbrEditorState = State(initialValue: initialPbrState)
+        _baseMaterialUuidText = State(initialValue: initialPbrState.baseMaterialId?.uuidString.lowercased() ?? "")
     }
 
     private var minTouchTarget: CGFloat {
@@ -429,10 +426,7 @@ struct BuildStudioSheetView: View {
             return
         case .success(let parsedUuid):
             legacyTextureUuidError = nil
-            let baseEntry = target.initialTextureEntry ?? Self.defaultTextureEntry()
-            let currentFace = selectedFaceIndex < 0
-                ? baseEntry.defaultFace
-                : baseEntry.face(selectedFaceIndex)
+            let currentFace = workingState.legacyFace(for: selectedFaceIndex)
 
             let updatedFace = FaceAppearance(
                 textureId: parsedUuid,
@@ -450,17 +444,10 @@ struct BuildStudioSheetView: View {
                 texGen: currentFace.texGen
             )
 
-            let updatedEntry: TextureEntry
-            if selectedFaceIndex < 0 {
-                updatedEntry = TextureEntry(defaultFace: updatedFace, faces: [:])
-            } else {
-                var faces: [Int: FaceAppearance] = [:]
-                for existing in baseEntry.explicitFaces {
-                    faces[existing] = baseEntry.face(existing)
-                }
-                faces[selectedFaceIndex] = updatedFace
-                updatedEntry = TextureEntry(defaultFace: baseEntry.defaultFace, faces: faces)
-            }
+            let updatedEntry = workingState.updatedTextureEntry(
+                for: selectedFaceIndex,
+                face: updatedFace
+            )
 
             let dispatched: Bool
             if let onApplyLegacyTexture {
@@ -473,6 +460,7 @@ struct BuildStudioSheetView: View {
                 )
             }
 
+            workingState.recordLegacyCommit(updatedEntry, dispatched: dispatched)
             if dispatched {
                 status = BuildStudioStatus(message: "Updated texture & appearance", isError: false)
             } else {
@@ -772,6 +760,10 @@ struct BuildStudioSheetView: View {
         let faceCount = resolvedFaceCount
         let hasCap = hasModifyMaterialCapability
         let alreadyInFlight = pbrCommitInFlight
+        let plannedFaces = BuildStudioTextureLogic.resolveTargetFaces(
+            faceIndex: faceIndex,
+            faceCount: faceCount
+        )
 
         Task { @MainActor in
             if !alreadyInFlight {
@@ -791,7 +783,12 @@ struct BuildStudioSheetView: View {
                 hasModifyCapability: hasCap,
                 commitInFlight: alreadyInFlight,
                 onOptimisticUpdate: { optimisticState in
-                    pbrEditorState = optimisticState
+                    if workingState.shouldApplyPbrResultToActiveEditor(
+                        selectedFaceIndex: selectedFaceIndex,
+                        targetFaces: plannedFaces
+                    ) {
+                        pbrEditorState = optimisticState
+                    }
                 },
                 commitBatch: { sides, nextState in
                     if let onCommitPbrBatch {
@@ -805,7 +802,14 @@ struct BuildStudioSheetView: View {
                     )
                 }
             )
-            pbrEditorState = result.state
+            workingState.recordPbrCommit(result)
+            if workingState.shouldApplyPbrResultToActiveEditor(
+                selectedFaceIndex: selectedFaceIndex,
+                targetFaces: result.targetFaces
+            ) {
+                pbrEditorState = result.state
+                baseMaterialUuidText = result.state.baseMaterialId?.uuidString.lowercased() ?? ""
+            }
             status = result.status
         }
     }
@@ -932,8 +936,7 @@ struct BuildStudioSheetView: View {
     }
 
     private func syncFieldsForSelectedFace(_ faceIndex: Int) {
-        let baseEntry = target.initialTextureEntry ?? Self.defaultTextureEntry()
-        let face = faceIndex < 0 ? baseEntry.defaultFace : baseEntry.face(faceIndex)
+        let face = workingState.legacyFace(for: faceIndex)
         legacyTextureUuidText = face.textureId.uuidString.lowercased()
         pickedLegacyTextureName = nil
         legacyTextureUuidError = nil
@@ -945,38 +948,13 @@ struct BuildStudioSheetView: View {
         glow = face.glow
         fullbright = face.fullbright
 
-        let inspectionFace = BuildStudioTextureLogic.resolveInspectionFaceIndex(
-            faceIndex: faceIndex,
-            materialIds: target.initialMaterialIds,
-            faceCount: resolvedFaceCount
-        )
-        let baseId = BuildStudioTextureLogic.resolveFaceMaterialId(
-            materialIds: target.initialMaterialIds,
-            faceIndex: inspectionFace
-        )
-        pbrEditorState = BuildStudioPbrEditorState(baseMaterialId: baseId)
-        baseMaterialUuidText = baseId?.uuidString.lowercased() ?? ""
+        let syncedPbrState = workingState.pbrState(for: faceIndex)
+        pbrEditorState = syncedPbrState
+        baseMaterialUuidText = syncedPbrState.baseMaterialId?.uuidString.lowercased() ?? ""
         pickedBaseMaterialName = nil
         baseMaterialUuidError = nil
-    }
-
-    private static func defaultTextureEntry() -> TextureEntry {
-        TextureEntry(
-            defaultFace: FaceAppearance(
-                textureId: TextureEntry.blankId,
-                color: [1, 1, 1, 1],
-                repeatU: 1,
-                repeatV: 1,
-                glow: 0,
-                offsetU: 0,
-                offsetV: 0,
-                rotation: 0,
-                fullbright: false,
-                bump: 0,
-                shiny: 0,
-                hasMedia: false,
-                texGen: 0
-            )
-        )
+        pbrSlotNames = [:]
+        pbrSlotManualUuidDrafts = [:]
+        pbrSlotErrors = [:]
     }
 }

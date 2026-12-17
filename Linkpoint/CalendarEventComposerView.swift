@@ -8,6 +8,7 @@ import SwiftUI
 struct CalendarEventComposerView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(EventReminderStore.self) private var eventReminderStore
@@ -15,7 +16,11 @@ struct CalendarEventComposerView: View {
 
     @State private var draft = CalendarEventDraft()
     @State private var calendarSavePayload: EventCalendarPayload?
-    @State private var feedbackMessage: String?
+    @State private var feedback: EventReminderScheduleFeedback?
+    @State private var isSchedulingReminder = false
+    @State private var teleportErrorMessage: String?
+    @State private var pendingUndoReminder: ScheduledEventReminder?
+    @State private var undoClearTask: Task<Void, Never>?
 
     private var currentRegionName: String {
         let regionName = teleportStore.minimapSnapshot?.regionName
@@ -144,14 +149,18 @@ struct CalendarEventComposerView: View {
             }
 
             Section {
-                if let feedbackMessage {
-                    Text(feedbackMessage)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("calendar_composer_feedback")
+                if let feedback {
+                    AccessibleStatusBanner(
+                        feedback.message,
+                        role: feedback.tone.bannerRole,
+                        font: .footnote
+                    )
+                    .accessibilityIdentifier("calendar_composer_feedback")
                 }
 
                 if draft.canExport {
+                    let selectedLeadTime = draft.resolvedReminderLeadTime
+
                     Button {
                         calendarSavePayload = EventCalendarPayload.fromCalendarDraft(
                             draft,
@@ -172,23 +181,29 @@ struct CalendarEventComposerView: View {
                     )
 
                     Button {
-                        let leadTime = EventReminderLeadTime.closest(to: draft.reminderMinutes)
+                        guard let leadTime = draft.resolvedReminderLeadTime else { return }
                         let reminder = ScheduledEventReminder.fromCalendarDraft(
                             draft,
                             leadTime: leadTime,
                             fallbackRegion: currentRegionName
                         )
-                        eventReminderStore.schedule(reminder)
-                        feedbackMessage = L10n.Shell.Calendar.reminderScheduled.formatted(
-                            in: locale,
-                            values: ["minutes": "\(leadTime.minutes)"]
-                        )
+                        isSchedulingReminder = true
+                        Task {
+                            defer { isSchedulingReminder = false }
+                            let result = await reminderNotifications.scheduleReminder(
+                                reminder,
+                                in: eventReminderStore,
+                                locale: locale
+                            )
+                            feedback = result.feedback(locale: locale)
+                        }
                     } label: {
                         Label(L10n.Shell.Calendar.remindMe.key, systemImage: "bell.badge")
                             .frame(maxWidth: .infinity, minHeight: 48)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.large)
+                    .disabled(selectedLeadTime == nil || isSchedulingReminder)
                     .accessibilityIdentifier("calendar_composer_remind_me_button")
                     .accessibilityLabel(
                         L10n.Shell.Calendar.remindMeA11y.formatted(
@@ -196,6 +211,13 @@ struct CalendarEventComposerView: View {
                             values: ["name": draft.effectiveSummary]
                         )
                     )
+
+                    if selectedLeadTime == nil {
+                        Text(L10n.Shell.Calendar.reminderSelectLeadTimeHint.localized(in: locale))
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("calendar_composer_reminder_lead_time_hint")
+                    }
 
                     let transferable = CalendarEventIcsTransferable(draft: draft)
                     ShareLink(
@@ -243,13 +265,26 @@ struct CalendarEventComposerView: View {
         .sheet(item: $calendarSavePayload) { payload in
             NativeCalendarSaveSheet(payload: payload) { result in
                 if result == .saved {
-                    feedbackMessage = L10n.Shell.Calendar.calendarSaved.localized(in: locale)
+                    feedback = EventReminderScheduleFeedback(
+                        message: L10n.Shell.Calendar.calendarSaved.localized(in: locale),
+                        tone: .status
+                    )
                 }
             }
         }
         .task {
             _ = eventReminderStore.pruneExpired()
             _ = await reminderNotifications.refreshAuthorizationStatus()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            guard newPhase == .active else { return }
+            Task {
+                _ = await reminderNotifications.refreshAuthorizationStatus()
+            }
+        }
+        .onDisappear {
+            undoClearTask?.cancel()
+            undoClearTask = nil
         }
         .linkpointSheetChrome(
             title: MoreScreen.calendar.label,
@@ -262,13 +297,41 @@ struct CalendarEventComposerView: View {
     private var savedUpcomingEventsSection: some View {
         Section {
             if reminderNotifications.authorizationState == .denied {
-                Label(
-                    L10n.Shell.Calendar.notificationsDeniedNotice.localized(in: locale),
-                    systemImage: "bell.slash"
+                EventReminderNotificationsDeniedBanner(
+                    accessibilityIdentifier: "calendar_notifications_denied_banner",
+                    settingsButtonIdentifier: "calendar_notifications_settings_button"
                 )
-                .linkpointFont(.footnote)
-                .foregroundStyle(.secondary)
-                .accessibilityIdentifier("calendar_notifications_denied_banner")
+            }
+
+            if let teleportErrorMessage {
+                AccessibleStatusBanner(
+                    teleportErrorMessage,
+                    role: .error,
+                    font: .footnote
+                )
+                .accessibilityIdentifier("calendar_upcoming_teleport_error")
+            }
+
+            if let deletedReminder = pendingUndoReminder {
+                HStack(spacing: 8) {
+                    AccessibleStatusBanner(
+                        L10n.Shell.Calendar.reminderCancelledUndoNotice.formatted(
+                            in: locale,
+                            values: ["name": deletedReminder.effectiveTitle]
+                        ),
+                        role: .status,
+                        font: .footnote
+                    )
+                    Spacer(minLength: 8)
+                    Button(L10n.Shell.Calendar.undoCancelReminder.localized(in: locale)) {
+                        restoreCancelledReminder(deletedReminder)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .linkpointTouchTarget(minWidth: 48, minHeight: 48)
+                    .accessibilityIdentifier("calendar_upcoming_undo_cancel_button")
+                }
+                .accessibilityIdentifier("calendar_upcoming_undo_banner")
             }
 
             TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -328,8 +391,12 @@ struct CalendarEventComposerView: View {
             HStack(spacing: 8) {
                 if let slurl = reminder.preferredTeleportSlurl {
                     Button {
-                        _ = lifecycleStore.handleExternalSlurl(slurl)
-                        dismiss()
+                        if lifecycleStore.handleExternalSlurl(slurl) {
+                            teleportErrorMessage = nil
+                            dismiss()
+                        } else {
+                            teleportErrorMessage = L10n.Shell.Calendar.teleportFailed.localized(in: locale)
+                        }
                     } label: {
                         Label(L10n.Shell.Calendar.teleportNow.key, systemImage: "location.fill")
                             .frame(maxWidth: .infinity, minHeight: 48)
@@ -360,7 +427,7 @@ struct CalendarEventComposerView: View {
                 )
 
                 Button(role: .destructive) {
-                    eventReminderStore.cancel(id: reminder.id)
+                    cancelReminderWithUndo(reminder)
                 } label: {
                     Text(L10n.Shell.Calendar.cancelShort.key)
                         .frame(minHeight: 48)
@@ -372,5 +439,74 @@ struct CalendarEventComposerView: View {
         }
         .padding(.vertical, 4)
         .accessibilityIdentifier("upcoming_event_row_\(reminder.id)")
+    }
+
+    private func cancelReminderWithUndo(_ reminder: ScheduledEventReminder) {
+        undoClearTask?.cancel()
+        pendingUndoReminder = reminder
+        eventReminderStore.cancel(id: reminder.id)
+        let cancelledId = reminder.id
+        undoClearTask = Task {
+            try? await Task.sleep(for: .seconds(8))
+            guard !Task.isCancelled else { return }
+            if pendingUndoReminder?.id == cancelledId {
+                pendingUndoReminder = nil
+            }
+        }
+    }
+
+    private func restoreCancelledReminder(_ reminder: ScheduledEventReminder) {
+        undoClearTask?.cancel()
+        undoClearTask = nil
+        pendingUndoReminder = nil
+        Task {
+            let result = await reminderNotifications.scheduleReminder(
+                reminder,
+                in: eventReminderStore,
+                locale: locale
+            )
+            feedback = result.feedback(locale: locale)
+        }
+    }
+}
+
+extension EventReminderFeedbackTone {
+    var bannerRole: AccessibleStatusBannerRole {
+        switch self {
+        case .status:
+            return .status
+        case .warning:
+            return .warning
+        case .error:
+            return .error
+        }
+    }
+}
+
+/// Reusable warning banner paired with a Settings recovery button when local
+/// notification permission is denied, matching `VoiceMixerView`.
+struct EventReminderNotificationsDeniedBanner: View {
+    @Environment(\.locale) private var locale
+
+    let accessibilityIdentifier: String
+    let settingsButtonIdentifier: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            AccessibleStatusBanner(
+                L10n.Shell.Calendar.notificationsDeniedNotice.localized(in: locale),
+                role: .warning,
+                font: .footnote
+            )
+            Spacer(minLength: 8)
+            Button(AppLocalization.string(.screenSettings, locale: locale)) {
+                PlatformBridge.openAppSettings()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .linkpointTouchTarget(minWidth: 48, minHeight: 48)
+            .accessibilityIdentifier(settingsButtonIdentifier)
+        }
+        .accessibilityIdentifier(accessibilityIdentifier)
     }
 }

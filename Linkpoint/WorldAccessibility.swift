@@ -1253,14 +1253,18 @@ enum WorldVirtualNodeActivation {
     }
 
     /// macOS `NSView` accessible 3D world surface matching the UIKit `WorldSurfaceView`
-    /// contract: mouse drag to orbit/pan, scroll/magnify to zoom, click to pick,
-    /// `NSAccessibility` virtual button children, and `NSWindow` key focus tracking.
+    /// contract: left/Option/right mouse drag to orbit, Command-Option/middle drag to pan,
+    /// scroll/magnify to zoom, click to pick, right-click context menu, `NSAccessibility`
+    /// virtual button children, and `NSWindow` key focus tracking.
     final class WorldSurfaceView: NSView {
         var onSurfaceTap: ((CGPoint) -> Bool)?
         var onViewportFocusChanged: ((Bool) -> Void)?
         var onWindowFocusStateChanged: ((Bool) -> Void)?
         var onViewportTouchDown: (() -> Void)?
         var onWorldDragDelta: ((_ dx: CGFloat, _ dy: CGFloat) -> Void)?
+        var onCameraOrbitDelta: ((_ dx: CGFloat, _ dy: CGFloat) -> Void)?
+        var onCameraPanDelta: ((_ dx: CGFloat, _ dy: CGFloat) -> Void)?
+        var onSecondaryClick: ((CGPoint) -> Bool)?
         var onPinchScale: ((CGFloat) -> Void)?
         var virtualNodesProvider: ((CGSize) -> [WorldVirtualNode])?
         var virtualNodeClickHandler: ((WorldVirtualNode, CGSize) -> Bool)?
@@ -1276,6 +1280,15 @@ enum WorldVirtualNodeActivation {
         private var lastPoint: CGPoint = .zero
         private var downTime: TimeInterval = 0
         private var dragged = false
+
+        private var rightDownPoint: CGPoint = .zero
+        private var rightLastPoint: CGPoint = .zero
+        private var rightDownTime: TimeInterval = 0
+        private var rightDragged = false
+
+        private var otherDownPoint: CGPoint = .zero
+        private var otherLastPoint: CGPoint = .zero
+        private var otherDragged = false
 
         override var isFlipped: Bool { true }
         override var acceptsFirstResponder: Bool { true }
@@ -1358,6 +1371,15 @@ enum WorldVirtualNodeActivation {
             ]
         }
 
+        private static func desktopModifiers(from flags: NSEvent.ModifierFlags) -> DesktopModifierFlags {
+            var result: DesktopModifierFlags = []
+            if flags.contains(.option) { result.insert(.option) }
+            if flags.contains(.command) { result.insert(.command) }
+            if flags.contains(.shift) { result.insert(.shift) }
+            if flags.contains(.control) { result.insert(.control) }
+            return result
+        }
+
         override func mouseDown(with event: NSEvent) {
             let point = convert(event.locationInWindow, from: nil)
             downPoint = point
@@ -1370,12 +1392,32 @@ enum WorldVirtualNodeActivation {
 
         override func mouseDragged(with event: NSEvent) {
             let point = convert(event.locationInWindow, from: nil)
-            let travel = abs(point.x - downPoint.x) + abs(point.y - downPoint.y)
-            if travel > Self.tapSlopPt {
+            let modifiers = Self.desktopModifiers(from: event.modifierFlags)
+            let dragMode = DesktopPointerGestureClassifier.classifyDragMode(
+                button: .left,
+                modifiers: modifiers
+            )
+            let threshold = dragMode == .worldDrag
+                ? Self.tapSlopPt
+                : DesktopPointerGestureClassifier.secondaryDragThresholdPt
+            if DesktopPointerGestureClassifier.exceedsDragThreshold(
+                downPoint: downPoint,
+                currentPoint: point,
+                thresholdPt: threshold
+            ) {
                 dragged = true
             }
             if dragged {
-                onWorldDragDelta?(point.x - lastPoint.x, point.y - lastPoint.y)
+                let dx = point.x - lastPoint.x
+                let dy = point.y - lastPoint.y
+                switch dragMode {
+                case .worldDrag:
+                    onWorldDragDelta?(dx, dy)
+                case .cameraOrbit:
+                    onCameraOrbitDelta?(dx, dy)
+                case .cameraPan:
+                    onCameraPanDelta?(dx, dy)
+                }
             }
             lastPoint = point
         }
@@ -1383,15 +1425,90 @@ enum WorldVirtualNodeActivation {
         override func mouseUp(with event: NSEvent) {
             defer { dragged = false }
             let point = convert(event.locationInWindow, from: nil)
-            let travel = abs(point.x - downPoint.x) + abs(point.y - downPoint.y)
             let elapsedMs = (event.timestamp - downTime) * 1000
-            let durationOk = PlatformBridge.isVoiceOverRunning || elapsedMs < Self.tapMaxMs
-            guard !dragged && travel <= Self.tapSlopPt && durationOk else { return }
+            guard DesktopPointerGestureClassifier.shouldTreatAsClick(
+                downPoint: downPoint,
+                upPoint: point,
+                didDrag: dragged,
+                elapsedMs: elapsedMs,
+                maxClickMs: Self.tapMaxMs,
+                thresholdPt: Self.tapSlopPt,
+                isVoiceOverRunning: PlatformBridge.isVoiceOverRunning
+            ) else { return }
             if let node = node(at: point) {
                 _ = virtualNodeClickHandler?(node, bounds.size)
                 return
             }
             _ = onSurfaceTap?(point)
+        }
+
+        override func rightMouseDown(with event: NSEvent) {
+            let point = convert(event.locationInWindow, from: nil)
+            rightDownPoint = point
+            rightLastPoint = point
+            rightDownTime = event.timestamp
+            rightDragged = false
+            onViewportTouchDown?()
+            window?.makeFirstResponder(self)
+        }
+
+        override func rightMouseDragged(with event: NSEvent) {
+            let point = convert(event.locationInWindow, from: nil)
+            if DesktopPointerGestureClassifier.exceedsDragThreshold(
+                downPoint: rightDownPoint,
+                currentPoint: point,
+                thresholdPt: DesktopPointerGestureClassifier.secondaryDragThresholdPt
+            ) {
+                rightDragged = true
+            }
+            if rightDragged {
+                onCameraOrbitDelta?(point.x - rightLastPoint.x, point.y - rightLastPoint.y)
+            }
+            rightLastPoint = point
+        }
+
+        override func rightMouseUp(with event: NSEvent) {
+            defer { rightDragged = false }
+            let point = convert(event.locationInWindow, from: nil)
+            let elapsedMs = (event.timestamp - rightDownTime) * 1000
+            guard DesktopPointerGestureClassifier.shouldTreatAsClick(
+                downPoint: rightDownPoint,
+                upPoint: point,
+                didDrag: rightDragged,
+                elapsedMs: elapsedMs,
+                maxClickMs: Self.tapMaxMs,
+                thresholdPt: DesktopPointerGestureClassifier.secondaryDragThresholdPt,
+                isVoiceOverRunning: PlatformBridge.isVoiceOverRunning
+            ) else { return }
+            _ = onSecondaryClick?(point)
+        }
+
+        override func otherMouseDown(with event: NSEvent) {
+            let point = convert(event.locationInWindow, from: nil)
+            otherDownPoint = point
+            otherLastPoint = point
+            otherDragged = false
+            onViewportTouchDown?()
+            window?.makeFirstResponder(self)
+        }
+
+        override func otherMouseDragged(with event: NSEvent) {
+            let point = convert(event.locationInWindow, from: nil)
+            if DesktopPointerGestureClassifier.exceedsDragThreshold(
+                downPoint: otherDownPoint,
+                currentPoint: point,
+                thresholdPt: DesktopPointerGestureClassifier.middleDragThresholdPt
+            ) {
+                otherDragged = true
+            }
+            if otherDragged {
+                onCameraPanDelta?(point.x - otherLastPoint.x, point.y - otherLastPoint.y)
+            }
+            otherLastPoint = point
+        }
+
+        override func otherMouseUp(with event: NSEvent) {
+            otherDragged = false
         }
 
         override func magnify(with event: NSEvent) {
