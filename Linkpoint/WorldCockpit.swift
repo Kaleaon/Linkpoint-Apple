@@ -172,6 +172,32 @@ struct WorldCockpitState: Equatable {
     /// Defaults to false so at-rest cockpit tests stay unchanged;
     /// `WorldViewportHostController` enables it when attached.
     var avatarHealthAvailable: Bool = false
+    /// MCP Agent control center availability for WorldToolsMenu.
+    /// Defaults to false so at-rest cockpit tests stay unchanged.
+    var mcpAgentAvailable: Bool = false
+    /// Whether the native MCP bridge is currently running or starting.
+    var mcpRunning: Bool = false
+    /// Whether the MCP emergency kill switch is engaged.
+    var mcpKillSwitchEngaged: Bool = false
+
+    /// Projects live cockpit flags into `WorldToolsVisibility` for
+    /// `WorldToolsSheetModel.visibleItems(_:)`.
+    var worldToolsVisibility: WorldToolsVisibility {
+        WorldToolsVisibility(
+            poserEnabled: poserAvailable,
+            minimapVisible: false,
+            aoEnabled: aoEnabled,
+            aoSlotShortLabel: aoSlotShortLabel.isEmpty ? nil : aoSlotShortLabel,
+            statsVisible: false,
+            developerMode: developerMode,
+            rlvaEnabled: rlvaEnabled,
+            rlvaRestrictionCount: rlvaRestrictionCount,
+            lovenseEnabled: false,
+            lovensePanicStopped: false,
+            mcpRunning: mcpRunning,
+            mcpKillSwitchEngaged: mcpKillSwitchEngaged
+        )
+    }
 
     /// The AO chip label, verbatim from Android: `AO ·
     /// <slot shortLabel>` while enabled, else `AO`.
