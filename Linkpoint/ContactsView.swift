@@ -164,8 +164,17 @@ struct ContactsView: View {
     }
 
     private func contactRow(_ entry: ContactDirectoryEntry) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 10) {
+        let rowSpec = NarrowRowMigrationPolicy.spec(for: .moreContact)
+        let resolvedName = NarrowRowMigrationPolicy.displayName(entry.displayName)
+        let rowMinHeight = CGFloat(
+            SafeListRowPolicy.layoutHeight(
+                tallestSlotHeight: 44,
+                verticalPadding: SafeListRowPolicy.defaultVerticalPadding,
+                minHeight: SafeListRowPolicy.defaultMinHeight
+            )
+        )
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: CGFloat(SafeListRowPolicy.defaultItemSpacing)) {
                 if entry.isFriend {
                     Circle()
                         .fill(entry.isOnline ? theme.extra.ok.color : Color.secondary.opacity(0.45))
@@ -176,10 +185,12 @@ struct ContactsView: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
-                        Text(entry.displayName)
+                        Text(resolvedName)
                             .linkpointFont(.body)
                             .fontWeight(.semibold)
                             .foregroundStyle(.primary)
+                            .lineLimit(rowSpec.headlineLineLimit)
+                            .truncationMode(.tail)
                         if entry.isFriend {
                             Text(
                                 entry.isOnline
@@ -204,10 +215,15 @@ struct ContactsView: View {
                     }
 
                     if !entry.notes.isEmpty {
-                        Text(entry.notes)
+                        let supporting = NarrowRowMigrationPolicy.contactSupporting(
+                            note: entry.notes,
+                            linkLabels: []
+                        )
+                        Text(supporting)
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
-                            .lineLimit(3)
+                            .lineLimit(rowSpec.supportingLineLimit)
+                            .truncationMode(.tail)
                     }
                 }
 
@@ -242,6 +258,7 @@ struct ContactsView: View {
                 )
                 .accessibilityIdentifier("contact_edit_\(entry.id)")
             }
+            .frame(minHeight: rowMinHeight, alignment: .leading)
 
             if let residentId = entry.residentId {
                 HStack(spacing: 8) {

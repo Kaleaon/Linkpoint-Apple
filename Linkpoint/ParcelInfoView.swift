@@ -674,34 +674,35 @@ struct ParcelInfoView: View {
             item: $activeParcelVideo,
             onDismiss: {
                 parcelAudioPlayer.setParcelVideoActive(false)
+            },
+            content: { target in
+                let settings = voiceStore.soundAudioSettings
+                let mediaState = parcelAudioPlayer.mediaAudioState
+                let effectiveVolume = ParcelVideoAudioPolicy.effectiveVolume(
+                    settings: settings,
+                    mediaState: mediaState,
+                    isVideoMuted: isParcelVideoMuted
+                )
+                let isEffectivelyMuted = ParcelVideoAudioPolicy.isEffectivelyMuted(
+                    settings: settings,
+                    mediaState: mediaState,
+                    isVideoMuted: isParcelVideoMuted
+                )
+                ParcelVideoPlayerSheetView(
+                    target: target,
+                    effectiveVolume: effectiveVolume,
+                    isMuted: isEffectivelyMuted,
+                    isMainMuted: settings.mainMuted,
+                    onToggleMute: {
+                        isParcelVideoMuted.toggle()
+                    },
+                    onClose: {
+                        activeParcelVideo = nil
+                        parcelAudioPlayer.setParcelVideoActive(false)
+                    }
+                )
             }
-        ) { target in
-            let settings = voiceStore.soundAudioSettings
-            let mediaState = parcelAudioPlayer.mediaAudioState
-            let effectiveVolume = ParcelVideoAudioPolicy.effectiveVolume(
-                settings: settings,
-                mediaState: mediaState,
-                isVideoMuted: isParcelVideoMuted
-            )
-            let isEffectivelyMuted = ParcelVideoAudioPolicy.isEffectivelyMuted(
-                settings: settings,
-                mediaState: mediaState,
-                isVideoMuted: isParcelVideoMuted
-            )
-            ParcelVideoPlayerSheetView(
-                target: target,
-                effectiveVolume: effectiveVolume,
-                isMuted: isEffectivelyMuted,
-                isMainMuted: settings.mainMuted,
-                onToggleMute: {
-                    isParcelVideoMuted.toggle()
-                },
-                onClose: {
-                    activeParcelVideo = nil
-                    parcelAudioPlayer.setParcelVideoActive(false)
-                }
-            )
-        }
+        )
         .sheet(item: $activeParcelWebSnapshot) { snapshot in
             SharedMediaSheetView(
                 snapshot: snapshot,

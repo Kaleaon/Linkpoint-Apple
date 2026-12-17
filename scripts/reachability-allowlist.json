@@ -1,6 +1,6 @@
 {
   "entry": "Linkpoint/LinkpointApp.swift",
-  "max_deferred_files": 55,
+  "max_deferred_files": 35,
   "deferred_files": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -17,16 +17,6 @@
       "reason_category": "ffi_blocked",
       "dependency": "SwiftUI async container/banner surfaces consume AsyncStateFeedbackPolicy; grid-search timedOut feed, VoiceOver posting, localisation keys (cycle 571)"
     },
-    "Linkpoint/BuildManifestIntegrityPolicy.swift": {
-      "owner_wave": "wave-3-security-release",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "Xcode release build manifest generation script"
-    },
-    "Linkpoint/CheckedChipFlowErrorPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "Area-search/radar chip surfaces apply VoiceOver selected trait, radar header consumes flow plan, ScriptDialogView shows byte counter + inline over-limit error and gates Submit, localisation key in Localizable.xcstrings (cycle 600)"
-    },
     "Linkpoint/ConsumedSeedHandoverPolicy.swift": {
       "owner_wave": "wave-3-networking",
       "reason_category": "ffi_blocked",
@@ -36,11 +26,6 @@
       "owner_wave": "wave-3-world-state",
       "reason_category": "ffi_blocked",
       "dependency": "base ViewerAsset settings fetch + LLSD parse dispatch, My Environments sheet and inventory settings actions consume EEP settings policy (cycle 564)"
-    },
-    "Linkpoint/EditHistoryStack.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "Build Studio / Shape Studio / appearance touch sheets hold EditHistoryStack in @State and bind undo/redo buttons to canUndo/canRedo (cycle 674)"
     },
     "Linkpoint/EventQueueBackoffWatchdogPolicy.swift": {
       "owner_wave": "wave-3-networking",
@@ -67,30 +52,10 @@
       "reason_category": "ui_wiring_pending",
       "dependency": "Filament Metal glTF PBR shadow caster pass"
     },
-    "Linkpoint/GyroCameraController.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "QuickPrefs gyro toggle/sensitivity, HUD recenter placement, live camera-rig delta dispatch and scenePhase hookup (cycle 561)"
-    },
-    "Linkpoint/HoldJoystickAccessibility.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "World viewport hold-action and keyboard joystick accessibility controls"
-    },
-    "Linkpoint/HudOverlayLayoutPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "iOS settings/Quick Prefs controls + cockpit insets + Metal fit/pick consume HUD overlay layout settings (cycle 583)"
-    },
     "Linkpoint/InventoryFetchFallbackPolicy.swift": {
       "owner_wave": "wave-3-inventory-appearance",
       "reason_category": "ffi_blocked",
       "dependency": "linkpoint-base U-67 AISv3 / UDP inventory fetch fallback"
-    },
-    "Linkpoint/InventoryGiveConsolidationPolicy.swift": {
-      "owner_wave": "wave-3-inventory-appearance",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "give/properties sheet consume canonical give plan + sole-owner action catalogue, base give verb dispatch and localized copied-UUID strings (cycle 562)"
     },
     "Linkpoint/InventoryParentBatchSortPolicy.swift": {
       "owner_wave": "wave-3-inventory-appearance",
@@ -122,60 +87,20 @@
       "reason_category": "ffi_blocked",
       "dependency": "iOS LocalWorldSession tangent move + base heightAt sampler run grounded terrain snap per scene tick (cycle 580)"
     },
-    "Linkpoint/LocalizationRestoration486Policy.swift": {
-      "owner_wave": "wave-3-localization",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "Localized string catalog restoration contract"
-    },
-    "Linkpoint/LocalizedContextPolicy.swift": {
-      "owner_wave": "wave-3-localization",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "AppleLanguages/UserDefaults persistence, environment locale/layout-direction injection, notification-category/WidgetKit/Live Activity/App Shortcuts refresh, string catalog values (cycle 572)"
-    },
     "Linkpoint/MapReplyArbitrationPolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "reason_category": "ffi_blocked",
       "dependency": "base session MapBlockReply dispatch consumes search/teleport arbitration, search snapshot merge/sort and waiter resolution (cycle 563)"
-    },
-    "Linkpoint/NarrowRowMigrationPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "Compact-width row migration audit contract"
-    },
-    "Linkpoint/OfflinePresenceOrderingPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "Session connect resets presence to Online, shell surfaces pending-reapply banner (44pt) and reapplies saved Away/Busy explicitly, offline-IM routing suppresses auto-reply/auto-decline for historical origin (cycle 601)"
     },
     "Linkpoint/ParentFramePolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "reason_category": "ui_wiring_pending",
       "dependency": "Parent-frame transform handling across SceneStore, CameraRig, and ViewerSession (cycle 541)"
     },
-    "Linkpoint/PictureInPicturePolicy.swift": {
-      "owner_wave": "wave-3-rendering",
-      "reason_category": "ffi_blocked",
-      "dependency": "iOS AVPictureInPictureController world viewport integration"
-    },
     "Linkpoint/PredictivePreloadOffloadPolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "reason_category": "ffi_blocked",
       "dependency": "Background texture decode offload queue"
-    },
-    "Linkpoint/PresenceWidgetPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "iOS WidgetKit presence widget and Control Center extension"
-    },
-    "Linkpoint/ProductionTransportBoundaryPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "app-target transport manifest audit + AIS bridge consume production/test transport boundary and shared AIS status mapping (cycle 588)"
-    },
-    "Linkpoint/RebindDialogInputForwardingPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "Controller/keyboard key-rebind dialog input forwarding hook"
     },
     "Linkpoint/RenderPipelineHygienePolicy.swift": {
       "owner_wave": "wave-3-rendering",
@@ -192,11 +117,6 @@
       "reason_category": "ui_wiring_pending",
       "dependency": "Native Filament Metal scene teardown residual check"
     },
-    "Linkpoint/SafeListRowPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "Safe list row layout contract across dynamic-type views"
-    },
     "Linkpoint/ScaledSceneMetalTargetPolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "reason_category": "ui_wiring_pending",
@@ -211,16 +131,6 @@
       "owner_wave": "wave-3-rendering",
       "reason_category": "ffi_blocked",
       "dependency": "Sculpt texture decode to SculptImage to renderer wiring (cycle 551)"
-    },
-    "Linkpoint/ShellChromePanelPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "Docked shell panel chrome contract"
-    },
-    "Linkpoint/SignerGate.swift": {
-      "owner_wave": "wave-3-security-release",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "App release artifact signing verification gate"
     },
     "Linkpoint/StaticInstancingBatchPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -242,11 +152,6 @@
       "reason_category": "ffi_blocked",
       "dependency": "Filament Metal ASTC/ETC2 hardware texture compression pipeline"
     },
-    "Linkpoint/ThemedTextFieldErrorPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "ThemedTextField inline errorMessage semantics adoption"
-    },
     "Linkpoint/UnifiedShapeEditorPolicy.swift": {
       "owner_wave": "wave-3-inventory-appearance",
       "reason_category": "ffi_blocked",
@@ -256,11 +161,6 @@
       "owner_wave": "wave-3-rendering",
       "reason_category": "ffi_blocked",
       "dependency": "Metal GPU texture upload completion callback for CPU buffer eviction"
-    },
-    "Linkpoint/VersionMetadataIntegrityPolicy.swift": {
-      "owner_wave": "wave-3-security-release",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "Release Info.plist version metadata check"
     },
     "Linkpoint/VoiceDetachPolicy.swift": {
       "owner_wave": "wave-3-voice-audio",

@@ -12,6 +12,9 @@
 // Multiplatform host view (`iOS`, `macOS`, `visionOS`); UIKit and AppKit
 // snapshot capture helpers are guarded with `#if canImport(UIKit)` / `#if canImport(AppKit)`.
 
+#if canImport(AVKit)
+    import AVKit
+#endif
 import Observation
 import SwiftUI
 #if canImport(UIKit)
@@ -731,6 +734,18 @@ struct WorldViewportHostView: View {
     @State private var worldControlsOverlayDismissed = false
     @State private var worldControlsOverlayCompleted = false
     @State private var worldDropTargeted = false
+    @AppStorage(HudOverlayLayoutPolicy.scaleKey) private var hudGlobalScale: Double = HudOverlayLayoutSettings.defaultGlobalScale
+    @AppStorage(HudOverlayLayoutPolicy.horizontalPaddingKey) private var hudPaddingHorizontal: Double = HudOverlayLayoutSettings.defaultPadding
+    @AppStorage(HudOverlayLayoutPolicy.topPaddingKey) private var hudPaddingTop: Double = HudOverlayLayoutSettings.defaultPadding
+    @AppStorage(HudOverlayLayoutPolicy.bottomPaddingKey) private var hudPaddingBottom: Double = HudOverlayLayoutSettings.defaultPadding
+    @AppStorage(GyroCameraPreferences.enabledKey) private var handheldGyroEnabled: Bool = false
+    @AppStorage(GyroCameraPreferences.sensitivityKey) private var handheldGyroSensitivity: Double = GyroCameraPolicy.defaultSensitivity
+    @AppStorage(PictureInPicturePolicy.settingKey) private var pipEnabled: Bool = PictureInPicturePolicy.settingDefaultEnabled
+    @State private var pipSession = PictureInPicturePolicy.Session()
+    @State private var pipForegroundTracker = PictureInPicturePolicy.ForegroundTracker(initialVisibleCount: 1)
+    #if os(iOS)
+        @State private var gyroController = GyroCameraController()
+    #endif
     @AppStorage(RenderStatsHudPolicy.defaultsKey)
     private var showRenderStats: Bool = RenderStatsHudPolicy.defaultShowRenderStats
     @AppStorage(RenderStatsHudPolicy.performanceMonitorDefaultsKey)
@@ -787,6 +802,90 @@ struct WorldViewportHostView: View {
             : WorldDrawerGeometry.bottomClearanceWithoutChatBar
     }
 
+    private var hudOverlayLayoutSettings: HudOverlayLayoutSettings {
+        HudOverlayLayoutSettings(
+            globalScale: hudGlobalScale,
+            horizontalPadding: hudPaddingHorizontal,
+            topPadding: hudPaddingTop,
+            bottomPadding: hudPaddingBottom
+        ).normalized
+    }
+
+    private var hudExtraInsets: HudCockpitInsets {
+        HudOverlayLayoutPolicy.cockpitInsets(
+            settings: hudOverlayLayoutSettings,
+            safeAreaLeading: 0,
+            safeAreaTrailing: 0,
+            safeAreaTop: 0,
+            safeAreaBottom: 0
+        )
+    }
+
+    private var pipDeviceSupported: Bool {
+        #if canImport(AVKit)
+            AVPictureInPictureController.isPictureInPictureSupported()
+        #else
+            false
+        #endif
+    }
+
+    private var isPipEligible: Bool {
+        let connectionState: PictureInPicturePolicy.ConnectionState = lifecycleStore.hasLiveSession
+            ? .connected
+            : .disconnected
+        return PictureInPicturePolicy.isEligible(
+            connectionState: connectionState,
+            activeTab: .world,
+            settingEnabled: pipEnabled,
+            deviceSupported: pipDeviceSupported,
+            hasSampleBufferSource: false
+        )
+    }
+
+    private var pipChromePlan: PictureInPicturePolicy.ChromePlan {
+        PictureInPicturePolicy.chromePlan(isInPictureInPicture: pipSession.isInPictureInPicture)
+    }
+
+    private var shouldShowGyroRecenterChip: Bool {
+        #if os(iOS)
+            GyroCameraPolicy.shouldShowRecenter(
+                enabled: handheldGyroEnabled,
+                stereoEnabled: false,
+                hasSensor: gyroController.hasSensor,
+                phototoolsGyroActive: false
+            )
+        #else
+            false
+        #endif
+    }
+
+    private func syncGyroTracking(sceneActive: Bool) {
+        #if os(iOS)
+            gyroController.setSensitivity(GyroCameraPolicy.validatedSensitivity(handheldGyroSensitivity))
+            gyroController.onGyroDelta = { deltaYaw, deltaPitch in
+                controller.engine?.handleWorldDrag(
+                    deltaX: Float(deltaYaw * 160),
+                    deltaY: Float(deltaPitch * 160)
+                )
+            }
+            gyroController.syncTracking(
+                isActive: controller.lifecycleState.isResolved,
+                enabled: handheldGyroEnabled,
+                stereoEnabled: false,
+                sceneActive: sceneActive
+            )
+        #else
+            _ = sceneActive
+        #endif
+    }
+
+    private func syncPictureInPictureEligibility() {
+        if pipSession.eligibilityChanged(eligible: isPipEligible) == .stopPictureInPicture {
+            _ = pipSession.didStop()
+            _ = pipForegroundTracker.setPictureInPicture(false)
+        }
+    }
+
     var body: some View {
         hostSheets
     }
@@ -801,8 +900,8 @@ struct WorldViewportHostView: View {
                 hudHoverLabelsLayer
             }
 
-            // 2. HUD overlays inside safe-area bounds (temporarily hidden when Hide HUD before capture is active)
-            if !suppressHudForSnapshotCapture {
+            // 2. HUD overlays inside safe-area bounds (temporarily hidden when Hide HUD before capture is active or in PiP)
+            if !suppressHudForSnapshotCapture && pipChromePlan.showHudOverlays {
                 hudOverlayLayer
             }
         }
@@ -858,6 +957,8 @@ struct WorldViewportHostView: View {
             )
             onZenModeChanged?(controller.cockpit.zenMode)
             onWorldZenModeChanged?(controller.cockpit.zenMode)
+            syncGyroTracking(sceneActive: scenePhase == .active)
+            syncPictureInPictureEligibility()
             worldControlsOverlayCompleted = lifecycleStore.hasCompletedWorldControlsOverlay()
             if !worldControlsOverlayCompleted {
                 worldControlsOverlayDismissed = false
@@ -868,6 +969,10 @@ struct WorldViewportHostView: View {
             worldControlsOverlayDismissed = false
         }
         .onDisappear {
+            #if os(iOS)
+                gyroController.stopTracking()
+            #endif
+            _ = pipForegroundTracker.sceneBecameHidden()
             renderingSettingsStore.clearViewportPhotoToolActions()
             onZenModeChanged?(false)
             onWorldZenModeChanged?(false)
@@ -930,6 +1035,22 @@ struct WorldViewportHostView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             controller.handleScenePhase(phase)
+            syncGyroTracking(sceneActive: phase == .active)
+            if phase == .active {
+                _ = pipForegroundTracker.sceneBecameVisible()
+            } else {
+                _ = pipForegroundTracker.sceneBecameHidden()
+            }
+            syncPictureInPictureEligibility()
+        }
+        .onChange(of: handheldGyroEnabled) { _, _ in
+            syncGyroTracking(sceneActive: scenePhase == .active)
+        }
+        .onChange(of: handheldGyroSensitivity) { _, _ in
+            syncGyroTracking(sceneActive: scenePhase == .active)
+        }
+        .onChange(of: pipEnabled) { _, _ in
+            syncPictureInPictureEligibility()
         }
         .onChange(of: renderingSettingsStore.quickPrefsIsFlying) { _, _ in
             syncHostFromStores()
@@ -1476,6 +1597,12 @@ struct WorldViewportHostView: View {
                         visionOsImmersiveToggleButton
                     #endif
 
+                    GyroRecenterChipView(isVisible: !controller.cockpit.zenMode && shouldShowGyroRecenterChip) {
+                        #if os(iOS)
+                            gyroController.recenter()
+                        #endif
+                    }
+
                     WorldZenToggle(
                         zenMode: $controller.cockpit.zenMode,
                         onToggleZen: {
@@ -1777,6 +1904,10 @@ struct WorldViewportHostView: View {
                 }
             }
         }
+        .padding(.top, hudExtraInsets.top)
+        .padding(.bottom, hudExtraInsets.bottom)
+        .padding(.leading, hudExtraInsets.leading)
+        .padding(.trailing, hudExtraInsets.trailing)
     }
 
     /// Pencil squeeze primary action (session 1443,

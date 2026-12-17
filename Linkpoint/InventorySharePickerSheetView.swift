@@ -93,7 +93,6 @@ struct InventorySharePickerSheetView: View {
                     }
                 }
             }
-
             Section {
                 if visible.folders.isEmpty && visible.items.isEmpty {
                     Text(L10n.Shell.Ui.nothingToShareHereYet.key)
@@ -115,7 +114,7 @@ struct InventorySharePickerSheetView: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button(L10n.Common.close.key) { dismiss() }
-                    .frame(minHeight: 44)
+                    .frame(minHeight: CGFloat(InventoryGiveConsolidationPolicy.minimumTouchTargetPoints))
                     .accessibilityIdentifier("inventory_share_picker_close")
             }
             ToolbarItem(placement: .primaryAction) {
@@ -123,7 +122,10 @@ struct InventorySharePickerSheetView: View {
                     refreshCurrentFolder()
                 } label: {
                     Image(systemName: "arrow.clockwise")
-                        .frame(minWidth: 44, minHeight: 44)
+                        .frame(
+                            minWidth: CGFloat(InventoryGiveConsolidationPolicy.minimumTouchTargetPoints),
+                            minHeight: CGFloat(InventoryGiveConsolidationPolicy.minimumTouchTargetPoints)
+                        )
                 }
                 .accessibilityLabel(L10n.Shell.InventoryExt.refreshFolder.key)
                 .accessibilityIdentifier("inventory_share_picker_refresh")
@@ -288,6 +290,34 @@ struct InventorySharePickerSheetView: View {
             feedback = blocked.message
             feedbackIsError = true
             return
+        }
+        if case .item(let item) = target {
+            let offerRequest = InventoryGiveOfferRequest(
+                entryPoint: .shareInventoryItem,
+                isConnected: lifecycleStore.hasLiveSession,
+                hasCircuit: lifecycleStore.hasLiveSession,
+                itemId: item.id,
+                assetType: item.assetType,
+                itemName: item.name,
+                isLink: item.isLink,
+                canOwnerTransfer: item.canOwnerTransfer,
+                canOwnerCopy: item.canOwnerCopy,
+                inTrash: evaluation.blockedReason == .inTrash,
+                recipientId: recipientId,
+                recipientName: recipientName,
+                selfId: lifecycleStore.selfId,
+                loginFullName: lifecycleStore.signedInDisplayName,
+                selfName: lifecycleStore.signedInDisplayName,
+                transactionId: UUID()
+            )
+            switch InventoryGiveConsolidationPolicy.plan(offerRequest) {
+            case .send:
+                break
+            case .denied, .removedEntryPoint:
+                feedback = "This item cannot be shared right now."
+                feedbackIsError = true
+                return
+            }
         }
         isSending = true
         store.shareInventoryTarget(target, recipientId: recipientId) { error in
