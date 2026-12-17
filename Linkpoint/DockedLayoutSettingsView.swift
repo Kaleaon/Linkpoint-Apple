@@ -31,6 +31,7 @@ struct DockedLayoutSettingsView: View {
     @Environment(\.locale) private var locale
     @State private var dockedEnabled = DockedLayoutFlag.isEnabled()
     @State private var statusText: String?
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     var body: some View {
         Form {
@@ -52,13 +53,19 @@ struct DockedLayoutSettingsView: View {
                         .linkpointFont(.footnote)
                 }
                 Button(L10n.Shell.AppShell.logOut.key, role: .destructive) {
-                    lifecycleStore.logout()
+                    pendingDestructiveAction = PendingDestructiveAction.fromPolicy(
+                        .logout,
+                        cancelLabel: L10n.Common.cancel.localized(in: locale)
+                    ) {
+                        lifecycleStore.logout()
+                    }
                 }
                 .frame(minHeight: 44)
                 .accessibilityLabel(L10n.Shell.AppShell.logOut.key)
                 .accessibilityIdentifier("docked_settings_logout_button")
             }
         }
+        .destructiveConfirmation($pendingDestructiveAction)
         .linkpointFormSurface()
         .linkpointFont(.body)
         .navigationTitle(L10n.Shell.Connected.dockedLayout.key)
