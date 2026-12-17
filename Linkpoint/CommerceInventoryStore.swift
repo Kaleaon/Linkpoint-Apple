@@ -446,6 +446,8 @@ final class CommerceInventoryStore {
 
     @ObservationIgnored private var hasActiveSession: Bool = false
     @ObservationIgnored private var inventoryFavouritesAccount: (gridKey: String, name: String)?
+    @ObservationIgnored private var resolvedLandmarkDestinations: [UUID: SlurlDestination] = [:]
+    @ObservationIgnored var loginDestinationDefaults: UserDefaults = .standard
     @ObservationIgnored private var objectOwnerIds: [UUID: UUID] = [:]
     @ObservationIgnored private var groupOwnedObjects: [UUID: UUID] = [:]
     @ObservationIgnored private var groupNames: [UUID: String] = [:]
@@ -558,6 +560,7 @@ final class CommerceInventoryStore {
         textureFetchSource.invalidateSession(resettingPolicyTo: endpointSecurityPolicy)
         inventoryFavouritesAccount = (gridKey: gridKey, name: name)
         inventoryFavouriteIds = InventoryFavouritesStore.load(gridKey: gridKey, name: name)
+        resolvedLandmarkDestinations = [:]
         outfitLookbookStore.bindAccount(gridKey: gridKey, name: name)
         pendingInventoryReveal = nil
         rlvaRestrictions.clearAll()
@@ -1031,14 +1034,99 @@ final class CommerceInventoryStore {
         inventoryFavouriteIds.contains(itemId)
     }
 
-    func toggleInventoryFavourite(itemId: UUID) {
+    func toggleInventoryFavourite(itemId: UUID, resolvedDestination: SlurlDestination? = nil) {
+        let isNowFavourite: Bool
         if inventoryFavouriteIds.contains(itemId) {
             inventoryFavouriteIds.remove(itemId)
+            isNowFavourite = false
         } else {
             inventoryFavouriteIds.insert(itemId)
+            isNowFavourite = true
         }
-        if let account = inventoryFavouritesAccount {
-            InventoryFavouritesStore.save(inventoryFavouriteIds, gridKey: account.gridKey, name: account.name)
+        if let resolvedDestination {
+            resolvedLandmarkDestinations[itemId] = resolvedDestination
+        }
+        guard let account = inventoryFavouritesAccount else { return }
+        InventoryFavouritesStore.save(inventoryFavouriteIds, gridKey: account.gridKey, name: account.name)
+        syncFavoriteLandmarkCacheForToggle(
+            itemId: itemId,
+            isFavourite: isNowFavourite,
+            resolvedDestination: resolvedDestination,
+            account: account
+        )
+    }
+
+    /// Caches the resolved region and coordinates of a landmark during a live
+    /// session. If the landmark is already starred, immediately persists it to
+    /// `LoginDestinationStore` for the login `Start at` menu.
+    func recordResolvedLandmarkDestination(
+        itemId: UUID,
+        label: String,
+        destination: SlurlDestination
+    ) {
+        resolvedLandmarkDestinations[itemId] = destination
+        guard inventoryFavouriteIds.contains(itemId),
+              let account = inventoryFavouritesAccount else {
+            return
+        }
+        let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedLabel = trimmedLabel.isEmpty
+            ? (inventoryItem(id: itemId)?.name ?? destination.region)
+            : trimmedLabel
+        LoginDestinationStore.saveFavoriteLandmark(
+            gridKey: account.gridKey,
+            name: account.name,
+            label: resolvedLabel,
+            regionName: destination.region,
+            x: destination.x,
+            y: destination.y,
+            z: destination.z,
+            defaults: loginDestinationDefaults
+        )
+    }
+
+    private func inventoryItem(id: UUID) -> InventoryItemInfo? {
+        for items in inventorySnapshot.items.values {
+            if let match = items.first(where: { $0.id == id }) {
+                return match
+            }
+        }
+        return nil
+    }
+
+    private func syncFavoriteLandmarkCacheForToggle(
+        itemId: UUID,
+        isFavourite: Bool,
+        resolvedDestination: SlurlDestination?,
+        account: (gridKey: String, name: String)
+    ) {
+        guard let item = inventoryItem(id: itemId),
+              item.assetType == InventoryActionPolicy.assetLandmark else {
+            return
+        }
+        if isFavourite {
+            let destination = resolvedDestination
+                ?? resolvedLandmarkDestinations[itemId]
+                ?? SlurlParser.parseUrl(item.description)
+            if let destination {
+                LoginDestinationStore.saveFavoriteLandmark(
+                    gridKey: account.gridKey,
+                    name: account.name,
+                    label: item.name,
+                    regionName: destination.region,
+                    x: destination.x,
+                    y: destination.y,
+                    z: destination.z,
+                    defaults: loginDestinationDefaults
+                )
+            }
+        } else {
+            LoginDestinationStore.removeFavoriteLandmark(
+                gridKey: account.gridKey,
+                name: account.name,
+                label: item.name,
+                defaults: loginDestinationDefaults
+            )
         }
     }
 
@@ -3170,6 +3258,7 @@ final class CommerceInventoryStore {
         cancelAppearanceSyncForLifecycleBoundary()
         inventoryFavouritesAccount = nil
         inventoryFavouriteIds = []
+        resolvedLandmarkDestinations = [:]
         outfitLookbookStore.unbindAccount()
         pendingInventoryReveal = nil
         unpackProgress = .idle

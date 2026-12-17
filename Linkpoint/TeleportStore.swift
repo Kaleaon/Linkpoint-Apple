@@ -223,8 +223,10 @@ final class TeleportStore {
     /// re-execute Home, direct-handle, named-region, or SLurl teleports.
     @ObservationIgnored private var lastTeleportTarget: TeleportTarget?
 
-    /// Account binding for waypoint persistence.
+    /// Account binding for waypoint and login destination persistence.
     @ObservationIgnored private var minimapAccount: (gridKey: String, name: String)?
+    @ObservationIgnored private var lastRecordedLoginRegion: (name: String, handle: Int64)?
+    @ObservationIgnored var loginDestinationDefaults: UserDefaults = .standard
     @ObservationIgnored private var waypoint: MinimapWaypoint?
 
     // Reactive minimap source caches (fed by FlowBridge, never polled via `.value_`)
@@ -259,6 +261,7 @@ final class TeleportStore {
     ) {
         hasActiveSession = true
         minimapAccount = (gridKey: gridKey, name: name)
+        lastRecordedLoginRegion = nil
         waypoint = WaypointStore.load(gridKey: gridKey, name: name)
         mapTileSessionHolder.resetAndInvalidate(policy: endpointSecurityPolicy)
         worldMapTileStore.setGridContext(
@@ -1964,7 +1967,48 @@ final class TeleportStore {
     func applyRegionInfo(_ region: MinimapRegionInput?) {
         latestRegion = region
         onRegionNameChanged?(region?.regionName)
+        recordRegionForLoginHistoryIfChanged(region)
         rebuildMinimapSnapshot()
+    }
+
+    /// Persists the current visited region into per-account login history
+    /// (isolated from the in-session `TeleportHistoryStore` back/forward stack).
+    func recordCurrentRegionForLoginHistory() {
+        recordRegionForLoginHistory(latestRegion, force: true)
+    }
+
+    private func recordRegionForLoginHistoryIfChanged(_ region: MinimapRegionInput?) {
+        recordRegionForLoginHistory(region, force: false)
+    }
+
+    private func recordRegionForLoginHistory(_ region: MinimapRegionInput?, force: Bool) {
+        guard let account = minimapAccount,
+              let region,
+              let rawName = region.regionName?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !rawName.isEmpty else {
+            return
+        }
+        if !force, let previous = lastRecordedLoginRegion {
+            let sameRegion: Bool
+            if region.regionHandle != 0 && previous.handle != 0 {
+                sameRegion = region.regionHandle == previous.handle
+            } else {
+                sameRegion = previous.name.caseInsensitiveCompare(rawName) == .orderedSame
+            }
+            if sameRegion { return }
+        }
+        lastRecordedLoginRegion = (name: rawName, handle: region.regionHandle)
+        let pos = region.selfPosition
+        LoginDestinationStore.recordRecentRegion(
+            gridKey: account.gridKey,
+            name: account.name,
+            regionName: rawName,
+            regionHandle: region.regionHandle,
+            x: Float(pos?.x ?? Double(SlurlParser.defaultX)),
+            y: Float(pos?.y ?? Double(SlurlParser.defaultY)),
+            z: Float(pos?.z ?? Double(SlurlParser.defaultZ)),
+            defaults: loginDestinationDefaults
+        )
     }
 
     func applyNearbyAvatars(_ avatars: [MinimapNearbyAvatarInput]) {
@@ -2639,6 +2683,7 @@ final class TeleportStore {
         onResetForLogout?()
         mapServerURL = nil
         minimapAccount = nil
+        lastRecordedLoginRegion = nil
         waypoint = nil
         latestRegion = nil
         latestNearby = []

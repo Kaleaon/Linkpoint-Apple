@@ -84,6 +84,8 @@ struct LoginView: View {
     @State private var customStartMode = false
     @State private var customStartInput = ""
     @State private var selectedDest: SlurlDestination?
+    @State private var selectedDestLabel: String?
+    @State private var loginDestinationMenu: LoginDestinationMenuSnapshot
     @State private var remember: Bool
     @State private var addingCustomGrid = false
     @State private var customGrids: [CustomGridRecord]
@@ -154,7 +156,15 @@ struct LoginView: View {
             fallbackLabel: storedCustomLabel.isEmpty ? nil : storedCustomLabel
         )
         _grid = State(initialValue: initialGrid)
-        _name = State(initialValue: defaults.string(forKey: SessionBridge.Prefs.rememberedName) ?? "")
+        let initialName = defaults.string(forKey: SessionBridge.Prefs.rememberedName) ?? ""
+        _name = State(initialValue: initialName)
+        _loginDestinationMenu = State(
+            initialValue: LoginDestinationStore.menuSnapshot(
+                gridKey: initialGrid.key,
+                name: initialName,
+                defaults: defaults
+            )
+        )
         _remember = State(initialValue: defaults.bool(forKey: SessionBridge.Prefs.rememberName))
         _tosAccepted = State(initialValue: TosAcceptance.isAccepted(gridKey: initialGrid.key))
         let storedStart = defaults.string(forKey: SessionBridge.Prefs.startLocation) ?? "last"
@@ -261,6 +271,7 @@ struct LoginView: View {
         case let value where value.hasPrefix("uri:"):
             if customStartMode, let dest = selectedDest { return dest.toDisplayLabel() }
             if customStartMode { return L10n.Shell.Login.customRegionOrSlurl.localized(in: locale) }
+            if let label = selectedDestLabel, !label.isEmpty { return label }
             if let dest = selectedDest { return dest.toDisplayLabel() }
             let region = String(value.dropFirst(4).split(separator: "&").first ?? "")
             return L10n.Shell.Connected.regionValue.formatted(in: locale, values: ["region": region])
@@ -431,12 +442,41 @@ struct LoginView: View {
 
     private func applyResolvedDestination(_ dest: SlurlDestination, fromExternalLink: Bool) {
         selectedDest = dest
+        selectedDestLabel = nil
         start = dest.toStartLocationUri()
         if fromExternalLink {
             UserDefaults.standard.set(start, forKey: SessionBridge.Prefs.startLocation)
             customStartMode = true
             customStartInput = SlurlGridResolver.editableInput(for: dest)
         }
+    }
+
+    private func selectLoginMenuDestination(_ destination: SlurlDestination, label: String) {
+        customStartMode = false
+        unresolvedSlurlNotice = nil
+        selectedDest = destination
+        selectedDestLabel = label
+        start = destination.toStartLocationUri()
+    }
+
+    private func reloadLoginDestinations() {
+        loginDestinationMenu = LoginDestinationStore.menuSnapshot(
+            gridKey: grid.key,
+            name: name
+        )
+    }
+
+    private func clearLoginDestinationHistory() {
+        let isStarterSelected = loginDestinationMenu.starterDestinations.contains {
+            $0.startLocationUri == start
+        }
+        LoginDestinationStore.clear(gridKey: grid.key, name: name)
+        if !customStartMode && start.hasPrefix("uri:") && !isStarterSelected {
+            selectedDest = nil
+            selectedDestLabel = nil
+            start = "last"
+        }
+        reloadLoginDestinations()
     }
 
     private func openAddCustomGridForm(forHost host: String) {
@@ -597,6 +637,7 @@ struct LoginView: View {
             lifecycleStore.refreshDiagnosticsState()
             launchModals.setExternalOverlayOpen(isAnySecondarySheetOpen)
             seedFromHostDraftIfNeeded()
+            reloadLoginDestinations()
             if let pendingDest = lifecycleStore.pendingLoginDestination {
                 applyPendingLoginDestination(pendingDest)
             }
@@ -1187,15 +1228,62 @@ struct LoginView: View {
                 Button(L10n.Shell.Login.lastLocation.key) {
                     customStartMode = false
                     selectedDest = nil
+                    selectedDestLabel = nil
                     unresolvedSlurlNotice = nil
                     start = "last"
                 }
                 Button(L10n.Shell.Login.home.key) {
                     customStartMode = false
                     selectedDest = nil
+                    selectedDestLabel = nil
                     unresolvedSlurlNotice = nil
                     start = "home"
                 }
+                if loginDestinationMenu.showPersonalDestinations,
+                   !loginDestinationMenu.favorites.isEmpty {
+                    Section("Favorites") {
+                        ForEach(loginDestinationMenu.favorites) { favorite in
+                            Button {
+                                selectLoginMenuDestination(
+                                    favorite.destination,
+                                    label: favorite.menuLabel
+                                )
+                            } label: {
+                                Label(favorite.menuLabel, systemImage: "star.fill")
+                            }
+                        }
+                    }
+                }
+                if loginDestinationMenu.showPersonalDestinations,
+                   !loginDestinationMenu.recentRegions.isEmpty {
+                    Section("Recent regions") {
+                        ForEach(loginDestinationMenu.recentRegions) { recent in
+                            Button {
+                                selectLoginMenuDestination(
+                                    recent.destination,
+                                    label: recent.menuLabel
+                                )
+                            } label: {
+                                Label(recent.menuLabel, systemImage: "clock")
+                            }
+                        }
+                    }
+                }
+                if !loginDestinationMenu.starterDestinations.isEmpty {
+                    Section("Starter destinations") {
+                        ForEach(loginDestinationMenu.starterDestinations) { starter in
+                            Button {
+                                selectLoginMenuDestination(
+                                    starter.destination,
+                                    label: starter.label
+                                )
+                            } label: {
+                                Label(starter.label, systemImage: "mappin.and.ellipse")
+                            }
+                        }
+                    }
+                }
+                Divider()
                 // Custom region or SLurl (mirror cycle 74,
                 // Android LoginScreen.kt:299-315): opens
                 // custom mode; a parseable field resolves its
@@ -1203,11 +1291,18 @@ struct LoginView: View {
                 // start on a unique match.
                 Button(L10n.Shell.Login.customRegionOrSlurl.key) {
                     customStartMode = true
+                    selectedDestLabel = nil
                     if let parsed = SlurlParser.parse(customStartInput) {
                         applySlurlDestination(parsed, fromExternalLink: false)
                     } else {
                         selectedDest = nil
                         unresolvedSlurlNotice = nil
+                    }
+                }
+                if loginDestinationMenu.showPersonalDestinations,
+                   loginDestinationMenu.hasStoredPersonalHistory {
+                    Button("Clear login destination history", role: .destructive) {
+                        clearLoginDestinationHistory()
                     }
                 }
             } label: {
@@ -1755,9 +1850,15 @@ struct LoginView: View {
             passwordEditedManually = false
             unlockedAccountKey = nil
             isProgrammaticPasswordUpdate = false
+            if !customStartMode && start.hasPrefix("uri:") {
+                selectedDest = nil
+                selectedDestLabel = nil
+                start = "last"
+            }
         }
         lastDraftAccountKey = currentKey
         refreshSavedPasswordState()
+        reloadLoginDestinations()
     }
 
     private func syncLoginDraftToHost() {
@@ -1845,15 +1946,18 @@ struct LoginView: View {
         if migrated.start == "last" || migrated.start == "home" {
             customStartMode = false
             selectedDest = nil
+            selectedDestLabel = nil
             start = migrated.start
         } else if let dest = SlurlParser.parse(migrated.start) {
             customStartMode = true
             customStartInput = dest.toCoordinatePath()
             selectedDest = dest
+            selectedDestLabel = nil
             start = dest.toStartLocationUri()
         } else {
             customStartMode = false
             selectedDest = nil
+            selectedDestLabel = nil
             start = "last"
         }
         refreshSavedPasswordState()
@@ -1907,11 +2011,13 @@ struct LoginView: View {
         profiles = removeLoginProfile(profiles, name: profile.name, gridKey: profile.gridKey)
         LoginProfileStore.save(profiles)
         MfaHardeningPolicy.deleteMfaHash(gridKey: profile.gridKey, name: profile.name)
+        LoginDestinationStore.clear(gridKey: profile.gridKey, name: profile.name)
         _ = lifecycleStore.clearSavedPassword(gridKey: profile.gridKey, avatarName: profile.name)
         if selectedProfile?.normalizedIdentity() == profile.normalizedIdentity() {
             selectedProfile = nil
         }
         refreshSavedPasswordState()
+        reloadLoginDestinations()
     }
 
     private func attemptLogin(allowInsecureHTTP: Bool? = nil) {
