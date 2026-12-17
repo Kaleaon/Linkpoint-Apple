@@ -115,9 +115,15 @@ final class WorldViewportHostController {
         self.focusController = focus
 
         let capability = RenderBackendProbe.detectMetalCapability()
+        let filamentAvailable = WorldRenderBackendResolver.supportsFilamentOnCurrentPlatform
+        let filamentUnavailableReason: String? = filamentAvailable
+            ? nil
+            : "Filament.xcframework does not bundle visionOS slices; windowed mode is running on native Reduced Metal."
         let selection = WorldRenderBackendResolver.resolve(
             requested: renderingStore.renderBackend,
-            capability: capability
+            capability: capability,
+            filamentAvailable: filamentAvailable,
+            unavailableReason: filamentUnavailableReason
         )
 
         let createdEngine: any WorldRenderEngine
@@ -175,7 +181,7 @@ final class WorldViewportHostController {
             }
         #else
             do {
-                createdEngine = try MetalWorldRenderEngine(requestedBackend: .metalReduced)
+                createdEngine = try MetalWorldRenderEngine(requestedBackend: selection.backend)
                 resolvedStatus = selection.status
             } catch {
                 let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
@@ -353,17 +359,18 @@ final class WorldViewportHostController {
                     terrainHeights: heights,
                     waterState: WorldWaterSurfaceState(settings: renderingStore.currentWaterFogSettings)
                 )
+            renderingStore.publishLiveSceneSnapshot(snapshot)
             engine.syncLiveScene(snapshot)
         } else if engine.hasLiveSceneSnapshot {
-            engine.syncLiveScene(
-                WorldLiveSceneSnapshot(
-                    isConnected: false,
-                    prims: [],
-                    wornHuds: [],
-                    terrainHeights: heights,
-                    waterState: WorldWaterSurfaceState(settings: renderingStore.currentWaterFogSettings)
-                )
+            let disconnectedSnapshot = WorldLiveSceneSnapshot(
+                isConnected: false,
+                prims: [],
+                wornHuds: [],
+                terrainHeights: heights,
+                waterState: WorldWaterSurfaceState(settings: renderingStore.currentWaterFogSettings)
             )
+            renderingStore.publishLiveSceneSnapshot(disconnectedSnapshot)
+            engine.syncLiveScene(disconnectedSnapshot)
         }
         bottomEnd.wornHuds = engine.hudLayout.wornHuds
         bottomEnd.displayedHudId = engine.hudLayout.displayedHudId

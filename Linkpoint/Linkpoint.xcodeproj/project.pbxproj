@@ -695,6 +695,7 @@
 		A1B2C3D4E5F6012F /* XrCameraRig.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60130 /* XrCameraRig.swift */; };
 		A1B2C3D4E5F60131 /* XrRuntimeProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60132 /* XrRuntimeProbe.swift */; };
 		A1B2C3D4E5F60133 /* XrSessionController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60134 /* XrSessionController.swift */; };
+		D71000000000000000000006 /* VisionOsSpatialSceneModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D71000000000000000000005 /* VisionOsSpatialSceneModel.swift */; };
 		A1B2C3D4E5F60135 /* WebRtcVoiceAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60136 /* WebRtcVoiceAdapter.swift */; };
 		A1B2C3D4E5F60137 /* AutoBugReporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60138 /* AutoBugReporter.swift */; };
 		A1B2C3D4E5F60139 /* SlurlParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6013A /* SlurlParser.swift */; };
@@ -864,6 +865,7 @@
 		E1E74BD86817478128FEB2EC /* ResidentSocialActionsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9F0C9731FA8319B9FAFE8D6 /* ResidentSocialActionsSection.swift */; };
 		579916CD39E2DC35126B3FDA /* SocialActionsGatewayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB479B1B2A9E3A588EEB7B40 /* SocialActionsGatewayTests.swift */; };
 		D71000000000000000000004 /* MultiplatformBuildConfigTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D71000000000000000000003 /* MultiplatformBuildConfigTests.swift */; };
+		D71000000000000000000008 /* VisionOsSpatialSceneTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D71000000000000000000007 /* VisionOsSpatialSceneTests.swift */; };
 		F23800000000000000000001 /* AutomationModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = F23800000000000000000002 /* AutomationModels.swift */; };
 		F23800000000000000000003 /* AutomationRuleEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F23800000000000000000004 /* AutomationRuleEngine.swift */; };
 		A1B2C3D4E5F6F914 /* RoutinesAndRulesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F915 /* RoutinesAndRulesView.swift */; };
@@ -1585,6 +1587,7 @@
 		A1B2C3D4E5F60130 /* XrCameraRig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XrCameraRig.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60132 /* XrRuntimeProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XrRuntimeProbe.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60134 /* XrSessionController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XrSessionController.swift; sourceTree = "<group>"; };
+		D71000000000000000000005 /* VisionOsSpatialSceneModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisionOsSpatialSceneModel.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60136 /* WebRtcVoiceAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebRtcVoiceAdapter.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60138 /* AutoBugReporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoBugReporter.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6013A /* SlurlParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlurlParser.swift; sourceTree = "<group>"; };
@@ -1759,6 +1762,7 @@
 		C9F0C9731FA8319B9FAFE8D6 /* ResidentSocialActionsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResidentSocialActionsSection.swift; sourceTree = "<group>"; };
 		AB479B1B2A9E3A588EEB7B40 /* SocialActionsGatewayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialActionsGatewayTests.swift; sourceTree = "<group>"; };
 		D71000000000000000000003 /* MultiplatformBuildConfigTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MultiplatformBuildConfigTests.swift; sourceTree = "<group>"; };
+		D71000000000000000000007 /* VisionOsSpatialSceneTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisionOsSpatialSceneTests.swift; sourceTree = "<group>"; };
 		F23800000000000000000002 /* AutomationModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutomationModels.swift; sourceTree = "<group>"; };
 		F23800000000000000000004 /* AutomationRuleEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutomationRuleEngine.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F915 /* RoutinesAndRulesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutinesAndRulesView.swift; sourceTree = "<group>"; };
@@ -2144,6 +2148,7 @@
 				A1B2C3D4E5F60130 /* XrCameraRig.swift */,
 				A1B2C3D4E5F60132 /* XrRuntimeProbe.swift */,
 				A1B2C3D4E5F60134 /* XrSessionController.swift */,
+				D71000000000000000000005 /* VisionOsSpatialSceneModel.swift */,
 				A1B2C3D4E5F60136 /* WebRtcVoiceAdapter.swift */,
 				A1B2C3D4E5F67006 /* VoiceSessionCoordinator.swift */,
 				A1B2C3D4E5F60138 /* AutoBugReporter.swift */,
@@ -2668,6 +2673,7 @@
 				F1810000000000000000000B /* FilamentBridgeAndPipelineTests.swift */,
 				AB479B1B2A9E3A588EEB7B40 /* SocialActionsGatewayTests.swift */,
 				D71000000000000000000003 /* MultiplatformBuildConfigTests.swift */,
+				D71000000000000000000007 /* VisionOsSpatialSceneTests.swift */,
 				A1B2C3D4E5F6F917 /* AutomationEngineTests.swift */,
 				A1B2C3D4E5F603B5 /* SubChunkETestPolicy.swift */,
 				C478478478478461 /* DesignTokenContractPolicy.swift */,
@@ -3133,6 +3139,7 @@
 				A1B2C3D4E5F6012F /* XrCameraRig.swift in Sources */,
 				A1B2C3D4E5F60131 /* XrRuntimeProbe.swift in Sources */,
 				A1B2C3D4E5F60133 /* XrSessionController.swift in Sources */,
+				D71000000000000000000006 /* VisionOsSpatialSceneModel.swift in Sources */,
 				A1B2C3D4E5F60135 /* WebRtcVoiceAdapter.swift in Sources */,
 				A1B2C3D4E5F67005 /* VoiceSessionCoordinator.swift in Sources */,
 				A1B2C3D4E5F60137 /* AutoBugReporter.swift in Sources */,
@@ -3633,6 +3640,7 @@
 				F1810000000000000000000C /* FilamentBridgeAndPipelineTests.swift in Sources */,
 				579916CD39E2DC35126B3FDA /* SocialActionsGatewayTests.swift in Sources */,
 				D71000000000000000000004 /* MultiplatformBuildConfigTests.swift in Sources */,
+				D71000000000000000000008 /* VisionOsSpatialSceneTests.swift in Sources */,
 				A1B2C3D4E5F6F916 /* AutomationEngineTests.swift in Sources */,
 				A1B2C3D4E5F603B4 /* SubChunkETestPolicy.swift in Sources */,
 				C478478478478460 /* DesignTokenContractPolicy.swift in Sources */,

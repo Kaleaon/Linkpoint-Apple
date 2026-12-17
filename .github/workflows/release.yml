@@ -761,6 +761,20 @@ jobs:
           LINKPOINT_BASE_REQUIRE_ALL_SLICES: "1"
         run: sh scripts/build-linkpoint-base-xcframework.sh ../linkpoint-base
 
+      - name: Verify visionOS linkpoint_base slice & provenance
+        working-directory: Linkpoint-Apple
+        run: |
+          set -euo pipefail
+          SLICE_BIN="Linkpoint/Frameworks/linkpoint_base.xcframework/xros-arm64/linkpoint_base.framework/linkpoint_base"
+          if [ ! -f "$SLICE_BIN" ]; then
+            echo "::error::Missing required linkpoint_base.xcframework/xros-arm64 binary."
+            exit 1
+          fi
+          if [ -f "Linkpoint/Frameworks/linkpoint_base.xcframework/xros-slice-provenance.txt" ]; then
+            cat Linkpoint/Frameworks/linkpoint_base.xcframework/xros-slice-provenance.txt
+          fi
+          xcrun vtool -show-build "$SLICE_BIN" | head -n 20
+
       - name: Import visionOS signing certificate and provisioning profile
         id: signing
         env:
