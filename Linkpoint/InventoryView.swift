@@ -2359,6 +2359,7 @@ private struct InventoryActionSheetView: View {
             .linkpointFormSurface()
             .linkpointFont(.body)
             .navigationTitle(target.name)
+            .linkpointSheetPaneTitle(headerTitle: target.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

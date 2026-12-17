@@ -237,6 +237,7 @@
 		A1B2C3D4E5F696A1 /* WearableSaveSwitchGuardPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F696A2 /* WearableSaveSwitchGuardPolicy.swift */; };
 		A1B2C3D4E5F697A1 /* ParcelEditDraftPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F697A2 /* ParcelEditDraftPolicy.swift */; };
 		A1B2C3D4E5F698A1 /* BoundedFlowActionRowPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F698A2 /* BoundedFlowActionRowPolicy.swift */; };
+		A1B2C3D4E5F699A1 /* SheetPaneTitlePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F699A2 /* SheetPaneTitlePolicy.swift */; };
 		A1B2C3D4E5F6B703 /* BridgeLifecycleCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B704 /* BridgeLifecycleCoordinator.swift */; };
 		A1B2C3D4E5F6B000 /* SocialViewsModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B001 /* SocialViewsModels.swift */; };
 		A1B2C3D4E5F6B004 /* MessagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B005 /* MessagesView.swift */; };
@@ -647,6 +648,7 @@
 		A1B2C3D4E5F696A3 /* WearableSaveSwitchGuardPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F696A4 /* WearableSaveSwitchGuardPolicyTests.swift */; };
 		A1B2C3D4E5F697A3 /* ParcelEditDraftPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F697A4 /* ParcelEditDraftPolicyTests.swift */; };
 		A1B2C3D4E5F698A3 /* BoundedFlowActionRowPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F698A4 /* BoundedFlowActionRowPolicyTests.swift */; };
+		A1B2C3D4E5F699A3 /* SheetPaneTitlePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F699A4 /* SheetPaneTitlePolicyTests.swift */; };
 		A1B2C3D4E5F1422A1 /* TeleportRecoveryHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F1422A2 /* TeleportRecoveryHostTests.swift */; };
 		A1B2C3D4E5F695A1 /* AccessibleStatusAnnouncer695Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F695A2 /* AccessibleStatusAnnouncer695Tests.swift */; };
 		A1B2C3D4E5F6B705 /* ReliabilityAndLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B706 /* ReliabilityAndLifecycleTests.swift */; };
@@ -1117,6 +1119,7 @@
 		A1B2C3D4E5F696A2 /* WearableSaveSwitchGuardPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WearableSaveSwitchGuardPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F697A2 /* ParcelEditDraftPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelEditDraftPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F698A2 /* BoundedFlowActionRowPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoundedFlowActionRowPolicy.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F699A2 /* SheetPaneTitlePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheetPaneTitlePolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B704 /* BridgeLifecycleCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BridgeLifecycleCoordinator.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B001 /* SocialViewsModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialViewsModels.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B005 /* MessagesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagesView.swift; sourceTree = "<group>"; };
@@ -1527,6 +1530,7 @@
 		A1B2C3D4E5F696A4 /* WearableSaveSwitchGuardPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WearableSaveSwitchGuardPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F697A4 /* ParcelEditDraftPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelEditDraftPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F698A4 /* BoundedFlowActionRowPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoundedFlowActionRowPolicyTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F699A4 /* SheetPaneTitlePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheetPaneTitlePolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F1422A2 /* TeleportRecoveryHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleportRecoveryHostTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F695A2 /* AccessibleStatusAnnouncer695Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibleStatusAnnouncer695Tests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B706 /* ReliabilityAndLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReliabilityAndLifecycleTests.swift; sourceTree = "<group>"; };
@@ -2089,6 +2093,7 @@
 				A1B2C3D4E5F696A2 /* WearableSaveSwitchGuardPolicy.swift */,
 				A1B2C3D4E5F697A2 /* ParcelEditDraftPolicy.swift */,
 				A1B2C3D4E5F698A2 /* BoundedFlowActionRowPolicy.swift */,
+				A1B2C3D4E5F699A2 /* SheetPaneTitlePolicy.swift */,
 				A1B2C3D4E5F6B704 /* BridgeLifecycleCoordinator.swift */,
 				A1B2C3D4E5F6B001 /* SocialViewsModels.swift */,
 				A1B2C3D4E5F6B005 /* MessagesView.swift */,
@@ -2590,6 +2595,7 @@
 				A1B2C3D4E5F696A4 /* WearableSaveSwitchGuardPolicyTests.swift */,
 				A1B2C3D4E5F697A4 /* ParcelEditDraftPolicyTests.swift */,
 				A1B2C3D4E5F698A4 /* BoundedFlowActionRowPolicyTests.swift */,
+				A1B2C3D4E5F699A4 /* SheetPaneTitlePolicyTests.swift */,
 				A1B2C3D4E5F1422A2 /* TeleportRecoveryHostTests.swift */,
 				A1B2C3D4E5F695A2 /* AccessibleStatusAnnouncer695Tests.swift */,
 				A1B2C3D4E5F6B706 /* ReliabilityAndLifecycleTests.swift */,
@@ -3068,6 +3074,7 @@
 				A1B2C3D4E5F696A1 /* WearableSaveSwitchGuardPolicy.swift in Sources */,
 				A1B2C3D4E5F697A1 /* ParcelEditDraftPolicy.swift in Sources */,
 				A1B2C3D4E5F698A1 /* BoundedFlowActionRowPolicy.swift in Sources */,
+				A1B2C3D4E5F699A1 /* SheetPaneTitlePolicy.swift in Sources */,
 				A1B2C3D4E5F6B703 /* BridgeLifecycleCoordinator.swift in Sources */,
 				A1B2C3D4E5F6B000 /* SocialViewsModels.swift in Sources */,
 				A1B2C3D4E5F6B004 /* MessagesView.swift in Sources */,
@@ -3544,6 +3551,7 @@
 				A1B2C3D4E5F696A3 /* WearableSaveSwitchGuardPolicyTests.swift in Sources */,
 				A1B2C3D4E5F697A3 /* ParcelEditDraftPolicyTests.swift in Sources */,
 				A1B2C3D4E5F698A3 /* BoundedFlowActionRowPolicyTests.swift in Sources */,
+				A1B2C3D4E5F699A3 /* SheetPaneTitlePolicyTests.swift in Sources */,
 				A1B2C3D4E5F1422A1 /* TeleportRecoveryHostTests.swift in Sources */,
 				A1B2C3D4E5F695A1 /* AccessibleStatusAnnouncer695Tests.swift in Sources */,
 				A1B2C3D4E5F6B705 /* ReliabilityAndLifecycleTests.swift in Sources */,
