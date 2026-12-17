@@ -69,7 +69,15 @@ enum LlsdXmlCodec {
             return nil
         }
         if let intValue = Int(raw) { return intValue }
-        if let doubleValue = Double(raw), doubleValue.isFinite { return Int(doubleValue.rounded()) }
+        // Session 1455: Int(Double) traps when the rounded
+        // value is outside Int range, and these strings are
+        // server-supplied LLSD scalars (upload cost, masks)
+        // — "1e30" or a long digit run crashed the parse.
+        // Int(exactly:) keeps in-range rounding identical
+        // and returns nil instead of trapping out of range.
+        if let doubleValue = Double(raw), doubleValue.isFinite {
+            return Int(exactly: doubleValue.rounded())
+        }
         return nil
     }
 
