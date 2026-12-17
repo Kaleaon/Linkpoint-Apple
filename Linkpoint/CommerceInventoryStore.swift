@@ -89,6 +89,7 @@ final class CommerceInventoryStore {
             timeZone: timeZone
         )
     }
+
     private(set) var selfId: UUID?
     private(set) var activeGridKey: String?
     /// Validated HTTPS currency purchase URL for the active grid
@@ -472,6 +473,7 @@ final class CommerceInventoryStore {
     @ObservationIgnored var spendLedgerClockMs: () -> Int64 = {
         Int64(Date().timeIntervalSince1970 * 1_000)
     }
+
     @ObservationIgnored private var objectOwnerIds: [UUID: UUID] = [:]
     @ObservationIgnored private var groupOwnedObjects: [UUID: UUID] = [:]
     @ObservationIgnored private var groupNames: [UUID: String] = [:]

@@ -1105,10 +1105,11 @@ private extension Array {
             .onAppear { load() }
             .sheet(
                 isPresented: $showingSpendGuardrails,
-                onDismiss: { reloadSpendGuardrailConfig() }
-            ) {
-                LindenSpendGuardrailsSettingsView()
-            }
+                onDismiss: { reloadSpendGuardrailConfig() },
+                content: {
+                    LindenSpendGuardrailsSettingsView()
+                }
+            )
             .onDisappear {
                 biometricAttemptGuard.invalidate()
                 loadTask?.cancel()

@@ -807,10 +807,11 @@ struct ObjectInteractionSheetView: View {
                 )
                 .sheet(
                     isPresented: $showingSpendGuardrails,
-                    onDismiss: { reloadSpendGuardrailConfig() }
-                ) {
-                    LindenSpendGuardrailsSettingsView()
-                }
+                    onDismiss: { reloadSpendGuardrailConfig() },
+                    content: {
+                        LindenSpendGuardrailsSettingsView()
+                    }
+                )
             }
             .sheet(item: $paymentTarget) { target in
                 LindenPaymentView(target: target, onDismiss: { paymentTarget = nil })
