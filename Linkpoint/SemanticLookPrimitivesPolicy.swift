@@ -99,10 +99,15 @@ enum SemanticLookPrimitivesPolicy {
     /// cannot drift silently.
     static let metroUseVoidBackground = true
 
-    /// Canonical aliases after PR #345 (retro_os is new).
-    /// Android resolveKey: blank/unknown -> nil, alias ->
-    /// registered key. iOS byKey has no alias step yet
-    /// (G-544-1); resolution is pinned here.
+    /// Canonical aliases, the full Android table
+    /// (`LpLayoutPackDescriptors.ALIASES`, sourced from
+    /// `CanonicalLayoutPacks.ALIASES`): the eight PR #345
+    /// aliases plus the eight hyphenated forms, including
+    /// `psp-xmb` / `mac-aqua` (Android 0b99ce42). Android
+    /// resolveKey: blank/unknown -> nil, alias ->
+    /// registered key. `LayoutPacks.byKey` consumes this
+    /// table (session 1452), so a stored alias key resolves
+    /// to its pack instead of falling back to the default.
     static let canonicalAliases: [String: String] = [
         "art_deco": "rule_rail",
         "modern_glass": "liquid_glass",
@@ -112,6 +117,14 @@ enum SemanticLookPrimitivesPolicy {
         "tiles": "metro",
         "glass": "frutiger_aero",
         "rules": "rule_rail",
+        "retro-os": "win95",
+        "frutiger-aero": "frutiger_aero",
+        "art-deco": "rule_rail",
+        "modern-glass": "liquid_glass",
+        "windows-phone-metro": "metro",
+        "ink-terminal-modern": "terminal",
+        "psp-xmb": "psp_xmb",
+        "mac-aqua": "mac_aqua",
     ]
 
     static func resolveCanonicalKey(_ key: String?) -> String? {

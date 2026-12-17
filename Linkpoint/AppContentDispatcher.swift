@@ -1047,6 +1047,7 @@ struct RadarScreenView: View {
                                                     .frame(maxWidth: .infinity, minHeight: 48)
                                             }
                                             .buttonStyle(.bordered)
+                                            .disabled(isObjectActionDisabled(action, for: obj))
                                             .accessibilityLabel("\(action.title) \(obj.displayName)")
                                             .accessibilityIdentifier("radar_object_action_\(action.rawValue)_\(obj.localId)")
                                         }
@@ -1063,6 +1064,7 @@ struct RadarScreenView: View {
                                     } label: {
                                         Label(action.title, systemImage: action.systemImage)
                                     }
+                                    .disabled(isObjectActionDisabled(action, for: obj))
                                 }
                             }
                         }
@@ -1213,6 +1215,18 @@ struct RadarScreenView: View {
             }
         }
 
+        private func isObjectActionDisabled(
+            _ action: RadarObjectInlineAction,
+            for object: RadarPolarObject
+        ) -> Bool {
+            switch action {
+            case .mute:
+                return object.uuid == nil || !socialChatStore.muteCapabilities.muteListSync
+            case .inspect, .touch, .derender, .track, .focus:
+                return false
+            }
+        }
+
         private func performObjectAction(_ action: RadarObjectInlineAction, for object: RadarPolarObject) {
             switch action {
             case .inspect:
@@ -1234,6 +1248,26 @@ struct RadarScreenView: View {
             case .touch:
                 commerceInventoryStore.touchObject(localId: object.localId)
                 statusBanner = "\(RadarPolarScopeCopy.touchedPrefix) \(object.displayName)"
+            case .mute:
+                guard let uuid = object.uuid else {
+                    statusBanner = L10n.Shell.Radar.muteUnavailableId.localized(in: locale)
+                    return
+                }
+                guard socialChatStore.muteCapabilities.muteListSync else {
+                    statusBanner = L10n.Shell.AssetBlacklist.muteSyncUnavailable.localized(in: locale)
+                    return
+                }
+                Task {
+                    let ok = await socialChatStore.addMuteEntry(
+                        id: uuid,
+                        name: object.displayName,
+                        type: .object,
+                        flags: MuteFlags.all.rawValue
+                    )
+                    statusBanner = ok
+                        ? "\(RadarPolarScopeCopy.mutedPrefix) \(object.displayName)"
+                        : (socialChatStore.muteListStatusMessage ?? "Could not mute \(object.displayName).")
+                }
             case .derender:
                 if let uuid = object.uuid {
                     let entry = AssetBlacklistEntry(
