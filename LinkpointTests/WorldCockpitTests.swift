@@ -420,6 +420,13 @@ final class WorldCockpitTests: XCTestCase {
         )
     }
 
+    func testPoserChipCarriesLocalPreviewSubtitle() {
+        XCTAssertEqual(WorldToolsMenuItem.poser.label, "Poser")
+        XCTAssertEqual(WorldToolsMenuItem.poser.subtitle, "Local preview")
+        XCTAssertNil(WorldToolsMenuItem.photo.subtitle)
+        XCTAssertNil(WorldToolsMenuItem.camera.subtitle)
+    }
+
     func testSupportedItemsFilterPreservesOrderAndGatesSubset() {
         var cockpit = WorldCockpitState()
         cockpit.isConnected = true

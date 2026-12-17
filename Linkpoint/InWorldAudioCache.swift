@@ -12,6 +12,12 @@ enum InWorldAudioChannel: String, CaseIterable, Equatable, Sendable {
     case sfx
     case ambient
     case gesture
+    case ui
+
+    /// Whether sounds on this channel should be spatialized in 3D.
+    var isSpatial: Bool {
+        self != .ui
+    }
 
     /// Effective linear gain in `[0, 1]` from `SoundAudioSettings`.
     func effectiveGain(from settings: SoundAudioSettings) -> Float {
@@ -22,6 +28,8 @@ enum InWorldAudioChannel: String, CaseIterable, Equatable, Sendable {
             return settings.effectiveAmbientGain
         case .gesture:
             return settings.effectiveGestureGain
+        case .ui:
+            return settings.effectiveUiGain
         }
     }
 }
@@ -58,6 +66,7 @@ enum InWorldAudioEvent: Equatable, Sendable {
     )
     case gainChange(objectId: UUID, gain: Float)
     case preload(soundIds: [UUID])
+    case uiCue(soundId: UUID, gain: Float = 1.0)
 }
 
 /// Decoded 44.1 kHz mono PCM clip stored in `DecodedPcmLruCache`.
