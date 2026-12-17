@@ -2154,6 +2154,7 @@ enum SettingsDestination: String, Hashable, Identifiable, CaseIterable {
     case sound
     case voiceModeration
     case privacy
+    case paymentSecurity
     case messageRules
     case savedAccounts
     case presence
@@ -2357,6 +2358,13 @@ struct UnifiedSettingsHubView: View {
                         systemImage: "hand.raised.fill",
                         role: .controls,
                         destination: .privacy
+                    ),
+                    SettingsRowDescriptor(
+                        title: "Payment security",
+                        subtitle: "Biometric confirmation for L$ payments",
+                        systemImage: "faceid",
+                        role: .controls,
+                        destination: .paymentSecurity
                     ),
                     SettingsRowDescriptor(
                         title: "Message rules",
@@ -2617,6 +2625,8 @@ struct UnifiedSettingsHubView: View {
             VoiceModerationView(embeddedInNavigationStack: true)
         case .privacy:
             RecordingConsentView(embeddedInNavigationStack: true)
+        case .paymentSecurity:
+            BiometricPaymentSettingsView(embeddedInNavigationStack: true)
         case .messageRules:
             OmnifilterSettingsView(embeddedInNavigationStack: true)
         case .savedAccounts:

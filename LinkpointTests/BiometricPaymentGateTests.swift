@@ -107,6 +107,23 @@ final class BiometricPaymentGateTests: XCTestCase {
         XCTAssertFalse(guardState.isCurrent(guardState.begin()))
     }
 
+    func testThresholdOptionsKeepPresetsAndStoredValue() {
+        XCTAssertEqual(
+            BiometricPaymentGatePolicy.thresholdOptions(current: 100),
+            [0, 50, 100, 250, 500, 1000]
+        )
+        // A stored non-preset threshold stays selectable instead
+        // of rendering as nothing selected.
+        XCTAssertEqual(
+            BiometricPaymentGatePolicy.thresholdOptions(current: 75),
+            [0, 50, 75, 100, 250, 500, 1000]
+        )
+        XCTAssertEqual(
+            BiometricPaymentGatePolicy.thresholdOptions(current: 999_999),
+            [0, 50, 100, 250, 500, 1000, 100_000]
+        )
+    }
+
     func testPreferenceSaveLoadRoundtripClampsThreshold() {
         let suite = "BiometricPaymentGateTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!

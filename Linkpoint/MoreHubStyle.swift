@@ -1050,7 +1050,7 @@ struct SettingsSearchItem: Identifiable, Hashable {
 /// Pure, testable search catalog and filter helpers for `MoreHubView`
 /// and `UnifiedSettingsHubView`.
 enum MoreHubSearch {
-    /// Canonical searchable catalog for all 22 `SettingsDestination` entries.
+    /// Canonical searchable catalog for all 23 `SettingsDestination` entries.
     static let allSettingsItems: [SettingsSearchItem] = [
         SettingsSearchItem(
             destinationId: "appearance",
@@ -1155,6 +1155,14 @@ enum MoreHubSearch {
             sectionTitle: "Controls, Voice & Privacy",
             systemImage: "hand.raised.fill",
             keywords: ["recording", "consent", "safety", "block", "mute"]
+        ),
+        SettingsSearchItem(
+            destinationId: "paymentSecurity",
+            title: "Payment security",
+            subtitle: "Biometric confirmation for L$ payments",
+            sectionTitle: "Controls, Voice & Privacy",
+            systemImage: "faceid",
+            keywords: ["biometric", "face id", "touch id", "passcode", "payment", "confirm", "security", "linden"]
         ),
         SettingsSearchItem(
             destinationId: "messageRules",

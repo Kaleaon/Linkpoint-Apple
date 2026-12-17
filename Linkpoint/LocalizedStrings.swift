@@ -2229,6 +2229,12 @@ extension LocalizedStrings.Shell {
     }
 
     public enum Payment {
+        public static let biometricConfirmSummary = L10nKey(rawValue: "shell.payment.biometric_confirm_summary")
+        public static let biometricConfirmTitle = L10nKey(rawValue: "shell.payment.biometric_confirm_title")
+        public static let biometricThresholdAmount = L10nKey(rawValue: "shell.payment.biometric_threshold_amount")
+        public static let biometricThresholdEvery = L10nKey(rawValue: "shell.payment.biometric_threshold_every")
+        public static let biometricThresholdTitle = L10nKey(rawValue: "shell.payment.biometric_threshold_title")
+        public static let biometricUnavailableNote = L10nKey(rawValue: "shell.payment.biometric_unavailable_note")
         public static let currentBalance = L10nKey(rawValue: "shell.payment.current_balance")
         public static let customLAmount = L10nKey(rawValue: "shell.payment.custom_l_amount")
         public static let ledgerAmount = L10nKey(rawValue: "shell.payment.ledger_amount")
@@ -2243,7 +2249,7 @@ extension LocalizedStrings.Shell {
         public static let thisObjectHasHiddenAll = L10nKey(rawValue: "shell.payment.this_object_has_hidden_all")
         public static let transferDisabled = L10nKey(rawValue: "payment.transfer.disabled")
         public static let yourBalance = L10nKey(rawValue: "shell.payment.your_balance")
-        public static let allKeys: [L10nKey] = [currentBalance, customLAmount, ledgerAmount, loadingPayPrices, noPaymentsYetThisSession, objectLoadFailed, owner, paymentNoteOptional, pleaseConfirmExactPaymentDetails, projectedBalance, spendGuardrailAcknowledge, thisObjectHasHiddenAll, transferDisabled, yourBalance]
+        public static let allKeys: [L10nKey] = [biometricConfirmSummary, biometricConfirmTitle, biometricThresholdAmount, biometricThresholdEvery, biometricThresholdTitle, biometricUnavailableNote, currentBalance, customLAmount, ledgerAmount, loadingPayPrices, noPaymentsYetThisSession, objectLoadFailed, owner, paymentNoteOptional, pleaseConfirmExactPaymentDetails, projectedBalance, spendGuardrailAcknowledge, thisObjectHasHiddenAll, transferDisabled, yourBalance]
     }
 
     public enum Presence {

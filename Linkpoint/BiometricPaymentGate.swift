@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 #if canImport(LocalAuthentication)
     import LocalAuthentication
 #endif
@@ -29,9 +30,10 @@ import Foundation
 //   confirmation locks (canDismiss false, swipe already locked
 //   on the confirm step, Escape routes to blocked feedback per
 //   cycle 708, Close/Back/Confirm disabled).
-// - The enabled flag defaults off and no settings toggle exists
-//   yet, so behaviour is unchanged until that toggle lands; the
-//   preference store below is the seam it will write.
+// - The enabled flag defaults off (opt-in); session 1449 adds
+//   the Settings toggle + threshold picker that write the
+//   preference store below, so behaviour is unchanged until
+//   the user turns it on.
 
 /// Device capability for biometric or passcode confirmation.
 enum BiometricPaymentCapability: Equatable {
@@ -74,6 +76,15 @@ enum BiometricPaymentGatePolicy {
 
     static func clampThreshold(_ value: Int) -> Int {
         min(max(value, minThresholdLinden), maxThresholdLinden)
+    }
+
+    /// Picker options for a stored threshold: the presets, plus
+    /// the stored value itself when it is not a preset, so a
+    /// threshold written by another build never renders as
+    /// "nothing selected" or gets silently snapped.
+    static func thresholdOptions(current: Int) -> [Int] {
+        Array(Set(thresholdPresetsLinden + [clampThreshold(current)]))
+            .sorted()
     }
 
     /// A threshold of 0 gates every payment when enabled;
@@ -123,7 +134,7 @@ struct BiometricPaymentAttemptGuard: Equatable {
 
 /// Persisted gate preference. Defaults off (opt-in, matching
 /// Android's enabled flag) with the Android default threshold;
-/// the settings toggle that writes these keys is still owed.
+/// `BiometricPaymentSettingsView` writes these keys.
 struct BiometricPaymentGatePreference: Equatable {
     static let enabledKey = "biometricPaymentConfirmEnabled"
     static let thresholdKey = "biometricPaymentThresholdLinden"
@@ -216,5 +227,102 @@ enum BiometricPaymentGate {
         #else
             return .notAvailable(.unavailable)
         #endif
+    }
+}
+
+// MARK: - Settings surface (session 1449)
+
+/// Settings -> Payment security: the opt-in toggle and L$
+/// threshold picker for the gate above. Every change saves
+/// immediately through `BiometricPaymentGatePreference.save`
+/// (threshold clamped on write); there is no draft to lose on
+/// swipe-down. When the device cannot authenticate, the note
+/// says so honestly and the gate's clean fallback applies --
+/// payments are never blocked by an unenrolled device.
+struct BiometricPaymentSettingsView: View {
+    var embeddedInNavigationStack: Bool = false
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
+    @State private var preference = BiometricPaymentGatePreference.load()
+
+    var body: some View {
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
+            }
+        }
+    }
+
+    private var content: some View {
+        Form {
+            Section {
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Payment.biometricConfirmTitle
+                        .localized(in: locale),
+                    isOn: Binding(
+                        get: { preference.enabled },
+                        set: { enabled in
+                            preference.enabled = enabled
+                            preference.save()
+                        }
+                    ),
+                    summary: L10n.Shell.Payment.biometricConfirmSummary
+                        .localized(in: locale),
+                    accessibilityIdentifier: "settings_biometric_payment_toggle"
+                )
+                if !BiometricPaymentGate.capability().isAvailable {
+                    Text(L10n.Shell.Payment.biometricUnavailableNote.key)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Section {
+                ForEach(
+                    BiometricPaymentGatePolicy.thresholdOptions(
+                        current: preference.thresholdLinden
+                    ),
+                    id: \.self
+                ) { amount in
+                    AccessibleRadioRow(
+                        title: thresholdTitle(amount),
+                        isSelected: preference.thresholdLinden == amount,
+                        onSelect: {
+                            preference.thresholdLinden = amount
+                            preference.save()
+                        },
+                        enabled: preference.enabled
+                    )
+                    .accessibilityIdentifier(
+                        "settings_biometric_threshold_\(amount)"
+                    )
+                }
+            } header: {
+                Text(L10n.Shell.Payment.biometricThresholdTitle.key)
+            }
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .navigationTitle(L10n.Shell.Payment.biometricConfirmTitle.key)
+        .toolbar {
+            if !embeddedInNavigationStack {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.Shell.Common.done.key) { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func thresholdTitle(_ amount: Int) -> String {
+        if amount == 0 {
+            return L10n.Shell.Payment.biometricThresholdEvery
+                .localized(in: locale)
+        }
+        return L10n.Shell.Payment.biometricThresholdAmount.formatted(
+            in: locale,
+            ["amount": "\(amount)"]
+        )
     }
 }
