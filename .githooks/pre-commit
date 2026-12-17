@@ -4,6 +4,7 @@
 # guardrail script are staged, and run `swift build` when Swift sources or
 # Package.swift are staged.
 set -eu
+# shellcheck disable=SC3040
 if (set -o pipefail) 2>/dev/null; then
   set -o pipefail
 fi
@@ -57,7 +58,7 @@ while IFS= read -r file; do
   esac
 
   case "$file" in
-    *.swift|Package.swift)
+    *.swift)
       SWIFT_CHANGED=1
       ;;
   esac

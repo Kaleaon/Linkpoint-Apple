@@ -218,4 +218,191 @@ final class WaveStoreWiringTests: XCTestCase {
         )
         XCTAssertEqual(action2, .handover)
     }
+
+    // MARK: - Live LoadURL, IM_GOTO_URL & ScriptQuestion Bridge
+
+    func testSocialChatStoreSupportsLiveNotificationProtocolsTracksCapabilities() {
+        let store = SocialChatStore()
+        XCTAssertFalse(store.supportsLiveNotificationProtocols)
+
+        store.applyMuteCapabilities(LinkpointBaseCapabilities(liveLoadUrl: true, liveScriptQuestion: false))
+        XCTAssertFalse(store.supportsLiveNotificationProtocols)
+
+        store.applyMuteCapabilities(LinkpointBaseCapabilities(liveLoadUrl: true, liveScriptQuestion: true))
+        XCTAssertTrue(store.supportsLiveNotificationProtocols)
+
+        store.applyMuteCapabilities(.none)
+        XCTAssertFalse(store.supportsLiveNotificationProtocols)
+    }
+
+    func testSocialChatStoreLoadUrlAndGotoUrlRoutingValidation() {
+        let store = SocialChatStore()
+        let objectId = UUID().uuidString
+
+        // Valid https LoadURL opens modal with parsed host.
+        let validRecord = store.recordWebLink(
+            objectName: "Event Sign",
+            objectId: objectId,
+            message: "View the event schedule",
+            url: "https://secondlife.com/events"
+        )
+        XCTAssertEqual(validRecord.host, "secondlife.com")
+        XCTAssertEqual(store.pendingWebLinkModal?.id, validRecord.id)
+
+        // IM_GOTO_URL with NUL-terminated binaryBucket extracts URL and prompt.
+        let bucketBytes = Array("https://example.org/vendor\0".utf8)
+        let gotoRecord = store.recordGotoUrlInstantMessage(
+            objectName: "Vendor Terminal",
+            objectId: objectId,
+            message: "Open catalog",
+            binaryBucket: bucketBytes
+        )
+        XCTAssertEqual(gotoRecord.host, "example.org")
+        XCTAssertEqual(gotoRecord.url, "https://example.org/vendor")
+        XCTAssertEqual(gotoRecord.body, "Open catalog")
+        XCTAssertEqual(store.pendingWebLinkModal?.id, gotoRecord.id)
+
+        // Unsafe schemes (javascript:, file:) record with nil host so LoadUrlModalView blocks Open Link.
+        let jsRecord = store.recordWebLink(
+            objectName: "Untrusted Prim",
+            objectId: objectId,
+            message: "Click here",
+            url: "javascript:alert(1)"
+        )
+        XCTAssertNil(jsRecord.host)
+        XCTAssertEqual(store.pendingWebLinkModal?.id, jsRecord.id)
+        if case .rejected = store.validateNotificationUrl(jsRecord.url) {
+            // Expected rejection
+        } else {
+            XCTFail("Expected javascript: URL to be rejected by validateLoadURL")
+        }
+
+        let fileRecord = store.recordWebLink(
+            objectName: "Untrusted Prim",
+            objectId: objectId,
+            message: "Local file",
+            url: "file:///etc/passwd"
+        )
+        XCTAssertNil(fileRecord.host)
+        if case .rejected = store.validateNotificationUrl(fileRecord.url) {
+            // Expected rejection
+        } else {
+            XCTFail("Expected file: URL to be rejected by validateLoadURL")
+        }
+    }
+
+    func testSocialChatStoreScriptQuestionSceneInactiveHoldingAndDndBypass() {
+        let store = SocialChatStore()
+        let taskId = UUID().uuidString
+        let itemId = UUID().uuidString
+
+        // Standard animation + controls permission (0x0010 | 0x0004 = 0x0014).
+        store.recordScriptPermission(
+            taskId: taskId,
+            itemId: itemId,
+            objectName: "Dance Ball",
+            objectOwner: "DJ Alex",
+            questions: 0x0014
+        )
+        XCTAssertEqual(store.pendingScriptPermissions.count, 1)
+        // Held while scene is inactive (never auto-granted).
+        XCTAssertNil(store.activeStandardPermissionPrompt(sceneActive: false))
+        // Presented when scene is active and DND is off.
+        XCTAssertEqual(store.activeStandardPermissionPrompt(sceneActive: true)?.objectName, "Dance Ball")
+
+        // DND suppresses standard non-caution prompt modal.
+        store.setNotificationDoNotDisturb(true)
+        XCTAssertNil(store.activeStandardPermissionPrompt(sceneActive: true))
+
+        // Debit permission (0x0002) bypasses DND when scene is active, but still holds when inactive.
+        store.recordScriptPermission(
+            taskId: UUID().uuidString,
+            itemId: UUID().uuidString,
+            objectName: "Tip Jar",
+            objectOwner: "Merchant",
+            questions: NotificationCenterPolicy.permDebit
+        )
+        XCTAssertNil(store.activeCautionPermissionPrompt(sceneActive: false))
+        XCTAssertEqual(store.activeCautionPermissionPrompt(sceneActive: true)?.objectName, "Tip Jar")
+    }
+
+    func testSocialChatStoreScriptAnswerYesBitmaskAuditAndSendFailureHandling() {
+        let store = SocialChatStore()
+        let taskId = UUID().uuidString
+        let itemId = UUID().uuidString
+        let animAndControls = 0x0014
+
+        store.recordScriptPermission(
+            taskId: taskId,
+            itemId: itemId,
+            objectName: "Vehicle HUD",
+            objectOwner: "Builder",
+            questions: animAndControls
+        )
+        guard let prompt = store.pendingScriptPermissions.first else {
+            return XCTFail("Expected pending script permission prompt")
+        }
+
+        // 1. Unwired bridge (older linkpoint_base build) must fail honestly without silent local grant.
+        let unwiredOutcome = store.answerScriptPermission(prompt, grant: true, sceneActive: true)
+        if case .failed = unwiredOutcome {
+            XCTAssertNotNil(store.scriptPermissionErrorMessage)
+            XCTAssertEqual(store.pendingScriptPermissions.count, 1)
+            XCTAssertTrue(store.notifications.first?.isActive == true)
+        } else {
+            XCTFail("Expected failure when onAnswerScriptPermission is not wired")
+        }
+
+        // 2. Simulator send failure retains prompt, leaves notification active, and surfaces error.
+        store.onAnswerScriptPermission = { _, _, _ in
+            .failed("Simulator transport failed")
+        }
+        let failedOutcome = store.answerScriptPermission(prompt, grant: true, sceneActive: true)
+        XCTAssertEqual(failedOutcome, .failed("Simulator transport failed"))
+        XCTAssertEqual(store.scriptPermissionErrorMessage, "Simulator transport failed")
+        XCTAssertEqual(store.pendingScriptPermissions.count, 1)
+        XCTAssertTrue(store.notifications.first?.isActive == true)
+
+        // 3. Inactive scene refuses to send and holds prompt.
+        let inactiveOutcome = store.answerScriptPermission(prompt, grant: true, sceneActive: false)
+        if case .failed = inactiveOutcome {
+            XCTAssertEqual(store.pendingScriptPermissions.count, 1)
+        } else {
+            XCTFail("Expected inactive scene to hold ScriptAnswerYes reply")
+        }
+
+        // 4. Successful grant sends Low 132 (0xFFFF0084) with requested bitmask, resolves record, and logs audit.
+        var capturedBits: Int?
+        var capturedWireId: UInt32?
+        store.onAnswerScriptPermission = { _, bits, wireId in
+            capturedBits = bits
+            capturedWireId = wireId
+            return .sent(wireId: wireId, answerBits: bits)
+        }
+        let grantOutcome = store.answerScriptPermission(prompt, grant: true, sceneActive: true)
+        XCTAssertEqual(grantOutcome, .sent(wireId: ScriptWireIdPolicy.scriptAnswerYes.wireId, answerBits: animAndControls))
+        XCTAssertEqual(capturedWireId, 0xFFFF_0084)
+        XCTAssertEqual(capturedBits, animAndControls)
+        XCTAssertNil(store.scriptPermissionErrorMessage)
+        XCTAssertTrue(store.pendingScriptPermissions.isEmpty)
+        XCTAssertEqual(store.notifications.first?.status, .resolved)
+        XCTAssertEqual(store.notifications.first?.resolutionSummary, "Granted")
+        XCTAssertEqual(store.scriptPermissionAuditLog.count, 1)
+
+        // 5. Denying/dismissing a debit prompt sends 0 bits and writes [Script Security Audit] entry.
+        store.recordScriptPermission(
+            taskId: UUID().uuidString,
+            itemId: UUID().uuidString,
+            objectName: "Suspicious Vendor",
+            objectOwner: "Unknown",
+            questions: NotificationCenterPolicy.permDebit
+        )
+        guard let debitPrompt = store.firstCautionPermissionPrompt else {
+            return XCTFail("Expected debit caution prompt")
+        }
+        let denyOutcome = store.answerScriptPermission(debitPrompt, grant: false, sceneActive: true)
+        XCTAssertEqual(denyOutcome, .sent(wireId: 0xFFFF_0084, answerBits: 0))
+        XCTAssertEqual(capturedBits, 0)
+        XCTAssertTrue(store.scriptPermissionAuditLog.last?.hasPrefix("[Script Security Audit]") == true)
+    }
 }

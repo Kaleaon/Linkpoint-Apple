@@ -116,7 +116,7 @@ enum LocalChatSpeechRange: Int, CaseIterable, Identifiable, Equatable {
 /// Output of Step 3 (chat-type & channel trigger parsing) in the local
 /// composer pipeline.
 enum LocalChatTriggerParse: Equatable {
-    /// A bare trigger (`/me`, `/whisper`, `/shout`, or `/<channel>`) had no
+    /// A bare trigger (`/me`, `/whisper`, `/say`, `/shout`, or `/<channel>`) had no
     /// message body — do not send or fall back to channel 0.
     case empty
     /// A chat-type or channel trigger matched; dispatch directly as chat
@@ -127,7 +127,7 @@ enum LocalChatTriggerParse: Equatable {
     case passthrough(text: String, chatType: Int, channel: Int)
 }
 
-/// Pure parser for local chat triggers (`/me`, `/whisper`, `/shout`, and
+/// Pure parser for local chat triggers (`/me`, `/whisper`, `/say`, `/shout`, and
 /// `/<channel>`) run after trim and `/lua` macro precedence, and before
 /// channel-0 `CmdLine` word matching.
 enum LocalChatTriggerParser {
@@ -190,6 +190,13 @@ enum LocalChatTriggerParser {
             return .triggered(
                 text: remainder,
                 chatType: LocalChatSpeechRange.whisper.chatType,
+                channel: defaultChannel
+            )
+        case "say":
+            if remainder.isEmpty { return .empty }
+            return .triggered(
+                text: remainder,
+                chatType: LocalChatSpeechRange.say.chatType,
                 channel: defaultChannel
             )
         case "shout":
@@ -285,7 +292,7 @@ enum LocalChatGestureExpander {
 /// enforcing strict pipeline order:
 /// 1. Trim
 /// 2. `/lua` macro prefix (always first, independent of channel/range)
-/// 3. Chat-type & channel triggers (`/me`, `/whisper`, `/shout`, `/<channel>`)
+/// 3. Chat-type & channel triggers (`/me`, `/whisper`, `/say`, `/shout`, `/<channel>`)
 /// 4. Gesture expansion (replaces matched trigger text before step 5 `CmdLine`)
 /// 5. `CmdLine` word match (ONLY on channel 0 when no step-3 trigger matched)
 /// 6. Ordinary chat with resolved text, `chatType`, `channel`, and optional gesture ID

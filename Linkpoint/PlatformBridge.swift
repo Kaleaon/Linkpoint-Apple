@@ -153,6 +153,22 @@ enum PlatformBridge {
         #endif
     }
 
+    /// Opens the system Notifications settings pane for this application.
+    @MainActor
+    static func openNotificationSettings() {
+        #if canImport(UIKit)
+            if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+                UIApplication.shared.open(url)
+            } else if let fallback = URL(string: UIApplication.openSettingsURLString) {
+                UIApplication.shared.open(fallback)
+            }
+        #elseif canImport(AppKit)
+            if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") {
+                NSWorkspace.shared.open(url)
+            }
+        #endif
+    }
+
     /// Dismisses the active software keyboard or resigns the current first responder.
     @MainActor
     static func resignFirstResponder() {

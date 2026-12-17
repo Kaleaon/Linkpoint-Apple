@@ -307,6 +307,14 @@ private struct LocalChatPaneView: View {
                 draft = ""
                 composerFocused = false
                 lastOutcome = L10n.Shell.Chat.outcomeMacroRan.localized(in: locale)
+            case .navigationHandled(let notice):
+                draft = ""
+                composerFocused = false
+                lastOutcome = notice ?? L10n.Shell.Chat.outcomeCommandRan.localized(in: locale)
+            case .navigationNotice(let message):
+                draft = ""
+                composerFocused = false
+                lastOutcome = message
             case .notConnected:
                 lastOutcome = L10n.Shell.Chat.outcomeNotConnected.localized(in: locale)
             case .empty:

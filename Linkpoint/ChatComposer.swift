@@ -84,7 +84,7 @@ enum ChatComposer {
     /// Classify one composer line in strict pipeline order:
     /// 1. Trim
     /// 2. `/lua` prefix (always first, independent of channel/range)
-    /// 3. Chat-type & channel triggers (`/me`, `/whisper`, `/shout`, `/<channel>`)
+    /// 3. Chat-type & channel triggers (`/me`, `/whisper`, `/say`, `/shout`, `/<channel>`)
     /// 4. Gesture expansion (active gesture triggers expand before CmdLine)
     /// 5. CmdLine word match (ONLY on channel 0 when no step-3 trigger matched)
     /// 6. Ordinary chat with resolved text, `chatType`, `channel`, and optional gesture ID
@@ -136,7 +136,6 @@ struct ChatComposerView: View {
     @Environment(\.locale) private var locale
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SocialChatStore.self) private var socialChatStore
-    @Environment(NavigationCoordinator.self) private var navigation
     @State private var text = ""
     @State private var speechRange: LocalChatSpeechRange = .say
     @State private var channelInput = "0"
@@ -291,26 +290,6 @@ struct ChatComposerView: View {
         let line = text
         let range = speechRange
         let channel = selectedChannel
-        if channel == 0 {
-            switch navigation.handleChatLine(line) {
-            case .empty:
-                return
-            case .handled(let notice):
-                text = ""
-                fieldFocused = false
-                onMessageSent?()
-                lastOutcome = notice ?? "Command ran."
-                return
-            case .notice(let message):
-                text = ""
-                fieldFocused = false
-                onMessageSent?()
-                lastOutcome = message
-                return
-            case .forwardToMacro, .sendChat:
-                break
-            }
-        }
         socialChatStore.sendChatLine(line, speechRange: range, channel: channel) { outcome in
             switch outcome {
             case .sent:
@@ -328,6 +307,16 @@ struct ChatComposerView: View {
                 fieldFocused = false
                 onMessageSent?()
                 lastOutcome = "Macro ran — see the Automation console for the result."
+            case .navigationHandled(let notice):
+                text = ""
+                fieldFocused = false
+                onMessageSent?()
+                lastOutcome = notice ?? "Command ran."
+            case .navigationNotice(let message):
+                text = ""
+                fieldFocused = false
+                onMessageSent?()
+                lastOutcome = message
             case .notConnected:
                 // The text stays: a transport failure leaves the
                 // line in place for retry.

@@ -79,16 +79,26 @@ final class LocalChatAndMessagesTests: XCTestCase {
         XCTAssertEqual(classify("/me"), .empty)
         XCTAssertEqual(classify("/me   "), .empty)
 
-        // /whisper and /shout set wire chatType 0 and 2 and strip the trigger token.
+        // /whisper, /say, and /shout set wire chatType 0, 1, and 2 and strip the trigger token.
         XCTAssertEqual(
             classify("/whisper secret", speechRange: .shout, channel: 0),
             .chat(text: "secret", chatType: 0, channel: 0)
+        )
+        XCTAssertEqual(
+            classify("/say Hello world", speechRange: .whisper, channel: 0),
+            .chat(text: "Hello world", chatType: 1, channel: 0)
+        )
+        XCTAssertEqual(
+            classify("/SAY Normal range", speechRange: .shout, channel: 7),
+            .chat(text: "Normal range", chatType: 1, channel: 7)
         )
         XCTAssertEqual(
             classify("/SHOUT over here!", speechRange: .whisper, channel: 0),
             .chat(text: "over here!", chatType: 2, channel: 0)
         )
         XCTAssertEqual(classify("/whisper"), .empty)
+        XCTAssertEqual(classify("/say"), .empty)
+        XCTAssertEqual(classify("/say   "), .empty)
         XCTAssertEqual(classify("/shout   "), .empty)
 
         // /<channel> sets explicit channel and strips the channel token.
