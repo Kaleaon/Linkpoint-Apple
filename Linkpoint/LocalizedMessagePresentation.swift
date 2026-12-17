@@ -1,0 +1,143 @@
+// Linkpoint for iOS — LocalizedMessage presentation mapping.
+//
+// Mirror cycle 687 (G-686-1, from the c686 staged spec): where each
+// of the seven c684 factory messages surfaces on iOS, in iOS
+// parameters — touch, single-window, safe areas, strict lifecycle.
+// Translated for this shell, never copied from macOS/Android:
+// session-ended is a blocking alert with explicit OK back to login,
+// recoverable session trouble is a top banner inside the safe area
+// with a retry action, chat failures persist inline in the
+// transcript, and an inventory offer is a non-blocking banner whose
+// dismissal leaves the offer actionable in inventory.
+//
+// Pure Swift, Foundation-only, matching LocalizedMessage.swift, so
+// LinkpointCore and `swift test` keep building everywhere. Rendered
+// text still comes only from userFacingText/userFacingRendered
+// (jargon guard); this policy routes surfaces, it never renders.
+
+import Foundation
+
+/// Where a localized message surfaces on iOS.
+enum LocalizedMessageSurface: Equatable {
+    /// Top banner inside the safe area; must not cover the chat
+    /// composer or safe-area insets.
+    case safeAreaBanner
+    /// Blocking alert; the session has ended.
+    case blockingAlert
+    /// Inline notice persisted in the chat transcript.
+    case inlineTranscript
+    /// Non-blocking banner; dismissal loses nothing.
+    case nonBlockingBanner
+}
+
+/// VoiceOver treatment for a surfaced message.
+enum LocalizedMessageVoiceOver: Equatable {
+    /// Announced without interrupting the current task.
+    case announce
+    /// Takes alert focus; the user must acknowledge it.
+    case alertFocus
+}
+
+/// How a surfaced message goes away.
+enum LocalizedMessageDismissal: Equatable {
+    case autoOnReconnectOrSwipe
+    case explicitOKToLogin
+    case persistsInTranscript
+    case swipeOrTimeout
+}
+
+/// Optional action offered beside the message.
+enum LocalizedMessageAction: Equatable {
+    case retry
+    case view
+    case none
+}
+
+/// Presentation routing for one catalog key.
+struct LocalizedMessagePresentation: Equatable {
+    let surface: LocalizedMessageSurface
+    let voiceOver: LocalizedMessageVoiceOver
+    let dismissal: LocalizedMessageDismissal
+    let action: LocalizedMessageAction
+
+    /// A session-ended alert preempts any active banner; banners
+    /// never preempt an alert.
+    var preemptsBanners: Bool {
+        surface == .blockingAlert
+    }
+
+    /// The seven c684 factory keys with a defined iOS surface.
+    static let mappedKeys: [String] = [
+        "session.caps.unreachable",
+        "session.circuit.no_answer",
+        "session.disconnected.by_simulator",
+        "session.disconnected.no_response",
+        "chat.session.closed_reason",
+        "chat.invite.failed",
+        "inventory.offer_received",
+    ]
+
+    /// Surface for `key`, or nil when the key has no defined
+    /// presentation yet (caller keeps its existing route).
+    static func presentation(forKey key: String) -> LocalizedMessagePresentation? {
+        switch key {
+        case "session.caps.unreachable", "session.circuit.no_answer":
+            return LocalizedMessagePresentation(surface: .safeAreaBanner, voiceOver: .announce, dismissal: .autoOnReconnectOrSwipe, action: .retry)
+        case "session.disconnected.by_simulator", "session.disconnected.no_response":
+            return LocalizedMessagePresentation(surface: .blockingAlert, voiceOver: .alertFocus, dismissal: .explicitOKToLogin, action: .none)
+        case "chat.session.closed_reason", "chat.invite.failed":
+            return LocalizedMessagePresentation(surface: .inlineTranscript, voiceOver: .announce, dismissal: .persistsInTranscript, action: .none)
+        case "inventory.offer_received":
+            return LocalizedMessagePresentation(surface: .nonBlockingBanner, voiceOver: .announce, dismissal: .swipeOrTimeout, action: .view)
+        default:
+            return nil
+        }
+    }
+}
+
+extension LocalizedMessage {
+    /// Defined iOS presentation for this message's key, if any.
+    var presentation: LocalizedMessagePresentation? {
+        LocalizedMessagePresentation.presentation(forKey: key)
+    }
+}
+
+/// One-banner-at-a-time presentation state: duplicate same-key
+/// banners coalesce (replace, never stack), a session-ended alert
+/// preempts the active banner, banners are suppressed while an
+/// alert is up, and transcript notices append and survive banner
+/// dismissal. Dynamic Type wrapping is the view's job; the reason
+/// argument is never truncated by this policy.
+struct LocalizedMessagePresentationState: Equatable {
+    private(set) var bannerKey: String?
+    private(set) var alertKey: String?
+    private(set) var transcriptKeys: [String] = []
+
+    /// Routes `message` by its presentation. Returns false when
+    /// the key is unmapped or a banner is suppressed by an alert.
+    @discardableResult
+    mutating func present(_ message: LocalizedMessage) -> Bool {
+        guard let presentation = message.presentation else { return false }
+        switch presentation.surface {
+        case .blockingAlert:
+            alertKey = message.key
+            bannerKey = nil
+            return true
+        case .safeAreaBanner, .nonBlockingBanner:
+            guard alertKey == nil else { return false }
+            bannerKey = message.key
+            return true
+        case .inlineTranscript:
+            transcriptKeys.append(message.key)
+            return true
+        }
+    }
+
+    mutating func dismissBanner() {
+        bannerKey = nil
+    }
+
+    mutating func dismissAlert() {
+        alertKey = nil
+    }
+}
