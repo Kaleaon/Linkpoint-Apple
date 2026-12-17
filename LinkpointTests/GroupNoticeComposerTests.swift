@@ -372,7 +372,7 @@ final class GroupNoticeComposerTests: XCTestCase {
                 powers: GroupNoticePowers.sendNotices
             ),
         ])
-        XCTAssertFalse(store.canSendGroupNotice(groupId: groupId))
+        XCTAssertFalse(store.canPublishGroupNotice(groupId: groupId))
         XCTAssertEqual(
             store.publishGroupNotice(groupId: groupId, subject: "Live Set", body: "Starts now"),
             .unsupported
@@ -394,7 +394,7 @@ final class GroupNoticeComposerTests: XCTestCase {
                 powers: GroupNoticePowers.receiveNotices
             ),
         ])
-        XCTAssertFalse(store.canSendGroupNotice(groupId: groupId))
+        XCTAssertFalse(store.canPublishGroupNotice(groupId: groupId))
         XCTAssertEqual(
             store.publishGroupNotice(groupId: groupId, subject: "Live Set", body: "Starts now"),
             .unauthorized
@@ -410,7 +410,7 @@ final class GroupNoticeComposerTests: XCTestCase {
                 powers: GroupNoticePowers.sendNotices
             ),
         ])
-        XCTAssertTrue(store.canSendGroupNotice(groupId: groupId))
+        XCTAssertTrue(store.canPublishGroupNotice(groupId: groupId))
         if case .invalidInput = store.publishGroupNotice(groupId: groupId, subject: "   ", body: "Body") {
             // Expected
         } else {

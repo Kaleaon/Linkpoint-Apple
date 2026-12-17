@@ -956,6 +956,46 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [actionLabel, addAtLeastOneStep, addStepHeader, addStepToRoutine, aoSetLabel, aoSetPlaceholder, appliesDefaultParameters, batterySaverLabel, builtInRoutinesHeader, cameraLabel, cooldownHint, cooldownSeconds, createAutoRuleA11y, createCustomRoutineA11y, customRoutinesHeader, debounceCooldownSummary, debounceHint, debounceSeconds, deleteNamed, deleteRoutineA11y, deleteRoutineMessage, deleteRoutineTitle, deleteRuleA11y, deleteRuleTitle, dismissBannerA11y, done, drawDistance, edit, editAutoRuleTitle, editRoutineA11y, editRoutineTitle, editRuleA11y, enableAutoRuleA11y, enabledLabel, engageKillSwitchA11y, graphicsHigh, graphicsLow, graphicsMedium, iconLabel, killSwitch, killSwitchActive, killSwitchBannerMessage, landmarkPlaceholder, lowPowerOff, lowPowerOn, missingRoutine, moveRoutineDownA11y, moveRoutineUpA11y, navigationTitle, new, newAutoRuleTitle, newRoutineTitle, noAutoRulesMessage, noAutoRulesTitle, noCustomRoutinesMessage, noCustomRoutinesTitle, orderedStepsHeader, outfitPlaceholder, parcelMatchPlaceholder, presenceAway, presenceBusy, presenceOnline, presetLabel, regionMatchPlaceholder, reset, resetKillSwitchA11y, routineDetailsHeader, routineLabel, routineNamePlaceholder, ruleHeader, ruleNamePlaceholder, run, runRoutineA11y, runRoutineHeader, runningRoutine, runsRoutine, safetyTimersHeader, skyPresetLabel, statusLabel, stepCountOne, stepCountOther, stop, stopAutomaticRoutineA11y, stopRoutineA11y, studioSection, tabAutoRules, tabRoutines, tabsA11y, teleportLoopGuardWarning, thermalState, triggerAny, triggerLabel, undo, undoChangesFromA11y, weatherLabel, whenHeader]
     }
 
+    public enum BuildStudio {
+        public static let applyFlags = L10nKey(rawValue: "shell.build_studio.apply_flags")
+        public static let applyShape = L10nKey(rawValue: "shell.build_studio.apply_shape")
+        public static let applyTransform = L10nKey(rawValue: "shell.build_studio.apply_transform")
+        public static let copyToInventory = L10nKey(rawValue: "shell.build_studio.copy_to_inventory")
+        public static let createNewPrim = L10nKey(rawValue: "shell.build_studio.create_new_prim")
+        public static let createPrim = L10nKey(rawValue: "shell.build_studio.create_prim")
+        public static let duplicate = L10nKey(rawValue: "shell.build_studio.duplicate")
+        public static let editLinked = L10nKey(rawValue: "shell.build_studio.edit_linked")
+        public static let editLinkedParts = L10nKey(rawValue: "shell.build_studio.edit_linked_parts")
+        public static let gizmoModeA11y = L10nKey(rawValue: "shell.build_studio.gizmo_mode_a11y")
+        public static let goToCreateTab = L10nKey(rawValue: "shell.build_studio.go_to_create_tab")
+        public static let linkCount = L10nKey(rawValue: "shell.build_studio.link_count")
+        public static let locked = L10nKey(rawValue: "shell.build_studio.locked")
+        public static let noContentsLoaded = L10nKey(rawValue: "shell.build_studio.no_contents_loaded")
+        public static let noObjectSelected = L10nKey(rawValue: "shell.build_studio.no_object_selected")
+        public static let noObjectSelectedHint = L10nKey(rawValue: "shell.build_studio.no_object_selected_hint")
+        public static let objectContents = L10nKey(rawValue: "shell.build_studio.object_contents")
+        public static let objectVerbs = L10nKey(rawValue: "shell.build_studio.object_verbs")
+        public static let paste = L10nKey(rawValue: "shell.build_studio.paste")
+        public static let phantom = L10nKey(rawValue: "shell.build_studio.phantom")
+        public static let physical = L10nKey(rawValue: "shell.build_studio.physical")
+        public static let primShapeA11y = L10nKey(rawValue: "shell.build_studio.prim_shape_a11y")
+        public static let primShapeParameters = L10nKey(rawValue: "shell.build_studio.prim_shape_parameters")
+        public static let propertiesAndFlags = L10nKey(rawValue: "shell.build_studio.properties_and_flags")
+        public static let rezHere = L10nKey(rawValue: "shell.build_studio.rez_here")
+        public static let snap = L10nKey(rawValue: "shell.build_studio.snap")
+        public static let tabA11y = L10nKey(rawValue: "shell.build_studio.tab_a11y")
+        public static let take = L10nKey(rawValue: "shell.build_studio.take")
+        public static let takeCopy = L10nKey(rawValue: "shell.build_studio.take_copy")
+        public static let tapGround = L10nKey(rawValue: "shell.build_studio.tap_ground")
+        public static let tapGroundToRez = L10nKey(rawValue: "shell.build_studio.tap_ground_to_rez")
+        public static let toggleEditLinkedA11y = L10nKey(rawValue: "shell.build_studio.toggle_edit_linked_a11y")
+        public static let toggleGridSnapA11y = L10nKey(rawValue: "shell.build_studio.toggle_grid_snap_a11y")
+        public static let toggleMultiselectA11y = L10nKey(rawValue: "shell.build_studio.toggle_multiselect_a11y")
+        public static let transform = L10nKey(rawValue: "shell.build_studio.transform")
+        public static let unlink = L10nKey(rawValue: "shell.build_studio.unlink")
+        public static let allKeys: [L10nKey] = [applyFlags, applyShape, applyTransform, copyToInventory, createNewPrim, createPrim, duplicate, editLinked, editLinkedParts, gizmoModeA11y, goToCreateTab, linkCount, locked, noContentsLoaded, noObjectSelected, noObjectSelectedHint, objectContents, objectVerbs, paste, phantom, physical, primShapeA11y, primShapeParameters, propertiesAndFlags, rezHere, snap, tabA11y, take, takeCopy, tapGround, tapGroundToRez, toggleEditLinkedA11y, toggleGridSnapA11y, toggleMultiselectA11y, transform, unlink]
+    }
+
     public enum Cache {
         public static let cache5010ThePersistentCache = L10nKey(rawValue: "shell.cache.cache_5010_the_persistent_cache")
         public static let cacheBuckets = L10nKey(rawValue: "shell.cache.cache_buckets")
@@ -1696,6 +1736,7 @@ extension LocalizedStrings.Shell {
         public static let attachmentLabel = L10nKey(rawValue: "shell.groups.attachment_label")
         public static let attachmentNone = L10nKey(rawValue: "shell.groups.attachment_none")
         public static let cancelComposeNoticeA11y = L10nKey(rawValue: "shell.groups.cancel_compose_notice_a11y")
+        public static let chooseAttachment = L10nKey(rawValue: "shell.groups.choose_attachment")
         public static let clearAttachment = L10nKey(rawValue: "shell.groups.clear_attachment")
         public static let clearAttachmentHint = L10nKey(rawValue: "shell.groups.clear_attachment_hint")
         public static let closeChat = L10nKey(rawValue: "shell.groups.close_chat")
@@ -1716,18 +1757,28 @@ extension LocalizedStrings.Shell {
         public static let leaveGroupA11y = L10nKey(rawValue: "shell.groups.leave_group_a11y")
         public static let live = L10nKey(rawValue: "shell.groups.live")
         public static let loadInventoryAttachmentHint = L10nKey(rawValue: "shell.groups.load_inventory_attachment_hint")
+        public static let loadingNoticeDetail = L10nKey(rawValue: "shell.groups.loading_notice_detail")
+        public static let loadingNotices = L10nKey(rawValue: "shell.groups.loading_notices")
+        public static let newNotice = L10nKey(rawValue: "shell.groups.new_notice")
         public static let noGroupsYetJoinA = L10nKey(rawValue: "shell.groups.no_groups_yet_join_a")
+        public static let noTransferableItems = L10nKey(rawValue: "shell.groups.no_transferable_items")
+        public static let noticeAttachment = L10nKey(rawValue: "shell.groups.notice_attachment")
         public static let noticeAttachmentPickerEmptyFolder = L10nKey(rawValue: "shell.groups.notice_attachment_picker_empty_folder")
         public static let noticeAttachmentPickerEmptySearch = L10nKey(rawValue: "shell.groups.notice_attachment_picker_empty_search")
+        public static let noticeAttachmentPickerTitle = L10nKey(rawValue: "shell.groups.notice_attachment_picker_title")
         public static let noticeAttachmentSection = L10nKey(rawValue: "shell.groups.notice_attachment_section")
         public static let noticeComposerTitle = L10nKey(rawValue: "shell.groups.notice_composer_title")
+        public static let noticeGroupPicker = L10nKey(rawValue: "shell.groups.notice_group_picker")
+        public static let noticeMessage = L10nKey(rawValue: "shell.groups.notice_message")
         public static let noticeMessageLabel = L10nKey(rawValue: "shell.groups.notice_message_label")
         public static let noticeMessagePlaceholder = L10nKey(rawValue: "shell.groups.notice_message_placeholder")
         public static let noticeSentStatus = L10nKey(rawValue: "shell.groups.notice_sent_status")
+        public static let noticeSubject = L10nKey(rawValue: "shell.groups.notice_subject")
         public static let noticeSubjectLabel = L10nKey(rawValue: "shell.groups.notice_subject_label")
         public static let noticeSubjectPlaceholder = L10nKey(rawValue: "shell.groups.notice_subject_placeholder")
         public static let noticeUnauthorizedError = L10nKey(rawValue: "shell.groups.notice_unauthorized_error")
         public static let noticeUnsupportedError = L10nKey(rawValue: "shell.groups.notice_unsupported_error")
+        public static let noticesReadOnlyHint = L10nKey(rawValue: "shell.groups.notices_read_only_hint")
         public static let noticesRefreshedStatus = L10nKey(rawValue: "shell.groups.notices_refreshed_status")
         public static let paidInviteBalanceAfterLabel = L10nKey(rawValue: "shell.groups.paid_invite_balance_after_label")
         public static let paidInviteCurrentBalanceLabel = L10nKey(rawValue: "shell.groups.paid_invite_current_balance_label")
@@ -1745,12 +1796,14 @@ extension LocalizedStrings.Shell {
         public static let savedToInventory = L10nKey(rawValue: "shell.groups.saved_to_inventory")
         public static let sendNotice = L10nKey(rawValue: "shell.groups.send_notice")
         public static let sendNoticeA11y = L10nKey(rawValue: "shell.groups.send_notice_a11y")
+        public static let sendingNotice = L10nKey(rawValue: "shell.groups.sending_notice")
         public static let sessionInvitations = L10nKey(rawValue: "shell.groups.session_invitations")
         public static let snoozeFor1Hour = L10nKey(rawValue: "shell.groups.snooze_for_1_hour")
         public static let snoozeFor8Hours = L10nKey(rawValue: "shell.groups.snooze_for_8_hours")
         public static let snoozeUntilITurnIt = L10nKey(rawValue: "shell.groups.snooze_until_i_turn_it")
+        public static let tapToLoadNotice = L10nKey(rawValue: "shell.groups.tap_to_load_notice")
         public static let turnSnoozeOff = L10nKey(rawValue: "shell.groups.turn_snooze_off")
-        public static let allKeys: [L10nKey] = [activateTag, activateTagA11y, activeBadge, activeTag, activeTagA11y, addEventIcs, attachInventoryItem, attachInventoryItemHint, attachmentLabel, attachmentNone, cancelComposeNoticeA11y, clearAttachment, clearAttachmentHint, closeChat, closeChatA11y, composeNotice, composeNoticeA11y, composeNoticeA11yHint, confirmPayFee, declined, exportIcs, groupActions, groupActionsA11y, groupChatInvitation, groupSessionJoinedMessagesSent, join, leave, leaveGroup, leaveGroupA11y, live, loadInventoryAttachmentHint, noGroupsYetJoinA, noticeAttachmentPickerEmptyFolder, noticeAttachmentPickerEmptySearch, noticeAttachmentSection, noticeComposerTitle, noticeMessageLabel, noticeMessagePlaceholder, noticeSentStatus, noticeSubjectLabel, noticeSubjectPlaceholder, noticeUnauthorizedError, noticeUnsupportedError, noticesRefreshedStatus, paidInviteBalanceAfterLabel, paidInviteCurrentBalanceLabel, paidInviteFeeLabel, paidInviteGroupLabel, paidInviteHeading, paidInviteInviterLabel, paidInviteMessageLabel, paidInviteTitle, receiveNotices, receiveNoticesSummary, refreshNotices, refreshNoticesA11yHint, saveAttachment, savedToInventory, sendNotice, sendNoticeA11y, sessionInvitations, snoozeFor1Hour, snoozeFor8Hours, snoozeUntilITurnIt, turnSnoozeOff]
+        public static let allKeys: [L10nKey] = [activateTag, activateTagA11y, activeBadge, activeTag, activeTagA11y, addEventIcs, attachInventoryItem, attachInventoryItemHint, attachmentLabel, attachmentNone, cancelComposeNoticeA11y, chooseAttachment, clearAttachment, clearAttachmentHint, closeChat, closeChatA11y, composeNotice, composeNoticeA11y, composeNoticeA11yHint, confirmPayFee, declined, exportIcs, groupActions, groupActionsA11y, groupChatInvitation, groupSessionJoinedMessagesSent, join, leave, leaveGroup, leaveGroupA11y, live, loadInventoryAttachmentHint, loadingNoticeDetail, loadingNotices, newNotice, noGroupsYetJoinA, noTransferableItems, noticeAttachment, noticeAttachmentPickerEmptyFolder, noticeAttachmentPickerEmptySearch, noticeAttachmentPickerTitle, noticeAttachmentSection, noticeComposerTitle, noticeGroupPicker, noticeMessage, noticeMessageLabel, noticeMessagePlaceholder, noticeSentStatus, noticeSubject, noticeSubjectLabel, noticeSubjectPlaceholder, noticeUnauthorizedError, noticeUnsupportedError, noticesReadOnlyHint, noticesRefreshedStatus, paidInviteBalanceAfterLabel, paidInviteCurrentBalanceLabel, paidInviteFeeLabel, paidInviteGroupLabel, paidInviteHeading, paidInviteInviterLabel, paidInviteMessageLabel, paidInviteTitle, receiveNotices, receiveNoticesSummary, refreshNotices, refreshNoticesA11yHint, saveAttachment, savedToInventory, sendNotice, sendNoticeA11y, sendingNotice, sessionInvitations, snoozeFor1Hour, snoozeFor8Hours, snoozeUntilITurnIt, tapToLoadNotice, turnSnoozeOff]
     }
 
     public enum Help {
@@ -3179,7 +3232,7 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [addAllowedDomain, addBlockedDomain, clearGridWebData, disabledMessage, enableAction, faceLabel, noFacesMessage]
     }
 
-    public static var allKeys: [L10nKey] { [Accessibility.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
+    public static var allKeys: [L10nKey] { [Accessibility.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BuildStudio.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
 }
 
 public extension String {
