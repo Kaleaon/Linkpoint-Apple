@@ -119,8 +119,6 @@ let package = Package(
                 "GroupChatView.swift",
                 "HelpAndAboutView.swift",
                 "InWorldAudioEngine.swift",
-                "InWorldSoundCoordinator.swift",
-                "InWorldSpatialAudioEngine.swift",
                 "InventoryAssetPickerSheetView.swift",
                 "InventorySharePickerSheetView.swift",
                 "InventoryView.swift",
@@ -183,7 +181,6 @@ let package = Package(
                 "WorldInputSettings.swift",
                 "WorldKeyCommandAdapter.swift",
                 "WorldMapView.swift",
-                "WorldSoundEngine.swift",
                 "WorldViewportHostView.swift",
                 "Materials",
             ]

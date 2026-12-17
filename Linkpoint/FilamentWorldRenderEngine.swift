@@ -397,6 +397,7 @@
         // Active dynamic entities
         private var primEntities: [Int64: FilamentPrimEntityRecord] = [:]
         private var punctualLightEntities: [Int64: LPFilamentEntity] = [:]
+        private var appliedPunctualLightSpecs: [Int64: FilamentLightSpec] = [:]
         private var activeIndirectLight: LPFilamentIndirectLight?
 
         // Frame pipeline coordinator (9 rendering modules + BackgroundFramePrepWorker + FilamentWorldPipeline)
@@ -927,6 +928,7 @@
                 bridge.destroy(entity)
             }
             punctualLightEntities.removeAll()
+            appliedPunctualLightSpecs.removeAll()
 
             for entity in [terrainEntity, waterEntity, weatherEntity] {
                 bridge.remove(entity, from: scene)
@@ -1090,6 +1092,24 @@
             case .msaa4x: aaMode = .msaa4x
             }
             bridge.setAntiAliasingMode(aaMode, on: mainView)
+            applyDepthOfFieldToView()
+        }
+
+        override func onCinematicLookDidChange() {
+            super.onCinematicLookDidChange()
+            applyDepthOfFieldToView()
+        }
+
+        private func applyDepthOfFieldToView() {
+            guard !isDestroyed else { return }
+            recomputeEffectiveDepthOfField()
+            bridge.setDepthOfFieldEnabled(
+                effectiveDepthOfFieldEnabled,
+                cocScale: Float(cinematicLook.circleOfConfusion),
+                focusDistance: Float(cinematicLook.focusDistanceMeters),
+                on: mainView,
+                camera: camera
+            )
         }
 
         // MARK: - Frame Loop
@@ -1342,13 +1362,15 @@
             stepAvatarPoses(dt: Float(dt), cameraPosition: pose.eye)
             reskinActiveRiggedEntitiesIfNeeded(cameraPosition: pose.eye)
 
+            let mergedLights = effectivePunctualLights(worldLights: punctualLights)
+
             // Execute the 9-module frame pipeline coordinator
             let step = pipeline.stepFrame(
                 dt: dt,
                 sceneIsActive: isForegroundActive,
                 cameraPose: pose,
                 skyConfig: skyConfig,
-                punctualLights: punctualLights,
+                punctualLights: mergedLights,
                 reflectionsEngine: reflectionsEngine,
                 reflectionsFormatSupported: bridge.isR11G11B10FCubemapSupported(),
                 hasWaterRenderableInstance: true,
@@ -2803,15 +2825,25 @@
                 applyTerrainProjectorShadowPlan(on: terrainMi, isRegistration: false)
             }
 
-            let activeIds = Set(punctualLights.map(\.localId))
+            let mergedLights = effectivePunctualLights(worldLights: punctualLights)
+            let activeIds = Set(mergedLights.map(\.localId))
             for (id, entity) in punctualLightEntities where !activeIds.contains(id) {
                 bridge.remove(entity, from: scene)
                 bridge.destroyLightComponent(on: entity)
                 bridge.destroy(entity)
                 punctualLightEntities.removeValue(forKey: id)
+                appliedPunctualLightSpecs.removeValue(forKey: id)
             }
 
-            for spec in punctualLights where punctualLightEntities[spec.localId] == nil {
+            for spec in mergedLights {
+                let needsBuild = punctualLightEntities[spec.localId] == nil
+                let specChanged = appliedPunctualLightSpecs[spec.localId] != spec
+                guard needsBuild || specChanged else { continue }
+                if let existing = punctualLightEntities.removeValue(forKey: spec.localId) {
+                    bridge.remove(existing, from: scene)
+                    bridge.destroyLightComponent(on: existing)
+                    bridge.destroy(existing)
+                }
                 let entity = bridge.createEntity()
                 let castsShadow = step.spotShadowWinners.contains(spec.localId)
                 let dir = spec.direction ?? [0, 0, -1]
@@ -2829,6 +2861,102 @@
                 )
                 bridge.add(entity, to: scene)
                 punctualLightEntities[spec.localId] = entity
+                appliedPunctualLightSpecs[spec.localId] = spec
+            }
+        }
+
+        /// Synchronize punctual light actions with active client-only studio light overrides
+        /// merged locally without sending object edits to the region server.
+        func syncLights(
+            actions: [FilamentLightSyncAction],
+            sunShadow: SunShadowOptions?,
+            sunShadowsEnabled: Bool
+        ) {
+            guard !isDestroyed else { return }
+            let studioSpec = studioLightState.resolveLightSpec(
+                avatarPosition: avatarPosition,
+                avatarYaw: avatarYaw,
+                cameraPose: cameraPose
+            )
+            let previouslyActive = punctualLightEntities[StudioLightState.studioLightLocalId] != nil
+            let worldLightCount = punctualLightEntities.keys.filter { $0 != StudioLightState.studioLightLocalId }.count
+            let mergedActions = StudioLightState.mergeSyncActions(
+                worldActions: actions,
+                studioLight: studioSpec,
+                previouslyActive: previouslyActive,
+                activeWorldLightCount: worldLightCount,
+                maxCount: maxSyncedLights
+            )
+            for action in mergedActions {
+                switch action {
+                case .destroy(let localId):
+                    if let entity = punctualLightEntities.removeValue(forKey: localId) {
+                        bridge.remove(entity, from: scene)
+                        bridge.destroyLightComponent(on: entity)
+                        bridge.destroy(entity)
+                    }
+                    appliedPunctualLightSpecs.removeValue(forKey: localId)
+                case .create(let spec, let visibility, let castsShadow):
+                    if let existing = punctualLightEntities.removeValue(forKey: spec.localId) {
+                        bridge.remove(existing, from: scene)
+                        bridge.destroyLightComponent(on: existing)
+                        bridge.destroy(existing)
+                    }
+                    let entity = bridge.createEntity()
+                    let dir = spec.direction ?? [0, 0, -1]
+                    bridge.buildPunctualLight(
+                        on: entity,
+                        type: spec.isSpot ? .spot : .point,
+                        position: SIMD3<Float>(Float(spec.position[0]), Float(spec.position[1]), Float(spec.position[2])),
+                        direction: SIMD3<Float>(Float(dir[0]), Float(dir[1]), Float(dir[2])),
+                        color: SIMD3<Float>(Float(spec.colorR), Float(spec.colorG), Float(spec.colorB)),
+                        intensity: Float(spec.intensityCandela * visibility),
+                        falloff: Float(max(spec.falloff, 0.5)),
+                        innerCone: Float(spec.spotInner),
+                        outerCone: Float(spec.spotOuter),
+                        castShadows: castsShadow
+                    )
+                    bridge.add(entity, to: scene)
+                    punctualLightEntities[spec.localId] = entity
+                    appliedPunctualLightSpecs[spec.localId] = spec
+                case .reissue(let spec, let visibility):
+                    if let existing = punctualLightEntities.removeValue(forKey: spec.localId) {
+                        bridge.remove(existing, from: scene)
+                        bridge.destroyLightComponent(on: existing)
+                        bridge.destroy(existing)
+                    }
+                    let entity = bridge.createEntity()
+                    let dir = spec.direction ?? [0, 0, -1]
+                    bridge.buildPunctualLight(
+                        on: entity,
+                        type: spec.isSpot ? .spot : .point,
+                        position: SIMD3<Float>(Float(spec.position[0]), Float(spec.position[1]), Float(spec.position[2])),
+                        direction: SIMD3<Float>(Float(dir[0]), Float(dir[1]), Float(dir[2])),
+                        color: SIMD3<Float>(Float(spec.colorR), Float(spec.colorG), Float(spec.colorB)),
+                        intensity: Float(spec.intensityCandela * visibility),
+                        falloff: Float(max(spec.falloff, 0.5)),
+                        innerCone: Float(spec.spotInner),
+                        outerCone: Float(spec.spotOuter),
+                        castShadows: false
+                    )
+                    bridge.add(entity, to: scene)
+                    punctualLightEntities[spec.localId] = entity
+                    appliedPunctualLightSpecs[spec.localId] = spec
+                case .intensityOnly(let localId, let intensityCandela):
+                    if let entity = punctualLightEntities[localId],
+                       let spec = appliedPunctualLightSpecs[localId] {
+                        let dir = spec.direction ?? [0, 0, -1]
+                        bridge.updateLightIntensity(
+                            Float(intensityCandela),
+                            direction: SIMD3<Float>(Float(dir[0]), Float(dir[1]), Float(dir[2])),
+                            color: SIMD3<Float>(Float(spec.colorR), Float(spec.colorG), Float(spec.colorB)),
+                            on: entity
+                        )
+                    }
+                }
+            }
+            if sunShadowsEnabled, let sunShadow {
+                bridge.setShadowingEnabled(sunShadow.mapSize > 0, on: mainView)
             }
         }
 
