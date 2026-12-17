@@ -1,6 +1,6 @@
 {
   "entry": "Linkpoint/LinkpointApp.swift",
-  "max_deferred_files": 74,
+  "max_deferred_files": 72,
   "deferred_files": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -166,16 +166,6 @@
       "owner_wave": "wave-3-world-state",
       "reason_category": "ffi_blocked",
       "dependency": "base session MapBlockReply dispatch consumes search/teleport arbitration, search snapshot merge/sort and waiter resolution (cycle 563)"
-    },
-    "Linkpoint/McpAppShellPolicy.swift": {
-      "owner_wave": "wave-3-automation",
-      "reason_category": "ffi_blocked",
-      "dependency": "Optional MCP automation bridge runtime (disabled on iOS sandbox)"
-    },
-    "Linkpoint/McpBridgeLifecyclePolicy.swift": {
-      "owner_wave": "wave-3-automation",
-      "reason_category": "ffi_blocked",
-      "dependency": "Optional MCP automation bridge lifecycle host"
     },
     "Linkpoint/NarrowRowMigrationPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",

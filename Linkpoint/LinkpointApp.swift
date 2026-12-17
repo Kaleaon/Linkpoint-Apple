@@ -144,6 +144,7 @@ struct LinkpointApp: App {
                     .environment(bridge.renderingSettingsStore)
                     .environment(bridge.eventReminderStore)
                     .environment(bridge.eventReminderNotificationCoordinator)
+                    .environment(bridge.mcpBridgeCoordinator)
                     .environment(navigationCoordinator)
                     .environment(shellCommandRouter)
                     .environment(bridge.parcelAudioPlayer)
@@ -369,6 +370,7 @@ struct LinkpointApp: App {
                     .environment(bridge.commerceInventoryStore)
                     .environment(bridge.renderingSettingsStore)
                     .environment(bridge.teleportStore)
+                    .environment(bridge.mcpBridgeCoordinator)
             }
         #endif
     }
@@ -3054,6 +3056,8 @@ private struct SessionToolSheetDestinationView: View {
             DockedObjectsPanelHost(showCloseButton: true)
         case .blocked:
             MuteAndBlacklistView(initialTab: .muted, showsDoneButton: true)
+        case .mcpAgent:
+            McpControlCenterView(embeddedInNavigationStack: embeddedInNavigationStack)
         }
     }
 }
@@ -3184,6 +3188,9 @@ struct SessionShellHost: View {
             onOpenScreen: handleMoreScreen,
             onOpenSettingsDestination: { destinationId in
                 modalCoordinator.presentSettings(destinationId: destinationId)
+            },
+            onOpenMcpAgent: {
+                modalCoordinator.present(.tool(.mcpAgent))
             }
         )
     }
@@ -3368,6 +3375,7 @@ private struct SessionToolHubSheetView: View {
                 ToolSection(title: "Logs & Automation", rows: [
                     ToolRow(title: "Chat logs", subtitle: "Searchable transcript history", systemImage: "text.bubble", tool: .chatLogs),
                     ToolRow(title: "Automation (/lua)", subtitle: "Run & manage macro scripts", systemImage: "terminal.fill", tool: .macroConsole),
+                    ToolRow(title: "MCP Agent", subtitle: "Local loopback & WSS relay bridge", systemImage: "cpu", tool: .mcpAgent, accessibilityId: "more_item_mcp_agent"),
                 ]),
             ]
         }

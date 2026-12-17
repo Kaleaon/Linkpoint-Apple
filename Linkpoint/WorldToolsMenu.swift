@@ -66,6 +66,18 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
     case buildStudio
     case poser
     case outfits
+    case mcpAgent
+    case mcpKillSwitch
+
+    var moreDestination: MoreDestination? {
+        switch self {
+        case .gestures: return .gestures
+        case .search: return .areaSearch
+        case .mcpAgent: return .mcpAgent
+        case .inspect3D: return .diagnostics
+        default: return nil
+        }
+    }
 
     var testTag: String {
         switch self {
@@ -80,6 +92,8 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         case .buildStudio: return "world_build_studio_chip"
         case .poser: return "world_poser_chip"
         case .outfits: return "world_outfits_chip"
+        case .mcpAgent: return "world_mcp_agent_chip"
+        case .mcpKillSwitch: return "world_mcp_kill_switch_chip"
         }
     }
 
@@ -98,6 +112,8 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         case .buildStudio: return "Build Studio"
         case .poser: return "Poser"
         case .outfits: return "Outfits"
+        case .mcpAgent: return "MCP Agent"
+        case .mcpKillSwitch: return "Kill Switch"
         }
     }
 
@@ -114,6 +130,8 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         case .buildStudio: return "hammer.fill"
         case .poser: return "figure.stand"
         case .outfits: return "tshirt.fill"
+        case .mcpAgent: return "cpu"
+        case .mcpKillSwitch: return "hand.raised.fill"
         }
     }
 }
@@ -139,6 +157,8 @@ struct WorldToolsMenu: View {
         .buildStudio,
         .poser,
         .outfits,
+        .mcpAgent,
+        .mcpKillSwitch,
     ]
 
     /// The cockpit state the menu reads: quick-touch, RLVa,
@@ -179,6 +199,11 @@ struct WorldToolsMenu: View {
         if cockpit.outfitsAvailable { items.append(.outfits) }
         if cockpit.rlvaEnabled { items.append(.rlva) }
         if cockpit.developerMode && !cockpit.diagnosticPickMode { items.append(.inspect3D) }
+        let policyItems = WorldToolsSheetModel.visibleItems(cockpit.worldToolsVisibility)
+        if policyItems.contains(where: { $0.identifier == WorldToolsMenuItem.mcpKillSwitch.testTag }) {
+            items.append(.mcpKillSwitch)
+        }
+        if cockpit.mcpAgentAvailable { items.append(.mcpAgent) }
         return items.filter { supportedItems.contains($0) }
     }
 
@@ -237,6 +262,15 @@ struct WorldToolsMenu: View {
                 active: cockpit.rlvaRestrictionCount > 0,
                 accessibilityId: item.testTag,
                 onTap: { onSelectItem(.rlva) }
+            )
+            .frame(minHeight: 48)
+        case .mcpKillSwitch:
+            ThemedHudChip(
+                label: cockpit.mcpKillSwitchEngaged ? "MCP Halted" : item.label,
+                systemImage: cockpit.mcpKillSwitchEngaged ? "hand.raised.slash.fill" : item.systemImage,
+                active: cockpit.mcpKillSwitchEngaged,
+                accessibilityId: item.testTag,
+                onTap: { onSelectItem(.mcpKillSwitch) }
             )
             .frame(minHeight: 48)
         default:
