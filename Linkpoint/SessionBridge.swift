@@ -2529,14 +2529,144 @@ final class SessionBridge {
         commerceInventoryStore.onGrabObject = { [weak self] localId in
             self?.session?.grabObject(localId: Int64(localId), grabOffset: nil, surface: nil)
         }
-        commerceInventoryStore.onMoveGrabbedObject = { [weak self] _, offset, position, _ in
-            guard let session = self?.session, offset.count >= 3, position.count >= 3 else { return false }
-            // Base moveGrabbedObject keys on the object UUID + FloatArrays,
-            // which this closure does not carry — report unsupported honestly.
-            return false
+        commerceInventoryStore.onMoveGrabbedObject = { [weak self] localId, offset, position, timeSinceLastMs in
+            guard let session = self?.session, localId > 0, offset.count >= 3, position.count >= 3 else {
+                return false
+            }
+            guard let targetUuid = session.scene.get(localId: localId)?.fullId
+                ?? session.scene.snapshot().first(where: { Int64($0.localId) == localId })?.fullId else {
+                return false
+            }
+            let grabOffset = KotlinFloatArray(size: 3)
+            let grabPos = KotlinFloatArray(size: 3)
+            for idx in 0 ..< 3 {
+                grabOffset.set(index: Int32(idx), value: offset[idx])
+                grabPos.set(index: Int32(idx), value: position[idx])
+            }
+            session.moveGrabbedObject(
+                objectId: targetUuid,
+                grabOffsetInitial: grabOffset,
+                grabPosition: grabPos,
+                timeSinceLastMs: min(max(timeSinceLastMs, 0), 100),
+                surface: nil
+            )
+            return true
         }
         commerceInventoryStore.onReleaseGrab = { [weak self] localId in
             self?.session?.releaseGrab(localId: Int64(localId), surface: nil)
+        }
+        commerceInventoryStore.onCreatePrim = { [weak self] preset, position, scaleOverride in
+            guard let session = self?.session else { return false }
+            let scale = scaleOverride ?? preset.defaultScale
+            return session.createPrim(
+                pcode: Int32(preset.pcode),
+                material: Int32(preset.material),
+                pathCurve: Int32(preset.pathCurve),
+                profileCurve: Int32(preset.profileCurve),
+                pathBegin: Int32(preset.pathBeginWire),
+                pathEnd: Int32(preset.pathEndWire),
+                pathScaleX: Int32(preset.pathScaleXWire),
+                pathScaleY: Int32(preset.pathScaleYWire),
+                profileBegin: Int32(preset.profileBeginWire),
+                profileEnd: Int32(preset.profileEndWire),
+                profileHollow: Int32(preset.profileHollowWire),
+                rayEndX: position.x,
+                rayEndY: position.y,
+                rayEndZ: position.z,
+                scaleX: scale.x,
+                scaleY: scale.y,
+                scaleZ: scale.z,
+                rotationX: 0,
+                rotationY: 0,
+                rotationZ: 0
+            )
+        }
+        commerceInventoryStore.onUpdateObjectTransform = { [weak self] localId, transform, typeMask in
+            guard let session = self?.session, localId > 0 else { return false }
+            let quat = transform.packedQuaternionXYZ
+            return session.updateObjectTransform(
+                localId: localId,
+                typeMask: Int32(typeMask),
+                posX: transform.position.x,
+                posY: transform.position.y,
+                posZ: transform.position.z,
+                rotX: quat.x,
+                rotY: quat.y,
+                rotZ: quat.z,
+                scaleX: transform.scale.x,
+                scaleY: transform.scale.y,
+                scaleZ: transform.scale.z
+            )
+        }
+        commerceInventoryStore.onUpdateObjectShape = { [weak self] localId, draft in
+            guard let session = self?.session, localId > 0 else { return false }
+            let wire = draft.wireFields
+            return session.updateObjectShape(
+                localId: localId,
+                pathCurve: Int32(wire.pathCurve),
+                profileCurve: Int32(wire.profileCurve),
+                pathBegin: Int32(wire.pathBegin),
+                pathEnd: Int32(wire.pathEnd),
+                pathScaleX: Int32(wire.pathScaleX),
+                pathScaleY: Int32(wire.pathScaleY),
+                pathShearX: Int32(wire.pathShearX),
+                pathShearY: Int32(wire.pathShearY),
+                pathTwist: Int32(wire.pathTwist),
+                pathTwistBegin: Int32(wire.pathTwistBegin),
+                pathRadiusOffset: Int32(wire.pathRadiusOffset),
+                pathTaperX: Int32(wire.pathTaperX),
+                pathTaperY: Int32(wire.pathTaperY),
+                pathRevolutions: Int32(wire.pathRevolutions),
+                pathSkew: Int32(wire.pathSkew),
+                profileBegin: Int32(wire.profileBegin),
+                profileEnd: Int32(wire.profileEnd),
+                profileHollow: Int32(wire.profileHollow)
+            )
+        }
+        commerceInventoryStore.onUpdateObjectFlags = { [weak self] localId, flags in
+            guard let session = self?.session, localId > 0 else { return false }
+            return session.updateObjectFlags(
+                localId: localId,
+                usePhysics: flags.physical,
+                isTemporary: flags.temporary,
+                isPhantom: flags.phantom,
+                castsShadows: flags.castsShadows
+            )
+        }
+        commerceInventoryStore.onLinkObjects = { [weak self] localIds in
+            guard let session = self?.session, localIds.count >= 2 else { return false }
+            return session.linkObjects(localIds: localIds.map { KotlinLong(value: $0) })
+        }
+        commerceInventoryStore.onDelinkObjects = { [weak self] localIds in
+            guard let session = self?.session, !localIds.isEmpty else { return false }
+            return session.delinkObjects(localIds: localIds.map { KotlinLong(value: $0) })
+        }
+        commerceInventoryStore.onDuplicateObjects = { [weak self] localIds, offset in
+            guard let session = self?.session, !localIds.isEmpty else { return false }
+            return session.duplicateObjects(
+                localIds: localIds.map { KotlinLong(value: $0) },
+                offsetX: offset.x,
+                offsetY: offset.y,
+                offsetZ: offset.z,
+                duplicateFlags: 0
+            )
+        }
+        commerceInventoryStore.onDeRezObjects = { [weak self] localIds, action, folderId in
+            guard let session = self?.session, !localIds.isEmpty else { return false }
+            let destinationFolder = folderId.flatMap { Uuid.companion.parse(text: $0.uuidString) }
+            return session.deRezObjects(
+                localIds: localIds.map { KotlinLong(value: $0) },
+                destination: Int32(action.rawValue),
+                destinationFolderId: destinationFolder
+            )
+        }
+        commerceInventoryStore.onResetObjectScript = { [weak self] objectId, itemId in
+            guard let session = self?.session,
+                  let objUuid = Uuid.companion.parse(text: objectId.uuidString),
+                  let itemUuid = Uuid.companion.parse(text: itemId.uuidString) else {
+                return false
+            }
+            return session.resetObjectScript(objectId: objUuid, itemId: itemUuid)
         }
         commerceInventoryStore.onSitOnGround = { [weak self] in
             guard let self, let session = self.session,
