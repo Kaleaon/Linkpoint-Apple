@@ -443,51 +443,109 @@ struct ContentsActionsView: View {
     let onCopyAndWear: () -> Void
     let onCopyItem: (ShoppingTaskItem) -> Void
     let onRemoveItem: (ShoppingTaskItem) -> Void
+    var canCopyItems: Bool = true
+    var canAddItems: Bool = false
+    var canCreateScript: Bool = false
+    var canRemoveItems: Bool = true
+    var capabilityNotice: String?
+    var onAddFromInventory: (() -> Void)?
+    var onNewScript: (() -> Void)?
+    var onOpenItem: ((ShoppingTaskItem) -> Void)?
 
     @State private var confirmRemoveItem: ShoppingTaskItem?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            if let capabilityNotice {
+                Text(capabilityNotice)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+                    .linkpointPoliteStatus(capabilityNotice)
+                    .accessibilityIdentifier("contents_capability_notice")
+            }
+
+            if onAddFromInventory != nil || onNewScript != nil {
+                HStack(spacing: 8) {
+                    if let onAddFromInventory {
+                        Button {
+                            onAddFromInventory()
+                        } label: {
+                            Label(L10n.Shell.Ui.addFromInventory.key, systemImage: "plus.rectangle.on.folder")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(copyBusy || !canAddItems)
+                        .accessibilityIdentifier("contents_add_from_inventory")
+                    }
+                    if let onNewScript {
+                        Button {
+                            onNewScript()
+                        } label: {
+                            Label(L10n.Shell.Ui.newScript.key, systemImage: "chevron.left.forwardslash.chevron.right")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(copyBusy || !canCreateScript)
+                        .accessibilityIdentifier("contents_new_script")
+                    }
+                }
+            }
+
             if !items.isEmpty {
                 HStack(spacing: 8) {
                     Button(L10n.Shell.Ui.copyToInventory.key) { onCopyToInventory() }
                         .buttonStyle(.borderedProminent)
-                        .disabled(copyBusy)
+                        .disabled(copyBusy || !canCopyItems)
                         .frame(minHeight: 44)
                         .accessibilityIdentifier("contents_copy_to_inventory")
                     Button(L10n.Shell.Ui.copyWear.key) { onCopyAndWear() }
                         .buttonStyle(.bordered)
-                        .disabled(copyBusy)
+                        .disabled(copyBusy || !canCopyItems)
                         .frame(minHeight: 44)
                         .accessibilityIdentifier("contents_copy_and_wear")
                 }
             }
             ForEach(items) { item in
                 HStack(spacing: 12) {
-                    Image(systemName: ObjectBuySheetLogic.taskItemSymbol(assetType: item.assetType))
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel(item.typeLabel)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.name).lineLimit(1)
-                        Text(item.subtitle)
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                    if item.canOpenInEditor, let onOpenItem {
+                        Button {
+                            onOpenItem(item)
+                        } label: {
+                            itemRowLabel(item: item, showsDisclosure: true)
+                        }
+                        .buttonStyle(.plain)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .linkpointEntityActionLabel(
+                            action: item.isScript ? "Open script" : "Open notecard",
+                            entity: item.name,
+                            fallbackEntity: item.typeLabel
+                        )
+                        .accessibilityIdentifier(item.isScript ? "contents_open_script" : "contents_open_notecard")
+                    } else {
+                        itemRowLabel(item: item, showsDisclosure: false)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     }
-                    Spacer()
                     Button(L10n.Shell.Common.copy.key) { onCopyItem(item) }
                         .buttonStyle(.bordered)
+                        .disabled(copyBusy || !canCopyItems)
                         .frame(minHeight: 44)
                         .linkpointEntityActionLabel(action: "Copy", entity: item.name, fallbackEntity: "item")
                         .accessibilityIdentifier("contents_copy_item")
-                    Button(role: .destructive) {
-                        confirmRemoveItem = item
-                    } label: {
-                        Image(systemName: "trash")
-                            .frame(minWidth: 44, minHeight: 44)
+                    if item.canModify {
+                        Button(role: .destructive) {
+                            confirmRemoveItem = item
+                        } label: {
+                            Image(systemName: "trash")
+                                .frame(minWidth: 44, minHeight: 44)
+                        }
+                        .disabled(copyBusy || !canRemoveItems)
+                        .linkpointEntityActionLabel(action: "Remove", entity: item.name, fallbackEntity: "item")
+                        .accessibilityIdentifier("contents_delete_item")
                     }
-                    .linkpointEntityActionLabel(action: "Remove", entity: item.name, fallbackEntity: "item")
-                    .accessibilityIdentifier("contents_delete_item")
                 }
                 .frame(minHeight: 44)
             }
@@ -516,6 +574,30 @@ struct ContentsActionsView: View {
             Text(ContentsActionsPolicy.deleteConfirmText(
                 name: confirmRemoveItem?.name ?? ""
             ))
+        }
+    }
+
+    private func itemRowLabel(item: ShoppingTaskItem, showsDisclosure: Bool) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: ObjectBuySheetLogic.taskItemSymbol(assetType: item.assetType))
+                .foregroundStyle(.secondary)
+                .accessibilityLabel(item.typeLabel)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.name)
+                    .linkpointFont(.body)
+                    .lineLimit(1)
+                Text("\(item.typeLabel) · \(item.permissionSummary)")
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            if showsDisclosure {
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
         }
     }
 }
