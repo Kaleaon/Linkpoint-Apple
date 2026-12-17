@@ -114,6 +114,10 @@ enum WorldDrawerGeometry {
         var onCycleCameraMode: () -> Void = {}
         /// Quick-Touch chip tapped. Host callback.
         var onToggleQuickTouch: () -> Void = {}
+        /// Whether the World stats HUD is currently visible.
+        var renderStatsVisible: Bool = false
+        /// Optional Stats chip callback (`RenderStatsHudPolicy`).
+        var onToggleRenderStats: (() -> Void)?
         /// Optional dedicated Build Studio callback; when nil, `.buildStudio`
         /// taps fall through to `onSelectToolItem`.
         var onOpenBuildStudio: (() -> Void)?
@@ -144,6 +148,8 @@ enum WorldDrawerGeometry {
                             },
                             onCycleCameraMode: onCycleCameraMode,
                             onToggleQuickTouch: onToggleQuickTouch,
+                            renderStatsVisible: renderStatsVisible,
+                            onToggleRenderStats: onToggleRenderStats,
                             onClose: {
                                 // Exactly one drawer-close cue, zero
                                 // button-tap (cycle 667 invariant).

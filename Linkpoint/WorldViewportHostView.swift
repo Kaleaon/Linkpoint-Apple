@@ -481,6 +481,10 @@ struct WorldViewportHostView: View {
     @State private var buildStudioTarget: BuildStudioTarget?
     @State private var suppressHudForSnapshotCapture = false
     @State private var worldDropTargeted = false
+    @AppStorage(RenderStatsHudPolicy.defaultsKey)
+    private var showRenderStats: Bool = RenderStatsHudPolicy.defaultShowRenderStats
+    @AppStorage(RenderStatsHudPolicy.performanceMonitorDefaultsKey)
+    private var performanceMonitorEnabled: Bool = RenderStatsHudPolicy.defaultPerformanceMonitorEnabled
     #if canImport(UIKit)
         @State private var showingSnapshotPreviewSheet = false
         @State private var capturedSnapshotImage: UIImage?
@@ -1022,6 +1026,15 @@ struct WorldViewportHostView: View {
                         .padding(.horizontal, 10)
                 }
 
+                let statsHudSurface = RenderStatsHudSurface.resolve(
+                    perfMonitorEnabled: performanceMonitorEnabled,
+                    showRenderStats: showRenderStats
+                )
+                if !controller.cockpit.zenMode && statsHudSurface != .hidden {
+                    worldRenderStatsHudOverlay(surface: statsHudSurface)
+                        .padding(.horizontal, 10)
+                }
+
                 Spacer(minLength: 0)
             }
 
@@ -1045,6 +1058,17 @@ struct WorldViewportHostView: View {
                             },
                             onToggleQuickTouch: {
                                 controller.cockpit.quickTouchEnabled.toggle()
+                            },
+                            renderStatsVisible: showRenderStats || performanceMonitorEnabled,
+                            onToggleRenderStats: {
+                                var state = RenderStatsHudState(
+                                    showRenderStats: showRenderStats,
+                                    performanceMonitorEnabled: performanceMonitorEnabled
+                                )
+                                _ = state.tapStatsChip()
+                                showRenderStats = state.showRenderStats
+                                performanceMonitorEnabled = state.performanceMonitorEnabled
+                                _ = renderingSettingsStore.setShowRenderStats(state.showRenderStats)
                             }
                         )
                         Spacer(minLength: 0)
@@ -1263,6 +1287,85 @@ struct WorldViewportHostView: View {
                 pick: pick,
                 nearbyObjects: commerceInventoryStore.nearbyObjects()
             ).object
+        }
+    }
+
+    @ViewBuilder
+    private func worldRenderStatsHudOverlay(surface: RenderStatsHudSurface) -> some View {
+        TimelineView(.periodic(from: .now, by: 1.0)) { context in
+            let nowMs = Int64(context.date.timeIntervalSince1970 * 1_000.0)
+            let sceneSnap = renderingSettingsStore.sceneDiagnostics
+            let simSnap = renderingSettingsStore.simTelemetrySnapshot
+            let lastUpdateText = simSnap.flatMap {
+                formattedSimStatsLastUpdateText(updatedAtMs: $0.updatedAtMs, locale: locale)
+            }
+            let plan = SharedStateSimStatsPolicy.simStatsFreshnessPlan(
+                snapshot: simSnap,
+                nowMs: nowMs,
+                lastUpdateText: lastUpdateText
+            )
+            let isLive = plan.colourRole == .ok
+            let statusColor = isLive ? theme.extra.ok.color : theme.extra.mutedOnSurface.color
+            let valueColor = isLive ? theme.scheme.onSurface.color : theme.extra.mutedOnSurface.color
+            let localStrip = sceneSnap?.statsStrip
+                ?? "[\(renderingSettingsStore.renderBackend.shortLabel)] —"
+            let simCompact = RenderStatsHudPolicy.compactTelemetrySummary(
+                snapshot: simSnap,
+                nowMs: nowMs
+            )
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(statusColor)
+                        .frame(width: 7, height: 7)
+                        .accessibilityHidden(true)
+                    Text(localStrip)
+                        .linkpointMonospacedFont(.caption2, weight: .semibold)
+                        .foregroundStyle(theme.scheme.onSurface.color)
+                        .lineLimit(1)
+                }
+
+                Text(simCompact)
+                    .linkpointMonospacedFont(.caption2)
+                    .foregroundStyle(valueColor)
+                    .lineLimit(1)
+
+                if surface == .performanceMonitorOverlay {
+                    if let sceneSnap {
+                        Text(
+                            "Drawn \(sceneSnap.drawn)/\(sceneSnap.objectsInRegion)"
+                                + " · Culled \(sceneSnap.culled)"
+                                + " · Avatars \(sceneSnap.avatars)"
+                                + " · VRAM \(sceneSnap.vramUsedMb)MB"
+                        )
+                        .linkpointMonospacedFont(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    }
+                    Text(plan.statusLine)
+                        .linkpointFont(.caption2, weight: isLive ? .semibold : .regular)
+                        .foregroundStyle(statusColor)
+                        .lineLimit(2)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 10)
+                    .fill(
+                        reduceTransparency
+                            ? theme.scheme.surfaceContainerHigh.color
+                            : theme.scheme.surfaceContainerHigh.color.opacity(0.88)
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10)
+                    .stroke(theme.scheme.outlineVariant.color.opacity(0.5), lineWidth: 1)
+            )
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(localStrip). \(simCompact). \(plan.statusLine)")
+            .accessibilityIdentifier(RenderStatsHudPolicy.overlayIdentifier)
         }
     }
 

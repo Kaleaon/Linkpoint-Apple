@@ -530,6 +530,16 @@ final class SessionBridge {
     var sceneStore: SceneStore { renderingSettingsStore.sceneStore }
     /// Latest live scene diagnostics snapshot published by the Filament Metal viewport.
     var sceneDiagnostics: SceneDiagnosticsSnapshot? { renderingSettingsStore.sceneDiagnostics }
+    /// Latest live `SimStats (Low 140)` simulator and network telemetry snapshot (G-567-1).
+    var simTelemetrySnapshot: SharedStateSimStatsPolicy.SimTelemetrySnapshot? {
+        renderingSettingsStore.simTelemetrySnapshot
+    }
+
+    /// Current C.17 freshness presentation plan for `simTelemetrySnapshot`.
+    var simStatsFreshnessPlan: SharedStateSimStatsPolicy.SimStatsFreshnessPlan {
+        renderingSettingsStore.simStatsFreshnessPlan
+    }
+
     /// True while `scenePhase == .active`; observed by the Metal `CADisplayLink`
     /// render loop and background workers to pause GPU submission when backgrounded.
     var isAppActive: Bool { lifecycleStore.isAppActive }
@@ -565,6 +575,36 @@ final class SessionBridge {
     /// Clear live scene diagnostics on logout.
     func clearSceneDiagnostics() {
         renderingSettingsStore.clearSceneDiagnostics()
+    }
+
+    /// Ingest a live `SimStats (Low 140)` packet into `RenderingSettingsStore`,
+    /// gated by `isAppActive` and current region coordinates.
+    @discardableResult
+    func ingestSimStatsPacket(
+        regionWords: [UInt32],
+        statBlocks: [(id: UInt32, value: Double)],
+        declaredStatCount: Int,
+        pingRttMs: Int64? = nil,
+        circuitCounters: SharedStateSimStatsPolicy.CircuitCounters? = nil,
+        nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1_000.0)
+    ) -> Result<
+        SharedStateSimStatsPolicy.SimTelemetrySnapshot,
+        SharedStateSimStatsPolicy.TelemetryRejection
+    >? {
+        renderingSettingsStore.ingestSimStats(
+            regionWords: regionWords,
+            statBlocks: statBlocks,
+            declaredStatCount: declaredStatCount,
+            pingRttMs: pingRttMs,
+            circuitCounters: circuitCounters,
+            nowMs: nowMs,
+            sceneActive: isAppActive
+        )
+    }
+
+    /// Clear live simulator telemetry immediately on logout or region change.
+    func clearSimTelemetry(resetRegion: Bool = false) {
+        renderingSettingsStore.clearSimTelemetry(resetRegion: resetRegion)
     }
 
     func setPalette(_ key: String) {
@@ -5958,6 +5998,7 @@ final class SessionBridge {
         // case nothing is collected and no state is fabricated —
         // the shell auto-relogin feed keeps driving the banner.
         startBaseRecoveryCollector648(for: session)
+        startSimStatsCollectors(for: session)
         startWorldSoundCollectors(for: session)
 
         // 0. ConnectionState StateFlow (feeds foreground health checks & live disconnect-edge recovery)
@@ -5980,6 +6021,7 @@ final class SessionBridge {
                 self.worldSoundEngine.stopAllForDisconnect()
                 self.lifecycleStore.resetNotificationPresentation()
                 self.renderingSettingsStore.resetMovementWireState()
+                self.renderingSettingsStore.clearSimTelemetry(resetRegion: true)
                 self.sitPauseHandoverExecutor.teardown()
                 if case .connected(let connectedSession) = self.lifecycleStore.state {
                     self.transitionToRecoverableDisconnected(
@@ -6179,6 +6221,7 @@ final class SessionBridge {
                     self.socialChatStore.handleRegionChangedForBlacklist()
                 }
                 self.lastObservedRegionHandle = handle
+                self.renderingSettingsStore.setSimTelemetryRegion(handle: handle)
                 let regionObj = region as NSObject
                 let sessionObj = session as NSObject
                 let estateOwner = Self.dynamicUuidProperty(regionObj, keys: ["estateOwnerId", "estateOwnerID"])
@@ -7039,6 +7082,170 @@ final class SessionBridge {
             isOnline: (field("isOnline") as? NSNumber)?.boolValue ?? true,
             canRetry: (field("canRetry") as? NSNumber)?.boolValue ?? false
         )
+    }
+
+    // MARK: - Live SimStats (Low 140) & Circuit Telemetry Collectors (G-567-1)
+
+    /// Dynamically probes `ViewerSession` for reactive `SimStats (Low 140)` and
+    /// circuit telemetry flows via `FlowBridge` so older pinned `linkpoint_base`
+    /// XCFrameworks continue to compile cleanly while newer builds stream live
+    /// simulator FPS, time dilation, ping RTT, and windowed packet loss.
+    private func startSimStatsCollectors(for session: ViewerSession) {
+        let sessionObj = session as NSObject
+
+        for key in ["simStats", "simStatsPackets", "simStatsFlow", "telemetry"] {
+            guard sessionObj.responds(to: NSSelectorFromString(key)) else { continue }
+            if let stateFlow = sessionObj.value(forKey: key) as? Kotlinx_coroutines_coreStateFlow {
+                FlowBridge.collectStateFlow(
+                    stateFlow,
+                    as: NSObject.self,
+                    in: flowSubscriptions
+                ) { [weak self] payload in
+                    guard let self, self.session === session, let payload else { return }
+                    self.handleCoreSimStatsPayload(payload)
+                }
+                break
+            } else if let sharedFlow = sessionObj.value(forKey: key) as? Kotlinx_coroutines_coreSharedFlow {
+                FlowBridge.collectSharedFlow(
+                    sharedFlow,
+                    as: NSObject.self,
+                    in: flowSubscriptions
+                ) { [weak self] payload in
+                    guard let self, self.session === session else { return }
+                    self.handleCoreSimStatsPayload(payload)
+                }
+                break
+            }
+        }
+
+        for key in ["circuitStats", "circuitTelemetry", "circuitMetrics"] {
+            guard sessionObj.responds(to: NSSelectorFromString(key)) else { continue }
+            if let stateFlow = sessionObj.value(forKey: key) as? Kotlinx_coroutines_coreStateFlow {
+                FlowBridge.collectStateFlow(
+                    stateFlow,
+                    as: NSObject.self,
+                    in: flowSubscriptions
+                ) { [weak self] payload in
+                    guard let self, self.session === session, let payload else { return }
+                    self.handleCoreCircuitTelemetryPayload(payload)
+                }
+                break
+            } else if let sharedFlow = sessionObj.value(forKey: key) as? Kotlinx_coroutines_coreSharedFlow {
+                FlowBridge.collectSharedFlow(
+                    sharedFlow,
+                    as: NSObject.self,
+                    in: flowSubscriptions
+                ) { [weak self] payload in
+                    guard let self, self.session === session else { return }
+                    self.handleCoreCircuitTelemetryPayload(payload)
+                }
+                break
+            }
+        }
+    }
+
+    private func handleCoreCircuitTelemetryPayload(_ payload: NSObject) {
+        let pingRttMs = Self.dynamicInt64Property(payload, keys: ["pingRttMs", "rttMs", "pingMs"])
+        let counters = Self.extractCircuitCounters(from: payload)
+        renderingSettingsStore.updateCircuitTelemetryMetrics(
+            pingRttMs: pingRttMs,
+            counters: counters
+        )
+    }
+
+    private func handleCoreSimStatsPayload(_ payload: NSObject) {
+        let regionX = Self.dynamicUInt32Property(payload, keys: ["regionX", "regionOriginX"])
+        let regionY = Self.dynamicUInt32Property(payload, keys: ["regionY", "regionOriginY"])
+        let regionFlags = Self.dynamicUInt32Property(payload, keys: ["regionFlags"]) ?? 0
+        let objectCapacity = Self.dynamicUInt32Property(payload, keys: ["objectCapacity"]) ?? 0
+
+        let fallbackCoords = lastObservedRegionHandle.map {
+            SimStatsTelemetryCoordinator.regionCoordinates(fromHandle: $0)
+        }
+        guard let resolvedX = regionX ?? fallbackCoords?.regionX,
+              let resolvedY = regionY ?? fallbackCoords?.regionY
+        else {
+            return
+        }
+
+        var statBlocks: [(id: UInt32, value: Double)] = []
+        if payload.responds(to: NSSelectorFromString("stats")),
+           let rawStats = payload.value(forKey: "stats") as? NSDictionary {
+            for (rawKey, rawValue) in rawStats {
+                guard let keyNum = rawKey as? NSNumber,
+                      let valNum = rawValue as? NSNumber
+                else { continue }
+                statBlocks.append((id: keyNum.uint32Value, value: valNum.doubleValue))
+            }
+        } else {
+            let directFields: [(UInt32, [String])] = [
+                (UInt32(SharedStateSimStatsPolicy.SimStatId.timeDilation), ["timeDilation"]),
+                (UInt32(SharedStateSimStatsPolicy.SimStatId.simFps), ["simFps", "fps"]),
+                (UInt32(SharedStateSimStatsPolicy.SimStatId.physicsFps), ["physicsFps"]),
+                (UInt32(SharedStateSimStatsPolicy.SimStatId.agents), ["activeAgents", "agents"]),
+                (UInt32(SharedStateSimStatsPolicy.SimStatId.activeScripts), ["activeScripts"]),
+            ]
+            for (statId, keys) in directFields {
+                if let value = Self.dynamicDoubleProperty(payload, keys: keys) {
+                    statBlocks.append((id: statId, value: value))
+                }
+            }
+        }
+
+        let pingRttMs = Self.dynamicInt64Property(payload, keys: ["pingRttMs", "rttMs", "pingMs"])
+        let counters = Self.extractCircuitCounters(from: payload)
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1_000.0)
+        _ = ingestSimStatsPacket(
+            regionWords: [resolvedX, resolvedY, regionFlags, objectCapacity],
+            statBlocks: statBlocks,
+            declaredStatCount: statBlocks.count,
+            pingRttMs: pingRttMs,
+            circuitCounters: counters,
+            nowMs: nowMs
+        )
+    }
+
+    private static func extractCircuitCounters(
+        from payload: NSObject
+    ) -> SharedStateSimStatsPolicy.CircuitCounters? {
+        guard let sent = dynamicInt64Property(payload, keys: ["packetsSent", "sent"]),
+              let resent = dynamicInt64Property(payload, keys: ["packetsResent", "resent"]),
+              let lost = dynamicInt64Property(payload, keys: ["packetsLost", "lost"])
+        else {
+            return nil
+        }
+        return SharedStateSimStatsPolicy.CircuitCounters(
+            sent: sent,
+            resent: resent,
+            lost: lost
+        )
+    }
+
+    private static func dynamicUInt32Property(_ object: NSObject, keys: [String]) -> UInt32? {
+        for key in keys where object.responds(to: NSSelectorFromString(key)) {
+            if let number = object.value(forKey: key) as? NSNumber {
+                return number.uint32Value
+            }
+        }
+        return nil
+    }
+
+    private static func dynamicInt64Property(_ object: NSObject, keys: [String]) -> Int64? {
+        for key in keys where object.responds(to: NSSelectorFromString(key)) {
+            if let number = object.value(forKey: key) as? NSNumber {
+                return number.int64Value
+            }
+        }
+        return nil
+    }
+
+    private static func dynamicDoubleProperty(_ object: NSObject, keys: [String]) -> Double? {
+        for key in keys where object.responds(to: NSSelectorFromString(key)) {
+            if let number = object.value(forKey: key) as? NSNumber {
+                return number.doubleValue
+            }
+        }
+        return nil
     }
 
     // MARK: - In-World Sound Protocol Collectors (`SoundTrigger`, `AttachedSound`, `AttachedSoundGainChange`, `PreloadSound`)
