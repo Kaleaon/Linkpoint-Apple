@@ -2678,6 +2678,7 @@ struct DockedSessionHost: View {
                 session: session,
                 onOpenGraphicsSettings: { ref.window?.raisePanel("settings") },
                 onOpenVoiceControls: { ref.window?.raisePanel("voice") },
+                onOpenInventory: { ref.window?.raisePanel("inventory") },
                 onOpenAreaSearch: {
                     let route = SplitCockpitHeaderPolicy.areaSearchRoute(
                         cockpitDocked: true,
@@ -2705,7 +2706,8 @@ struct DockedSessionHost: View {
             if !lifecycleStore.viewerNotices.isEmpty {
                 ViewerNoticeBannerView(
                     onRetry: { _ in lifecycleStore.retryViewerNotice() },
-                    onAcknowledgeToLogin: { _ in lifecycleStore.logout() }
+                    onAcknowledgeToLogin: { _ in lifecycleStore.logout() },
+                    onViewInventory: { _ in window.raisePanel("inventory") }
                 )
                     .padding(.horizontal)
                     .padding(.top, 8)
@@ -2775,7 +2777,8 @@ struct DockedSessionHost: View {
         session: ConnectedSession,
         onOpenGraphicsSettings: @escaping () -> Void = {},
         onOpenVoiceControls: (() -> Void)? = nil,
-        onOpenAreaSearch: (() -> Void)? = nil
+        onOpenAreaSearch: (() -> Void)? = nil,
+        onOpenInventory: (() -> Void)? = nil
     ) -> [String: DockedPanelBuilder] {
         [
             "world_3d": DockedPanelBuilder(ownsNavigationStack: false) {
@@ -2819,7 +2822,7 @@ struct DockedSessionHost: View {
                 AnyView(GroupChatView().linkpointScreenSurface())
             },
             "notices": DockedPanelBuilder(ownsNavigationStack: true) {
-                AnyView(DockedNoticesPanelHost().linkpointScreenSurface())
+                AnyView(DockedNoticesPanelHost(onViewInventory: onOpenInventory.map { open in { _ in open() } }).linkpointScreenSurface())
             },
             "mute_list": DockedPanelBuilder(ownsNavigationStack: true) {
                 AnyView(MuteAndBlacklistView(initialTab: .muted).linkpointScreenSurface())

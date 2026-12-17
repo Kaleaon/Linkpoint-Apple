@@ -111,7 +111,7 @@ final class LocalizedMessagePresentationTests: XCTestCase {
         XCTAssertEqual(circuit, retry)
         let view = ViewerNoticeItem(key: "inventory.offer_received", message: "v").bannerControls
         XCTAssertEqual(view.primaryAction, .view)
-        XCTAssertNil(view.primaryLabelKey)
+        XCTAssertEqual(view.primaryLabelKey, "common.view")
         XCTAssertTrue(view.showsDismiss)
         XCTAssertTrue(view.dismissesOnPrimary)
     }

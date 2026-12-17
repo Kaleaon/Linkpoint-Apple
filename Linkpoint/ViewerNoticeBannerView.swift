@@ -24,6 +24,11 @@ struct ViewerNoticeBannerView: View {
     /// acknowledged, before the notice is dismissed, so the
     /// host can route back to login.
     var onAcknowledgeToLogin: ((ViewerNoticeItem) -> Void)?
+    /// Host hook for the inventory-offer view action; the view
+    /// control renders only when a host supplies an inventory
+    /// route, and tapping it dismisses the banner while the
+    /// offer stays actionable in inventory (G-689-1).
+    var onViewInventory: ((ViewerNoticeItem) -> Void)?
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -57,6 +62,15 @@ struct ViewerNoticeBannerView: View {
                                 .buttonStyle(.borderedProminent)
                                 .frame(minHeight: 44)
                                 .accessibilityIdentifier("viewer_notice_retry_\(notice.id.uuidString)")
+                            }
+                            if let primaryLabelKey = notice.bannerControls.primaryLabelKey, notice.bannerControls.primaryAction == .view, let onViewInventory {
+                                Button(LocalizedStringKey(primaryLabelKey)) {
+                                    onViewInventory(notice)
+                                    lifecycleStore.dismissViewerNotice(id: notice.id)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .frame(minHeight: 44)
+                                .accessibilityIdentifier("viewer_notice_view_\(notice.id.uuidString)")
                             }
                             if notice.bannerControls.primaryAction == .acknowledgeToLogin {
                                 Button(LocalizedStringKey(notice.bannerControls.primaryLabelKey ?? "common.dismiss")) {

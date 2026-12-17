@@ -172,9 +172,9 @@ enum LocalizedMessageBannerRouting {
 /// a duplicate dismiss. Retry keeps the notice up until
 /// reconnect clears it (autoOnReconnectOrSwipe owns removal);
 /// view dismisses the banner while the offer stays actionable
-/// in inventory. The view action has no catalog label key yet,
-/// so its label key is nil and the banner must not invent copy
-/// for it until the catalog gains one.
+/// in inventory. The view label is the catalog's common.view
+/// (session 1416, G-689-1); the banner renders it only with a
+/// host inventory route, never as dead copy.
 struct LocalizedMessageBannerControls: Equatable {
     let primaryAction: LocalizedMessageAction?
     let primaryLabelKey: String?
@@ -189,7 +189,7 @@ struct LocalizedMessageBannerControls: Equatable {
         case .retry:
             return LocalizedMessageBannerControls(primaryAction: .retry, primaryLabelKey: "common.retry", showsDismiss: true, dismissesOnPrimary: false)
         case .view:
-            return LocalizedMessageBannerControls(primaryAction: .view, primaryLabelKey: nil, showsDismiss: true, dismissesOnPrimary: true)
+            return LocalizedMessageBannerControls(primaryAction: .view, primaryLabelKey: "common.view", showsDismiss: true, dismissesOnPrimary: true)
         case .acknowledgeToLogin:
             return LocalizedMessageBannerControls(primaryAction: .acknowledgeToLogin, primaryLabelKey: "common.dismiss", showsDismiss: false, dismissesOnPrimary: true)
         case .none:

@@ -94,6 +94,9 @@ struct DockedResidentProfilePanelHost: View {
 
 /// Docked host for `ViewerNoticeBannerView` and live group notices.
 struct DockedNoticesPanelHost: View {
+    /// Inventory route for the offer view action, supplied by
+    /// the panel builders (G-689-1); nil hides the control.
+    var onViewInventory: ((ViewerNoticeItem) -> Void)?
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.locale) private var locale
@@ -109,7 +112,8 @@ struct DockedNoticesPanelHost: View {
                     } else {
                         ViewerNoticeBannerView(
                             onRetry: { _ in lifecycleStore.retryViewerNotice() },
-                            onAcknowledgeToLogin: { _ in lifecycleStore.logout() }
+                            onAcknowledgeToLogin: { _ in lifecycleStore.logout() },
+                            onViewInventory: onViewInventory
                         )
                     }
                 } header: {
