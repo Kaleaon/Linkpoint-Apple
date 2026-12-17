@@ -85,7 +85,6 @@ final class ThemedSurfaceTypographyTests: XCTestCase {
             .filter { $0.pathExtension == "swift" && $0.lastPathComponent != "UiFontScale.swift" }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
 
-        let optOutMarker = "linkpoint-theme-opt-out:"
         let fixedFontPattern = try NSRegularExpression(
             pattern: #"\.font\(\s*\.system\s*\(\s*size:"#
         )
@@ -95,18 +94,16 @@ final class ThemedSurfaceTypographyTests: XCTestCase {
 
         var violations: [String] = []
         for fileURL in swiftFiles {
-            let content = try String(contentsOf: fileURL, encoding: .utf8)
-            let lines = content.components(separatedBy: .newlines)
+            let lines = try sourceLines(at: fileURL)
             for (index, line) in lines.enumerated() {
                 let trimmed = line.trimmingCharacters(in: .whitespaces)
-                if trimmed.hasPrefix("//") || line.contains(optOutMarker) {
+                if isCommentLine(trimmed, includeBlockContinuation: false) || hasOptOutMarker(line) {
                     continue
                 }
-                let nsRange = NSRange(line.startIndex ..< line.endIndex, in: line)
-                if fixedFontPattern.firstMatch(in: line, range: nsRange) != nil {
+                if matches(fixedFontPattern, in: line) {
                     violations.append("\(fileURL.lastPathComponent):\(index + 1): fixed-point font (\(trimmed))")
                 }
-                if systemBgPattern.firstMatch(in: line, range: nsRange) != nil {
+                if matches(systemBgPattern, in: line) {
                     violations.append("\(fileURL.lastPathComponent):\(index + 1): system background (\(trimmed))")
                 }
             }
@@ -122,27 +119,25 @@ final class ThemedSurfaceTypographyTests: XCTestCase {
 
     func testViewsContainNoUnexemptedRawUIColors() throws {
         let swiftFiles = try linkpointSwiftFiles()
-        let exemptFiles: Set<String> = [
-            "Theme.swift",
-            "Palettes.swift",
-            "AppearanceViews.swift",
-            "CustomThemeStudioView.swift",
+        let exemptFiles: [String: Bool] = [
+            "Theme.swift": true,
+            "Palettes.swift": true,
+            "AppearanceViews.swift": true,
+            "CustomThemeStudioView.swift": true,
         ]
         let rawColorPattern = try NSRegularExpression(
             pattern: #"\bColor\.(?:red|green|orange|black|white)\b"#
         )
 
         var violations: [String] = []
-        for fileURL in swiftFiles where !exemptFiles.contains(fileURL.lastPathComponent) {
-            let content = try String(contentsOf: fileURL, encoding: .utf8)
-            let lines = content.components(separatedBy: .newlines)
+        for fileURL in swiftFiles where exemptFiles[fileURL.lastPathComponent] != true {
+            let lines = try sourceLines(at: fileURL)
             for (index, line) in lines.enumerated() {
                 let trimmed = line.trimmingCharacters(in: .whitespaces)
-                if trimmed.hasPrefix("//") || trimmed.hasPrefix("*") || isOptedOut(lines: lines, index: index) {
+                if isCommentLine(trimmed, includeBlockContinuation: true) || isOptedOut(lines: lines, index: index) {
                     continue
                 }
-                let nsRange = NSRange(line.startIndex ..< line.endIndex, in: line)
-                if rawColorPattern.firstMatch(in: line, range: nsRange) != nil {
+                if matches(rawColorPattern, in: line) {
                     violations.append("\(fileURL.lastPathComponent):\(index + 1): raw UI Color literal (\(trimmed))")
                 }
             }
@@ -161,25 +156,28 @@ final class ThemedSurfaceTypographyTests: XCTestCase {
         let formOrListPattern = try NSRegularExpression(
             pattern: #"\b(?:Form|List)\s*[\(\{]"#
         )
+        let themedSurfacePattern = try NSRegularExpression(
+            pattern: #"linkpointFormSurface\(|scrollContentBackground\(\.hidden\)|linkpoint-theme-opt-out:"#
+        )
 
         var violations: [String] = []
         for fileURL in swiftFiles {
-            let content = try String(contentsOf: fileURL, encoding: .utf8)
-            let lines = content.components(separatedBy: .newlines)
-            let containsFormOrList = lines.contains { line in
+            let content = try readSource(at: fileURL)
+            let lines = splitLines(content)
+            var hasFormOrList = false
+            for line in lines {
                 let trimmed = line.trimmingCharacters(in: .whitespaces)
-                if trimmed.hasPrefix("//") || trimmed.hasPrefix("*") {
-                    return false
+                if isCommentLine(trimmed, includeBlockContinuation: true) {
+                    continue
                 }
-                let nsRange = NSRange(line.startIndex ..< line.endIndex, in: line)
-                return formOrListPattern.firstMatch(in: line, range: nsRange) != nil
+                if matches(formOrListPattern, in: line) {
+                    hasFormOrList = true
+                    break
+                }
             }
-            guard containsFormOrList else { continue }
+            guard hasFormOrList else { continue }
 
-            let isThemed = content.contains("linkpointFormSurface(")
-                || content.contains("scrollContentBackground(.hidden)")
-                || content.contains("linkpoint-theme-opt-out:")
-            if !isThemed {
+            if !matches(themedSurfacePattern, in: content) {
                 violations.append("\(fileURL.lastPathComponent): Form/List missing .linkpointFormSurface()")
             }
         }
@@ -200,15 +198,13 @@ final class ThemedSurfaceTypographyTests: XCTestCase {
 
         var violations: [String] = []
         for fileURL in swiftFiles where fileURL.lastPathComponent != "SheetChromeModifier.swift" {
-            let content = try String(contentsOf: fileURL, encoding: .utf8)
-            let lines = content.components(separatedBy: .newlines)
+            let lines = try sourceLines(at: fileURL)
             for (index, line) in lines.enumerated() {
                 let trimmed = line.trimmingCharacters(in: .whitespaces)
-                if trimmed.hasPrefix("//") || trimmed.hasPrefix("*") || isOptedOut(lines: lines, index: index) {
+                if isCommentLine(trimmed, includeBlockContinuation: true) || isOptedOut(lines: lines, index: index) {
                     continue
                 }
-                let nsRange = NSRange(line.startIndex ..< line.endIndex, in: line)
-                if navStackPattern.firstMatch(in: line, range: nsRange) != nil {
+                if matches(navStackPattern, in: line) {
                     violations.append("\(fileURL.lastPathComponent):\(index + 1): ad-hoc NavigationStack (\(trimmed))")
                 }
             }
@@ -233,13 +229,19 @@ final class ThemedSurfaceTypographyTests: XCTestCase {
             return
         }
 
-        let content = try String(contentsOf: modifierURL, encoding: .utf8)
+        let content = try readSource(at: modifierURL)
+        let themeEnvPattern = try NSRegularExpression(
+            pattern: #"@Environment\(\\\.linkpointTheme\)"#
+        )
+        let screenSurfacePattern = try NSRegularExpression(
+            pattern: #"linkpointScreenSurface\(\)"#
+        )
         XCTAssertTrue(
-            content.contains("@Environment(\\.linkpointTheme)"),
+            matches(themeEnvPattern, in: content),
             "SheetChromeModifier must read @Environment(\\.linkpointTheme)"
         )
         XCTAssertTrue(
-            content.contains("linkpointScreenSurface()"),
+            matches(screenSurfacePattern, in: content),
             "SheetChromeModifier must apply linkpointScreenSurface()"
         )
     }
@@ -263,12 +265,39 @@ final class ThemedSurfaceTypographyTests: XCTestCase {
         .sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
-    private func isOptedOut(lines: [String], index: Int) -> Bool {
-        let optOutMarker = "linkpoint-theme-opt-out:"
-        if lines[index].contains(optOutMarker) {
+    private func readSource(at fileURL: URL) throws -> String {
+        try String(contentsOf: fileURL, encoding: .utf8)
+    }
+
+    private func splitLines(_ content: String) -> [String] {
+        content.components(separatedBy: .newlines)
+    }
+
+    private func sourceLines(at fileURL: URL) throws -> [String] {
+        try splitLines(readSource(at: fileURL))
+    }
+
+    private func matches(_ pattern: NSRegularExpression, in text: String) -> Bool {
+        let nsRange = NSRange(text.startIndex ..< text.endIndex, in: text)
+        return pattern.firstMatch(in: text, range: nsRange) != nil
+    }
+
+    private func isCommentLine(_ trimmed: String, includeBlockContinuation: Bool) -> Bool {
+        if trimmed.hasPrefix("//") {
             return true
         }
-        if index > 0, lines[index - 1].contains(optOutMarker) {
+        return includeBlockContinuation && trimmed.first == "*"
+    }
+
+    private func hasOptOutMarker(_ line: String) -> Bool {
+        line.contains("linkpoint-theme-opt-out:")
+    }
+
+    private func isOptedOut(lines: [String], index: Int) -> Bool {
+        if hasOptOutMarker(lines[index]) {
+            return true
+        }
+        if index > 0, hasOptOutMarker(lines[index - 1]) {
             return true
         }
         return false
