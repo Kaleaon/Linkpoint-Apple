@@ -209,6 +209,30 @@ enum CockpitDragDropPolicy {
         )
     }
 
+    /// Shared drop/confirm feedback when RLVa
+    /// forbids inventory sharing (mirror cycle
+    /// 706, Android RLVA_SHARE_RESTRICTED_REASON).
+    static let rlvaShareRestrictedReason =
+        "Inventory sharing is restricted by RLVa."
+
+    /// Reason a confirmed chat-drop share must not
+    /// send under the live restrictions, or nil
+    /// when it may send. Consulted again at
+    /// confirm time, so a `share` restriction
+    /// arriving while the confirm alert was up
+    /// blocks the send with the same reason the
+    /// drop evaluation would have shown; a
+    /// disabled RLVa store maps to allow-all in
+    /// `restrictions(fromRlvaStore:)`, so it
+    /// never blocks here.
+    static func confirmShareBlockedReason(
+        restrictions: Restrictions
+    ) -> String? {
+        restrictions.shareBlocked
+            ? rlvaShareRestrictedReason
+            : nil
+    }
+
     /// A pending chat drop survives only within its
     /// session: disconnect, logout, and account switch
     /// all clear it.

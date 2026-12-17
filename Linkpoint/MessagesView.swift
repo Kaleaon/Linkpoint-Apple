@@ -552,7 +552,14 @@ private struct ImThreadDetailView: View {
                 fromRlvaStore: commerceInventoryStore
                     .rlvaRestrictions
             )
-        guard !liveRestrictions.shareBlocked else { return }
+        if let blockedReason = CockpitDragDropPolicy
+            .confirmShareBlockedReason(
+                restrictions: liveRestrictions
+            )
+        {
+            shareError = blockedReason
+            return
+        }
         isSharing = true
         Task {
             do {

@@ -168,6 +168,44 @@ final class CockpitDragDropPolicyTests: XCTestCase {
         )
     }
 
+    func testConfirmShareRlvaGateFeedback() {
+        // Restriction live at confirm time blocks
+        // the send with the shared reason.
+        var blocked = CockpitDragDropPolicy.Restrictions()
+        blocked.shareBlocked = true
+        XCTAssertEqual(
+            CockpitDragDropPolicy
+                .confirmShareBlockedReason(
+                    restrictions: blocked
+                ),
+            CockpitDragDropPolicy.rlvaShareRestrictedReason
+        )
+        XCTAssertEqual(
+            CockpitDragDropPolicy.rlvaShareRestrictedReason,
+            "Inventory sharing is restricted by RLVa."
+        )
+        // Unrestricted (incl. disabled-RLVa
+        // allow-all) sends: no reason.
+        XCTAssertNil(
+            CockpitDragDropPolicy
+                .confirmShareBlockedReason(
+                    restrictions:
+                        CockpitDragDropPolicy.Restrictions()
+                )
+        )
+        // Other verbs' restrictions never block a
+        // share confirm.
+        var otherVerbs = CockpitDragDropPolicy.Restrictions()
+        otherVerbs.rezBlocked = true
+        otherVerbs.editBlocked = true
+        XCTAssertNil(
+            CockpitDragDropPolicy
+                .confirmShareBlockedReason(
+                    restrictions: otherVerbs
+                )
+        )
+    }
+
     func testPendingDropClearsOnSessionEnd() {
         XCTAssertTrue(
             CockpitDragDropPolicy.pendingDropSurvives(
