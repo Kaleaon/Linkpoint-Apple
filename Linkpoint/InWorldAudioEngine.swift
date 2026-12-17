@@ -1007,7 +1007,7 @@ import os
 
             var targetIdx: Int?
             for idx in 0 ..< renderContext.maxSlots
-            where !renderContext.slots[idx].active {
+                where !renderContext.slots[idx].active {
                 targetIdx = idx
                 break
             }

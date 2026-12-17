@@ -40,6 +40,13 @@ final class TeleportStore {
     /// `session.teleportSession` and stamped locally via `TeleportSessionStore`.
     private(set) var teleportSession: TeleportSessionState?
 
+    /// Teleport region-health pre-check / error recovery sheet
+    /// state (mirror cycle 692 policy, host-wired session 1422).
+    /// Raised only on a proven block (client offline, or held
+    /// map data proving the destination offline/full); unknown
+    /// health proceeds to the real transfer.
+    private(set) var teleportRecovery = TeleportRecoveryController()
+
     /// Pending in-session SLurl teleport confirmation prompt.
     private(set) var pendingTeleportPrompt: SlurlDestination?
 
@@ -108,6 +115,10 @@ final class TeleportStore {
 
     /// Known map blocks keyed by `"gridX,gridY"`.
     private(set) var worldMapBlocks: [String: MapSearchTeleportPolicy.MapBlock] = [:]
+
+    /// When map blocks were last merged; held region-health
+    /// data ages from this stamp and is never claimed fresher.
+    private(set) var worldMapBlocksUpdatedAt: Date?
 
     /// Grid search results and state for `GridSearchView`.
     private(set) var gridSearchResults: GridSearchResultsPage = .empty
@@ -304,6 +315,7 @@ final class TeleportStore {
     /// Stamps a new shell-initiated teleport attempt with a fresh monotonic epoch.
     @discardableResult
     func startTeleportSession(destination: String) -> TeleportSessionState {
+        teleportRecovery.supersedeAtDispatch()
         let started = teleportSessionStore.startTeleportSession(destination: destination)
         teleportSession = started
         return started
@@ -312,6 +324,7 @@ final class TeleportStore {
     /// Stamps a new shell-initiated teleport attempt with a typed target.
     @discardableResult
     func startTeleportSession(target: TeleportTarget) -> TeleportSessionState {
+        teleportRecovery.supersedeAtDispatch()
         let started = teleportSessionStore.startTeleportSession(target: target)
         teleportSession = started
         return started
@@ -373,6 +386,58 @@ final class TeleportStore {
         onCancelCoreTeleportRequested?()
         teleportSessionStore.cancelTeleportSession()
         teleportSession = nil
+    }
+
+    /// Freshness bound for held map-block health data. Older
+    /// held data ages to unknown and the teleport proceeds;
+    /// nothing blocks on a stale guess.
+    static let regionHealthMaxAgeSeconds: Double = 120
+
+    /// Held grid data about a named destination, from map
+    /// blocks already merged. Capacity is never held, so a
+    /// full verdict is never claimed from map data alone;
+    /// absence of a matching block proves nothing.
+    func heldRegionHealthData(
+        forRegion region: String,
+        now: Date = Date()
+    ) -> HeldRegionHealthData? {
+        guard let updatedAt = worldMapBlocksUpdatedAt else {
+            return nil
+        }
+        let wanted = region
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        guard let block = worldMapBlocks.values.first(where: {
+            $0.name.trimmingCharacters(in: .whitespaces).lowercased() == wanted
+        }) else {
+            return nil
+        }
+        return HeldRegionHealthData(
+            simulatorOnline: MapSearchTeleportPolicy.isBlockOnline(block),
+            agentCount: block.agents,
+            capacity: nil,
+            ageSeconds: now.timeIntervalSince(updatedAt)
+        )
+    }
+
+    /// Progress-sheet failure text for a pre-check block, so a
+    /// blocked dispatch is never silent while the recovery
+    /// sheet presentation/catalog copy is still owed (G-692-2).
+    static func teleportRecoveryFailureReason(
+        _ code: TeleportRecoveryCode
+    ) -> String {
+        switch code {
+        case .clientOffline: return "Not connected to Second Life"
+        case .regionOffline: return "Region is offline"
+        case .regionFull: return "Destination region is full"
+        case .transferTimeout, .regionUnreachable: return "Teleport failed"
+        }
+    }
+
+    /// Dismiss the recovery sheet; shell-local, touches no
+    /// landmark, history, or base state.
+    func dismissTeleportRecovery() {
+        teleportRecovery.dismiss()
     }
 
     /// Trigger a Home teleport and stamp the local epoch.
@@ -556,11 +621,27 @@ final class TeleportStore {
         let target = TeleportTarget.namedRegion(regionName: trimmed, x: clampedX, y: clampedY, z: clampedZ, gridHost: nil)
         lastTeleportTarget = target
 
-        guard hasActiveSession else {
-            teleportSessionStore.failTeleportSession(reason: "Not connected to Second Life")
+        let precheck = TeleportRecoveryPolicy.precheck(
+            clientOnline: hasActiveSession,
+            destinationRegion: trimmed,
+            held: heldRegionHealthData(forRegion: trimmed),
+            maxAgeSeconds: Self.regionHealthMaxAgeSeconds
+        )
+        if case .blocked(let code) = precheck {
+            teleportRecovery.raise(TeleportRecoverySheet(
+                code: code,
+                region: trimmed,
+                coordsText: "(\(Int(clampedX)), \(Int(clampedY)), \(Int(clampedZ)))",
+                attempt: 1,
+                simulatorReason: nil
+            ))
+            teleportSessionStore.failTeleportSession(
+                reason: Self.teleportRecoveryFailureReason(code)
+            )
             teleportSession = teleportSessionStore.session
             return
         }
+        teleportRecovery.supersedeAtDispatch()
 
         let started = teleportSessionStore.startTeleportSession(destination: label, target: target)
         let attemptId = started.attemptId
@@ -747,6 +828,9 @@ final class TeleportStore {
     func mergeMapBlocks(_ blocks: [MapSearchTeleportPolicy.MapBlock]) {
         for block in blocks where MapSearchTeleportPolicy.shouldStoreMapBlock(x: block.x, y: block.y) {
             worldMapBlocks["\(block.x),\(block.y)"] = block
+        }
+        if !blocks.isEmpty {
+            worldMapBlocksUpdatedAt = Date()
         }
     }
 

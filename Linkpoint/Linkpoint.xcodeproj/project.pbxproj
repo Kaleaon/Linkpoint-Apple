@@ -641,6 +641,7 @@
 		A1B2C3D4E5F690A3 /* ThemedButtonStateSemanticsPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F690A4 /* ThemedButtonStateSemanticsPolicyTests.swift */; };
 		A1B2C3D4E5F692A3 /* TeleportRecoveryPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F692A4 /* TeleportRecoveryPolicyTests.swift */; };
 		A1B2C3D4E5F694A3 /* StagedSoundClearPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F694A4 /* StagedSoundClearPolicyTests.swift */; };
+		A1B2C3D4E5F1422A1 /* TeleportRecoveryHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F1422A2 /* TeleportRecoveryHostTests.swift */; };
 		A1B2C3D4E5F6B705 /* ReliabilityAndLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B706 /* ReliabilityAndLifecycleTests.swift */; };
 		A1B2C3D4E5F6D720 /* MeshParserHardeningTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D721 /* MeshParserHardeningTests.swift */; };
 		A1B2C3D4E5F6041A /* UiCopyHygieneTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6041B /* UiCopyHygieneTests.swift */; };
@@ -1513,6 +1514,7 @@
 		A1B2C3D4E5F690A4 /* ThemedButtonStateSemanticsPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemedButtonStateSemanticsPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F692A4 /* TeleportRecoveryPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleportRecoveryPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F694A4 /* StagedSoundClearPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StagedSoundClearPolicyTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F1422A2 /* TeleportRecoveryHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleportRecoveryHostTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B706 /* ReliabilityAndLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReliabilityAndLifecycleTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6D721 /* MeshParserHardeningTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeshParserHardeningTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6041B /* UiCopyHygieneTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UiCopyHygieneTests.swift; sourceTree = "<group>"; };
@@ -2568,6 +2570,7 @@
 				A1B2C3D4E5F690A4 /* ThemedButtonStateSemanticsPolicyTests.swift */,
 				A1B2C3D4E5F692A4 /* TeleportRecoveryPolicyTests.swift */,
 				A1B2C3D4E5F694A4 /* StagedSoundClearPolicyTests.swift */,
+				A1B2C3D4E5F1422A2 /* TeleportRecoveryHostTests.swift */,
 				A1B2C3D4E5F6B706 /* ReliabilityAndLifecycleTests.swift */,
 				A1B2C3D4E5F6D721 /* MeshParserHardeningTests.swift */,
 				A1B2C3D4E5F6041B /* UiCopyHygieneTests.swift */,
@@ -3514,6 +3517,7 @@
 				A1B2C3D4E5F690A3 /* ThemedButtonStateSemanticsPolicyTests.swift in Sources */,
 				A1B2C3D4E5F692A3 /* TeleportRecoveryPolicyTests.swift in Sources */,
 				A1B2C3D4E5F694A3 /* StagedSoundClearPolicyTests.swift in Sources */,
+				A1B2C3D4E5F1422A1 /* TeleportRecoveryHostTests.swift in Sources */,
 				A1B2C3D4E5F6B705 /* ReliabilityAndLifecycleTests.swift in Sources */,
 				A1B2C3D4E5F6D720 /* MeshParserHardeningTests.swift in Sources */,
 				A1B2C3D4E5F6041A /* UiCopyHygieneTests.swift in Sources */,
