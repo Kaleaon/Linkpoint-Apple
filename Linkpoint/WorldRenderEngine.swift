@@ -512,6 +512,10 @@ protocol WorldRenderEngine: AnyObject {
 
     /// Single-finger drag in viewport points: pans HUD when shown, else orbits/pans camera.
     func handleWorldDrag(deltaX: Float, deltaY: Float)
+    /// Desktop pointer orbit drag (Option-drag or right-drag): orbits camera directly without turning avatar.
+    func handleDesktopOrbit(deltaX: Float, deltaY: Float)
+    /// Desktop pointer pan drag (middle-drag or Command-Option-drag): pans camera directly.
+    func handleDesktopPan(deltaX: Float, deltaY: Float)
     /// Two-finger pinch scale ratio: scales HUD when shown, else adjusts camera distance.
     func handlePinchScale(_ scaleFactor: Float)
     /// Zoom camera by metres (positive = zoom out, negative = zoom in).
@@ -2589,6 +2593,30 @@ class BaseWorldRenderEngine: WorldRenderEngine {
                 avatarYaw = nextYaw
                 onCoupledAvatarYawChanged?(nextYaw)
             }
+        }
+    }
+
+    func handleDesktopOrbit(deltaX: Float, deltaY: Float) {
+        guard deltaX.isFinite, deltaY.isFinite, deltaX != 0 || deltaY != 0 else { return }
+        let hadSitOverride = cameraState.sitOverride != nil
+        if cameraState.mode == .follow {
+            cameraState.enterCameraOnlyOrbit()
+        }
+        cameraState.orbit(deltaYaw: -deltaX * 0.006, deltaPitch: -deltaY * 0.004)
+        if hadSitOverride, let announcement = cameraState.lastSitCameraAnnouncement {
+            onCameraAnnouncement?(announcement)
+        }
+    }
+
+    func handleDesktopPan(deltaX: Float, deltaY: Float) {
+        guard deltaX.isFinite, deltaY.isFinite, deltaX != 0 || deltaY != 0 else { return }
+        let hadSitOverride = cameraState.sitOverride != nil
+        let panScale = min(max(cameraState.distance * 0.0022, 0.006), 0.09)
+        let deltaRight = -deltaX * panScale
+        let deltaUp = deltaY * panScale
+        cameraState.pan(deltaRight: deltaRight, deltaUp: deltaUp)
+        if hadSitOverride, let announcement = cameraState.lastSitCameraAnnouncement {
+            onCameraAnnouncement?(announcement)
         }
     }
 

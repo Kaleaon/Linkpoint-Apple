@@ -117,6 +117,34 @@ enum NotecardEmbeddedItemsPolicy {
         return nil
     }
 
+    static func embeddedItemNames(from block: [UInt8]?) -> [String] {
+        guard let block, !block.isEmpty else { return [] }
+        let text = String(decoding: block, as: UTF8.self)
+        var names: [String] = []
+        var depth = 0
+        for rawLine in text.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" }) {
+            let line = rawLine.hasSuffix("\r") ? rawLine.dropLast() : rawLine
+            let trimmed = line.drop(while: { $0 == " " || $0 == "\t" })
+            if depth == 3,
+               trimmed.hasPrefix("name\t") || trimmed.hasPrefix("name ") {
+                let valueStart = trimmed.dropFirst(4).drop(while: { $0 == " " || $0 == "\t" })
+                let withoutPipe = valueStart.hasSuffix("|") ? valueStart.dropLast() : valueStart
+                let name = String(withoutPipe).trimmingCharacters(in: .whitespaces)
+                if !name.isEmpty {
+                    names.append(name)
+                }
+            }
+            for ch in trimmed {
+                if ch == "{" {
+                    depth += 1
+                } else if ch == "}" {
+                    if depth > 0 { depth -= 1 }
+                }
+            }
+        }
+        return names
+    }
+
     static func isValidEmbeddedBlock(_ block: [UInt8]) -> Bool {
         let prefix = Array("LLEmbeddedItems ".utf8)
         guard block.count > prefix.count,

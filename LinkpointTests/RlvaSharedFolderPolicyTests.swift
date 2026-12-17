@@ -256,4 +256,382 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         XCTAssertTrue(box.canRemoveOutfit(layer: "shirt"))
         XCTAssertTrue(box.canDetach())
     }
+
+    func testOwnerSayParserHandlesCommaSeparatedDirectivesAndRejectsNonRlvaChat() {
+        XCTAssertEqual(
+            RlvaCommandParser.parseOwnerSay("@getinv:Outfits=1234"),
+            [RlvaParsedCommand(behaviour: "getinv", option: "Outfits", param: "1234")]
+        )
+        XCTAssertEqual(
+            RlvaCommandParser.parseOwnerSay("@tplure=n,showinv=n,setsphere:2/8=n,clear"),
+            [
+                RlvaParsedCommand(behaviour: "tplure", option: "", param: "n"),
+                RlvaParsedCommand(behaviour: "showinv", option: "", param: "n"),
+                RlvaParsedCommand(behaviour: "setsphere", option: "2/8", param: "n"),
+                RlvaParsedCommand(behaviour: "clear", option: "", param: ""),
+            ]
+        )
+        XCTAssertEqual(
+            RlvaCommandParser.parseOwnerSay("  @findfolder:dress&&red=2345  "),
+            [RlvaParsedCommand(behaviour: "findfolder", option: "dress&&red", param: "2345")]
+        )
+        XCTAssertTrue(RlvaCommandParser.parseOwnerSay("Hello world").isEmpty)
+        XCTAssertTrue(RlvaCommandParser.parseOwnerSay("@Alice hello there!").isEmpty)
+        XCTAssertTrue(RlvaCommandParser.parseOwnerSay("@").isEmpty)
+        XCTAssertTrue(RlvaCommandParser.parseOwnerSay("@bad behaviour=n").isEmpty)
+        XCTAssertTrue(RlvaCommandParser.parseOwnerSay("@showinv=").isEmpty)
+    }
+
+    func testGetInvAndGetInvWornStoreEffects() {
+        var s = RlvaRestrictionStore(enabled: true)
+        XCTAssertEqual(
+            s.handle(object: obj, behaviour: "getinv", option: "Outfits", param: "1234"),
+            [.querySharedFolder(channel: 1234, subPath: "Outfits", includeWornState: false)]
+        )
+        XCTAssertEqual(
+            s.handle(object: obj, behaviour: "getinvworn", option: "Outfits", param: "1234"),
+            [.querySharedFolder(channel: 1234, subPath: "Outfits", includeWornState: true)]
+        )
+        XCTAssertTrue(
+            s.handle(object: obj, behaviour: "getinv", option: "Outfits", param: "0").isEmpty
+        )
+        XCTAssertTrue(
+            s.handle(object: obj, behaviour: "getinvworn", option: "Outfits", param: "-1").isEmpty
+        )
+    }
+
+    private func makeRichSharedFolderInventory() -> (
+        snapshot: InventorySnapshot,
+        shirtId: UUID,
+        shirtLinkId: UUID,
+        shapeId: UUID,
+        pantsId: UUID,
+        hatId: UUID,
+        noStripCollarId: UUID
+    ) {
+        let rootId = UUID()
+        let rlvId = UUID()
+        let outfitsId = UUID()
+        let casualId = UUID()
+        let subId = UUID()
+        let redDressId = UUID()
+        let hiddenId = UUID()
+        let clothingFolderId = UUID()
+        let cofId = UUID()
+
+        func folder(
+            _ id: UUID,
+            _ parent: UUID?,
+            _ name: String,
+            typeDefault: Int = -1
+        ) -> InventoryFolderInfo {
+            InventoryFolderInfo(
+                id: id,
+                parentId: parent,
+                name: name,
+                typeDefault: typeDefault,
+                version: 1
+            )
+        }
+
+        let shirtId = UUID()
+        let shirtLinkId = UUID()
+        let shapeId = UUID()
+        let pantsId = UUID()
+        let hatId = UUID()
+        let noStripCollarId = UUID()
+        let cofHatLinkId = UUID()
+
+        let shirtItem = InventoryItemInfo(
+            id: shirtId,
+            parentId: clothingFolderId,
+            name: "Casual Shirt",
+            assetType: WearableResolutionPolicy.assetClothing,
+            description: "",
+            assetId: UUID(),
+            invType: WearableResolutionPolicy.invTypeWearable,
+            flags: WearableResolutionPolicy.Slot.shirt.code
+        )
+        let shirtLink = InventoryItemInfo(
+            id: shirtLinkId,
+            parentId: casualId,
+            name: "Casual Shirt",
+            assetType: WearableResolutionPolicy.assetLink,
+            description: "",
+            assetId: shirtId
+        )
+        let shapeItem = InventoryItemInfo(
+            id: shapeId,
+            parentId: casualId,
+            name: "Avatar Shape",
+            assetType: WearableResolutionPolicy.assetBodyPart,
+            description: "",
+            assetId: UUID(),
+            invType: WearableResolutionPolicy.invTypeWearable,
+            flags: WearableResolutionPolicy.Slot.shape.code
+        )
+        let hatItem = InventoryItemInfo(
+            id: hatId,
+            parentId: casualId,
+            name: "Sun Hat",
+            assetType: WearableResolutionPolicy.assetObject,
+            description: "",
+            assetId: UUID()
+        )
+        let noStripCollar = InventoryItemInfo(
+            id: noStripCollarId,
+            parentId: casualId,
+            name: "Collar (nostrip)",
+            assetType: WearableResolutionPolicy.assetObject,
+            description: "",
+            assetId: UUID()
+        )
+        let pantsItem = InventoryItemInfo(
+            id: pantsId,
+            parentId: subId,
+            name: "Jeans",
+            assetType: WearableResolutionPolicy.assetClothing,
+            description: "",
+            assetId: UUID(),
+            invType: WearableResolutionPolicy.invTypeWearable,
+            flags: WearableResolutionPolicy.Slot.pants.code
+        )
+        let cofHatLink = InventoryItemInfo(
+            id: cofHatLinkId,
+            parentId: cofId,
+            name: "Sun Hat",
+            assetType: WearableResolutionPolicy.assetLink,
+            description: "",
+            assetId: hatId
+        )
+
+        let snapshot = InventorySnapshot(
+            rootId: rootId,
+            folders: [
+                rootId: folder(rootId, nil, "My Inventory"),
+                rlvId: folder(rlvId, rootId, "#RLV"),
+                outfitsId: folder(outfitsId, rlvId, "Outfits"),
+                casualId: folder(casualId, outfitsId, "Casual"),
+                subId: folder(subId, casualId, "Sub"),
+                redDressId: folder(redDressId, outfitsId, "Red Dress"),
+                hiddenId: folder(hiddenId, outfitsId, ".hidden"),
+                clothingFolderId: folder(clothingFolderId, rootId, "Clothing"),
+                cofId: folder(
+                    cofId,
+                    rootId,
+                    "Current Outfit",
+                    typeDefault: AgentWearablesFoundationPolicy.ftCurrentOutfit
+                ),
+            ],
+            items: [
+                clothingFolderId: [shirtItem],
+                casualId: [shirtLink, shapeItem, hatItem, noStripCollar],
+                subId: [pantsItem],
+                cofId: [cofHatLink],
+            ],
+            loaded: [rootId, rlvId, outfitsId, casualId, subId, redDressId, hiddenId, clothingFolderId, cofId]
+        )
+
+        return (snapshot, shirtId, shirtLinkId, shapeId, pantsId, hatId, noStripCollarId)
+    }
+
+    @MainActor
+    func testCommerceStoreDisabledIgnoresOwnerSayAndQueryRepliesUseRealLinksAndWornState() {
+        let store = CommerceInventoryStore()
+        let fixture = makeRichSharedFolderInventory()
+        store.applyInventorySnapshot(fixture.snapshot)
+        store.applyWornWearables(
+            [
+                InboundWearableEntry(
+                    slotCode: WearableResolutionPolicy.Slot.shirt.code,
+                    itemId: fixture.shirtId,
+                    assetId: UUID(),
+                    name: "Casual Shirt"
+                ),
+            ],
+            serial: 2
+        )
+
+        var replies: [(Int, String)] = []
+        store.onSendRlvaChatReply = { channel, text in
+            replies.append((channel, text))
+        }
+
+        // Disabled by default: ignores owner-say commands and restricts nothing.
+        XCTAssertFalse(store.rlvaRestrictions.enabled)
+        XCTAssertFalse(
+            store.handleIncomingRlvaOwnerSay(
+                objectId: obj,
+                text: "@showinv=n,getinv:Outfits=1234"
+            )
+        )
+        XCTAssertTrue(replies.isEmpty)
+        XCTAssertTrue(store.rlvaRestrictions.byObject.isEmpty)
+
+        // Enabling RLVa activates intake and syncs RlvaOutfitGateBox.
+        store.setRlvaEnabled(true)
+        XCTAssertTrue(store.rlvaRestrictions.enabled)
+
+        // Non-RLVa chat is not intercepted.
+        XCTAssertFalse(store.handleIncomingRlvaOwnerSay(objectId: obj, text: "@Alice hello"))
+
+        // @getinv excludes .hidden folders.
+        XCTAssertTrue(store.handleIncomingRlvaOwnerSay(objectId: obj, text: "@getinv:Outfits=1234"))
+        XCTAssertEqual(replies.last?.0, 1234)
+        XCTAssertEqual(replies.last?.1, "Casual,Red Dress")
+
+        // @getinvworn resolves AT_LINK shirt (worn via WearablesController),
+        // Sun Hat (worn via COF), shape (unworn), excludes (nostrip) collar,
+        // and counts Sub/Jeans (unworn descendant).
+        XCTAssertTrue(store.handleIncomingRlvaOwnerSay(objectId: obj, text: "@getinvworn:Outfits=1234"))
+        XCTAssertEqual(replies.last?.0, 1234)
+        XCTAssertEqual(replies.last?.1, "|02,Casual|21,Red Dress|00")
+
+        // @findfolder matches case-insensitively with && keywords and ignores .hidden.
+        XCTAssertTrue(store.handleIncomingRlvaOwnerSay(objectId: obj, text: "@findfolder:dress&&red=2345"))
+        XCTAssertEqual(replies.last?.0, 2345)
+        XCTAssertEqual(replies.last?.1, "Outfits/Red Dress")
+
+        XCTAssertTrue(store.handleIncomingRlvaOwnerSay(objectId: obj, text: "@findfolder:hidden=2345"))
+        XCTAssertEqual(replies.last?.0, 2345)
+        XCTAssertEqual(replies.last?.1, "")
+    }
+
+    @MainActor
+    func testCommerceStoreAttachAndDetachDispatchRespectsLocksBodyPartsAndNoStrip() {
+        let store = CommerceInventoryStore()
+        let fixture = makeRichSharedFolderInventory()
+        store.applyInventorySnapshot(fixture.snapshot)
+        store.setRlvaEnabled(true)
+
+        var wornCalls: [UUID] = []
+        var attachedCalls: [(UUID, Int)] = []
+        var takenOffSlots: [Int] = []
+        var detachedCalls: [UUID] = []
+
+        store.onWearInventoryItem = { itemId in
+            wornCalls.append(itemId)
+            return true
+        }
+        store.onAttachInventoryItemLive = { itemId, attachPoint in
+            attachedCalls.append((itemId, attachPoint))
+            return true
+        }
+        store.onTakeOffWearable = { slotCode in
+            takenOffSlots.append(slotCode)
+            return true
+        }
+        store.onDetachInventoryItem = { itemId in
+            detachedCalls.append(itemId)
+            return true
+        }
+
+        // @attachall resolves links, wears wearables, and attaches objects with replace=0.
+        XCTAssertTrue(
+            store.handleIncomingRlvaOwnerSay(objectId: obj, text: "@attachall:Outfits/Casual=force")
+        )
+        XCTAssertEqual(wornCalls, [fixture.shirtId, fixture.shapeId, fixture.pantsId])
+        XCTAssertEqual(attachedCalls.map(\.0), [fixture.hatId, fixture.noStripCollarId])
+        XCTAssertEqual(attachedCalls.map(\.1), [0, 0])
+
+        // @attachallover attaches objects with add-over=0x80.
+        wornCalls.removeAll()
+        attachedCalls.removeAll()
+        XCTAssertTrue(
+            store.handleIncomingRlvaOwnerSay(objectId: obj, text: "@attachallover:Outfits/Casual=force")
+        )
+        XCTAssertEqual(attachedCalls.map(\.1), [0x80, 0x80])
+
+        // @detach removes clothing & normal attachment, skips body part (shape) and (nostrip) collar.
+        XCTAssertTrue(
+            store.handleIncomingRlvaOwnerSay(objectId: obj, text: "@detach:Outfits/Casual=force")
+        )
+        XCTAssertEqual(takenOffSlots, [WearableResolutionPolicy.Slot.shirt.code])
+        XCTAssertEqual(detachedCalls, [fixture.hatId])
+
+        // Folder lock (@attach:Outfits/Casual=n) blocks subsequent scripted attach.
+        wornCalls.removeAll()
+        attachedCalls.removeAll()
+        XCTAssertTrue(
+            store.handleIncomingRlvaOwnerSay(
+                objectId: obj,
+                text: "@attach:Outfits/Casual=n,attachall:Outfits/Casual=force"
+            )
+        )
+        XCTAssertTrue(wornCalls.isEmpty)
+        XCTAssertTrue(attachedCalls.isEmpty)
+
+        // @detach=n and @sharedunwear locks block scripted detach.
+        takenOffSlots.removeAll()
+        detachedCalls.removeAll()
+        XCTAssertTrue(
+            store.handleIncomingRlvaOwnerSay(
+                objectId: obj,
+                text: "@detach=n,sharedunwear:Outfits=n,detachall:Outfits/Casual=force"
+            )
+        )
+        XCTAssertTrue(takenOffSlots.isEmpty)
+        XCTAssertTrue(detachedCalls.isEmpty)
+        XCTAssertFalse(store.rlvaOutfitGateBox.canDetach())
+    }
+
+    @MainActor
+    func testEmergencyClearDisableAndLogoutRestoreAllAuditGates() {
+        let store = CommerceInventoryStore()
+        store.setRlvaEnabled(true)
+        XCTAssertTrue(
+            store.handleIncomingRlvaOwnerSay(
+                objectId: obj,
+                text: "@showinv=n,setenv=n,remoutfit:shirt=n,setsphere:2/8=n"
+            )
+        )
+
+        let lockedSnapshot = WorldViewportActionCoordinator.rlvaAuditSnapshot(
+            from: store.rlvaRestrictions
+        )
+        XCTAssertTrue(lockedSnapshot.enabled)
+        XCTAssertEqual(lockedSnapshot.totalRestrictionCount, 4)
+        XCTAssertEqual(lockedSnapshot.objectGroups.count, 1)
+        XCTAssertTrue(lockedSnapshot.visionSphereActive)
+        XCTAssertEqual(lockedSnapshot.gates.first { $0.id == "showinv" }?.allowed, false)
+        XCTAssertEqual(lockedSnapshot.gates.first { $0.id == "setenv" }?.allowed, false)
+        XCTAssertFalse(store.rlvaOutfitGateBox.canRemoveOutfit(layer: "shirt"))
+
+        // Emergency Clear All restores all gates while keeping RLVa enabled.
+        store.clearAllRlvaRestrictions()
+        let clearedSnapshot = WorldViewportActionCoordinator.rlvaAuditSnapshot(
+            from: store.rlvaRestrictions
+        )
+        XCTAssertTrue(clearedSnapshot.enabled)
+        XCTAssertEqual(clearedSnapshot.totalRestrictionCount, 0)
+        XCTAssertTrue(clearedSnapshot.objectGroups.isEmpty)
+        XCTAssertFalse(clearedSnapshot.visionSphereActive)
+        XCTAssertTrue(clearedSnapshot.gates.allSatisfy(\.allowed))
+        XCTAssertTrue(store.rlvaOutfitGateBox.canRemoveOutfit(layer: "shirt"))
+
+        // Disabling RLVa clears all restrictions and vision-sphere state.
+        XCTAssertTrue(
+            store.handleIncomingRlvaOwnerSay(objectId: obj, text: "@showinv=n,setsphere:1/5=n")
+        )
+        store.setRlvaEnabled(false)
+        let disabledSnapshot = WorldViewportActionCoordinator.rlvaAuditSnapshot(
+            from: store.rlvaRestrictions
+        )
+        XCTAssertFalse(disabledSnapshot.enabled)
+        XCTAssertEqual(disabledSnapshot.totalRestrictionCount, 0)
+        XCTAssertFalse(disabledSnapshot.visionSphereActive)
+        XCTAssertTrue(disabledSnapshot.gates.allSatisfy(\.allowed))
+
+        // Logout clears active restrictions, sphere state, and resets enabled to false.
+        store.setRlvaEnabled(true)
+        XCTAssertTrue(
+            store.handleIncomingRlvaOwnerSay(objectId: obj, text: "@remoutfit:shirt=n,setsphere:1/5=n")
+        )
+        XCTAssertFalse(store.rlvaOutfitGateBox.canRemoveOutfit(layer: "shirt"))
+        store.resetForLogout()
+        XCTAssertFalse(store.rlvaRestrictions.enabled)
+        XCTAssertTrue(store.rlvaRestrictions.byObject.isEmpty)
+        XCTAssertFalse(store.rlvaRestrictions.visionSphereState().active)
+        XCTAssertTrue(store.rlvaOutfitGateBox.canRemoveOutfit(layer: "shirt"))
+    }
 }
