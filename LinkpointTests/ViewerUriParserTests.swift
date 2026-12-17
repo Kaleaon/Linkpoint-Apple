@@ -7,14 +7,14 @@ import XCTest
 #endif
 
 private final class ViewerUriMockProfileGateway: ResidentProfileGateway {
-    var capabilityStatus: SocialGatewayCapabilityStatus = .live
+    var capabilityStatus: CapabilityAvailability = .available
     var fetchedIds: [UUID] = []
     var nextProfile = ResidentProfileDetails(bio: "Mock bio")
 
     func fetchProfile(
         id: UUID,
         hasSession: Bool,
-        completion: @escaping @Sendable (SocialProfileGatewayOutcome<ResidentProfileDetails>) -> Void
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails>) -> Void
     ) {
         guard hasSession else {
             completion(.failed("Not connected"))
@@ -28,7 +28,7 @@ private final class ViewerUriMockProfileGateway: ResidentProfileGateway {
         agentId _: UUID,
         draft _: ResidentProfileEditDraft,
         hasSession _: Bool,
-        completion: @escaping @Sendable (SocialProfileGatewayOutcome<ResidentProfileDetails?>) -> Void
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails?>) -> Void
     ) {
         completion(.live(nil))
     }
@@ -211,7 +211,9 @@ final class ViewerUriParserTests: XCTestCase {
             displayName: "Self Resident"
         )
         store.applyFriends([FriendRow(id: friendId, name: "Alice Friend", online: true)])
-        store.applyNearbyResidents([NearbyResidentRow(id: nearbyId, name: "Bob Nearby", distanceMetres: 5)])
+        store.applyNearbyResidents([
+            NearbyResidentRow(id: nearbyId, name: "Bob Nearby", distanceMetres: 5, isFriend: false),
+        ])
         store.noteResolvedGroupName(groupId: groupId, name: "Builders Brewery")
 
         let friendSpan = InlineChatLinkParser.parse("secondlife:///app/agent/\(friendId.uuidString)/completename")[0]
