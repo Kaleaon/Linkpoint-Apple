@@ -449,6 +449,8 @@
 		C540540540540460 /* AvatarTextureSlotRegistryPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C540540540540461 /* AvatarTextureSlotRegistryPolicy.swift */; };
 		C541541541541460 /* ParentFramePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C541541541541461 /* ParentFramePolicy.swift */; };
 		C542542542542460 /* SimulatorConnectionGatePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C542542542542461 /* SimulatorConnectionGatePolicy.swift */; };
+		A51E00000000000000000001 /* LSLEditorRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = A51E00000000000000000002 /* LSLEditorRules.swift */; };
+		A51E00000000000000000003 /* LSLEditorSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A51E00000000000000000004 /* LSLEditorSheetView.swift */; };
 		C543543543543460 /* LocalSimulatorAutoStartPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C543543543543461 /* LocalSimulatorAutoStartPolicy.swift */; };
 		C544544544544460 /* SemanticLookPrimitivesPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C544544544544461 /* SemanticLookPrimitivesPolicy.swift */; };
 		C545545545545460 /* NotificationsConnectionSettingsPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C545545545545461 /* NotificationsConnectionSettingsPolicy.swift */; };
@@ -538,6 +540,7 @@
 		C540540540540462 /* AvatarTextureSlotRegistryPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C540540540540463 /* AvatarTextureSlotRegistryPolicyTests.swift */; };
 		C541541541541462 /* ParentFramePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C541541541541463 /* ParentFramePolicyTests.swift */; };
 		C542542542542462 /* SimulatorConnectionGatePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C542542542542463 /* SimulatorConnectionGatePolicyTests.swift */; };
+		A51E00000000000000000005 /* LiveTaskInventoryAndLSLEditorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A51E00000000000000000006 /* LiveTaskInventoryAndLSLEditorTests.swift */; };
 		D122122122122462 /* WaveStoreWiringTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D122122122122463 /* WaveStoreWiringTests.swift */; };
 		B9C4E6C410DF4DB100000001 /* InventoryVerbsWiringTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9C4E6C410DF4DB100000002 /* InventoryVerbsWiringTests.swift */; };
 		C543543543543462 /* LocalSimulatorAutoStartPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C543543543543463 /* LocalSimulatorAutoStartPolicyTests.swift */; };
@@ -1339,6 +1342,8 @@
 		C540540540540461 /* AvatarTextureSlotRegistryPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvatarTextureSlotRegistryPolicy.swift; sourceTree = "<group>"; };
 		C541541541541461 /* ParentFramePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParentFramePolicy.swift; sourceTree = "<group>"; };
 		C542542542542461 /* SimulatorConnectionGatePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulatorConnectionGatePolicy.swift; sourceTree = "<group>"; };
+		A51E00000000000000000002 /* LSLEditorRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LSLEditorRules.swift; sourceTree = "<group>"; };
+		A51E00000000000000000004 /* LSLEditorSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LSLEditorSheetView.swift; sourceTree = "<group>"; };
 		C543543543543461 /* LocalSimulatorAutoStartPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalSimulatorAutoStartPolicy.swift; sourceTree = "<group>"; };
 		C544544544544461 /* SemanticLookPrimitivesPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SemanticLookPrimitivesPolicy.swift; sourceTree = "<group>"; };
 		C545545545545461 /* NotificationsConnectionSettingsPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationsConnectionSettingsPolicy.swift; sourceTree = "<group>"; };
@@ -1428,6 +1433,7 @@
 		C540540540540463 /* AvatarTextureSlotRegistryPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvatarTextureSlotRegistryPolicyTests.swift; sourceTree = "<group>"; };
 		C541541541541463 /* ParentFramePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParentFramePolicyTests.swift; sourceTree = "<group>"; };
 		C542542542542463 /* SimulatorConnectionGatePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulatorConnectionGatePolicyTests.swift; sourceTree = "<group>"; };
+		A51E00000000000000000006 /* LiveTaskInventoryAndLSLEditorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTaskInventoryAndLSLEditorTests.swift; sourceTree = "<group>"; };
 		D122122122122463 /* WaveStoreWiringTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaveStoreWiringTests.swift; sourceTree = "<group>"; };
 		B9C4E6C410DF4DB100000002 /* InventoryVerbsWiringTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryVerbsWiringTests.swift; sourceTree = "<group>"; };
 		C543543543543463 /* LocalSimulatorAutoStartPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalSimulatorAutoStartPolicyTests.swift; sourceTree = "<group>"; };
@@ -2005,6 +2011,8 @@
 				C540540540540461 /* AvatarTextureSlotRegistryPolicy.swift */,
 				C541541541541461 /* ParentFramePolicy.swift */,
 				C542542542542461 /* SimulatorConnectionGatePolicy.swift */,
+				A51E00000000000000000002 /* LSLEditorRules.swift */,
+				A51E00000000000000000004 /* LSLEditorSheetView.swift */,
 				C543543543543461 /* LocalSimulatorAutoStartPolicy.swift */,
 				C544544544544461 /* SemanticLookPrimitivesPolicy.swift */,
 				C545545545545461 /* NotificationsConnectionSettingsPolicy.swift */,
@@ -2498,6 +2506,7 @@
 				C540540540540463 /* AvatarTextureSlotRegistryPolicyTests.swift */,
 				C541541541541463 /* ParentFramePolicyTests.swift */,
 				C542542542542463 /* SimulatorConnectionGatePolicyTests.swift */,
+				A51E00000000000000000006 /* LiveTaskInventoryAndLSLEditorTests.swift */,
 				C543543543543463 /* LocalSimulatorAutoStartPolicyTests.swift */,
 				C543900100000463 /* CustomGridAndLocalLoginPolicyTests.swift */,
 				D122122122122463 /* WaveStoreWiringTests.swift */,
@@ -2995,6 +3004,8 @@
 				C540540540540460 /* AvatarTextureSlotRegistryPolicy.swift in Sources */,
 				C541541541541460 /* ParentFramePolicy.swift in Sources */,
 				C542542542542460 /* SimulatorConnectionGatePolicy.swift in Sources */,
+				A51E00000000000000000001 /* LSLEditorRules.swift in Sources */,
+				A51E00000000000000000003 /* LSLEditorSheetView.swift in Sources */,
 				C543543543543460 /* LocalSimulatorAutoStartPolicy.swift in Sources */,
 				C544544544544460 /* SemanticLookPrimitivesPolicy.swift in Sources */,
 				C545545545545460 /* NotificationsConnectionSettingsPolicy.swift in Sources */,
@@ -3462,6 +3473,7 @@
 				C540540540540462 /* AvatarTextureSlotRegistryPolicyTests.swift in Sources */,
 				C541541541541462 /* ParentFramePolicyTests.swift in Sources */,
 				C542542542542462 /* SimulatorConnectionGatePolicyTests.swift in Sources */,
+				A51E00000000000000000005 /* LiveTaskInventoryAndLSLEditorTests.swift in Sources */,
 				C543543543543462 /* LocalSimulatorAutoStartPolicyTests.swift in Sources */,
 				C543900100000462 /* CustomGridAndLocalLoginPolicyTests.swift in Sources */,
 				D122122122122462 /* WaveStoreWiringTests.swift in Sources */,

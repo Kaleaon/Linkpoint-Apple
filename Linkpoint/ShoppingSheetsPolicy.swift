@@ -206,7 +206,50 @@ struct ShoppingTaskItem: Equatable, Identifiable {
     let assetType: Int
     let typeLabel: String
     let nextOwnerMask: Int64
+    let assetId: UUID?
+    let ownerMask: Int64
+
+    init(
+        itemId: UUID,
+        name: String,
+        assetType: Int,
+        typeLabel: String,
+        nextOwnerMask: Int64,
+        assetId: UUID? = nil,
+        ownerMask: Int64 = 0x7FFF_FFFF
+    ) {
+        self.itemId = itemId
+        self.name = name
+        self.assetType = assetType
+        self.typeLabel = typeLabel
+        self.nextOwnerMask = nextOwnerMask
+        self.assetId = assetId
+        self.ownerMask = ownerMask
+    }
+
     var id: UUID { itemId }
+
+    var isScript: Bool {
+        assetType == 10
+    }
+
+    var isNotecard: Bool {
+        assetType == 7
+    }
+
+    var canOpenInEditor: Bool {
+        isScript || isNotecard
+    }
+
+    var canModify: Bool {
+        (ownerMask & ObjectBuySheetLogic.permModify) != 0
+    }
+
+    var permissionSummary: String {
+        let ownerAccess = canModify ? "Mod" : "No-Mod"
+        return "\(ownerAccess) · Next: \(ObjectBuySheetLogic.formatNextOwnerPerms(mask: nextOwnerMask))"
+    }
+
     var subtitle: String {
         "\(typeLabel) · \(ObjectBuySheetLogic.formatNextOwnerPerms(mask: nextOwnerMask))"
     }

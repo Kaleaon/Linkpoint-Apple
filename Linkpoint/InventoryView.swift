@@ -114,6 +114,7 @@ struct InventoryView: View {
     // texture item) and the create/edit notecard editor.
     @State private var previewingTexture: InventoryItemInfo?
     @State private var notecardEditorMode: NotecardEditMode?
+    @State private var editingScriptTarget: LSLEditorTarget?
     @State private var attachmentPickerItem: InventoryItemInfo?
     @State private var attachmentPickerModel = OutfitActionPolicy.AttachmentPicker(itemName: "")
 
@@ -302,6 +303,12 @@ struct InventoryView: View {
                 onEditNotecard: { item in
                     activeSheetTarget = nil
                     openNotecardEditor(for: item)
+                },
+                onOpenScript: { item in
+                    activeSheetTarget = nil
+                    deferModalPresentation {
+                        editingScriptTarget = .inventoryScript(item: item)
+                    }
                 },
                 onUnpackBox: { item in
                     activeSheetTarget = nil
@@ -632,6 +639,11 @@ struct InventoryView: View {
                 onSaved: { _ in notecardEditorMode = nil },
                 onDismiss: { notecardEditorMode = nil }
             )
+        }
+        .sheet(item: $editingScriptTarget) { target in
+            LSLEditorSheetView(target: target) {
+                editingScriptTarget = nil
+            }
         }
     }
 
@@ -2056,6 +2068,7 @@ private struct InventoryActionSheetView: View {
     /// Notecard" sheet row) and unpack a boxed object (Android's
     /// "Unpack Box (Rez & Copy Contents)" row, assetType 6 only).
     let onEditNotecard: (InventoryItemInfo) -> Void
+    let onOpenScript: (InventoryItemInfo) -> Void
     let onUnpackBox: (InventoryItemInfo) -> Void
     let onPlayGesture: (InventoryItemInfo) -> Void
     let onWear: (InventoryItemInfo) -> Void
@@ -2234,6 +2247,17 @@ private struct InventoryActionSheetView: View {
                                 }
                                 .accessibilityIdentifier("inventory_sheet_edit_notecard")
                             }
+                        case InventoryActionLogic.assetScript:
+                            Button {
+                                onOpenScript(item)
+                            } label: {
+                                let canModify = (Int64(item.ownerMask) & LSLEditorRules.permModifyMask) != 0
+                                Label(
+                                    canModify ? "Edit Script" : "View Script",
+                                    systemImage: "chevron.left.forwardslash.chevron.right"
+                                )
+                            }
+                            .accessibilityIdentifier("inventory_sheet_edit_script")
                         case InventoryActionLogic.assetGesture:
                             Button {
                                 onPlayGesture(item)
