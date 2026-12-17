@@ -111,6 +111,8 @@ final class NavigationCoordinator {
     var selectedMapTap: MapTapResult?
     private(set) var mapServerURL: String?
     let tileLoader: MapTileLoader
+    let destinationGuideStore: DestinationGuideStore
+    let destinationThumbnailLoader: DestinationThumbnailLoader
 
     // MARK: Inspector notices
 
@@ -143,12 +145,16 @@ final class NavigationCoordinator {
         driver: NavigationSessionDriver? = nil,
         teleportStore: TeleportSessionStore = TeleportSessionStore(),
         tileLoader: MapTileLoader? = nil,
+        destinationGuideStore: DestinationGuideStore? = nil,
+        destinationThumbnailLoader: DestinationThumbnailLoader? = nil,
         worldMapTileDebounceNanoseconds: UInt64 = UInt64(MapSearchTeleportPolicy.mapBlockDebounceMs) * 1_000_000
     ) {
         let policy = driver?.endpointSecurityPolicy ?? .publicOnly
         self.driver = driver
         self.teleportStore = teleportStore
         self.tileLoader = tileLoader ?? MapTileLoader(endpointSecurityPolicy: policy)
+        self.destinationGuideStore = destinationGuideStore ?? DestinationGuideStore(endpointSecurityPolicy: policy)
+        self.destinationThumbnailLoader = destinationThumbnailLoader ?? DestinationThumbnailLoader(endpointSecurityPolicy: policy)
         self.worldMapTileDebounceNanoseconds = worldMapTileDebounceNanoseconds
         self.mapServerURL = MapSearchTeleportPolicy.sanitizeMapServerBase(
             driver?.mapServerURL,
@@ -165,6 +171,8 @@ final class NavigationCoordinator {
         guard let driver else { return }
         let policy = driver.endpointSecurityPolicy
         tileLoader.updateEndpointSecurityPolicy(policy)
+        destinationGuideStore.updateEndpointSecurityPolicy(policy)
+        destinationThumbnailLoader.updateEndpointSecurityPolicy(policy)
         mapServerURL = MapSearchTeleportPolicy.sanitizeMapServerBase(
             driver.mapServerURL,
             policy: policy
@@ -184,6 +192,8 @@ final class NavigationCoordinator {
             stopAutoPilotLoop()
             cancelPendingWorldMapTileSync()
             tileLoader.pauseAndCancelInFlight()
+            destinationGuideStore.cancelPendingFetch()
+            destinationThumbnailLoader.pauseAndCancelInFlight()
         } else {
             if isMapOrRadarVisible {
                 tileLoader.resume()
@@ -214,6 +224,10 @@ final class NavigationCoordinator {
         cancelPendingWorldMapTileSync()
         tileLoader.updateEndpointSecurityPolicy(.publicOnly)
         tileLoader.clear()
+        destinationGuideStore.updateEndpointSecurityPolicy(.publicOnly)
+        destinationGuideStore.clear()
+        destinationThumbnailLoader.updateEndpointSecurityPolicy(.publicOnly)
+        destinationThumbnailLoader.clear()
         teleportStore.cancelTeleportSession()
         teleportSession = nil
         pendingHistoryTransition = nil
