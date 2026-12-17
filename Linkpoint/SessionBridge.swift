@@ -1329,6 +1329,9 @@ final class SessionBridge {
                 Task { @MainActor in
                     switch outcome {
                     case .live(let activated):
+                        if activated {
+                            self.socialChatStore.noteActiveGroupTag(groupId)
+                        }
                         completion(.success(activated))
                     case .unsupported:
                         completion(.failure(DirectoryBridgeError(
@@ -2700,6 +2703,77 @@ final class SessionBridge {
         socialChatStore.onLeaveGroupChat = { [weak self] groupId in
             guard let session = self?.session, let id = Uuid.companion.parse(text: groupId.uuidString) else { return }
             session.leaveGroupChat(groupId: id)
+        }
+        socialChatStore.onActivateGroupTag = { [weak self] groupId, completion in
+            guard let self else { return }
+            let hasSession = self.session != nil
+            self.directoryGateway.activateGroupTag(groupId: groupId, hasSession: hasSession) { outcome in
+                Task { @MainActor in
+                    switch outcome {
+                    case .live(let activated):
+                        completion(.success(activated))
+                    case .unsupported:
+                        completion(.failure(DirectoryBridgeError(
+                            message: "Group tag activation is not yet supported on this grid."
+                        )))
+                    case .failed(let message):
+                        completion(.failure(DirectoryBridgeError(message: message)))
+                    }
+                }
+            }
+        }
+        socialChatStore.onLeaveGroup = { [weak self] groupId, completion in
+            guard let self, let session = self.session else {
+                completion(.failure(DirectoryBridgeError(message: "Not connected to grid.")))
+                return
+            }
+            guard let coreGroupId = Uuid.companion.parse(text: groupId.uuidString) else {
+                completion(.failure(DirectoryBridgeError(message: "Invalid group identifier.")))
+                return
+            }
+            let selector = NSSelectorFromString("leaveGroupGroupId:")
+            guard (session as NSObject).responds(to: selector) else {
+                completion(.failure(DirectoryBridgeError(
+                    message: "Leaving a group is not supported on this grid or base build."
+                )))
+                return
+            }
+            session.leaveGroup(groupId: coreGroupId)
+            completion(.success(()))
+        }
+        socialChatStore.onSendGroupNotice = { [weak self] groupId, subject, body, attachmentItemId, completion in
+            guard let self, let session = self.session else {
+                completion(.failure(DirectoryBridgeError(message: "Not connected to grid.")))
+                return
+            }
+            guard let coreGroupId = Uuid.companion.parse(text: groupId.uuidString) else {
+                completion(.failure(DirectoryBridgeError(message: "Invalid group identifier.")))
+                return
+            }
+            let coreAttachmentId: Uuid?
+            if let attachmentItemId {
+                guard let parsed = Uuid.companion.parse(text: attachmentItemId.uuidString) else {
+                    completion(.failure(DirectoryBridgeError(message: "Invalid attachment identifier.")))
+                    return
+                }
+                coreAttachmentId = parsed
+            } else {
+                coreAttachmentId = nil
+            }
+            let selector = NSSelectorFromString("sendGroupNoticeGroupId:subject:body:attachmentItemId:")
+            guard (session as NSObject).responds(to: selector) else {
+                completion(.failure(DirectoryBridgeError(
+                    message: "Sending group notices is not supported on this grid or base build."
+                )))
+                return
+            }
+            session.sendGroupNotice(
+                groupId: coreGroupId,
+                subject: subject,
+                body: body,
+                attachmentItemId: coreAttachmentId
+            )
+            completion(.success(()))
         }
         socialChatStore.onAnswerGroupNoticeAttachment = { [weak self] notice, accept in
             guard let self, let session = self.session, let base = self.latestCoreNoticesById[notice.id] else { return }
