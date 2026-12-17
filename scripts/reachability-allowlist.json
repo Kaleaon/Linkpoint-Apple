@@ -222,11 +222,6 @@
       "reason_category": "ffi_blocked",
       "dependency": "Sculpt texture decode to SculptImage to renderer wiring (cycle 551)"
     },
-    "Linkpoint/SessionPromptRouter.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "Legacy session prompt router superseded by SystemDialogPolicy in LinkpointApp (PR #120)"
-    },
     "Linkpoint/SharedStateSimStatsPolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "reason_category": "ffi_blocked",
