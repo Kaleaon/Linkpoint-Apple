@@ -202,15 +202,15 @@ struct AvatarHealthSheetView: View {
             #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
             #endif
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.Shell.Common.done.key) {
-                        dismiss()
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(L10n.Shell.Common.done.key) {
+                            dismiss()
+                        }
+                        .frame(minWidth: minTouchTarget, minHeight: minTouchTarget)
+                        .accessibilityIdentifier("avatar_health_done_button")
                     }
-                    .frame(minWidth: minTouchTarget, minHeight: minTouchTarget)
-                    .accessibilityIdentifier("avatar_health_done_button")
                 }
-            }
         }
         .accessibilityIdentifier("avatar_health_sheet")
     }
