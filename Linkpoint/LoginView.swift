@@ -58,6 +58,7 @@ struct LoginView: View {
     @State private var savePassword = false
     @State private var hasSavedPassword = false
     @State private var isUnlockingSavedPassword = false
+    @State private var biometricUnlockFeedback: BiometricUnlockFeedback?
     @State private var mfaCode = ""
     @State private var start = "last"
     /// Saved login profiles (O3 spec §6, mirror cycle 137):
@@ -686,6 +687,10 @@ struct LoginView: View {
                 if !isProgrammaticPasswordUpdate {
                     passwordEditedManually = !newPassword.isEmpty
                     unlockedAccountKey = nil
+                    biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+                        current: biometricUnlockFeedback,
+                        event: .manualPasswordEdit
+                    )
                 }
                 syncLoginDraftToHost()
             }
@@ -1609,7 +1614,11 @@ struct LoginView: View {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.large)
-                        .disabled(working || isUnlockingSavedPassword)
+                        .disabled(
+                            working
+                                || isUnlockingSavedPassword
+                                || biometricUnlockFeedback?.canRetry == false
+                        )
                         .accessibilityIdentifier("login_biometric_unlock_button")
                     }
 
@@ -1624,6 +1633,15 @@ struct LoginView: View {
                     .disabled(working || isUnlockingSavedPassword)
                     .accessibilityIdentifier("login_clear_saved_password")
                 }
+            }
+
+            if let feedback = biometricUnlockFeedback {
+                AccessibleStatusBanner(
+                    feedback.messageKey.localized(in: locale),
+                    role: feedback.bannerRole,
+                    font: .footnote
+                )
+                .accessibilityIdentifier("login_biometric_unlock_feedback")
             }
         }
 
@@ -1990,6 +2008,10 @@ struct LoginView: View {
             passwordEditedManually = false
             unlockedAccountKey = nil
             isProgrammaticPasswordUpdate = false
+            biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+                current: biometricUnlockFeedback,
+                event: .accountOrGridChanged
+            )
         }
         lastDraftAccountKey = currentKey
         refreshSavedPasswordState()
@@ -2029,6 +2051,10 @@ struct LoginView: View {
         hasSavedPassword = false
         savePassword = false
         unlockedAccountKey = nil
+        biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+            current: biometricUnlockFeedback,
+            event: .clearedSavedPassword
+        )
         if !passwordEditedManually {
             isProgrammaticPasswordUpdate = true
             password = ""
@@ -2040,6 +2066,10 @@ struct LoginView: View {
         let targetGridKey = grid.key
         let targetName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !targetName.isEmpty, !isUnlockingSavedPassword else { return }
+        biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+            current: biometricUnlockFeedback,
+            event: .unlockStarted
+        )
         isUnlockingSavedPassword = true
         let reason = L10n.Shell.Login.biometricUnlockReason.formatted(
             in: locale,
@@ -2059,6 +2089,7 @@ struct LoginView: View {
             }
             switch outcome {
             case .unlocked(let unlockedPassword):
+                biometricUnlockFeedback = nil
                 isProgrammaticPasswordUpdate = true
                 password = unlockedPassword
                 passwordEditedManually = false
@@ -2069,22 +2100,32 @@ struct LoginView: View {
                 if canSubmitLogin {
                     attemptLogin()
                 }
-            case .notFound:
-                hasSavedPassword = false
-                savePassword = false
-            case .cancelled, .unavailable, .failed:
-                break
+            case .notFound, .cancelled, .unavailable, .failed:
+                if let feedback = BiometricUnlockFeedbackPolicy.feedback(for: outcome) {
+                    biometricUnlockFeedback = feedback
+                    if feedback.shouldClearSavedPasswordAvailability {
+                        hasSavedPassword = false
+                        savePassword = false
+                    }
+                    if feedback.shouldFocusPasswordField {
+                        focusedField = .password
+                    }
+                }
             }
         }
     }
 
     /// Apply a saved profile to the form (O3 spec §3): fills
-    /// avatar name, grid and start. When a biometric-protected
-    /// Keychain password exists for the selected profile, prompts
-    /// biometric unlock and submits login after unlock (still
-    /// respecting per-grid ToS and transport security).
+    /// avatar name, grid, and start location, and refreshes saved-password
+    /// controls without prompting biometrics or submitting login so the
+    /// user can edit start location, remove the profile, or explicitly
+    /// tap `login_biometric_unlock_button` when ready.
     private func applyProfile(_ profile: LoginProfile?) {
         selectedProfile = profile
+        biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+            current: biometricUnlockFeedback,
+            event: .accountOrGridChanged
+        )
         guard let profile else { return }
         mfaCode = ""
         let migrated = CustomGridStore.migrateLegacyCustomProfile(profile)
@@ -2106,9 +2147,6 @@ struct LoginView: View {
             start = "last"
         }
         refreshSavedPasswordState()
-        if hasSavedPassword {
-            unlockSavedPasswordAndSignIn()
-        }
     }
 
     /// SAVE PROFILE (O3 spec §3/§6): store the form's current
@@ -2160,11 +2198,19 @@ struct LoginView: View {
         if selectedProfile?.normalizedIdentity() == profile.normalizedIdentity() {
             selectedProfile = nil
         }
+        biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+            current: biometricUnlockFeedback,
+            event: .clearedSavedPassword
+        )
         refreshSavedPasswordState()
     }
 
     private func attemptLogin(allowInsecureHTTP: Bool? = nil) {
         guard canSubmitLogin else { return }
+        biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+            current: biometricUnlockFeedback,
+            event: .loginOrReconnectSubmitted
+        )
         let storedAllowHTTP = CustomGridStore.record(forKey: grid.key)?.allowInsecureHTTP ?? false
         let resolvedAllowHTTP = allowInsecureHTTP ?? storedAllowHTTP
         if case .rejectInsecureHTTP(let host, _) = LoginTransportSecurity.validateLoginURL(
