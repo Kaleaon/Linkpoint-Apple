@@ -545,6 +545,9 @@ struct WorldViewportHostView: View {
             handleWorldDrop(payloads)
         }
         .cockpitPencilHoverHost()
+        .cockpitPencilPrimaryHost {
+            openSelectedPickInspect()
+        }
         .onAppear {
             controller.attachIfNeeded(
                 renderingStore: renderingSettingsStore,
@@ -1236,6 +1239,30 @@ struct WorldViewportHostView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
+        }
+    }
+
+    /// Pencil squeeze primary action (session 1443,
+    /// G-702-1): opens the selected pick's Inspect
+    /// sheet, the same contextual sheet the pick
+    /// card's Inspect button opens, resolved the same
+    /// way. No pick (or Zen), no sheet: squeeze never
+    /// invents a target.
+    private func openSelectedPickInspect() {
+        guard let pick = controller.selectedPick else {
+            return
+        }
+        guard !controller.cockpit.zenMode else {
+            return
+        }
+        if pick.fullId != nil {
+            inspectedObject = WorldViewportActionCoordinator
+                .inspectObject(for: pick)
+        } else {
+            inspectedObject = WorldPickActionResolver.resolve(
+                pick: pick,
+                nearbyObjects: commerceInventoryStore.nearbyObjects()
+            ).object
         }
     }
 

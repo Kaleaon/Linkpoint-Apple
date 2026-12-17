@@ -108,6 +108,25 @@
             func cockpitPencilHoverReticleHost() -> some View {
                 modifier(CockpitPencilHoverReticle())
             }
+
+            /// Pencil squeeze host (session 1443,
+            /// G-702-1): iOS 17.5+ squeeze behind the
+            /// unconditional `cockpitPencilPrimaryHost()`;
+            /// inert below 17.5, where the API is absent.
+            @ViewBuilder
+            func cockpitPencilSqueezeHost(
+                onPrimaryAction: @escaping () -> Void
+            ) -> some View {
+                if #available(iOS 17.5, *) {
+                    modifier(
+                        CockpitPencilSqueezeHost(
+                            onPrimaryAction: onPrimaryAction
+                        )
+                    )
+                } else {
+                    self
+                }
+            }
         }
 
         /// Apple Pencil hover reticle over the world
@@ -117,9 +136,9 @@
         /// cycle-702 policy throttles re-targeting to
         /// <= 30 Hz past 3 pt of movement, and
         /// VoiceOver exploration suppresses the
-        /// reticle entirely. Squeeze / double-tap
-        /// primary action stays queued: it needs the
-        /// context-menu host, not invented here.
+        /// reticle entirely. The squeeze primary
+        /// action lives in `CockpitPencilSqueezeHost`
+        /// below; double-tap stays queued.
         struct CockpitPencilHoverReticle: ViewModifier {
             @Environment(\.accessibilityVoiceOverEnabled)
             private var voiceOverEnabled
@@ -189,6 +208,53 @@
                 }
             }
         }
+        /// Apple Pencil squeeze primary action
+        /// (session 1443, G-702-1). Squeeze is the
+        /// primary-button analogue: it opens the
+        /// caller's contextual surface on its rising
+        /// edge only, per the cycle-702 policy, and
+        /// only when the user's system squeeze
+        /// preference is the contextual palette — any
+        /// other preference (eraser, shortcut, ignore)
+        /// is the user's, never overridden here.
+        @available(iOS 17.5, *)
+        struct CockpitPencilSqueezeHost: ViewModifier {
+            let onPrimaryAction: () -> Void
+
+            @Environment(\.preferredPencilSqueezeAction)
+            private var preferredAction
+            @State private var wasPressed = false
+
+            func body(content: Content) -> some View {
+                content.onPencilSqueeze { phase in
+                    handle(phase)
+                }
+            }
+
+            private func handle(
+                _ phase: PencilSqueezeGesturePhase
+            ) {
+                guard preferredAction == .showContextualPalette else {
+                    wasPressed = false
+                    return
+                }
+                if case .began = phase {
+                    let opens = CockpitDragDropPolicy
+                        .primaryActionOpensContextMenu(
+                            wasPressed: wasPressed,
+                            isPressed: true
+                        )
+                    wasPressed = true
+                    if opens {
+                        onPrimaryAction()
+                    }
+                } else if case .ended = phase {
+                    wasPressed = false
+                } else if case .cancelled = phase {
+                    wasPressed = false
+                }
+            }
+        }
     #endif
 
     extension View {
@@ -200,6 +266,23 @@
         func cockpitPencilHoverHost() -> some View {
             #if os(iOS)
                 cockpitPencilHoverReticleHost()
+            #else
+                self
+            #endif
+        }
+
+        /// Pencil primary-action host (session 1443):
+        /// the iOS squeeze host behind one unconditional
+        /// modifier, inert off iOS, same rule as the
+        /// hover and world drop hosts — no `#if`
+        /// inside a caller's modifier chain.
+        func cockpitPencilPrimaryHost(
+            onPrimaryAction: @escaping () -> Void
+        ) -> some View {
+            #if os(iOS)
+                cockpitPencilSqueezeHost(
+                    onPrimaryAction: onPrimaryAction
+                )
             #else
                 self
             #endif
