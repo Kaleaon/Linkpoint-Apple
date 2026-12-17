@@ -1201,6 +1201,36 @@ final class NavigationCoordinatorTests: XCTestCase {
         XCTAssertEqual(coordinator.worldMapViewport.centerGridX, 1000.5, accuracy: 0.02)
         XCTAssertEqual(coordinator.worldMapViewport.centerGridY, 1000.5, accuracy: 0.02)
     }
+    func testNavigationCoordinateIntPolicySaturatesInsteadOfTrapping() {
+        // In-range behaviour is unchanged: truncation toward
+        // zero for labels/landmarks, rounding for destinations.
+        XCTAssertEqual(NavigationCoordinateIntPolicy.truncated(128.9), 128)
+        XCTAssertEqual(NavigationCoordinateIntPolicy.truncated(-128.9), -128)
+        XCTAssertEqual(NavigationCoordinateIntPolicy.truncated(Float(25.5)), 25)
+        XCTAssertEqual(NavigationCoordinateIntPolicy.rounded(128.5), 129)
+        XCTAssertEqual(NavigationCoordinateIntPolicy.rounded(Float(127.4)), 127)
+        // Server/persisted extremes saturate; NaN reads as 0.
+        XCTAssertEqual(NavigationCoordinateIntPolicy.truncated(Double.nan), 0)
+        XCTAssertEqual(NavigationCoordinateIntPolicy.truncated(Double.infinity), Int.max)
+        XCTAssertEqual(NavigationCoordinateIntPolicy.truncated(-1e30), Int.min)
+        XCTAssertEqual(NavigationCoordinateIntPolicy.rounded(Float.nan), 0)
+        XCTAssertEqual(NavigationCoordinateIntPolicy.rounded(Float.infinity), Int.max)
+        XCTAssertEqual(NavigationCoordinateIntPolicy.rounded(-Float.infinity), Int.min)
+        // The landmark clamp bounds extremes instead of
+        // trapping in the conversion ahead of it.
+        XCTAssertEqual(
+            NavigationCoordinateIntPolicy.clampedRounded(.infinity, minimum: 0, maximum: 255),
+            255
+        )
+        XCTAssertEqual(
+            NavigationCoordinateIntPolicy.clampedRounded(.nan, minimum: 0, maximum: 4095),
+            0
+        )
+        XCTAssertEqual(
+            NavigationCoordinateIntPolicy.clampedRounded(128.6, minimum: 0, maximum: 255),
+            129
+        )
+    }
 }
 
 private actor TileFetchMetricsRecorder {

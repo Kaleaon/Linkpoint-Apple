@@ -10,6 +10,58 @@
 import Foundation
 import Observation
 
+// MARK: - Coordinate Int conversion policy (session 1469)
+
+/// Coordinate-to-`Int` conversions that cannot trap. Swift
+/// `Int(Float)` / `Int(Double)` trap on NaN, infinity, and
+/// out-of-range values, and the coordinator's inputs can carry
+/// all three: driver positions and minimap markers derive from
+/// server packets, waypoint/history coordinates from chat links
+/// and persistence, and slash-command altitude falls back to the
+/// live position. The landmark-destination clamp also ran
+/// *after* its `Int(...)`, so it never got the chance to bound
+/// an extreme position. In-range behaviour is unchanged:
+/// `truncated` keeps `Int(_:)` truncation toward zero and
+/// `rounded` keeps `Int(value.rounded())` (mirroring
+/// `TeleportStore.saturatingRoundedInt`, session 1458); NaN
+/// reads as 0 and magnitudes saturate at `Int.max`/`Int.min`.
+enum NavigationCoordinateIntPolicy {
+    static func truncated(_ value: Double) -> Int {
+        guard value.isFinite else {
+            if value.isNaN { return 0 }
+            return value > 0 ? Int.max : Int.min
+        }
+        if value >= Double(Int.max) { return Int.max }
+        if value <= Double(Int.min) { return Int.min }
+        return Int(value)
+    }
+
+    static func truncated(_ value: Float) -> Int {
+        truncated(Double(value))
+    }
+
+    static func rounded(_ value: Double) -> Int {
+        guard value.isFinite else {
+            if value.isNaN { return 0 }
+            return value > 0 ? Int.max : Int.min
+        }
+        if value >= Double(Int.max) { return Int.max }
+        if value <= Double(Int.min) { return Int.min }
+        return Int(value.rounded())
+    }
+
+    static func rounded(_ value: Float) -> Int {
+        rounded(Double(value))
+    }
+
+    /// Rounded, then clamped into `minimum...maximum` — the
+    /// saturation happens first, so an extreme position lands
+    /// on the bound instead of trapping before the clamp.
+    static func clampedRounded(_ value: Float, minimum: Int, maximum: Int) -> Int {
+        min(maximum, max(minimum, rounded(value)))
+    }
+}
+
 // MARK: - Group join policy model (retained for NavigationCoordinator tests)
 
 struct DirectoryGroupItem: Identifiable, Equatable {
@@ -295,8 +347,8 @@ final class NavigationCoordinator {
     }
 
     func teleportToWaypoint(_ waypoint: MinimapWaypoint) {
-        let label = waypoint.regionName.map { "\($0) (\(Int(waypoint.x)), \(Int(waypoint.y)), \(Int(waypoint.z)))" }
-            ?? "Waypoint (\(Int(waypoint.x)), \(Int(waypoint.y)), \(Int(waypoint.z)))"
+        let label = waypoint.regionName.map { "\($0) (\(NavigationCoordinateIntPolicy.truncated(waypoint.x)), \(NavigationCoordinateIntPolicy.truncated(waypoint.y)), \(NavigationCoordinateIntPolicy.truncated(waypoint.z)))" }
+            ?? "Waypoint (\(NavigationCoordinateIntPolicy.truncated(waypoint.x)), \(NavigationCoordinateIntPolicy.truncated(waypoint.y)), \(NavigationCoordinateIntPolicy.truncated(waypoint.z)))"
         if let currentHandle = driver?.currentRegionHandle,
            !waypoint.isCrossRegion(currentHandle: currentHandle),
            let currentName = driver?.currentRegionName, !currentName.isEmpty {
@@ -373,7 +425,7 @@ final class NavigationCoordinator {
             tpTarget = .regionHandle(
                 handle: UInt64(bitPattern: target.regionHandle),
                 x: target.x, y: target.y, z: target.z,
-                label: "\(target.regionName) (\(Int(target.x)), \(Int(target.y)), \(Int(target.z)))"
+                label: "\(target.regionName) (\(NavigationCoordinateIntPolicy.truncated(target.x)), \(NavigationCoordinateIntPolicy.truncated(target.y)), \(NavigationCoordinateIntPolicy.truncated(target.z)))"
             )
         }
         teleport(to: tpTarget, historyTransition: .back(current: current))
@@ -390,7 +442,7 @@ final class NavigationCoordinator {
             tpTarget = .regionHandle(
                 handle: UInt64(bitPattern: target.regionHandle),
                 x: target.x, y: target.y, z: target.z,
-                label: "\(target.regionName) (\(Int(target.x)), \(Int(target.y)), \(Int(target.z)))"
+                label: "\(target.regionName) (\(NavigationCoordinateIntPolicy.truncated(target.x)), \(NavigationCoordinateIntPolicy.truncated(target.y)), \(NavigationCoordinateIntPolicy.truncated(target.z)))"
             )
         }
         teleport(to: tpTarget, historyTransition: .forward(current: current))
@@ -721,7 +773,7 @@ final class NavigationCoordinator {
         let destinationLabel: String
         if let regionLabel, !regionLabel.isEmpty {
             teleport(to: .namedRegion(regionName: regionLabel, x: dest.x, y: dest.y, z: dest.z, gridHost: nil))
-            destinationLabel = "\(regionLabel) (\(Int(dest.x.rounded())), \(Int(dest.y.rounded())), \(Int(dest.z.rounded())))"
+            destinationLabel = "\(regionLabel) (\(NavigationCoordinateIntPolicy.rounded(dest.x)), \(NavigationCoordinateIntPolicy.rounded(dest.y)), \(NavigationCoordinateIntPolicy.rounded(dest.z)))"
         } else if driver.currentRegionHandle != 0 {
             let prefix = (avatarLabel?.isEmpty == false) ? avatarLabel! : "Resident"
             teleport(to: .regionHandle(
@@ -729,7 +781,7 @@ final class NavigationCoordinator {
                 x: dest.x, y: dest.y, z: dest.z,
                 label: prefix
             ))
-            destinationLabel = "\(prefix) (\(Int(dest.x.rounded())), \(Int(dest.y.rounded())), \(Int(dest.z.rounded())))"
+            destinationLabel = "\(prefix) (\(NavigationCoordinateIntPolicy.rounded(dest.x)), \(NavigationCoordinateIntPolicy.rounded(dest.y)), \(NavigationCoordinateIntPolicy.rounded(dest.z)))"
         } else {
             let reason = "Current region is unavailable."
             lastNavigationNotice = reason
@@ -871,15 +923,15 @@ final class NavigationCoordinator {
             customName: customName,
             parcelName: nil,
             regionName: regionName,
-            x: Int(pos.x),
-            y: Int(pos.y),
-            z: Int(pos.z)
+            x: NavigationCoordinateIntPolicy.truncated(pos.x),
+            y: NavigationCoordinateIntPolicy.truncated(pos.y),
+            z: NavigationCoordinateIntPolicy.truncated(pos.z)
         )
         let desc = RadarHomeLandmark.landmarkDescription(
             regionName: regionName,
-            x: Int(pos.x),
-            y: Int(pos.y),
-            z: Int(pos.z)
+            x: NavigationCoordinateIntPolicy.truncated(pos.x),
+            y: NavigationCoordinateIntPolicy.truncated(pos.y),
+            z: NavigationCoordinateIntPolicy.truncated(pos.z)
         )
         landmarkReconciler.insertSynthetic(
             transactionId: transactionId,
@@ -921,14 +973,14 @@ final class NavigationCoordinator {
             let regionName = driver?.currentRegionName ?? ""
             if !regionName.isEmpty {
                 teleport(to: .namedRegion(regionName: regionName, x: x, y: y, z: resolvedZ, gridHost: nil))
-                return .handled(notice: "Teleporting to \(regionName) (\(Int(x)), \(Int(y)), \(Int(resolvedZ))).")
+                return .handled(notice: "Teleporting to \(regionName) (\(NavigationCoordinateIntPolicy.truncated(x)), \(NavigationCoordinateIntPolicy.truncated(y)), \(NavigationCoordinateIntPolicy.truncated(resolvedZ))).")
             }
             let notice = MapSearchTeleportPolicy.slashTeleportNotStarted(regionName: "current region")
             lastNavigationNotice = notice
             return .notice(notice)
         case .teleportDestination(let regionName, let x, let y, let z):
             teleport(to: .namedRegion(regionName: regionName, x: x, y: y, z: z, gridHost: nil))
-            return .handled(notice: "Teleporting to \(regionName) (\(Int(x)), \(Int(y)), \(Int(z))).")
+            return .handled(notice: "Teleporting to \(regionName) (\(NavigationCoordinateIntPolicy.truncated(x)), \(NavigationCoordinateIntPolicy.truncated(y)), \(NavigationCoordinateIntPolicy.truncated(z))).")
         case .setHomeHere:
             guard let params = RadarHomeLandmark.setHomeParameters(
                 regionName: driver?.currentRegionName,
@@ -948,10 +1000,10 @@ final class NavigationCoordinator {
             let region = driver?.currentRegionName ?? "Region"
             let name = RadarHomeLandmark.landmarkName(
                 customName: customName, parcelName: nil, regionName: region,
-                x: Int(pos.x), y: Int(pos.y), z: Int(pos.z)
+                x: NavigationCoordinateIntPolicy.truncated(pos.x), y: NavigationCoordinateIntPolicy.truncated(pos.y), z: NavigationCoordinateIntPolicy.truncated(pos.z)
             )
             let desc = RadarHomeLandmark.landmarkDescription(
-                regionName: region, x: Int(pos.x), y: Int(pos.y), z: Int(pos.z)
+                regionName: region, x: NavigationCoordinateIntPolicy.truncated(pos.x), y: NavigationCoordinateIntPolicy.truncated(pos.y), z: NavigationCoordinateIntPolicy.truncated(pos.z)
             )
             let ok = driver?.dispatchCreateLandmark(name: name, description: desc) ?? false
             let msg = ok ? "Created landmark “\(name)”." : "Could not create landmark."
@@ -1036,9 +1088,9 @@ final class NavigationCoordinator {
                 return RadarNearbyAvatar(
                     id: uuid,
                     name: marker.name,
-                    x: Int(marker.x.rounded()),
-                    y: Int(marker.y.rounded()),
-                    z: Int(marker.z.rounded())
+                    x: NavigationCoordinateIntPolicy.rounded(marker.x),
+                    y: NavigationCoordinateIntPolicy.rounded(marker.y),
+                    z: NavigationCoordinateIntPolicy.rounded(marker.z)
                 )
             }
         }
@@ -1131,9 +1183,18 @@ final class NavigationCoordinator {
             let pos = currentPosition
             let destination = SlurlDestination(
                 region: regionName,
-                x: min(SlurlParser.maxXY, max(SlurlParser.minXY, Int((pos?.x ?? Float(SlurlParser.defaultX)).rounded()))),
-                y: min(SlurlParser.maxXY, max(SlurlParser.minXY, Int((pos?.y ?? Float(SlurlParser.defaultY)).rounded()))),
-                z: min(SlurlParser.maxZ, max(SlurlParser.minZ, Int((pos?.z ?? Float(SlurlParser.defaultZ)).rounded())))
+                x: NavigationCoordinateIntPolicy.clampedRounded(
+                    pos?.x ?? Float(SlurlParser.defaultX),
+                    minimum: SlurlParser.minXY, maximum: SlurlParser.maxXY
+                ),
+                y: NavigationCoordinateIntPolicy.clampedRounded(
+                    pos?.y ?? Float(SlurlParser.defaultY),
+                    minimum: SlurlParser.minXY, maximum: SlurlParser.maxXY
+                ),
+                z: NavigationCoordinateIntPolicy.clampedRounded(
+                    pos?.z ?? Float(SlurlParser.defaultZ),
+                    minimum: SlurlParser.minZ, maximum: SlurlParser.maxZ
+                )
             )
             bridge?.commerceInventoryStore.recordResolvedLandmarkDestination(
                 itemId: itemId,
