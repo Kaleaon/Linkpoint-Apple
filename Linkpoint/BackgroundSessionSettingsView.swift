@@ -200,6 +200,8 @@ struct ConnectionBackgroundSettingsView: View {
         )
     }
 
+    @AppStorage(PictureInPicturePolicy.settingKey) private var pipEnabled: Bool = PictureInPicturePolicy.settingDefaultEnabled
+
     var body: some View {
         Group {
             if embeddedInNavigationStack {
@@ -257,6 +259,15 @@ struct ConnectionBackgroundSettingsView: View {
                         ? "Active — asks iOS for a short system-limited grace window during brief app switches before iOS suspends the app"
                         : "Off — lets iOS suspend immediately when you leave Linkpoint",
                     accessibilityIdentifier: SettingsControl.keepWifiOn.identifier
+                )
+
+                AccessibleSwitchRow(
+                    title: PictureInPicturePolicy.toggleRow.title,
+                    isOn: $pipEnabled,
+                    summary: pipEnabled
+                        ? PictureInPicturePolicy.toggleRow.summaryOn
+                        : PictureInPicturePolicy.toggleRow.summaryOff,
+                    accessibilityIdentifier: PictureInPicturePolicy.toggleRow.testTag
                 )
             } header: {
                 VStack(alignment: .leading, spacing: 2) {

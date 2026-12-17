@@ -33,6 +33,28 @@ import WebKit
 /// SLapp bridge before navigation. No script injection from the
 /// shell, no cookie or storage access from the shell, no devtools —
 /// the `trusted_content` off posture from the official floater.
+private func makeIsolatedJoinWebConfiguration(interceptBridge: Bool) -> WKWebViewConfiguration {
+    let config = WKWebViewConfiguration()
+    let purpose: GridWebDataStorePolicy.Purpose = interceptBridge ? .accountCreation : .legalDocument
+    let mode = GridWebDataStorePolicy.mode(
+        osMajorVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion,
+        identifiedStoreAvailable: true
+    )
+    var registry = GridWebStoreRegistry(mode: mode)
+    let actions = registry.attach(
+        viewID: "account-creation-sheet",
+        gridKey: GridWebDataStorePolicy.defaultKey,
+        purpose: purpose
+    )
+    if actions.contains(where: {
+        if case .bindNonPersistent = $0 { return true }
+        return false
+    }) || !purpose.mayUseGridStore {
+        config.websiteDataStore = .nonPersistent()
+    }
+    return config
+}
+
 #if canImport(UIKit)
     struct JoinWebView: UIViewRepresentable {
         /// The URL to load. For the join sheet this is the JoinURL; for
@@ -56,7 +78,8 @@ import WebKit
         let onLoadSucceeded: () -> Void
 
         func makeUIView(context: Context) -> WKWebView {
-            let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+            let config = makeIsolatedJoinWebConfiguration(interceptBridge: interceptBridge)
+            let webView = WKWebView(frame: .zero, configuration: config)
             webView.navigationDelegate = context.coordinator
             webView.load(URLRequest(url: url))
             return webView
@@ -88,7 +111,8 @@ import WebKit
         let onLoadSucceeded: () -> Void
 
         func makeNSView(context: Context) -> WKWebView {
-            let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+            let config = makeIsolatedJoinWebConfiguration(interceptBridge: interceptBridge)
+            let webView = WKWebView(frame: .zero, configuration: config)
             webView.navigationDelegate = context.coordinator
             webView.load(URLRequest(url: url))
             return webView

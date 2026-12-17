@@ -93,6 +93,19 @@ struct BuildStudioStatusBanner: View {
     }
 }
 
+/// Immutable editable snapshot for 50-step undo/redo in `BuildStudioSheetView`.
+private struct BuildStudioEditSnapshot: Equatable {
+    let legacyTextureUuidText: String
+    let repeatU: String
+    let repeatV: String
+    let offsetU: Float
+    let offsetV: Float
+    let rotationDegrees: Float
+    let glow: Float
+    let fullbright: Bool
+    let baseMaterialUuidText: String
+}
+
 /// Native SwiftUI Build Studio inspector sheet for Legacy Texture & glTF PBR Material editing.
 struct BuildStudioSheetView: View {
     @Environment(\.locale) private var locale
@@ -131,6 +144,8 @@ struct BuildStudioSheetView: View {
     @State private var expandedPbrSlotManualUuid: Set<PbrTextureSlot> = []
     @State private var pbrSlotManualUuidDrafts: [PbrTextureSlot: String] = [:]
     @State private var pbrSlotErrors: [PbrTextureSlot: String] = [:]
+    @State private var editHistory = EditHistoryStack<BuildStudioEditSnapshot>()
+    @State private var isRestoringHistory = false
 
     init(
         target: BuildStudioTarget,
@@ -195,6 +210,39 @@ struct BuildStudioSheetView: View {
         )
     }
 
+    private var currentEditSnapshot: BuildStudioEditSnapshot {
+        BuildStudioEditSnapshot(
+            legacyTextureUuidText: legacyTextureUuidText,
+            repeatU: repeatU,
+            repeatV: repeatV,
+            offsetU: offsetU,
+            offsetV: offsetV,
+            rotationDegrees: rotationDegrees,
+            glow: glow,
+            fullbright: fullbright,
+            baseMaterialUuidText: baseMaterialUuidText
+        )
+    }
+
+    private func recordCurrentSnapshot() {
+        guard !isRestoringHistory else { return }
+        editHistory.push(currentEditSnapshot)
+    }
+
+    private func applyEditSnapshot(_ snapshot: BuildStudioEditSnapshot) {
+        isRestoringHistory = true
+        legacyTextureUuidText = snapshot.legacyTextureUuidText
+        repeatU = snapshot.repeatU
+        repeatV = snapshot.repeatV
+        offsetU = snapshot.offsetU
+        offsetV = snapshot.offsetV
+        rotationDegrees = snapshot.rotationDegrees
+        glow = snapshot.glow
+        fullbright = snapshot.fullbright
+        baseMaterialUuidText = snapshot.baseMaterialUuidText
+        isRestoringHistory = false
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -226,11 +274,50 @@ struct BuildStudioSheetView: View {
             dismissLabel: "Done",
             dismissPlacement: .confirmationAction
         )
+        .toolbar {
+            ToolbarItemGroup(placement: .cancellationAction) {
+                Button {
+                    if let restored = editHistory.undo() {
+                        applyEditSnapshot(restored)
+                    }
+                } label: {
+                    Image(systemName: "arrow.uturn.backward")
+                        .frame(minWidth: minTouchTarget, minHeight: minTouchTarget)
+                }
+                .disabled(!editHistory.canUndo)
+                .accessibilityLabel("Undo")
+                .accessibilityValue("\(editHistory.undoCount) steps available")
+                .accessibilityIdentifier("build_studio_undo_button")
+
+                Button {
+                    if let restored = editHistory.redo() {
+                        applyEditSnapshot(restored)
+                    }
+                } label: {
+                    Image(systemName: "arrow.uturn.forward")
+                        .frame(minWidth: minTouchTarget, minHeight: minTouchTarget)
+                }
+                .disabled(!editHistory.canRedo)
+                .accessibilityLabel("Redo")
+                .accessibilityValue("\(editHistory.redoCount) steps available")
+                .accessibilityIdentifier("build_studio_redo_button")
+            }
+        }
         .linkpointScreenSurface()
         .presentationDetents([.medium, .large])
         .accessibilityIdentifier("build_studio_sheet")
+        .onAppear {
+            if editHistory.isEmpty {
+                editHistory.push(currentEditSnapshot)
+            }
+        }
+        .onChange(of: currentEditSnapshot) { _, _ in
+            recordCurrentSnapshot()
+        }
         .onChange(of: selectedFaceIndex) { _, newFace in
             syncFieldsForSelectedFace(newFace)
+            editHistory.clear()
+            editHistory.push(currentEditSnapshot)
         }
         .sheet(item: $activeAssetPicker) { request in
             InventoryAssetPickerSheetView(
@@ -882,11 +969,25 @@ struct BuildStudioSheetView: View {
                     .textInputAutocapitalization(.never)
                 #endif
 
-                if let errorText {
-                    Text(errorText)
-                        .linkpointFont(.caption)
-                        .foregroundStyle(Color.red)
-                        .accessibilityIdentifier("\(fieldIdentifier)_error")
+                let errorDecision = ThemedTextFieldErrorPolicy.decide(
+                    isError: errorText != nil,
+                    errorMessage: errorText,
+                    hasCallerSupportingText: false
+                )
+                if let resolvedError = errorDecision.defaultSupportingText {
+                    HStack(spacing: 4) {
+                        if errorDecision.showsErrorIcon {
+                            Image(systemName: ThemedTextFieldErrorPolicy.errorIconSystemName)
+                                .foregroundStyle(Color.red)
+                                .accessibilityHidden(true)
+                        }
+                        Text(resolvedError)
+                            .linkpointFont(.caption)
+                            .foregroundStyle(Color.red)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityValue(errorDecision.accessibilityErrorValue ?? resolvedError)
+                    .accessibilityIdentifier("\(fieldIdentifier)_error")
                 }
             }
         }
