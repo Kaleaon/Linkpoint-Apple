@@ -547,6 +547,38 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
         XCTAssertNil(DestinationGuideService.validatedThumbnailURL("javascript:alert(1)"))
     }
 
+    func testDestinationGuideServiceTrafficCountRejectsBooleansAndSaturates() throws {
+        let entries: [[String: Any]] = [
+            ["name": "Bool Traffic", "slurl": "secondlife://Ahern/128/128/25",
+             "traffic_count": true, "traffic": 19],
+            ["name": "Huge Traffic", "slurl": "secondlife://Morris/128/128/25",
+             "traffic_count": 1e30],
+            ["name": "Fractional Traffic", "slurl": "secondlife://Fogbound/100/120/24",
+             "traffic_count": 42.6],
+            ["name": "Negative Traffic", "slurl": "secondlife://DaBoom/128/128/25",
+             "traffic_count": -5],
+            ["name": "String Traffic", "slurl": "secondlife://Waterhead/128/128/25",
+             "traffic_count": "17"],
+        ]
+        let data = try JSONSerialization.data(withJSONObject: entries)
+        let parsed = DestinationGuideService.parseFeed(data: data)
+        XCTAssertEqual(parsed.count, 5)
+        XCTAssertEqual(parsed[0].trafficCount, 19)
+        XCTAssertEqual(parsed[1].trafficCount, Int.max)
+        XCTAssertEqual(parsed[2].trafficCount, 43)
+        XCTAssertNil(parsed[3].trafficCount)
+        XCTAssertEqual(parsed[4].trafficCount, 17)
+    }
+
+    func testDestinationGuideServiceCapsFeedItemCount() throws {
+        let entries: [[String: Any]] = (0 ..< DestinationGuideService.maxFeedItems + 5).map {
+            ["name": "Venue \($0)", "slurl": "secondlife://Ahern/128/128/25"]
+        }
+        let data = try JSONSerialization.data(withJSONObject: entries)
+        let parsed = DestinationGuideService.parseFeed(data: data)
+        XCTAssertEqual(parsed.count, DestinationGuideService.maxFeedItems)
+    }
+
     func testDestinationGuideCatalogFiltersByCategoryAndSearchQuery() {
         let items = DestinationGuideCatalog.secondLifeCuratedDestinations
 
