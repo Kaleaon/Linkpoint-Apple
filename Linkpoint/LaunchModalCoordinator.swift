@@ -13,6 +13,7 @@ enum LaunchModal: Equatable {
     case updateAvailable(release: AppStoreRelease, currentVersion: String)
     case updateFailed(message: String)
     case crashReport(BugReport)
+    case firstRunWelcome
 
     /// Lower numeric value indicates higher presentation priority when
     /// multiple launch modals are waiting in the queue.
@@ -24,6 +25,8 @@ enum LaunchModal: Equatable {
             return 1
         case .crashReport:
             return 2
+        case .firstRunWelcome:
+            return 3
         }
     }
 
@@ -37,6 +40,8 @@ enum LaunchModal: Equatable {
             return "updateFailed"
         case .crashReport(let report):
             return "crashReport:\(report.id)"
+        case .firstRunWelcome:
+            return "firstRunWelcome"
         }
     }
 }
@@ -125,6 +130,13 @@ final class LaunchModalCoordinator {
             return report
         }
         return nil
+    }
+
+    var isFirstRunWelcomeActive: Bool {
+        if case .firstRunWelcome = activeModal {
+            return true
+        }
+        return false
     }
 
     private func sortQueue() {
